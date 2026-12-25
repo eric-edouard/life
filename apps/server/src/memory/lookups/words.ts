@@ -15,6 +15,7 @@ import {
   turnsOverlapping,
 } from "../../voice-server/voice-turns";
 import { readChatsStyleLines } from "../communication-styles/record-style-wants";
+import { canonicalChatResolver } from "../communication-styles/style-samples";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isGone, messageRefOf, refKeyOf } from "../corrections/deletions";
@@ -859,11 +860,13 @@ export async function readChatsPage(
     target.source === undefined
       ? [...liveSources]
       : liveSources.filter((s) => s.name === target.source);
+  const sent = sentDraftsNow();
+  const canonicalChatOf = canonicalChatResolver();
   const style = await readChatsStyleLines(
     { chat: target.chat, source: target.source, sources: metaSources },
     known && ref,
     people,
-    sentDraftsNow
+    () => sent
   );
   const about =
     res.titled.length > 0
@@ -885,7 +888,7 @@ export async function readChatsPage(
       ...style,
       ...about,
       ...nextPageLinesOf(next, res.titled, { from: o.from, to: o.to }),
-      ...chatLinesOf(page, people),
+      ...chatLinesOf(page, people, undefined, sent, canonicalChatOf),
     ]);
   let slice = readPageSlice(res, liveSources, before);
   let text = textOfPage(slice, true);

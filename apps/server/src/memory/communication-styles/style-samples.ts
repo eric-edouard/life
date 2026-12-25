@@ -20,7 +20,7 @@ import { clip, isLifeOutput, textOf } from "../units/units";
 export const SAMPLE = { chat: 120, mail: 30 } as const;
 
 /** The most of one message shown: a mail's text can run on into quoted history. */
-const MESSAGE_CHARS = { chat: 500, mail: 800 } as const;
+export const MESSAGE_CHARS = { chat: 500, mail: 800 } as const;
 
 /** How old a style gets before new messages rebuild it at night. */
 export const REBUILD_AFTER = 7 * DAY;
@@ -57,19 +57,68 @@ export const draftKeyOf = (source: string, chat: string, text: string) =>
   `${source}|${chat}|${text.trim()}`;
 
 /**
+ * Memoized canonical chat-key resolver per source (`readChatKeyOf`, e.g. folding WhatsApp `@lid` to its phone JID).
+ * Safe against unreadable stores: falls back to the raw chat key.
+ */
+export function canonicalChatResolver(
+  messagingOf: (
+    source: string
+  ) => MessagingReads | undefined = messagingOfSource
+): (source: string, chat: string) => string {
+  const rules = new Map<string, (key: string) => string>();
+  return (source, chat) => {
+    let rule = rules.get(source);
+    if (!rule) {
+      try {
+        rule = messagingOf(source)?.readChatKeyOf() ?? ((k: string) => k);
+      } catch {
+        rule = (k: string) => k;
+      }
+      rules.set(source, rule);
+    }
+    return rule(chat);
+  };
+}
+
+/** Whether a message matches a Life-sent draft in `sent`, under either its raw or canonical chat key. */
+export function isSentDraft(
+  sent: ReadonlySet<string>,
+  source: string,
+  chat: string,
+  text: string,
+  canonicalChatOf?: (source: string, chat: string) => string
+): boolean {
+  if (sent.size === 0) {
+    return false;
+  }
+  if (sent.has(draftKeyOf(source, chat, text))) {
+    return true;
+  }
+  const canonical = canonicalChatOf?.(source, chat);
+  return (
+    canonical !== undefined &&
+    canonical !== chat &&
+    sent.has(draftKeyOf(source, canonical, text))
+  );
+}
+
+/**
  * Messages a style reads: both ways, the newest `SAMPLE` of each kind, oldest first. Life's own output, the drafts Life
  * sent for him that are not his words (`sent`, `sentDraftsOf`) and the agent's reports are never writing (drafts must
  * not learn from drafts), nor is a call.
  */
 export const styleSampleOf = (
   events: SourceEvent[],
-  sent: ReadonlySet<string> = new Set()
-): StyleSample => newestSampleOf(sampleMessagesOf(events, sent));
+  sent: ReadonlySet<string> = new Set(),
+  canonicalChatOf = canonicalChatResolver()
+): StyleSample =>
+  newestSampleOf(sampleMessagesOf(events, sent, canonicalChatOf));
 
 /** Every message of `events` a style may read (`styleSampleOf`'s rule), as a sample shows it, not yet cut to the newest. */
 export const sampleMessagesOf = (
   events: SourceEvent[],
-  sent: ReadonlySet<string> = new Set()
+  sent: ReadonlySet<string> = new Set(),
+  canonicalChatOf = canonicalChatResolver()
 ): StyleSampleMessage[] =>
   events
     .filter(
@@ -80,7 +129,8 @@ export const sampleMessagesOf = (
           e.bulk ||
           isLifeOutput(e) ||
           e.source === AGENT_WORD ||
-          (e.fromMe && sent.has(draftKeyOf(e.source, e.chat, e.text)))
+          (e.fromMe &&
+            isSentDraft(sent, e.source, e.chat, e.text, canonicalChatOf))
         ) && e.text.trim() !== ""
     )
     .map((e) => ({

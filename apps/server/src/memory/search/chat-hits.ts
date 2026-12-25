@@ -2,6 +2,7 @@ import { fuse } from "../../core/fusion";
 import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups } from "../../records/source";
+import { isSentDraft } from "../communication-styles/style-samples";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { localTime } from "../time/zone-store";
@@ -160,7 +161,9 @@ export function noteUnits(list: SourceEvent[], units: Set<string>) {
 export function chatLinesOf(
   events: SourceEvent[],
   people: People,
-  units = new Set<string>()
+  units = new Set<string>(),
+  sentDrafts?: ReadonlySet<string>,
+  canonicalChatOf?: (source: string, chat: string) => string
 ) {
   const byChat = chatGroups(events);
   return [...byChat.values()].flatMap((list) => {
@@ -180,8 +183,13 @@ export function chatLinesOf(
         );
         // A picked-up call's supported recording window: what `fetch` cuts its recording to (`at`, `until`).
         const call = e.phoneCall?.seconds ? callSpanOf(e) : null;
+        const viaLife =
+          isChat &&
+          e.fromMe &&
+          sentDrafts !== undefined &&
+          isSentDraft(sentDrafts, e.source, e.chat, e.text, canonicalChatOf);
         return isChat
-          ? `${line} [id ${e.id}${e.fromMe || e.sender === who ? "" : `; sender ${e.sender}`}${call ? `; call at ${call.at} until ${call.until}` : ""}]`
+          ? `${line} [id ${e.id}${e.fromMe || e.sender === who ? "" : `; sender ${e.sender}`}${call ? `; call at ${call.at} until ${call.until}` : ""}${viaLife ? "; sent via Life" : ""}]`
           : line;
       }),
     ];

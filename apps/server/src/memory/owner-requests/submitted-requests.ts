@@ -1,6 +1,7 @@
 import { clock } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { noLongerOpen, notDone } from "../../core/refused";
+import { canonicalChatResolver } from "../communication-styles/style-samples";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import {
@@ -89,7 +90,10 @@ function ownReadOf(
 
 /** The drafts Life sent for him that are not his words, now (`sentDraftsOf`): what no style learns from, nor counts as his writing. */
 export const sentDraftsNow = (now = clock()) =>
-  sentDraftsOf(agentQuestionsNow(now, { includeOwnerComposedMessages: true }));
+  sentDraftsOf(
+    agentQuestionsNow(now, { includeOwnerComposedMessages: true }),
+    canonicalChatResolver()
+  );
 
 /** Every clock boundary read by the fold, including held delivery and queued send timeouts. */
 function questionsNextTransitionOf(

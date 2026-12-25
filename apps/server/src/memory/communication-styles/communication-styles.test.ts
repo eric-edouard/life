@@ -8,6 +8,7 @@ import { periodWorld } from "../../test-data/period-world";
 import { sentDraftsOf } from "../owner-requests/sent-drafts";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import { directChats } from "../people/closeness";
+import { chatLinesOf } from "../search/chat-hits";
 import { readChangedPeriods } from "../units/changed-periods";
 import { prepareChangedPeriods } from "../units/period-writer";
 import { lifeChat } from "../units/units";
@@ -369,4 +370,138 @@ test("styles-due-same-with-cursor: each night's samples and due set through the 
     "person:p4",
   ]);
   expect(night("2026-11-13")).toEqual([]);
+});
+
+test("sent-drafts-canonical-chat: @lid and @s.whatsapp.net drafts are excluded from style samples and tagged in chatLinesOf", () => {
+  const canonical = (source: string, chat: string) =>
+    source === "whatsapp" && chat === "999000111222333@lid"
+      ? "15550100100@s.whatsapp.net"
+      : chat;
+  const sent = sentDraftsOf(
+    [
+      {
+        draft: {
+          channel: "whatsapp",
+          chat: "15550100100@s.whatsapp.net",
+          text: "Hi Sam, apologies for the delay.",
+          to: "Sam",
+        },
+        id: "dec_1",
+        send: { at: "2026-12-21T10:00:00.000Z" },
+      },
+    ],
+    canonical
+  );
+  const events: SourceEvent[] = [
+    {
+      at: "2026-12-21T10:00:00.000Z",
+      chat: "999000111222333@lid",
+      fromMe: true,
+      id: "m1",
+      sender: "me",
+      source: "whatsapp",
+      text: "Hi Sam, apologies for the delay.",
+    },
+    {
+      at: "2026-12-21T10:05:00.000Z",
+      chat: "999000111222333@lid",
+      fromMe: true,
+      id: "m2",
+      sender: "me",
+      source: "whatsapp",
+      text: "ok sounds good",
+    },
+  ];
+  const sample = styleSampleOf(events, sent, canonical);
+  expect(sample.chat.map((m) => m.text)).toEqual(["ok sounds good"]);
+
+  const rendered = chatLinesOf(
+    events,
+    { names: new Map(), resolve: () => null } as Parameters<
+      typeof chatLinesOf
+    >[1],
+    new Set(),
+    sent,
+    canonical
+  ).join("\n");
+  expect(rendered).toContain("[id m1; sent via Life]");
+  expect(rendered).toContain("[id m2]");
+  expect(rendered).not.toContain("[id m2; sent via Life]");
+});
+
+test("communication-style-block-all-quotes: renders every verified quote on a style line", () => {
+  const block = communicationStyleBlock([
+    {
+      kind: "chat",
+      quotes: [
+        { at: "2026-10-01T00:00:00.000Z", text: "ok cool" },
+        { at: "2026-10-02T00:00:00.000Z", text: "yes bro" },
+      ],
+      source: "whatsapp",
+      text: "Short and casual.",
+      writer: "owner",
+    },
+  ]).join("\n");
+  expect(block).toContain(
+    '- you, chat (whatsapp): Short and casual. E.g. "ok cool" / "yes bro"'
+  );
+});
+
+test("night-style-samples-warm-cursor-heals-lid-leak: warm cursor invalidates a cached sample holding a @lid-mismatched Life draft (including >500-char clipped drafts)", () => {
+  const world = periodWorld();
+  const lid = "999000111222333@lid";
+  const jid = "15550100100@s.whatsapp.net";
+  const canonical = (source: string, chat: string) =>
+    source === "whatsapp" && chat === lid ? jid : chat;
+  const resolve = (s: string) => (s === lid || s === jid ? "person:sam" : null);
+  const longDraft = `Hi Sam, ${"details about the schedule ".repeat(24)}thank you!`;
+  expect(longDraft.length).toBeGreaterThan(550);
+  const events: SourceEvent[] = [
+    {
+      at: "2026-11-01T10:00:00.000Z",
+      chat: lid,
+      fromMe: true,
+      id: "m1",
+      sender: "me",
+      source: "whatsapp",
+      text: longDraft,
+    },
+    {
+      at: "2026-11-01T10:05:00.000Z",
+      chat: lid,
+      fromMe: true,
+      id: "m2",
+      sender: "me",
+      source: "whatsapp",
+      text: "ok sounds good",
+    },
+  ];
+  const sent = new Set([`whatsapp|${jid}|${longDraft}`]);
+  const paged = new Set(["person:sam"]);
+  world.set(events);
+  const { deps } = world;
+
+  // First pass without canonicalization (simulates pre-fix contaminated cache with unchanged sent keys).
+  const p1 = prepareChangedPeriods("communication-styles", {}, deps);
+  const r1 = readChangedPeriods("communication-styles", p1);
+  const s1 = readNightStyleSamples(
+    r1,
+    { canonicalChatOf: (_, c) => c, paged, resolve, sent },
+    deps
+  );
+  p1.commit(r1.top, sentKeysOf(sent));
+  expect(s1.samples.get("person:sam")?.chat).toHaveLength(2);
+
+  // Second pass on warm cursor with canonicalization enabled: same sent keys, no new events, yet the clipped long draft is purged.
+  const p2 = prepareChangedPeriods("communication-styles", {}, deps);
+  const r2 = readChangedPeriods("communication-styles", p2);
+  const s2 = readNightStyleSamples(
+    r2,
+    { canonicalChatOf: canonical, paged, resolve, sent },
+    deps
+  );
+  p2.commit(r2.top, sentKeysOf(sent));
+  expect(s2.samples.get("person:sam")?.chat.map((m) => m.text)).toEqual([
+    "ok sounds good",
+  ]);
 });

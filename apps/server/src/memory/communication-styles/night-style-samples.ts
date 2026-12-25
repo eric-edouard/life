@@ -8,8 +8,13 @@ import {
   readChatPersons,
   readPeriodEvents,
 } from "../units/changed-periods";
+import { kindOf } from "../units/sources";
+import { clip } from "../units/units";
 import type { StyleSample } from "./style-samples";
 import {
+  canonicalChatResolver,
+  draftKeyOf,
+  MESSAGE_CHARS,
   newestSampleOf,
   SAMPLE,
   sampleMessagesOf,
@@ -24,6 +29,76 @@ import {
 
 /** A draft key's chat (`source|chat|text`), by `chatGroups`' key. */
 const chatOfDraftKey = (key: string) => key.split("|").slice(0, 2).join("|");
+
+/** Canonical `source|chat` key for matching raw `@lid` and phone JIDs across cursor state and stored chats. */
+const canonicalChatPairOf = (
+  pair: string,
+  canonicalChatOf: (source: string, chat: string) => string
+) => {
+  const sep = pair.indexOf("|");
+  if (sep <= 0) {
+    return pair;
+  }
+  const source = pair.slice(0, sep);
+  const chat = pair.slice(sep + 1);
+  return `${source}|${canonicalChatOf(source, chat)}`;
+};
+
+/** Sent draft keys clipped the same way cached `StyleSampleMessage`s are (`MESSAGE_CHARS`), indexed by raw and canonical chat. */
+const clippedSentKeysOf = (
+  sent: ReadonlySet<string>,
+  canonicalChatOf: (source: string, chat: string) => string
+) => {
+  const out = new Set<string>();
+  for (const key of sent) {
+    const p1 = key.indexOf("|");
+    const p2 = p1 >= 0 ? key.indexOf("|", p1 + 1) : -1;
+    if (p1 <= 0 || p2 <= p1) {
+      continue;
+    }
+    const source = key.slice(0, p1);
+    const chat = key.slice(p1 + 1, p2);
+    const text = key.slice(p2 + 1);
+    const clipped = clip(
+      text,
+      MESSAGE_CHARS[kindOf(source) === "mail" ? "mail" : "chat"]
+    );
+    out.add(draftKeyOf(source, chat, clipped));
+    const canonical = canonicalChatOf(source, chat);
+    if (canonical !== chat) {
+      out.add(draftKeyOf(source, canonical, clipped));
+    }
+  }
+  return out;
+};
+
+/** Whether a cached `stored` sample for `ref` still holds any `fromMe` message now excluded by `clippedSent`. */
+const hasContaminatedDraft = (
+  sample: StyleSample | undefined,
+  chats: readonly string[],
+  clippedSent: ReadonlySet<string>,
+  canonicalChatOf: (source: string, chat: string) => string
+) => {
+  if (!sample || clippedSent.size === 0 || chats.length === 0) {
+    return false;
+  }
+  const chatPairs = chats.map((c) => {
+    const sep = c.indexOf("|");
+    const source = c.slice(0, sep);
+    const chat = c.slice(sep + 1);
+    return { canon: canonicalChatOf(source, chat), chat, source };
+  });
+  return [...sample.chat, ...sample.mail].some(
+    (m) =>
+      m.fromMe &&
+      chatPairs.some(
+        (c) =>
+          c.source === m.source &&
+          (clippedSent.has(draftKeyOf(m.source, c.chat, m.text)) ||
+            clippedSent.has(draftKeyOf(m.source, c.canon, m.text)))
+      )
+  );
+};
 
 /**
  * The stored sample with the moved `months` read again (`fresh`, that person's events of those months): null when the
@@ -64,6 +139,7 @@ export function mergedSampleOf(
 export function readNightStyleSamples(
   periods: ChangedPeriods,
   o: {
+    canonicalChatOf?: (source: string, chat: string) => string;
     paged: ReadonlySet<string>;
     resolve: (s: string) => string | null;
     sent: ReadonlySet<string>;
@@ -71,6 +147,7 @@ export function readNightStyleSamples(
   deps?: PeriodDeps
 ) {
   const { db } = periods;
+  const canonicalChatOf = o.canonicalChatOf ?? canonicalChatResolver();
   const persons = readChatPersons(db, o.resolve);
   const chatsOf = Map.groupBy(persons.keys(), (k) => persons.get(k) ?? "");
   const stored = new Map(
@@ -89,18 +166,31 @@ export function readNightStyleSamples(
       : [...new Set([...wasSet, ...o.sent])].filter(
           (k) => !(wasSet.has(k) && o.sent.has(k))
         )
-    ).map(chatOfDraftKey)
+    ).flatMap((k) => {
+      const raw = chatOfDraftKey(k);
+      const canon = canonicalChatPairOf(raw, canonicalChatOf);
+      return canon === raw ? [raw] : [raw, canon];
+    })
   );
   const targets = [...o.paged].filter((ref) => ref !== OWNER);
+  const clippedSent = clippedSentKeysOf(o.sent, canonicalChatOf);
   const touches = (ref: string, chats: ReadonlySet<string>) =>
-    (chatsOf.get(ref) ?? []).some((c) => chats.has(c));
+    (chatsOf.get(ref) ?? []).some(
+      (c) => chats.has(c) || chats.has(canonicalChatPairOf(c, canonicalChatOf))
+    );
   const whole = new Set(
     targets.filter(
       (ref) =>
         periods.cold ||
         was === undefined ||
         !stored.has(ref) ||
-        touches(ref, draftChats)
+        touches(ref, draftChats) ||
+        hasContaminatedDraft(
+          stored.get(ref),
+          chatsOf.get(ref) ?? [],
+          clippedSent,
+          canonicalChatOf
+        )
     )
   );
   const merging = targets.filter(
@@ -142,11 +232,14 @@ export function readNightStyleSamples(
     new Set([...monthsOf(upgraded)].filter((m) => !readMonths.has(m)))
   );
   for (const ref of whole) {
-    samples.set(ref, styleSampleOf(first.get(ref) ?? [], o.sent));
+    samples.set(
+      ref,
+      styleSampleOf(first.get(ref) ?? [], o.sent, canonicalChatOf)
+    );
   }
   for (const ref of upgraded) {
     const events = [...(first.get(ref) ?? []), ...(again.get(ref) ?? [])];
-    samples.set(ref, styleSampleOf(dedupe(events), o.sent));
+    samples.set(ref, styleSampleOf(dedupe(events), o.sent, canonicalChatOf));
   }
   if (failed.length > 0) {
     return { failed, samples: stored };
