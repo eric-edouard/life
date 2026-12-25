@@ -10,7 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.RowButton
 import com.ericedouard.life.settings.Said
@@ -226,12 +230,12 @@ private fun Forget(model: ScreenTodayModel, isOff: Boolean) {
     val isRunning = model.forgetting == ScreenTodayModel.Forgetting.Running
     SettingsHeading("Forget recent screen")
     Row(
-        Modifier.inset.padding(vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(brand.tint).padding(4.dp).selectableGroup(),
+        Modifier.inset.padding(vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(brand.tint).padding(4.dp).height(IntrinsicSize.Min).selectableGroup(),
     ) {
         ScreenToday.Span.entries.forEach { span ->
             val isPicked = model.span == span
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (isPicked) brand.ink else Color.Transparent)
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).background(if (isPicked) brand.ink else Color.Transparent)
                     .selectable(isPicked, enabled = !isRunning, role = Role.RadioButton) { model.choose(span) }
                     .heightIn(min = MIN_TOUCH_TARGET_DP.dp).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
@@ -327,12 +331,13 @@ private fun AppTile(
     }
 }
 
-/** An app of his computer by its first letter: the phone has none of its icons. */
+/** An app of his computer by its first letter: the phone has none of its icons. Its tile grows with the text. */
 @Composable
 private fun AppLetter(name: String, size: Int, modifier: Modifier = Modifier) {
     val brand = Brand.current
+    val side = with(LocalDensity.current) { size.sp.toDp() }
     Box(
-        modifier.size(size.dp).background(brand.tint, RoundedCornerShape((size * 0.27f).dp)).clearAndSetSemantics {},
+        modifier.size(side).background(brand.tint, RoundedCornerShape(side * 0.27f)).clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) { BasicText(name.take(1).uppercase(), style = if (size < 40) small(brand.ink) else heading(brand.ink)) }
 }
