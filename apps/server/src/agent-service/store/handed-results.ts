@@ -270,7 +270,7 @@ export function postHandedThreadUpdate(
     });
     if (reply !== null) {
       if (!isQuiet) {
-        oweThreadPush(db, "thread.answered", reply, clock());
+        oweThreadPush(db, "thread.answered", reply, clock(), undefined, true);
       }
       return { reply };
     }

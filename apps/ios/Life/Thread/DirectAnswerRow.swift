@@ -19,16 +19,19 @@ struct DirectAnswerRow: View {
     private static let openAngle = 180.0
 
     var body: some View {
-        let life = lives?.value?.peers.first { $0.name == answer.name }
+        let life =
+            answer.peerId.flatMap { lives?.value?[$0] }
+            ?? (answer.peerId == nil ? lives?.value?.peers.first { $0.name == answer.name } : nil)
+        let shownName = life?.name ?? answer.name
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             Button {
                 Motion.animate { isOpen.toggle() }
             } label: {
                 HStack(spacing: Metrics.Spacing.m) {
                     LifeFace(
-                        name: answer.name, person: life?.personRef.flatMap { parties?.byRef[$0] },
+                        name: shownName, person: life?.personRef.flatMap { parties?.byRef[$0] },
                         size: Metrics.Settings.lifeLineFace)
-                    Text("Answered \(answer.name)’s Life").font(.lineStrong).multilineTextAlignment(.leading)
+                    Text("Answered \(shownName)’s Life").font(.lineStrong).multilineTextAlignment(.leading)
                     Glyph(.fold, size: 14)
                         .rotationEffect(.degrees(isOpen ? Self.openAngle : Self.closedAngle))
                         .accessibilityHidden(true)
@@ -41,7 +44,7 @@ struct DirectAnswerRow: View {
             .buttonStyle(.plain)
             .accessibilityValue(isOpen ? UICopy.expanded : UICopy.collapsed)
             if isOpen {
-                opened(life)
+                opened(life, shownName: shownName)
                     .padding(.leading, Metrics.Settings.lifeLineFace + Metrics.Spacing.m)
                     .padding(.bottom, Metrics.Spacing.s)
                     .appears(Motion.fade)
@@ -50,12 +53,12 @@ struct DirectAnswerRow: View {
         .task { if lives?.value == nil { await actions?.refreshConnectedLives() } }
     }
 
-    private func opened(_ life: ConnectedLife?) -> some View {
+    private func opened(_ life: ConnectedLife?, shownName: String) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if let asked = answer.asked {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     Text("“\(asked)”").font(.threadSecondary).foregroundStyle(Palette.muted)
-                    Text("\(answer.name)’s Life, \(SaidWords.time(at))").font(.threadCaption)
+                    Text("\(shownName)’s Life, \(SaidWords.time(at))").font(.threadCaption)
                         .foregroundStyle(Palette.muted)
                 }
             }

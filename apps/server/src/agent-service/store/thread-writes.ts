@@ -223,6 +223,45 @@ export const insertToldNowEntry = (
     ).lastInsertRowid
   );
 
+/** Structured metadata for a `peer_direct` thread entry so clients render without parsing untrusted prose. */
+export interface PeerDirectMeta {
+  asked?: string;
+  peerId: string;
+  peerName: string;
+  replied: string;
+}
+
+/**
+ * Inserts a Peer Link thread entry (`kind` `peer_direct` | `peer_reply` | `peer_send_failed`; never `told_now`, so
+ * untrusted peer text never leaks into `life-first-message.v5`'s `told` input). Returns the entry's id.
+ */
+export function insertPeerEntry(
+  db: Database,
+  e: {
+    answer: string;
+    at: string;
+    key: string;
+    kind: "peer_direct" | "peer_reply" | "peer_send_failed";
+    peerDirect?: PeerDirectMeta;
+    refs: readonly string[];
+  }
+) {
+  const id = Number(
+    runWrite(
+      db,
+      "insert into thread_entry (ask_key, asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?4, ?2, ?5)",
+      [e.key, e.at, e.answer, JSON.stringify(e.refs), e.kind]
+    ).lastInsertRowid
+  );
+  if (e.peerDirect !== undefined) {
+    runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+      `peer_direct:${id}`,
+      JSON.stringify(e.peerDirect),
+    ]);
+  }
+  return id;
+}
+
 /** Inserts the one line that Life can't judge reminder `e.reminder` now (`tellUnchecked`): once a `key`. */
 export const insertReminderUncheckedEntry = (
   db: Database,
@@ -480,6 +519,7 @@ export function blankThreadEntries(
         return JSON.stringify([...new Set([...refs, ...cardIds])]);
       })();
       clearProgress.run(`thread_progress:${id}`);
+      clearProgress.run(`peer_direct:${id}`);
       // `thread_speech_start` stays, like `wake_start`: without it a deleted follow-up reads as its wake cancelled.
       question.run(id);
       unowe.run(`work:${id}`);

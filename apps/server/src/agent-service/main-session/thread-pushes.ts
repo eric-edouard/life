@@ -14,6 +14,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOnlyWhatHeAsks } from "../../core/settings";
 import { isGoneOf } from "../../host/life-thread/life-thread";
+import { ownerMomentNow } from "../../host/owner-requests/owner-state";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import {
   notifyPhone,
@@ -117,8 +118,9 @@ function sendOutcome(db: Store, id: number) {
     if (
       !row ||
       isGoneOf(deletionsNow().refs, row) ||
-      // He chose Only what I ask after Life wrote it: the entry stays, nothing rings.
-      (row.kind === "told_now" && isOnlyWhatHeAsks()) ||
+      // He chose Only what I ask after Life wrote it (or an unsolicited worker update landed): the entry stays, nothing rings.
+      ((row.kind === "told_now" || item.unsolicited === true) &&
+        isOnlyWhatHeAsks()) ||
       // The chance it was for has closed.
       (item.until !== undefined && now >= Date.parse(item.until)) ||
       (reminder &&
@@ -129,6 +131,13 @@ function sendOutcome(db: Store, id: number) {
     ) {
       replaceUnsentThreadPush(db, item);
     } else {
+      if (item.unsolicited === true) {
+        const { badUntil } = await ownerMomentNow(clock());
+        if (badUntil !== undefined && Date.parse(badUntil) > now) {
+          replaceUnsentThreadPush(db, item, { ...item, nextAt: badUntil });
+          return;
+        }
+      }
       const attempts = item.attempts + 1;
       const nextAt = new Date(
         clock().getTime() + retryBackoffMs(attempts)

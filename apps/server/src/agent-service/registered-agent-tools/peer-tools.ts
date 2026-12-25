@@ -24,7 +24,7 @@ import {
   closeOpenAssignment,
   markTurnHeard,
 } from "../store/agent-service-writes";
-import { insertToldNowEntry } from "../store/thread-writes";
+import { insertPeerEntry } from "../store/thread-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
 
@@ -169,7 +169,7 @@ export function peerToolsOf(
             dir
           );
           const inboundDirect = findInboundExchange(exchangeId, dir);
-          insertToldNowEntry(agentService.db, {
+          insertPeerEntry(agentService.db, {
             answer: [
               `Answered ${peer.name}'s Life directly.`,
               inboundDirect ? `Asked: ${inboundDirect.text}` : "",
@@ -179,6 +179,13 @@ export function peerToolsOf(
               .join("\n\n"),
             at: nowIso,
             key: `peer_direct:${exchangeId}`,
+            kind: "peer_direct",
+            peerDirect: {
+              ...(inboundDirect ? { asked: inboundDirect.text } : {}),
+              peerId,
+              peerName: peer.name,
+              replied: redacted,
+            },
             refs: [],
           });
           markTurnHeard(agentService.db, s, "finished");

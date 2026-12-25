@@ -5,9 +5,18 @@ import { z } from "zod";
 import { DAY, HOUR } from "../core/clock";
 import { parseJsonWith } from "../core/json";
 import type { EventChannel } from "../events/event-channels";
-import { EVENT_CHANNELS, ownerDayChannelOf } from "../events/event-channels";
+import {
+  EVENT_CHANNELS,
+  OWNER_DAY_CHANNEL_NAME,
+  ownerDayChannelOf,
+} from "../events/event-channels";
 import { wall, zoneNow } from "../memory/time/zone-store";
-import { readAgentServiceStore, readCursor } from "./agent-service-read";
+import {
+  filtersOf,
+  openAssignments,
+  readAgentServiceStore,
+  readCursor,
+} from "./agent-service-read";
 import { ownerAsksSince } from "./thread-reads";
 
 // The owner's day (docs/glossary.md): when his own day began, told from the only signs every phone gives, his openings
@@ -72,6 +81,15 @@ export const eventChannelsOf = (db?: Database): EventChannel[] => [
     db ? readOwnerDayCursor(db) : readOwnerDayFromStore()
   ),
 ];
+
+/** Whether an active agent currently holds an open assignment subscribed to `owner_day`. */
+export function hasOwnerDaySubscriber(db: Database): boolean {
+  return openAssignments(db).some((s) =>
+    filtersOf(s).some(
+      (f) => f.channels?.includes(OWNER_DAY_CHANNEL_NAME) === true
+    )
+  );
+}
 
 /** His day if he opened the app at `now`, his asks since the last opening counted; none on a night with no day before it. */
 export function ownerDayAt(db: Database, now: Date) {
