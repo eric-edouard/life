@@ -4,9 +4,11 @@ import { constants, createGzip } from "node:zlib";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
+import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { briefText } from "../../models/prompt-parts";
+import { registeredPluginTools } from "../../plugins/loader";
 import { connector, connectorOrigin } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { SCOPES } from "./auth";
@@ -65,6 +67,9 @@ export const CONNECTOR_TOOLS = [
   ...SHARED_WRITES.map(connectorWriteOf),
 ];
 
+const BUILT_IN_TOOL_NAMES = new Set(CONNECTOR_TOOLS.map((t) => t.name));
+const MAX_PLUGIN_ERROR_CHARS = 2000;
+
 // At most 512 characters (OpenAI's guidance; a test checks it): the rules every tool shares, said once.
 const instructions = () => briefText("connector-instructions.v4");
 
@@ -121,6 +126,34 @@ export function buildServer(
     tool(server, t);
   }
   registerEvents(server);
+  for (const pt of registeredPluginTools()) {
+    if (BUILT_IN_TOOL_NAMES.has(pt.name)) {
+      log("plugins.skip", {
+        dir: pt.pluginId,
+        reason: `plugin tool "${pt.name}" shadows built-in tool`,
+      });
+      continue;
+    }
+    tool(server, {
+      access: "read",
+      input: pt.input,
+      isData: true,
+      name: pt.name,
+      run: async (args) => {
+        try {
+          return await pt.run(args);
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          throw new Error(
+            asDataOf(pt.name, msg.slice(0, MAX_PLUGIN_ERROR_CHARS)),
+            { cause: error }
+          );
+        }
+      },
+      says: pt.description,
+      surfaces: ["connector", "reads"],
+    });
+  }
   return server;
 }
 

@@ -381,5 +381,21 @@
     "match": "host-commands->plugins",
     "path": ".fallowrc.json",
     "reason": "Plugin lifecycle CLI: host commands manage owner-installed plugins via plugins/plugin-state.ts; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "host-http->plugins",
+    "path": ".fallowrc.json",
+    "reason": "Plugin SDK: MCP connector and reads servers mount read-only plugin tools from plugins/loader; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "host-tests->plugins",
+    "path": ".fallowrc.json",
+    "reason": "Plugin SDK: host HTTP plugin-tools test loads and cleans up plugins via plugins/loader; keep until main baseline records the edge"
   }
 ]
