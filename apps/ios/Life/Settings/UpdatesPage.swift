@@ -465,11 +465,10 @@ struct UpdatesPage: View {
                     if !updates.isPuttingOff {
                         if updates.canRecover, status.supports("retry") {
                             ActionPill(title: "Try again") {
-                                let api = life.api
-                                let report = PhoneReport.FailureTracker.shared.record("updates", action: "retry")
-                                Task { try? await api.reportToDeveloper(report) }
+                                life.reportUiFailure("updates", action: "retry")
                                 Task { await updates.choose(.retry, status: status, for: paired, exchange: exchange) }
                             }
+                            .onAppear { life.reportUiFailure("updates", action: "shown") }
                             .disabled(isPhoneOffline)
                         } else {
                             ActionPill(title: "Check again") { passiveRefresh() }

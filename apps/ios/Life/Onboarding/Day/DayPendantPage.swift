@@ -150,6 +150,7 @@ struct DayPendantPage: View {
                     onboarding.reporter.uiFailure("pendant_pair", action: "retry")
                     look()
                 }
+                .onAppear { onboarding.reporter.uiFailure("pendant_pair", action: "shown") }
             } else if isSearching {
                 DayWait(words: "Looking")
             } else if pairingSince == nil {

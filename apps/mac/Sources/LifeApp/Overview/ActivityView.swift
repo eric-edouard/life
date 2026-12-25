@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
@@ -46,14 +47,23 @@ struct ActivityView: View {
             .ignoresSafeArea()
         }
         .floatingTopBar { layers }
+        .onChange(of: hasFailed) { _, failed in
+            if !failed { UiFailureReporter.shared.clear("activity") }
+        }
     }
 
     private func failed(_ words: String, again: @escaping () -> Void) -> some View {
         HStack(spacing: Brand.Spacing.m) {
             Text(words).foregroundStyle(Brand.muted)
-            Chip(words: "Try again", small: true, act: again)
+            Chip(words: "Try again", small: true) {
+                UiFailureReporter.shared.record("activity", action: "retry") { _ = await Helper.run($0) }
+                again()
+            }
         }
         .font(Brand.sans(Brand.TextSize.line))
+        .onAppear {
+            UiFailureReporter.shared.record("activity", action: "shown") { _ = await Helper.run($0) }
+        }
     }
 
     private func read(_ line: ActivityPage.Line) async {
@@ -62,6 +72,7 @@ struct ActivityView: View {
         let answer = await content(line.opens)
         // Another line may be open by now: its own read answers it.
         guard opened == line.id else { return }
+        if answer != nil { UiFailureReporter.shared.clear("activity") }
         words = answer.map { .read($0) } ?? .failed
     }
 

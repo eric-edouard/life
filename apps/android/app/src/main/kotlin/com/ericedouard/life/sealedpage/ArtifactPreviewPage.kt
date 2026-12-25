@@ -83,6 +83,13 @@ data class ArtifactPreviewPage(val ref: ArtifactRef, val title: String? = null) 
         val pageTitle = (state as? State.Ready)?.title ?: title ?: "Preview"
         PageFrame(app, pageTitle) { padding ->
             Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
+                androidx.compose.runtime.LaunchedEffect(state) {
+                    when (state) {
+                        State.Failed -> app.store.reportUiFailure("artifact_preview", "shown")
+                        is State.Ready -> app.store.uiFailures.clear("artifact_preview")
+                        State.Loading -> {}
+                    }
+                }
                 when (val shown = state) {
                     State.Loading -> QuietNote("Reading…")
                     State.Failed -> Column(
@@ -91,7 +98,10 @@ data class ArtifactPreviewPage(val ref: ArtifactRef, val title: String? = null) 
                         Alignment.CenterHorizontally,
                     ) {
                         QuietNote("Life couldn’t open this private preview.")
-                        Pill("Try again", primary = false) { attempt++ }
+                        Pill("Try again", primary = false) {
+                            app.store.reportUiFailure("artifact_preview", "retry")
+                            attempt++
+                        }
                     }
                     is State.Ready -> SealedPreviewWebView(
                         prepared = shown.prepared,

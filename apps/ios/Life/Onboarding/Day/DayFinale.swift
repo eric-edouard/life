@@ -123,6 +123,8 @@ struct DayFinale: View {
             DayQuiet(title: "Open Life, finish later", act: finishLater)
         }
         // Woken, it is found without a tap.
+        .onAppear { onboarding.reporter.uiFailure("onboarding", action: "shown") }
+        .onDisappear { onboarding.reporter.clearUiFailure("onboarding") }
         .task {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(4)) } catch { return }

@@ -290,6 +290,13 @@ class Store(private val context: Context) {
             PhoneProgressReporter.send(api(), report, isSharingEnabled = diagnosticConsent.isDiagnosticsOn)
         }
     }
+
+    fun reportProgress(report: com.ericedouard.life.settings.phone.PhoneReport?) {
+        val valid = report ?: return
+        scope.launch {
+            PhoneProgressReporter.send(api(), valid, isSharingEnabled = diagnosticConsent.isAnalyticsOn)
+        }
+    }
     val setup = SetupStore(prefs)
     val refusals = PermissionRefusals(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)

@@ -293,6 +293,34 @@ data class RecordVoicePage(
         // Subscribe to uiTick so Compose recomposes on every VoiceSampleSession transition.
         @Suppress("UNUSED_EXPRESSION") uiTick
 
+        val openedAtMs = remember { SystemClock.elapsedRealtime() }
+        val reportedStates = remember { mutableSetOf<String>() }
+        LaunchedEffect(session.phase) {
+            val step = if (mode == VoiceSampleMode.Phrase) "voice" else "hey_life"
+            val state = when (session.phase) {
+                VoiceSampleSession.Phase.Idle -> "prompt"
+                VoiceSampleSession.Phase.Opening -> "starting"
+                is VoiceSampleSession.Phase.Listening -> "recording"
+                VoiceSampleSession.Phase.Closing -> "stopping"
+                VoiceSampleSession.Phase.Refused -> "mic_denied"
+                VoiceSampleSession.Phase.Unclear -> "retry"
+                is VoiceSampleSession.Phase.Kept -> "profile_saved"
+                is VoiceSampleSession.Phase.WakeSeedSaved -> "practice_saved"
+                else -> "review"
+            }
+            if (reportedStates.add("$step:$state")) {
+                val seconds = (SystemClock.elapsedRealtime() - openedAtMs) / 1000.0
+                app.store.reportProgress(
+                    com.ericedouard.life.settings.phone.PhoneReport.voiceSetupState(
+                        step = step,
+                        state = state,
+                        seconds = seconds,
+                        phoneBuild = com.ericedouard.life.BuildConfig.VERSION_CODE.toString(),
+                    ),
+                )
+            }
+        }
+
         fun stopAllPlayback() {
             isLoadingPlayback = false
             playback.stopIf(playbackId)

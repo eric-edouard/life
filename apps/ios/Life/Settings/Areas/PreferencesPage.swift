@@ -7,6 +7,7 @@ import SwiftUI
 /// One Preferences view in Settings (approved variant A): lists editable response preferences from `read_instructions`
 /// and offers scoped reset-all for ONLY `personality` and `format` with confirmation, partial-failure handling and Undo.
 struct PreferencesPage: View {
+    @Environment(LifeStore.self) private var life
     @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<InstructionsView>.self) private var instructions
@@ -23,6 +24,7 @@ struct PreferencesPage: View {
             ask: .preferences
         ) {
             if let view = instructions.value {
+                EmptyView().onAppear { life.clearUiFailure("settings") }
                 if reachability.isOutOfReach {
                     SettingsNoteLine(text: "Last known, from before the connection was lost.")
                         .padding(.bottom, Metrics.Spacing.m)
@@ -88,9 +90,17 @@ struct PreferencesPage: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                     ReadWait(state: instructions[""])
                     if case .failed = instructions[""].shown() {
-                        GlassKey(title: "Try again") { retryRefresh() }
+                        GlassKey(title: "Try again") {
+                            life.reportUiFailure("settings", action: "retry")
+                            retryRefresh()
+                        }
+                        .onAppear { life.reportUiFailure("settings", action: "shown") }
                     } else if case .unreachable = instructions[""].shown() {
-                        GlassKey(title: "Try again") { retryRefresh() }
+                        GlassKey(title: "Try again") {
+                            life.reportUiFailure("settings", action: "retry")
+                            retryRefresh()
+                        }
+                        .onAppear { life.reportUiFailure("settings", action: "shown") }
                     }
                 }
             }

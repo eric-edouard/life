@@ -64,11 +64,7 @@ struct BackupPage: View {
                 DayButton(title: "Next") { leave(.next) }
             } else if let folder {
                 DayButton(title: failure == nil ? "Keep a copy" : "Try again", isBusy: isSaving) {
-                    if failure != nil {
-                        let api = life.api
-                        let report = PhoneReport.FailureTracker.shared.record("backup", action: "retry")
-                        Task { try? await api.reportToDeveloper(report) }
-                    }
+                    if failure != nil { life.reportUiFailure("backup", action: "retry") }
                     keep(in: folder)
                 }
                 DayQuiet(title: "Do it on my computer") { isAtComputer = true }.disabled(isSaving)
@@ -77,6 +73,12 @@ struct BackupPage: View {
             }
         }
         .task { await look() }
+        .onChange(of: failure) { _, next in
+            if next != nil { life.reportUiFailure("backup", action: "shown") }
+        }
+        .onChange(of: isOn) { _, next in
+            if next { life.clearUiFailure("backup") }
+        }
     }
 
     private var doneLead: String {

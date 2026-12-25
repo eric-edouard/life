@@ -102,7 +102,11 @@ struct MenuBar: View {
                     if failure.canRetry { Chip(words: "Try again") { retry(failure.id) } }
                     if failure.canDismiss { QuietChip(words: "Dismiss") { supervisor.dismiss(failure.id) } }
                 }
-            }.menuRow()
+            }
+            .menuRow()
+            .onAppear {
+                UiFailureReporter.shared.record("host_start", action: "shown") { _ = await Helper.run($0) }
+            }
         }
         if isLoadingIntegrations && supervisor.failures.isEmpty {
             HStack(spacing: Brand.Spacing.row) {

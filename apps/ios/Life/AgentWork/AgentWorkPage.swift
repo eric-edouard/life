@@ -72,9 +72,15 @@ struct AgentWorkPage: View {
         .task { await life.refreshAgentWork() }
         .onChange(of: agentWork[""].phase, initial: true) { _, phase in
             switch phase {
-            case .failed(let why): failure = why
-            case .unreachable, .notPaired: failure = GlanceCopy.canTReachYourComputer
-            case .loaded: failure = nil
+            case .failed(let why):
+                failure = why
+                life.reportUiFailure("activity", action: "shown")
+            case .unreachable, .notPaired:
+                failure = GlanceCopy.canTReachYourComputer
+                life.reportUiFailure("activity", action: "shown")
+            case .loaded:
+                failure = nil
+                life.clearUiFailure("activity")
             case .idle, .loading: break
             }
         }
@@ -82,6 +88,7 @@ struct AgentWorkPage: View {
 
     /// His "Try again": back under the spinner, unlike the poll's own tries.
     private func refresh() {
+        if failure != nil { life.reportUiFailure("activity", action: "retry") }
         failure = nil
         Task { await life.refreshAgentWork() }
     }
