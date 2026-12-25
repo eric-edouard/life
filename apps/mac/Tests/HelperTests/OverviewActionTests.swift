@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import LifeAppCore
 import LifeAppWire
+import LifeSettingsCore
 import LifeWire
 import Testing
 @testable import LifeApp
@@ -455,4 +456,33 @@ internal struct OverviewActionTests {
 }
 
 @MainActor
-private final class Count { var value = 0 }
+private final class Count {
+    var value = 0
+    @Test("overview-screen-today: one level under the switch, he forgets the last hour and excludes an app")
+    internal func forgetsAndExcludes() async throws {
+        let fake = try FakeOverview("all-good")
+        fake.replies["computer-screen today"] = (0, try FakeOverview.screenToday(now: .now), "")
+        await fake.model.read()
+        let drawn = DrawnOverview(fake.model)
+        defer { drawn.close() }
+        fake.model.selected = "computer"
+        await drawn.settle()
+        try drawn.press("Remember the screen", in: try #require(drawn.part("panel.computer")))
+        await FakeOverview.eventually("today is read") { fake.model.screen?.today != nil }
+        await drawn.settle()
+        try drawn.press("Last hour", in: try #require(drawn.part("panel.computer")))
+        await drawn.settle()
+        let panel = try #require(drawn.part("panel.computer"))
+        #expect(drawn.words(in: panel).contains { $0.contains("Paint colours for the hallway") })
+        #expect(!drawn.words(in: panel).contains { $0.contains("Train times to the lake") })
+        try drawn.press("Forget 4 windows", in: panel)
+        await FakeOverview.eventually("they are gone") { fake.model.screen?.forgetting == .done }
+        // An hour, and the moment the helper takes to start.
+        let minutes = fake.ran.compactMap { $0.split(separator: " ").last.flatMap { Double($0) } }
+        #expect(minutes.contains { $0 > 60 && $0 < 61 })
+        await fake.model.screen?.exclude("Diary")
+        #expect(fake.ran.contains("settings choose screen-app:Diary excluded"))
+        fake.model.selected = nil
+        #expect(fake.model.screen == nil)
+    }
+}

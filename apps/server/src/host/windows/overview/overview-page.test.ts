@@ -56,6 +56,8 @@ const host = {
   ran: [] as string[][],
   restarted: [] as string[],
   run: undefined as SetupRunner | undefined,
+  /** What Life read on this made-up PC's screen. */
+  today: undefined as object | undefined,
   text: activityText as ActivityText | undefined,
   whatsapp: [] as string[],
 };
@@ -75,6 +77,15 @@ const setup = serveSetup(
     host.ran.push(args);
     if (host.run) {
       return await host.run(args, input, onLine, signal);
+    }
+    if (args[1] === "today") {
+      // The command prints its answer over several lines.
+      for (const line of (JSON.stringify(host.today, null, 2) ?? "").split(
+        "\n"
+      )) {
+        onLine(line);
+      }
+      return { code: host.today ? 0 : 1 };
     }
     if (args.includes("--dry")) {
       onLine(JSON.stringify(host.preview));
@@ -529,7 +540,7 @@ const panelDrawn = () => {
         detail: one.querySelector(".small span")?.textContent ?? "",
         fix: all(one, ".small button").map((el) => el.textContent),
         id: one.dataset.control,
-        label: one.querySelector(".pair > span")?.textContent,
+        label: one.querySelector(".pair > span, .deeper")?.textContent,
         look: one.dataset.look,
         now:
           menu?.value ??
@@ -538,7 +549,9 @@ const panelDrawn = () => {
           null,
         offered: menu
           ? [...menu.options].map((el) => el.textContent)
-          : all(one, ".pair:not(.small) button").map((el) => el.textContent),
+          : all(one, ".pair:not(.small) button:not(.deeper)").map(
+              (el) => el.textContent
+            ),
       };
     }),
     facts: all(panel, ".fact").map((one) => [
@@ -1181,6 +1194,128 @@ inBrowser(
     await page.evaluate(() => sessionStorage.setItem("key", "wrong"));
     await page.reload();
     await page.getByText("This page is no longer connected").waitFor();
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  20_000
+);
+
+/** A made-up day on this PC's screen that ends now. */
+function dayOf(titles: readonly (readonly [number, string, string])[]) {
+  const now = Date.now();
+  return {
+    apps: [
+      { app: "msedge", excludedAs: null, name: "Microsoft Edge" },
+      { app: "olk", excludedAs: null, name: "Outlook" },
+      { app: "Diary", excludedAs: "Diary", name: "Diary" },
+    ],
+    count: titles.length,
+    from: new Date(now - 8 * 60 * 60_000).toISOString(),
+    marks: titles.map(([minutes, appName, title]) => ({
+      app: appName === "Outlook" ? "olk" : "msedge",
+      appName,
+      at: new Date(now - minutes * 60_000).toISOString(),
+      title,
+    })),
+  };
+}
+const DAY = [
+  [4, "Microsoft Edge", "Tyres for a 28 inch wheel"],
+  [9, "Outlook", "Invoice from the garage"],
+  [50, "Microsoft Edge", "Paint colours for the hallway"],
+  [140, "Microsoft Edge", "<b>Train times</b>"],
+  [320, "Outlook", "Keys for Saturday"],
+] as const;
+
+test("today's screen wants the key, and forgetting takes a real time from this page alone", async () => {
+  host.today = dayOf(DAY);
+  const url = `${origin}/overview/screen`;
+  expect((await fetch(url)).status).toBe(401);
+  const read = await fetch(url, { headers: { authorization } });
+  expect(await read.json()).toEqual(host.today);
+  host.today = undefined;
+  expect((await fetch(url, { headers: { authorization } })).status).toBe(503);
+  const ran = host.ran.length;
+  for (const body of [
+    {},
+    { minutes: 0 },
+    { minutes: 1441 },
+    { minutes: "9" },
+  ]) {
+    expect(
+      (await post("/overview/screen/forget", JSON.stringify(body))).status
+    ).toBe(400);
+  }
+  expect(
+    (
+      await post("/overview/screen/forget", '{"minutes":9}', {
+        origin: "http://evil.example",
+      })
+    ).status
+  ).toBe(403);
+  expect(host.ran).toHaveLength(ran);
+});
+
+inBrowser(
+  "one level under Remember the screen: his day as marks, a time shows what goes, and an app is excluded",
+  async () => {
+    host.overview = stateOf("all-good");
+    host.today = dayOf(DAY);
+    const page = await drawn(await windowOf());
+    await nodeIn(page, "computer").click();
+    await page.getByRole("button", { name: "Remember the screen" }).click();
+    await page.locator(".seen").first().waitFor();
+    expect(await page.locator(".seen").count()).toBe(5);
+    expect(await page.locator(".seen.going").count()).toBe(0);
+    await capture(page, "screen-today");
+
+    await page.getByRole("button", { name: "Last hour" }).click();
+    expect(await page.locator(".seen.going").count()).toBe(3);
+    expect(
+      await wordsOf(page.locator("ul.going li > span:nth-child(2)"))
+    ).toEqual(DAY.slice(0, 3).map(([, , title]) => title));
+    await capture(page, "screen-forget");
+
+    // No answer: said, and tried again. Then they are gone.
+    host.run = (args, _input, onLine) => {
+      if (args[1] === "forget") {
+        return Promise.resolve({ code: 1 });
+      }
+      onLine(JSON.stringify(host.today));
+      return Promise.resolve({ code: 0 });
+    };
+    await page.getByRole("button", { name: "Forget 3 windows" }).click();
+    await page.getByText("can’t tell if they’re gone").waitFor();
+    host.run = undefined;
+    host.today = dayOf(DAY.slice(3));
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByText("✓ Forgotten").waitFor();
+    const minutes = Number(
+      host.ran.findLast((args) => args[1] === "forget")?.at(2)
+    );
+    expect(minutes).toBeGreaterThan(60);
+    expect(minutes).toBeLessThan(61);
+    await page.waitForFunction(
+      () => document.querySelectorAll(".seen").length === 2
+    );
+
+    await page.getByRole("button", { name: "Outlook" }).click();
+    await page.getByRole("button", { name: "Other app" }).click();
+    await page.getByLabel("Its name").fill("Paint");
+    await page.keyboard.press("Enter");
+    await page.locator("dialog").waitFor({ state: "detached" });
+    await expect
+      .poll(() => host.ran.filter((args) => args[0] === "settings"))
+      .toEqual([
+        ["settings", "choose", "screen-app:Outlook", "excluded"],
+        ["settings", "choose", "screen-app:Paint", "excluded"],
+      ]);
+    // Escape goes back up, then closes.
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: "Open at login" })
+      .or(page.getByRole("switch", { name: "Open at login" }))
+      .waitFor();
     expect(errors).toEqual([]);
     await page.close();
   },

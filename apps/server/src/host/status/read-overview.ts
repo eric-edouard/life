@@ -21,6 +21,10 @@ import { systemZone } from "../../core/platform";
 import { isBackupOn, settings } from "../../core/settings";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import {
+  baseLanguageOf,
+  languageNameOf,
+} from "../../memory/identity/languages";
+import {
   readLatestMatterChanges,
   readMatterTitles,
 } from "../../memory/matters/matter-direct";
@@ -87,7 +91,6 @@ import {
 import { headlineOf } from "./overview-headline";
 import {
   durationWordsOf,
-  languageNameOf,
   nodeOnThisComputer,
   overviewNodeOf,
 } from "./overview-words";
@@ -462,7 +465,12 @@ export const OVERVIEW_READS = {
       return undefined;
     }
     const { language, ok } = await ocrStatus();
-    return ok ? undefined : languageNameOf(language);
+    if (ok) {
+      return undefined;
+    }
+    return language
+      ? languageNameOf(baseLanguageOf(language))
+      : "your language";
   },
   engines: readReadyEngines,
   /** Whose hold it is, read with whether there is one: apart, a hold just lifted would be blamed on another app. */

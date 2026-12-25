@@ -137,7 +137,9 @@ const STROKES = {
 /** An icon this page has no drawing for is a plain dot, never a broken picture. */
 const UNKNOWN = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z";
 const GLYPHS = {
+  back: "M14.5 5.5 8 12l6.5 6.5",
   close: "M6 6l12 12M18 6 6 18",
+  deeper: "M9.5 5.5 16 12l-6.5 6.5",
   file: "M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5ZM13.5 3v5.5H19M12 12v5.5M9.5 15l2.5 2.5 2.5-2.5",
 };
 

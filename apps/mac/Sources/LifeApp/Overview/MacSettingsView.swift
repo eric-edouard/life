@@ -14,7 +14,7 @@ struct MacSettingsView: View {
     }
 
     private static let sidebarWidth: CGFloat = 230
-    private static let theme = SettingsTheme(
+    static let theme = SettingsTheme(
         bg: Brand.bg,
         fg: Brand.fg,
         tile: Brand.tile,

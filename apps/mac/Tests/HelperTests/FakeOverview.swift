@@ -18,6 +18,36 @@ internal final class FakeOverview {
         return try JSONDecoder.life().decode(T.self, from: Data(contentsOf: file))
     }
 
+    /// A made-up day on this Mac's screen that ends `now`: what `life computer-screen today` prints.
+    nonisolated internal static func screenToday(now: Date) throws -> String {
+        let seen: [(minutes: Double, app: String, name: String, title: String)] = [
+            (4, "com.apple.Safari", "Safari", "Tyres for a 28 inch wheel"),
+            (9, "com.apple.mail", "Mail", "Invoice from the garage"), (35, "com.apple.Notes", "Notes", "Hallway"),
+            (50, "com.apple.Safari", "Safari", "Paint colours for the hallway"),
+            (140, "com.apple.Safari", "Safari", "Train times to the lake"),
+            (190, "com.apple.Photos", "Photos", "Autumn"), (320, "com.apple.mail", "Mail", "Keys for Saturday"),
+            (350, "com.apple.Safari", "Safari", "Alder cabin, by the lake"),
+        ]
+        let marks = seen.map { one in
+            [
+                "app": one.app, "appName": one.name, "at": now.addingTimeInterval(-one.minutes * 60).ISO8601Format(),
+                "title": one.title,
+            ]
+        }
+        let apps: [[String: Any]] = [
+            ["app": "com.apple.Safari", "excludedAs": NSNull(), "name": "Safari"],
+            ["app": "com.apple.mail", "excludedAs": NSNull(), "name": "Mail"],
+            ["app": "com.apple.Notes", "excludedAs": NSNull(), "name": "Notes"],
+            ["app": "com.apple.Photos", "excludedAs": NSNull(), "name": "Photos"],
+            ["app": "Diary", "excludedAs": "Diary", "name": "Diary"],
+        ]
+        let whole: [String: Any] = [
+            "apps": apps, "count": marks.count, "from": now.addingTimeInterval(-8 * 3600).ISO8601Format(),
+            "marks": marks,
+        ]
+        return String(decoding: try JSONSerialization.data(withJSONObject: whole), as: UTF8.self)
+    }
+
     internal var overview: Result<OverviewState, HelperReadFailure>
     internal var info: Info
     internal var pages: [String: Result<ActivityPage, HelperReadFailure>] = [:]
