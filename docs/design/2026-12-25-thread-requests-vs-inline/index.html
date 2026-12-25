@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requests in the thread · Life</title>
+<style>
+/* assets/brand/tokens.css, copied 25 Dec 2026 */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,200..800;1,9..40,200..800&display=swap");
+:root {
+  --bg: light-dark(#f3f4f5, #000000);
+  --fg: light-dark(#0d0e11, #fff8ea);
+  --card: light-dark(#e8e9eb, #0b0c0e);
+  --tile: light-dark(#e8e9eb, #111214);
+  --sheet: light-dark(#f3f4f5, #000000);
+  --raised: light-dark(#f3f4f5, #1a1c20);
+  --paper: light-dark(#fbfbfa, #131416);
+  --muted: light-dark(#57544f, #8a867e);
+  --faint: light-dark(#6c6964, #85817a);
+  --line: light-dark(#d8d9dc, #1f2024);
+  --frame: light-dark(#aeb1b7, #44474e);
+  --flag: light-dark(#b3412b, #f0896f);
+  --ai: light-dark(#33468f, #9aa8ec);
+  --ok: light-dark(#2c7a4b, #78b88a);
+  --warn: light-dark(#b45f06, #f5a742);
+  --critical: light-dark(#c4261a, #ff5f4a);
+  --on: light-dark(#f3f4f5, #000000);
+  --switch-on: light-dark(#3b3935, #56534e);
+  --sans:
+    "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI",
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --tint: color-mix(in srgb, var(--fg) 10%, transparent);
+  --glass: color-mix(in srgb, var(--fg) 14%, transparent);
+  --wash: color-mix(in srgb, var(--fg) 5%, transparent);
+  --face-rose: light-dark(#a3345e, #ee8fb1);
+  --face-amber: light-dark(#8f5510, #f2ad5b);
+  --face-sand: light-dark(#7a5a24, #e3c48f);
+  --face-sage: light-dark(#3f6b35, #a7cf96);
+  --face-teal: light-dark(#126e66, #6cd0c4);
+  --face-sky: light-dark(#1f5f8b, #86c5f0);
+  --face-orchid: light-dark(#6a3ba6, #c59bf0);
+  --face-silver: light-dark(#555963, #c4c7cf);
+  --control-radius: 12px;
+  --block-radius: 18px;
+  --panel-radius: 22px;
+  --mark-scale: 0.78;
+  --text-thread-body: 17px;
+  --text-thread-headline: 48px;
+  --thread-speaker-gap: 28px;
+  --text-greeting: 48px;
+  --text-idea: 44px;
+  --text-question: 34px;
+  --text-widget-title: 24px;
+  --text-widget-title-large: 28px;
+  --text-widget-headline: 36px;
+  --text-widget-minutes: 56px;
+  --text-widget-minutes-large: 84px;
+  --text-onboarding-title: 30px;
+  --text-profile: 26px;
+  --text-header: 19px;
+  --text-title: 16px;
+  --text-body: 15px;
+  --text-line: 13.5px;
+  --text-heading: 13px;
+  --text-meta: 11.5px;
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* page */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+:root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",sans-serif;--ease:cubic-bezier(.22,1,.36,1);
+/* WhatsApp's own colours on its drafts (ChatColours.swift) */
+--wa:light-dark(#1fa855,#06cf9c);--wa-sent:light-dark(#d9fdd3,#005c4b);--wa-text:light-dark(#111b21,#e9edef)}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.45 var(--ui);-webkit-font-smoothing:antialiased}
+button,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;text-align:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--ai);outline-offset:3px}
+h1,h2,h3,p,ol,ul,table{margin:0}
+svg{display:block;overflow:visible;flex:none}
+.ic{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+
+main{max-width:1680px;margin:0 auto;padding:40px 40px 80px}
+.intro{display:flex;justify-content:space-between;align-items:flex-start;gap:24px}
+h1{font:600 44px/1.05 var(--sans);letter-spacing:-.025em;text-wrap:balance}
+.lede{margin-top:12px;max-width:62ch;color:var(--muted)}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{min-height:44px;padding:0 17px;border-radius:22px;background:var(--tint);font-size:15px;font-weight:600;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--fg);color:var(--on)}
+.ctl{display:grid;grid-template-columns:88px 1fr;gap:12px 16px;align-items:center;margin:30px 0 24px}
+.ctl>span{color:var(--muted);font-size:15px}
+.stage{display:flex;justify-content:center;gap:36px;--z:1}
+.one{zoom:var(--z);width:393px}
+.whose{height:48px;text-align:center;font-size:17px;font-weight:600}
+.whose small{font-size:15px;font-weight:400;color:var(--muted);margin-left:7px}
+.cap{max-width:66ch;margin:24px auto 0;text-align:center;min-height:100px;text-wrap:balance}
+.cap b{display:block;font-weight:600}.cap p{color:var(--muted)}
+.why{max-width:1040px;margin:44px auto 0;display:grid;grid-template-columns:minmax(0,1fr);gap:44px}
+h2{font:600 28px/1.15 var(--sans);letter-spacing:-.02em;margin-bottom:14px}
+.why p+p{margin-top:10px}.why p{max-width:70ch}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 20px 9px 0;font-weight:400}
+thead th{color:var(--muted)}tbody th{font-weight:600;width:20%}
+
+/* phone */
+.phone{position:relative;width:393px;height:812px;border-radius:54px;overflow:hidden;background:var(--bg);isolation:isolate;font-size:17px;box-shadow:0 0 0 8px var(--line)}
+.stat{position:absolute;z-index:5;inset:0 0 auto;height:50px;display:flex;justify-content:space-between;align-items:center;padding:8px 30px 0;font-size:16px;font-weight:600;pointer-events:none}
+.stat i{width:25px;height:12px;border-radius:4px;background:currentColor}
+.edge{position:absolute;z-index:2;inset:0 0 auto;height:104px;background:linear-gradient(var(--bg) 45%,transparent);pointer-events:none}
+.edge.b{inset:auto 0 0;height:150px;background:linear-gradient(transparent,var(--bg) 70%)}
+.glass{background:color-mix(in srgb,var(--fg) 11%,color-mix(in srgb,var(--bg) 76%,transparent));backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+.round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
+.top{position:absolute;z-index:4;top:54px;left:16px;right:16px;display:flex;justify-content:space-between}
+.mid{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain;padding:112px 16px 156px;display:flex;flex-direction:column;gap:28px}
+.mid::-webkit-scrollbar{display:none}
+.mid>:first-child{margin-top:auto}
+.comp{position:absolute;z-index:4;left:12px;right:12px;bottom:72px;height:54px;border-radius:27px;display:flex;align-items:center;gap:8px;padding:0 6px;color:var(--muted)}
+.comp span{flex:1}.comp .round{width:42px;height:42px;background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg)}
+.tabs{position:absolute;z-index:4;left:0;right:0;bottom:18px;display:flex;justify-content:center;gap:20px}
+.tabs span{width:66px;height:40px;border-radius:20px;display:grid;place-items:center;color:var(--muted)}
+.tabs .on{background:color-mix(in srgb,var(--fg) 18%,transparent);color:var(--fg)}
+
+/* the thread */
+.me{align-self:flex-end;background:var(--tint);border-radius:22px;padding:13px 18px;max-width:85%;line-height:1.4}
+.turn{display:grid;gap:12px;min-width:0}
+.say{line-height:1.52}.say p+p,.say p+ol,.say ol+p{margin-top:10px}
+.say ol{padding-left:26px;display:grid;gap:10px}.say li::marker{color:var(--muted)}
+.lk{display:inline;color:var(--ai);font-size:17px;line-height:inherit}
+.lk u{text-decoration-thickness:1px;text-underline-offset:3px}.lk .nw{white-space:nowrap}
+.from{display:flex;align-items:center;gap:12px;font-size:11.5px;min-height:44px;margin-bottom:-6px}
+.from:before,.from>i{content:"";flex:1;height:1px;background:var(--line)}
+.from b{font-weight:650;opacity:.7}.from span{color:var(--muted);font-variant-numeric:tabular-nums;margin-left:4px}
+.x{width:44px;height:44px;display:grid;place-items:center;color:var(--muted);margin:0 -10px 0 -8px}
+
+/* shared pieces */
+.disc{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--tint);font:600 17px/1 var(--ui)}
+.disc.face{color:var(--c);background:color-mix(in srgb,var(--c) 18%,var(--bg))}
+.t{flex:1;min-width:0;overflow-wrap:anywhere}
+.t b,.t small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.t b{font-size:16px;font-weight:600;line-height:1.3}.t small{font-size:13.5px;line-height:1.35;color:var(--muted);margin-top:2px}
+.t small.flag,.flag{color:var(--flag)}
+.verb{min-width:64px;min-height:32px;padding:0 14px;border-radius:16px;background:var(--tint);font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;flex:none}
+.verb.main{background:var(--fg);color:var(--on)}
+.cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border-radius:24px;padding:6px 18px;font-size:15px;font-weight:600;text-align:center;background:var(--tint);transition:transform .18s,opacity .18s}
+.cta.main{background:var(--fg);color:var(--on)}
+.cta:active,.verb:active,.round:active{transform:scale(.97)}
+.ctas{display:grid;gap:8px}
+.quiet{min-height:44px;color:var(--muted);font-size:13.5px;font-weight:600}.quiet small{font-size:11.5px;font-weight:400;margin-left:6px}
+.quiets{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:0 18px;margin-top:-4px}
+.note{font-size:13.5px;line-height:1.4;color:var(--muted)}
+.fold{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .38s var(--ease),opacity .25s,visibility .38s}
+.fold>div{overflow:hidden;min-height:0}.fold>div>*:last-child{margin-bottom:4px}
+.open>.fold{grid-template-rows:1fr;opacity:1;visibility:visible}
+.pad{display:grid;gap:12px;padding-top:8px}
+.spin{border-radius:50%;width:18px;height:18px;border:2px solid var(--tint);border-top-color:currentColor;animation:sp .8s linear infinite;flex:none}
+.verb.main .spin,.cta.main .spin{border-color:color-mix(in srgb,var(--on) 25%,transparent);border-top-color:var(--on)}
+.verb .spin{width:14px;height:14px}
+.load{height:132px;display:grid;place-items:center;color:var(--muted)}.load .spin{width:30px;height:30px;animation-duration:1.8s}
+@keyframes sp{to{transform:rotate(360deg)}}
+.done{display:flex;align-items:center;gap:12px;min-height:44px;color:var(--muted);font-size:15px;animation:in .3s}
+.done .ic{color:var(--ok)}.done.was .ic{color:var(--muted)}.done .t{flex:1}.done button{min-height:44px;font-size:13.5px;font-weight:600;padding:0 2px}
+@keyframes in{from{opacity:0}}
+.quote{position:relative;padding-left:14px;font-size:15px;line-height:1.42}
+.quote:before{content:"";position:absolute;left:0;top:3px;bottom:3px;width:3px;border-radius:2px;background:var(--frame)}
+.quote small{display:block;color:var(--muted);font-size:13.5px;margin-top:3px}
+
+/* a draft: the same in every variant */
+.dw,.dgo{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.dhead{display:flex;align-items:center;gap:12px;min-height:44px}
+.dto{justify-self:end;display:flex;align-items:center;gap:3px;min-height:44px;margin:-6px 0 -10px;font-size:13.5px;color:var(--muted)}
+.dhead .t small{white-space:nowrap;display:flex;align-items:center;gap:3px;margin:1px 0 0}
+.see{display:flex;align-items:center;gap:3px;min-height:44px;color:var(--ai);font-size:13.5px;font-weight:600;white-space:nowrap}
+.dr{margin-left:auto;width:fit-content;max-width:88%;position:relative;border-radius:20px;padding:9px 14px;line-height:1.36;background:color-mix(in srgb,var(--wa) 14%,transparent);overflow-wrap:anywhere;transition:background .3s,color .3s,opacity .25s}
+.dr:after{content:"";position:absolute;inset:0;border-radius:20px;border:1.25px dashed color-mix(in srgb,var(--wa) 60%,transparent);pointer-events:none;transition:opacity .3s}
+.dr.solid{background:var(--wa-sent);color:var(--wa-text)}.dr.solid:after{opacity:0}.dr.dim{opacity:.4}
+.dbar{display:flex;justify-content:flex-end;align-items:center;gap:0;min-height:44px;margin:-6px -6px 0 0;font-size:13.5px;color:var(--muted)}
+.dbar button{height:44px;min-width:44px;display:grid;place-items:center;color:var(--fg)}
+.dbar button>span{height:32px;min-width:32px;border-radius:16px;display:grid;place-items:center;font-size:13.5px;font-weight:600}
+.dbar .word{padding:0 6px}.dbar .word>span{padding:0 14px}
+.dbar .send>span{background:var(--wa-sent);color:var(--wa-text)}
+.dbar .st{display:flex;align-items:center;gap:7px;padding-right:8px}.dbar .st.ok{color:var(--ok);font-weight:600}
+.dbar .shim{padding-right:4px;animation:br 1.4s ease-in-out infinite alternate}@keyframes br{to{opacity:.45}}
+.dwhy{text-align:right;font-size:13.5px;line-height:1.4;padding-right:4px}
+.clip{font-size:15px;line-height:1.42;background:var(--wash);border-radius:18px;padding:12px 14px}
+.clip span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+
+/* Today: ThreadRequestCompactHeader and ChatLinkRow as built */
+.T .rows{display:grid;gap:4px}
+.T .head{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:4px 0}
+.T .head>.ic:first-child{color:var(--muted)}
+.T .head .t b{font-size:17px;font-weight:400;color:var(--ai);line-height:1.4}
+.T .head>.fic{color:var(--muted);transform:rotate(180deg);transition:transform .3s var(--ease)}.T .open>.head>.fic{transform:none}
+.T .done .t{text-decoration:line-through}
+
+/* A: a row whose last word is the act */
+.A .rows{display:grid;gap:8px}
+.A .head{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:6px 0;transition:transform .18s}
+.A .head:active{transform:scale(.985)}
+.A .rq{transition:margin .38s var(--ease)}.A .rq.open:not(:last-child){margin-bottom:14px}
+.A .end{display:grid;justify-items:end;align-items:center;flex:none}.A .end>*{grid-area:1/1;transition:opacity .22s,transform .3s var(--ease)}
+.A .end .fic{opacity:0;transform:rotate(90deg);color:var(--muted)}
+.A .open .end .verb{opacity:0;transform:scale(.9)}.A .open .end .fic{opacity:1;transform:none}
+
+/* B: one quiet surface per turn */
+.B .rows{background:var(--card);border-radius:18px;padding:8px 16px;display:grid;gap:4px}
+.B .rows.solo{padding:16px}
+.B .head{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:4px 0}
+.B .solo .head{min-height:0;padding:0}
+.B .head .t b{transition:font-size .25s var(--ease)}.B .open>.head .t b,.B .solo .head .t b{font-size:19px;font-weight:650;line-height:1.25}
+.B .head>.fic{color:var(--muted);transform:rotate(180deg);transition:transform .3s var(--ease)}.B .open>.head>.fic{transform:none}
+.B .go{color:var(--muted)}
+.B .pad{padding:10px 0 8px}.B .solo .pad{padding:16px 0 0}
+.B .disc.face{background:color-mix(in srgb,var(--c) 18%,var(--card))}
+.B .rows.dslab{padding:14px 12px 8px}.B .dslab .dhead,.B .dslab .dhead>.t{gap:8px!important}
+
+/* C: Life's side asks, his side answers */
+.C .rows{display:grid;gap:8px;justify-items:end}.C .rq{width:100%;display:grid;justify-items:end}
+.C .cp{display:inline-flex;align-items:center;gap:9px;min-height:44px;max-width:88%;padding:9px 17px;border-radius:22px;background:var(--tint);font-size:15px;font-weight:600;line-height:1.3}
+.C .cp.main{background:var(--fg);color:var(--on)}
+.C .open>.cp{display:none}
+.C .fold{width:100%}.C .ask{display:flex;gap:10px;align-items:flex-start}.C .ask p{flex:1;font-weight:600;line-height:1.45}
+.C .ask small{display:block;font-weight:400;font-size:13.5px;color:var(--muted)}
+.C .ask button{width:44px;height:44px;display:grid;place-items:center;color:var(--muted);margin:-9px -10px 0 0}
+.C .ctas{justify-items:end}.C .cta{width:auto;max-width:88%;min-height:44px}
+.C .done{justify-content:flex-end}.C .done .t{flex:0 1 auto}
+
+/* a pushed page */
+.pg{position:absolute;z-index:8;inset:0;background:var(--bg);transform:translateX(100%);transition:transform .42s var(--ease);visibility:hidden;padding:54px 20px 0}
+.pg.on{transform:none;visibility:visible}.pg.off{visibility:visible}
+.pnav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;margin:0 -4px 26px;font-size:15px;color:var(--muted)}
+.pnav button:last-child:not(:first-child){justify-self:end;color:var(--fg);font-weight:600;min-height:44px;padding:0 16px;border-radius:22px}
+.pg .h{font:600 30px/1.12 var(--sans);letter-spacing:-.025em;margin-bottom:18px;text-wrap:balance}
+.pg .bod{display:grid;gap:14px}
+.clipc{background:var(--card);border-radius:18px;padding:18px;display:grid;gap:16px;font-size:19px;line-height:1.5}
+.clipc div{display:flex;align-items:center;gap:14px;font-size:13.5px;color:var(--muted)}
+.toast{position:absolute;z-index:9;top:58px;left:50%;transform:translate(-50%,-70px);opacity:0;border-radius:22px;padding:0 6px 0 18px;min-height:44px;display:flex;align-items:center;gap:12px;font-size:15px;white-space:nowrap;transition:transform .4s var(--ease),opacity .25s;visibility:hidden}
+.toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}.toast button{min-height:44px;padding:0 12px;font-weight:600}
+
+@media(max-width:820px){
+main{padding:22px 16px 60px}h1{font-size:32px}
+.ctl{grid-template-columns:1fr;gap:6px;margin:22px -16px 14px}.ctl>span{padding:0 16px}
+.ctl .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:0 16px 6px}
+.vw,.vwl{display:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}.pg{transform:none;opacity:0;transition:opacity .2s!important}.pg.on{opacity:1}.shim{animation:none!important}.spin{animation:br .8s infinite alternate!important}}
+</style>
+</head>
+<body>
+<main>
+<div class="intro"><div>
+<h1>Requests in the thread</h1>
+<p class="lede">An indigo link belongs inside a sentence. When Life needs one thing from you, it should look like it is asking. Three ways to draw that, beside today’s. All people and chats are made up.</p></div>
+<div class="seg" id="theme"></div></div>
+<div class="ctl">
+<span>Situation</span><div class="seg" id="scenes"></div>
+<span>State</span><div class="seg" id="states"></div>
+<span>Structure</span><div class="seg" id="variants"></div>
+<span class="vwl">Show</span><div class="seg vw" id="view"></div>
+</div>
+<div class="stage" id="stage"></div>
+<div class="cap" id="cap" aria-live="polite"></div>
+
+<div class="why">
+<section><h2>Recommended: A, the verb row</h2>
+<p>One rule covers the whole thread. <b>Indigo opens something. A pill asks for something.</b> The words carry the request in cream, the pill says what you will do, and the whole row is the target.</p>
+<p>It keeps the thread a conversation: no boxes, nothing new to learn, and the row matches the one already on a matter’s page. A lone request gets the cream pill. Beside an open request, the others get quiet ones, so one thing leads.</p></section>
+<section><h2>The three, compared</h2><div class="scroll"><table>
+<thead><tr><th></th><th>A. Verb row</th><th>B. One surface</th><th>C. Your side</th></tr></thead><tbody>
+<tr><th>What says “asking”</th><td>A pill with a verb at the end of the row</td><td>A quiet surface that holds every request of the turn</td><td>Its place: Life asks on the left, you answer on the right</td></tr>
+<tr><th>One small request</th><td>One line, 60 pt</td><td>A block, about 150 pt</td><td>A sentence and a pill</td></tr>
+<tr><th>Three at once</th><td>Easy to scan: who, what, verb</td><td>Easy to scan, but reads as a small dashboard</td><td>Compact, but a pill has no room for a face, a day or a reason</td></tr>
+<tr><th>A draft</th><td>Sits on the page as it does today</td><td>A dashed bubble inside a box: two frames</td><td>The best fit: the draft is already on your side</td></tr>
+<tr><th>Risk</th><td>The pill must say the truth: it opens the request, it never answers by itself</td><td>Goes against “few cards” on the pure black page</td><td>Pills look like suggested follow-ups, which only ask Life a question</td></tr>
+</tbody></table></div></section>
+<section><h2>The word on the pill</h2><div class="scroll"><table><tbody>
+<tr><th>Start</th><td>A short walk, such as naming voices. Opens its page.</td></tr>
+<tr><th>Choose</th><td>Two or more answers. Opens in place.</td></tr>
+<tr><th>Review</th><td>Exact words or an event to approve. Opens in place, and Send stays inside.</td></tr>
+<tr><th>Answer</th><td>One question about someone. Opens in place.</td></tr>
+<tr><th>Check</th><td>Something you must see before a yes, such as a payment. Opens its page.</td></tr>
+</tbody></table></div></section>
+<section><h2>When Life writes a link, and when it asks</h2><div class="scroll"><table><tbody>
+<tr><th>Inline link</th><td>The thing is mentioned inside a sentence, or it is a step in a numbered list whose order matters.</td></tr>
+<tr><th>Request</th><td>The turn itself asks for it, alone or with others that can be answered in any order.</td></tr>
+<tr><th>Never both</th><td>When a turn shows a request, its words don’t link to that same request.</td></tr>
+<tr><th>More answers</th><td>An extra answer is one quiet word under the draft’s buttons. It never turns the draft back into a link.</td></tr>
+</tbody></table></div></section>
+</div>
+</main>
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+// Glyph.swift's own paths and weights
+const G={wave:['M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2',1.8],bubble:['M4 5.5h16v10H9l-5 4z',1.8],open:['M8 16 16 8M9.5 8H16v6.5',1.8],tick:['m5 12.5 4.5 4.5L19 7.5',2.2],fold:['m6 15 6-6 6 6',2],close:['M6 6l12 12M18 6 6 18',2],back:['m14.5 5-7 7 7 7',2.2],plus:['M12 5v14M5 12h14',2],mic:['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3',2],pendant:['M17 15.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM6 3l3.5 8M18 3l-3.5 8',1.8],clock:['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2',1.8],play:['M8 6.5 18 12 8 17.5Z',1.8],shield:['M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z',1.8],card:['M5.5 5.5h13A2.5 2.5 0 0 1 21 8v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16V8a2.5 2.5 0 0 1 2.5-2.5ZM3 10h18M7 15h4',1.8],calendar:['M6.5 5.5h11a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8a2.5 2.5 0 0 1 2.5-2.5ZM4 10h16M8.5 3.5v4M15.5 3.5v4',1.8],trash:['M4 6.5h16M9.5 6.5V4h5v2.5M6 6.5l1 12.5A1.5 1.5 0 0 0 8.5 20.5h7A1.5 1.5 0 0 0 17 19l1-12.5M10 10.5v6M14 10.5v6',1.8],pencil:['M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497ZM15 5l4 4',1.8],sparkle:['M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z',1.8],
+train:['M8 3.5h8a3 3 0 0 1 3 3V14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6.500a3 3 0 0 1 3-3ZM5 11h14M9 14h0M15 14h0M8.500 17 6.500 20.500M15.500 17l2 3.500',1.8],
+settings:['M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',1.8]};
+const LIFE='M5.67 20.58Q5.62 20.58 5.62 20.42 5.62 20.25 5.69 20.25 6.41 20.25 6.8 20.11 7.18 19.98 7.38 19.56 7.58 19.15 7.7 18.36L9.96 5.64Q10.18 4.46 9.9 4.11 9.63 3.75 8.57 3.75 8.53 3.75 8.53 3.58 8.53 3.42 8.59 3.42 9.21 3.42 9.96 3.46 10.71 3.5 11.58 3.5 12.46 3.5 13.27 3.46 14.07 3.42 14.68 3.42 14.73 3.42 14.73 3.58 14.73 3.75 14.68 3.75 13.94 3.75 13.55 3.9 13.17 4.05 12.98 4.46 12.8 4.88 12.65 5.67L10.42 18.25Q10.23 19.35 10.44 19.68 10.64 20 11.41 20H12.13Q14.16 20 15.69 19 17.23 18 18.47 15.89 18.52 15.83 18.66 15.86 18.8 15.89 18.77 15.97 18.55 16.82 18.26 17.99 17.97 19.17 17.81 20.17 17.72 20.58 17.36 20.58Z';
+const ic=(n,s=20,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" width="${s}" height="${s}" stroke-width="${G[n][1]}" aria-hidden="true"><path d="${G[n][0]}"/></svg>`;
+const ARR='<svg class="ic" viewBox="7 7 10 10" width="8" height="8" stroke-width="1.8" style="display:inline-block;vertical-align:0;margin-left:2px" aria-hidden="true"><path d="M8 16 16 8M9.5 8H16v6.5"/></svg>';
+const spin='<span class="spin" role="status" aria-label="In progress"></span>';
+const face=(l,h)=>({l,h}),disc=d=>typeof d==='string'?`<span class="disc">${ic(d,20)}</span>`:`<span class="disc face" style="--c:var(--face-${d.h})">${d.l}</span>`;
+const link=(words,page)=>{const w=words.split(' '),z=w.pop();return `<button class="lk" data-page="${page}"><u>${w.join(' ')}${w.length?' ':''}</u><span class="nw"><u>${z}</u>\u200a${ARR}</span></button>`};
+const say=h=>`<div class="say">${h}</div>`,me=t=>`<div class="me">${t}</div>`;
+const from=t=>`<div class="from"><b>From Life<span>${t}</span></b><i></i><button class="x" data-hide aria-label="Hide from thread">${ic('close',14)}</button></div>`;
+
+/* one request, drawn by each structure. o: id disc title sub verb body open page cta */
+function rq(v,o,solo){
+ if(o.done)return `<div class="rq">${settled(o)}</div>`;
+ const act=o.page?`data-page="${o.page}"`:o.retry?'data-retry':'data-fold',exp=o.page||o.retry?'':`aria-expanded="${!!o.open}"`;
+ const sub=o.sub?`<small class="${o.bad?'flag':''}">${o.sub}</small>`:'',cls=`rq${o.open?' open':''}`;
+ const t=`<span class="t"><b data-title>${o.title}</b>${sub}</span>`,small=typeof o.disc==='string'?ic(o.disc,16):`<span class="disc face" style="--c:var(--face-${o.disc.h});width:17px;height:17px;font-size:9px">${o.disc.l}</span>`;
+ const fold=o.body?`<div class="fold"><div><div class="pad">${o.body}</div></div></div>`:'';
+ const D=`data-id="${o.id}" data-done="${o.doneAs||''}"`;
+ if(v==='T')return `<div class="${cls}" ${D}><button class="head" ${act} ${exp}>${small}<span class="t"><b><span data-title>${o.title}</span>${o.page?'\u00a0'+ARR:''}</b>${o.page==='voices'?'':sub}</span>${o.page?'':ic('fold',16,'fic')}</button>${fold}</div>`;
+ if(v==='A')return `<div class="${cls}" ${D}><button class="head" ${act} ${exp}>${disc(o.disc)}${t}<span class="end"><span class="verb${solo?' main':''}">${o.verb}</span>${o.body?ic('fold',16,'fic'):''}</span></button>${fold}</div>`;
+ if(v==='B'){
+  if(solo&&(o.page||o.retry))return `<div class="rq open" ${D}><div class="head">${disc(o.disc)}${t}</div><div class="fold"><div><div class="pad"><button class="cta main" ${act}>${o.cta||o.verb}</button></div></div></div></div>`;
+  return `<div class="${cls}" ${D}><button class="head" ${act} ${exp}>${disc(o.disc)}${t}${o.body?ic('fold',16,'fic'):ic('open',18,'go')}</button>${fold}</div>`}
+ // C
+ const p=`<button class="cp${solo?' main':''}" ${act} ${exp}>${small}<span data-title>${o.bad?o.verb:o.title}</span></button>`;
+ return `<div class="${cls}" ${D}>${o.bad?`<p class="dwhy flag" style="margin-bottom:8px">${o.title}. ${o.sub}</p>`:''}${p}${o.body?`<div class="fold"><div><div class="pad"><div class="ask"><p>${o.ask||o.title}${sub}</p><button data-fold aria-label="Fold">${ic('fold',16)}</button></div>${o.body}</div></div></div>`:''}</div>`;
+}
+const rows=(v,list,solo=list.length===1)=>`<div class="rows${solo?' solo':''}">${list.map(o=>rq(v,o,solo)).join('')}</div>`;
+const settled=o=>`<div class="done${o.was?' was':''}">${ic(o.icon||'tick',18)}<span class="t">${o.done}</span>${o.undo?'<button data-undo>Undo</button>':''}</div>`;
+const picks=(list)=>`<div class="ctas">${list.map(([w,d],i)=>`<button class="cta${i?'':' main'}" data-settle="${d}">${w}</button>`).join('')}</div>`;
+
+/* one draft, as DraftView and DraftAnswerBar draw it */
+const bar={open:`<button data-soon="Discard, as today" aria-label="Discard"><span class="glass">${ic('trash',16)}</span></button><button data-soon="You write, as today" aria-label="Edit the words"><span class="glass">${ic('pencil',16)}</span></button><button data-soon="Life changes it, as today" aria-label="Ask Life to change it"><span class="glass">${ic('sparkle',16)}</span></button><button class="word send" data-send><span>Send</span></button>`,
+ retry:`<button data-soon="Discard, as today" aria-label="Discard"><span class="glass">${ic('trash',16)}</span></button><button class="word send" data-send><span>Try again</span></button>`,
+ sending:`<span class="st">${spin}Sending…</span>`,sent:`<span class="st ok">${ic('tick',16)}Sent</span>`,rewrite:`<span class="shim">Rewriting your draft…</span><button class="word" data-stop><span class="glass">Stop</span></button>`};
+const draft=(o)=>`<div class="dw" >${o.head===false?'':o.v==='C'?`<button class="dto" data-soon="Opens the chat, as today">${o.name} on WhatsApp ${ic('open',14)}</button>`:`<div class="dhead"><button class="t" data-page="reply" style="display:flex;gap:12px;align-items:center">${disc(o.disc)}<span class="t"><b>${o.name}</b><small>WhatsApp · View request ${ic('open',14)}</small></span></button>${o.nochat?'':`<button class="see" data-soon="Opens the chat, as today">See full chat ${ic('open',14)}</button>`}</div>`}
+${o.clip?`<div class="clip"><span>${o.words}</span></div><div><button class="verb" style="min-height:44px;border-radius:22px" data-full>Show full draft</button></div>`:''}
+<div class="dgo" ${o.clip?'hidden':''}><div class="dr${o.state==='sent'?' solid':''}">${o.words}</div>
+${o.why?`<p class="dwhy flag">${o.why}</p>`:''}<div class="dbar">${bar[o.state||'open']}</div>
+${o.extra!=null?`<div class="quiets">${o.extra?`<button class="quiet" data-other>${o.extra}</button>`:''}<button class="quiet" data-later>Later<small>tonight at 20:00</small></button></div>`:''}</div></div>`;
+
+const ODA=face('O','rose'),THA=face('T','teal'),WIL=face('W','orchid');
+const W1='I work until 19:00 on Saturday, so I’ll be with you around 19:45. Start without me and keep me a plate!',W2='Saturday is tight, I work until 19:00. Could I come on Sunday for lunch instead?';
+const voices=(n=10)=>({id:'v',disc:'wave',title:`Name ${n} voices`,sub:'Heard since Monday',verb:'Start',cta:'Start naming',page:'voices'});
+const train=o=>({id:'t',disc:'train',title:'Choose a train to Lindau',ask:'Which train to Lindau?',sub:'Thursday. The fare goes up tonight',verb:'Choose',body:`<p class="say">I’d take the first one. You get in before lunch.</p>`+picks([['08:10, arrives 11:42, €38','08:10 to Lindau, €38'],['09:40, arrives 13:05, €29','09:40 to Lindau, €29']]),...o});
+const visit={id:'c',disc:'calendar',title:'Add the studio visit',ask:'Add the studio visit to your calendar?',sub:'Friday, 14:00 to 15:00',verb:'Review',body:`<div class="quote">“Friday at two works. Ring the side door.”<small>Wilhelmina, WhatsApp, today</small></div>`+picks([['Add to calendar','Studio visit added, Friday 14:00'],['Not now','Studio visit not added']])};
+const reply={id:'w',disc:WIL,title:'Reply to Wilhelmina',ask:'Send this to Wilhelmina?',sub:'WhatsApp. Your draft is ready',verb:'Review',body:draft({head:false,words:'Friday at two is perfect. I’ll ring the side door.'})};
+const turn=(...h)=>`<div class="turn">${h.join('')}</div>`;
+const wrapDraft=(v,h)=>v==='B'?`<div class="rows dslab">${h}</div>`:h;
+
+const SC={
+draft:{n:'A draft',t:'One draft, one place',
+ c:{T:'The link and the draft are the same thing, twice.',A:'The draft is the request, so nothing links to it. Another answer is a quiet word under Send.',B:'The same draft inside the surface. The dashed bubble now has two frames.',C:'Life’s words name who it is for, and everything you do is on your side.'},
+ h:v=>me('Can I still make it to Odalys’s dinner on Saturday?')+turn(say(`<p>Yes, but late. Your shift ends at 19:00 and the drive takes 40 minutes. I wrote that to Odalys.</p>${v==='T'?`<p style="margin-top:10px">${link('Reply to Odalys about Saturday','reply')}</p>`:''}`),wrapDraft(v,draft({v,disc:ODA,name:'Aunt Odalys',words:W1,extra:v==='T'?'':'Offer Sunday instead'})))},
+voices:{n:'Name 10 voices',t:'One thing to do',
+ c:{T:'The only thing Life asks for looks like a footnote.',A:'Same words, now a request. Tap it, name a few, then come back.',B:'Hard to miss, and heavy for something that can wait.',C:'Life’s sentence asks, your side answers.'},
+ h:v=>turn(from('09:12'),say(`<p>I heard 10 voices this week that I can’t put a name to. Name them once and I’ll know who said what.</p>`),rows(v,[voices()]))},
+prose:{n:'In a sentence',t:'A link in a sentence stays a link',
+ c:{all:'The same in every structure. Life is telling you something here, so indigo is right.'},
+ h:()=>me('Anything I should keep in mind before the trip?')+turn(say(`<p>Two things worth holding on to:</p><ol><li>Your ${link('draft reply','corwin')} still works. Thaddeus only moved the meeting by ten minutes.</li><li>The ticket is in ${link('Trip to Lindau','matter')}. The platform shows an hour before.</li></ol>`))},
+steps:{n:'Two steps',t:'Ordered steps stay light',
+ c:{all:'The same in every structure. The order matters, so the list carries it and each step is a link.'},
+ h:()=>me('Send Corwin the interview once it’s ready')+turn(say(`<p>The transcript is ready. Two steps, in this order:</p><ol><li>${link('Email Corwin with the transcript','mail')}, from your work address.</li><li>${link('WhatsApp telling Corwin it’s sent','corwin')}, so it doesn’t sit unread.</li></ol><p>Nothing goes out until you send it.</p>`))},
+many:{n:'Three at once',t:'One open, two waiting',
+ c:{T:'The two waiting look like links to read.',A:'Each says who, what and what you’ll do. Answer one and the next opens.',B:'One surface, one list. Clear, and the closest to an inbox.',C:'Very short, but the day and the reason are gone until you open it.'},
+ h:v=>turn(from('08:30'),say('<p>Three things came in for the end of the week.</p>'),rows(v,[train({open:true}),reply,visit]))},
+other:{n:'Who is it, proof first',t:'Other single requests',
+ c:{T:'Even a payment to check looks like a link.',A:'The pill changes with the act: Answer in place, Check on its page.',B:'Two requests share one surface.',C:'The pill has to carry the whole request by itself.'},
+ h:v=>turn(from('11:05'),say('<p>Two small things from this morning.</p>'),rows(v,[
+  {id:'p',disc:face('?','silver'),title:'Say who wrote to you',ask:'Is this Thaddeus?',sub:'New number, WhatsApp',verb:'Answer',body:`<div class="quote">“New phone! Still on for Thursday?”<small>+00 000 0142, today</small></div>`+picks([['Yes, Thaddeus','Thaddeus has a new number'],['Someone else','Not Thaddeus']])},
+  {id:'y',disc:'shield',title:'Check the studio deposit',sub:'€85 due today. The invoice changed',verb:'Check',page:'pay'}]))}};
+const ST={
+empty:{n:'Empty',t:'Nothing to ask',c:{all:'Nothing waits, so nothing is drawn. Life says it in one sentence.'},
+ h:()=>me('What’s waiting on me?')+turn(say('<p>Nothing. The train was the last thing, and you chose it this morning.</p>'))},
+loading:{n:'Loading',t:'What is known shows first',c:{all:'The request and its title are there at once. Its body waits under Life’s spinner, in room it already has.'},
+ h:v=>turn(from('08:30'),say('<p>The fare to Lindau goes up tonight.</p>'),rows(v,[train({open:true,sub:'Thursday',body:`<div class="load">${spin}</div>`})],false))},
+failed:{n:'Failed',t:'The reason, and one way on',c:{all:'The exact reason stays until it works. Try again sits where the act was. Tap it.'},
+ h:v=>me('Tell Odalys I’ll be late')+turn(wrapDraft(v,draft({v,disc:ODA,name:'Aunt Odalys',words:W1,state:'retry',why:'Not sent. WhatsApp is signed out on your Mac.'})))+turn(from('08:30'),rows(v,[train({open:false,body:'',retry:1,bad:1,title:'Choose a train to Lindau',sub:'Couldn’t load. Your Mac is asleep',verb:'Try again'})]))},
+long:{n:'Long',t:'Long names, long words',c:{all:'Two lines at most, and the pill never shrinks. A long draft opens in full before Send shows.'},
+ h:v=>turn(from('16:48'),say('<p>The association answered, and the form has a new page.</p>'),wrapDraft(v,draft({v,disc:WIL,nochat:1,name:'Wilhelmina Achterberg-Montalbán, neighbourhood garden association',clip:1,words:'Thank you for sending the new plan. I read it twice and I agree with the beds along the south wall, the water tank and the shared tools. I still think the path should be wide enough for a wheelchair, because two of the members can’t reach the greenhouse today. I can bring a tape measure on Sunday and we can mark it together. If that works, I’ll ask Thaddeus to bring the stakes and the string.'})))+turn(rows(v,[
+  {id:'l',disc:'card',title:'Choose who signs the neighbourhood garden association’s renewal form for next year',ask:'Who signs the garden association’s renewal form for next year?',sub:'Due Friday at noon. Page 3 needs one name and one date of birth',verb:'Choose',body:picks([['I sign it','You sign the renewal form'],['Wilhelmina signs it','Wilhelmina signs the renewal form']])},voices()]))},
+answered:{n:'Answered',t:'Settled, and out of the way',c:{T:'Struck through, in the place it was asked.',all:'A tick and what happened, in the place it was asked. No pill is left to tap.'},
+ h:v=>me('Can I still make it to Odalys’s dinner on Saturday?')+turn(say('<p>Yes, but late. I wrote that to Odalys.</p>'),wrapDraft(v,draft({v,disc:ODA,name:'Aunt Odalys',words:W1,state:'sent'})))+turn(from('08:30'),say('<p>Three things came in for the end of the week.</p>'),rows(v,[{done:'08:10 to Lindau, €38',was:1},{done:'You answered Wilhelmina in WhatsApp',was:1},{done:'10 voices named',was:1}],false))}};
+const ALL={...SC,...ST},VN={T:'Today',A:'A. Verb row',B:'B. One surface',C:'C. Your side'};
+
+const q=new URLSearchParams(location.search),S={v:VN[q.get('v')]?q.get('v'):'A',s:ALL[q.get('s')]?q.get('s'):'voices',theme:q.get('theme')==='light'?'light':'dark',view:q.get('view')==='all'?'all':'pair'};
+const phone=v=>`<div class="one"><div class="whose">${VN[v]}${v==='A'?'<small>recommended</small>':''}</div><div class="phone ${v}" data-v="${v}"><div class="stat"><span>09:41</span><i></i></div><div class="edge"></div>
+<div class="top"><span class="round glass">${ic('settings',21)}</span><span class="round glass">${ic('pendant',21)}</span></div><div class="mid" tabindex="0" aria-label="Thread"></div><div class="edge b"></div>
+<div class="comp glass"><i class="round">${ic('plus',20)}</i><span>Ask Life</span><i class="round">${ic('mic',20)}</i></div><div class="tabs"><span class="on"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="${LIFE}"/></svg></span><span>${ic('bubble',24)}</span></div>
+<div class="toast glass" role="status"></div><div class="pg" inert></div></div></div>`;
+function fill(p){const v=p.dataset.v,m=$('.mid',p);p.named=0;m.innerHTML=ALL[S.s].h(v);m.scrollTop=m.scrollHeight;shut(p,true)}
+function draw(){
+ document.documentElement.dataset.theme=S.theme;
+ const seg=(id,o,k)=>$(id).innerHTML=Object.entries(o).map(([x,n])=>`<button data-k="${k}" data-x="${x}" aria-pressed="${S[k]===x}">${n}</button>`).join('');
+ const names=o=>Object.fromEntries(Object.entries(o).map(([k,x])=>[k,x.n]));
+ seg('#scenes',names(SC),'s');seg('#states',names(ST),'s');seg('#variants',VN,'v');seg('#view',{pair:'Beside today',all:'All four'},'view');seg('#theme',{dark:'Dark',light:'Light'},'theme');
+ const wide=innerWidth>820,vs=!wide?[S.v]:S.view==='all'?['T','A','B','C']:S.v==='T'?['T']:['T',S.v];
+ const st=$('#stage');if(st.dataset.k!==vs.join()+S.s){st.dataset.k=vs.join()+S.s;st.innerHTML=vs.map(phone).join('');$$('.phone').forEach(fill)}
+ size();const a=ALL[S.s];$('#cap').innerHTML=`<b>${a.t}</b><p>${a.c[S.v]||a.c.all}</p>`;
+ try{history.replaceState(null,'',`?s=${S.s}&v=${S.v}&theme=${S.theme}&view=${S.view}`)}catch{}
+}
+function size(){const n=$$('.one').length,w=$('#stage').clientWidth;$('#stage').style.setProperty('--z',Math.min(1,(w-16-36*(n-1))/(409*n)).toFixed(3))}
+addEventListener('resize',()=>{clearTimeout(size.t);size.t=setTimeout(draw,120)});
+
+/* what a tap does */
+const wait=(n,f)=>setTimeout(f,n);
+function toast(p,w,undo){const t=$('.toast',p);t.innerHTML=`<span${undo?'':' style="padding-right:12px"'}>${w}</span>${undo?'<button>Undo</button>':''}`;t.classList.add('on');clearTimeout(t.k);t.k=wait(undo?5000:1800,()=>t.classList.remove('on'));if(undo)$('button',t).onclick=()=>{undo();t.classList.remove('on')}}
+function keepSeen(p,el){const m=$('.mid',p),z=+getComputedStyle($('#stage')).getPropertyValue('--z')||1;wait(400,()=>{const over=(el.getBoundingClientRect().bottom-m.getBoundingClientRect().bottom)/z+160;if(over>0)m.scrollBy({top:over,behavior:'smooth'})})}
+function fold(r,on){const g=r.parentElement;if(on)$$('.rq.open',g).forEach(x=>x!==r&&fold(x,false));r.classList.toggle('open',on);$$('[aria-expanded]',r).forEach(b=>b.setAttribute('aria-expanded',on));if(on)keepSeen(r.closest('.phone'),r)}
+function finish(r,o){const old=r.innerHTML,g=r.parentElement,was=r.className;r.classList.remove('open');
+ wait(260,()=>{if(!r.isConnected)return;r.className='rq';r.innerHTML=settled(o);const u=$('[data-undo]',r);if(u)u.onclick=e=>{e.stopPropagation();r.innerHTML=old;r.className=was;$$('.dbar',r).forEach(b=>b.innerHTML=bar.open);$$('.dr',r).forEach(b=>b.classList.remove('solid'));$$('[data-busy]',r).forEach(b=>{b.innerHTML=b.dataset.busy;b.removeAttribute('data-busy')});$$('.cta',r).forEach(b=>b.disabled=false)};
+ const next=$$('.rq',g).find(x=>$('.fold',x)&&!$('.done',x));if(next&&!$('.rq.open',g))wait(350,()=>fold(next,true))})}
+function send(b){const w=b.closest('.dw'),d=$('.dr',w),k=$('.dbar',w);$('.dwhy',w)?.remove();$('.quiets',w)?.remove();d.classList.add('solid');k.innerHTML=bar.sending;
+ wait(1100,()=>{k.innerHTML=bar.sent;const r=w.closest('.rq');if(r)wait(1100,()=>finish(r,{done:'Sent to Wilhelmina'}))})}
+const P={
+reply:()=>['Send this to Odalys?',draft({head:false,words:W1})],
+corwin:()=>['Send this to Corwin?',draft({head:false,words:S.s==='steps'?'The transcript is in your inbox. Tell me if a name looks wrong.':'Ten minutes later is fine. See you at the station.'})],
+mail:()=>['Email Corwin?',`<div class="quote">Here is the full interview, with the times in the margin. Tell me if a name looks wrong.<small>To Corwin, with Interview.pdf</small></div>${picks([['Send','sent']])}`],
+matter:()=>['Trip to Lindau','<p class="say">You leave on Thursday at 08:10. The ticket is ready, and the platform shows an hour before.</p>'],
+pay:()=>['Is €85 right for the studio?',`<p class="say">The first invoice said €75. The new one says €85, with a cleaning fee.</p><div class="quote">“Cleaning, €10, added for groups over six.”<small>Studio invoice, page 2, today</small></div>${picks([['Yes, it’s right','ok'],['Ask the studio','ask']])}`]};
+const VO=[['“The boxes are in the hall, take the small one first.”','Monday, 18:20'],['“If it rains we just move it to the kitchen.”','Tuesday, 12:05'],['“No, the blue one. It’s always the blue one.”','Tuesday, 19:44'],['“I can drive on the way back.”','Wednesday, 08:31'],['“Did anyone water the lemon tree?”','Wednesday, 21:10']];
+function voicePage(p){const g=$('.pg',p),i=p.at||0,left=10-(p.named||0),x=VO[i%5];
+ if(left<=0||i>=10){shut(p);return}
+ g.innerHTML=`<div class="pnav"><button class="round glass" data-back aria-label="Back">${ic('back',20)}</button><span>${i+1} of 10</span><button class="glass" data-skip>Skip</button></div><p class="h">Who is this?</p><div class="bod"><div class="clipc"><span>${x[0]}</span><div><button class="round glass" data-soon="Plays the voice, as today" aria-label="Play" style="color:var(--fg)">${ic('play',20)}</button>${x[1]}</div></div><div class="ctas"><button class="cta main" data-name>Odalys</button><button class="cta" data-name>Thaddeus</button><button class="cta" data-name>Someone else</button></div></div>`}
+function show(p,k){const g=$('.pg',p);if(k==='voices'){p.at=0;voicePage(p)}else{const [h,b]=P[k]();g.innerHTML=`<div class="pnav"><button class="round glass" data-back aria-label="Back">${ic('back',20)}</button></div><p class="h">${h}</p><div class="bod">${b}</div>`}
+ g.inert=false;g.classList.remove('off');g.classList.add('on');$('.mid',p).inert=true;$('[data-back]',g).focus({preventScroll:true})}
+function shut(p,now){const g=$('.pg',p);if(!g.classList.contains('on'))return;g.classList.add('off');g.classList.remove('on');g.inert=true;$('.mid',p).inert=false;wait(430,()=>g.classList.remove('off'));
+ const r=$('.rq[data-id=v]',p);if(r&&p.named){const n=10-p.named;p.at=0;if(n<=0)finish(r,{done:'10 voices named'});else $$('[data-title]',r).forEach(t=>t.textContent=n===1?'Name one voice':`Name ${n} voices`)}}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,p=b.closest('.phone');
+ if(d.k){S[d.k]=d.x;draw();$(`[data-k="${d.k}"][data-x="${d.x}"]`)?.focus({preventScroll:true});return}
+ if(!p)return;const r=b.closest('.rq'),w=b.closest('.dw');
+ if(d.page)show(p,d.page);
+ else if('back' in d)shut(p);
+ else if('fold' in d){if($('.fold',r))fold(r,!r.classList.contains('open'))}
+ else if('name' in d){p.named++;p.at++;b.innerHTML=ic('tick',18)+b.textContent;wait(420,()=>voicePage(p))}
+ else if('skip' in d){p.at++;voicePage(p)}
+ else if(d.settle){if(b.disabled)return;d.busy=b.innerHTML;b.innerHTML=spin+b.innerHTML;(r||b.parentElement).querySelectorAll('.cta').forEach(x=>x.disabled=true);
+  wait(800,()=>r?finish(r,{done:d.settle,undo:1}):(b.innerHTML=ic('tick',18)+(d.settle==='sent'?'Sent':'Done'),wait(700,()=>{shut(p);const y=$('.rq[data-id=y]',p);if(y&&d.settle!=='sent')finish(y,{done:d.settle==='ok'?'€85 confirmed for the studio':'Life asks the studio about €10'})})))}
+ else if('send' in d)send(b);
+ else if('full' in d){$('.clip',w).remove();b.parentElement.remove();$('.dgo',w).hidden=false;keepSeen(p,w)}
+ else if('later' in d){w.hidden=true;w.insertAdjacentHTML('afterend',settled({icon:'clock',was:1,done:'The reply to Odalys is back tonight at 20:00',undo:1}));const n=w.nextElementSibling;$('[data-undo]',n).onclick=()=>{n.remove();w.hidden=false}}
+ else if('other' in d){const t=$('.dr',w),k=$('.dbar',w),old=t.textContent;t.classList.add('dim');k.innerHTML=bar.rewrite;const back=()=>{t.classList.remove('dim');k.innerHTML=bar.open;b.disabled=false};b.disabled=true;
+  const go=wait(1500,()=>{const s=old===W1;t.textContent=s?W2:W1;b.textContent=s?'Keep Saturday':'Offer Sunday instead';back()});$('[data-stop]',k).onclick=()=>{clearTimeout(go);back()}}
+ else if('retry' in d){const s=$('.verb',b)||$('.cta',b)||b;s.innerHTML=spin+(p.dataset.v==='T'?'<span class="t"><b>Choose a train to Lindau</b></span>':'Trying');b.disabled=true;wait(1200,()=>{r.outerHTML=rq(p.dataset.v,train({open:true}),false);const n=$('.rq[data-id=t]',p);if(n)keepSeen(p,n)})}
+ else if('hide' in d){const t=b.closest('.turn');t.hidden=true;toast(p,'Hidden from thread',()=>t.hidden=false)}
+ else if(d.soon)toast(p,d.soon)});
+draw();
+</script>
+</body>
+</html>

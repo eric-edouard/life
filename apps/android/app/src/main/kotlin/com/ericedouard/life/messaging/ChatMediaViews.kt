@@ -12,6 +12,9 @@ import android.view.Surface
 import android.view.TextureView
 import android.widget.ImageView
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,6 +67,7 @@ import com.ericedouard.life.files.ChatFileForm
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import java.io.File
 import java.io.IOException
@@ -161,8 +165,18 @@ internal fun PhotoOrVideoTile(
                 })
             }
         }
-        if (isFlashed && !isCaptioned) Box(Modifier.fillMaxSize().background(Brand.current.ai.copy(alpha = 0.25f)))
+        FlashOverlay(isFlashed && !isCaptioned)
     }
+}
+
+@Composable
+private fun FlashOverlay(isFlashed: Boolean) {
+    val alpha by animateFloatAsState(
+        targetValue = if (isFlashed) 0.25f else 0f,
+        animationSpec = if (isReducedMotion) snap() else tween(260),
+        label = "flash",
+    )
+    if (alpha > 0f) Box(Modifier.fillMaxSize().background(Brand.current.ai.copy(alpha = alpha)))
 }
 
 @Composable
@@ -218,7 +232,7 @@ internal fun GifTile(
             failedWords != null -> MediaFailed(isVideo = true, failedWords!!, open, Modifier.padding(8.dp))
             loop != null -> LoopingVideo(loop!!, plays && inSight, fills = true, open = open, onError = { failedWords = "Couldn’t play this video" })
         }
-        if (isFlashed) Box(Modifier.fillMaxSize().background(Brand.current.ai.copy(alpha = 0.25f)))
+        FlashOverlay(isFlashed)
     }
 }
 
@@ -268,7 +282,7 @@ internal fun StickerTile(
             StickerShown.Alt -> BasicText(alt, style = TextStyle(fontSize = 104.sp, textAlign = TextAlign.Center))
             null -> {}
         }
-        if (isFlashed) Box(Modifier.fillMaxSize().background(Brand.current.ai.copy(alpha = 0.25f)))
+        FlashOverlay(isFlashed)
     }
 }
 

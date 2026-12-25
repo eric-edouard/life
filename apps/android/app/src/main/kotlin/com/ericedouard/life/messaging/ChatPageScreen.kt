@@ -1,12 +1,23 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -15,16 +26,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,10 +49,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -69,6 +88,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -114,6 +134,21 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     var emojiPickerFor by remember { mutableStateOf<ChatMessage?>(null) }
     var forwarding by remember { mutableStateOf<ChatMessage?>(null) }
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val haptics = LocalHapticFeedback.current
+    val reducedMotion = isReducedMotion
+    val dismissImeOnScroll = remember(focus, keyboard) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    focus.clearFocus()
+                    keyboard?.hide()
+                }
+                return Offset.Zero
+            }
+        }
+    }
     val shown by rememberUpdatedState(rows)
     val hasAsked by rememberUpdatedState(hasOpened)
     val activeTarget = model.effectiveTarget
@@ -244,7 +279,11 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         if (isAtNewest) leftAt = shown.first().message.id
         isAtNewest = false
         // Near the middle.
-        state.scrollToItem(index + underRows, -state.layoutInfo.viewportSize.height / 2)
+        if (reducedMotion) {
+            state.scrollToItem(index + underRows, -state.layoutInfo.viewportSize.height / 2)
+        } else {
+            state.animateScrollToItem(index + underRows, -state.layoutInfo.viewportSize.height / 2)
+        }
         flashed = message
         jumpTo = null
     }
@@ -306,7 +345,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         }
         Box(Modifier.weight(1f)) {
             LazyColumn(
-                Modifier.fillMaxSize(), state, PaddingValues(bottom = padding.calculateBottomPadding() + 8.dp), reverseLayout = true,
+                Modifier.fillMaxSize().nestedScroll(dismissImeOnScroll), state, PaddingValues(bottom = padding.calculateBottomPadding() + 8.dp), reverseLayout = true,
                 verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
@@ -386,14 +425,23 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 isHeadedToFoot = draftReveal.isAnimatingReveal,
                 isFarUp = isFarUp,
             )
-            if (pill != null) {
+            var lastPill by remember { mutableStateOf<WaitingPill?>(null) }
+            if (pill != null) lastPill = pill
+            AnimatedVisibility(
+                visible = pill != null,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 12.dp),
+                enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.88f),
+                exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.88f),
+            ) {
+                val shownPill = pill ?: lastPill ?: return@AnimatedVisibility
                 val onPillClick: () -> Unit = {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     val reactionTarget = model.reactionOutOfSight?.message
-                    if (pill is WaitingPill.Reaction && reactionTarget != null) {
+                    if (shownPill is WaitingPill.Reaction && reactionTarget != null) {
                         model.noteSeenMessages(setOf(reactionTarget))
                         jumpTo = reactionTarget
                     } else {
-                        if (pill is WaitingPill.Draft) draftReveal = draftReveal.notePillJump()
+                        if (shownPill is WaitingPill.Draft) draftReveal = draftReveal.notePillJump()
                         isAtNewest = true
                         scope.launch {
                             try {
@@ -404,28 +452,36 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                         }
                     }
                 }
-                val pillModifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 12.dp)
-                val pillText = pill.label
+                val brand = Brand.current
+                val pillText = shownPill.label
                 if (pillText == null) {
-                    FloatingActionButton(
-                        onClick = onPillClick,
-                        modifier = pillModifier.semantics { contentDescription = "Scroll to bottom" },
-                        containerColor = Brand.current.ink,
-                        contentColor = Brand.current.page,
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(brand.card)
+                            .clickable(role = Role.Button, onClick = onPillClick)
+                            .semantics { contentDescription = "Scroll to bottom" },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(18.dp), tint = brand.ink)
                     }
                 } else {
-                    ExtendedFloatingActionButton(
-                        onClick = onPillClick,
-                        modifier = pillModifier.semantics { contentDescription = "$pillText. ${pill.hint}" },
-                        containerColor = Brand.current.ink,
-                        contentColor = Brand.current.page,
+                    Row(
+                        Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(CircleShape)
+                            .background(brand.card)
+                            .clickable(role = Role.Button, onClick = onPillClick)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .semantics { contentDescription = "$pillText. ${shownPill.hint}" },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (pill !is WaitingPill.Reaction) {
-                            Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(18.dp))
+                        if (shownPill !is WaitingPill.Reaction) {
+                            Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(16.dp), tint = brand.ink)
                         }
-                        Text(pillText, Modifier.padding(start = if (pill is WaitingPill.Reaction) 0.dp else 8.dp))
+                        BasicText(pillText, style = small(brand.ink))
                     }
                 }
             }

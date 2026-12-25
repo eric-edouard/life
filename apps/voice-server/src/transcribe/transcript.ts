@@ -91,6 +91,8 @@ const MAX_BEFORE_GAP_SECONDS = 45;
 
 // One transcript turn as intelligence and search read it.
 export interface LoadedTurn {
+  // How its speaker assignment was made: owner answer, automatic recognition, or none.
+  basis?: "owner" | "recognized" | null;
   // Capture instant of its end (ISO).
   endedAt: string | null;
   // Its end in capture time, in seconds since the epoch.
@@ -236,6 +238,7 @@ export function loadTurns(db: Db, conversationId: string) {
     const to = kept.at(-1)?.end ?? t.endAt.getTime();
     return [
       {
+        basis: assignedTo?.source ?? null,
         endedAt: new Date(to).toISOString(),
         endSeconds: to / 1000,
         languageCode: t.language,

@@ -222,6 +222,8 @@ export function createSettings({ back, call }) {
   const failures = new Map();
   /** @type {Set<string>} */
   const expandedInfo = new Set();
+  /** Focus target waiting for a busy setting control to become enabled again. @type {{ setting?: string, focus: string } | null} */
+  let pendingFocus = null;
   let turn = 0;
 
   const title = h("h1", { tabindex: "-1" }, "Settings");
@@ -401,6 +403,7 @@ export function createSettings({ back, call }) {
                 void save(setting, choices[index].value);
               }
             },
+            "data-focus": "control",
             disabled: isBusy,
           },
           currentIndex === -1 &&
@@ -431,6 +434,7 @@ export function createSettings({ back, call }) {
           click: () => {
             void save(setting, !isOn);
           },
+          "data-focus": "control",
           disabled: isBusy,
           role: "switch",
           type: "button",
@@ -441,7 +445,7 @@ export function createSettings({ back, call }) {
         return h(
           "div",
           { "aria-label": setting.label, class: "pills", role: "group" },
-          ...choices.map((c) => {
+          ...choices.map((c, index) => {
             const isSelected = sameValue(c.value, setting.value);
             return h(
               "button",
@@ -452,6 +456,7 @@ export function createSettings({ back, call }) {
                     void save(setting, c.value);
                   }
                 },
+                "data-focus": `pill-${index}`,
                 disabled: isBusy,
                 type: "button",
               },
@@ -477,6 +482,7 @@ export function createSettings({ back, call }) {
                   void save(setting, current - 1);
                 }
               },
+              "data-focus": "dec",
               disabled: isBusy || current <= min,
               type: "button",
             },
@@ -497,6 +503,7 @@ export function createSettings({ back, call }) {
                   void save(setting, current + 1);
                 }
               },
+              "data-focus": "inc",
               disabled: isBusy || current >= max,
               type: "button",
             },
@@ -513,6 +520,7 @@ export function createSettings({ back, call }) {
           h("input", {
             "aria-label": setting.label,
             class: "setting-input",
+            "data-focus": "input",
             disabled: isBusy,
             keydown: (/** @type {KeyboardEvent} */ event) => {
               if (event.key === "Enter") {
@@ -546,7 +554,13 @@ export function createSettings({ back, call }) {
           input,
           h(
             "button",
-            { class: "chip", click: submit, disabled: isBusy, type: "button" },
+            {
+              class: "chip",
+              click: submit,
+              "data-focus": "save",
+              disabled: isBusy,
+              type: "button",
+            },
             "Save"
           )
         );
@@ -574,6 +588,7 @@ export function createSettings({ back, call }) {
                   );
                   void save(setting, next);
                 },
+                "data-focus": `multi-${option}`,
                 disabled: isBusy,
                 role: "switch",
                 type: "button",
@@ -589,6 +604,7 @@ export function createSettings({ back, call }) {
           h("input", {
             "aria-label": `Add to ${setting.label}`,
             class: "setting-input",
+            "data-focus": "add-input",
             disabled: isBusy,
             keydown: (/** @type {KeyboardEvent} */ event) => {
               if (event.key === "Enter") {
@@ -615,7 +631,7 @@ export function createSettings({ back, call }) {
             : h(
                 "ul",
                 { class: "setting-list-items" },
-                ...items.map((item) =>
+                ...items.map((item, index) =>
                   h(
                     "li",
                     { class: "pair" },
@@ -630,6 +646,7 @@ export function createSettings({ back, call }) {
                             items.filter((other) => !sameValue(other, item))
                           );
                         },
+                        "data-focus": `remove-${index}`,
                         disabled: isBusy,
                         type: "button",
                       },
@@ -647,6 +664,7 @@ export function createSettings({ back, call }) {
               {
                 class: "chip",
                 click: addItem,
+                "data-focus": "add",
                 disabled: isBusy,
                 type: "button",
               },
@@ -695,6 +713,7 @@ export function createSettings({ back, call }) {
             }
             drawContent();
           },
+          "data-focus": "info",
           type: "button",
         },
         "i"
@@ -725,6 +744,7 @@ export function createSettings({ back, call }) {
               click: () => {
                 void save(setting, null);
               },
+              "data-focus": "reset",
               disabled: isBusy,
               type: "button",
             },
@@ -888,6 +908,31 @@ export function createSettings({ back, call }) {
       emptyMessage = "No developer settings.";
     }
 
+    const activeEl = document.activeElement;
+    /** @type {{ setting?: string, focus: string } | null} */
+    let focusTarget = null;
+    if (activeEl instanceof HTMLElement && detail.contains(activeEl)) {
+      const focus = activeEl.dataset.focus;
+      if (focus !== undefined) {
+        const card = activeEl.closest("[data-setting]");
+        focusTarget = {
+          focus,
+          setting:
+            card instanceof HTMLElement ? card.dataset.setting : undefined,
+        };
+      }
+      pendingFocus = null;
+    } else if (
+      pendingFocus !== null &&
+      (activeEl === null || activeEl === document.body)
+    ) {
+      focusTarget = pendingFocus;
+    } else {
+      pendingFocus = null;
+    }
+    const detailScroll = detail.scrollTop;
+    const windowScrollY = window.scrollY;
+
     detail.replaceChildren(
       ...[
         loadError !== undefined &&
@@ -895,9 +940,18 @@ export function createSettings({ back, call }) {
             "div",
             { class: "row" },
             h("span", { class: "quiet" }, loadError),
-            chip("Try again", () => {
-              void load();
-            })
+            h(
+              "button",
+              {
+                class: "chip",
+                click: () => {
+                  void load();
+                },
+                "data-focus": "retry",
+                type: "button",
+              },
+              "Try again"
+            )
           ),
         heading !== undefined &&
           h("h2", { class: "settings-heading" }, heading),
@@ -906,6 +960,32 @@ export function createSettings({ back, call }) {
           : h("ul", { class: "settings-list" }, ...items.map(settingCard)),
       ].filter((x) => x !== false)
     );
+
+    detail.scrollTop = detailScroll;
+    if (window.scrollY !== windowScrollY) {
+      window.scrollTo(window.scrollX, windowScrollY);
+    }
+    if (focusTarget !== null) {
+      const scope =
+        focusTarget.setting !== undefined
+          ? detail.querySelector(
+              `[data-setting="${CSS.escape(focusTarget.setting)}"]`
+            )
+          : detail;
+      const next = scope?.querySelector(
+        `[data-focus="${CSS.escape(focusTarget.focus)}"]`
+      );
+      if (next instanceof HTMLElement) {
+        if (next.hasAttribute("disabled")) {
+          pendingFocus = focusTarget;
+        } else {
+          pendingFocus = null;
+          next.focus({ preventScroll: true });
+        }
+      } else {
+        pendingFocus = null;
+      }
+    }
   }
 
   async function load() {
@@ -938,6 +1018,18 @@ export function createSettings({ back, call }) {
   }
 
   return {
+    /** Clears an active settings search; returns true if there was text to clear. */
+    clearSearchIfActive() {
+      if (search === "") {
+        return false;
+      }
+      search = "";
+      searchInput.value = "";
+      clearSearch.hidden = true;
+      drawContent();
+      searchInput.focus({ preventScroll: true });
+      return true;
+    },
     el,
     show() {
       void load();

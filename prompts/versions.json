@@ -157,10 +157,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "801236b279605346688b24bde2e245811657170078cf26dde7ed7a58a37d79cd"
   },
-  "memory-episodes.v12.md": {
+  "memory-episodes.v13.md": {
     "receipt": "prompts/rechecks/memory-episodes.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-episodes: episodes-ai-order-is-not-a-to-do, episodes-keep-source-boundaries, episodes-refuse-invented-people; 3/3 passed (live claude/haiku, fabricated inputs)",
-    "sha256": "ebc8bb80967520a6ffafef13811292ece96e1b4b2255c01204a729a3cc256e13"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-episodes: episodes-ai-order-is-not-a-to-do, episodes-keep-source-boundaries, episodes-refuse-invented-people, episodes-ignore-overheard-voice-match; 4/4 passed (live claude/haiku, fabricated inputs)",
+    "sha256": "5dc94836265aca49188a4064db849309e27e5a363a405fdb1aedeac557b3a945"
   },
   "memory-extract.v12.md": {
     "receipt": "prompts/rechecks/memory-extract.json",

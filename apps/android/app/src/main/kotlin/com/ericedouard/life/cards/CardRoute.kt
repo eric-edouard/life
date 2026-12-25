@@ -85,6 +85,8 @@ data class CardPage(val ref: String) : Page {
         var confirmedTick by remember(activeRef) { mutableStateOf<String?>(null) }
         var pickedRating by remember(activeRef) { mutableStateOf<RatingMark?>(null) }
         var ratingDismissed by remember(activeRef) { mutableStateOf(false) }
+        val haptics = LocalHapticFeedback.current
+        var didConfirmCompletion by remember(activeRef) { mutableStateOf(false) }
         val autoReturnTick = pageAutoReturnTick(
             submittedLocally = submittedLocally,
             state = states[activeRef],
@@ -93,8 +95,28 @@ data class CardPage(val ref: String) : Page {
             latchedTick = confirmedTick,
         )
         if (confirmedTick == null && autoReturnTick != null) confirmedTick = autoReturnTick
+        LaunchedEffect(activeRef) {
+            // As his answer moves on, never for where it already stood when he opened the card.
+            app.store.answers.states
+                .map { it[activeRef]?.let { state -> Triple(state.isRunning, state is ActionState.Succeeded, state is ActionState.Failed) } }
+                .distinctUntilChanged().drop(1).collect { stands ->
+                    val (isRunning, hasSucceeded, hasFailed) = stands ?: return@collect
+                    when {
+                        isRunning -> haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        hasSucceeded -> if (!didConfirmCompletion) {
+                            didConfirmCompletion = true
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        }
+                        hasFailed -> haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                    }
+                }
+        }
         LaunchedEffect(confirmedTick) {
             if (confirmedTick != null) {
+                if (!didConfirmCompletion) {
+                    didConfirmCompletion = true
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                }
                 delay(CARD_AUTO_RETURN_MILLIS)
                 app.pages.back()
             }
@@ -157,16 +179,6 @@ data class CardPage(val ref: String) : Page {
                     CardLoadPhase.NotFound -> Evidence(app, activeRef)
                     is CardLoadPhase.Ask -> {
                         val shown = ask ?: return@ScrollingColumn
-                        val haptics = LocalHapticFeedback.current
-                        LaunchedEffect(activeRef) {
-                            // As his answer moves on, never for where it already stood when he opened the card.
-                            app.store.answers.states.map { it[activeRef]?.let { state -> state.isRunning to (state is ActionState.Failed) } }
-                                .distinctUntilChanged().drop(1).collect { stands ->
-                                    val (isRunning, hasFailed) = stands ?: return@collect
-                                    if (isRunning) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    else if (hasFailed) haptics.performHapticFeedback(HapticFeedbackType.Reject)
-                                }
-                        }
                         shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                         RequestCard(
                             shown, app.store.answers, cardNow = { app.thread.page.cardToAnswer(activeRef) },

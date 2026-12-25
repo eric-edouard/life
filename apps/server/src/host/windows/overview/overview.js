@@ -61,17 +61,11 @@ panel.hidden = true;
 map.el.append(panel);
 const notice = h("section", { class: "notice", role: "status" });
 const activity = createActivity({
-  back: () => {
-    showActivity(undefined);
-    openActivity.focus();
-  },
+  back: () => showActivity(undefined, () => openActivity.focus()),
   read: call,
 });
 const settingsView = createSettings({
-  back: () => {
-    showSettings(false);
-    openSettings.focus();
-  },
+  back: () => showSettings(false, () => openSettings.focus()),
   call,
 });
 const openActivity = chip("Activity", () => showActivity(""));
@@ -140,17 +134,25 @@ let panelSeen = "";
 let topSeen = "";
 let noticeSeen = "";
 
-/** The first map opens out of the notice: the mark glides from the middle of the window to its place. */
-function draw() {
-  const opens = notice.hidden === false && noticeNow() === undefined;
+/** Runs `update` inside a view transition when supported and motion is allowed. @param {() => void} update */
+function transition(update) {
   if (
-    opens &&
     "startViewTransition" in document &&
     typeof document.startViewTransition === "function" &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
     // A newer draw cuts this fade short; its page is drawn all the same.
-    document.startViewTransition(drawNow).ready.catch(() => undefined);
+    document.startViewTransition(update).ready.catch(() => undefined);
+    return;
+  }
+  update();
+}
+
+/** The first map opens out of the notice: the mark glides from the middle of the window to its place. */
+function draw() {
+  const opens = notice.hidden === false && noticeNow() === undefined;
+  if (opens) {
+    transition(drawNow);
     return;
   }
   drawNow();
@@ -366,26 +368,48 @@ function pick(id) {
   }
 }
 
-/** @param {string | undefined} layer undefined for the map */
-function showActivity(layer) {
-  activity.el.hidden = layer === undefined;
-  if (layer !== undefined) {
-    settingsView.el.hidden = true;
-    leave();
-    activity.show(layer);
+/** @param {string | undefined} layer undefined for the map @param {() => void} [onDone] */
+function showActivity(layer, onDone) {
+  const changed =
+    activity.el.hidden !== (layer === undefined) ||
+    (layer !== undefined && settingsView.el.hidden === false);
+  const apply = () => {
+    activity.el.hidden = layer === undefined;
+    if (layer !== undefined) {
+      settingsView.el.hidden = true;
+      leave();
+      activity.show(layer);
+    }
+    drawNow();
+    onDone?.();
+  };
+  if (changed) {
+    transition(apply);
+  } else {
+    apply();
   }
-  draw();
 }
 
-/** @param {boolean} isOpen */
-function showSettings(isOpen) {
-  settingsView.el.hidden = !isOpen;
-  if (isOpen) {
-    activity.el.hidden = true;
-    leave();
-    settingsView.show();
+/** @param {boolean} isOpen @param {() => void} [onDone] */
+function showSettings(isOpen, onDone) {
+  const changed =
+    settingsView.el.hidden !== !isOpen ||
+    (isOpen && activity.el.hidden === false);
+  const apply = () => {
+    settingsView.el.hidden = !isOpen;
+    if (isOpen) {
+      activity.el.hidden = true;
+      leave();
+      settingsView.show();
+    }
+    drawNow();
+    onDone?.();
+  };
+  if (changed) {
+    transition(apply);
+  } else {
+    apply();
   }
-  draw();
 }
 
 /** @param {OverviewAction} does */
@@ -753,11 +777,13 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (settingsView.el.hidden === false) {
-    showSettings(false);
-    openSettings.focus();
+    if (settingsView.clearSearchIfActive()) {
+      event.preventDefault();
+    } else {
+      showSettings(false, () => openSettings.focus());
+    }
   } else if (activity.el.hidden === false) {
-    showActivity(undefined);
-    openActivity.focus();
+    showActivity(undefined, () => openActivity.focus());
   } else if (screen) {
     screen = undefined;
     draw();
