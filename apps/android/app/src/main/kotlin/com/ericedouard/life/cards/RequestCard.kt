@@ -67,18 +67,21 @@ import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isProofBlocked
+import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.ownWordsTitle
 import com.ericedouard.life.answers.phoneSignInNetwork
+import com.ericedouard.life.answers.recipientName
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.signin.SignInPart
@@ -116,7 +119,7 @@ fun RequestCard(
     api: () -> LifeAPI? = { null },
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
-    onOpenComputerScreen: (() -> Unit)? = null,
+    onOpenComputerScreen: ((ComputerScreenLaunch) -> Unit)? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
     draftEdits: DraftEditStore? = null,
@@ -146,6 +149,15 @@ fun RequestCard(
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var isPickingPerson by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    var earlierDraftState by remember { mutableStateOf(EarlierDraftState()) }
+    val draftWordsKey = (ask.draft ?: card?.draft)?.bubbleWords
+    LaunchedEffect(ask.ref, card?.replaces, draftWordsKey) {
+        earlierDraftState = earlierDraftState.advance(
+            currentRef = ask.ref,
+            replacesRef = card?.replaces,
+            currentWords = draftWordsKey,
+        )
+    }
     val isSavingEdit = draftEdits?.isSavingEdit(ask.ref, (card ?: ask.asked)?.cardVersion) == true
     val isEditingDraft = draftEdits?.isEditing(ask.ref) == true
     LaunchedEffect(state) {
@@ -254,6 +266,15 @@ fun RequestCard(
             }
             val activeEdit = draftEdits?.activeEdit()?.takeIf { it.ref == ask.ref }
             val overlayWords = draftEdits?.editedWords(ask.ref, shownCard?.cardVersion)
+            earlierDraftState.earlierWords?.takeIf { ask.isAnswerable }?.let { previous ->
+                val party = shownCard?.likelyPeople?.firstOrNull { !it.isOwner }
+                val faceName = party?.name ?: shownCard?.takeUnless { it.isRecipientGuessed }?.let { it.recipientName ?: draft.to }
+                EarlierDraftRow(
+                    words = previous,
+                    faceName = faceName,
+                    isOrganization = party?.kind == Party.Kind.ORGANIZATION,
+                )
+            }
             DraftBlock(
                 draft,
                 shownCard,
@@ -367,7 +388,7 @@ fun RequestCard(
         } else if (hasLoadingProof) {
             Line(CardLine("Loading attached files…"))
         } else if (!hasUnavailableProof && !card.multiSelect && card.options.size > oneTap.size + handledForms) {
-            Line(CardLine("More answers on your iPhone or Mac"))
+            Line(CardLine("More answers on your computer"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val tap = { option: Option ->
@@ -442,7 +463,7 @@ fun RequestCard(
                 text = showComputer.label,
                 primary = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null && signIn == null && admin == null,
                 modifier = Modifier.fillMaxWidth(),
-                onClick = onOpenComputerScreen,
+                onClick = { card.computerLaunch?.let(onOpenComputerScreen) },
             )
         }
         if (card.multiSelect) {
@@ -451,14 +472,14 @@ fun RequestCard(
             LaunchedEffect(ticked) { hasMultiSelectTicks = ticked.isNotEmpty() }
             val plainNos = offered.filter { it.plainNo }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state?.isRunning != true) BasicText(PICK_ONE_OR_MORE, style = small(brand.muted))
+                BasicText(PICK_ONE_OR_MORE, style = small(brand.muted))
                 rows.forEach { option ->
                     val isOn = option.id in ticked
                     val effect = card.effect(option, now, clock)
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(Brand.block))
-                            .background(if (isOn) brand.tint else brand.card)
+                            .background(if (isOn) brand.glass else brand.wash)
                             .clickable(enabled = state?.isRunning != true, role = Role.Checkbox) {
                                 ticked = if (isOn) ticked - option.id else ticked + option.id
                             }
@@ -470,7 +491,10 @@ fun RequestCard(
                     ) {
                         ChoiceCheckbox(isOn = isOn, modifier = Modifier.padding(top = 1.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            BasicText(option.label, style = heading(brand.ink))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                BasicText(option.label, Modifier.weight(1f, fill = false), style = heading(brand.ink))
+                                if (option.id == card.recommended) BasicText("Suggested", style = small(brand.ai))
+                            }
                             effect?.let { BasicText(it, style = small(brand.muted)) }
                         }
                     }

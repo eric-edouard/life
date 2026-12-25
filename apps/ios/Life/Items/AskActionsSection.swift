@@ -164,7 +164,7 @@ struct AskActionsSection: View {
         let isLocked = !ask.isAnswerable || action.isRunning || isConfirmed
         let now = life.now()
         VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
-            if !isLocked {
+            if ask.isAnswerable {
                 Text(ChoiceCheckbox.pickHint).font(.meta).foregroundStyle(Palette.muted)
             }
             ForEach(look.answers.filter { $0.plainNo != true }, id: \.id) { option in
@@ -172,6 +172,7 @@ struct AskActionsSection: View {
                     option,
                     label: look.label(option),
                     effect: requestForOwner.effect(for: option, now: now),
+                    isRecommended: option.id == requestForOwner.recommended,
                     isOn: on.contains(option.id),
                     isLocked: isLocked
                 ) {
@@ -185,6 +186,7 @@ struct AskActionsSection: View {
         _ option: RequestForOwner.Option,
         label: String,
         effect: String?,
+        isRecommended: Bool,
         isOn: Bool,
         isLocked: Bool,
         toggle: @escaping () -> Void
@@ -197,8 +199,14 @@ struct AskActionsSection: View {
             layout {
                 ChoiceCheckbox(isOn: isOn)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                    Text(label).font(.rowTitle).foregroundStyle(Palette.fg)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                        Text(label).font(.rowTitle).foregroundStyle(Palette.fg)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if isRecommended {
+                            Spacer(minLength: Metrics.Spacing.zero)
+                            Text("Suggested").font(.heading).foregroundStyle(Palette.ai)
+                        }
+                    }
                     if let effect, !effect.isEmpty {
                         Text(effect).font(.body15).foregroundStyle(Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -214,6 +222,7 @@ struct AskActionsSection: View {
         .buttonStyle(SpringPressStyle(pressedScale: Metrics.Question.pressed))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityValue(isOn ? "Selected" : "Not selected")
         .accessibilityHint("Checkbox")
         .accessibilityIdentifier(AID.askAnswer(ask.ref, option.id))
         .disabled(isLocked)
@@ -247,7 +256,6 @@ struct AskActionsSection: View {
                 AnswerPills.Answer(
                     id: AppPillID.donePicks,
                     label: ChoiceCheckbox.confirmLabel(count: tickedIDs.count),
-                    icon: tickedIDs.isEmpty ? nil : .tick,
                     accessibilityDisabledReason: donePicksProofReason)
             ] : []
         let signInNetwork = ask.isAnswerable && door != nil ? requestForOwner.phoneSignInNetwork : nil
@@ -363,14 +371,15 @@ struct AskActionsSection: View {
                 + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
             recommended: signInNetwork != nil && allowRecommendation
                 ? AppPillID.signInHere : hasGuess ? AppPillID.guess : pick,
-            confirm: requestForOwner.isMultiSelect ? AppPillID.donePicks : nil,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
             hasLater: !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
             laterEffect: laterEffect,
             isOneRow: look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
-            busyLabel: isSend && action.isRunning ? (handedPassed ? GlanceCopy.confirming : UICopy.sending) : nil,
+            busyLabel: isSend && action.isRunning
+                ? (handedPassed ? GlanceCopy.confirming : UICopy.sending)
+                : (tappedPill == AppPillID.donePicks && action.isRunning ? GlanceCopy.confirming : nil),
             confirmed: (isConfirmed ? tappedPill : picked).map { id in
                 if id == AnswerPills.later { return (id: id, label: UICopy.later) }
                 if id == AppPillID.donePicks { return (id: id, label: GlanceCopy.done) }
@@ -403,7 +412,8 @@ struct AskActionsSection: View {
                 }
                 // See my computer opens its screen and answers nothing: the card is still here when he is back.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.showsComputer == true }) {
-                    door?.open(.computerScreen, zoom: .system)
+                    door?.open(
+                        .computerScreen(ComputerScreenPresentation(card: requestForOwner, option: id)), zoom: .system)
                     return
                 }
                 // A sign-in card's Sign in opens its form: only the site, signed in, answers it.

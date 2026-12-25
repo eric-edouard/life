@@ -43,7 +43,7 @@ import {
   connectorOrigin,
 } from "../connector/connector-http";
 import { readPairingCodeEnds, readPairedApps } from "../connector/oauth-store";
-import { readHostComputerOnMac } from "../platform/computer-mac";
+import type { HostComputer } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readHostPower } from "../platform/never-sleep";
 import { readUnlock } from "../platform/unlock-mac";
@@ -76,21 +76,21 @@ const cachedOpenRouterProbe = makeDisplayProbeCache<
 >();
 const cachedHostPowerProbe =
   makeDisplayProbeCache<Awaited<ReturnType<typeof readHostPower>>>();
-const cachedHostComputerProbe =
-  makeDisplayProbeCache<Awaited<ReturnType<typeof readHostComputerOnMac>>>();
+const cachedHostComputerProbe = makeDisplayProbeCache<HostComputer>();
 
-const readDefaultHost = async (windows: boolean, scopeKey: string) => ({
-  hostComputer: windows
-    ? { shape: "laptop" as const }
-    : await cachedHostComputerProbe(scopeKey, () => readHostComputerOnMac()),
-  hostPower: await cachedHostPowerProbe(scopeKey, () =>
-    readHostPower(hostPlatformFor(windows).power)
-  ),
-  // Unlock state changes outside changeSettingOf (iPhone sends key), so never cache it.
-  ...(hostPlatformFor(windows).unlocksFromPhone
-    ? { hostUnlock: await readUnlock() }
-    : {}),
-});
+const readDefaultHost = async (windows: boolean, scopeKey: string) => {
+  const platform = hostPlatformFor(windows);
+  return {
+    hostComputer: await cachedHostComputerProbe(scopeKey, () =>
+      platform.readHostComputer()
+    ),
+    hostPower: await cachedHostPowerProbe(scopeKey, () =>
+      readHostPower(platform.power)
+    ),
+    // Unlock state changes outside changeSettingOf (iPhone sends key), so never cache it.
+    ...(platform.unlocksFromPhone ? { hostUnlock: await readUnlock() } : {}),
+  };
+};
 
 /** What a settings read shows: a section's, or one key's; none, every setting. */
 const settingSectionIds = (): [string, ...string[]] => {

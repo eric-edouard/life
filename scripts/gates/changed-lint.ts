@@ -21,6 +21,7 @@ import { z } from "zod";
 import { execSyncResult } from "../shared/script-cli";
 import { classOf } from "./finding-classes";
 import type { GateFinding } from "./findings-baseline";
+import { checkPlatformParity } from "./platform-parity";
 import { readSwiftLintFindings } from "./swift-lint";
 import { LINT_COMMAND, lintReportOf } from "./ts-static";
 
@@ -217,5 +218,7 @@ if (import.meta.main) {
     base
   );
   const isOrdered = checkOrder(changed, base);
-  process.exitCode = isTsClear && isSwiftClear && isOrdered ? 0 : 1;
+  const isParityClear = checkPlatformParity(changed, base);
+  process.exitCode =
+    isTsClear && isSwiftClear && isOrdered && isParityClear ? 0 : 1;
 }

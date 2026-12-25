@@ -21,7 +21,7 @@ import { pageFileOf, writePageParts } from "./page-pass";
 // Host builds the input (`host/matters/matter-briefing-inputs.ts`), for the pass and for the read that serves it.
 
 export const MATTER_BRIEFINGS_DIR = join(VISUALS_STATE_DIR, "matters");
-export const MATTER_BRIEFING_PROMPT = "matter-briefing.v1";
+export const MATTER_BRIEFING_PROMPT = "matter-briefing.v2";
 
 /** One hung call must not hold every later page. */
 const TIMEOUT_MS = 3 * MIN;

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -78,6 +80,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -98,6 +101,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.SecureWindow
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
@@ -111,8 +115,9 @@ import kotlin.math.abs
  * - Supports tap/double/triple click, long-press drag, two-finger scroll/right-click/pinch-zoom (B115–B118),
  *   `InputConnection` keyboard + platform-aware modifier row (B119–B121), bidirectional clipboard (#5333),
  *   and macOS phone-shaped display mode (#5335).
+ * - Opened for a card (`launch`), it frames what the card points at and ends with the card (`ComputerScreenCard.kt`).
  */
-data object ComputerScreenPage : Page {
+data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
     override val hidesTabs: Boolean get() = true
 
     @Composable override fun Content(app: App) {
@@ -136,6 +141,19 @@ data object ComputerScreenPage : Page {
             )
         }
         val hands = remember(view) { ComputerScreenHands(view) }
+        val framing = remember(view, launch) { ScreenFraming(launch?.focus) }
+        val cardHost = remember(app) {
+            ComputerScreenCardHost(
+                answers = app.store.answers,
+                pages = app.pages,
+                toasts = app.toasts,
+                threadCard = { ref -> app.thread.page?.card(ref) },
+                cardToAnswer = { ref -> app.thread.page.cardToAnswer(ref) },
+                checkCard = app::check,
+                refresh = app::refresh,
+            )
+        }
+        val card = launch?.let { rememberComputerScreenCard(cardHost, it) }
         val decoder = remember(view) {
             ScreenDecoder(
                 askWhole = { scope.launch { view.askWhole() } },
@@ -248,12 +266,29 @@ data object ComputerScreenPage : Page {
         }
 
         val screen = view.screen
+        LaunchedEffect(screen) { screen?.let(framing::shown) }
+
+        fun close() {
+            hands.isTyping = false
+            app.store.scope.launch { view.close() }
+        }
+
+        // The card is over: the stream closes first, then he reads why, then the page goes.
+        val finish = card?.finish
+        LaunchedEffect(finish) {
+            if (finish == null) return@LaunchedEffect
+            close()
+            card.leave(this@ComputerScreenPage, finish)
+        }
+
         Box(
             Modifier
                 .fillMaxSize()
                 .background(Color.Black),
         ) {
-            if (isLive && screen != null) {
+            if (finish != null) {
+                ComputerScreenFinishView(finish)
+            } else if (isLive && screen != null) {
                 ScreenInputBridge(
                     isTyping = hands.isTyping,
                     onType = hands::type,
@@ -263,6 +298,8 @@ data object ComputerScreenPage : Page {
                     screen = screen,
                     decoder = decoder,
                     hands = hands,
+                    framing = framing,
+                    room = if (launch == null) 0.dp else CARD_BAR_ROOM,
                     modifier = Modifier
                         .fillMaxSize()
                         .then(if (hands.isTyping) Modifier.imePadding() else Modifier),
@@ -275,38 +312,67 @@ data object ComputerScreenPage : Page {
                 )
             }
 
-            // Top bar: Close button (matching iOS top safe-area bar).
-            Row(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                ScreenIconButton(
-                    icon = R.drawable.ic_close,
-                    label = "Close",
+            if (finish == null) {
+                // Top bar: the card's title over what he does here, and Close (matching iOS top safe-area bar).
+                Row(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    hands.isTyping = false
-                    app.store.scope.launch { view.close() }
-                    app.pages.back()
+                    if (card != null) {
+                        ComputerScreenCardTitle(card.launch.title, Modifier.weight(1f)) {
+                            close()
+                            card.open(this@ComputerScreenPage)
+                        }
+                    }
+                    ScreenIconButton(
+                        icon = R.drawable.ic_close,
+                        label = "Close",
+                    ) {
+                        close()
+                        app.pages.back()
+                    }
                 }
-            }
 
-            // Bottom bar: banners, modifier/key strip while typing, display/phone-screen picker, clipboard, Type/Done.
-            if (isLive && screen != null) {
-                ComputerScreenBottomBar(
-                    view = view,
-                    hands = hands,
-                    screen = screen,
-                    onPasteFromPhone = ::pasteFromPhone,
-                    onCopyFromComputer = ::copyFromComputer,
-                    modifier = Modifier
+                Column(
+                    Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    card?.problem?.let { problem ->
+                        ComputerScreenCardProblem(
+                            problem,
+                            onAgain = card::done,
+                            onCheck = card::check,
+                            onViewCard = {
+                                close()
+                                card.open(this@ComputerScreenPage)
+                            },
+                            Modifier.align(Alignment.CenterHorizontally),
+                        )
+                    }
+                    // Bottom bar: banners, modifier/key strip while typing, display/phone-screen picker, clipboard, Type/Done.
+                    if (isLive && screen != null) {
+                        ComputerScreenBottomBar(
+                            view = view,
+                            hands = hands,
+                            screen = screen,
+                            onPasteFromPhone = ::pasteFromPhone,
+                            onCopyFromComputer = ::copyFromComputer,
+                            card = card,
+                            onRefocus = if (framing.canRefocus) framing::refocus else null,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
         }
     }
@@ -318,18 +384,21 @@ data object ComputerScreenPage : Page {
  * - 1-finger long press + drag: left button drag (guaranteed release on up or cancel).
  * - 1-finger drag while zoomed: pan the zoomed viewport.
  * - 2-finger tap: right click.
- * - 2-finger pinch: zoom 1x..6x; 2-finger parallel drag: scroll on computer.
+ * - 2-finger pinch: zoom 1x..12x; 2-finger parallel drag: scroll on computer.
  */
 @Composable
 private fun InteractiveScreenSurface(
     screen: ComputerScreen.Screen,
     decoder: ScreenDecoder,
     hands: ComputerScreenHands,
+    framing: ScreenFraming,
+    room: Dp,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current.density.coerceAtLeast(1f)
     val haptics = LocalHapticFeedback.current
-    var viewport by remember(screen.display, screen.width, screen.height) { mutableStateOf(ScreenViewport()) }
+    // What floats over each end of the screen, status bar included.
+    val roomPx = if (room == 0.dp) 0f else with(LocalDensity.current) { WindowInsets.statusBars.getTop(this) + room.toPx() }
 
     BoxWithConstraints(
         modifier
@@ -342,18 +411,22 @@ private fun InteractiveScreenSurface(
         val fit = remember(containerW, containerH, screen.width, screen.height) {
             ScreenViewport.fittedRect(containerW, containerH, screen.width, screen.height)
         }
+        val framed = remember(framing.focus, containerW, containerH, screen.width, screen.height, roomPx) {
+            framing.framed(containerW, containerH, screen.width, screen.height, roomPx)
+        }
+        val viewport = framing.moved ?: framed
         val fitWidthDp = with(LocalDensity.current) { fit.width.toDp() }
         val fitHeightDp = with(LocalDensity.current) { fit.height.toDp() }
 
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(screen.display, screen.width, screen.height, screen.canControl, containerW, containerH) {
+                .pointerInput(screen.display, screen.width, screen.height, screen.canControl, containerW, containerH, framed) {
                     val slop = viewConfiguration.touchSlop
                     val longPressMs = viewConfiguration.longPressTimeoutMillis
 
                     fun toNorm(pos: Offset): Pair<Double, Double> =
-                        viewport.toNormalized(pos.x, pos.y, containerW, containerH, screen.width, screen.height)
+                        (framing.moved ?: framed).toNormalized(pos.x, pos.y, containerW, containerH, screen.width, screen.height)
 
                     awaitEachGesture {
                         val firstDown = awaitFirstDown(requireUnconsumed = false)
@@ -433,7 +506,7 @@ private fun InteractiveScreenSurface(
                                             }
                                         }
                                         if (isPinching) {
-                                            viewport = viewport.transform(
+                                            framing.moved = (framing.moved ?: framed).transform(
                                                 zoomChange = zoomChange,
                                                 panDeltaX = panDelta.x,
                                                 panDeltaY = panDelta.y,
@@ -443,6 +516,7 @@ private fun InteractiveScreenSurface(
                                                 containerH = containerH,
                                                 videoW = screen.width,
                                                 videoH = screen.height,
+                                                room = roomPx,
                                             )
                                         } else if (isScrolling) {
                                             val (nx, ny) = toNorm(centroid)
@@ -477,8 +551,8 @@ private fun InteractiveScreenSurface(
                                         val (nx, ny) = toNorm(pos)
                                         hands.drag(nx, ny)
                                         change.consume()
-                                    } else if (isPanning && viewport.isZoomed && delta != Offset.Zero) {
-                                        viewport = viewport.transform(
+                                    } else if (isPanning && (framing.moved ?: framed).isZoomed && delta != Offset.Zero) {
+                                        framing.moved = (framing.moved ?: framed).transform(
                                             zoomChange = 1f,
                                             panDeltaX = delta.x,
                                             panDeltaY = delta.y,
@@ -488,6 +562,7 @@ private fun InteractiveScreenSurface(
                                             containerH = containerH,
                                             videoW = screen.width,
                                             videoH = screen.height,
+                                            room = roomPx,
                                         )
                                         change.consume()
                                     }
@@ -660,6 +735,8 @@ private fun ComputerScreenBottomBar(
     screen: ComputerScreen.Screen,
     onPasteFromPhone: () -> Unit,
     onCopyFromComputer: () -> Unit,
+    card: ComputerScreenCard?,
+    onRefocus: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val brand = Brand.current
@@ -699,12 +776,22 @@ private fun ComputerScreenBottomBar(
             )
         }
 
+        if (onRefocus != null) {
+            Pill("Refocus", primary = false, Modifier.align(Alignment.CenterHorizontally).overScreen(), onClick = onRefocus)
+        }
+        // A card's Done keeps its place while he types: the keys stand over it.
+        if (card != null && hands.isTyping) {
+            ModifierKeyStrip(isWindows = screen.isWindows, hands = hands, onPasteFromPhone = onPasteFromPhone)
+        }
+
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (hands.isTyping) {
+            if (card != null) {
+                Unit
+            } else if (hands.isTyping) {
                 ModifierKeyStrip(
                     isWindows = screen.isWindows,
                     hands = hands,
@@ -736,11 +823,18 @@ private fun ComputerScreenBottomBar(
 
             if (screen.canControl) {
                 Pill(
-                    text = if (hands.isTyping) "Done" else "Type",
+                    text = if (!hands.isTyping) "Type" else if (card != null) "Hide" else "Done",
                     primary = false,
+                    modifier = Modifier.overScreen(),
                 ) { hands.isTyping = !hands.isTyping }
             }
+
+            if (card != null && !isLargeText) {
+                Spacer(Modifier.weight(1f))
+                ComputerScreenDone(card)
+            }
         }
+        if (card != null && isLargeText) ComputerScreenDone(card, Modifier.fillMaxWidth())
     }
 }
 
@@ -925,6 +1019,11 @@ private fun ClipboardMenu(
         }
     }
 }
+
+/** A quiet pill stays legible over whatever the computer shows. */
+@Composable
+private fun Modifier.overScreen(): Modifier =
+    clip(RoundedCornerShape(50)).background(Brand.current.card.copy(alpha = 0.9f))
 
 @Composable
 private fun ScreenIconButton(

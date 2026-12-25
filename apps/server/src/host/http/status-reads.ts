@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { off } from "../../core/outputs";
 import { isAbortError } from "../../core/proc";
 import { notDone, refusalOfWords, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
@@ -16,7 +17,10 @@ import {
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
+import { ensureMacLinkStarted, RELAY } from "../connector/mac-link";
 import { isPairedPhoneClient } from "../connector/oauth-store";
+import { dialPeerPair, PeerFrame, sendPeerFrame } from "../connector/peer-link";
+import { PEER_ENDPOINT_ID } from "../connector/peer-store";
 import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import type { Integration } from "../integrations/integrations";
 import { integrationsNow } from "../integrations/integrations";
@@ -51,6 +55,21 @@ import {
 } from "../updates/recovery-handshake";
 import { liveFold } from "./tools/messaging-tools";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
+
+const PeerPairLocalBody = z
+  .object({
+    code: z.string().min(1).max(200),
+    myName: z.string().min(1).max(120),
+    remoteId: z.string().regex(PEER_ENDPOINT_ID),
+  })
+  .strict();
+
+const PeerSendLocalBody = z
+  .object({
+    frame: PeerFrame,
+    remoteId: z.string().regex(PEER_ENDPOINT_ID),
+  })
+  .strict();
 
 const HandoffAckBody = z
   .object({ ids: z.array(z.string().min(1)).max(100) })
@@ -486,6 +505,79 @@ export function createStatusReads(
           { headers: HEADERS, status: 400 }
         );
       }
+    })
+    .post("/peer/pair", async (c) => {
+      if (off("connector") !== undefined) {
+        return Response.json(
+          { connectorOff: true, error: "connector is off", ok: false },
+          { headers: HEADERS, status: 503 }
+        );
+      }
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        return Response.json(
+          { error: "invalid peer pair request", ok: false },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      const parsed = PeerPairLocalBody.safeParse(body);
+      if (!parsed.success) {
+        return Response.json(
+          { error: "invalid peer pair request", ok: false },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      const result = await dialPeerPair(
+        {
+          code: parsed.data.code,
+          myName: parsed.data.myName,
+          relay: RELAY,
+          remoteId: parsed.data.remoteId,
+        },
+        ensureMacLinkStarted
+      );
+      return Response.json(result, {
+        headers: HEADERS,
+        status: result.ok ? 200 : 502,
+      });
+    })
+    .post("/peer/send", async (c) => {
+      if (off("connector") !== undefined) {
+        return Response.json(
+          { connectorOff: true, error: "connector is off", ok: false },
+          { headers: HEADERS, status: 503 }
+        );
+      }
+      let body: unknown;
+      try {
+        body = await c.req.json();
+      } catch {
+        return Response.json(
+          { error: "invalid peer send request", ok: false },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      const parsed = PeerSendLocalBody.safeParse(body);
+      if (!parsed.success) {
+        return Response.json(
+          { error: "invalid peer send request", ok: false },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      const result = await sendPeerFrame(
+        {
+          frame: parsed.data.frame,
+          relay: RELAY,
+          remoteId: parsed.data.remoteId,
+        },
+        ensureMacLinkStarted
+      );
+      return Response.json(result, {
+        headers: HEADERS,
+        status: result.ok ? 200 : 502,
+      });
     });
   return new Hono()
     .route("/paired-phones", pairedPhones)

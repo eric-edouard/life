@@ -24,6 +24,7 @@ import mapJs from "./overview-map.js" with { type: "file" };
 import pageHtml from "./overview-page.html" with { type: "file" };
 import panelJs from "./overview-panel.js" with { type: "file" };
 import screenJs from "./overview-screen.js" with { type: "file" };
+import settingsJs from "./overview-settings.js" with { type: "file" };
 import overviewJs from "./overview.js" with { type: "file" };
 
 import overviewCss from "./overview.css" with { type: "file" };
@@ -46,6 +47,7 @@ const FILES: Record<string, { file: string; type: string }> = {
   "/overview-map.js": { file: mapJs, type: JS },
   "/overview-panel.js": { file: panelJs, type: JS },
   "/overview-screen.js": { file: screenJs, type: JS },
+  "/overview-settings.js": { file: settingsJs, type: JS },
   "/marks/networks/github.svg": { file: githubMark, type: "image/svg+xml" },
   "/marks/networks/gmail.svg": { file: gmailMark, type: "image/svg+xml" },
   "/marks/networks/imessage.svg": { file: imessageMark, type: "image/svg+xml" },
@@ -86,20 +88,24 @@ export function overviewFileOf(pathname: string): Response | null {
     : null;
 }
 
-/** How long the gateway may take to answer one read. */
+/** How long the gateway may take to answer one read or settings write. */
 const READ_MS = 20 * SECOND;
-const readGateway = (path: string) =>
-  fetch(`http://127.0.0.1:${LOCAL_PORT}${path}`, {
-    headers: { authorization: `Bearer ${localKey()}` },
+const readGateway = (path: string, init?: RequestInit) => {
+  const headers = new Headers(init?.headers);
+  headers.set("authorization", `Bearer ${localKey()}`);
+  return fetch(`http://127.0.0.1:${LOCAL_PORT}${path}`, {
+    ...init,
+    headers,
     signal: AbortSignal.timeout(READ_MS),
   });
+};
 
 /** What the window needs of this PC beyond setup's page: the supervisor gives `retry`, a test the rest. */
 export interface OverviewPageHost {
   isKeyUnsaved?: () => boolean;
   open?: typeof openInBrowser;
-  /** One of the gateway's local reads. */
-  read?: (path: string) => Promise<Response>;
+  /** One of the gateway's local status reads or settings writes. */
+  read?: (path: string, init?: RequestInit) => Promise<Response>;
   retry?: (part: string) => Promise<boolean>;
   uploads?: { dir?: string; most?: number; waitsMs?: number };
 }
@@ -152,6 +158,7 @@ export function overviewRoutes({
     "/status/overview",
     "/status/overview/activity",
     "/status/overview/words",
+    "/status/settings",
   ]) {
     app.get(path, async (c) => {
       try {
@@ -166,6 +173,27 @@ export function overviewRoutes({
       }
     });
   }
+  app.post("/status/settings", async (c) => {
+    if (!isOwnPage(c.req.raw)) {
+      return text("not our page", 403);
+    }
+    try {
+      const answer = await read("/status/settings", {
+        body: await c.req.text(),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      if (answer.ok) {
+        onMutate?.();
+      }
+      return new Response(await answer.text(), {
+        headers: { ...HEADERS, "content-type": "application/json" },
+        status: answer.status,
+      });
+    } catch {
+      return text("It may still be starting.", 503);
+    }
+  });
   app
     // His backup's key was made and he hasn't said he saved it: the window gives way to setup's page, which shows it.
     .get("/overview/key-unsaved", (c) =>

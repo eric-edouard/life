@@ -22,7 +22,10 @@ export interface SentCard {
  * the bubbles left as the card he edited had them); of his typed
  * card, all of a translated one (Apple's or the model's words). His typed and hand-edited bubbles teach his style.
  */
-export function sentDraftsOf(list: readonly SentCard[]) {
+export function sentDraftsOf(
+  list: readonly SentCard[],
+  canonicalChatOf?: (source: string, chat: string) => string
+) {
   const editedFrom = new Map(
     list.flatMap((d) =>
       d.withdrawn?.replacedBy === undefined
@@ -38,8 +41,13 @@ export function sentDraftsOf(list: readonly SentCard[]) {
       if (!x || !isSent || chat === "" || channel === "") {
         return [];
       }
+      const canonical = canonicalChatOf?.(channel, chat);
       const notHis = notHisBubblesOf(d, x, editedFrom.get(d.id)?.draft);
-      return notHis.map((b) => draftKeyOf(channel, chat, b));
+      return notHis.flatMap((b) =>
+        canonical !== undefined && canonical !== chat
+          ? [draftKeyOf(channel, chat, b), draftKeyOf(channel, canonical, b)]
+          : [draftKeyOf(channel, chat, b)]
+      );
     })
   );
 }

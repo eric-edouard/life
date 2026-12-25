@@ -10,6 +10,7 @@ import {
   canRecognizeHere,
   isCapableHere,
   readComputerOnMac,
+  readHostComputerOnMac,
 } from "./computer-mac";
 import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
@@ -110,6 +111,7 @@ export const MAC_HOST: HostPlatform = {
   },
   readClipboard: () => execOk(["pbpaste"]),
   readComputer: readComputerOnMac,
+  readHostComputer: readHostComputerOnMac,
   readIsLocked,
   resources: (helpers) => resolve(helpers, "..", "Resources"),
   resticPlatform: "darwin",

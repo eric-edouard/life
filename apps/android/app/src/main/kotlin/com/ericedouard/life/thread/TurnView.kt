@@ -69,6 +69,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.blocks.AskedQuestion
+import com.ericedouard.life.blocks.QuestionTurn
+import com.ericedouard.life.blocks.QuestionWorkingState
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsArea
@@ -108,6 +111,8 @@ internal fun Turn(
     app: App,
     isLatest: Boolean,
     isNewest: Boolean,
+    timeline: ThreadTimeline? = null,
+    timelineIndex: Int = -1,
     voiceClip: VoiceClip? = null,
     voicePairingId: String? = null,
     isVoiceConfirmed: Boolean = false,
@@ -117,17 +122,53 @@ internal fun Turn(
     SideEffect(drawn)
     val entry = line.entry
     val response = line.response
+    val suppressesWorking = timeline != null && timelineIndex >= 0 &&
+        suppressesWorkingLine(line, timeline, timelineIndex, app.thread)
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
         val liveReaction = response?.let { app.thread.live[it.id]?.reaction }
         if (line.hasQuestion) Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction)
-        if (line.origin != null) LateReply(line.origin, entry, app, isNewest)
+        if (line.origin != null) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
         else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) {
-            Answer(response, app, isLatest, isNewest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished, drawn)
+            Answer(
+                response, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking,
+                voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished, drawn,
+            )
         }
         // Its answer stands under a later ask of his; how the ask itself went still shows under it.
         if (response?.id != entry.id && (entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped)) {
             Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
         }
+    }
+}
+
+private fun hasReplyDirectlyBelow(
+    questions: List<AskedQuestion>,
+    timeline: ThreadTimeline?,
+    turnAt: Int,
+): Boolean {
+    if (timeline == null || turnAt < 0) return false
+    val workingId = questions.lastOrNull {
+        it.state is AskedQuestion.State.Answered && it.delivery is AskedQuestion.Delivery.Working
+    }?.let { (it.delivery as? AskedQuestion.Delivery.Working)?.entryId } ?: return false
+    return timeline.hasReplyDirectlyBelow(turnAt, workingId)
+}
+
+/** True while the question block directly above this reply turn still has an open question and draws this reply's
+ * working line inline, so working progress never appears twice on screen. */
+private fun suppressesWorkingLine(
+    line: ThreadTimeline.Line.Turn,
+    timeline: ThreadTimeline,
+    replyAt: Int,
+    thread: ThreadModel,
+): Boolean {
+    val response = line.response?.takeIf { it.phase == ThreadEntry.Phase.Sending } ?: return false
+    val above = timeline.questionTurnAbove(replyAt) ?: return false
+    val askedEntry = if (above.origin == null) above.response else above.entry
+    val questions = askedEntry?.let(thread::questions).orEmpty()
+    if (questions.none { it.state == AskedQuestion.State.Open }) return false
+    return questions.any {
+        it.state is AskedQuestion.State.Answered &&
+            (it.delivery as? AskedQuestion.Delivery.Working)?.entryId == response.id
     }
 }
 
@@ -209,7 +250,14 @@ private fun Caption(icon: Int, words: String) = Row(horizontalArrangement = Arra
 
 /** An agent's late reply: his ask as a quiet line, which takes him back to it, then the reply. */
 @Composable
-private fun LateReply(origin: ThreadEntry, late: ThreadEntry, app: App, isNewest: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun LateReply(
+    origin: ThreadEntry,
+    late: ThreadEntry,
+    app: App,
+    isNewest: Boolean,
+    timeline: ThreadTimeline?,
+    timelineIndex: Int,
+) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     if (origin.isAsked) {
         BasicText(
             origin.words.ifEmpty { origin.files.joinToString { it.name } },
@@ -219,7 +267,7 @@ private fun LateReply(origin: ThreadEntry, late: ThreadEntry, app: App, isNewest
             style = small(Brand.current.muted), maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
-    if (!late.answer.isNullOrBlank()) SettledWords(late, app, isNewest) else if (late.phase == ThreadEntry.Phase.Failed) Failure(late.failure)
+    if (!late.answer.isNullOrBlank()) SettledWords(late, app, isNewest, timeline, timelineIndex) else if (late.phase == ThreadEntry.Phase.Failed) Failure(late.failure)
 }
 
 /** What Life does and says for one ask: its words, the step it is at, the work it handed over, or how it ended. */
@@ -229,6 +277,9 @@ private fun Answer(
     app: App,
     isLatest: Boolean,
     isNewest: Boolean,
+    timeline: ThreadTimeline?,
+    timelineIndex: Int,
+    suppressesWorking: Boolean,
     voiceClip: VoiceClip?,
     voicePairingId: String?,
     isVoiceConfirmed: Boolean,
@@ -253,10 +304,11 @@ private fun Answer(
             }
             InlineFaceIDRow(live, app.store.answers::confirmInline)
         } else if (!entry.answer.isNullOrBlank()) {
-            SettledWords(entry, app, isNewest)
+            SettledWords(entry, app, isNewest, timeline, timelineIndex)
         }
         val isWorking = app.thread.working?.id == entry.id
-        if (isWorking || live?.isCutOff == true) {
+        val hidesWorking = suppressesWorking && live?.hasStreamedContent != true
+        if ((isWorking || live?.isCutOff == true) && !hidesWorking) {
             if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
                 CompactingLine()
             } else {
@@ -319,11 +371,41 @@ internal fun ExampleTurn(question: String, answer: String) {
 
 /** An answer that ended, with its write receipt, owner reaction, Copy, Reply, Share and React under it (rows A078, A080, A259). */
 @Composable
-private fun SettledWords(entry: ThreadEntry, app: App, isNewest: Boolean) {
+private fun SettledWords(
+    entry: ThreadEntry,
+    app: App,
+    isNewest: Boolean,
+    timeline: ThreadTimeline?,
+    timelineIndex: Int,
+) {
     val context = LocalContext.current
     val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }
     val words = remember(parts) { AnswerPart.plainText(parts) }
-    val canAnswer by remember(entry) { derivedStateOf { app.thread.canAnswerQuestion(entry) } }
+    val asked by remember(entry) { derivedStateOf { app.thread.questions(entry) } }
+    val questionTurn = if (asked.isNotEmpty()) {
+        QuestionTurn(
+            asked = asked,
+            workingState = { entryId ->
+                val live = app.thread.live[entryId]
+                val target = app.thread.entries.firstOrNull { it.id == entryId }
+                val isWorking = app.thread.working?.id == entryId || live != null
+                val line = if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
+                    "Compacting…"
+                } else {
+                    live?.line ?: target?.progress?.let { step(it.verb, it.what) } ?: "Thinking…"
+                }
+                QuestionWorkingState(
+                    line = line,
+                    isCutOff = live?.isCutOff == true,
+                    hasStreamedContent = live?.hasStreamedContent == true,
+                )
+            },
+            hasReplyDirectlyBelow = hasReplyDirectlyBelow(asked, timeline, timelineIndex),
+            onAnswer = { question, said -> app.thread.answerQuestion(question, entry, said) },
+            onReopen = { question -> app.thread.reopenQuestion(question, entry) },
+            onWriteOwn = { question -> app.answerInOwnWords(entry, question) },
+        )
+    } else null
     var isReactOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         entry.memoryReceipt?.takeIf { !it.isEmpty }?.let { receipt ->
@@ -339,7 +421,7 @@ private fun SettledWords(entry: ThreadEntry, app: App, isNewest: Boolean) {
         }
         AnswerParts(
             app, parts, say = if (isNewest) { said -> app.thread.ask(said, key = AskKey.tapped()) != null } else null,
-            answer = if (canAnswer) { said -> app.thread.answerQuestion(entry, said) } else null,
+            questions = questionTurn,
         )
         entry.ownerReaction?.let { mine ->
             BasicText(mine, style = body(Brand.current.ink))
@@ -434,15 +516,6 @@ private fun CompactingLine() {
     }
 }
 
-private val LiveAnswer.line: String
-    get() = when (stage) {
-        LiveAnswer.Stage.Sending -> "Sending…"
-        LiveAnswer.Stage.Received -> "Life has it"
-        LiveAnswer.Stage.Queued -> "Waiting for your last ask"
-        LiveAnswer.Stage.Reconnecting -> "Reconnecting…"
-        LiveAnswer.Stage.Thinking -> step?.let { step(it.verb, it.what) } ?: "Thinking…"
-    }
-
 /** How an ask ended with no answer, and the way on: Life's own fix, Continue for one cut short, else the same words again. */
 @Composable
 private fun Ending(
@@ -497,17 +570,18 @@ private fun Failure(why: String) = BasicText(why, Modifier.semantics { liveRegio
 /** Work an agent took over: what it does, how far it is. A tap opens its matter. */
 @Composable
 private fun HandedRows(handed: List<Handed>) {
-    val rows = handed.filter { it.standing != null }
-    if (rows.isEmpty()) return
-    val now by produceState(Instant.now(), rows) {
-        while (rows.any { it.running }) {
+    val now by produceState(Instant.now(), handed) {
+        while (handed.any { it.running || it.waitUntil != null }) {
             value = Instant.now()
             delay(60_000)
         }
     }
+    val zone = java.time.ZoneId.systemDefault()
+    val rows = handed.mapNotNull { work -> work.standing(now, zone)?.let { work to it } }
+    if (rows.isEmpty()) return
     val brand = Brand.current
     val open = LocalOpenLink.current
-    rows.forEach { work ->
+    rows.forEach { (work, standing) ->
         val left = work.left(now)
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
@@ -518,7 +592,7 @@ private fun HandedRows(handed: List<Handed>) {
             if (left != null) CircularProgressIndicator({ left.done }, Modifier.size(20.dp), color = brand.ai, trackColor = brand.tint, strokeWidth = 3.dp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(work.title, style = heading(brand.ink))
-                BasicText(listOfNotNull(work.standing, left?.words).joinToString(" · "), style = small(brand.muted))
+                BasicText(listOfNotNull(standing, left?.words).joinToString(" · "), style = small(brand.muted))
             }
         }
     }

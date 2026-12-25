@@ -47,7 +47,6 @@ const ASKS_THE_PLATFORM: string[] = [
   "apps/server/src/host/site-sign-in/site-sign-in.ts",
   "apps/server/src/host/status/app-answer.ts",
   "apps/server/src/memory/asks/computer-handoff.ts",
-  "apps/server/src/memory/asks/sign-in-ready.ts",
   "apps/server/src/memory/units/source-registry.ts",
   "apps/server/src/memory/units/sources.ts",
   "apps/server/src/models/providers/claude.ts",

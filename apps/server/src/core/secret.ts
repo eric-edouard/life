@@ -69,6 +69,11 @@ type Secret = keyof typeof SECRETS;
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
   /**
+   * Paired peer Lives (`host/connector/peer-store.ts`): peer endpoint ids, pairing invites, exchange ledger and inbound
+   * queue. Mode 0700/0600, kept out of every export and backup.
+   */
+  peers: join(LIFE_STATE_DIR, "peers"),
+  /**
    * The web address (`host/http/web-address.ts`): its ACME account key, its TLS key, its certificate and its state. It
    * stays on this Mac: TLS ends here, so no one else, the web relay included, can read what passes; a new Mac gets a new
    * address (`docs/use/move.md`).

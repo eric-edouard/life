@@ -4,6 +4,7 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AdminCommand
 import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.CardNotification
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
 import com.ericedouard.life.answers.DraftDelivery
@@ -34,6 +35,7 @@ import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock
+import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.thread.ThreadPage
 
 /** Distinct full-page states for a card opened by ref (A110): never conflate handled, discarded, not found, and out of reach. */
@@ -183,6 +185,25 @@ val RequestForOwner.adminHere: Pair<Option, AdminCommand>?
 val RequestForOwner.showsComputerOption: Option?
     get() = options.firstOrNull { it.showsComputer }
 
+/** The one plain answer that says he is done at the computer: a tap says it whole, and nothing goes out or is declined by it.
+ * Null with none or several, which are his to choose between on the card. */
+private val RequestForOwner.computerDoneOption: Option?
+    get() = options.filter { !it.showsComputer && !it.plainNo && showsInMainRow(it) }.singleOrNull()?.takeIf {
+        it.role == null && CardNotification.isOneTap(it, this) && !SendTap.isOutwardAction(it, this)
+    }
+
+/** What opens his computer's screen for this card; null when it has no such option. */
+val RequestForOwner.computerLaunch: ComputerScreenLaunch?
+    get() = showsComputerOption?.let { ComputerScreenLaunch(ref, cardVersion, title, computerDoneOption?.id, it.computerFocus) }
+
+/** Opens the computer's screen in place of the card, when that and Done are all it asks: never with something on the card
+ * he has to read, fill in or choose, nor while his computer is out of reach. */
+fun RequestThreadItem.directComputerLaunch(isOutOfReach: Boolean): ComputerScreenLaunch? {
+    val card = card?.takeIf { isAnswerable && !isOutOfReach } ?: return null
+    val needsItsCard = card.draft != null || card.multiSelect || card.confirm.isNotEmpty() || card.needs.any { it.kind != Need.Kind.LINK }
+    return card.computerLaunch?.takeIf { it.doneOptionId != null && !needsItsCard }
+}
+
 /** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves none,
  * so no other answer takes its place. */
 val RequestForOwner.primaryOption: Option? get() = primaryOption()
@@ -308,7 +329,7 @@ fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
             State.WAITING_ON_SOMEONE -> "Waiting on someone"
             State.SETTLED -> "Settled"
             State.OUTDATED -> "No longer needed"
-            State.NEEDS_YOU, State.UNKNOWN -> "Open on your iPhone or Mac"
+            State.NEEDS_YOU, State.UNKNOWN -> "Open on your computer"
         },
     )
 }

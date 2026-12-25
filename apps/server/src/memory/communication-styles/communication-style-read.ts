@@ -118,14 +118,14 @@ export function styleForChat(
     : NO_STYLE;
 }
 
-/** Style lines as `now` shows them: each writer's, with its first quote. Nothing when there is none. */
+/** Style lines as `now` shows them: each writer's, with all verified quotes. Nothing when there is none. */
 export const communicationStyleBlock = (lines: CommunicationStyleLine[]) =>
   lines.length > 0
     ? [
         `How you write to them and how they write to you (read every ${REBUILD_AFTER / DAY} days from your latest messages; follow yours when drafting; an opening or sign-off noted here belongs to a message that starts an exchange, not to one that continues it):`,
         ...lines.map((l) => {
-          const [q] = l.quotes;
-          return `- ${l.writer === "owner" ? "you" : "they"}${l.kind ? `, ${l.kind}` : ""}${l.source !== undefined && l.source !== "" ? ` (${l.source})` : ""}: ${l.text}${q ? ` E.g. "${q.text}"` : ""}`;
+          const quotes = l.quotes.map((q) => `"${q.text}"`).join(" / ");
+          return `- ${l.writer === "owner" ? "you" : "they"}${l.kind ? `, ${l.kind}` : ""}${l.source !== undefined && l.source !== "" ? ` (${l.source})` : ""}: ${l.text}${quotes ? ` E.g. ${quotes}` : ""}`;
         }),
         "",
       ]

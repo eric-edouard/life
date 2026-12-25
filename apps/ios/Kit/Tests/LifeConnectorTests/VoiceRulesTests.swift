@@ -273,3 +273,108 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
     #expect(unguessed.suggestedParty == nil)
     #expect(unguessed.voiceGuessReason == nil)
 }
+
+/// A voice card with one clip per entry of `voices` (nil: an older Life sends no key); `first` is its first option.
+private func mixedVoice(
+    _ voices: [String?], first: String = "this-is", isNina: Bool = false, question: String = "Who is this?"
+) throws -> RequestForOwner {
+    let clips = voices.enumerated().map { at, key in
+        let voice = key.map { ",\"voiceKey\":\"\($0)\"" } ?? ""
+        return "{\"text\":\"Moment \(at)\"\(voice)}"
+    }
+    let quiet = first == "this-is" ? "" : #"{"id":"\#(first)","label":"Opaque"},"#
+    let nina = #"{"ref":"person:nina","name":"Nina","kind":"person"}"#
+    return try decodeVoice(
+        """
+        {
+          "ref": "voice:mixed",
+          "cardVersion": "0000000000000009",
+          "group": "voice",
+          "title": "Voice",
+          "question": "\(question)",
+          "asker": "Life",
+          "subject": \(isNina ? "\"person:nina\"" : "null"),
+          "clips": [\(clips.joined(separator: ","))],
+          "likelyPeople": [\(isNina ? nina : "")],
+          "options": [
+            \(quiet)
+            { "id": "this-is", "label": "Opaque", "takes": "person or name" },
+            { "id": "different-people", "label": "Opaque" }
+          ],
+          "links": []
+        }
+        """
+    )
+}
+
+@Test func aClipKeepsItsVoiceKeyWhenTrimmed() throws {
+    let clip = try JSONDecoder.wire.decode(
+        RequestForOwner.Clip.self,
+        from: Data(#"{"text":"one two three","voiceKey":"job-1:A","words":[[0,1,3],[1,2,4],[2,3,6]]}"#.utf8))
+    #expect(clip.voiceKey == "job-1:A")
+    #expect(clip.trimmed(to: 7).text == "one two")
+    #expect(clip.trimmed(to: 7).voiceKey == "job-1:A")
+
+    let untimed = try JSONDecoder.wire.decode(
+        RequestForOwner.Clip.self, from: Data(#"{"text":"one two three","voiceKey":"job-1:A"}"#.utf8))
+    #expect(untimed.trimmed(to: 7).voiceKey == "job-1:A")
+
+    let old = try JSONDecoder.wire.decode(RequestForOwner.Clip.self, from: Data(#"{"text":"one"}"#.utf8))
+    #expect(old.voiceKey == nil)
+}
+
+@Test func takingAVoiceOutAlwaysLeavesOneToAnswerFor() throws {
+    let ask = try mixedVoice(["a", "b", "b"])
+    #expect(ask.canTakeOut(ask.clips[0], leftOut: []))
+    #expect(ask.canTakeOut(ask.clips[1], leftOut: []))
+    // "b" is one voice in two clips: with "a" out, nothing else can go.
+    #expect(!ask.canTakeOut(ask.clips[1], leftOut: ["a"]))
+    #expect(!ask.canTakeOut(ask.clips[0], leftOut: ["a"]))
+    #expect(ask.voicesLeftOut(["a"]) == ["a"])
+    // The card was read again without the clips he kept: it asks whole again.
+    #expect(ask.voicesLeftOut(["a", "b"]).isEmpty)
+
+    let oneVoice = try mixedVoice(["a", "a"])
+    #expect(!oneVoice.canTakeOut(oneVoice.clips[0], leftOut: []))
+    let withoutKeys = try mixedVoice([nil, nil])
+    #expect(!withoutKeys.canTakeOut(withoutKeys.clips[0], leftOut: []))
+}
+
+@Test func anAnswerCarriesTheVoicesLeftOut() throws {
+    let ask = try mixedVoice(["a", "b"], first: "is-them", isNina: true)
+    let option = try #require(ask.voiceGuessedOption)
+    let yes = try #require(ask.answer(option)).leavingOut(["b"])
+    let sent = try JSONEncoder().encode(yes)
+    let fields = try #require(try JSONSerialization.jsonObject(with: sent) as? [String: Any])
+    #expect(fields["excludeVoices"] as? [String] == ["b"])
+    #expect(fields["options"] as? [String] == ["is-them"])
+    // Kept while Life is out of reach, it still leaves them out.
+    #expect(try JSONDecoder().decode(AnswerRequest.self, from: sent) == yes)
+
+    #expect(ask.answer(naming: .person("person:paul"))?.leavingOut(["b"]).excludeVoices == ["b"])
+    #expect(ask.answer(naming: .name("Leo"))?.leavingOut(["b"]).excludeVoices == ["b"])
+    #expect(yes.leavingOut([]).excludeVoices == nil)
+    #expect(AnswerRequest(ref: "voice:mixed", options: ["media"], excludeVoices: []).excludeVoices == nil)
+}
+
+@Test func theQuestionAsksAboutTheClipsKept() throws {
+    let nina = try mixedVoice(["a", "b", "c"], first: "is-them", isNina: true, question: "Is this Nina?")
+    #expect(nina.voiceQuestion(keptCount: 3, totalCount: 3) == "Is this Nina?")
+    #expect(nina.voiceQuestion(keptCount: 2, totalCount: 3) == "Are the other 2 Nina?")
+    #expect(nina.voiceQuestion(keptCount: 1, totalCount: 3) == "Is the other one Nina?")
+    let yes = try #require(nina.voiceGuessedOption)
+    #expect(nina.voiceDisplayLabel(for: yes, isPrimary: true, keptCount: 3) == "Yes, all Nina")
+    #expect(nina.voiceDisplayLabel(for: yes, isPrimary: true, keptCount: 2) == "Yes, both Nina")
+    #expect(nina.voiceDisplayLabel(for: yes, isPrimary: true, keptCount: 1) == "Yes, it’s Nina")
+
+    let unknown = try mixedVoice(["a", "b", "c"])
+    #expect(unknown.voiceQuestion(keptCount: 0, totalCount: 0) == "Who is this?")
+    #expect(unknown.voiceQuestion(keptCount: 2, totalCount: 3) == "Who are the other 2?")
+    #expect(unknown.voiceQuestion(keptCount: 1, totalCount: 3) == "Who is the other one?")
+
+    let media = try mixedVoice(["a", "b", "c"], first: "media", question: "Is this TV or video?")
+    #expect(media.voiceQuestion(keptCount: 2, totalCount: 3) == "Are the other 2 TV or video?")
+    let stranger = try mixedVoice(["a", "b", "c"], first: "not-anyone-i-know", question: "Is this a stranger?")
+    #expect(stranger.voiceQuestion(keptCount: 1, totalCount: 3) == "Is the other one a stranger?")
+    #expect(stranger.voiceQuestion(keptCount: 2, totalCount: 3) == "Are the other 2 from a stranger?")
+}

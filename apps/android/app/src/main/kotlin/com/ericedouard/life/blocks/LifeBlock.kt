@@ -24,11 +24,27 @@ sealed interface LifeBlock {
         /** One of them. Alone it may have no `question`: the words before the block ask it. */
         data class Asked(
             val answers: List<Answer>, val recommended: String? = null, val name: String? = null, val question: String? = null,
-            val isSeveral: Boolean = false,
+            val isSeveral: Boolean = false, val isPlain: Boolean = false,
         ) {
             /** Several ticked answers as his one answer, in the question's own order. */
             fun words(ticked: Set<String>): String =
                 answers.map { it.answer }.filter { it in ticked }.joinToString(", ")
+
+            /** Which answers `words` ticked, whatever commas they hold; empty when they are his own. */
+            fun ticked(words: String): Set<String> {
+                if (words.isEmpty() || answers.isEmpty() || answers.size > 20) return emptySet()
+                var best: Set<String>? = null
+                val limit = 1 shl answers.size
+                for (bits in 1 until limit) {
+                    val candidate = buildSet {
+                        for (i in answers.indices) if ((bits and (1 shl i)) != 0) add(answers[i].answer)
+                    }
+                    if (this.words(candidate) == words && (best == null || candidate.size < best.size)) {
+                        best = candidate
+                    }
+                }
+                return best.orEmpty()
+            }
         }
         data class Answer(val answer: String, val why: String? = null)
 
@@ -36,11 +52,14 @@ sealed interface LifeBlock {
         val tappable get() = asked.singleOrNull()?.takeUnless { it.isSeveral }
 
         /** Every question with its answers, as words he reads and answers by typing. Null: the words before the block hold it all. */
-        val words: String? get() = if (asked.singleOrNull()?.let { it == Asked(it.answers, it.recommended) && it.answers.all { a -> a.why == null } } == true) null
+        val words: String? get() = if (asked.singleOrNull()?.let { it.name == null && it.question == null && !it.isSeveral && it.answers.all { a -> a.why == null } } == true) null
             else asked.joinToString("\n\n") { one ->
                 (listOfNotNull(one.question) + one.answers.map { a -> "• " + a.answer + a.why?.let { ": $it" }.orEmpty() }).joinToString("\n")
             }
     }
+
+    /** An older question Life closed itself: all of `entry`'s, or the one named; `how` Life knows. */
+    data class SettledQuestion(val entry: Int, val name: String? = null, val how: String? = null)
 
     /** Life's own things, by ref. */
     data class Items(val refs: List<String>) : LifeBlock
@@ -96,7 +115,7 @@ sealed interface LifeBlock {
         private fun questions(o: JsonObject): List<Question.Asked>? {
             fun JsonObject.string(key: String) = this[key].words()?.ifEmpty { null }
             fun asked(answers: List<Question.Answer>) = answers.distinctBy { it.answer }.takeIf { it.size >= 2 }
-            strings(o["answers"])?.let { plain -> asked(plain.map { Question.Answer(it) })?.let { return listOf(Question.Asked(it, o.string("recommended"))) } }
+            strings(o["answers"])?.let { plain -> asked(plain.map { Question.Answer(it) })?.let { return listOf(Question.Asked(it, o.string("recommended"), isPlain = true)) } }
             val items = (o["questions"] as? JsonArray)?.ifEmpty { null } ?: return null
             val read = items.mapNotNull { item ->
                 val q = item as? JsonObject ?: return@mapNotNull null
@@ -109,6 +128,19 @@ sealed interface LifeBlock {
                 Question.Asked(asked(answers) ?: return@mapNotNull null, q.string("recommended"), name, question, (q["several"] as? JsonPrimitive)?.content == "true")
             }
             return read.takeIf { it.size == items.size }
+        }
+
+        /** Older questions `answer`'s `life:question` blocks settle; the blocks themselves draw nothing for it. */
+        fun settledQuestions(answer: String): List<SettledQuestion> {
+            if ("\"settles\"" !in answer) return emptyList()
+            return AnswerPart.rawBodies("question", answer).flatMap { json ->
+                val obj = runCatching { wireJson.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return@flatMap emptyList()
+                (obj["settles"] as? JsonArray).orEmpty().mapNotNull { item ->
+                    val s = item as? JsonObject ?: return@mapNotNull null
+                    val entry = (s["entry"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return@mapNotNull null
+                    SettledQuestion(entry = entry, name = s["name"].words()?.ifEmpty { null }, how = s["how"].words()?.ifEmpty { null })
+                }
+            }
         }
 
         private fun contacts(o: JsonObject): List<Contact.Entry>? {
@@ -196,11 +228,37 @@ sealed interface AnswerPart {
                 is Block -> when (val block = part.block) {
                     is LifeBlock.Visual -> Markdown.plainText(block.fallback)
                     is LifeBlock.Contact -> block.contacts.joinToString("\n") { "${it.name}: ${it.number}" }
-                    is LifeBlock.Links -> block.links.joinToString("\n") { l -> l.title?.let { "$it: ${l.url}" } ?: l.url }
+                    is LifeBlock.Links -> block.links.joinToString("\n") { l ->
+                        val summary = listOfNotNull(l.title, l.keyFact, l.line).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (summary.isNotEmpty()) "$summary: ${l.url}" else l.url
+                    }
                     else -> null
                 }
             }
         }.filter { it.isNotEmpty() }.joinToString("\n\n")
+
+        /** Raw JSON bodies of fenced `life:<wanted>` blocks in `text`, in order. */
+        internal fun rawBodies(wanted: String, text: String): List<String> = buildList {
+            val lines = text.split("\n")
+            var at = 0
+            while (at < lines.size) {
+                val opening = unquoted(lines[at++]).trimStart(' ', '\t')
+                val mark = opening.firstOrNull()
+                val ticks = opening.takeWhile { it == mark }.length
+                val info = opening.drop(ticks).trim()
+                if ((mark != '`' && mark != '~') || ticks < 3 || !info.startsWith("life:")) continue
+                val body = mutableListOf<String>()
+                var isClosed = false
+                while (at < lines.size && !isClosed) {
+                    val next = unquoted(lines[at++])
+                    val end = next.trim()
+                    isClosed = end.length >= ticks && end.all { it == mark }
+                    if (!isClosed) body += next
+                }
+                val kind = info.removePrefix("life:").takeWhile { !it.isWhitespace() }
+                if (kind == wanted) add(body.joinToString("\n"))
+            }
+        }
 
         private val quoteMarks = Regex("^( *>)+ *")
         private fun unquoted(line: String) = line.replace(quoteMarks, "")

@@ -162,6 +162,7 @@
     "people",
     "push",
     "sealedpage",
+    "search",
     "settings",
     "share",
     "shell",
@@ -174,8 +175,27 @@
     "voice",
     "watch"
   ],
-  "screen": ["connector", "settings", "shell", "signin", "toasts", "ui"],
+  "screen": [
+    "answers",
+    "cards",
+    "connector",
+    "settings",
+    "shell",
+    "signin",
+    "toasts",
+    "ui"
+  ],
   "sealedpage": ["connector", "shell", "ui"],
+  "search": [
+    "answers",
+    "blocks",
+    "connector",
+    "messaging",
+    "settings",
+    "shell",
+    "thread",
+    "ui"
+  ],
   "settings": [
     "answers",
     "cards",

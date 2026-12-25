@@ -160,3 +160,94 @@ test("a voice named him is assigned to lifelog's owner, and refused before lifel
     send.mockRestore();
   }
 });
+
+test("excludeVoices omits removed clips so only kept voices are named, and excluding all safely splits", async () => {
+  const base = await readPeopleModule.readPeople();
+  const multiItem: NamingQueueItem = {
+    ...item,
+    conversations: 2,
+    id: "v-mixed",
+    voices: [
+      { conversationId: "c1", jobId: "job-1", speakerLabel: "A" },
+      { conversationId: "c2", jobId: "job-2", speakerLabel: "B" },
+    ],
+  };
+  const voice: RequestForOwner = {
+    ...voiceRequest(base),
+    ref: voiceConfirmationRefOf(
+      peopleWith(base, () => "Dana", resolveDana),
+      multiItem
+    ),
+  };
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([
+    multiItem,
+  ]);
+  const names = spyOn(speakers, "readVoiceNames").mockResolvedValue({
+    [DANA_ID]: "Dana",
+  });
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
+    peopleWith(base, () => "Dana", resolveDana)
+  );
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
+    personId: DANA_ID,
+  });
+  try {
+    await answerRequest(voice, {
+      excludeVoices: [speakers.voiceKey("job-1", "A")],
+      options: ["this-is"],
+      person: "person:dana",
+    });
+    expect(send.mock.calls).toEqual([
+      [
+        [{ jobId: "job-2", speakerLabel: "B" }],
+        { kind: "assign", personId: DANA_ID },
+      ],
+    ]);
+
+    send.mockClear();
+    await answerRequest(voice, {
+      excludeVoices: [
+        speakers.voiceKey("job-1", "A"),
+        speakers.voiceKey("job-2", "B"),
+      ],
+      options: ["this-is"],
+      person: "person:dana",
+    });
+    expect(send.mock.calls).toEqual([
+      [
+        [
+          { jobId: "job-1", speakerLabel: "A" },
+          { jobId: "job-2", speakerLabel: "B" },
+        ],
+        { kind: "several", people: [], unknown: false },
+      ],
+    ]);
+
+    send.mockClear();
+    await expect(
+      answerRequest(voice, {
+        excludeVoices: ["job-1:A"],
+        options: ["this-is"],
+        person: "person:dana",
+      })
+    ).rejects.toThrow("unknown voice key");
+    expect(send.mock.calls.length).toBe(0);
+
+    send.mockClear();
+    await answerRequest(voice, { options: ["different-people"] });
+    expect(send.mock.calls).toEqual([
+      [
+        [
+          { jobId: "job-1", speakerLabel: "A" },
+          { jobId: "job-2", speakerLabel: "B" },
+        ],
+        { kind: "several", people: [], unknown: false },
+      ],
+    ]);
+  } finally {
+    queue.mockRestore();
+    names.mockRestore();
+    people.mockRestore();
+    send.mockRestore();
+  }
+});

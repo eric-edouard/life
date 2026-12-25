@@ -2,8 +2,11 @@ package com.ericedouard.life.home
 
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.isAboutWho
+import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isRedoing
 import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.settings.agents.AgentWork
@@ -40,7 +43,18 @@ data class HomeGlance(
         val hasDraft: Boolean = false,
         val draft: String? = null,
         val deadlineMillis: Long? = null,
-    )
+        val face: Face = Face(),
+    ) {
+        /** Who or what a card is about: a person/organization face, else an app or icon (mirrors iOS `HomeGlance.Card.Face`). */
+        @Serializable
+        data class Face(
+            val name: String? = null,
+            val isOrganization: Boolean = false,
+            val pictureId: String? = null,
+            val network: String? = null,
+            val icon: String? = null,
+        )
+    }
 
     /** The cards waiting on him, in Life's order. */
     @Serializable
@@ -248,7 +262,33 @@ data class HomeGlance(
                 hasDraft = draft != null,
                 draft = words,
                 deadlineMillis = request.deadline?.toEpochMilli(),
+                face = faceOf(request),
             )
+        }
+
+        /** Derives the widget face metadata from a card's party, draft recipient, head, or icon. */
+        fun faceOf(request: RequestForOwner): Card.Face {
+            val channel = request.draft?.channel
+            val party = request.likelyPeople.firstOrNull { !it.isOwner }
+            if (party != null) {
+                return Card.Face(
+                    name = party.name,
+                    isOrganization = party.kind == Party.Kind.ORGANIZATION,
+                    pictureId = party.picture?.id,
+                    network = channel,
+                )
+            }
+            val draft = request.draft
+            if (draft != null) {
+                val name = if (request.isRecipientGuessed) null else (request.head?.name ?: draft.to)
+                return Card.Face(name = name, network = channel)
+            }
+            val head = request.head
+            if (head != null) {
+                return Card.Face(name = head.name, network = head.network)
+            }
+            if (request.isAboutWho) return Card.Face(icon = "person")
+            return Card.Face(icon = request.icon ?: request.matter?.icon)
         }
 
         /** Deep link opening the card in this app, stamped with the pairing it was read from. Never acts. */
@@ -298,6 +338,7 @@ object HomeWords {
     const val ASK_LIFE = "Ask Life"
     const val OPEN = "Open"
     const val OPEN_DRAFT = "Open draft"
+    const val DIRECTIONS = "Directions"
     const val DRAFT_READY = "Draft ready"
     const val WORKING = "Working"
     const val CATCH_UP = "Open Life to catch up."
@@ -333,6 +374,57 @@ object HomeWords {
 
     /** Safe link for any widget tap: falls back to opening the thread. */
     fun linkOrThread(link: String?): String = link ?: ScreenLink.THREAD_LINK
+
+    /** Android Calendar URI opening the user's calendar at the event's start time. */
+    fun calendarUri(startsAt: Long): String = "content://com.android.calendar/time/$startsAt"
+
+    /** Android geo URI opening Maps directions/search for a physical event place. */
+    fun directionsUri(place: String): String = "geo:0,0?q=${URLEncoder.encode(place, "UTF-8")}"
+
+    /** Target URI for tapping an event or its Directions pill: directions when requested and available, else Calendar. */
+    fun eventUri(event: HomeGlance.Event, forDirections: Boolean): String =
+        if (forDirections && !event.place.isNullOrBlank()) directionsUri(event.place) else calendarUri(event.startsAt)
+}
+
+/** Pure avatar resolution for HomeWidget (mirrors `Face.kt` / iOS `HomeFace` without Compose dependencies). */
+object HomeWidgetAvatar {
+    /** Brand face hues (`--face-*`, kept in lockstep with `Brand.kt`). */
+    val LIGHT_FACES = intArrayOf(
+        0xFFA3345E.toInt(), 0xFF8F5510.toInt(), 0xFF7A5A24.toInt(), 0xFF3F6B35.toInt(),
+        0xFF126E66.toInt(), 0xFF1F5F8B.toInt(), 0xFF6A3BA6.toInt(), 0xFF555963.toInt(),
+    )
+    val DARK_FACES = intArrayOf(
+        0xFFEE8FB1.toInt(), 0xFFF2AD5B.toInt(), 0xFFE3C48F.toInt(), 0xFFA7CF96.toInt(),
+        0xFF6CD0C4.toInt(), 0xFF86C5F0.toInt(), 0xFFC59BF0.toInt(), 0xFFC4C7CF.toInt(),
+    )
+
+    /** Max pixel side decoded for widget RemoteViews IPC safety. */
+    const val MAX_PICTURE_PIXELS = 96
+
+    sealed interface Spec {
+        data class LocalPicture(val pictureId: String, val isOrganization: Boolean) : Spec
+        data class Initial(val letter: String, val hueIndex: Int, val isOrganization: Boolean) : Spec
+        data object None : Spec
+    }
+
+    /** First letter of a contact name; null for blank strings or bare phone numbers. */
+    fun initialOf(name: String): String? =
+        name.split(" ").mapNotNull(String::firstOrNull).firstOrNull(Char::isLetter)?.uppercase()
+
+    /** Deterministic hue index matching `Face.kt` across phones. */
+    fun hueIndex(name: String, paletteSize: Int = LIGHT_FACES.size): Int =
+        if (paletteSize <= 0) 0 else name.codePoints().sum() % paletteSize
+
+    /** Chooses local contact photo when present on disk, else contact initial, else none. */
+    fun resolve(face: HomeGlance.Card.Face, hasLocalPicture: (String) -> Boolean): Spec {
+        val picId = face.pictureId?.takeIf { it.isNotBlank() }
+        if (picId != null && hasLocalPicture(picId)) {
+            return Spec.LocalPicture(picId, face.isOrganization)
+        }
+        val name = face.name?.takeIf { it.isNotBlank() } ?: return Spec.None
+        val initial = initialOf(name) ?: return Spec.None
+        return Spec.Initial(initial, hueIndex(name), face.isOrganization)
+    }
 }
 
 /**
@@ -345,7 +437,29 @@ class HomeGlanceStore(
     private val currentPairingId: () -> String? = { null },
 ) {
     private val file = File(folder, "home-glance.json")
+    private val picturesDir = File(folder, "pictures")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    /** Local cached avatar file for `pictureId`, rejecting path-traversal characters. */
+    fun pictureFile(pictureId: String): File? {
+        val safe = pictureId.trim()
+        if (safe.isEmpty() || safe.any { it == '/' || it == '\\' || it == '\u0000' } || safe == "." || safe == "..") {
+            return null
+        }
+        return File(picturesDir, safe)
+    }
+
+    /** Saves a local contact avatar into the widget's private cache while `pairingId` is still active. */
+    @Synchronized
+    fun savePicture(pairingId: String, pictureId: String, bytes: ByteArray): Boolean {
+        if (currentPairingId() != pairingId || bytes.isEmpty()) return false
+        val target = pictureFile(pictureId) ?: return false
+        return runCatching {
+            picturesDir.mkdirs()
+            target.writeBytes(bytes)
+            true
+        }.getOrDefault(false)
+    }
 
     @Synchronized
     fun load(currentPairingId: String?): HomeGlance? {
@@ -374,5 +488,6 @@ class HomeGlanceStore(
     fun clear() {
         runCatching { file.delete() }
         runCatching { File(folder, "home-glance.json.next").delete() }
+        runCatching { picturesDir.deleteRecursively() }
     }
 }

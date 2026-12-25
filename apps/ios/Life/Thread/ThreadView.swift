@@ -68,13 +68,17 @@ struct ThreadView: View {
     static let stack = "threadStack"
 
     /// What `turn`'s answer takes: its questions, whatever was said since; anything else on the latest turn alone.
-    private func blockActions(of turn: ThreadTimeline.Turn, isLatest: Bool) -> BlockActions {
+    private func blockActions(
+        of turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline, isLatest: Bool
+    ) -> BlockActions {
         var actions = isLatest ? self.actions : BlockActions()
         if let entry = asked(in: turn) {
             let questions = thread.questions(in: entry)
             if !questions.isEmpty {
                 actions.questions = QuestionTurn(
                     asked: questions,
+                    thread: thread,
+                    hasReplyDirectlyBelow: hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline),
                     answer: { question, words in
                         thread.answerQuestion(
                             question, in: entry, with: words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
@@ -85,6 +89,38 @@ struct ThreadView: View {
             }
         }
         return actions
+    }
+
+    private func hasReplyDirectlyBelow(
+        questions: [AskedQuestion], turnAt index: Int, in timeline: ThreadTimeline
+    ) -> Bool {
+        let workingID: UUID? = questions.last { asked in
+            if case .answered = asked.state, case .working = asked.delivery { return true }
+            return false
+        }.flatMap { asked in
+            if case .working(let id) = asked.delivery { return id }
+            return nil
+        }
+        return workingID.map { timeline.hasReplyDirectlyBelow(turnAt: index, workingID: $0) } ?? false
+    }
+
+    /// True while the question block directly above this reply turn still has an open question and draws this reply's
+    /// working line inline (so `StepsLine` never appears twice on the same screen).
+    private func suppressesWorkingLine(
+        for turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline
+    ) -> Bool {
+        guard let response = turn.response, response.phase == .sending,
+            let above = timeline.questionTurnAbove(replyAt: index),
+            let entry = asked(in: above)
+        else { return false }
+        let questions = thread.questions(in: entry)
+        guard questions.contains(where: { $0.state == .open }) else { return false }
+        return questions.contains { asked in
+            if case .answered = asked.state, case .working(let id) = asked.delivery {
+                return id == response.id
+            }
+            return false
+        }
     }
 
     /// The entry whose answer `turn` draws.
@@ -132,7 +168,7 @@ struct ThreadView: View {
     }
 
     @ViewBuilder private func line(
-        _ line: ThreadTimeline.Line, of timeline: ThreadTimeline, latestVisibleEntryID: UUID?,
+        _ line: ThreadTimeline.Line, at index: Int, of timeline: ThreadTimeline, latestVisibleEntryID: UUID?,
         previousHadResponse: Bool = true,
         standaloneVolume: [String: ThreadRequestVolume.Entry] = [:]
     ) -> some View {
@@ -150,14 +186,22 @@ struct ThreadView: View {
                 let isLatest = turn.id == timeline.latest
                 let isLatestAsk = turn.entry.id == latestVisibleEntryID
                 let isAcceptedVoice = turn.entry.spoken != nil || turn.entry.wakeStart != nil
+                let questions = asked(in: turn).map(thread.questions) ?? []
+                let replyDirectlyBelow = hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline)
+                let suppressesWorking = suppressesWorkingLine(for: turn, at: index, in: timeline)
                 UnchangedTurn(
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: turn.id == sentBubbleID,
                     isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
                     canStop: isAcceptedVoice && thread.canStop(entryID: turn.entry.id),
                     stopState: isAcceptedVoice ? thread.stopState(for: turn.entry.id) : nil,
-                    questions: asked(in: turn).map(thread.questions) ?? [],
+                    questions: questions, hasReplyDirectlyBelow: replyDirectlyBelow,
+                    suppressesWorkingLine: suppressesWorking,
                     gap: catalog.number("thread.speakerGap"), today: calendar.startOfDay(for: life.now())
-                ) { turnView(turn, isLatest: isLatest, isLatestAsk: isLatestAsk) }
+                ) {
+                    turnView(
+                        turn, at: index, in: timeline, isLatest: isLatest, isLatestAsk: isLatestAsk,
+                        suppressesWorkingLine: suppressesWorking)
+                }
                 .equatable()
                 .environment(\.draftDestinations, turn.draftDestinations)
             }
@@ -183,10 +227,11 @@ struct ThreadView: View {
     /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Its
     /// questions can be answered on any turn (`blockActions(of:isLatest:)`).
     private func turnView(
-        _ turn: ThreadTimeline.Turn, isLatest: Bool, isLatestAsk: Bool
+        _ turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline, isLatest: Bool, isLatestAsk: Bool,
+        suppressesWorkingLine: Bool
     ) -> some View {
         let entry = turn.entry
-        let actions = blockActions(of: turn, isLatest: isLatest)
+        let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
                 let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil
@@ -209,7 +254,9 @@ struct ThreadView: View {
                 LateReplyView(late: entry, origin: origin, actions: actions) {
                     thread.scroll.go(.entry(origin.id))
                 }
-            } else if let response = turn.response, hasVisibleResponse(response) {
+            } else if let response = turn.response,
+                hasVisibleResponse(response, suppressesWorkingLine: suppressesWorkingLine)
+            {
                 // A late report on another task must not hide Continue on his last ask.
                 EntryView(
                     entry: response,
@@ -217,6 +264,7 @@ struct ThreadView: View {
                     isLatestAsk: isLatestAsk,
                     isLatest: isLatest,
                     actions: actions,
+                    suppressesWorkingLine: suppressesWorkingLine,
                     voiceCandidate: candidate(for: response),
                     isVoiceConfirmed: isVoiceConfirmed(for: response),
                     onVoiceConfirmFinished: { outcome in
@@ -255,22 +303,24 @@ struct ThreadView: View {
         }
     }
 
-    private func lineHasVisibleResponse(_ line: ThreadTimeline.Line) -> Bool {
+    private func lineHasVisibleResponse(_ line: ThreadTimeline.Line, at index: Int, in timeline: ThreadTimeline) -> Bool
+    {
         guard case .turn(let turn, _, _, _) = line else { return true }
         if turn.origin != nil { return true }
         guard let response = turn.response else { return false }
-        return hasVisibleResponse(response)
+        return hasVisibleResponse(
+            response, suppressesWorkingLine: suppressesWorkingLine(for: turn, at: index, in: timeline))
     }
 
     /// Avoids inserting an empty `EntryView` inside `VStack(spacing: speakerGap)` when consecutive owner bubbles
     /// arrive before Life answers (which stacked a phantom `speakerGap` on top of `turnGap`).
     /// Never reads `live.words`/`.stage`/`.faceID` here so streaming tokens redraw only the active `EntryView`,
     /// never `ThreadView.body`.
-    private func hasVisibleResponse(_ entry: ThreadEntry) -> Bool {
+    private func hasVisibleResponse(_ entry: ThreadEntry, suppressesWorkingLine: Bool = false) -> Bool {
         if thread.live[entry.id] != nil { return true }
         if entry.answer != nil, !thread.parts(of: entry).isEmpty { return true }
         if entry.phase == .failed || entry.phase == .stopped { return true }
-        if thread.activityID == entry.id { return true }
+        if thread.activityID == entry.id { return !suppressesWorkingLine }
         if let receipt = entry.memoryReceipt, !receipt.isEmpty { return true }
         if (entry.handed ?? []).contains(where: { $0.presentation != nil }) { return true }
         return false
@@ -499,10 +549,12 @@ struct ThreadView: View {
                 }
                 if timeline.lines.isEmpty { empty }
                 ForEach(Array(lines.enumerated())[first...], id: \.element.turnID) { index, item in
-                    let prevHasResponse = index > 0 ? lineHasVisibleResponse(timeline.lines[index - 1]) : true
+                    let prevHasResponse =
+                        index > 0
+                        ? lineHasVisibleResponse(timeline.lines[index - 1], at: index - 1, in: timeline) : true
                     let holdsRoom = pinnedLastID != nil && index == lastDrawn
                     line(
-                        item, of: timeline, latestVisibleEntryID: latestVisibleEntryID,
+                        item, at: index, of: timeline, latestVisibleEntryID: latestVisibleEntryID,
                         previousHadResponse: prevHasResponse,
                         standaloneVolume: standaloneVolume
                     )
@@ -839,6 +891,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let canStop: Bool
     let stopState: LifeThread.StopState?
     let questions: [AskedQuestion]
+    let hasReplyDirectlyBelow: Bool
+    let suppressesWorkingLine: Bool
     let gap: CGFloat
     /// A reminder's row says "Tomorrow" and "Done at 9:04" by the day.
     let today: Date
@@ -849,7 +903,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
             && a.isVoiceConfirmed == b.isVoiceConfirmed && a.canStop == b.canStop && a.stopState == b.stopState
-            && a.questions == b.questions && a.gap == b.gap && a.today == b.today
+            && a.questions == b.questions && a.hasReplyDirectlyBelow == b.hasReplyDirectlyBelow
+            && a.suppressesWorkingLine == b.suppressesWorkingLine && a.gap == b.gap && a.today == b.today
     }
 }
 
@@ -860,6 +915,7 @@ private struct EntryView: View {
     let isLatestAsk: Bool
     let isLatest: Bool
     let actions: BlockActions
+    var suppressesWorkingLine = false
     var voiceCandidate: OwnerVoiceCandidate?
     var isVoiceConfirmed = false
     var onVoiceConfirmFinished: ((OwnerVoiceRecovery.ConfirmState) -> Void)?
@@ -880,18 +936,21 @@ private struct EntryView: View {
     @State private var stepFailure: String?
 
     private var handedItems: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.presentation != nil } }
-    private var hasRunningHanded: Bool { handedItems.contains { $0.presentation == .underWay } }
+    private var hasRunningHanded: Bool {
+        handedItems.contains { $0.presentation == .underWay || $0.waitUntil != nil }
+    }
     private var handedRows: some View {
         ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in handedRow(work, offset: offset) }
     }
 
     @ViewBuilder
     private func handedRow(_ work: ThreadWireEntry.Handed, offset: Int) -> some View {
-        if let presentation = work.presentation {
+        if let presentation = work.presentation(at: reachability.now()) {
             let style: (state: ItemState, line: String?) =
                 switch presentation {
                 case .underWay: (.underWay(progress: line(of: work).0, estimate: line(of: work).1), nil)
-                case .assigned: (.queued, "Assigned")
+                case .assigned: (.queued, "Starting soon")
+                case .waiting(let label): (.queued, label)
                 case .waitingOnSomeone(let label): (.waitingOnSomeone, label)
                 case .settled(let label): (.settled, label)
                 case .status(let label): (.needsYou, label)
@@ -994,8 +1053,9 @@ private struct EntryView: View {
                 }
             }
             if let live {
-                let showsThinking = thread.activityID == entry.id && !live.isVisualLoading
-                let showsConnectionIssue = live.stage == .reconnecting || live.stage == .offline
+                let hidesWorking = suppressesWorkingLine && !live.hasStreamedContent
+                let showsThinking = thread.activityID == entry.id && !live.isVisualLoading && !hidesWorking
+                let showsConnectionIssue = (live.stage == .reconnecting || live.stage == .offline) && !hidesWorking
                 if showsThinking {
                     WorkingLine(
                         entry: entry, thread: thread,
@@ -1087,7 +1147,7 @@ private struct EntryView: View {
                     }
                 } else if entry.phase == .stopped {
                     Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
-                } else if thread.activityID == entry.id {
+                } else if thread.activityID == entry.id, !suppressesWorkingLine {
                     WorkingLine(
                         entry: entry, thread: thread,
                         line: StepsLine(

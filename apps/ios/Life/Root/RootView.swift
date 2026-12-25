@@ -196,7 +196,7 @@ struct RootView: View {
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
         .onChange(of: door.selectedTab) { old, _ in
             dismissKeyboard()
-            if old == .life { sendQuestionPicks() }
+            if old == .life { thread.closeReopenedQuestions() }
         }
         // Suspend Life's shared microphone whenever the visible destination hides the composer (file, artifact,
         // Pendant, Settings, modal, other tab, secret field or phrase), while keeping Matter -> main continuous.
@@ -211,7 +211,7 @@ struct RootView: View {
             if phase == .background {
                 door.wentAway(at: life.now())
                 thread.wentToBackground()
-                sendQuestionPicks()
+                thread.closeReopenedQuestions()
                 life.uploads.left()
                 life.resetHiddenStateForBackground(door: door)
             } else if phase == .active {
@@ -976,19 +976,6 @@ struct RootView: View {
         if !isFieldHeldByPendant { isAsking = true }
     }
 
-    /// He leaves the thread: the answers he gave Life's questions go, as one reply to each.
-    private func sendQuestionPicks() {
-        let deliveries = thread.sendQuestionPicks(screen: cards.threadScreen(onTop: door.askPages))
-        guard !deliveries.isEmpty else { return }
-        // Leaving the app does not stop them.
-        let awake = Awake()
-        awake.id = UIApplication.shared.beginBackgroundTask(withName: "question answers") { awake.end() }
-        Task {
-            for delivery in deliveries { await delivery.value }
-            awake.end()
-        }
-    }
-
     private func dismissKeyboard() {
         isAsking = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -1103,7 +1090,7 @@ struct RootView: View {
         case .computerScreen:
             guard !showsDedicatedOnboarding else { return }
             // His hands are on the computer as it opens: a link from outside stops at the page with its button.
-            show(isInApp ? .computerScreen : .settings(.setting(SettingsArea.computer.rawValue)))
+            show(isInApp ? .computerScreen() : .settings(.setting(SettingsArea.computer.rawValue)))
         case .messaging:
             // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
             guard !showsDedicatedOnboarding else { return }
@@ -1263,6 +1250,12 @@ struct RootView: View {
             {
                 toThread()
                 door.openFix(of: request, zoom: .system)
+            } else if !showsDedicatedOnboarding, life.pairedLife != nil,
+                let held = life.holdNotifiedAsk(pushId: pushId, kept: card, origin: origin, client: client),
+                !cards.isWithdrawn(held.ref), !cards.isQueued(held.ref),
+                let screen = held.computerScreen(isOutOfReach: life.isOutOfReach)
+            {
+                door.replace(with: .computerScreen(screen))
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }

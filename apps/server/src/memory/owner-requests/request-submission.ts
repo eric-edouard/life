@@ -21,10 +21,27 @@ export const DONE_SEEN_BY = ["payment", "access", "tap"] as const;
  * take besides Life's done check. */
 export const DROP_ICONS: readonly string[] = ["drop", "no"];
 
+/** Normalized screen rectangle (`0..1` fractions of the active display) to frame when opening his computer's screen. */
+export const ComputerFocus = z
+  .object({
+    height: z.number().gt(0).lte(1),
+    width: z.number().gt(0).lte(1),
+    x: z.number().min(0).lt(1),
+    y: z.number().min(0).lt(1),
+  })
+  .strict()
+  .refine(
+    (f) => f.x + f.width <= 1 && f.y + f.height <= 1,
+    "computerFocus must stay within the 0..1 display bounds"
+  );
+export type ComputerFocus = z.infer<typeof ComputerFocus>;
+
 export const Option = z
   .object({
     /** His pick of it alone makes Life write the card's `event` need into his calendar, once (`addEventByHisWord`); never taken on silence. */
     adds: z.literal(true).optional(),
+    /** Optional normalized screen bounds (`0..1`) to zoom/frame when opening a `showsComputer` option on his phone. */
+    computerFocus: ComputerFocus.optional(),
     /** His pick of it alone is his word that the card's step (`step`: the subject, one of its matter's open steps) or its whole matter (`matter`) is done: Life closes it (`endByHisWord`). Never on an `outgoing` option, never taken on silence. */
     ends: z.enum(["step", "matter"]).optional(),
     /** Its icon, the asker's pick (`answerIconOf` draws Life's own on the options Life acts on). */

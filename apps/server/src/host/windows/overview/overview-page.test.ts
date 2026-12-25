@@ -42,6 +42,109 @@ const activityPage = ActivityPage.parse(read("activity"));
 const activityText = ActivityText.parse(read("activity-text"));
 const previews = ImportPreview.array().parse(read("import-previews"));
 
+const sampleSettings = () => ({
+  sections: [
+    { id: "general", title: "General" },
+    { id: "ai", title: "AI" },
+    { id: "developer", title: "Developer tools" },
+  ],
+  settings: [
+    {
+      caption: "Check for updates automatically.",
+      control: { kind: "switch" },
+      default: true,
+      info: {
+        default: "On",
+        effect: "Life checks for updates in the background.",
+        title: "Automatic updates",
+        what: "Checks for new Life versions.",
+      },
+      isChanged: false,
+      key: "updates.auto",
+      label: "Automatic updates",
+      rules: [],
+      section: "general",
+      value: true,
+    },
+    {
+      caption: "How fast OpenRouter routes model calls.",
+      choices: [
+        { label: "Balanced", value: "balanced" },
+        { label: "Fast", value: "fast" },
+      ],
+      control: { kind: "pills" },
+      default: "balanced",
+      info: {
+        default: "Balanced",
+        effect: "Chooses faster endpoints when available.",
+        title: "Speed routing",
+        what: "Controls OpenRouter endpoint speed.",
+      },
+      isChanged: true,
+      key: "openrouter.speed",
+      label: "Speed routing",
+      rules: [],
+      section: "ai",
+      value: "fast",
+    },
+    {
+      caption: "Pause model calls at a monthly limit.",
+      control: { kind: "number" },
+      default: null,
+      info: {
+        default: "Not set",
+        effect: "Stops model calls once reached.",
+        title: "Monthly spending cap",
+        what: "Caps monthly spend.",
+      },
+      isChanged: true,
+      key: "ai.monthlyCap",
+      label: "Monthly spending cap",
+      rules: ["disable"],
+      section: "ai",
+      unit: { isBefore: true, word: "$" },
+      value: 25,
+    },
+    {
+      caption: "Send diagnostic logs.",
+      control: { kind: "switch" },
+      default: false,
+      info: {
+        default: "Off",
+        effect: "Includes extra diagnostic info.",
+        title: "Diagnostic logs",
+        what: "Developer diagnostic logging.",
+      },
+      isChanged: false,
+      key: "reporting.diagnostics",
+      label: "Diagnostic logs",
+      rules: ["developer"],
+      section: "developer",
+      value: false,
+    },
+    {
+      control: { kind: "switch" },
+      default: false,
+      isChanged: false,
+      key: "phone.appearance",
+      label: "Phone theme",
+      rules: [],
+      section: "general",
+      value: false,
+    },
+    {
+      control: { kind: "switch" },
+      default: false,
+      isChanged: false,
+      key: "host.unlockFromPhone",
+      label: "Unlock from iPhone",
+      rules: [],
+      section: "general",
+      value: false,
+    },
+  ],
+});
+
 const dir = mkdtempSync(join(tmpdir(), "life-export-uploads-"));
 /** The made-up host: what it answers, and what was asked of it. */
 const host = {
@@ -58,6 +161,14 @@ const host = {
   run: undefined as SetupRunner | undefined,
   /** What Life read on this made-up PC's screen. */
   today: undefined as object | undefined,
+  settingsMutations: 0,
+  settingsView: sampleSettings() as
+    | ReturnType<typeof sampleSettings>
+    | undefined,
+  settingsWrites: [] as {
+    changes: { key: string; value: unknown }[];
+    confirmed?: boolean;
+  }[],
   text: activityText as ActivityText | undefined,
   whatsapp: [] as string[],
 };
@@ -68,6 +179,9 @@ afterEach(() => {
     opened: [],
     ran: [],
     restarted: [],
+    settingsMutations: 0,
+    settingsView: sampleSettings(),
+    settingsWrites: [],
     whatsapp: [],
   });
 });
@@ -92,7 +206,9 @@ const setup = serveSetup(
     }
     return { code: 0 };
   },
-  undefined,
+  () => {
+    host.settingsMutations += 1;
+  },
   createSetupReporter({
     isFinished: () => true,
     read: () => undefined,
@@ -118,10 +234,40 @@ const setup = serveSetup(
       host.opened.push(url);
       return Promise.resolve(true);
     },
-    read: async (path) => {
+    read: async (path, init) => {
       host.asked.push(path);
       await host.held;
       const { pathname, searchParams } = new URL(path, "http://host");
+      if (pathname === "/status/settings") {
+        if (!host.settingsView) {
+          throw new Error("no gateway");
+        }
+        if (init?.method === "POST") {
+          const payload = z
+            .object({
+              changes: z.array(
+                z.object({ key: z.string(), value: z.unknown() })
+              ),
+              confirmed: z.boolean().optional(),
+            })
+            .parse(
+              JSON.parse(typeof init.body === "string" ? init.body : "{}")
+            );
+          host.settingsWrites.push(payload);
+          for (const change of payload.changes) {
+            const row = host.settingsView.settings.find(
+              (s) => s.key === change.key
+            );
+            if (row) {
+              row.value = change.value === null ? row.default : change.value;
+              row.isChanged =
+                JSON.stringify(row.value) !== JSON.stringify(row.default);
+            }
+          }
+          return Response.json({ ok: true, results: payload.changes });
+        }
+        return Response.json(host.settingsView);
+      }
       if (pathname === "/status/overview") {
         if (!host.overview) {
           throw new Error("no gateway");
@@ -188,10 +334,22 @@ test("the page runs its own files alone, and everything but its files wants the 
     "/status/overview",
     "/status/overview/activity",
     "/status/overview/words?id=x",
+    "/status/settings",
     "/overview/key-unsaved",
   ]) {
     expect((await fetch(`${origin}${path}`)).status).toBe(401);
   }
+  expect(
+    (
+      await fetch(`${origin}/status/settings`, {
+        body: JSON.stringify({
+          changes: [{ key: "updates.auto", value: false }],
+        }),
+        headers: { authorization, origin: "http://evil.example" },
+        method: "POST",
+      })
+    ).status
+  ).toBe(403);
   // Nothing else of the gateway's is passed on.
   expect(
     (
@@ -222,6 +380,7 @@ test("a request that holds more than 1 MiB is refused before it is read, told it
     "/event",
     "/overview/press",
     "/overview/import",
+    "/status/settings",
   ]) {
     expect((await post(path, body)).status).toBe(413);
     expect(
@@ -1320,4 +1479,109 @@ inBrowser(
     await page.close();
   },
   20_000
+);
+
+test("settings read and write routes proxy to the gateway and notify on mutation", async () => {
+  const got = await fetch(`${origin}/status/settings`, {
+    headers: { authorization },
+  });
+  expect(got.status).toBe(200);
+  expect(await got.json()).toEqual(host.settingsView);
+
+  const saved = await post(
+    "/status/settings",
+    JSON.stringify({
+      changes: [{ key: "updates.auto", value: false }],
+      confirmed: false,
+    })
+  );
+  expect(saved.status).toBe(200);
+  expect(host.settingsWrites).toEqual([
+    { changes: [{ key: "updates.auto", value: false }], confirmed: false },
+  ]);
+  expect(host.settingsMutations).toBe(1);
+
+  host.settingsView = undefined;
+  expect(
+    (await fetch(`${origin}/status/settings`, { headers: { authorization } }))
+      .status
+  ).toBe(503);
+  expect(
+    (
+      await post(
+        "/status/settings",
+        JSON.stringify({ changes: [{ key: "updates.auto", value: true }] })
+      )
+    ).status
+  ).toBe(503);
+});
+
+inBrowser(
+  "Settings view filters universal sections, searches, edits through POST /status/settings, and confirms destructive changes",
+  async () => {
+    host.overview = stateOf("all-good");
+    const page = await drawn(await windowOf());
+
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.locator(".settings h1", { hasText: "Settings" }).waitFor();
+
+    // Universal scope excludes phone.* and host.unlockFromPhone; Developer sits separately.
+    await page.getByText("Automatic updates").waitFor();
+    expect(await page.getByText("Phone theme").count()).toBe(0);
+    expect(await page.getByText("Unlock from iPhone").count()).toBe(0);
+    expect(
+      await page
+        .locator(".settings-nav-item", { hasText: "Changed by you" })
+        .innerText()
+    ).toContain("2");
+    expect(
+      await page.locator(".settings-nav-item", { hasText: "Developer" }).count()
+    ).toBe(1);
+
+    // Search finds settings across sections (including developer) and respects universal scope.
+    const search = page.getByRole("searchbox", { name: "Search settings" });
+    await search.fill("diagnostic");
+    await page.getByText("Diagnostic logs", { exact: true }).waitFor();
+    expect(await page.locator(".setting-card").count()).toBe(1);
+    await search.fill("phone");
+    await page.getByText("No matching settings.").waitFor();
+    await page.getByRole("button", { name: "Clear search" }).click();
+
+    // Toggle a switch in General -> writes through POST /status/settings and refreshes Changed count.
+    const autoSwitch = page.getByRole("switch", { name: "Automatic updates" });
+    await autoSwitch.click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-setting="updates.auto"] [role="switch"]')
+          ?.getAttribute("aria-checked") === "false"
+    );
+    expect(host.settingsWrites.at(-1)).toEqual({
+      changes: [{ key: "updates.auto", value: false }],
+      confirmed: false,
+    });
+
+    // Destructive reset on disable-ruled cap prompts confirmation first.
+    await page.locator(".settings-nav-item", { hasText: "AI" }).click();
+    const capCard = page.locator('[data-setting="ai.monthlyCap"]');
+    await capCard.getByRole("button", { name: "Reset" }).click();
+    const dialog = page.locator("dialog");
+    await dialog.getByText("Remove spending cap?").waitFor();
+    await dialog.getByRole("button", { name: "Remove cap" }).click();
+    await dialog.waitFor({ state: "detached" });
+    expect(host.settingsWrites.at(-1)).toEqual({
+      changes: [{ key: "ai.monthlyCap", value: null }],
+      confirmed: true,
+    });
+
+    // Escape returns to Overview and focuses Settings button.
+    await page.keyboard.press("Escape");
+    await page.locator(".home:not([hidden])").waitFor();
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe(
+      "Settings"
+    );
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  25_000
 );

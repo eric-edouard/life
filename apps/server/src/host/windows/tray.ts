@@ -32,6 +32,8 @@ export interface TrayRow {
   line?: string;
   /** Present when Life's window holds its fix: clicking the row opens it. */
   opensLife?: true;
+  /** Present when this messaging row needs sign-in: clicking it opens Messaging sign-in directly. */
+  signIn?: true;
   text: string;
 }
 
@@ -83,6 +85,13 @@ const isFixedInWindow = (i: Integration, on: readonly Integration[]) =>
     ? on.some((x) => x.id === "source:gmail")
     : !NOT_FIXED_IN_WINDOW.has(i.id);
 
+/** Whether a messaging row needs sign-in itself (as the Mac's `Integration.menuShowsSignIn`, without macOS disk access). */
+const needsMessagingSignIn = (i: Integration) =>
+  needsHim(i) &&
+  i.group === "messaging" &&
+  i.needsSignIn === true &&
+  i.storeAbsent !== true;
+
 /** Under the name: what keeps it from working, else what it is reading; nothing while it simply works. */
 const lineOf = (i: Integration) =>
   i.why ?? (i.state === "connecting" ? i.backfill : undefined);
@@ -108,10 +117,15 @@ export function trayRowsOf(
     ...on.filter((item) => !needsHim(item)),
   ]) {
     const line = lineOf(i);
+    const signIn = needsMessagingSignIn(i);
     integrationRows.push({
       dot: dotOf(i.state),
       ...(line !== undefined && line !== "" ? { line } : {}),
-      ...(needsHim(i) && isFixedInWindow(i, on) ? { opensLife: true } : {}),
+      ...(signIn
+        ? { signIn: true }
+        : needsHim(i) && isFixedInWindow(i, on)
+          ? { opensLife: true }
+          : {}),
       text: i.name,
     });
   }
@@ -174,9 +188,10 @@ export function withFailures(
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the menu's own six. */
+/** The steps a tray click can ask the supervisor for: the menu's own clicks. */
 export type TrayClick =
   | "agent-accounts"
+  | "messaging-sign-in"
   | "open-life"
   | "pair-an-app"
   | "quit"
@@ -184,7 +199,7 @@ export type TrayClick =
   | "teach-your-voice";
 
 const CLICK =
-  /^\{"click":"(agent-accounts|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
+  /^\{"click":"(agent-accounts|messaging-sign-in|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

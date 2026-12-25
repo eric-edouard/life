@@ -68,6 +68,13 @@ export interface OwnerAnswerOption {
   runs?: true;
   /** Opens his computer's screen on his phone and answers nothing. */
   showsComputer?: true;
+  /** Optional normalized screen bounds (`0..1`) to frame when opening `showsComputer`. */
+  computerFocus?: {
+    height: number;
+    width: number;
+    x: number;
+    y: number;
+  };
   /** An admin card's "Run once": his iPhone answers it with Face ID (`POST /admin/run`), never a tap of his. */
   runsAdmin?: true;
   /** A sign-in card's one option his phone's sign-in form answers (`signInByHisWord`), never a tap of his. */
@@ -211,6 +218,7 @@ export const LIFE_OWNER_REQUESTS = {
       },
       { id: "not-anyone-i-know", label: "A stranger", takes: null },
       { id: "media", label: "TV or video", takes: null },
+      { id: "different-people", label: "Different people", takes: null },
       {
         icon: "hide",
         id: "not-relevant",
@@ -282,6 +290,8 @@ export interface RequestForOwner {
     conversation?: string | null;
     text: string;
     until: string | null;
+    /** Voice recording + speaker label key (`<jobId> <speakerLabel>`) for excluding outlier clips when answering a mixed voice card. */
+    voiceKey?: string;
     /** Its words as the voice server times them (`TimedWords`): [start, end, length] each, in ms from the clip's start and UTF-16 units of `text` with the spacing before it, for lighting them while it plays. */
     words: number[][];
   }[];

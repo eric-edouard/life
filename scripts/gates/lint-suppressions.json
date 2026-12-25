@@ -2420,7 +2420,7 @@
       "count": 1
     },
     "typescript/strict-void-return": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/host/connector/oauth-lock.test.ts": {
@@ -3254,7 +3254,7 @@
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 8
     }
   },
   "apps/server/src/host/matters/correct-matter.test.ts": {

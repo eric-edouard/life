@@ -25,16 +25,17 @@ struct CatalogView: View {
 
     private var groups: [SectionSamples] {
         [
-            ("Answer blocks", answerBlockSamples),
-            ("Values", valueSamples),
-            ("Building blocks", buildingBlockSamples),
-            ("Thread", threadSamples),
-            ("Asks", askSamples),
-            ("Settings", settingsSamples), ("Settings pictures", settingsPictureSamples),
-            ("Ask parts", askPartSamples),
+            ("Foundations", valueSamples + buildingBlockSamples),
+            ("Level 1 · Thread blocks", answerBlockSamples),
+            ("Level 1 · Thread", threadSamples),
+            ("Level 2 · Requests", askSamples),
+            ("Level 2 · Request parts", askPartSamples),
+            ("Level 3 · Matters", matterSamples),
+            ("Messaging", messagingSamples),
+            ("Settings", settingsSamples),
+            ("Settings pictures", settingsPictureSamples),
             ("Controls", controlSamples),
             ("Setup", setupSamples),
-            ("Messaging", messagingSamples),
         ]
     }
 
@@ -163,18 +164,15 @@ struct CatalogView: View {
                         ChoiceCheckbox(isOn: true)
                     }
                     HStack(spacing: Metrics.Spacing.s) {
+                        Button(ChoiceCheckbox.confirmLabel(count: 1)) {}
+                            .buttonStyle(.pill(.filled, size: .compact, isCompactWidth: true))
+                        Button(ChoiceCheckbox.confirmLabel(count: 2)) {}
+                            .buttonStyle(.pill(.filled, size: .compact, isCompactWidth: true))
                         Button {
                         } label: {
                             HStack(spacing: Metrics.Spacing.xs) {
                                 Glyph(.tick, size: 15)
-                                Text(ChoiceCheckbox.confirmLabel(count: 1))
-                            }
-                        }.buttonStyle(.pill(.done, size: .compact, isCompactWidth: true))
-                        Button {
-                        } label: {
-                            HStack(spacing: Metrics.Spacing.xs) {
-                                Glyph(.tick, size: 15)
-                                Text(ChoiceCheckbox.confirmLabel(count: 2))
+                                Text("Done")
                             }
                         }.buttonStyle(.pill(.done, size: .compact, isCompactWidth: true))
                     }

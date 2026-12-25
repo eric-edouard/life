@@ -44,6 +44,7 @@ import {
 import { pollAnswers } from "./owner-requests/answer-poll";
 import { checkPendingOwnerRequests } from "./owner-requests/gate";
 import { recordArrivalHome } from "./owner-requests/later-home";
+import { drainPeerInbox } from "./peer-inbox";
 import type { AgentService } from "./store/agent-service-writes";
 import {
   pollCalls,
@@ -343,6 +344,13 @@ export const TICK_PHASES: readonly TickPhase[] = [
     after: ["withdrawn"],
     name: "answers",
     run: pollAnswers,
+  },
+  {
+    after: ["stand_up", "answers"],
+    name: "peer_inbox",
+    run: async (agentService) => {
+      await drainPeerInbox(agentService);
+    },
   },
   {
     after: ["withdrawn"],

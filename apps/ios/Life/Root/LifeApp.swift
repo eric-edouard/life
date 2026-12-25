@@ -243,6 +243,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         AppDependencyManager.shared.add(dependency: sync)
         let life = life
         AppDependencyManager.shared.add(dependency: life)
+        life.watch = capture.watchRelay
+        capture.watchRelay.answerCard = { [weak self] answer in
+            guard let self else {
+                return WatchActionReply(ok: false, outcome: "Not ready", detail: GlanceCopy.lifeIsnTReadyYet)
+            }
+            return await self.life.answerFromWatch(answer)
+        }
         // A dictation a crash left open is closed and queued for the server before any upload reads it.
         Task { [library] in await DictationCapture.recover(library: library) }
     }

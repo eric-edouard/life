@@ -110,12 +110,15 @@ fun PageFrame(
     ) { padding -> Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) { content(padding) } }
 }
 
-/** The recorder and Settings, one tap from every tab. The recorder's dot is said, not only drawn. */
+/** Search, the recorder, and Settings, one tap from every tab. The recorder's dot is said, not only drawn. */
 @Composable
 private fun PhoneActions(app: App) {
     val brand = Brand.current
     val pendant = pendantInShort(app)
     val tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
+    IconButton({ app.openSearch() }) {
+        Icon(painterResource(R.drawable.ic_search), contentDescription = "Search", tint = brand.ink)
+    }
     IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = pendant.words }) {
         Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
     }

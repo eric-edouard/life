@@ -9,6 +9,7 @@ import {
   screenOf,
   startOf,
 } from "./overview-screen.js";
+import { createSettings } from "./overview-settings.js";
 
 // Life's window on Windows: reads the host's answer every five seconds while it can be seen, draws it, and passes a
 // button's action back as the host named it. It decides no word, state or button of a node (`wire/overview.ts`).
@@ -66,7 +67,15 @@ const activity = createActivity({
   },
   read: call,
 });
+const settingsView = createSettings({
+  back: () => {
+    showSettings(false);
+    openSettings.focus();
+  },
+  call,
+});
 const openActivity = chip("Activity", () => showActivity(""));
+const openSettings = chip("Settings", () => showSettings(true));
 const home = h(
   "section",
   { class: "home" },
@@ -74,12 +83,13 @@ const home = h(
     "header",
     {},
     h("div", {}, headline, detail),
-    h("div", { class: "buttons" }, first, openActivity)
+    h("div", { class: "buttons" }, first, openActivity, openSettings)
   ),
   map.el
 );
-page.append(home, activity.el, notice);
+page.append(home, activity.el, settingsView.el, notice);
 activity.el.hidden = true;
+settingsView.el.hidden = true;
 
 /** @type {Overview | undefined} */
 let overview;
@@ -149,8 +159,9 @@ function draw() {
 function drawNow() {
   const said = noticeNow();
   const isActivity = activity.el.hidden === false;
+  const isSettings = settingsView.el.hidden === false;
   notice.hidden = said === undefined;
-  home.hidden = said !== undefined || isActivity;
+  home.hidden = said !== undefined || isActivity || isSettings;
   if (JSON.stringify(said) !== noticeSeen) {
     noticeSeen = JSON.stringify(said);
     notice.replaceChildren(
@@ -359,8 +370,20 @@ function pick(id) {
 function showActivity(layer) {
   activity.el.hidden = layer === undefined;
   if (layer !== undefined) {
+    settingsView.el.hidden = true;
     leave();
     activity.show(layer);
+  }
+  draw();
+}
+
+/** @param {boolean} isOpen */
+function showSettings(isOpen) {
+  settingsView.el.hidden = !isOpen;
+  if (isOpen) {
+    activity.el.hidden = true;
+    leave();
+    settingsView.show();
   }
   draw();
 }
@@ -729,7 +752,10 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || document.querySelector("dialog[open]")) {
     return;
   }
-  if (activity.el.hidden === false) {
+  if (settingsView.el.hidden === false) {
+    showSettings(false);
+    openSettings.focus();
+  } else if (activity.el.hidden === false) {
     showActivity(undefined);
     openActivity.focus();
   } else if (screen) {

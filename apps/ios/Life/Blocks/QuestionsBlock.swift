@@ -3,9 +3,13 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// What he can do with the questions of one answer: every tap changes `LifeThread`, never sends by itself.
+/// What he can do with the questions of one answer: every tap sends immediately through `LifeThread`.
 struct QuestionTurn {
     let asked: [AskedQuestion]
+    /// Live thread for observing active reply progress without re-rendering surrounding turns on each step.
+    var thread: LifeThread?
+    /// True when the reply turn sits directly below this answer in the thread (no later turns in between).
+    var hasReplyDirectlyBelow = false
     var answer: (_ question: Int, _ words: String) -> Void = { _, _ in }
     var reopen: (_ question: Int) -> Void = { _ in }
     /// "Something else": the field takes his own words as the answer.
@@ -34,8 +38,9 @@ struct QuestionsBlock: View {
     private static let foldsAfter: Duration = .milliseconds(340)
     private static let singleTickSize: CGFloat = 16
     private static let chevronSize: CGFloat = 14
-    private static let confirmTickSize: CGFloat = 15
     private static let halfTurn: Double = 180
+    private static let markSize: CGFloat = 18
+    private static let summaryMarkSize: CGFloat = 15
 
     let turn: QuestionTurn
     /// The question he opened himself, else the next one waiting.
@@ -61,6 +66,17 @@ struct QuestionsBlock: View {
                 if case .answered = $0.state { true } else { false }
             }?.id
     }
+    /// The answered question that carries the live working line directly beneath it: shown once under the last
+    /// in-flight answered question whenever another question in the block is still open or the reply turn is further
+    /// down the thread.
+    private var inlineWorkingQuestionID: Int? {
+        guard turn.thread != nil, !waiting.isEmpty || !turn.hasReplyDirectlyBelow else { return nil }
+        return turn.asked.last { asked in
+            guard case .answered = asked.state, asked.id != current else { return false }
+            if case .working = asked.delivery { return true }
+            return false
+        }?.id
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -75,7 +91,27 @@ struct QuestionsBlock: View {
                     switch asked.state {
                     case .open: closed(asked)
                     case .answered(let words):
-                        line(asked, words: words, act: "Change", isActShown: asked.id == changeable)
+                        let isSummary = !asked.isAlone && waiting.isEmpty
+                        let inset =
+                            size.isAccessibilitySize
+                            ? Metrics.Spacing.zero
+                            : (isSummary ? Self.summaryMarkSize : Self.markSize) + Metrics.Spacing.row
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                            line(asked, words: words, act: "Change", isActShown: asked.id == changeable)
+                            if asked.id == inlineWorkingQuestionID, case .working(let id) = asked.delivery,
+                                let thread = turn.thread
+                            {
+                                QuestionWorkingLine(
+                                    entryID: id, thread: thread, hidesOnStreamedContent: turn.hasReplyDirectlyBelow,
+                                    leadingInset: inset)
+                            } else if asked.delivery == .waiting, !waiting.isEmpty || !turn.hasReplyDirectlyBelow {
+                                Text(UICopy.waitingForComputer)
+                                    .font(.line).foregroundStyle(Palette.muted)
+                                    .padding(.leading, inset)
+                                    .padding(.bottom, Metrics.Spacing.s)
+                                    .appears(Motion.fade)
+                            }
+                        }
                     case .settled(let how):
                         line(asked, words: how ?? "No longer needed", act: "Not right?", isActShown: true)
                     }
@@ -135,6 +171,7 @@ struct QuestionsBlock: View {
         .buttonStyle(SpringPressStyle(pressedScale: Metrics.Question.pressed))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityValue(question.isSeveral ? (isOn ? "Selected" : "Not selected") : "")
         .accessibilityHint(question.isSeveral ? "Checkbox" : "Chooses this answer")
         .accessibilityFocused(
             $focused,
@@ -231,15 +268,10 @@ struct QuestionsBlock: View {
             }
             .buttonStyle(PillStyle(kind: .quiet, size: .compact, isCompactWidth: true))
         } else {
-            Button {
+            Button(ChoiceCheckbox.confirmLabel(count: picked.count)) {
                 turn.answer(asked.id, asked.question.words(ticked: picked))
-            } label: {
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Glyph(.tick, size: Self.confirmTickSize)
-                    Text(ChoiceCheckbox.confirmLabel(count: picked.count))
-                }
             }
-            .buttonStyle(PillStyle(kind: .done, size: .compact, isCompactWidth: true))
+            .buttonStyle(PillStyle(kind: .filled, size: .compact, isCompactWidth: true))
         }
     }
 
@@ -265,7 +297,8 @@ struct QuestionsBlock: View {
         .appears(Motion.fade)
     }
 
-    /// One answered or settled: a tick, its name and the answer. The whole line opens it again.
+    /// One answered or settled: a mark reflecting delivery state (spinner while working, sage tick once settled),
+    /// its name and the answer. The whole line opens it again.
     private func line(_ asked: AskedQuestion, words: String, act: String, isActShown: Bool) -> some View {
         // With nothing left to answer, several shrink to a summary.
         let isSummary = !asked.isAlone && waiting.isEmpty
@@ -273,13 +306,24 @@ struct QuestionsBlock: View {
             size.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Metrics.Spacing.row))
+        let statusHint: String =
+            if act != "Change" {
+                "Life closed this. Opens it again"
+            } else {
+                switch asked.delivery {
+                case .working: "Working on your answer. Tap to change"
+                case .waiting: "Waiting for a connection. Tap to change"
+                case .failed: "Not sent. Tap to change"
+                case .settled: "Answered. Changes your answer"
+                }
+            }
         return Button {
             turn.reopen(asked.id)
             show(asked.id)
         } label: {
             layout {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.row) {
-                    Glyph(.tick, size: isSummary ? 15 : 18).foregroundStyle(Palette.ok)
+                    QuestionDeliveryMark(delivery: asked.delivery, isSummary: isSummary, thread: turn.thread)
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] - $0.height * Metrics.Question.tickDrop }
                     if !size.isAccessibilitySize {
                         name(of: asked).frame(width: asked.isAlone ? nil : nameWidth, alignment: .leading)
@@ -297,7 +341,7 @@ struct QuestionsBlock: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([asked.question.name, words].compactMap(\.self).joined(separator: ", "))
-        .accessibilityHint(act == "Change" ? "Answered. Changes your answer" : "Life closed this. Opens it again")
+        .accessibilityHint(statusHint)
         .accessibilityAddTraits(.isButton)
         .appears(Motion.fade)
     }
@@ -360,5 +404,68 @@ struct QuestionsBlock: View {
             if current != nil { turn.keepInView(place.frame) }
         }
         focused = current.map { Spot(question: $0) }
+    }
+}
+
+/// Leading mark on an answered question line: Life's spinner while actively working, static muted mark on an
+/// interrupted connection or failure, and calm sage green tick once Life answered or settled it.
+private struct QuestionDeliveryMark: View {
+    private static let markSize: CGFloat = 18
+    private static let summaryMarkSize: CGFloat = 15
+    private static let statusSize: CGFloat = 16
+    private static let summaryStatusSize: CGFloat = 14
+
+    let delivery: AskedQuestion.Delivery
+    let isSummary: Bool
+    let thread: LifeThread?
+
+    var body: some View {
+        let box = isSummary ? Self.summaryMarkSize : Self.markSize
+        let status = isSummary ? Self.summaryStatusSize : Self.statusSize
+        ZStack {
+            switch delivery {
+            case .settled:
+                Glyph(.tick, size: box).foregroundStyle(Palette.ok)
+            case .working(let id):
+                let stage = thread?.live[id]?.stage
+                if stage == .offline || stage == .reconnecting {
+                    Glyph(.alert, size: status).foregroundStyle(Palette.muted)
+                } else {
+                    Spinner(size: isSummary ? .small : .regular).foregroundStyle(Palette.muted)
+                }
+            case .waiting:
+                Glyph(.clock, size: status).foregroundStyle(Palette.muted)
+            case .failed:
+                Glyph(.alert, size: status).foregroundStyle(Palette.muted)
+            }
+        }
+        .frame(width: box, height: box)
+    }
+}
+
+/// Inline live step shown directly under a tapped question answer while another question in the block stays open
+/// or when the reply turn sits further down the thread. Observes `thread.live[entryID]` directly so step updates
+/// redraw only this line.
+private struct QuestionWorkingLine: View {
+    let entryID: UUID
+    let thread: LifeThread
+    let hidesOnStreamedContent: Bool
+    let leadingInset: CGFloat
+
+    var body: some View {
+        let live = thread.live[entryID]
+        if !hidesOnStreamedContent || live?.hasStreamedContent != true {
+            let entry = thread.entries.first { $0.id == entryID }
+            let stage = live?.stage ?? (entry?.entry != nil ? .thinking : .sending)
+            StepsLine(
+                verb: live?.step?.verb ?? entry?.progress?.verb,
+                what: live?.step?.what ?? entry?.progress?.what ?? "",
+                stage: stage,
+                isCompacting: thread.isCompacting
+            )
+            .padding(.leading, leadingInset)
+            .padding(.bottom, Metrics.Spacing.s)
+            .appears(Motion.fade)
+        }
     }
 }

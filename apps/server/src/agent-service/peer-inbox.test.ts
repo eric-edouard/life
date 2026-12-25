@@ -1,0 +1,461 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  agentOf,
+  assignmentOf,
+  turnOf,
+} from "../agent-service-reads/agent-service-read";
+import { readAssignmentPower } from "../agent-service-reads/assignment-power";
+import { PEER_ASK_EVENT } from "../agent-service-reads/wake-policy";
+import { clock } from "../core/clock";
+import { AGENT_SERVICE_ID } from "../core/life-names";
+import type { PeerSendResult } from "../host/connector/peer-client";
+import type { PeerFrame } from "../host/connector/peer-link";
+import {
+  appendPeerExchange,
+  enqueuePeerInbox,
+  pendingPeerApprovalCards,
+  readPeerExchanges,
+  recordPairedPeer,
+} from "../host/connector/peer-store";
+import type { Caller } from "../host/connector/tool-call";
+import { requestSubmissionProblemsOf } from "../memory/owner-requests/owner-request-problems";
+import { Ask } from "../memory/owner-requests/request-submission";
+import { openAssignment } from "./assignments/assignment-writes";
+import { drainPeerInbox } from "./peer-inbox";
+import { agentToolCallerOf } from "./registered-agent-tools/agent-tool-caller";
+import { peerToolsOf } from "./registered-agent-tools/peer-tools";
+import { agentToolCapabilitiesOf } from "./registered-agent-tools/registered-agent-tool";
+import type { AgentService } from "./store/agent-service-writes";
+import { openAgentServiceStore, queue } from "./store/agent-service-writes";
+import { insertAgent } from "./store/agent-session-writes";
+import { insertThreadEntryWithFiles } from "./store/thread-writes";
+import { claimTurn } from "./store/turn-writes";
+
+const peerIdOf = (label: string) =>
+  createHash("sha256").update(label).digest("hex");
+
+const dirs: string[] = [];
+const makeDir = () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-peer-inbox-"));
+  dirs.push(dir);
+  return dir;
+};
+
+afterEach(() => {
+  while (dirs.length > 0) {
+    const dir = dirs.pop();
+    if (dir !== undefined) {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+});
+
+const stubSvc = (db: AgentService["db"]): AgentService => ({
+  db,
+  runtimes: {},
+});
+
+describe("peer-inbox & peer-tools", () => {
+  test("pins reserved peers assignments unconditionally to reads power", async () => {
+    const dir = makeDir();
+    const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
+    const svc = stubSvc(db);
+    try {
+      const { id: agentId } = insertAgent(svc.db, {
+        brief: "peer brief",
+        role: "peers",
+        runtime: "codex",
+      });
+      const assignmentId = openAssignment(svc, agentId, {
+        openedBy: "owner",
+      });
+      const power = await readAssignmentPower(svc.db, {
+        agent_id: agentId,
+        id: assignmentId,
+        matter_id: null,
+        opened_by: "owner",
+      });
+      expect(power).toBe("reads");
+    } finally {
+      db.close();
+    }
+  });
+
+  test("ask_first submits a valid strict Ask card (including numbered-list / >1200-char peer text), marks turn heard, and settles send failure without retry loop", async () => {
+    const dir = makeDir();
+    const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
+    const svc = stubSvc(db);
+    try {
+      const samId = peerIdOf("sam");
+      const leoId = peerIdOf("leo");
+      recordPairedPeer(
+        { endpointId: samId, name: "Sam", trust: "ask_first" },
+        dir
+      );
+      recordPairedPeer(
+        {
+          endpointId: leoId,
+          name: "Leo",
+          rule: "Logistics and calendar ok",
+          trust: "direct",
+        },
+        dir
+      );
+
+      const { id: agentId } = insertAgent(svc.db, {
+        brief: "peer brief",
+        role: "peers",
+        runtime: "codex",
+      });
+
+      const sent: { frame: PeerFrame; remoteId: string }[] = [];
+      let failNextSend = false;
+      const fakeSend = (input: {
+        frame: PeerFrame;
+        remoteId: string;
+      }): Promise<PeerSendResult> => {
+        if (failNextSend) {
+          failNextSend = false;
+          return Promise.resolve({
+            error: "peer offline",
+            offline: true,
+            ok: false,
+          });
+        }
+        sent.push(input);
+        return Promise.resolve({ id: input.frame.exchangeId, ok: true });
+      };
+
+      // Validate submitted card payloads against REAL `Ask.parse` + `requestSubmissionProblemsOf`!
+      const submittedCards: { asker: string; card: Record<string, unknown> }[] =
+        [];
+      const validatingSubmit = (
+        asker: string,
+        card: Record<string, unknown>
+      ) => {
+        expect(asker).toBe(AGENT_SERVICE_ID);
+        const parsed = Ask.parse(card);
+        expect(requestSubmissionProblemsOf(parsed, clock())).toEqual([]);
+        submittedCards.push({ asker, card });
+        return Promise.resolve({ id: `req_peer_${submittedCards.length}` });
+      };
+
+      const tools = peerToolsOf(svc, {
+        sendPeer: fakeSend,
+        stateDir: dir,
+        submitCard: validatingSubmit,
+      });
+      const replyTool = tools.find((t) => t.name === "reply_to_peer");
+      expect(replyTool).toBeDefined();
+      if (!replyTool) {
+        return;
+      }
+
+      // 1. `ask_first` peer with a numbered list + internal words + >1200-char peer question.
+      const askFirstAssign = openAssignment(svc, agentId, {
+        openedBy: "agent_service",
+      });
+      const askFirstTurnId = claimTurn(svc.db, {
+        agentId,
+        assignmentId: askFirstAssign,
+        cause: "event",
+        model: "gpt-test",
+        move: null,
+        session: null,
+        startedAt: clock().toISOString(),
+      });
+      appendPeerExchange(
+        {
+          at: "2026-12-25T10:00:00.000Z",
+          direction: "inbound",
+          exchangeId: "pex_sam_1",
+          kind: "ask",
+          peerId: samId,
+          peerName: "Sam",
+          text: `1. Did you send the invoice?\n2. Ask your personal agent about the main session.\n${"details ".repeat(200)}`,
+        },
+        dir
+      );
+      queue(svc.db, PEER_ASK_EVENT, [
+        {
+          assignment: askFirstAssign,
+          eventId: "pin_sam_1",
+          payload: { exchangeId: "pex_sam_1", peerId: samId },
+        },
+      ]);
+
+      const askFirstRow = assignmentOf(svc.db, askFirstAssign);
+      expect(askFirstRow).not.toBeNull();
+      if (!askFirstRow) {
+        return;
+      }
+      const peerAgentRow = agentOf(svc.db, agentId);
+      expect(peerAgentRow).not.toBeNull();
+      if (!peerAgentRow) {
+        return;
+      }
+      const peerCall: Caller = {
+        agent: peerAgentRow.id,
+        can: agentToolCapabilitiesOf(peerAgentRow),
+        isHisPhone: false,
+        reader: { id: peerAgentRow.id, kind: "agent" },
+        report: () => undefined,
+        server: { mode: "registered-agent-tools" },
+      };
+      const peerCaller = agentToolCallerOf(
+        svc,
+        peerAgentRow,
+        askFirstRow,
+        undefined,
+        peerCall
+      );
+      const askFirstRes = await replyTool.run(
+        { text: "Yes, sent yesterday." },
+        askFirstRow,
+        undefined,
+        peerCaller
+      );
+      expect(askFirstRes).toEqual({
+        cardId: "req_peer_1",
+        exchangeId: "pex_sam_1",
+        mode: "ask_first",
+      });
+      expect(sent).toHaveLength(0);
+      expect(pendingPeerApprovalCards(dir)).toHaveLength(1);
+      expect(turnOf(svc.db, askFirstTurnId)?.outcome).toBe("finished");
+      expect(turnOf(svc.db, askFirstTurnId)?.heard_at).not.toBeNull();
+
+      // Owner approves card -> drainPeerInbox dispatches exact text once.
+      const approvedCard = {
+        answer: { options: ["send"] },
+        id: "req_peer_1",
+        state: "answered",
+      };
+      const drained = await drainPeerInbox(svc, {
+        readCards: () => [approvedCard],
+        sendPeer: fakeSend,
+        stateDir: dir,
+      });
+      expect(drained.cardsDispatched).toBe(1);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toEqual({
+        frame: {
+          exchangeId: "pex_sam_1",
+          kind: "reply",
+          text: "Yes, sent yesterday.",
+        },
+        remoteId: samId,
+      });
+      expect(pendingPeerApprovalCards(dir)).toHaveLength(0);
+
+      // 2. Failed send on approved card settles immediately (never loops on subsequent ticks) and notifies thread.
+      appendPeerExchange(
+        {
+          approveOptionId: "send",
+          at: "2026-12-25T10:05:00.000Z",
+          cardId: "req_peer_fail",
+          exchangeId: "pex_sam_fail",
+          kind: "approval_card",
+          peerId: samId,
+          redactedText: "Will check tomorrow.",
+        },
+        dir
+      );
+      failNextSend = true;
+      const failedCard = {
+        answer: { options: ["send"] },
+        id: "req_peer_fail",
+        state: "answered",
+      };
+      const drainedFail = await drainPeerInbox(svc, {
+        readCards: () => [failedCard],
+        sendPeer: fakeSend,
+        stateDir: dir,
+      });
+      expect(drainedFail.cardsDispatched).toBe(0);
+      expect(pendingPeerApprovalCards(dir)).toHaveLength(0);
+      const failureEntry = svc.db
+        .query<{ answer: string }, [string]>(
+          "select answer from thread_entry where ask_key = ?"
+        )
+        .get("peer_send_failed:pex_sam_fail");
+      expect(failureEntry?.answer).toContain("peer offline");
+
+      // 3. `direct` peer: sends redacted reply immediately, marks turn heard, and refuses second call (at-most-once).
+      const directAssign = openAssignment(svc, agentId, {
+        openedBy: "agent_service",
+      });
+      const directTurnId = claimTurn(svc.db, {
+        agentId,
+        assignmentId: directAssign,
+        cause: "event",
+        model: "gpt-test",
+        move: null,
+        session: null,
+        startedAt: clock().toISOString(),
+      });
+      queue(svc.db, PEER_ASK_EVENT, [
+        {
+          assignment: directAssign,
+          eventId: "pin_leo_1",
+          payload: { exchangeId: "pex_leo_1", peerId: leoId },
+        },
+      ]);
+      const directRow = assignmentOf(svc.db, directAssign);
+      expect(directRow).not.toBeNull();
+      if (!directRow) {
+        return;
+      }
+      const directCaller = agentToolCallerOf(
+        svc,
+        peerAgentRow,
+        directRow,
+        undefined,
+        peerCall
+      );
+      const directRes = await replyTool.run(
+        { text: "Free after 7pm! Card 4111 1111 1111 1111" },
+        directRow,
+        undefined,
+        directCaller
+      );
+      expect(directRes).toEqual({
+        delivered: true,
+        exchangeId: "pex_leo_1",
+        mode: "direct",
+      });
+      expect(sent).toHaveLength(2);
+      expect(sent[1]?.frame.text).not.toContain("4111 1111 1111 1111");
+      expect(turnOf(svc.db, directTurnId)?.outcome).toBe("finished");
+      expect(turnOf(svc.db, directTurnId)?.heard_at).not.toBeNull();
+      // Pick 6a (`log: A`): direct answers appear individually in the owner's Life chat.
+      const directEntry = svc.db
+        .query<{ answer: string }, [string]>(
+          "select answer from thread_entry where ask_key = ?"
+        )
+        .get("peer_direct:pex_leo_1");
+      expect(directEntry?.answer).toContain("Answered Leo's Life directly.");
+      expect(directEntry?.answer).toContain("Free after 7pm!");
+      // Pick 6c (`acts: A`): approval card carries Send answer, Don't share, and Later.
+      const cardOptions = submittedCards[0]?.card.options;
+      expect(
+        Array.isArray(cardOptions)
+          ? cardOptions.map((o: { id: string }) => o.id)
+          : []
+      ).toEqual(["send", "decline", "later"]);
+
+      await expect(
+        replyTool.run(
+          { text: "Duplicate reply" },
+          directRow,
+          undefined,
+          directCaller
+        )
+      ).rejects.toThrow("already answered");
+    } finally {
+      db.close();
+    }
+  });
+
+  test("delivers inbound peer replies via insertLateReplyEntry when followsEntryId is live and falls back to insertToldNowEntry when absent", async () => {
+    const dir = makeDir();
+    const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
+    const svc = stubSvc(db);
+    try {
+      const leoId = peerIdOf("leo");
+      recordPairedPeer({ endpointId: leoId, name: "Leo" }, dir);
+
+      const entryId = insertThreadEntryWithFiles(svc.db, {
+        askedAt: "2026-12-25T10:00:00.000Z",
+        files: [],
+        isFromNotification: false,
+        key: "ask_1",
+        screen: null,
+        words: "Ask Leo if he is free Friday",
+      });
+
+      appendPeerExchange(
+        {
+          at: "2026-12-25T10:00:01.000Z",
+          direction: "outbound",
+          exchangeId: "pex_live",
+          followsEntryId: entryId,
+          kind: "ask",
+          peerId: leoId,
+          peerName: "Leo",
+          text: "Free Friday?",
+        },
+        dir
+      );
+      enqueuePeerInbox(
+        {
+          at: "2026-12-25T10:00:05.000Z",
+          exchangeId: "pex_live",
+          id: "pin_r1",
+          kind: "reply",
+          peerId: leoId,
+          peerName: "Leo",
+          text: "Yes, free after 7pm.",
+        },
+        dir
+      );
+
+      appendPeerExchange(
+        {
+          at: "2026-12-25T10:01:00.000Z",
+          direction: "outbound",
+          exchangeId: "pex_worker",
+          kind: "ask",
+          peerId: leoId,
+          peerName: "Leo",
+          text: "Where is the lease PDF?",
+        },
+        dir
+      );
+      enqueuePeerInbox(
+        {
+          at: "2026-12-25T10:01:05.000Z",
+          exchangeId: "pex_worker",
+          id: "pin_r2",
+          kind: "reply",
+          peerId: leoId,
+          peerName: "Leo",
+          text: "In our shared Drive folder.",
+        },
+        dir
+      );
+
+      const res = await drainPeerInbox(svc, { stateDir: dir });
+      expect(res.repliesDelivered).toBe(2);
+
+      const rows = svc.db
+        .query<
+          {
+            answer: string;
+            ask_key: string | null;
+            follows: number | null;
+            kind: string | null;
+          },
+          []
+        >(
+          "select answer, ask_key, follows, kind from thread_entry where answer is not null order by id asc"
+        )
+        .all();
+      expect(rows).toHaveLength(2);
+      expect(rows[0]?.follows).toBe(entryId);
+      expect(rows[0]?.answer).toContain("Yes, free after 7pm.");
+      expect(rows[1]?.follows).toBeNull();
+      expect(rows[1]?.kind).toBe("told_now");
+      expect(rows[1]?.ask_key).toBe("peer_reply:pex_worker");
+      expect(rows[1]?.answer).toContain("In our shared Drive folder.");
+      expect(readPeerExchanges(dir).length).toBeGreaterThanOrEqual(2);
+    } finally {
+      db.close();
+    }
+  });
+});

@@ -35,6 +35,7 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 | [Reminders](2026-12-23-reminders/index.html) | Approved (23 Dec): how reminders and notifications feel, in eleven stories to play. New parts, the two choices made and what differs from the plan in its [README](2026-12-23-reminders/README.md) |
 | [Home Screen widgets](2026-12-23-widgets/index.html) | Approved (23 Dec): the one thing that needs him, in three sizes and three states. What differs in the build: its [README](2026-12-23-widgets/README.md) |
 | [Questions in the chat](2026-12-23-questions-in-chat/index.html) | Built (23 Dec) on the owner's "end to end without me"; he judges it live. Every question shows, one is open, a tap folds it into one line. Decisions in its [README](2026-12-23-questions-in-chat/README.md) |
+| [Two Lives, connected](2026-12-25-peer-link/index.html) | Picked baseline (25 Dec): connecting two Lives end to end (95 scenes, dark and light). Owner picks recorded in its [README](2026-12-25-peer-link/README.md). |
 
 ## Parity
 
@@ -75,6 +76,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 |---|---|---|
 | [Remember the screen](2026-12-25-screen-onboarding/index.html) | Two structures for turning on, finding later and controlling what Life remembers of the computer's screen: setup on Mac and Windows (a missing text reading language included), discovery for people already set up, and Settings one level down on iPhone, Android, Mac and Windows. Every state, made-up data. Picked: Variant B. | Picked |
 | [Global search](2026-12-25-global-search/index.html) | Context-aware global search across Life and Messaging, reusing the composer and system search field. | Picked |
+| [Voice naming: mixed speakers](2026-12-25-voice-mixed-people/index.html) | Three structural proposals (Set it aside, Name each moment, Take one out) for handling mixed-speaker voice cards without poisoning profiles. | Picked (Option 3) |
 | [Voice naming rework](2026-12-25-voice-naming/index.html) | Three structural proposals (straight deck + sheet, actionable quick-clear list, bottom-bar namer) with swipeable clips, no progress bar or speed clutter, and all edge states. | [Picked](philosophy.md#25-dec-2026) |
 | [Everyday actions in Life](2026-12-24-conversation-core.html) | Interactive study of everyday actions in Life's conversation: payments, drafts, choices, links, places, file proofs and agent-drawn comparisons. | Open |
 | [One draft, three levels of detail](2026-12-24-one-draft.html) | Interactive study showing one outgoing draft across catch-up, thread, request and chat views with shared inline editing. | Open |

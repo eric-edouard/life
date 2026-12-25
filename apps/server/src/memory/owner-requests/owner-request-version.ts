@@ -66,6 +66,13 @@ export const OwnerAnswerFields = {
     .describe(
       "The `cardVersion` of the card you read (required for acting answers and `edit`; checked on `revise` when sent; omitted for `later`, `undo`, `rate`)."
     ),
+  excludeVoices: z
+    .array(z.string().min(1).max(200))
+    .max(50)
+    .optional()
+    .describe(
+      "Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card so they are left unnamed instead of joining this answer."
+    ),
   name: z
     .string()
     .min(1)
@@ -207,6 +214,7 @@ export function cardVersionOf(
         ...(o.outgoing ? { outgoing: true } : {}),
         ...(o.runsAdmin ? { runsAdmin: true } : {}),
         ...(o.showsComputer ? { showsComputer: true } : {}),
+        ...(o.computerFocus ? { computerFocus: o.computerFocus } : {}),
         ...(o.signsIn ? { signsIn: true } : {}),
         ...(o.discards === true ? { discards: true } : {}),
         ...(o.unlocksHost ? { unlocksHost: true } : {}),

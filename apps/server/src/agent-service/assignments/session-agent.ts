@@ -47,6 +47,7 @@ const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
 /** The names of the standing roles whose brief is Life's, not his: what their sessions are called until he names them. */
 const ROLE_NAMES: Record<AgentRole, string> = {
   main: "Ask Life",
+  peers: "Peer Link",
   reminders: "Reminders",
 };
 

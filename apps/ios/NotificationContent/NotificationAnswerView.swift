@@ -32,7 +32,29 @@ struct NotificationAnswerView: View {
         case .contact(let contacts):
             ContactBlock(contacts: contacts, onCall: { openURL($0) })
         case .links(let links):
-            rows(links.map { ($0.title ?? $0.url.host() ?? $0.url.absoluteString, $0.line) })
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ForEach(Array(links.enumerated()), id: \.offset) { _, link in
+                    let heading = link.title ?? link.url.host() ?? link.url.absoluteString
+                    let detail = [link.keyFact, link.line].compactMap(\.self).joined(separator: " · ")
+                    Link(destination: link.url) {
+                        HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                                Text(heading).font(.threadBody).foregroundStyle(Palette.ai)
+                                if !detail.isEmpty {
+                                    Text(detail).font(.line).foregroundStyle(Palette.muted)
+                                }
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            Glyph(.open, size: Metrics.Chat.badge).foregroundStyle(Palette.ai)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: Metrics.tapTarget, alignment: .leading)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                }
+            }
         case .place(let place):
             // Apple Maps, or its web page: always there, whatever the phone has.
             if let url = MapsApp.apple.url(for: place) {

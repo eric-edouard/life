@@ -3,12 +3,15 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// Under the screen: the keyboard's button, clipboard menu, and the displays; with the keyboard up, the keys an iPhone's
-/// has not.
+/// Under the screen: the keyboard's button, clipboard menu, and the displays, and Refocus once he left what a card
+/// frames; with the keyboard up, the keys an iPhone's has not.
 struct ComputerScreenKeys: View {
     let view: ComputerScreenView
     let hands: ComputerScreenHands
     let screen: ComputerScreen.Screen
+    let focus: ComputerScreenFocus
+    /// The page has a card's own Done: the keyboard goes by a mark, so no second Done stands where that one comes.
+    let isForCard: Bool
     @Environment(Toasts.self) private var toasts
 
     var body: some View {
@@ -16,19 +19,31 @@ struct ComputerScreenKeys: View {
             if !screen.canControl { lookOnly }
             if view.isOutOfReach { outOfReach }
             HStack(spacing: Metrics.Spacing.s) {
-                if hands.isTyping { keys } else { Spacer() }
+                if hands.isTyping {
+                    keys
+                } else {
+                    if focus.isAway, focus.target(on: screen) != nil { refocus }
+                    Spacer()
+                }
                 if screen.displays.count > 1 || screen.supportsPhoneScreen { displays }
                 clipboard
                 if screen.canControl {
-                    ComputerScreenKey(label: hands.isTyping ? "Done" : "Type") {
+                    ComputerScreenKey(label: hands.isTyping ? (isForCard ? "Hide keyboard" : "Done") : "Type") {
                         hands.isTyping.toggle()
                     } mark: {
-                        Text(hands.isTyping ? "Done" : "Type").font(.bodyStrong).fixedSize()
-                            .padding(.horizontal, Metrics.Spacing.m)
+                        if hands.isTyping, isForCard {
+                            Glyph(.fold, size: Metrics.CompactTab.icon).rotationEffect(.degrees(180))
+                        } else {
+                            Text(hands.isTyping ? "Done" : "Type").font(.bodyStrong).fixedSize()
+                                .padding(.horizontal, Metrics.Spacing.m)
+                        }
                     }
                     .accessibilityIdentifier(AID.computerScreenKeyboard)
                 }
             }
+            .motion(Motion.standard, value: focus.isAway)
+            // One line of keys: at the largest text sizes they would run off the screen.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .padding(.horizontal, Metrics.Spacing.l)
         .padding(.bottom, Metrics.Spacing.s)
@@ -39,6 +54,17 @@ struct ComputerScreenKeys: View {
                 about: .notice("computerDisplay"),
                 stay: .seconds(4))
         }
+    }
+
+    private var refocus: some View {
+        ComputerScreenKey(label: "Refocus") {
+            focus.reframe?()
+        } mark: {
+            Text("Refocus").font(.bodyStrong).fixedSize().padding(.horizontal, Metrics.Spacing.m)
+        }
+        .accessibilityHint("Back to what the card is about")
+        .accessibilityIdentifier(AID.computerScreenRefocus)
+        .appears(Motion.fade)
     }
 
     /// Accessibility is off on the computer: he sees it, and why his taps do nothing.

@@ -9,19 +9,32 @@ public struct AskedQuestion: Equatable, Identifiable, Sendable {
         /// Life knows the answer, or it no longer matters: `how`, in its words.
         case settled(how: String?)
     }
+    /// Where his tapped or written answer stands with Life.
+    public enum Delivery: Equatable, Sendable {
+        /// Sent to Life and actively running (`UUID` is the entry carrying live progress).
+        case working(UUID)
+        /// Waiting offline to be sent.
+        case waiting
+        /// Life answered or settled this question.
+        case settled
+        /// Sending failed or was stopped.
+        case failed
+    }
     /// Its place in its block.
     public let id: Int
     public let question: LifeBlock.Question
     public let state: State
+    public let delivery: Delivery
     /// The answer he gave before he opened it again.
     public let picked: String?
     /// Asked alone: its answered line needs no name.
     public let isAlone: Bool
 
     public init(
-        id: Int, question: LifeBlock.Question, state: State = .open, picked: String? = nil, isAlone: Bool = true
+        id: Int, question: LifeBlock.Question, state: State = .open, delivery: Delivery = .settled,
+        picked: String? = nil, isAlone: Bool = true
     ) {
-        (self.id, self.question, self.state) = (id, question, state)
+        (self.id, self.question, self.state, self.delivery) = (id, question, state, delivery)
         (self.picked, self.isAlone) = (picked, isAlone)
     }
 }

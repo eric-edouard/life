@@ -537,7 +537,9 @@ struct MessageRow: View {
 
     /// Reply: his field quotes it.
     private func reply() {
-        composers[page.target].target = .reply(message.id)
+        Motion.animate(Motion.keyboard) {
+            composers[page.target].target = .reply(message.id)
+        }
     }
 
     /// Edit: his field holds its words, Send replacing it (`replacesMessage`); what he was writing comes back after.

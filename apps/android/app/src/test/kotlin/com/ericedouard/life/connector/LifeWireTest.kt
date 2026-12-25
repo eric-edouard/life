@@ -29,6 +29,7 @@ import com.ericedouard.life.thread.MainSessionLine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,12 +59,23 @@ class LifeWireTest {
     /** Work handed over says what it is, and where it stands. */
     @Test fun readsWorkHandedOver() {
         val handed = LifeAPI.parseThread(fixture("read_life_conversation_handed.json")).entries.single().handed
-        assertEquals(listOf("Researching it" to "Under way", "Reply" to "Assigned"), handed.map { it.title to it.standing })
+        assertEquals(listOf("Researching it" to "Under way", "Reply" to "Starting soon"), handed.map { it.title to it.standing })
         val matters = listOf("waiting_on_someone" to "Waiting on someone", "closed" to "Matter closed", "stuck" to "Needs attention", "new_word" to "New word")
         for ((status, words) in matters) assertEquals(words, Handed(matterStatus = status).standing)
         assertNull(Handed(activity = "reported", matterStatus = "moving").standing)
         assertEquals("Agent run failed", Handed(activity = "failed").standing)
         assertEquals("Calling the shop", Handed(kind = "booking", running = true, doing = "Calling the shop").title)
+        val now = Instant.parse("2026-12-25T15:45:00Z")
+        val utc = java.time.ZoneId.of("UTC")
+        val waiting = Handed(
+            kind = "other", running = false, subject = "Watching for the fix to go live",
+            waitReason = "Waiting for the build", waitUntil = Instant.parse("2026-12-25T16:30:00Z"),
+        )
+        assertEquals("Watching for the fix to go live", waiting.title)
+        assertTrue(waiting.standing(now, utc)!!.contains("Waiting for the build"))
+        assertTrue(waiting.standing(now, utc)!!.startsWith("Next check "))
+        assertEquals("Follow-up", Handed(kind = "other", running = false).title)
+        assertEquals("Starting soon", Handed(kind = "other", running = false).standing(now, utc))
     }
 
     @Test fun readsADraftCard() {
@@ -173,6 +185,10 @@ class LifeWireTest {
         assertTrue(!closed(send, """{"at":"$at"}""").isSendUnconfirmed)
         assertTrue(!closed("""{"options":["send"],"note":"make it shorter"}""", "null").isSendUnconfirmed)
         assertTrue(!closed(wait, "null").isSendUnconfirmed)
+        val unanswerableOpen = LifeAPI.parseThread(
+            """{"items":[{"kind":"ask","ref":"dec_open","at":"$at","state":"needs_you","isOpen":false,"requestForOwner":{"options":[]}}]}""",
+        ).cards.single()
+        assertEquals("Open on your computer" to false, line(unanswerableOpen, null))
     }
 
     /** What a check of him is held against (`Answers.answer`'s `cardNow`), by the thread read last. */
@@ -207,6 +223,20 @@ class LifeWireTest {
         for (mark in listOf("signsIn", "showsComputer", "adds")) {
             val card = card("""[{"id":"go","label":"Go","$mark":true,"takes":null},{"id":"no","label":"No","takes":null}]""")
             assertEquals(mark, listOf("no"), card.oneTapOptions.map { it.id })
+        }
+    }
+
+    /** Where to look on his computer's screen: read as sent, absent on an option without it, and drawn only when it lies on the screen. */
+    @Test fun anOptionSaysWhereOnTheComputersScreenToLook() {
+        fun focus(json: String) = card("""[{"id":"see","label":"See my computer","showsComputer":true$json}]""").options.single().computerFocus
+        val focus = focus(""","computerFocus":{"x":0.25,"y":0.5,"width":0.1,"height":0.2}""")!!
+        assertEquals(RequestForOwner.Option.ComputerFocus(0.25, 0.5, 0.1, 0.2), focus)
+        assertTrue(focus.isValid)
+        assertNull(focus(""))
+        assertNull(focus(""","computerFocus":null"""))
+        for (off in listOf("0.95,0,0.1,1", "0,0.9,1,0.2", "0,0,0,1", "0,0,1,-1", "-0.1,0,0.5,0.5")) {
+            val (x, y, width, height) = off.split(",")
+            assertFalse(off, focus(""","computerFocus":{"x":$x,"y":$y,"width":$width,"height":$height}""")!!.isValid)
         }
     }
 
@@ -268,7 +298,6 @@ class LifeWireTest {
 
     @Test fun aDraftNotShownWholeOffersNoSend() {
         for (fields in listOf(
-            """"text":"Here","files":[{"mime":"image/png","name":"a.png","path":"/a.png","sha256":"${"0".repeat(64)}","size":1}]""",
             // A mention the words do not hold, two kinds of words, copies outside a mail: something would go unseen.
             """"text":"Kit, hi","mentions":[{"name":"Kit","sender":"kit"}]""",
             """"text":"Hi","bubbles":["Hello","there"]""",
@@ -286,6 +315,27 @@ class LifeWireTest {
         }
     }
 
+    @Test fun draftWithFilesAllowsSendUnlessBlocked() {
+        val photo = cardWith(""""text":"Here","files":[{"mime":"image/png","name":"a.png","path":"/a.png","sha256":"${"0".repeat(64)}","size":1}]""")
+        assertTrue(photo.draft!!.isShownWhole(DRAWN_DRAFT_FIELDS))
+        assertTrue(photo.canSend(DRAWN_DRAFT_FIELDS))
+        assertNull(photo.whyNotSend(DRAWN_DRAFT_FIELDS))
+        assertEquals(listOf("send", "wait"), photo.oneTapOptions.map { it.id })
+
+        val doc = cardWith(""""files":[{"mime":"application/pdf","name":"a.pdf","path":"/a.pdf","sha256":"${"1".repeat(64)}","size":42}]""")
+        assertTrue(doc.draft!!.isShownWhole(DRAWN_DRAFT_FIELDS))
+        assertTrue(doc.canSend(DRAWN_DRAFT_FIELDS))
+        assertEquals(listOf("send", "wait"), doc.oneTapOptions.map { it.id })
+
+        val withUnknown = cardWith(""""files":[{"mime":"image/png","name":"a.png","size":1}],"somethingNew":"x"""")
+        assertTrue(!withUnknown.canSend(DRAWN_DRAFT_FIELDS))
+        assertEquals("Review and send on your computer", withUnknown.whyNotSend(DRAWN_DRAFT_FIELDS))
+
+        val blocked = cardWith(""""files":[{"mime":"image/png","name":"a.png","size":1}],"sendBlocked":"WhatsApp isn't on this Mac"""")
+        assertTrue(!blocked.canSend(DRAWN_DRAFT_FIELDS))
+        assertNull(blocked.whyNotSend(DRAWN_DRAFT_FIELDS))
+    }
+
     @Test fun severalMessagesAndAMentionShowWhole() {
         for (fields in listOf(
             """"bubbles":["@Kit hi","See you at 8"],"mentions":[{"name":"Kit","sender":"kit"}],"translations":["Salut","À 8 h"]""",
@@ -298,8 +348,11 @@ class LifeWireTest {
         fun why(card: RequestForOwner) = card.whyNotSend(DRAWN_DRAFT_FIELDS)
         assertNull(why(whole))
         assertTrue(why(whole.copy(wroteSince = RequestForOwner.WroteSince("2026-11-18T10:05:00Z")))!!.startsWith("They wrote since."))
-        assertTrue(why(whole.copy(confirm = listOf(card(group = "guessed person"))))!!.startsWith("Life isn’t sure who"))
-        assertEquals("Review and send on iPhone or Mac", why(cardWith(""""text":"Hi","somethingNew":"x"""")))
+        assertEquals(
+            "Life isn’t sure who this goes to. Say who on your computer, then send.",
+            why(whole.copy(confirm = listOf(card(group = "guessed person")))),
+        )
+        assertEquals("Review and send on your computer", why(cardWith(""""text":"Hi","somethingNew":"x"""")))
         // The draft itself says Life's reason.
         assertNull(why(cardWith(""""text":"Hi","sendBlocked":"WhatsApp isn't on this Mac"""")))
     }

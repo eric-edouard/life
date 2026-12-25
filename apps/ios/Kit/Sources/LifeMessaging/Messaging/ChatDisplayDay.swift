@@ -6,6 +6,11 @@ public struct ChatDisplayDay: Identifiable {
     public let day: Date
     public var items: [ChatDisplayItem]
     public var id: Date { day }
+
+    public init(day: Date, items: [ChatDisplayItem]) {
+        self.day = day
+        self.items = items
+    }
 }
 
 public struct ChatDisplayItem: Identifiable, Equatable, Sendable {

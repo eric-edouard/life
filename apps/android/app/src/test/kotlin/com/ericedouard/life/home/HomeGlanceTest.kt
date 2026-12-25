@@ -7,6 +7,7 @@ import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
@@ -391,5 +392,74 @@ class HomeGlanceTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun faceOfAndAvatarResolutionHandlePartyPhotoInitialAndOrg() {
+        val person = Party(
+            ref = "person:mai",
+            name = "Mai Sample",
+            kind = Party.Kind.PERSON,
+            picture = Party.Picture("pic_mai"),
+        )
+        val org = Party(
+            ref = "org:northwind",
+            name = "Northwind Studio",
+            kind = Party.Kind.ORGANIZATION,
+        )
+        val personCard = card("c_person", draft = Draft(channel = "whatsapp", to = "Mai Sample", text = "Hi")).card!!.copy(
+            likelyPeople = listOf(person),
+        )
+        val personFace = HomeGlance.faceOf(personCard)
+        assertEquals("Mai Sample", personFace.name)
+        assertFalse(personFace.isOrganization)
+        assertEquals("pic_mai", personFace.pictureId)
+        assertEquals("whatsapp", personFace.network)
+
+        assertEquals(
+            HomeWidgetAvatar.Spec.LocalPicture("pic_mai", isOrganization = false),
+            HomeWidgetAvatar.resolve(personFace) { it == "pic_mai" },
+        )
+        assertEquals(
+            HomeWidgetAvatar.Spec.Initial("M", HomeWidgetAvatar.hueIndex("Mai Sample"), isOrganization = false),
+            HomeWidgetAvatar.resolve(personFace) { false },
+        )
+
+        val orgCard = card("c_org").card!!.copy(likelyPeople = listOf(org))
+        val orgFace = HomeGlance.faceOf(orgCard)
+        assertTrue(orgFace.isOrganization)
+        assertEquals(
+            HomeWidgetAvatar.Spec.Initial("N", HomeWidgetAvatar.hueIndex("Northwind Studio"), isOrganization = true),
+            HomeWidgetAvatar.resolve(orgFace) { false },
+        )
+
+        // Bare phone number has no initial letter -> Spec.None.
+        assertEquals(HomeWidgetAvatar.Spec.None, HomeWidgetAvatar.resolve(HomeGlance.Card.Face(name = "+1 555 010 9999")) { false })
+    }
+
+    @Test fun pictureCacheRejectsTraversalAndClearsOnUnpair() {
+        val dir = Files.createTempDirectory("home-glance-pic").toFile()
+        try {
+            var activePairing: String? = "pair-1"
+            val store = HomeGlanceStore(dir) { activePairing }
+            assertNull(store.pictureFile("../escape"))
+            assertNull(store.pictureFile("a/b"))
+            assertNull(store.pictureFile(""))
+            assertTrue(store.savePicture("pair-1", "pic_1", byteArrayOf(1, 2, 3)))
+            assertTrue(store.pictureFile("pic_1")?.isFile == true)
+            assertFalse(store.savePicture("other-pair", "pic_2", byteArrayOf(4, 5)))
+            store.clear()
+            assertFalse(store.pictureFile("pic_1")?.exists() == true)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun eventUrisRouteToDirectionsOrCalendarCleanly() {
+        val physical = HomeGlance.Event("Dentist", NOW + 15 * MINUTE, "12 Example Street")
+        val online = HomeGlance.Event("Standup", NOW + 15 * MINUTE, null)
+
+        assertEquals("content://com.android.calendar/time/${physical.startsAt}", HomeWords.eventUri(physical, forDirections = false))
+        assertEquals("geo:0,0?q=12+Example+Street", HomeWords.eventUri(physical, forDirections = true))
+        assertEquals("content://com.android.calendar/time/${online.startsAt}", HomeWords.eventUri(online, forDirections = true))
     }
 }

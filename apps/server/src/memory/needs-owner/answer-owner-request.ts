@@ -527,6 +527,12 @@ const WRITERS: {
     },
   },
   voice: {
+    "different-people": (_c, _a, { voice }) =>
+      answerVoice(voice, async () => ({
+        kind: "several",
+        people: [],
+        unknown: false,
+      })),
     // "Yes" to the guess in use: the person the voice server suggests (the check's `subject`).
     "is-them": (c, a, { voice }) => {
       if (a.name || (a.person && a.person !== c.subject)) {
@@ -534,17 +540,24 @@ const WRITERS: {
           `"Yes" names the person on ${c.ref}; another person or a name goes with "Someone else…".`
         );
       }
-      return answerVoice(voice, (i) =>
-        thisIs(i, c, { ...a, person: c.subject ?? undefined })
+      return answerVoice(
+        voice,
+        (i) => thisIs(i, c, { ...a, person: c.subject ?? undefined }),
+        a.excludeVoices
       );
     },
-    media: (_c, _a, { voice }) =>
-      answerVoice(voice, async () => ({ kind: "media" })),
-    "not-anyone-i-know": (_c, _a, { voice }) =>
-      answerVoice(voice, async () => ({ kind: "stranger" })),
-    "not-relevant": (_c, _a, { voice }) =>
-      answerVoice(voice, async () => ({ kind: "not_relevant" })),
-    "this-is": (c, a, { voice }) => answerVoice(voice, (v) => thisIs(v, c, a)),
+    media: (_c, a, { voice }) =>
+      answerVoice(voice, async () => ({ kind: "media" }), a.excludeVoices),
+    "not-anyone-i-know": (_c, a, { voice }) =>
+      answerVoice(voice, async () => ({ kind: "stranger" }), a.excludeVoices),
+    "not-relevant": (_c, a, { voice }) =>
+      answerVoice(
+        voice,
+        async () => ({ kind: "not_relevant" }),
+        a.excludeVoices
+      ),
+    "this-is": (c, a, { voice }) =>
+      answerVoice(voice, (v) => thisIs(v, c, a), a.excludeVoices),
   },
   // Done, Drop and Hand over act through host (`endYourMove`, `startAgent`), only as the card offers them now.
   // "Not yet" keeps the step open with its due date unchanged and persists the return time (`notYetOf`).

@@ -103,7 +103,10 @@ final class LifeStore {
     var isActingOnAIAccount = false
     /// Temporary in-memory reveal of hidden items (Settings → Privacy → Hidden). Resets on background; never persists.
     var showsHiddenInLife = false {
-        didSet { Thumbnails.suppressesCaching = isSuppressingHiddenDiskCache }
+        didSet {
+            Thumbnails.suppressesCaching = isSuppressingHiddenDiskCache
+            if showsHiddenInLife { watch?.clearContent(now: now()) }
+        }
     }
     /// Tracks hidden items opened outside temporary reveal so disk caching stays off and background purge always runs.
     @ObservationIgnored var hiddenContent = HiddenContentSession() {
@@ -113,6 +116,8 @@ final class LifeStore {
     @ObservationIgnored var hiddenResetEpoch = 0
     /// What the Home Screen widget draws.
     @ObservationIgnored let homeGlance = HomeGlancePublisher()
+    /// What the Apple Watch shows and answers; wired by `AppDelegate`.
+    @ObservationIgnored var watch: WatchRelay?
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
@@ -928,6 +933,7 @@ final class LifeStore {
         SettingsRepairs.startOver(in: .standard)
         hostUpdates.reset()
         homeGlance.clear()
+        watch?.clear(now: now())
         cache.clear()
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)

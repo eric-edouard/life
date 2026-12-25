@@ -75,7 +75,7 @@ import com.ericedouard.life.answers.isRedoing
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.RequestThreadItem
-import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.cards.PeopleRow
 import com.ericedouard.life.cards.PeopleWalkPage
@@ -364,10 +364,13 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                             val voiceClip = if (voiceBatcherTick >= 0 && isVoiceEligible && currentVoicePairing != null && turnRef != null) {
                                 voiceBatcher.candidate(currentVoicePairing, turnRef.jobId, turnRef.turnIndex)
                             } else null
+                            val timelineIndex = model.timeline.lines.indexOfFirst { it.key == line.key }
                             Turn(
                                 line, app,
                                 isLatest = line.key == lastAsk,
                                 isNewest = line.key == newest,
+                                timeline = model.timeline,
+                                timelineIndex = timelineIndex,
                                 voiceClip = voiceClip,
                                 voicePairingId = currentVoicePairing,
                                 isVoiceConfirmed = currentVoicePairing != null && turnKey != null && turnKey in confirmedVoiceTurns,
@@ -418,7 +421,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                         app.toasts.say("Copied")
                                     },
                                     onHide = onDismiss,
-                                ) { app.pages.open(CardPage(card.ref)) }
+                                ) { app.pages.open(app.cardPage(card.ref)) }
                             }
                         }
                     }

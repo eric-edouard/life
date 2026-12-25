@@ -10,6 +10,7 @@ import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.blocks.AskedQuestion
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
@@ -159,6 +160,10 @@ class ThreadModel(
 
     /** The answer his next words reply to, until he sends or drops it. */
     var replyingTo by mutableStateOf<ThreadEntry?>(null)
+    /** The question of an answer his next words answer ("Something else"), until he sends or drops it. */
+    var answeringQuestion by mutableStateOf<QuestionReplyTarget?>(null)
+    /** Answered or settled questions he opened again, by entry number. */
+    private var reopenedQuestions by mutableStateOf<Map<Int, Set<Int>>>(emptyMap())
 
     /** Where the thread is asked to go next, until it went. */
     var jump by mutableStateOf<Jump?>(null)
@@ -233,7 +238,7 @@ class ThreadModel(
         page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false; isLiveCompacting = false
         history = History(); rows = emptyMap(); receipts = emptyMap(); reacted = emptyMap(); clearedReactions = emptySet(); reactionTokens.clear()
         streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear(); applyingSettings.clear()
-        suggestion = null; replyingTo = null; jump = null
+        suggestion = null; replyingTo = null; answeringQuestion = null; reopenedQuestions = emptyMap(); jump = null
         asksTaken = 0; asksHeld = 0; answersBegun = 0; answersLanded = 0; asksFailed = 0
         cursor = null; headCursor = null; unbroken = emptySet(); hasScrolledBack = false; isLoadingEarlier = false
         cursorTurn++
@@ -530,37 +535,210 @@ class ThreadModel(
         val said = words.trim()
         if (said.isEmpty() && files.isEmpty()) return null
         val normalizedFrom = from?.let { screenContextFor(it.open, it.tab, it.title) }
-        val reply = replyingTo?.takeIf { normalizedFrom?.open == null && normalizedFrom?.title == null }
+        val isPlainThreadAsk = normalizedFrom?.open == null && normalizedFrom?.title == null
+        val reply = replyingTo?.takeIf { isPlainThreadAsk } ?: answeringQuestion?.entry?.takeIf { isPlainThreadAsk }
         val row = begin(
             if (normalizedFrom?.open != null && normalizedFrom.title != null && matter == null) "About ${normalizedFrom.title}" + (if (said.isEmpty()) "" else ": $said") else said,
             if (reply?.entry == null) normalizedFrom else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
             key, matter, continues, files,
         ) ?: return null
-        if (reply != null) replyingTo = null
+        if (isPlainThreadAsk) {
+            replyingTo = null
+            answeringQuestion = null
+        }
         return row
     }
 
-    /** Whether he can tap the question in `entry`'s answer, however much was said since: Life holds it open, or its answer
-     * landed here and no read holds it yet. Not once he tapped it, on this phone or another. */
-    fun canAnswerQuestion(entry: ThreadEntry): Boolean {
-        val number = entry.entry?.takeIf { entry.phase == Phase.Answered } ?: return false
-        if (number !in page?.openQuestions.orEmpty() && asks.none { it.entry == number }) return false
-        val key = AskKey.question(number)
-        // One he let go of before Life got it answers nothing.
-        return asks.none { it.key == key && (it.phase != Phase.Stopped || it.entry != null) } && history.entries.none { it.askKey == key }
+    /** The questions of `entry`'s answer as they stand, however much was said since (`LifeThread.questions(in:)`). */
+    fun questions(entry: ThreadEntry): List<AskedQuestion> {
+        if (entry.phase != Phase.Answered) return emptyList()
+        val number = entry.entry ?: return emptyList()
+        val asked = askedQuestions(entry)
+        if (asked.isEmpty()) return emptyList()
+        val answered = answersGiven(number, asked)
+        val settled = entries.filter { (it.entry ?: 0) > number }
+            .flatMap { LifeBlock.settledQuestions(it.answer.orEmpty()) }
+            .filter { it.entry == number }
+        // Life still holds it open, or its answer landed here and no read holds it yet.
+        val mayWait = number in page?.openQuestions.orEmpty() || asks.any { it.entry == number }
+        return asked.mapIndexedNotNull { at, question ->
+            val given = answered[at]
+            val (state, delivery) = when {
+                reopenedQuestions[number]?.contains(at) == true -> AskedQuestion.State.Open to AskedQuestion.Delivery.Settled
+                given != null -> AskedQuestion.State.Answered(given.first) to given.second
+                else -> {
+                    val match = settled.lastOrNull { s ->
+                        asked.size == 1 || s.name == null || s.name.equals(question.name, ignoreCase = true)
+                    }
+                    when {
+                        match != null -> AskedQuestion.State.Settled(match.how) to AskedQuestion.Delivery.Settled
+                        mayWait -> AskedQuestion.State.Open to AskedQuestion.Delivery.Settled
+                        else -> return@mapIndexedNotNull null
+                    }
+                }
+            }
+            AskedQuestion(
+                id = at,
+                question = question,
+                state = state,
+                delivery = delivery,
+                picked = given?.first,
+                isAlone = asked.size == 1,
+            )
+        }
     }
 
-    /** His tap on `words`, an answer to the question in `entry`'s answer: his words, as a reply to that entry, once. What he
-     * was replying to in the field stays. */
+    private data class QuestionReplyRecord(
+        val reply: Int,
+        val words: String,
+        val delivery: AskedQuestion.Delivery,
+    )
+
+    private fun answersGiven(number: Int, asked: List<LifeBlock.Question.Asked>): Map<Int, Pair<String, AskedQuestion.Delivery>> {
+        val result = mutableMapOf<Int, Pair<String, AskedQuestion.Delivery>>()
+        for (record in questionReplies(number)) {
+            for ((at, words) in AskKey.questionAnswers(record.words, asked)) {
+                result[at] = words to record.delivery
+            }
+        }
+        return result
+    }
+
+    private fun askedQuestions(entry: ThreadEntry): List<LifeBlock.Question.Asked> =
+        AnswerPart.of(entry.answer.orEmpty())
+            .firstNotNullOfOrNull { (it as? AnswerPart.Block)?.block as? LifeBlock.Question }
+            ?.asked
+            .orEmpty()
+
+    private fun deliveryForSharedReply(shared: Int?, own: AskedQuestion.Delivery): AskedQuestion.Delivery {
+        if (shared == null) return own
+        val owner = entries.firstOrNull { it.entry == shared } ?: return own
+        return when (owner.phase) {
+            Phase.Sending -> AskedQuestion.Delivery.Working(owner.id)
+            Phase.Waiting -> AskedQuestion.Delivery.Waiting
+            Phase.Answered -> AskedQuestion.Delivery.Settled
+            Phase.Failed, Phase.Stopped -> AskedQuestion.Delivery.Failed
+        }
+    }
+
+    /** His replies to entry `number`'s questions, first to last; not one he let go of before Life got it. */
+    private fun questionReplies(number: Int): List<QuestionReplyRecord> {
+        val activePending = asks.filter { it.phase != Phase.Stopped || it.entry != null }
+        val heldIds = activePending.mapNotNull { it.entry }.toSet()
+        val wireRecords = history.entries.mapNotNull { w ->
+            if (w.id in heldIds || phone?.hasRetired(w) == true || activePending.any { it.isIn(w) }) return@mapNotNull null
+            val parsed = AskKey.parseQuestion(w.askKey)?.takeIf { it.entry == number } ?: return@mapNotNull null
+            val delivery = if (w.error != null) {
+                AskedQuestion.Delivery.Failed
+            } else {
+                val own = if (w.answer == null) AskedQuestion.Delivery.Working(rowOf(w.id)) else AskedQuestion.Delivery.Settled
+                deliveryForSharedReply(w.replyEntry, own)
+            }
+            QuestionReplyRecord(reply = parsed.reply, words = w.words.orEmpty(), delivery = delivery)
+        }
+        val pendingRecords = activePending.mapNotNull { p ->
+            val parsed = AskKey.parseQuestion(p.key)?.takeIf { it.entry == number } ?: return@mapNotNull null
+            val own = when (p.phase) {
+                Phase.Sending -> AskedQuestion.Delivery.Working(p.id)
+                Phase.Waiting -> AskedQuestion.Delivery.Waiting
+                Phase.Answered -> AskedQuestion.Delivery.Settled
+                Phase.Failed, Phase.Stopped -> AskedQuestion.Delivery.Failed
+            }
+            val delivery = if (own == AskedQuestion.Delivery.Failed) own else deliveryForSharedReply(p.replyEntry, own)
+            QuestionReplyRecord(reply = parsed.reply, words = p.words, delivery = delivery)
+        }
+        return (wireRecords + pendingRecords).sortedBy { it.reply }
+    }
+
+    /** Whether he can tap any question in `entry`'s answer, however much was said since. */
+    fun canAnswerQuestion(entry: ThreadEntry): Boolean =
+        questions(entry).any { it.state == AskedQuestion.State.Open }
+
+    /** His tap or written answer to question `at` of `entry`'s answer: sent immediately so Life begins working even
+     * while other questions in the same block stay open. False when the question no longer waits. */
+    fun answerQuestion(at: Int, entry: ThreadEntry, words: String): Boolean {
+        val normalized = words.lines().joinToString(" ").trim()
+        if (normalized.isEmpty()) return false
+        current() ?: return false
+        val number = entry.entry ?: return false
+        if (questions(entry).none { it.id == at && it.state == AskedQuestion.State.Open }) return false
+        val asked = askedQuestions(entry)
+        val previous = answersGiven(number, asked)[at]
+        val isGiven = previous?.first == normalized && previous.second != AskedQuestion.Delivery.Failed
+        reopenedQuestions = reopenedQuestions.toMutableMap().apply {
+            val remaining = this[number].orEmpty() - at
+            if (remaining.isEmpty()) remove(number) else put(number, remaining)
+        }
+        if (answeringQuestion?.entry?.entry == number && answeringQuestion?.question == at) answeringQuestion = null
+        if (isGiven) return true
+        return sendQuestionAnswer(at, entry, number, asked, normalized) != null
+    }
+
+    /** Single-question convenience overload returning the created ask row id. */
     fun answerQuestion(entry: ThreadEntry, words: String): String? {
+        val normalized = words.lines().joinToString(" ").trim()
+        if (normalized.isEmpty()) return null
         current() ?: return null
-        val number = entry.entry?.takeIf { canAnswerQuestion(entry) } ?: return null
-        // The end of the words before the question: what was asked.
-        val asked = AnswerPart.of(entry.answer.orEmpty()).takeWhile { (it as? AnswerPart.Block)?.block !is LifeBlock.Question }
-            .filterIsInstance<AnswerPart.Words>().lastOrNull()?.markdown.orEmpty().takeLast(ASKED_TAIL)
-        val key = AskKey.question(number)
-        change { it.copy(asks = it.asks.filterNot { ask -> ask.key == key }) }
-        return begin(words, Composer.replying(AskedFrom(), number, entry.words, asked), key)
+        val number = entry.entry ?: return null
+        if (questions(entry).none { it.id == 0 && it.state == AskedQuestion.State.Open }) return null
+        val asked = askedQuestions(entry)
+        reopenedQuestions = reopenedQuestions.toMutableMap().apply {
+            val remaining = this[number].orEmpty() - 0
+            if (remaining.isEmpty()) remove(number) else put(number, remaining)
+        }
+        if (answeringQuestion?.entry?.entry == number && answeringQuestion?.question == 0) answeringQuestion = null
+        return sendQuestionAnswer(0, entry, number, asked, normalized)
+    }
+
+    private fun sendQuestionAnswer(
+        at: Int,
+        entry: ThreadEntry,
+        number: Int,
+        asked: List<LifeBlock.Question.Asked>,
+        normalized: String,
+    ): String? {
+        val askedTail = wordsBeforeQuestions(entry).orEmpty().takeLast(ASKED_TAIL)
+        val key = nextReplyKey(number)
+        change { it.copy(asks = it.asks.filterNot { ask -> ask.key == key && ask.phase == Phase.Stopped && ask.entry == null }) }
+        return begin(
+            AskKey.questionWords(mapOf(at to normalized), asked),
+            Composer.replying(AskedFrom(), number, entry.words, askedTail),
+            key,
+        )
+    }
+
+    /** He taps an answered line or "Not right?" on a settled one: the question opens again. */
+    fun reopenQuestion(at: Int, entry: ThreadEntry) {
+        val number = entry.entry ?: return
+        reopenedQuestions = reopenedQuestions + (number to (reopenedQuestions[number].orEmpty() + at))
+    }
+
+    /** He leaves the thread: any answered question he opened again and left closes cleanly. */
+    fun closeReopenedQuestions() {
+        reopenedQuestions = emptyMap()
+    }
+
+    private fun nextReplyKey(number: Int): String {
+        val activeKeys = asks.filter { it.phase != Phase.Stopped || it.entry != null }.map { it.key }
+        val used = (activeKeys + history.entries.mapNotNull { it.askKey } + history.deletedKeys)
+            .mapNotNull(AskKey::parseQuestion)
+            .filter { it.entry == number }
+            .maxOfOrNull { it.reply }
+        return AskKey.question(number, reply = if (used == null) 0 else used + 1)
+    }
+
+    private fun wordsBeforeQuestions(entry: ThreadEntry): String? =
+        AnswerPart.of(entry.answer.orEmpty())
+            .takeWhile { (it as? AnswerPart.Block)?.block !is LifeBlock.Question }
+            .filterIsInstance<AnswerPart.Words>()
+            .lastOrNull()
+            ?.markdown
+
+    /** Question `at`'s own words, else the last paragraph before it, which asks it. */
+    fun questionText(at: Int, entry: ThreadEntry): String? {
+        val asked = askedQuestions(entry)
+        asked.getOrNull(at)?.question?.let { return it }
+        return wordsBeforeQuestions(entry)?.split("\n\n")?.lastOrNull()
     }
 
     private fun begin(
@@ -571,6 +749,7 @@ class ThreadModel(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
             words = words, files = files, key = key, matter = matter, continues = continues,
             screen = screen?.let { screenContextFor(it.open, it.tab, it.title) },
+            answersQuestionsOf = AskKey.parseQuestion(key)?.entry,
         )
         suggestion = null
         change { it.copy(asks = it.asks + entry) }

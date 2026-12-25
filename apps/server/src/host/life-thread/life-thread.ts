@@ -2,6 +2,8 @@ import type { Database } from "bun:sqlite";
 
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import {
+  agentOf,
+  assignmentOf,
   readAgentServiceStore,
   readCursor,
   selectionOf,
@@ -101,7 +103,7 @@ import {
   receiptOfStored,
   remindersOfActs,
 } from "../../wire/main-session-wire";
-import { driverOfAssignment } from "../agents/agent-work";
+import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
 import { turnedOffSetupOf } from "../integrations/integrations";
 import type {
   HiddenVisibilityNow,
@@ -178,16 +180,29 @@ export function itemStateOf(x: {
 type ThreadRow = NonNullable<
   ReturnType<typeof entryByPushIdOf>
 >["entries"][number];
-type HandedWire = ThreadRow["handed"][number] & { matterStatus?: string };
+type HandedWire = ThreadRow["handed"][number] & {
+  matterStatus?: string;
+  title?: string;
+};
 
 function enrichHanded(
   handed: readonly HandedWire[],
-  looks: ReadonlyMap<string, { status?: string }>
+  looks: ReadonlyMap<string, { status?: string; title?: string }>
 ): HandedWire[] {
   const out: HandedWire[] = [];
   for (const h of handed) {
-    const matterStatus = h.matter ? looks.get(h.matter)?.status : undefined;
-    out.push(matterStatus ? { ...h, matterStatus } : h);
+    const look =
+      h.matter !== null && h.matter !== "" ? looks.get(h.matter) : undefined;
+    const matterStatus = look?.status;
+    const matterTitle =
+      look?.title !== undefined && look.title !== ""
+        ? clippedLineOf(look.title, 80)
+        : undefined;
+    out.push({
+      ...h,
+      ...(matterTitle === undefined ? {} : { title: matterTitle }),
+      ...(matterStatus === undefined ? {} : { matterStatus }),
+    });
   }
   return out;
 }
@@ -369,6 +384,31 @@ export const threadErrorOf = (
 const storedRefsOf = (e: Pick<ThreadEntryRow, "refs">) =>
   JSON.parse(e.refs) as string[];
 
+/** Readable wait reason and wake time when an open assignment set an explicit wait (never internal defaults). */
+function explicitWaitOf(s: ReturnType<typeof assignmentOf>): {
+  waitReason?: string;
+  waitUntil?: string;
+} {
+  if (!s || s.closed_at !== null || s.wait_is_default === 1) {
+    return {};
+  }
+  const rawReason = s.wait_reason?.trim() ?? "";
+  if (rawReason === "first turn" || rawReason.startsWith("default wait:")) {
+    return {};
+  }
+  const waitReason =
+    rawReason === "" ? undefined : clippedLineOf(rawReason, 120);
+  const rawUntil = s.wait_until?.trim() ?? "";
+  const waitUntil =
+    rawUntil !== "" && Number.isFinite(Date.parse(rawUntil))
+      ? rawUntil
+      : undefined;
+  return {
+    ...(waitReason === undefined ? {} : { waitReason }),
+    ...(waitUntil === undefined ? {} : { waitUntil }),
+  };
+}
+
 /** Shapes raw thread_entry rows with files, handed work, grounded in-flight progress, the reminder each rings and those its answer names, live; a ring that stopped mattering is left out. */
 function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
   const rings = reminderRingsByEntry(db);
@@ -439,14 +479,28 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
       handed: handedWorkOfEntry(db, e.id).map((h) => {
         const activity = handedActivityOf(db, e.id, h);
         const running = activity === "running";
-        const q = running ? quietLineOf(db, h.assignment_id) : undefined;
+        const q = quietLineOf(db, h.assignment_id);
         const line = q && q.at >= h.handed_at ? q : undefined;
-        const etaMs = line?.eta
-          ? Date.parse(line.eta) - Date.parse(h.handed_at)
-          : Number.NaN;
+        const etaMs =
+          running &&
+          line?.eta !== undefined &&
+          line.eta !== null &&
+          line.eta !== ""
+            ? Date.parse(line.eta) - Date.parse(h.handed_at)
+            : Number.NaN;
+        const s = assignmentOf(db, h.assignment_id);
+        const a = s ? agentOf(db, s.agent_id) : null;
+        const wait =
+          !running && activity === "assigned" ? explicitWaitOf(s) : {};
+        const fallbackTitle = [
+          a?.name?.trim(),
+          line?.doing,
+          s?.said?.trim(),
+          wait.waitReason,
+        ].find((v) => v !== undefined && v !== "");
         const provider = driverOfAssignment(db, h.assignment_id, choices);
         return {
-          doing: line?.doing ?? null,
+          doing: running ? (line?.doing ?? null) : null,
           estimateMs:
             Number.isFinite(etaMs) && etaMs >= 0
               ? etaMs
@@ -455,6 +509,10 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
           matter: h.matter,
           ...(provider === null ? {} : { provider }),
           running,
+          ...(fallbackTitle === undefined
+            ? {}
+            : { title: clippedLineOf(fallbackTitle, 80) }),
+          ...wait,
           ...(activity !== "running" && activity !== "assigned"
             ? { activity }
             : {}),
@@ -539,13 +597,17 @@ interface MatterLook {
   /** Its icon's key (`iconNow`: his pick, else Life's), the ask row's face when no one is behind the card. */
   icon?: string;
   status: MatterView["status"];
+  title: string;
 }
 
-/** Each matter's status and its icon's key (`iconNow`). */
+/** Each matter's status, title, and icon key (`iconNow`). */
 function readLooksOf(b: readonly MatterView[]) {
   const picks = readIconPicks();
   return new Map<string, MatterLook>(
-    b.map((m) => [m.id, { icon: iconNow(m, picks)?.key, status: m.status }])
+    b.map((m) => [
+      m.id,
+      { icon: iconNow(m, picks)?.key, status: m.status, title: m.name },
+    ])
   );
 }
 

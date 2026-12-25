@@ -122,7 +122,10 @@ public struct ThreadTimeline {
         for index in turns.indices.dropFirst() where turns[index].origin == nil && turns[index - 1].origin == nil {
             guard let asked = turns[index].entry.answersQuestionsOf else { continue }
             let above = turns[index - 1]
-            turns[index].isAnsweredAbove = above.entry.entry == asked
+            turns[index].isAnsweredAbove =
+                above.entry.entry == asked
+                || (above.isAnsweredAbove && above.entry.answersQuestionsOf == asked
+                    && above.response?.phase != .answered)
             turns[index].isUnderItsQuestions =
                 above.entry.entry == asked || (above.isUnderItsQuestions && above.entry.answersQuestionsOf == asked)
         }
@@ -204,6 +207,29 @@ public struct ThreadTimeline {
 
     /// The turn drawing entry `id`: itself, or the message several rings share.
     public func turnID(of id: UUID) -> UUID { holders[id] ?? id }
+
+    /// True when `workingID` sits as a contiguous reply turn directly beneath the question turn at `index`.
+    public func hasReplyDirectlyBelow(turnAt index: Int, workingID: UUID) -> Bool {
+        var next = index + 1
+        while next < lines.count, lines[next].isUnderItsQuestions {
+            if case .turn(let turn, _, _, _) = lines[next],
+                turn.response?.id == workingID || turn.entry.id == workingID
+            {
+                return true
+            }
+            next += 1
+        }
+        return false
+    }
+
+    /// The question turn directly above `index` when `lines[index]` is one of its contiguous `isUnderItsQuestions` replies.
+    public func questionTurnAbove(replyAt index: Int) -> Turn? {
+        guard lines.indices.contains(index), lines[index].isUnderItsQuestions else { return nil }
+        var prev = index - 1
+        while prev >= 0, lines[prev].isUnderItsQuestions { prev -= 1 }
+        guard prev >= 0, case .turn(let turn, _, _, _) = lines[prev] else { return nil }
+        return turn
+    }
 
     /// Rings in a row as one turn, the newest's; a card asked between two (`apartAt`) keeps them apart.
     private static func together(_ turns: [Turn], apartAt asked: [Date]) -> [Turn] {

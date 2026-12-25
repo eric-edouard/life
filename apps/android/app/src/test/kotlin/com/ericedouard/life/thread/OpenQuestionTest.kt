@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.blocks.AskedQuestion
+import com.ericedouard.life.blocks.QuestionsViewState
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import com.ericedouard.life.thread.ThreadKit.Companion.asked
 import com.ericedouard.life.thread.ThreadKit.Companion.entry
@@ -163,6 +165,166 @@ class OpenQuestionTest {
         assertFalse(AskKey.isTapped(AskKey.again(AskKey.written())))
         assertFalse(AskKey.isTapped(AskKey.again(null)))
         assertTrue(AskKey.isQuestion(AskKey.question(4)))
+        assertEquals(AskKey.ParsedQuestionKey(entry = 4, reply = 2), AskKey.parseQuestion(AskKey.question(4, reply = 2)))
+    }
+
+    @Test fun multiQuestionAdvancesAndShowsWorkingDeliveryWhileOpen() = kit.run { thread ->
+        val multi = entry(4, more = """"words":"Move","answer":${Json.encodeToString(SEVERAL_ASKED)}""")
+        kit.page = { open(multi) }
+        thread.refresh()
+        val asked = thread.of("Move")
+        val initial = thread.questions(asked)
+        assertEquals(3, initial.size)
+        assertEquals(listOf(AskedQuestion.State.Open, AskedQuestion.State.Open, AskedQuestion.State.Open), initial.map { it.state })
+        var viewState = QuestionsViewState()
+        assertEquals(0, viewState.currentQuestion(initial))
+
+        val releaseFirst = java.util.concurrent.CountDownLatch(1)
+        then(
+            {
+                line("""{"kind":"thinking","entry":6}""")
+                releaseFirst.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                reply(6, "On it.")
+            },
+            { reply(7, "Got the day.") },
+        )
+        assertTrue(thread.answerQuestion(0, asked, "Small"))
+        val afterFirst = thread.questions(asked)
+        assertEquals(
+            listOf(AskedQuestion.State.Answered("Small"), AskedQuestion.State.Open, AskedQuestion.State.Open),
+            afterFirst.map { it.state },
+        )
+        val firstReply = thread.entries.last()
+        assertEquals("Van: Small", firstReply.words)
+        assertEquals(AskedQuestion.Delivery.Working(firstReply.id), afterFirst[0].delivery)
+        viewState = viewState.onAnswered(0)
+        assertEquals(1, viewState.currentQuestion(afterFirst))
+        assertEquals(0, viewState.changeableQuestion(afterFirst))
+        assertEquals(0, viewState.inlineWorkingQuestionId(afterFirst, hasWorkingState = true, hasReplyDirectlyBelow = true))
+        val timeline = thread.timeline
+        assertTrue(timeline.hasReplyDirectlyBelow(0, firstReply.id))
+        assertEquals(4, timeline.questionTurnAbove(1)?.entry?.entry)
+        assertFalse((timeline.lines[1] as ThreadTimeline.Line.Turn).hasQuestion)
+        until("first ask reached Life") { kit.asks.size == 1 }
+
+        // Answering a second question normalizes newlines and increments the reply index key.
+        assertTrue(thread.answerQuestion(1, asked, "Friday\nafter lunch"))
+        val afterSecond = thread.questions(asked)
+        assertEquals(
+            listOf(AskedQuestion.State.Answered("Small"), AskedQuestion.State.Answered("Friday after lunch"), AskedQuestion.State.Open),
+            afterSecond.map { it.state },
+        )
+        viewState = viewState.onAnswered(1)
+        assertEquals(2, viewState.currentQuestion(afterSecond))
+        assertEquals(1, viewState.changeableQuestion(afterSecond))
+
+        releaseFirst.countDown()
+        until("both replies settled") {
+            thread.entries.filter { it.answersQuestionsOf == 4 }.all { it.phase == Phase.Answered }
+        }
+        assertEquals(
+            listOf("00000000-0000-4000-8000-000000000004", "00000000-0001-4000-8000-000000000004"),
+            keys,
+        )
+        assertEquals(
+            listOf(AskedQuestion.Delivery.Settled, AskedQuestion.Delivery.Settled),
+            thread.questions(asked).take(2).map { it.delivery },
+        )
+    }
+
+    @Test fun reopenChangeAndSameAnswerBehavior() = kit.run { thread ->
+        thread.readsAQuestion()
+        val asked = thread.of("Book the bike shop")
+        then({ reply(6, "Booked Friday.") }, { reply(7, "Moved to Saturday.") })
+        assertTrue(thread.answerQuestion(0, asked, "Friday"))
+        until("first answer") { thread.of("Friday").phase == Phase.Answered }
+
+        // Reopening shows Open with previous pick; closing without answering sends nothing.
+        thread.reopenQuestion(0, asked)
+        val reopened = thread.questions(asked)
+        assertEquals(listOf(AskedQuestion.State.Open), reopened.map { it.state })
+        assertEquals("Friday", reopened.single().picked)
+        thread.closeReopenedQuestions()
+        assertEquals(listOf(AskedQuestion.State.Answered("Friday")), thread.questions(asked).map { it.state })
+        assertEquals(1, keys.size)
+
+        // Reopening and picking the exact same answer closes cleanly without resending.
+        thread.reopenQuestion(0, asked)
+        assertTrue(thread.answerQuestion(0, asked, "Friday"))
+        assertEquals(listOf(AskedQuestion.State.Answered("Friday")), thread.questions(asked).map { it.state })
+        assertEquals(1, keys.size)
+
+        // Reopening and picking a new answer sends a second reply key.
+        thread.reopenQuestion(0, asked)
+        assertTrue(thread.answerQuestion(0, asked, "Saturday"))
+        until("second answer") { thread.of("Saturday").phase == Phase.Answered }
+        assertEquals(listOf(AskedQuestion.State.Answered("Saturday")), thread.questions(asked).map { it.state })
+        assertEquals(
+            listOf("00000000-0000-4000-8000-000000000004", "00000000-0001-4000-8000-000000000004"),
+            keys,
+        )
+    }
+
+    @Test fun somethingElseHandoffAndAlreadyAnsweredAndSettledStates() = kit.run { thread ->
+        val multi = entry(4, more = """"words":"Move","answer":${Json.encodeToString(SEVERAL_ASKED)}""")
+        val settleBoxes = entry(
+            5,
+            more = """"words":"I have boxes","answer":${Json.encodeToString("Great.\n\n```life:question\n{\"settles\":[{\"entry\":4,\"name\":\"Boxes\",\"how\":\"You already have boxes\"}]}\n```")}""",
+        )
+        val priorReply = asked(6, "Van: Small", "Noted.", """"askKey":"$QUESTION"""")
+        kit.page = { open(multi, settleBoxes, priorReply) }
+        thread.refresh()
+        val asked = thread.of("Move")
+
+        // Q0 already answered on wire, Q1 open, Q2 settled by later entry.
+        val states = thread.questions(asked)
+        assertEquals(
+            listOf(
+                AskedQuestion.State.Answered("Small"),
+                AskedQuestion.State.Open,
+                AskedQuestion.State.Settled("You already have boxes"),
+            ),
+            states.map { it.state },
+        )
+        assertEquals("Which day?", thread.questionText(1, asked))
+        val viewState = QuestionsViewState()
+        assertEquals(1, viewState.currentQuestion(states))
+        assertEquals(0, viewState.changeableQuestion(states))
+
+        // "Something else" handoff targets Q1 and clears once answered with custom words.
+        thread.answeringQuestion = QuestionReplyTarget(asked, 1, thread.questionText(1, asked)!!)
+        then({ reply(7, "Scheduled for Tuesday.") })
+        assertTrue(thread.answerQuestion(1, asked, "Next Tuesday"))
+        assertNull(thread.answeringQuestion)
+        until("custom answer") { thread.entries.any { it.words == "Day: Next Tuesday" && it.phase == Phase.Answered } }
+        val finalStates = thread.questions(asked)
+        assertEquals(
+            listOf(
+                AskedQuestion.State.Answered("Small"),
+                AskedQuestion.State.Answered("Next Tuesday"),
+                AskedQuestion.State.Settled("You already have boxes"),
+            ),
+            finalStates.map { it.state },
+        )
+        assertNull(viewState.onAnswered(1).currentQuestion(finalStates))
+        assertNull(viewState.onAnswered(1).inlineWorkingQuestionId(finalStates, hasWorkingState = true, hasReplyDirectlyBelow = true))
+    }
+
+    @Test fun failedQuestionDeliveryAllowsReopenAndResendWithSameAnswer() = kit.run { thread ->
+        val multi = entry(4, more = """"words":"Move","answer":${Json.encodeToString(SEVERAL_ASKED)}""")
+        kit.page = { open(multi) }
+        thread.refresh()
+        val asked = thread.of("Move")
+        then({ end("""{"kind":"error","entry":6,"what":"Couldn't answer"}""") }, { reply(7, "Booked.") })
+        assertTrue(thread.answerQuestion(0, asked, "Small"))
+        until("failed") { thread.entries.last().phase == Phase.Failed }
+        assertEquals(AskedQuestion.Delivery.Failed, thread.questions(asked)[0].delivery)
+
+        thread.reopenQuestion(0, asked)
+        assertTrue(thread.answerQuestion(0, asked, "Small"))
+        until("resent") { thread.entries.last().phase == Phase.Answered }
+        assertEquals(AskedQuestion.Delivery.Settled, thread.questions(asked)[0].delivery)
+        assertEquals(2, keys.size)
     }
 
     private fun assertTapped(key: String) {
@@ -173,5 +335,18 @@ class OpenQuestionTest {
     private companion object {
         const val QUESTION = "00000000-0000-4000-8000-000000000004"
         val ASKING = "Both slots are free. Which one suits you?\n\n```life:question\n{\"answers\":[\"Friday\",\"Saturday\"],\"recommended\":\"Friday\"}\n```"
+        val SEVERAL_ASKED = """
+            Three things for the move.
+
+            ```life:question
+            {"questions":[
+              {"name":"Van","question":"Which van?","recommended":"Small",
+               "answers":[{"answer":"Large"},{"answer":"Small","why":"One trip is enough."}]},
+              {"name":"Day","question":"Which day?","answers":[{"answer":"Friday"},{"answer":"Saturday"}]},
+              {"name":"Boxes","question":"What do you still need?","several":true,
+               "answers":[{"answer":"Tape"},{"answer":"Boxes"}]}
+            ]}
+            ```
+        """.trimIndent()
     }
 }

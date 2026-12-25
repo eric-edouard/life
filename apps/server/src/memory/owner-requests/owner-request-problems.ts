@@ -395,6 +395,11 @@ function showsComputerProblemOf(
   ask: z.infer<typeof Ask>,
   silence: z.infer<typeof Option> | undefined
 ) {
+  if (
+    ask.options.some((o) => o.computerFocus !== undefined && !o.showsComputer)
+  ) {
+    return "`computerFocus` goes only on a `showsComputer` option";
+  }
   const marked = ask.options.filter((o) => o.showsComputer);
   if (marked.length === 0) {
     return false;

@@ -87,7 +87,7 @@ struct ComputerPage: View {
                 state.power == .awake, state.isLocked == false,
                 settings.value?.setting(SettingsMap.screenOnPhone)?.value.isOn == true
             {
-                door.open(.computerScreen, zoom: .system)
+                door.open(.computerScreen(), zoom: .system)
             }
         }
         // Something only the computer can allow or take away: the sheet shows it.
