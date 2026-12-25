@@ -1,29 +1,51 @@
 package com.ericedouard.life.screen
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.SurfaceTexture
+import android.os.SystemClock
+import android.text.InputType
+import android.view.KeyEvent
 import android.view.Surface
 import android.view.TextureView
+import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,12 +59,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,6 +92,7 @@ import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.signin.OutOfRecents
+import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.SecureWindow
@@ -67,39 +101,41 @@ import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.math.abs
 
 /**
- * Full-screen live view of his computer over the Mac link (`ComputerScreenPage.swift`, C1a).
+ * Full-screen live view and remote control of his computer over the Mac link (`ComputerScreenPage.swift`, C1a + C1b).
  * - Enforces `FLAG_SECURE` + `OutOfRecents()` while visible so nothing reaches screenshots or recent apps.
  * - Keeps the phone awake (`FLAG_KEEP_SCREEN_ON`) while live (B123).
  * - Ends on Close, background `ON_STOP` (B124), or pairing change, clearing the decoder surface immediately.
- * - Never opened from external `ScreenLink` deep links; entered only from Settings > Computer or a card tap (A139).
+ * - Supports tap/double/triple click, long-press drag, two-finger scroll/right-click/pinch-zoom (B115–B118),
+ *   `InputConnection` keyboard + platform-aware modifier row (B119–B121), bidirectional clipboard (#5333),
+ *   and macOS phone-shaped display mode (#5335).
  */
 data object ComputerScreenPage : Page {
     override val hidesTabs: Boolean get() = true
 
     @Composable override fun Content(app: App) {
         val activity = LocalActivity.current
+        val context = LocalContext.current
         val lifecycleOwner = LocalLifecycleOwner.current
         val scope = rememberCoroutineScope()
         val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
         val originPairingId = remember { app.store.api()?.pairingId }
 
+        fun activeApi() = app.store.api()?.takeIf { it.pairingId == originPairingId }
+            ?: throw LifeError.NotPaired
+
         val view = remember(originPairingId) {
             ComputerScreenView(
                 scope = scope,
-                watch = { hear ->
-                    val api = app.store.api()?.takeIf { it.pairingId == originPairingId }
-                        ?: throw LifeError.NotPaired
-                    api.viewComputerScreen(hear)
-                },
-                give = { batch ->
-                    val api = app.store.api()?.takeIf { it.pairingId == originPairingId }
-                        ?: throw LifeError.NotPaired
-                    api.sendComputerScreenInput(batch)
-                },
+                watch = { hear -> activeApi().viewComputerScreen(hear) },
+                give = { batch -> activeApi().sendComputerScreenInput(batch) },
+                readClipboard = { viewId -> activeApi().readComputerClipboard(viewId) },
+                writeClipboard = { write -> activeApi().writeComputerClipboard(write) },
             )
         }
+        val hands = remember(view) { ComputerScreenHands(view) }
         val decoder = remember(view) {
             ScreenDecoder(
                 askWhole = { scope.launch { view.askWhole() } },
@@ -122,6 +158,13 @@ data object ComputerScreenPage : Page {
             onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
 
+        LaunchedEffect(isLive) {
+            if (!isLive) {
+                hands.isTyping = false
+                hands.clearModifiers()
+            }
+        }
+
         // Strict pairing isolation: unpairing or re-pairing ends the stream and drops frames at once.
         LaunchedEffect(pairingStatus, originPairingId) {
             if (originPairingId == null || app.store.api()?.pairingId != originPairingId) {
@@ -131,7 +174,9 @@ data object ComputerScreenPage : Page {
 
         // Surface non-fatal computer notices (frame 10) via app toasts without interrupting video.
         LaunchedEffect(view.notice?.id) {
-            view.notice?.message?.let(app.toasts::say)
+            view.notice?.message?.let { message ->
+                app.toasts.post(Toast(message, tone = Toast.Tone.Quiet), about = "computerDisplay", millis = 4_000L)
+            }
         }
 
         // Open on launch; close cleanly on ON_STOP (B124) or page exit.
@@ -142,14 +187,63 @@ data object ComputerScreenPage : Page {
                 if (event == Lifecycle.Event.ON_STOP &&
                     (view.phase == ComputerScreenView.Phase.Live || view.phase == ComputerScreenView.Phase.Connecting)
                 ) {
+                    hands.isTyping = false
                     app.store.scope.launch { view.close() }
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(observer)
+                hands.isTyping = false
                 app.store.scope.launch { view.close() }
                 decoder.close()
+            }
+        }
+
+        fun postClipboardToast(title: String, isDone: Boolean) {
+            app.toasts.post(
+                Toast(title, tone = if (isDone) Toast.Tone.Done else Toast.Tone.Quiet),
+                about = "computerClipboard",
+                millis = 3_000L,
+            )
+        }
+
+        // Reads Android ClipboardManager ONLY on explicit owner tap; never logs clipboard text.
+        fun pasteFromPhone() {
+            val manager = context.getSystemService(ClipboardManager::class.java)
+            val text = manager?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(context)
+                ?.toString()
+            if (text.isNullOrEmpty()) {
+                postClipboardToast("Phone clipboard is empty", isDone = false)
+                return
+            }
+            scope.launch {
+                when (val outcome = view.pasteToComputer(text)) {
+                    ComputerScreenView.ClipboardPasteOutcome.Pasted -> postClipboardToast("Pasted to computer", isDone = true)
+                    ComputerScreenView.ClipboardPasteOutcome.CopiedOnly -> postClipboardToast("Copied to computer", isDone = true)
+                    ComputerScreenView.ClipboardPasteOutcome.Empty -> postClipboardToast("Phone clipboard is empty", isDone = false)
+                    ComputerScreenView.ClipboardPasteOutcome.TooLarge -> postClipboardToast("Clipboard text is too large (64 KB max)", isDone = false)
+                    is ComputerScreenView.ClipboardPasteOutcome.Failed -> postClipboardToast(outcome.why, isDone = false)
+                }
+            }
+        }
+
+        fun copyFromComputer() {
+            scope.launch {
+                when (val outcome = view.copyFromComputer()) {
+                    is ComputerScreenView.ClipboardCopyOutcome.Text -> {
+                        val manager = context.getSystemService(ClipboardManager::class.java)
+                        manager?.setPrimaryClip(ClipData.newPlainText("Life", outcome.text))
+                        postClipboardToast("Copied to phone", isDone = true)
+                    }
+                    ComputerScreenView.ClipboardCopyOutcome.Empty -> postClipboardToast("Computer clipboard is empty", isDone = false)
+                    ComputerScreenView.ClipboardCopyOutcome.Image -> postClipboardToast("Computer clipboard has an image, not text", isDone = false)
+                    ComputerScreenView.ClipboardCopyOutcome.TooLarge -> postClipboardToast("Computer clipboard is too large (64 KB max)", isDone = false)
+                    is ComputerScreenView.ClipboardCopyOutcome.Failed -> postClipboardToast(outcome.why, isDone = false)
+                }
             }
         }
 
@@ -160,44 +254,19 @@ data object ComputerScreenPage : Page {
                 .background(Color.Black),
         ) {
             if (isLive && screen != null) {
-                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    val ratio = if (screen.width > 0 && screen.height > 0) {
-                        screen.width.toFloat() / screen.height.toFloat()
-                    } else 16f / 10f
-                    val boxRatio = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else ratio
-                    val fitModifier = if (boxRatio > ratio) {
-                        Modifier.size(width = maxHeight * ratio, height = maxHeight)
-                    } else {
-                        Modifier.size(width = maxWidth, height = maxWidth / ratio)
-                    }
-                    AndroidView(
-                        modifier = fitModifier,
-                        factory = { ctx ->
-                            TextureView(ctx).apply {
-                                isOpaque = true
-                                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                                    private var surface: Surface? = null
-                                    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                                        val s = Surface(texture)
-                                        surface = s
-                                        decoder.drawOn(s)
-                                    }
-                                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
-                                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-                                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                                        val held = surface
-                                        surface = null
-                                        decoder.leave {
-                                            held?.release()
-                                            texture.release()
-                                        }
-                                        return false
-                                    }
-                                }
-                            }
-                        },
-                    )
-                }
+                ScreenInputBridge(
+                    isTyping = hands.isTyping,
+                    onType = hands::type,
+                    onKey = hands::pressKey,
+                )
+                InteractiveScreenSurface(
+                    screen = screen,
+                    decoder = decoder,
+                    hands = hands,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (hands.isTyping) Modifier.imePadding() else Modifier),
+                )
             } else {
                 ComputerScreenNoticeView(
                     app = app,
@@ -206,85 +275,685 @@ data object ComputerScreenPage : Page {
                 )
             }
 
-            // Top overlay: display picker (B122), look-only / UAC notices (B125, B126), and Close button.
-            Column(
+            // Top bar: Close button (matching iOS top safe-area bar).
+            Row(
                 Modifier
-                    .fillMaxWidth()
-                    .safeDrawingPadding()
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                ScreenIconButton(
+                    icon = R.drawable.ic_close,
+                    label = "Close",
                 ) {
-                    if (isLive && screen != null && screen.displays.size > 1) {
-                        DisplayPicker(screen, onPick = view::showDisplay)
-                    } else {
-                        Box(Modifier.size(1.dp))
-                    }
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Brand.current.card.copy(alpha = 0.85f))
-                            .clickable(role = Role.Button) {
-                                app.store.scope.launch { view.close() }
-                                app.pages.back()
-                            }
-                            .semantics { contentDescription = "Close" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_close),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = Brand.current.ink,
-                        )
-                    }
+                    hands.isTyping = false
+                    app.store.scope.launch { view.close() }
+                    app.pages.back()
                 }
-                if (isLive && screen != null) {
-                    val banner = when {
-                        !screen.canControl -> "Look only. Allow Accessibility on your computer to control it."
-                        view.isOutOfReach -> "This window on your computer requires interacting at the computer."
-                        else -> null
-                    }
-                    banner?.let { words ->
-                        BasicText(
-                            words,
-                            Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .clip(CircleShape)
-                                .background(Brand.current.card.copy(alpha = 0.88f))
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                            style = small(Brand.current.ink),
-                        )
-                    }
-                }
+            }
+
+            // Bottom bar: banners, modifier/key strip while typing, display/phone-screen picker, clipboard, Type/Done.
+            if (isLive && screen != null) {
+                ComputerScreenBottomBar(
+                    view = view,
+                    hands = hands,
+                    screen = screen,
+                    onPasteFromPhone = ::pasteFromPhone,
+                    onCopyFromComputer = ::copyFromComputer,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         }
     }
 }
 
+/**
+ * Interactive zoom/pan + touch/drag/scroll surface over the hardware-decoded `TextureView` (B115–B118).
+ * - 1-finger tap: click (single/double/triple).
+ * - 1-finger long press + drag: left button drag (guaranteed release on up or cancel).
+ * - 1-finger drag while zoomed: pan the zoomed viewport.
+ * - 2-finger tap: right click.
+ * - 2-finger pinch: zoom 1x..6x; 2-finger parallel drag: scroll on computer.
+ */
 @Composable
-private fun DisplayPicker(screen: ComputerScreen.Screen, onPick: (Long) -> Unit) {
+private fun InteractiveScreenSurface(
+    screen: ComputerScreen.Screen,
+    decoder: ScreenDecoder,
+    hands: ComputerScreenHands,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current.density.coerceAtLeast(1f)
+    val haptics = LocalHapticFeedback.current
+    var viewport by remember(screen.display, screen.width, screen.height) { mutableStateOf(ScreenViewport()) }
+
+    BoxWithConstraints(
+        modifier
+            .clipToBounds()
+            .semantics { contentDescription = "Your computer’s screen" },
+        contentAlignment = Alignment.Center,
+    ) {
+        val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val fit = remember(containerW, containerH, screen.width, screen.height) {
+            ScreenViewport.fittedRect(containerW, containerH, screen.width, screen.height)
+        }
+        val fitWidthDp = with(LocalDensity.current) { fit.width.toDp() }
+        val fitHeightDp = with(LocalDensity.current) { fit.height.toDp() }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(screen.display, screen.width, screen.height, screen.canControl, containerW, containerH) {
+                    val slop = viewConfiguration.touchSlop
+                    val longPressMs = viewConfiguration.longPressTimeoutMillis
+
+                    fun toNorm(pos: Offset): Pair<Double, Double> =
+                        viewport.toNormalized(pos.x, pos.y, containerW, containerH, screen.width, screen.height)
+
+                    awaitEachGesture {
+                        val firstDown = awaitFirstDown(requireUnconsumed = false)
+                        val startPos = firstDown.position
+                        val startTime = SystemClock.uptimeMillis()
+                        var lastSinglePos = startPos
+                        var isDragging = false
+                        var isPanning = false
+                        var inTwoFinger = false
+                        var twoStartTime = 0L
+                        var twoStartCentroid = Offset.Zero
+                        var twoStartSpan = 0f
+                        var prevCentroid = Offset.Zero
+                        var prevSpan = 0f
+                        var isPinching = false
+                        var isScrolling = false
+
+                        try {
+                            while (true) {
+                                val event = if (!inTwoFinger && !isDragging && !isPanning && screen.canControl) {
+                                    val remaining = (longPressMs - (SystemClock.uptimeMillis() - startTime)).coerceAtLeast(1L)
+                                    withTimeoutOrNull(remaining) { awaitPointerEvent(PointerEventPass.Main) }
+                                } else {
+                                    awaitPointerEvent(PointerEventPass.Main)
+                                }
+                                if (event == null) {
+                                    isDragging = true
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val (nx, ny) = toNorm(lastSinglePos)
+                                    hands.press(nx, ny)
+                                    continue
+                                }
+                                val pressed = event.changes.filter { it.pressed }
+                                val now = SystemClock.uptimeMillis()
+
+                                if (pressed.isEmpty()) {
+                                    if (inTwoFinger) {
+                                        if (!isPinching && !isScrolling && now - twoStartTime < 400L) {
+                                            val (nx, ny) = toNorm(twoStartCentroid)
+                                            hands.secondaryTap(nx, ny)
+                                        }
+                                    } else if (isDragging) {
+                                        val (nx, ny) = toNorm(lastSinglePos)
+                                        hands.release(nx, ny)
+                                        isDragging = false
+                                    } else if (!isPanning) {
+                                        val (nx, ny) = toNorm(lastSinglePos)
+                                        hands.tap(nx, ny, now)
+                                    }
+                                    break
+                                }
+
+                                if (pressed.size >= 2) {
+                                    if (isDragging) {
+                                        val (nx, ny) = toNorm(lastSinglePos)
+                                        hands.release(nx, ny)
+                                        isDragging = false
+                                    }
+                                    val p0 = pressed[0].position
+                                    val p1 = pressed[1].position
+                                    val centroid = Offset((p0.x + p1.x) / 2f, (p0.y + p1.y) / 2f)
+                                    val span = (p0 - p1).getDistance()
+                                    if (!inTwoFinger) {
+                                        inTwoFinger = true
+                                        twoStartTime = now
+                                        twoStartCentroid = centroid
+                                        twoStartSpan = span
+                                        prevCentroid = centroid
+                                        prevSpan = span
+                                    } else {
+                                        val panDelta = centroid - prevCentroid
+                                        val zoomChange = if (prevSpan > 12f && span > 12f) span / prevSpan else 1f
+                                        if (!isPinching && !isScrolling) {
+                                            when {
+                                                abs(span - twoStartSpan) > slop * 1.5f -> isPinching = true
+                                                (centroid - twoStartCentroid).getDistance() > slop -> isScrolling = true
+                                            }
+                                        }
+                                        if (isPinching) {
+                                            viewport = viewport.transform(
+                                                zoomChange = zoomChange,
+                                                panDeltaX = panDelta.x,
+                                                panDeltaY = panDelta.y,
+                                                focusX = centroid.x,
+                                                focusY = centroid.y,
+                                                containerW = containerW,
+                                                containerH = containerH,
+                                                videoW = screen.width,
+                                                videoH = screen.height,
+                                            )
+                                        } else if (isScrolling) {
+                                            val (nx, ny) = toNorm(centroid)
+                                            hands.scroll(
+                                                dx = (panDelta.x / density).toDouble(),
+                                                dy = (panDelta.y / density).toDouble(),
+                                                x = nx,
+                                                y = ny,
+                                            )
+                                        }
+                                        prevCentroid = centroid
+                                        prevSpan = span
+                                    }
+                                    pressed.forEach { it.consume() }
+                                } else if (!inTwoFinger) {
+                                    val change = pressed[0]
+                                    val pos = change.position
+                                    val delta = pos - lastSinglePos
+                                    val movedFromStart = (pos - startPos).getDistance()
+
+                                    if (!isDragging && !isPanning) {
+                                        if (movedFromStart > slop) {
+                                            if (viewport.isZoomed) {
+                                                isPanning = true
+                                            } else {
+                                                // Short unzoomed drag does not start an unintended mouse drag; wait for long press.
+                                                isPanning = true
+                                            }
+                                        } else if (screen.canControl && now - startTime >= longPressMs) {
+                                            isDragging = true
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            val (nx, ny) = toNorm(pos)
+                                            hands.press(nx, ny)
+                                        }
+                                    }
+                                    if (isDragging && delta != Offset.Zero) {
+                                        val (nx, ny) = toNorm(pos)
+                                        hands.drag(nx, ny)
+                                        change.consume()
+                                    } else if (isPanning && viewport.isZoomed && delta != Offset.Zero) {
+                                        viewport = viewport.transform(
+                                            zoomChange = 1f,
+                                            panDeltaX = delta.x,
+                                            panDeltaY = delta.y,
+                                            focusX = pos.x,
+                                            focusY = pos.y,
+                                            containerW = containerW,
+                                            containerH = containerH,
+                                            videoW = screen.width,
+                                            videoH = screen.height,
+                                        )
+                                        change.consume()
+                                    }
+                                    lastSinglePos = pos
+                                }
+                            }
+                        } finally {
+                            // Never leave a mouse button held on the computer if the gesture is cancelled.
+                            if (isDragging) {
+                                val (nx, ny) = toNorm(lastSinglePos)
+                                hands.release(nx, ny)
+                            }
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            AndroidView(
+                modifier = Modifier
+                    .size(width = fitWidthDp, height = fitHeightDp)
+                    .graphicsLayer(
+                        scaleX = viewport.scale,
+                        scaleY = viewport.scale,
+                        translationX = viewport.panX,
+                        translationY = viewport.panY,
+                    ),
+                factory = { ctx ->
+                    TextureView(ctx).apply {
+                        isOpaque = true
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            private var surface: Surface? = null
+                            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                                val s = Surface(texture)
+                                surface = s
+                                decoder.drawOn(s)
+                            }
+                            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+                            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+                            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                                val held = surface
+                                surface = null
+                                decoder.leave {
+                                    held?.release()
+                                    texture.release()
+                                }
+                                return false
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+/**
+ * Stateless Android `InputConnection` view (`TypedView` in `ComputerScreenSurface.swift`, B119):
+ * forwards each software or hardware keystroke straight to the computer without keeping text in memory.
+ */
+@Composable
+private fun ScreenInputBridge(
+    isTyping: Boolean,
+    onType: (String) -> Unit,
+    onKey: (String) -> Unit,
+) {
+    AndroidView(
+        modifier = Modifier.size(1.dp),
+        factory = { ctx -> ScreenInputView(ctx, onType, onKey) },
+        update = { inputView ->
+            inputView.onType = onType
+            inputView.onKey = onKey
+            inputView.setTyping(isTyping)
+        },
+    )
+}
+
+private class ScreenInputView(
+    context: Context,
+    var onType: (String) -> Unit,
+    var onKey: (String) -> Unit,
+) : View(context) {
+    private var wantsTyping = false
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    override fun onCheckIsTextEditor(): Boolean = true
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+            EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_ACTION_NONE
+        return object : BaseInputConnection(this, false) {
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                val words = text?.toString().orEmpty()
+                if (words.isNotEmpty()) onType(words)
+                return true
+            }
+
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                val count = beforeLength.coerceAtLeast(1)
+                repeat(count) { onKey("delete") }
+                return true
+            }
+
+            override fun sendKeyEvent(event: KeyEvent): Boolean {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    val named = namedKeyOf(event.keyCode)
+                    if (named != null) {
+                        onKey(named)
+                        return true
+                    }
+                    val unicode = event.unicodeChar
+                    if (unicode != 0) {
+                        onType(unicode.toChar().toString())
+                        return true
+                    }
+                }
+                return super.sendKeyEvent(event)
+            }
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val named = namedKeyOf(keyCode)
+        if (named != null) {
+            onKey(named)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    fun setTyping(typing: Boolean) {
+        if (typing == wantsTyping) return
+        wantsTyping = typing
+        val imm = context.getSystemService(InputMethodManager::class.java) ?: return
+        post {
+            if (wantsTyping) {
+                requestFocus()
+                imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+            } else {
+                imm.hideSoftInputFromWindow(windowToken, 0)
+                clearFocus()
+            }
+        }
+    }
+
+    private fun namedKeyOf(keyCode: Int): String? = when (keyCode) {
+        KeyEvent.KEYCODE_DEL -> "delete"
+        KeyEvent.KEYCODE_FORWARD_DEL -> "forwardDelete"
+        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "return"
+        KeyEvent.KEYCODE_TAB -> "tab"
+        KeyEvent.KEYCODE_ESCAPE -> "escape"
+        KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+        KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+        KeyEvent.KEYCODE_DPAD_UP -> "up"
+        KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+        else -> null
+    }
+}
+
+@Composable
+private fun ComputerScreenBottomBar(
+    view: ComputerScreenView,
+    hands: ComputerScreenHands,
+    screen: ComputerScreen.Screen,
+    onPasteFromPhone: () -> Unit,
+    onCopyFromComputer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val brand = Brand.current
+    val config = LocalConfiguration.current
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!screen.canControl) {
+            Row(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = 520.dp)
+                    .clip(RoundedCornerShape(Brand.panel))
+                    .background(brand.card.copy(alpha = 0.9f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    "To tap and type here, open System Settings on your computer, then Privacy & Security, then Accessibility, and turn on Life.",
+                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = small(brand.ink),
+                )
+                Pill("Try again", primary = false, onClick = view::open)
+            }
+        }
+        if (view.isOutOfReach) {
+            BasicText(
+                "What’s in front runs as administrator. Windows lets it be used only at the computer itself.",
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = 520.dp)
+                    .clip(RoundedCornerShape(Brand.panel))
+                    .background(brand.card.copy(alpha = 0.9f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                style = small(brand.ink),
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (hands.isTyping) {
+                ModifierKeyStrip(
+                    isWindows = screen.isWindows,
+                    hands = hands,
+                    onPasteFromPhone = onPasteFromPhone,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+
+            if (screen.displays.size > 1 || screen.supportsPhoneScreen) {
+                DisplayAndPhoneScreenMenu(
+                    screen = screen,
+                    onPickDisplay = view::showDisplay,
+                    onPickPhoneScreen = {
+                        view.showPhoneScreen(
+                            width = config.screenWidthDp.toDouble(),
+                            height = config.screenHeightDp.toDouble(),
+                        )
+                    },
+                )
+            }
+
+            ClipboardMenu(
+                preview = view.clipboardPreview,
+                onPasteToComputer = onPasteFromPhone,
+                onCopyFromComputer = onCopyFromComputer,
+            )
+
+            if (screen.canControl) {
+                Pill(
+                    text = if (hands.isTyping) "Done" else "Type",
+                    primary = false,
+                ) { hands.isTyping = !hands.isTyping }
+            }
+        }
+    }
+}
+
+private data class ModifierKey(val modifier: ComputerScreen.Modifier, val mark: String, val label: String)
+private data class NamedKey(val id: String, val mark: String, val label: String)
+
+private val MAC_MODIFIERS = listOf(
+    ModifierKey(ComputerScreen.Modifier.Command, "⌘", "Command"),
+    ModifierKey(ComputerScreen.Modifier.Option, "⌥", "Option"),
+    ModifierKey(ComputerScreen.Modifier.Control, "⌃", "Control"),
+    ModifierKey(ComputerScreen.Modifier.Shift, "⇧", "Shift"),
+)
+
+private val WINDOWS_MODIFIERS = listOf(
+    ModifierKey(ComputerScreen.Modifier.Control, "Ctrl", "Control"),
+    ModifierKey(ComputerScreen.Modifier.Option, "Alt", "Alt"),
+    ModifierKey(ComputerScreen.Modifier.Shift, "Shift", "Shift"),
+    ModifierKey(ComputerScreen.Modifier.Command, "⊞", "Windows"),
+)
+
+private val NAMED_KEYS = listOf(
+    NamedKey("escape", "esc", "Escape"),
+    NamedKey("tab", "tab", "Tab"),
+    NamedKey("left", "←", "Left"),
+    NamedKey("down", "↓", "Down"),
+    NamedKey("up", "↑", "Up"),
+    NamedKey("right", "→", "Right"),
+)
+
+@Composable
+private fun ModifierKeyStrip(
+    isWindows: Boolean,
+    hands: ComputerScreenHands,
+    onPasteFromPhone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val brand = Brand.current
+    Row(
+        modifier
+            .clip(RoundedCornerShape(Brand.panel))
+            .background(brand.card.copy(alpha = 0.9f))
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KeyChip(mark = "Paste", label = "Paste from phone", isHeld = false, onClick = onPasteFromPhone)
+        val mods = if (isWindows) WINDOWS_MODIFIERS else MAC_MODIFIERS
+        for (mod in mods) {
+            val isHeld = mod.modifier in hands.modifiers
+            KeyChip(mark = mod.mark, label = mod.label, isHeld = isHeld) { hands.toggle(mod.modifier) }
+        }
+        for (key in NAMED_KEYS) {
+            KeyChip(mark = key.mark, label = key.label, isHeld = false) { hands.pressKey(key.id) }
+        }
+    }
+}
+
+@Composable
+private fun KeyChip(
+    mark: String,
+    label: String,
+    isHeld: Boolean,
+    onClick: () -> Unit,
+) {
+    val brand = Brand.current
+    Box(
+        Modifier
+            .heightIn(min = 44.dp)
+            .widthIn(min = 36.dp)
+            .clip(RoundedCornerShape(Brand.control))
+            .background(if (isHeld) brand.ink else Color.Transparent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                selected = isHeld
+            }
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(mark, style = body(if (isHeld) brand.page else brand.ink))
+    }
+}
+
+@Composable
+private fun DisplayAndPhoneScreenMenu(
+    screen: ComputerScreen.Screen,
+    onPickDisplay: (Long) -> Unit,
+    onPickPhoneScreen: () -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
-    val current = screen.displays.firstOrNull { it.id == screen.display }?.name ?: "Display"
     Box {
-        Pill(current, primary = false) { expanded = true }
+        ScreenIconButton(
+            icon = if (screen.isPhoneScreen) R.drawable.ic_phone else R.drawable.ic_full,
+            label = if (screen.isPhoneScreen) "Phone screen" else "Display",
+        ) { expanded = true }
+
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for (display in screen.displays) {
+                val isSelected = !screen.isPhoneScreen && display.id == screen.display
                 DropdownMenuItem(
-                    text = { Text(if (display.id == screen.display) "✓ ${display.name}" else display.name) },
+                    text = { Text(if (isSelected) "✓ ${display.name}" else display.name) },
                     onClick = {
                         expanded = false
-                        onPick(display.id)
+                        onPickDisplay(display.id)
+                    },
+                )
+            }
+            if (screen.supportsPhoneScreen) {
+                if (screen.displays.isNotEmpty()) HorizontalDivider()
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(if (screen.isPhoneScreen) "✓ Phone screen" else "Phone screen")
+                            Text(
+                                "Fits your phone, closes when you leave",
+                                style = small(Brand.current.muted),
+                            )
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onPickPhoneScreen()
                     },
                 )
             }
         }
+    }
+}
+
+internal fun clipboardMenuHeader(preview: ComputerScreen.ClipboardPreview?): String = when (preview?.kind) {
+    ComputerScreen.ClipboardKind.Text ->
+        preview.preview?.takeIf { it.isNotEmpty() }?.let { "On computer: $it" } ?: "Computer clipboard is empty"
+    ComputerScreen.ClipboardKind.Image -> "On computer: image"
+    ComputerScreen.ClipboardKind.TooLarge -> "On computer: text over 64 KB"
+    ComputerScreen.ClipboardKind.Empty -> "Computer clipboard is empty"
+    null -> "Computer clipboard"
+}
+
+@Composable
+private fun ClipboardMenu(
+    preview: ComputerScreen.ClipboardPreview?,
+    onPasteToComputer: () -> Unit,
+    onCopyFromComputer: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val brand = Brand.current
+    Box {
+        ScreenIconButton(icon = R.drawable.ic_copy, label = "Clipboard") { expanded = true }
+
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            BasicText(
+                clipboardMenuHeader(preview),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = small(brand.muted),
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text("Paste to computer")
+                        Text("Sends your phone clipboard", style = small(brand.muted))
+                    }
+                },
+                onClick = {
+                    expanded = false
+                    onPasteToComputer()
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text("Copy from computer")
+                        Text("Puts it on this phone", style = small(brand.muted))
+                    }
+                },
+                onClick = {
+                    expanded = false
+                    onCopyFromComputer()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScreenIconButton(
+    icon: Int,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val brand = Brand.current
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(brand.card.copy(alpha = 0.88f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = brand.ink,
+        )
     }
 }
 
