@@ -78,6 +78,7 @@
           "apps/server/src/core/log.ts",
           "apps/server/src/core/outputs.ts",
           "apps/server/src/core/paths.ts",
+          "apps/server/src/core/pi-login.ts",
           "apps/server/src/core/pinned.ts",
           "apps/server/src/core/platform.ts",
           "apps/server/src/core/proc.ts",
