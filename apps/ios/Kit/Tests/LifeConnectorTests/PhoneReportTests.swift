@@ -153,6 +153,33 @@ import Testing
         try text(.permissionState(permission: "notifications", state: "granted", build: "20261225.2215"))
             == #"{"event":"permission_state","permission":"notifications","phoneBuild":"20261225.2215","platform":"ios","state":"granted"}"#
     )
+    #expect(
+        try text(
+            .workerRun(
+                worker: "upload", outcome: "ok", attemptBucket: "1", durationBucket: "100-500ms",
+                build: "20261225.2215"))
+            == #"{"attemptBucket":"1","durationBucket":"100-500ms","event":"worker_run","outcome":"ok","phoneBuild":"20261225.2215","platform":"ios","worker":"upload"}"#
+    )
+    #expect(
+        try text(.workerRun(worker: "upload", outcome: "retry", attemptBucket: nil, durationBucket: nil, build: nil))
+            == #"{"event":"worker_run","outcome":"retry","platform":"ios","worker":"upload"}"#
+    )
+    #expect(
+        try text(.workerRun(worker: "push_token", outcome: "failed", durationBucket: "0.5-2s", build: "bad"))
+            == #"{"durationBucket":"0.5-2s","event":"worker_run","outcome":"failed","platform":"ios","worker":"push_token"}"#
+    )
+    #expect(
+        try text(.pushEvent(kind: "token", outcome: "token_ok", build: "20261225.2215"))
+            == #"{"event":"push_event","kind":"token","outcome":"token_ok","phoneBuild":"20261225.2215","platform":"ios"}"#
+    )
+    #expect(
+        try text(.pushEvent(kind: "card", outcome: "received", build: nil))
+            == #"{"event":"push_event","kind":"card","outcome":"received","platform":"ios"}"#
+    )
+    #expect(
+        try text(.pushEvent(kind: "other", outcome: "deleted", build: "bad"))
+            == #"{"event":"push_event","kind":"other","outcome":"deleted","platform":"ios"}"#
+    )
 }
 
 @Test @MainActor func usageTrackerTracksSessionsDwellNetworkAndPermissions() throws {
@@ -214,4 +241,25 @@ import Testing
     #expect(lat.surface == "matter")
     #expect(lat.bucketMs == "0.5-2s")
     #expect(lat.outcome == "ok")
+
+    // Worker run and push events.
+    let workerOk = tracker.workerRun(worker: "upload", outcome: "ok", durationSeconds: 0.75)
+    #expect(workerOk.event == "worker_run")
+    #expect(workerOk.worker == "upload")
+    #expect(workerOk.outcome == "ok")
+    #expect(workerOk.attemptBucket == nil)
+    #expect(workerOk.durationBucket == "0.5-2s")
+    #expect(workerOk.phoneBuild == "20261225.2215")
+    #expect(workerOk.platform == "ios")
+
+    let workerRetry = tracker.workerRun(worker: "upload", outcome: "retry", attemptBucket: "2")
+    #expect(workerRetry.attemptBucket == "2")
+    #expect(workerRetry.durationBucket == nil)
+
+    let push = tracker.pushEvent(kind: "ask", outcome: "received")
+    #expect(push.event == "push_event")
+    #expect(push.kind == "ask")
+    #expect(push.outcome == "received")
+    #expect(push.phoneBuild == "20261225.2215")
+    #expect(push.platform == "ios")
 }

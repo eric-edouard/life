@@ -164,4 +164,22 @@ extension LifeStore {
     func reportPermission(_ permission: String, state: String) {
         reportUsage(PhoneReport.UsageTracker.shared.recordPermission(permission, state: state))
     }
+
+    func reportWorkerRun(
+        worker: String,
+        outcome: String,
+        attemptBucket: String? = nil,
+        durationSeconds: TimeInterval? = nil
+    ) {
+        reportUsage(
+            PhoneReport.UsageTracker.shared.workerRun(
+                worker: worker,
+                outcome: outcome,
+                attemptBucket: attemptBucket,
+                durationSeconds: durationSeconds))
+    }
+
+    func reportPushEvent(kind: String, outcome: String) {
+        reportUsage(PhoneReport.UsageTracker.shared.pushEvent(kind: kind, outcome: outcome))
+    }
 }

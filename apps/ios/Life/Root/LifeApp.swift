@@ -409,7 +409,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             BGTaskScheduler.shared.register(forTaskWithIdentifier: SyncStore.backgroundTaskID, using: .main) {
                 [sync, weak self] task in
                 MainActor.assumeIsolated {
-                    sync.handle(task)
+                    sync.handle(task) { outcome, duration in
+                        self?.life.reportWorkerRun(worker: "upload", outcome: outcome, durationSeconds: duration)
+                    }
                     Task { await self?.syncRings() }
                 }
             }
@@ -601,7 +603,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Kept for the runs to send (`PushToken`) until the paired server has it, and uploaded immediately on wake.
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
         PushToken.keep(token)
-        sync.uploadPushToken()
+        sync.uploadPushToken { [weak self] ok in
+            self?.life.reportPushEvent(kind: "token", outcome: ok ? "token_ok" : "token_failed")
+        }
     }
 
     /// The server's silent push (`"voice": "processing"`): words or a summary landed, or blocks are wanted; or Life's
@@ -611,6 +615,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
         if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
+            life.reportPushEvent(kind: "other", outcome: "deleted")
             await LifeStore.removeNotifications(named: gone)
             // The badge follows the same read: what closed no longer counts.
             await life.refreshItems(sparingResults: true)
@@ -620,15 +625,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         // An answer of Life's may have set or moved a reminder.
         if userInfo["kind"] as? String == "thread.answered" {
+            life.reportPushEvent(kind: "ask", outcome: "received")
             await syncRings()
             return .newData
         }
         // A new card's alert, which also wakes the app: the Home Screen widget shows it without him opening Life.
         if userInfo["kind"] as? String == "requestForOwner.new" {
+            life.reportPushEvent(kind: "card", outcome: "received")
             await life.refreshHomeGlance()
             return .newData
         }
-        guard userInfo["voice"] as? String == "processing" else { return .noData }
+        guard userInfo["voice"] as? String == "processing" else {
+            life.reportPushEvent(kind: "other", outcome: "received")
+            return .noData
+        }
+        life.reportPushEvent(kind: "news", outcome: "received")
         // Beside the sync, never after it: iOS gives both about 30 s.
         async let glance: Void = life.refreshHomeGlance(atMostEvery: 10 * 60)
         await sync.pushed()
