@@ -161,10 +161,7 @@ class Store(private val context: Context) {
         playbackOrNull?.forget()
         clearClipCache()
         namedVoices.clear()
-        wakeDetectorOrNull?.let { detector ->
-            detector.fenceForPairingChange()
-            scope.launch(Dispatchers.IO) { detector.resetForPairingChange() }
-        }
+        clearWakeDetector()
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -305,6 +302,17 @@ class Store(private val context: Context) {
         playbackOrNull?.forget()
         clearClipCache()
         namedVoices.clear()
+        clearWakeDetector()
+    }
+
+    internal fun clearWakeDetector() {
+        val detector = wakeDetectorOrNull
+        if (detector != null) {
+            detector.fenceForPairingChange()
+            scope.launch(Dispatchers.IO) { detector.wipePendingForPairingChange() }
+        } else {
+            WakeModelCache(File(context.noBackupFilesDir, "wake-model")).clear()
+        }
     }
 
     /** Mac link ID of the currently paired computer; null when unpaired or paired without a Mac link. */

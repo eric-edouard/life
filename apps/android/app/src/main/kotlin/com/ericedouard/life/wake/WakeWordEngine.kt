@@ -31,6 +31,9 @@ internal fun normalizePcm16(pcm: ShortArray, offset: Int, count: Int, out: Float
     }
 }
 
+private const val CHUNK_INPUT = "chunk"
+private const val SCORE_OUTPUT = "score"
+
 /**
  * ONNX Runtime CPU wake-word engine matching iOS `LiveKitWakeWord` 2.2.0 (`onnxruntime-android:1.24.2`).
  * - Disables telemetry before `OrtEnvironment` initialization (`ORT_DISABLE_TELEMETRY=1` + `setTelemetry(false)`).
@@ -39,9 +42,6 @@ internal fun normalizePcm16(pcm: ShortArray, offset: Int, count: Int, out: Float
  * - Never touches GPU/NNAPI or the phone's microphone.
  */
 object OnnxWakeWordEngine : WakeWordEngineFactory {
-    private const val CHUNK_INPUT = "chunk"
-    private const val SCORE_OUTPUT = "score"
-
     private val env: OrtEnvironment by lazy {
         // Set before native library loads as defense-in-depth (matches retrain-wake-model.py).
         try {
@@ -129,10 +129,11 @@ private class OnnxWakeWordSession(
 
     init {
         val outputNames = session.outputNames
-        require("score" in outputNames) { "Wake model missing 'score' output" }
+        require(CHUNK_INPUT in session.inputNames) { "Wake model missing '$CHUNK_INPUT' input" }
+        require(SCORE_OUTPUT in outputNames) { "Wake model missing '$SCORE_OUTPUT' output" }
         val discovered = mutableListOf<StateBuffer>()
         for ((name, nodeInfo) in session.inputInfo) {
-            if (name == "chunk") continue
+            if (name == CHUNK_INPUT) continue
             val info = nodeInfo.info as? TensorInfo
                 ?: throw IllegalArgumentException("Wake model input '$name' is not a tensor")
             val outName = "${name}_out"
@@ -146,7 +147,7 @@ private class OnnxWakeWordSession(
             }
         }
         states = discovered
-        outputs = (listOf("score") + states.map { it.outputName }).toSet()
+        outputs = (listOf(SCORE_OUTPUT) + states.map { it.outputName }).toSet()
     }
 
     override fun predict(pcm: ShortArray): Float {
@@ -171,12 +172,12 @@ private class OnnxWakeWordSession(
     private fun step(): Float {
         val feeds = HashMap<String, OnnxTensor>(states.size + 1)
         try {
-            feeds["chunk"] = OnnxTensor.createTensor(env, FloatBuffer.wrap(chunkFloats), chunkShape)
+            feeds[CHUNK_INPUT] = OnnxTensor.createTensor(env, FloatBuffer.wrap(chunkFloats), chunkShape)
             for (state in states) {
                 feeds[state.inputName] = state.createTensor(env)
             }
             session.run(feeds, outputs).use { result ->
-                val scoreTensor = result.get("score").orElseThrow() as OnnxTensor
+                val scoreTensor = result.get(SCORE_OUTPUT).orElseThrow() as OnnxTensor
                 val scoreBuf = scoreTensor.floatBuffer
                 scoreBuf.rewind()
                 val score = scoreBuf.get(0)

@@ -254,20 +254,34 @@ class HeyLifeWakeTest {
             val bad = WakeModelDownload.Downloaded("tampered".toByteArray(), first.sha256, 0.92f, "bad.onnx")
 
             // SHA mismatch rejected without writing meta.json.
-            assertEquals(CommitResult.Rejected("sha_mismatch"), cache.commit(bad) { FakeSession() })
+            assertEquals(
+                CommitResult.Rejected("sha_mismatch"),
+                cache.commit(bad, loadAndSmokeTest = { FakeSession() }),
+            )
             assertNull(cache.readMeta())
 
             // Target SHA mismatch rejected.
             assertEquals(
                 CommitResult.Rejected("target_sha_mismatch"),
-                cache.commit(first, expectedTargetSha = "0".repeat(64)) { FakeSession() },
+                cache.commit(first, expectedTargetSha = "0".repeat(64), loadAndSmokeTest = { FakeSession() }),
             )
             assertNull(cache.readMeta())
 
             // Valid commit stores file and meta, and exposes ETag.
-            val c1 = cache.commit(first) { FakeSession() } as CommitResult.Committed
+            val c1 = cache.commit(first, loadAndSmokeTest = { FakeSession() }) as CommitResult.Committed
             assertEquals(first.sha256, cache.cachedEtagIfModelPresent())
             assertTrue(c1.file.isFile)
+
+            // Cancelled commit after smoke-test closes session, leaves old meta intact, and deletes candidate file.
+            val aborted = fakeDownloaded("model-aborted".toByteArray(), threshold = 0.89f)
+            val abortedSession = FakeSession()
+            assertEquals(
+                CommitResult.Rejected("cancelled"),
+                cache.commit(aborted, loadAndSmokeTest = { abortedSession }, canCommit = { false }),
+            )
+            assertTrue(abortedSession.closed)
+            assertEquals(first.sha256, cache.cachedEtagIfModelPresent())
+            assertFalse(File(dir, "model-${WakeModelConstants.shaPrefix(aborted.sha256)}.onnx").exists())
 
             // Threshold update persists valid values and ignores out-of-range.
             assertFalse(cache.updateThreshold(0.2f))
@@ -276,7 +290,7 @@ class HeyLifeWakeTest {
 
             // Second model prunes the first .onnx file.
             val second = fakeDownloaded("model-v2".toByteArray(), threshold = 0.90f)
-            val c2 = cache.commit(second) { FakeSession() } as CommitResult.Committed
+            val c2 = cache.commit(second, loadAndSmokeTest = { FakeSession() }) as CommitResult.Committed
             assertFalse(c1.file.exists())
             assertTrue(c2.file.isFile)
 
@@ -383,6 +397,27 @@ class HeyLifeWakeTest {
             pending.await()
             assertFalse("Stale download must never install after pairing reset", detector.health().isLoaded)
             assertFalse(dir.exists())
+
+            // Late wipe from an older pairing must NOT clear a newer pairing that already re-initialized.
+            downloadStarted = null
+            downloadGate = null
+            nextDownload = v1
+            detector.setEnabled(true)
+            detector.setConnected(true)
+            assertTrue(detector.health().isLoaded)
+            assertEquals(v1Sha, detector.health().loadedModelSha)
+            // Old pairing fences synchronously; new pairing loads v2 BEFORE the delayed wipe coroutine runs.
+            detector.fenceForPairingChange()
+            nextDownload = v2
+            detector.setEnabled(true)
+            detector.setConnected(true)
+            assertTrue(detector.health().isLoaded)
+            assertEquals(v2Sha, detector.health().loadedModelSha)
+            // Delayed wipe arrives after new pairing is live: must be a no-op.
+            detector.wipePendingForPairingChange()
+            assertTrue("Late wipe must not unload the new pairing", detector.health().isLoaded)
+            assertEquals(v2Sha, detector.health().loadedModelSha)
+            assertEquals(v2.sha256, cache.cachedEtagIfModelPresent())
         } finally {
             dir.deleteRecursively()
         }

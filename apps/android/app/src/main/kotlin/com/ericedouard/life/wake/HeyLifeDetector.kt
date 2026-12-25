@@ -62,6 +62,7 @@ class HeyLifeDetector(
     @Volatile private var activeThreshold: Float = WakeModelConstants.DEFAULT_THRESHOLD
     @Volatile private var lastScore: Float = 0f
     @Volatile private var pairingGeneration: Long = 0L
+    @Volatile private var pendingCacheWipe = false
 
     private var session: WakeWordSession? = null
     private var lastPageIndex: Long? = null
@@ -116,7 +117,7 @@ class HeyLifeDetector(
         }
     }
 
-    /** Synchronously fences in-flight loads/wakes on pairing change; follow with [resetForPairingChange] to wipe disk. */
+    /** Synchronously fences in-flight loads/wakes and marks cached model bytes for wiping on pairing change. */
     fun fenceForPairingChange() {
         synchronized(stateLock) {
             isEnabled = false
@@ -124,15 +125,30 @@ class HeyLifeDetector(
             syncedThreshold = null
             loadedModelSha = null
             pairingGeneration++
+            pendingCacheWipe = true
         }
+    }
+
+    /** Executes any pending wipe queued by [fenceForPairingChange] without re-fencing a newer pairing. */
+    suspend fun wipePendingForPairingChange() {
+        workerLock.withLock { drainPendingCacheWipeLocked() }
     }
 
     /** Disables detection, releases model memory, fences stale work, and deletes cached `.onnx` files. */
     suspend fun resetForPairingChange() {
         fenceForPairingChange()
-        workerLock.withLock {
-            releaseSessionLocked()
-            cache.clear()
+        wipePendingForPairingChange()
+    }
+
+    private fun drainPendingCacheWipeLocked() {
+        val wipeGeneration = synchronized(stateLock) {
+            if (!pendingCacheWipe) return
+            pairingGeneration
+        }
+        releaseSessionLocked()
+        cache.clear()
+        synchronized(stateLock) {
+            if (pairingGeneration == wipeGeneration) pendingCacheWipe = false
         }
     }
 
@@ -217,7 +233,10 @@ class HeyLifeDetector(
 
     private suspend fun syncAndLoad(isHotSwap: Boolean, expectedTargetSha: String?) {
         val generation = synchronized(stateLock) { pairingGeneration }
-        val etag = workerLock.withLock { cache.cachedEtagIfModelPresent() }
+        val etag = workerLock.withLock {
+            drainPendingCacheWipeLocked()
+            cache.cachedEtagIfModelPresent()
+        }
         val result = try {
             download(etag)
         } catch (e: CancellationException) {
@@ -229,11 +248,13 @@ class HeyLifeDetector(
         val stillValid = synchronized(stateLock) { isActive && pairingGeneration == generation }
         if (!stillValid) return
         workerLock.withLock {
-            if (!synchronized(stateLock) { isActive && pairingGeneration == generation }) return@withLock
+            drainPendingCacheWipeLocked()
+            val canCommit = { synchronized(stateLock) { isActive && pairingGeneration == generation } }
+            if (!canCommit()) return@withLock
             if (result is WakeModelDownload.Downloaded) {
-                when (val committed = cache.commit(result, expectedTargetSha, ::loadAndSmokeTest)) {
+                when (val committed = cache.commit(result, expectedTargetSha, ::loadAndSmokeTest, canCommit)) {
                     is CommitResult.Committed -> {
-                        if (!synchronized(stateLock) { isActive && pairingGeneration == generation }) {
+                        if (!canCommit()) {
                             committed.session.close()
                             return@withLock
                         }
@@ -259,7 +280,7 @@ class HeyLifeDetector(
     private suspend fun updateThreshold(next: Float) = workerLock.withLock {
         if (!isActive || !isLoaded) return@withLock
         activeThreshold = next
-        cache.updateThreshold(next)
+        runCatching { cache.updateThreshold(next) }
     }
 
     private suspend fun unload() {

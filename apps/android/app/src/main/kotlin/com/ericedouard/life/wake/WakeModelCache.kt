@@ -54,11 +54,12 @@ class WakeModelCache(private val directory: File) {
         return true
     }
 
-    /** Verifies SHA-256 + optional target SHA, writes candidate file, runs `loadAndSmokeTest`, flips `meta.json` atomically. */
+    /** Verifies SHA-256 + optional target SHA, writes candidate file, runs `loadAndSmokeTest`, checks `canCommit`, flips `meta.json` atomically. */
     fun commit(
         downloaded: WakeModelDownload.Downloaded,
         expectedTargetSha: String? = null,
         loadAndSmokeTest: (File) -> WakeWordSession,
+        canCommit: () -> Boolean = { true },
     ): CommitResult {
         val actualSha = WakeModelConstants.sha256Hex(downloaded.bytes)
         val expectedSha = WakeModelConstants.shaPrefix(downloaded.sha256)
@@ -77,6 +78,10 @@ class WakeModelCache(private val directory: File) {
             writeAtomic(candidateFile, downloaded.bytes)
             val session = loadAndSmokeTest(candidateFile)
             try {
+                if (!canCommit()) {
+                    session.close()
+                    return CommitResult.Rejected("cancelled")
+                }
                 val safeThreshold = WakeModelConstants.validThreshold(downloaded.threshold)
                     ?: WakeModelConstants.DEFAULT_THRESHOLD
                 val nextMeta = CachedWakeMeta(
