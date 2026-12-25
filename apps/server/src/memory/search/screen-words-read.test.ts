@@ -381,6 +381,76 @@ test("screen-words-semantic: local loopback embeddings find conceptually related
   ).toEqual([]);
 });
 
+test("screen-words-semantic: out-of-order similarity hits build chronological stint refs and empty archive skips embedder", async () => {
+  let embedCalls = 0;
+  const countingEmbedder = {
+    embed: (texts: string[]) => {
+      embedCalls += 1;
+      return Promise.resolve(
+        texts.map((t) => {
+          if (/strong-match|battery/i.test(t)) {
+            return [1, 0, 0, 0];
+          }
+          return [0.8, 0.6, 0, 0];
+        })
+      );
+    },
+    model: "test-order-v1",
+  };
+
+  // Empty archive must not call the embedder at all.
+  expect(
+    await searchScreenWordsForPhone("battery", {
+      embedder: countingEmbedder,
+      semantic: true,
+    })
+  ).toEqual([]);
+  expect(embedCalls).toBe(0);
+
+  // Older row has HIGHER similarity than newer row in the same (app, title),
+  // plus a third row 2 hours later in the same (app, title) that must stay separate.
+  const base = new Date(Date.now() - 3 * 3600_000);
+  keepScreenWords(
+    {
+      app: "com.example.browser",
+      appName: "Arc",
+      lines: ["strong-match cathode older"],
+      title: "Energy Journal",
+    },
+    { dir: ARCHIVE, now: base }
+  );
+  keepScreenWords(
+    {
+      app: "com.example.browser",
+      appName: "Arc",
+      lines: ["weaker cathode within ten minutes"],
+      title: "Energy Journal",
+    },
+    { dir: ARCHIVE, now: new Date(base.getTime() + 60_000) }
+  );
+  keepScreenWords(
+    {
+      app: "com.example.browser",
+      appName: "Arc",
+      lines: ["weaker cathode two hours later"],
+      title: "Energy Journal",
+    },
+    { dir: ARCHIVE, now: new Date(base.getTime() + 2 * 3600_000) }
+  );
+
+  const hits = await searchScreenWordsForPhone("battery", {
+    embedder: countingEmbedder,
+    semantic: true,
+  });
+  expect(hits).toHaveLength(2);
+  // Both refs must be valid chronological refs that openScreenWords accepts!
+  for (const h of hits) {
+    const opened = openScreenWords(h.ref);
+    expect(opened).not.toContain("not a valid");
+    expect(opened).toContain("Energy Journal");
+  }
+});
+
 test("screen-words-hidden: hiding Screen Time's source hides these too, and showing it again brings them back", () => {
   keep(8, ["Ferry one"]);
   const { memory } = settings();

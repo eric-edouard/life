@@ -313,6 +313,19 @@ export async function searchScreenWordsSemantic(
       ? options.from
       : horizon;
   const effectiveTo = options.to ?? "9999";
+  if (effectiveFrom >= effectiveTo) {
+    return [];
+  }
+
+  const indexPath = options.path ?? SCREEN_WORDS_SEARCH;
+  let first: IndexedScreenRow | undefined;
+  options.readRows({ afterId: 0 }, (row) => {
+    first = row;
+    return "stop";
+  });
+  if (!first && !existsSync(indexPath)) {
+    return [];
+  }
 
   let queryVector: number[];
   try {
@@ -325,7 +338,7 @@ export async function searchScreenWordsSemantic(
     return [];
   }
 
-  const db = openIndex(options.path ?? SCREEN_WORDS_SEARCH);
+  const db = openIndex(indexPath);
   try {
     const hasRows = syncIndex(db, options);
     if (!hasRows) {

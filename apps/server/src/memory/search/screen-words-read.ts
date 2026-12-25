@@ -147,14 +147,21 @@ export function screenWordsFound(words: string, range: DayRange) {
     if (!holds(`${row.appName}\n${textOf(row)}`)) {
       return undefined;
     }
+    const rowAt = Date.parse(row.at);
     const prev = stints.find(
       (s) =>
         s.newest.app === row.app &&
         s.newest.title === row.title &&
-        Date.parse(s.oldest.at) - Date.parse(row.at) <= STINT_GAP_MS
+        rowAt <= Date.parse(s.newest.at) + STINT_GAP_MS &&
+        rowAt >= Date.parse(s.oldest.at) - STINT_GAP_MS
     );
     if (prev) {
-      prev.oldest = row;
+      if (rowAt > Date.parse(prev.newest.at)) {
+        prev.newest = row;
+      }
+      if (rowAt < Date.parse(prev.oldest.at)) {
+        prev.oldest = row;
+      }
       prev.count += 1;
     } else {
       stints.push({ count: 1, newest: row, oldest: row });
@@ -270,14 +277,21 @@ function collectStints(
     if (holds && !holds(`${row.appName}\n${textOf(row)}`)) {
       continue;
     }
+    const rowAt = Date.parse(row.at);
     const prev = stints.find(
       (s) =>
         s.newest.app === row.app &&
         s.newest.title === row.title &&
-        Date.parse(s.oldest.at) - Date.parse(row.at) <= STINT_GAP_MS
+        rowAt <= Date.parse(s.newest.at) + STINT_GAP_MS &&
+        rowAt >= Date.parse(s.oldest.at) - STINT_GAP_MS
     );
     if (prev) {
-      prev.oldest = row;
+      if (rowAt > Date.parse(prev.newest.at)) {
+        prev.newest = row;
+      }
+      if (rowAt < Date.parse(prev.oldest.at)) {
+        prev.oldest = row;
+      }
       prev.count += 1;
     } else {
       stints.push({ count: 1, newest: row, oldest: row });
@@ -287,6 +301,16 @@ function collectStints(
     }
   }
   return stints;
+}
+
+function toPhoneHit(s: ScreenStint, words: string): ScreenWordsPhoneHit {
+  return {
+    appName: s.newest.appName || s.newest.app,
+    at: s.newest.at,
+    ref: stintRefOf(s),
+    snippet: focus(s.newest.words, words, 160).replaceAll(/\s*\n\s*/g, " / "),
+    title: s.newest.title.trim() || s.newest.appName || s.newest.app,
+  };
 }
 
 /**
@@ -329,14 +353,9 @@ export async function searchScreenWordsForPhone(
         return undefined;
       });
     }
-    const stints = collectStints(shownRows, limit).slice(0, limit);
-    return stints.map((s) => ({
-      appName: s.newest.appName || s.newest.app,
-      at: s.newest.at,
-      ref: stintRefOf(s),
-      snippet: focus(s.newest.words, words, 160).replaceAll(/\s*\n\s*/g, " / "),
-      title: s.newest.title.trim() || s.newest.appName || s.newest.app,
-    }));
+    return collectStints(shownRows, limit)
+      .slice(0, limit)
+      .map((s) => toPhoneHit(s, words));
   }
 
   const holds = matcherOf(words);
@@ -366,14 +385,9 @@ export async function searchScreenWordsForPhone(
       return undefined;
     });
   }
-  const stints = collectStints(shownRows, limit, holds).slice(0, limit);
-  return stints.map((s) => ({
-    appName: s.newest.appName || s.newest.app,
-    at: s.newest.at,
-    ref: stintRefOf(s),
-    snippet: focus(s.newest.words, words, 160).replaceAll(/\s*\n\s*/g, " / "),
-    title: s.newest.title.trim() || s.newest.appName || s.newest.app,
-  }));
+  return collectStints(shownRows, limit, holds)
+    .slice(0, limit)
+    .map((s) => toPhoneHit(s, words));
 }
 
 /**
