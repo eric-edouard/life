@@ -210,6 +210,7 @@ test("a fresh setup or explicit retry binds main and workers to the chosen subsc
       ["codex", "codex"],
       ["claude", "claudeAgent"],
       ["both", "claudeAgent"],
+      ["openrouter", "pi"],
     ] as const) {
       await changeSetting(
         engineChangesOf(choice, readSettings()),
@@ -229,15 +230,6 @@ test("a fresh setup or explicit retry binds main and workers to the chosen subsc
         }).setupProvider
       ).toBe(driver);
     }
-    await changeSetting(
-      engineChangesOf("openrouter", readSettings()),
-      "setup AI",
-      "setup",
-      { by: "tap" },
-      "openrouter"
-    );
-    expect(selectionOf({})?.instanceId).toBeUndefined();
-    expect(selectionOf({ role: "main" })?.instanceId).toBeUndefined();
     const roleSelections = {
       main: { instanceId: "specific", model: "chosen" },
     };

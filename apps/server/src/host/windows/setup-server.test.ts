@@ -114,6 +114,8 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "restartAfterSeconds",
     "settingsFingerprint",
     "setup",
+    "showExportRecordings",
+    "showTeachVoice",
     "started",
     "status",
     "supervised",
