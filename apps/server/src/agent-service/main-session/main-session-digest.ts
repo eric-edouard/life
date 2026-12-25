@@ -120,7 +120,7 @@ export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
   const known = [...(before ?? [])];
   const left = known.flatMap(([id]) => (running.has(id) ? [] : [id]));
   const lines = [
-    ...named.flatMap(([id, line]) => 
+    ...named.flatMap(([id, line]) =>
       before?.get(id) === toldPrintOf(line) ? [] : [line]
     ),
     ...(left.length > 0 ? [JSON.stringify({ noLongerRunning: left })] : []),
