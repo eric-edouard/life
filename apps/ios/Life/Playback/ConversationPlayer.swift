@@ -164,9 +164,10 @@ internal struct ConversationPlayer: View {
         failed = false
         fetch = Task {
             let file = await ClipAudio.file(span.job, client: sync.client)
+            guard !Task.isCancelled else { return }
             isFetching = false
             // It takes over what held the player at his tap, playing or paused; what he starts while the file loads stays.
-            guard !Task.isCancelled, playback.playingID == nil || playback.playingID == holder else { return }
+            guard playback.playingID == nil || playback.playingID == holder else { return }
             guard let file else {
                 failed = true
                 return

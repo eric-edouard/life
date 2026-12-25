@@ -103,7 +103,7 @@ data class PendantStatus(
     fun copied(now: Long, records: Int = 1) = copy(
         link = PendantLink.Held, apartSince = null, failure = null, catchUp = null,
         omi = omi.copy(copiedAt = now),
-        emptyDrains = if (records > 0) 0 else emptyDrains + 1,
+        emptyDrains = if (records > 0 || omi.isCharging == true || recording is RecordingState.Paused) 0 else emptyDrains + 1,
     )
 }
 

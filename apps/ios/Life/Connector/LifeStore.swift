@@ -1006,11 +1006,22 @@ final class LifeStore {
     }
 
     private func bounded(seconds: Double, _ work: @escaping @Sendable @MainActor () async -> Void) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await work() }
-            group.addTask { try? await Task.sleep(for: .seconds(seconds)) }
-            await group.next()
-            group.cancelAll()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            var resumed = false
+            @MainActor func finish() {
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume()
+            }
+            let timer = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(seconds))
+                finish()
+            }
+            Task { @MainActor in
+                await work()
+                timer.cancel()
+                finish()
+            }
         }
     }
 
