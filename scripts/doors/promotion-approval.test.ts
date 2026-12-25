@@ -697,6 +697,8 @@ describe("TRUST_BOUNDARY Android release scripts (#5191)", () => {
   it("treats apps/android/release/** changes as verifier trust-boundary paths", async () => {
     const scope = await approvalScopeOf(
       {
+        agent: () => Promise.resolve(""),
+        autofix: () => Promise.resolve({ landed: "", patch: "" }),
         common: "/nonexistent",
         gh: () => ({ code: 0, stderr: "", stdout: "" }),
         git: () =>
@@ -706,7 +708,13 @@ describe("TRUST_BOUNDARY Android release scripts (#5191)", () => {
             "apps/android/release/signer.sha256",
             "apps/android/app/src/main/kotlin/Other.kt",
           ].join("\0"),
+        gitOk: () => false,
+        localCheck: () => Promise.resolve({ isPassed: true, log: "" }),
+        log: () => Promise.resolve(),
+        mail: () => Promise.resolve(true),
         now: () => NOW_MS,
+        publication: () => Promise.resolve({ code: 0, out: "" }),
+        pushed: () => new Set<string>(),
         repository: REPOSITORY,
       },
       { base: BASE, candidate: CANDIDATE, phase: "idle" }
