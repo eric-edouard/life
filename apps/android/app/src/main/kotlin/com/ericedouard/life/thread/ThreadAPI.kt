@@ -22,6 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.settings.lives.PeerDirect
 import com.ericedouard.life.connector.failingAsLifeError
 
 /** A page of his thread as Life wrote it, for a phone that keeps it: the newest, or the one before `before`,
@@ -174,6 +175,8 @@ data class WireEntry(
     val reminders: List<Reminder> = emptyList(),
     /** Durable receipt of confirmed writes on this entry (`MemoryReceipt`, row A080). */
     val memoryReceipt: MemoryReceipt? = null,
+    /** Structured metadata for a direct peer answer (`peer_direct`). */
+    val peerDirect: PeerDirect? = null,
     /** Both sides' reactions on this exchange (`by`: `"owner"` or `"life"`, rows A078 & A079). */
     val reactions: List<Reaction> = emptyList(),
 ) {

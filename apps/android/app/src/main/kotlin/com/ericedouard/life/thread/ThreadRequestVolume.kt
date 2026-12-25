@@ -180,6 +180,7 @@ sealed interface ThreadRequestPresentation {
         private fun evaluateDraft(card: RequestForOwner, draft: com.ericedouard.life.answers.Draft): ThreadRequestPresentation {
             if (draft.sendBlocked != null ||
                 card.isRecipientGuessed ||
+                card.networkIdentity?.isPartyGuessed == true ||
                 card.activeVisual != null ||
                 card.options.any { it.closes?.matterOutcome == Option.Closure.MatterOutcome.CLOSES_MATTER } ||
                 card.needParts.isNotEmpty() ||
@@ -242,6 +243,7 @@ sealed interface ThreadRequestPresentation {
                 card.isSignIn ||
                 card.isAdmin ||
                 card.isRecipientGuessed ||
+                card.networkIdentity?.isPartyGuessed == true ||
                 card.clips.isNotEmpty() ||
                 card.computerHandoff != null ||
                 card.options.any { it.closes?.matterOutcome == Option.Closure.MatterOutcome.CLOSES_MATTER }

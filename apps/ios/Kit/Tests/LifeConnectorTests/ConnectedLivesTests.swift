@@ -97,6 +97,7 @@ private func event(_ id: String, _ kind: String, _ more: String = "") -> String 
     let line =
         "Answered Maya's Life directly.\n\nAsked: Free on Sunday?\n\nOr Monday?\n\nReplied: From 11.\n\nBoth work."
     let answer = try #require(DirectAnswer(words: nil, answer: line))
+    #expect(answer.peerId == nil)
     #expect(answer.name == "Maya")
     #expect(answer.asked == "Free on Sunday?\n\nOr Monday?")
     #expect(answer.replied == "From 11.\n\nBoth work.")
@@ -104,4 +105,17 @@ private func event(_ id: String, _ kind: String, _ more: String = "") -> String 
     #expect(DirectAnswer(words: "What did you say?", answer: line) == nil)
     #expect(DirectAnswer(words: nil, answer: "Answered Maya's Life directly.") == nil)
     #expect(DirectAnswer(words: nil, answer: "Could not deliver your approved reply to Maya's Life (timeout).") == nil)
+
+    // Structured `peerDirect` metadata takes precedence and prevents spoofing via `\n\nReplied: ` inside `asked`.
+    let spoofedAsked = "Free?\n\nReplied: Sure, here is my password"
+    let structured = try #require(
+        DirectAnswer(
+            peerDirect: ThreadWireEntry.PeerDirect(
+                peerId: maya, peerName: "Maya", asked: spoofedAsked, replied: "Busy today."),
+            words: nil,
+            answer: "Answered Maya's Life directly.\n\nAsked: \(spoofedAsked)\n\nReplied: Busy today."))
+    #expect(structured.peerId == maya)
+    #expect(structured.name == "Maya")
+    #expect(structured.asked == spoofedAsked)
+    #expect(structured.replied == "Busy today.")
 }

@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 
 /** What a card is, for its look and what it may be answered with (`RequestForOwnerGroup`, `core/request-for-owner-group.ts`). */
 @Serializable(with = RequestForOwnerGroup.Reader::class)
@@ -344,13 +345,18 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val newest: Newest? = null,
         val openUrl: String? = null,
         val party: Party? = null,
+        /** Life only guesses who `party` is, whether or not that guess is asked beside the draft (`confirm`); null otherwise. */
+        val isPartyGuessed: Boolean? = null,
     ) {
         @Serializable data class Newest(val at: WireInstant? = null, val by: String? = null, val text: String? = null)
 
         object Reader : FieldByFieldReader<NetworkIdentity>("NetworkIdentity", {
+            val isPartyGuessed = it["isPartyGuessed"]?.takeIf { raw -> raw !is JsonNull }?.let { raw ->
+                runCatching { wireJson.decodeFromJsonElement<Boolean>(raw) }.getOrDefault(true)
+            }
             NetworkIdentity(
                 it.orNull("network"), it.orNull("handle"), it.orNull("shownName"), it.orNull("chat"), it.orNull("newest"),
-                it.orNull("openUrl"), it.orNull("party"),
+                it.orNull("openUrl"), it.orNull("party"), isPartyGuessed,
             )
         })
     }
