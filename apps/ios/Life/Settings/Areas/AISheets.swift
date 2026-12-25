@@ -115,6 +115,8 @@ struct AIAccountSheet: View {
             .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             if let overview, isMemory {
                 memory(overview.memory)
+            } else if id == "pi" || account?.driver == "pi" {
+                openRouterUsage()
             } else if let overview, let account {
                 usage(account, in: overview)
             } else {
@@ -130,23 +132,27 @@ struct AIAccountSheet: View {
         Text("Usage unknown.").font(.titleLight).foregroundStyle(Palette.fg)
     }
 
+    @ViewBuilder private func openRouterUsage() -> some View {
+        let router = spending?.openRouter
+        let total = router?.totalMonthly?.words ?? router?.memoryAndVoice.meteredUsageCost.words ?? "Unknown"
+        let agentsCost =
+            router == nil
+            ? "Unknown"
+            : (router?.agents.meteredUsageCost?.words
+                ?? ((router?.agents.tokens ?? 0) > 0 ? "Unknown" : "$0.00"))
+        FactPair(facts: [
+            ("Credit left", router?.creditLeft?.words ?? "Unknown"),
+            ("Spent this month", total),
+        ])
+        FactPair(facts: [
+            ("Memory and voice", router?.memoryAndVoice.meteredUsageCost.words ?? "Unknown"),
+            ("Ask Life and agents", agentsCost),
+        ])
+    }
+
     @ViewBuilder private func memory(_ memory: AIAccountsOverview.Memory) -> some View {
         if memory.engine == "openrouter" {
-            let router = spending?.openRouter
-            let total = router?.totalMonthly?.words ?? router?.memoryAndVoice.meteredUsageCost.words ?? "Unknown"
-            let agentsCost =
-                router == nil
-                ? "Unknown"
-                : (router?.agents.meteredUsageCost?.words
-                    ?? ((router?.agents.tokens ?? 0) > 0 ? "Unknown" : "$0.00"))
-            FactPair(facts: [
-                ("Credit left", router?.creditLeft?.words ?? "Unknown"),
-                ("Spent this month", total),
-            ])
-            FactPair(facts: [
-                ("Memory and voice", router?.memoryAndVoice.meteredUsageCost.words ?? "Unknown"),
-                ("Ask Life and agents", agentsCost),
-            ])
+            openRouterUsage()
         } else if let usage = memory.usage {
             AILimitBar(
                 name: "Plan", left: min(1, max(0, 1 - usage.usedPercent / 100)), resetsAt: usage.resetsAt,

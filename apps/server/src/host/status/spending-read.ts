@@ -212,7 +212,9 @@ async function readOpenRouterSpending(
   const [credits, keyUsage] = usesOpenRouter
     ? await Promise.all([
         readEngineCheckFor("openrouter").then((r) => r.credits ?? undefined),
-        readOpenRouterKeyUsage(),
+        today !== undefined
+          ? readOpenRouterKeyUsage()
+          : Promise.resolve(undefined),
       ])
     : [undefined, undefined];
   if (

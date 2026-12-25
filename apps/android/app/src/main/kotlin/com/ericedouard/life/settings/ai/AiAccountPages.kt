@@ -108,6 +108,7 @@ data class AiAccountPage(val id: String) : SettingsPlace {
             when {
                 overview == null -> Said("Usage unknown.", isLarge = true)
                 id == AccountShare.MEMORY -> MemoryUse(overview.memory, spending)
+                id == "pi" || account?.driver == "pi" -> OpenRouterUse(spending)
                 account != null -> Limits(app, account, view.setting(SettingsMap.AGENT_AI)?.readFrom, ModelsInUse(id, overview, view.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()))
                 else -> Said("Usage unknown.", isLarge = true)
             }
@@ -115,21 +116,26 @@ data class AiAccountPage(val id: String) : SettingsPlace {
     }
 
     @Composable
+    private fun OpenRouterUse(spending: SpendingModel) {
+        val router = spending.now?.openRouter
+        val unknown = if (spending.hasRead) "Unknown" else "Reading"
+        val total = router?.totalMonthly?.words ?: router?.memoryAndVoice?.meteredUsageCost?.words ?: unknown
+        val agentsCost =
+            if (router == null) unknown
+            else
+                router.agents?.meteredUsageCost?.words
+                    ?: if ((router.agents?.tokens ?: 0) > 0) "Unknown" else "$0.00"
+        PlainRow("Credit left", router?.creditLeft?.words ?: unknown)
+        PlainRow("Spent this month", total)
+        PlainRow("Memory and voice", router?.memoryAndVoice?.meteredUsageCost?.words ?: unknown)
+        PlainRow("Ask Life and agents", agentsCost)
+    }
+
+    @Composable
     private fun MemoryUse(memory: AiOverview.Memory, spending: SpendingModel) {
         val usage = memory.usage
         if (memory.engine == "openrouter") {
-            val router = spending.now?.openRouter
-            val unknown = if (spending.hasRead) "Unknown" else "Reading"
-            val total = router?.totalMonthly?.words ?: router?.memoryAndVoice?.meteredUsageCost?.words ?: unknown
-            val agentsCost =
-                if (router == null) unknown
-                else
-                    router.agents?.meteredUsageCost?.words
-                        ?: if ((router.agents?.tokens ?: 0) > 0) "Unknown" else "$0.00"
-            PlainRow("Credit left", router?.creditLeft?.words ?: unknown)
-            PlainRow("Spent this month", total)
-            PlainRow("Memory and voice", router?.memoryAndVoice?.meteredUsageCost?.words ?: unknown)
-            PlainRow("Ask Life and agents", agentsCost)
+            OpenRouterUse(spending)
         } else if (usage != null) {
             LimitUse("Plan", null, AccountShare.room(usage.usedPercent), usage.resetsAt, null, Brand.current.ink)
         } else {

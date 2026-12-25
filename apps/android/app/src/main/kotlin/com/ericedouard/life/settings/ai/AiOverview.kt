@@ -173,7 +173,7 @@ data class AccountShare(
             val rest = overview.users
                 .mapNotNull { (_, user) ->
                     val id = user.instanceId ?: return@mapNotNull null
-                    if (isMemoryOpenRouter && id in openRouterIds) null else of(id, overview, choices, user.effective)
+                    if (isMemoryOpenRouter && id in openRouterIds) null else of(id, overview, spending, choices, user.effective)
                 }
                 .distinctBy { it.id }
             return listOf(own) + rest
@@ -186,16 +186,28 @@ data class AccountShare(
             return used + overview.accounts.orEmpty().filter { account ->
                 used.none { it.id == account.instanceId } &&
                     !(mergedOpenRouter && (account.instanceId == "pi" || account.driver == "pi"))
-            }.map { of(it.instanceId, overview, choices, it.label) }
+            }.map { of(it.instanceId, overview, spending, choices, it.label) }
         }
 
-        private fun of(id: String, overview: AiOverview, choices: List<Setting.Choice>, named: String): AccountShare {
+        private fun of(
+            id: String,
+            overview: AiOverview,
+            spending: ModelSpending?,
+            choices: List<Setting.Choice>,
+            named: String,
+        ): AccountShare {
             val account = overview.account(id)
+            val isOpenRouter = id == "pi" || account?.driver == "pi"
+            val router = spending?.openRouter.takeIf { isOpenRouter }
+            val routerSpent = router?.totalMonthly?.amount
+                ?: ((router?.memoryAndVoice?.meteredUsageCost?.amount ?: 0.0) + (router?.agents?.meteredUsageCost?.amount ?: 0.0))
+            val routerCreditLeft = router?.creditLeft?.amount?.let { if (it > 0) it / (it + routerSpent) else 0.0 }
             val models = ModelsInUse(id, overview, choices)
             val window = account?.windows?.filter { it.usedPercent != null && models.isCounted(it) == true }?.maxByOrNull { it.usedPercent!! }
             return AccountShare(
                 id, account?.label ?: named.substringBefore(" · "), overview.users.filter { it.second.instanceId == id }.map { it.first },
-                window?.left, null, window?.resetsAt, window, account?.needsUsageAccess == true,
+                if (isOpenRouter) routerCreditLeft else window?.left, router?.creditLeft, window?.resetsAt, window,
+                account?.needsUsageAccess == true,
             )
         }
 

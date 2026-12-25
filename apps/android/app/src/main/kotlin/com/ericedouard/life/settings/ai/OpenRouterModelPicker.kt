@@ -78,6 +78,7 @@ internal fun OpenRouterModelPickerDialog(
             ?: "DeepSeek V4.1 Flash"
     }
 
+    val brand = Brand.current
     Dialog(
         onDismissRequest = { if (inspected != null) inspected = null else onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -85,14 +86,14 @@ internal fun OpenRouterModelPickerDialog(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Brand.bg)
+                .background(brand.page)
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             val detail = inspected
             if (detail != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { inspected = null }) { Text("Back", style = body(Brand.fg)) }
-                    TextButton(onClick = onDismiss) { Text("Close", style = body(Brand.muted)) }
+                    TextButton(onClick = { inspected = null }) { Text("Back", style = body(brand.ink)) }
+                    TextButton(onClick = onDismiss) { Text("Close", style = body(brand.muted)) }
                 }
                 OpenRouterModelDetail(
                     model = detail,
@@ -106,27 +107,27 @@ internal fun OpenRouterModelPickerDialog(
                 )
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    BasicText("Model", style = body(Brand.fg).copy(fontWeight = FontWeight.SemiBold))
-                    TextButton(onClick = onDismiss) { Text("Close", style = body(Brand.muted)) }
+                    BasicText("Model", style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+                    TextButton(onClick = onDismiss) { Text("Close", style = body(brand.muted)) }
                 }
-                BasicText(job.subtitle, style = small(Brand.muted))
+                BasicText(job.subtitle, style = small(brand.muted))
                 Spacer(Modifier.height(12.dp))
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Brand.tile)
+                        .background(brand.card)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (query.isEmpty()) BasicText("Search models", style = body(Brand.muted))
+                    if (query.isEmpty()) BasicText("Search models", style = body(brand.muted))
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        textStyle = body(Brand.fg),
-                        cursorBrush = SolidColor(Brand.fg),
+                        textStyle = body(brand.ink),
+                        cursorBrush = SolidColor(brand.ink),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -163,10 +164,10 @@ internal fun OpenRouterModelPickerDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            BasicText("All ${models.size} models", style = body(Brand.fg).copy(fontWeight = FontWeight.SemiBold))
+                            BasicText("All ${models.size} models", style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
                             val nextSort = ModelSort.entries[(sort.ordinal + 1) % ModelSort.entries.size]
                             TextButton(onClick = { sort = nextSort }) {
-                                Text("Sort: ${sort.label}", style = small(Brand.fg))
+                                Text("Sort: ${sort.label}", style = small(brand.ink))
                             }
                         }
                         if (sort == ModelSort.Strongest) {
@@ -182,7 +183,7 @@ internal fun OpenRouterModelPickerDialog(
                                     if (group.isNotEmpty()) {
                                         BasicText(
                                             title,
-                                            style = small(Brand.muted).copy(fontWeight = FontWeight.SemiBold),
+                                            style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
                                             modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                                         )
                                         group.forEach { m ->
@@ -216,6 +217,7 @@ private fun OpenRouterModelDetail(
     onUse: () -> Unit,
     onKeepCurrent: () -> Unit,
 ) {
+    val brand = Brand.current
     var showHosts by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     val tierLabel = when (model.tier) {
@@ -227,24 +229,24 @@ private fun OpenRouterModelDetail(
     }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BasicText(model.name, style = body(Brand.fg).copy(fontWeight = FontWeight.SemiBold))
-            BasicText("by ${model.maker}", style = small(Brand.muted))
+            BasicText(model.name, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+            BasicText("by ${model.maker}", style = small(brand.muted))
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BasicText(tierLabel, style = body(Brand.fg).copy(fontWeight = FontWeight.Medium))
+            BasicText(tierLabel, style = body(brand.ink).copy(fontWeight = FontWeight.Medium))
             detailPriceSentence(model)?.let { text ->
-                BasicText(text, style = small(Brand.muted))
+                BasicText(text, style = small(brand.muted))
             }
         }
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.tile).padding(16.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(brand.card).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DetailFact("Data kept", "None")
             Column(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { showHosts = !showHosts }, verticalArrangement = Arrangement.Center) {
                 DetailFact("Runs on", "${model.hostCount} ${if (model.hostCount == 1) "company" else "companies"}")
                 if (showHosts && model.hosts.isNotEmpty()) {
-                    BasicText(model.hosts.joinToString(", "), style = small(Brand.muted), modifier = Modifier.padding(top = 6.dp))
+                    BasicText(model.hosts.joinToString(", "), style = small(brand.muted), modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
@@ -255,7 +257,7 @@ private fun OpenRouterModelDetail(
             Pill("Keep $currentName", primary = false, Modifier.fillMaxWidth(), onClick = onKeepCurrent)
         }
         Column(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { showMore = !showMore }.padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
-            BasicText(if (showMore) "Hide info" else "More info", style = small(Brand.muted).copy(fontWeight = FontWeight.SemiBold))
+            BasicText(if (showMore) "Hide info" else "More info", style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold))
             if (showMore) {
                 Spacer(Modifier.height(8.dp))
                 DetailFact("Model ID", model.id)
@@ -276,12 +278,13 @@ private fun ModelRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val brand = Brand.current
     Row(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Brand.tile)
+            .background(brand.card)
             .clickable(onClick = onClick)
             .heightIn(min = 52.dp)
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -289,18 +292,19 @@ private fun ModelRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(model.name, style = body(Brand.fg).copy(fontWeight = FontWeight.Medium))
-            if (subtitle != null) BasicText(subtitle, style = small(Brand.muted))
+            BasicText(model.name, style = body(brand.ink).copy(fontWeight = FontWeight.Medium))
+            if (subtitle != null) BasicText(subtitle, style = small(brand.muted))
         }
-        BasicText(if (selected) "✓" else "›", style = body(if (selected) Brand.ok else Brand.muted))
+        BasicText(if (selected) "✓" else "›", style = body(if (selected) brand.ok else brand.muted))
     }
 }
 
 @Composable
 private fun DetailFact(label: String, value: String) {
+    val brand = Brand.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        BasicText(label, style = small(Brand.muted))
-        BasicText(value, style = small(Brand.fg).copy(fontWeight = FontWeight.Medium))
+        BasicText(label, style = small(brand.muted))
+        BasicText(value, style = small(brand.ink).copy(fontWeight = FontWeight.Medium))
     }
 }
 
