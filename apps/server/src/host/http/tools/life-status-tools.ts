@@ -88,7 +88,7 @@ export const LIFE_STATUS_TOOLS = [
       limit: z.int().min(1).max(200).optional().describe("Default 50"),
     }),
     name: "read_action_log",
-    run: async (q) => readActionLog(q),
+    run: (q) => Promise.resolve(readActionLog(q)),
     says: [
       "What Life did on his word, newest first (JSON `acts`: when, the act, what it did, `allowedBy` his words verbatim or his answer to the card, and its record's ref). `more`: older acts remain; read on with `before`, the last act's `at`. Answers \"what did you do, and on which of my words?\".",
       [
@@ -143,7 +143,7 @@ export const LIFE_STATUS_TOOLS = [
           "only his phone's Life app may ask where a request ends."
         );
       }
-      return await readHeyLifeRequestEnd(lines);
+      return { ...(await readHeyLifeRequestEnd(lines)) };
     },
     says: [
       'Where a "Hey Life" request ends, for his phone while it listens (JSON).',
@@ -156,9 +156,12 @@ export const LIFE_STATUS_TOOLS = [
     input: z.object({}),
     isHisOnly: true,
     name: "read_system_resource_samples",
-    run: async () => {
+    run: () => {
       const samples = readSystemResourceSamples();
-      return { ...samples, computer: computerLoadOf(samples.hour) };
+      return Promise.resolve({
+        ...samples,
+        computer: computerLoadOf(samples.hour),
+      });
     },
     says: [
       "What loads his Mac, for his app, not questions about his life (JSON): last hour's per-minute CPU, memory, load, power and thermal samples.",
