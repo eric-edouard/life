@@ -75,7 +75,7 @@ function messageOf(ref: string) {
   if ("error" in r || r.kind !== "message") {
     throw notDone(`"${ref}" is not a message ref.`);
   }
-  return { id: r.message, source: r.source as string };
+  return { id: r.message, source: r.source };
 }
 
 type PageMessage = Awaited<
