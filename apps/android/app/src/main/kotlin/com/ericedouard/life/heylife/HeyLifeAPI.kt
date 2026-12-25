@@ -24,6 +24,8 @@ enum class HeyLifeCheckMode(val wire: String) {
     WAKE("wake"),
     EVERYTHING("everything");
 
+    @Serializable private data class ServerApiError(val error: String? = null, val message: String? = null)
+
     companion object {
         fun of(raw: String?): HeyLifeCheckMode =
             if (raw?.trim()?.lowercase() == EVERYTHING.wire) EVERYTHING else WAKE
@@ -53,6 +55,9 @@ sealed interface HeyLifeStopState {
     data object Stopping : HeyLifeStopState
     data class Failed(val why: String) : HeyLifeStopState
 }
+
+/** Structured HTTP error from `/dictation/hey-life*` preserving the server's `error` code (`held`, `transcription_off`, `identity_busy`). */
+class HeyLifeServerError(val status: Int, val code: String?, message: String) : Exception(message)
 
 /** Voice-server spoken-ask transport matching `ServerClient+Dictation.swift` (routes under `/dictation/hey-life`). */
 class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
@@ -101,10 +106,18 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
             .build()
         try {
             runInterruptible {
-                http.newCall(request).execute().use {
-                    if (it.code == 401) throw LifeError.UnknownPhone
-                    if (!it.isSuccessful) throw LifeError.Failed("Your computer answered ${it.code}.", status = it.code)
-                    it.body.string()
+                http.newCall(request).execute().use { response ->
+                    val text = response.body.string()
+                    if (response.code == 401) throw LifeError.UnknownPhone
+                    if (!response.isSuccessful) {
+                        val err = runCatching { LifeAPI.json.decodeFromString<ServerApiError>(text) }.getOrNull()
+                        throw HeyLifeServerError(
+                            status = response.code,
+                            code = err?.error,
+                            message = err?.message?.takeIf { it.isNotBlank() } ?: "Your computer answered ${response.code}.",
+                        )
+                    }
+                    text
                 }
             }
         } catch (e: IOException) {
@@ -118,6 +131,8 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
     } catch (_: IllegalArgumentException) {
         throw LifeError.Failed(UNREADABLE)
     }
+
+    @Serializable private data class ServerApiError(val error: String? = null, val message: String? = null)
 
     companion object {
         const val MOST_BYTES = 1_048_576

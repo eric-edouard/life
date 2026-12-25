@@ -71,10 +71,12 @@ data class HeyLifeState(
 /**
  * Pure pairing-isolated state machine for one spoken Hey Life ask (Order V5a):
  * - One wake makes one ask (dedups within `500 ms`, caps listening at `120 s`).
- * - Tracks speech end (`500 ms` spoken + `1200 ms` quiet).
- * - Applies `#5496` default `WAKE` verification (`isPartlyUnconfirmed` keeps words; `EVERYTHING` refuses).
- * - Tracks `#5380` stop requests on accepted asks until settled or server `"You stopped this."`.
- * - Wipes all in-flight state on pairing change or unpair.
+ * - Tracks speech end (`500 ms` spoken + `1200 ms` quiet measured at frame end; ignores pre-roll).
+ * - Guards every mutation by `askId` and non-final phase so late callbacks never clobber a newer wake.
+ * - Leaves `verified.text == null` in `Transcribing` so the pendant batch upload delivers the answer or `#5494` refusal.
+ * - Trusts the voice server authoritatively for `voice.heyLifeCheck` (`#5496`).
+ * - Allows `#5380` stop requests only on accepted/sent turns (`Answering` or `sent != null`).
+ * - Clears unsent asks on `cancel()` (`state = null`) and wipes all state on pairing change or unpair.
  */
 class HeyLifeSession(
     var checkMode: HeyLifeCheckMode = HeyLifeCheckMode.WAKE,
@@ -83,10 +85,9 @@ class HeyLifeSession(
         private set
     var state: HeyLifeState? = null
         private set
-    var generation: Int = 0
-        private set
 
     private val stopStates = mutableMapOf<String, HeyLifeStopState>()
+    private var activeJoinGapMs = HeyLifeState.DEFAULT_JOIN_GAP_MS
     private var spokenMs = 0L
     private var lastVoiceMs: Long? = null
 
@@ -109,7 +110,7 @@ class HeyLifeSession(
             return current
         }
         originPairingId = pairingId
-        generation++
+        activeJoinGapMs = joinGapMs.coerceAtLeast(0L)
         spokenMs = 0L
         lastVoiceMs = null
         val cap = wakeStartMs + HeyLifeState.LONGEST_LISTENING_MS
@@ -117,13 +118,13 @@ class HeyLifeSession(
             id = HeyLifeState.idOf(wakeStartMs),
             wakeStartMs = wakeStartMs,
             wakeEndMs = wakeEndMs,
-            joinsUntilMs = (wakeEndMs + joinGapMs).coerceAtMost(cap),
+            joinsUntilMs = (wakeEndMs + activeJoinGapMs).coerceAtMost(cap),
         )
         state = next
         return next
     }
 
-    /** Feeds one voice-detected frame while listening. Returns true when quiet ends the turn and moves to `Transcribing`. */
+    /** Feeds one voice-detected frame while listening. Returns true when quiet or the 120 s cap moves to `Transcribing`. */
     fun onSpeechFrame(nowMs: Long, isVoice: Boolean, frameMs: Long): Boolean {
         val current = state ?: return false
         if (current.phase != HeyLifeState.Phase.Listening) return false
@@ -132,62 +133,78 @@ class HeyLifeSession(
             state = current.copy(phase = HeyLifeState.Phase.Transcribing, acceptsContinuation = false)
             return true
         }
+        if (nowMs < current.wakeStartMs) return false
+        val frameEndMs = nowMs + frameMs.coerceAtLeast(0L)
         if (isVoice) {
+            val voiceEnd = maxOf(lastVoiceMs ?: Long.MIN_VALUE, frameEndMs)
             spokenMs += frameMs.coerceAtLeast(0L)
-            lastVoiceMs = nowMs + frameMs.coerceAtLeast(0L)
+            lastVoiceMs = voiceEnd
+            val nextJoinsUntil = maxOf(current.joinsUntilMs, (voiceEnd + activeJoinGapMs).coerceAtMost(cap))
+            if (nextJoinsUntil != current.joinsUntilMs) {
+                state = current.copy(joinsUntilMs = nextJoinsUntil)
+            }
             return false
         }
         val last = lastVoiceMs ?: return false
-        if (spokenMs >= HeyLifeState.MIN_SPOKEN_MS && nowMs - last >= HeyLifeState.QUIET_END_MS) {
+        if (spokenMs >= HeyLifeState.MIN_SPOKEN_MS && frameEndMs - last >= HeyLifeState.QUIET_END_MS) {
             state = current.copy(phase = HeyLifeState.Phase.Transcribing)
             return true
         }
         return false
     }
 
-    fun onWords(text: String, isContinuation: Boolean = false) {
-        val current = state ?: return
+    fun onWords(askId: String, text: String, isContinuation: Boolean = false) {
+        val current = activeAsk(askId) ?: return
         if (!current.isBeforeEntry || current.sent != null) return
         state = current.copy(words = text.trim().ifEmpty { null }, isContinuation = isContinuation)
     }
 
-    /** Applies the voice server's verdict using `checkMode` (`WAKE` default per `#5496`). Returns accepted words or null. */
-    fun onVerdict(verified: HeyLifeVerified, pairingId: String?): String? {
+    /**
+     * Applies the voice server's verdict for `askId`. Trusts the server's `voice.heyLifeCheck` decision; when
+     * `verified.text` is null/blank, skips auto-send and leaves the ask in `Transcribing` so the batch upload
+     * delivers the answer or authoritative `#5494` refusal.
+     */
+    fun onVerdict(askId: String, verified: HeyLifeVerified, pairingId: String?): String? {
         if (!matchesPairing(pairingId)) return null
-        val current = state ?: return null
+        val current = activeAsk(askId) ?: return null
+        if (current.sent != null) return null
         val clean = verified.text?.trim()?.ifEmpty { null }
-        val partlyUnconfirmed = verified.isPartlyUnconfirmed == true
-        val refused = clean == null || (partlyUnconfirmed && (checkMode == HeyLifeCheckMode.EVERYTHING || current.isContinuation))
-        if (refused) {
-            state = current.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.WakeRefused), acceptsContinuation = false)
+        if (clean == null) {
+            if (current.phase == HeyLifeState.Phase.Listening) {
+                state = current.copy(phase = HeyLifeState.Phase.Transcribing)
+            }
             return null
         }
-        state = current.copy(sent = clean, sendHeld = null, isPartlyUnconfirmed = partlyUnconfirmed)
+        state = current.copy(
+            sent = clean,
+            sendHeld = null,
+            isPartlyUnconfirmed = verified.isPartlyUnconfirmed == true,
+        )
         return clean
     }
 
-    fun onSendHeld(reason: String, pairingId: String?) {
+    fun onSendHeld(askId: String, reason: String, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
-        val current = state ?: return
+        val current = activeAsk(askId) ?: return
         state = current.copy(sendHeld = reason)
     }
 
-    fun onAnswering(entry: Int, step: String? = null, pairingId: String?) {
+    fun onAnswering(askId: String, entry: Int, step: String? = null, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
-        val current = state ?: return
+        val current = activeAsk(askId) ?: return
         state = current.copy(phase = HeyLifeState.Phase.Answering(entry, step))
     }
 
-    fun onAnswered(entry: Int, firstLine: String? = null, pairingId: String?) {
+    fun onAnswered(askId: String, entry: Int, firstLine: String? = null, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
-        val current = state ?: return
+        val current = activeAsk(askId) ?: return
         stopStates.remove(current.id)
         state = current.copy(phase = HeyLifeState.Phase.Answered(entry, firstLine))
     }
 
-    fun onEntryEnded(entry: Int, line: String, canContinue: Boolean = false, pairingId: String?) {
+    fun onEntryEnded(askId: String, entry: Int, line: String, canContinue: Boolean = false, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
-        val current = state ?: return
+        val current = activeAsk(askId) ?: return
         stopStates.remove(current.id)
         state = current.copy(
             phase = HeyLifeState.Phase.EntryEnded(entry, line, canContinue),
@@ -195,18 +212,19 @@ class HeyLifeSession(
         )
     }
 
-    fun onEnded(reason: HeyLifeEnd, pairingId: String?) {
+    fun onEnded(askId: String, reason: HeyLifeEnd, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
-        val current = state ?: return
+        val current = activeAsk(askId) ?: return
         stopStates.remove(current.id)
         state = current.copy(phase = HeyLifeState.Phase.Ended(reason), acceptsContinuation = false)
     }
 
-    /** Begins stopping an accepted Hey Life ask (`#5380`). Returns false if already stopping or not active. */
+    /** Begins stopping an accepted/sent Hey Life ask (`#5380`). Rejects unsent `Listening`/`Transcribing` asks. */
     fun beginStop(askId: String, pairingId: String?): Boolean {
         if (!matchesPairing(pairingId)) return false
-        val current = state ?: return false
-        if (current.id != askId || current.isFinal || stopStates[askId] == HeyLifeStopState.Stopping) return false
+        val current = activeAsk(askId) ?: return false
+        val isAccepted = current.phase is HeyLifeState.Phase.Answering || current.sent != null
+        if (!isAccepted || stopStates[askId] == HeyLifeStopState.Stopping) return false
         stopStates[askId] = HeyLifeStopState.Stopping
         return true
     }
@@ -215,8 +233,8 @@ class HeyLifeSession(
     fun onStopReply(askId: String, done: Boolean, why: String?, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
         if (stopStates[askId] != HeyLifeStopState.Stopping) return
-        val current = state
-        if (current == null || current.id != askId || current.isFinal) {
+        val current = activeAsk(askId)
+        if (current == null) {
             stopStates.remove(askId)
             return
         }
@@ -225,26 +243,31 @@ class HeyLifeSession(
         }
     }
 
-    /** Cancels an unsent wake (`×`) and refuses follow-ups. */
+    /** Cancels an unsent wake (`×`) by clearing it (`state = null`, matching `HeyLifeAsks.swift:562-569`). */
     fun cancel(): Boolean {
         val current = state ?: return false
         if (!current.canCancel) return false
-        generation++
-        state = current.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.WakeRefused), acceptsContinuation = false)
+        state = null
+        stopStates.clear()
+        spokenMs = 0L
+        lastVoiceMs = null
         return true
     }
 
     /** Clears all active state, stop progress, and origin pairing on unpair or re-pair. */
     fun onPairingChanged(activePairingId: String?) {
         if (activePairingId != originPairingId) {
-            generation++
             originPairingId = activePairingId
             state = null
             stopStates.clear()
+            activeJoinGapMs = HeyLifeState.DEFAULT_JOIN_GAP_MS
             spokenMs = 0L
             lastVoiceMs = null
         }
     }
+
+    private fun activeAsk(askId: String): HeyLifeState? =
+        state?.takeIf { it.id == askId && !it.isFinal }
 
     private fun matchesPairing(pairingId: String?): Boolean =
         originPairingId != null && originPairingId == pairingId
