@@ -550,12 +550,13 @@ const PermissionStateEvent = z.strictObject({
   phoneBuild: PhoneBuild,
 });
 
+const HostPlatform = z.enum(["macos", "windows"]);
+
 const MacAppSessionEvent = z.strictObject({
   event: z.literal("app_session"),
   startKind: AppSessionEvent.shape.startKind,
   durationBucket: DurationBucket,
-  platform: Platform.optional(),
-  phoneBuild: PhoneBuild,
+  platform: HostPlatform,
 });
 
 const MacScreenDwellEvent = z.strictObject({
@@ -563,8 +564,7 @@ const MacScreenDwellEvent = z.strictObject({
   surface: UiSurface,
   prevSurface: UiSurface.optional(),
   dwellBucket: DurationBucket,
-  platform: Platform.optional(),
-  phoneBuild: PhoneBuild,
+  platform: HostPlatform,
 });
 
 const MacReadLatencyEvent = z.strictObject({
@@ -572,24 +572,21 @@ const MacReadLatencyEvent = z.strictObject({
   surface: UiSurface,
   bucketMs: LatencyBucket,
   outcome: ReadLatencyEvent.shape.outcome,
-  platform: Platform.optional(),
-  phoneBuild: PhoneBuild,
+  platform: HostPlatform,
 });
 
 const MacNetworkStateChangedEvent = z.strictObject({
   event: z.literal("network_state_changed"),
   state: NetworkStateChangedEvent.shape.state,
   durationBucket: DurationBucket.optional(),
-  platform: Platform.optional(),
-  phoneBuild: PhoneBuild,
+  platform: HostPlatform,
 });
 
 const MacPermissionStateEvent = z.strictObject({
   event: z.literal("permission_state"),
   permission: PermissionStateEvent.shape.permission,
   state: PermissionStateEvent.shape.state,
-  platform: Platform.optional(),
-  phoneBuild: PhoneBuild,
+  platform: HostPlatform,
 });
 
 const MacUsageEvent = z.union([

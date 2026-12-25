@@ -507,9 +507,24 @@ describe("developer reporting", (): void => {
         },
       });
       expect(captured?.properties.phoneBuild).toBeUndefined();
-      expect(captureOf(usage, raw, start)?.properties.platform).toBe(
-        hostPlatform
+      // Without platform, MacUsageEvent rejects (disjoint from PhoneEvent) so legacy phone events never get stamped with host OS.
+      expect(MacUsageEvent.safeParse(raw).success).toBe(false);
+      expect(MacUsageEvent.safeParse({ ...raw, platform: "ios" }).success).toBe(
+        false
       );
+      expect(
+        MacUsageEvent.safeParse({
+          ...raw,
+          platform: "macos",
+          phoneBuild: "20261225.1200",
+        }).success
+      ).toBe(false);
+      expect(
+        captureOf(usage, { ...raw, platform: hostPlatform }, start)?.properties
+          .platform
+      ).toBe(hostPlatform);
+      // A phone-emitted Wave 3 event without platform is never misattributed to host OS.
+      expect(captureOf(usage, raw, start)?.properties.platform).toBeUndefined();
 
       // Unknown keys and invalid enums are rejected.
       expect(
