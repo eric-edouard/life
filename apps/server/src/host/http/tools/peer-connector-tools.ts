@@ -86,7 +86,7 @@ export const READ_CONNECTED_LIVES = connectorTool({
       })),
     });
   },
-  says: "Read connected Lives and their recent exchanges, optionally filtered by peer or person.",
+  says: "Connected Lives & exchanges.",
   surfaces: ["connector"],
 });
 
@@ -257,7 +257,7 @@ export const MANAGE_CONNECTED_LIFE = connectorTool({
     }
     return handleExistingPeerAction(args, args.peer);
   },
-  says: "Create or join a Connected Life invite, change Ask me first / Answer directly and instructions, pause/resume, or disconnect (phone app only).",
+  says: "Manage Connected Lives.",
   surfaces: ["connector"],
 });
 
