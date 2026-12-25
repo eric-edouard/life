@@ -10,6 +10,8 @@ import UIKit.UIGestureRecognizerSubclass
 /// safe-area insets without an enclosing SwiftUI `ScrollView(.horizontal)` swallowing `.safeAreaBar` interactions.
 struct TabPager<Life: View, Messaging: View>: View {
     let isSwipeEnabled: Bool
+    let lifeHasBottomTabs: Bool
+    let messagingHasBottomTabs: Bool
     @Binding var selection: AppTab
     @ViewBuilder let life: () -> Life
     @ViewBuilder let messaging: () -> Messaging
@@ -17,12 +19,15 @@ struct TabPager<Life: View, Messaging: View>: View {
     var body: some View {
         PagerController(
             isSwipeEnabled: isSwipeEnabled,
+            lifeHasBottomTabs: lifeHasBottomTabs,
+            messagingHasBottomTabs: messagingHasBottomTabs,
             selection: $selection,
             life: life(),
             messaging: messaging()
         )
-        // Edge-to-edge host; `PagerHostController` pins its `scrollView.bottomAnchor` to UIKit's native
-        // `view.keyboardLayoutGuide.topAnchor` for 1:1 native keyboard tracking (show, hide, interactive swipe-down).
+        // Edge-to-edge host; `PagerHostController` keeps both tab `UIHostingController`s full-screen (never resized
+        // on keyboard drag) and drives only the active tab's `additionalSafeAreaInsets.bottom` from UIKit's native
+        // `view.keyboardLayoutGuide` as `max(tabsRoom, keyboardAboveHome)` — zero bounce, zero ThreadView rebuilds.
         .ignoresSafeArea()
     }
 }
@@ -31,6 +36,8 @@ struct TabPager<Life: View, Messaging: View>: View {
 /// paging `UIScrollView`, keeping UIKit's native safe-area and `.safeAreaBar` scroll-edge blur intact on every tab.
 private struct PagerController<Life: View, Messaging: View>: UIViewControllerRepresentable {
     let isSwipeEnabled: Bool
+    let lifeHasBottomTabs: Bool
+    let messagingHasBottomTabs: Bool
     @Binding var selection: AppTab
     let life: Life
     let messaging: Messaging
@@ -39,6 +46,8 @@ private struct PagerController<Life: View, Messaging: View>: UIViewControllerRep
         PagerHostController(
             initialTab: selection,
             isSwipeEnabled: isSwipeEnabled,
+            lifeHasBottomTabs: lifeHasBottomTabs,
+            messagingHasBottomTabs: messagingHasBottomTabs,
             life: life,
             messaging: messaging,
             onSelect: { selection = $0 }
@@ -47,7 +56,14 @@ private struct PagerController<Life: View, Messaging: View>: UIViewControllerRep
 
     func updateUIViewController(_ host: PagerHostController<Life, Messaging>, context: Context) {
         host.onSelect = { selection = $0 }
-        host.update(life: life, messaging: messaging, isSwipeEnabled: isSwipeEnabled, selection: selection)
+        host.update(
+            life: life,
+            messaging: messaging,
+            isSwipeEnabled: isSwipeEnabled,
+            lifeHasBottomTabs: lifeHasBottomTabs,
+            messagingHasBottomTabs: messagingHasBottomTabs,
+            selection: selection
+        )
     }
 }
 
@@ -57,7 +73,10 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
     let messagingController: UIHostingController<Messaging>
     var onSelect: (AppTab) -> Void
 
+    private let keyboardTracker = UIView()
     private var displayed: AppTab
+    private var lifeHasBottomTabs: Bool
+    private var messagingHasBottomTabs: Bool
     private var lastBoundsSize: CGSize = .zero
     private var transitionAnimator: UIViewPropertyAnimator?
     private var pendingRoots: (life: Life, messaging: Messaging)?
@@ -69,11 +88,15 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
     init(
         initialTab: AppTab,
         isSwipeEnabled: Bool,
+        lifeHasBottomTabs: Bool,
+        messagingHasBottomTabs: Bool,
         life: Life,
         messaging: Messaging,
         onSelect: @escaping (AppTab) -> Void
     ) {
         self.displayed = initialTab
+        self.lifeHasBottomTabs = lifeHasBottomTabs
+        self.messagingHasBottomTabs = messagingHasBottomTabs
         self.lifeController = UIHostingController(rootView: life)
         self.messagingController = UIHostingController(rootView: messaging)
         self.onSelect = onSelect
@@ -97,16 +120,20 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.backgroundColor = .clear
         scrollView.delegate = self
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scrollView)
-        // Pin edge-to-edge under the home indicator when the keyboard is hidden, and track the keyboard's exact top
-        // edge 1:1 on show, hide, and interactive swipe-down dismissal.
+
+        // Lightweight tracker pinned to UIKit's native `keyboardLayoutGuide` so `viewDidLayoutSubviews` tracks
+        // keyboard show, hide, and 1:1 interactive swipe-down without resizing `scrollView` or either hosting VC.
+        keyboardTracker.isUserInteractionEnabled = false
+        keyboardTracker.isHidden = true
+        keyboardTracker.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(keyboardTracker)
         view.keyboardLayoutGuide.usesBottomSafeArea = false
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            keyboardTracker.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            keyboardTracker.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            keyboardTracker.topAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            keyboardTracker.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
 
         let yield = EdgeYieldRecognizer(scrollView: scrollView)
@@ -125,9 +152,12 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let size = scrollView.bounds.size
+        let size = view.bounds.size
         guard size.width > 0, size.height > 0 else { return }
 
+        if scrollView.frame != view.bounds {
+            scrollView.frame = view.bounds
+        }
         let targetContentSize = CGSize(width: size.width * 2, height: size.height)
         if scrollView.contentSize != targetContentSize {
             scrollView.contentSize = targetContentSize
@@ -138,16 +168,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         if lifeController.view.frame != lifeFrame { lifeController.view.frame = lifeFrame }
         if messagingController.view.frame != messagingFrame { messagingController.view.frame = messagingFrame }
 
-        // Continuously cancel the inherited home-indicator safe area as `keyboardLayoutGuide` lifts `scrollView`
-        // off the bottom edge, so the composer sits flush above the keyboard with zero 34pt jump on interactive drag.
-        let lift = max(0, view.bounds.maxY - scrollView.frame.maxY)
-        let bottomCancel = -min(view.safeAreaInsets.bottom, lift)
-        if lifeController.additionalSafeAreaInsets.bottom != bottomCancel {
-            lifeController.additionalSafeAreaInsets.bottom = bottomCancel
-        }
-        if messagingController.additionalSafeAreaInsets.bottom != bottomCancel {
-            messagingController.additionalSafeAreaInsets.bottom = bottomCancel
-        }
+        applyBottomSafeArea()
 
         if lastBoundsSize.width != size.width {
             lastBoundsSize = size
@@ -160,7 +181,42 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         }
     }
 
-    func update(life: Life, messaging: Messaging, isSwipeEnabled: Bool, selection: AppTab) {
+    /// Monotonic bottom safe area: `max(tabsRoom, keyboardAboveHome)` on the active tab so the composer never
+    /// dips or overshoots on focus and tracks interactive keyboard swipe-down 1:1 without resizing `ThreadView`.
+    private func applyBottomSafeArea() {
+        let homeIndicator = view.safeAreaInsets.bottom
+        let tabsRoom = max(
+            0,
+            Metrics.CompactTab.gap - Metrics.Spacing.s + Metrics.CompactTab.pillHeight + Metrics.CompactTab.edge
+                - homeIndicator
+        )
+        let keyboardOverlap = max(0, view.bounds.maxY - keyboardTracker.frame.minY)
+        let keyboardAboveHome = max(0, keyboardOverlap - homeIndicator)
+        let lifeBottom = max(lifeHasBottomTabs ? tabsRoom : 0, displayed == .life ? keyboardAboveHome : 0)
+        let messagingBottom = max(
+            messagingHasBottomTabs ? tabsRoom : 0, displayed == .messaging ? keyboardAboveHome : 0
+        )
+        if abs(lifeController.additionalSafeAreaInsets.bottom - lifeBottom) > 0.25 {
+            lifeController.additionalSafeAreaInsets.bottom = lifeBottom
+        }
+        if abs(messagingController.additionalSafeAreaInsets.bottom - messagingBottom) > 0.25 {
+            messagingController.additionalSafeAreaInsets.bottom = messagingBottom
+        }
+    }
+
+    func update(
+        life: Life,
+        messaging: Messaging,
+        isSwipeEnabled: Bool,
+        lifeHasBottomTabs: Bool,
+        messagingHasBottomTabs: Bool,
+        selection: AppTab
+    ) {
+        let tabsChanged =
+            self.lifeHasBottomTabs != lifeHasBottomTabs || self.messagingHasBottomTabs != messagingHasBottomTabs
+        self.lifeHasBottomTabs = lifeHasBottomTabs
+        self.messagingHasBottomTabs = messagingHasBottomTabs
+        if tabsChanged { applyBottomSafeArea() }
         if isMoving {
             // Defer SwiftUI rootView re-diffing until the horizontal glide settles so finger-lift tab-pill sync
             // never triggers a mid-deceleration commit hitch.
