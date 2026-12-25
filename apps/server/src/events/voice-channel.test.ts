@@ -7,7 +7,6 @@ import { HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { readPeople } from "../memory/people/read-people";
-import { encode } from "../memory/store/page-cursor";
 import { localDate } from "../memory/time/zone-store";
 import { voiceUnitId } from "../memory/units/unit-ids";
 import type { transcripts } from "../memory/units/unit-words";

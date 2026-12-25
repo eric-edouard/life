@@ -61,6 +61,20 @@ declare module "*/setup-state.js" {
     name: string;
   }[];
   export const enterPair: (app: { phonePaired?: boolean } | null) => void;
+  export const hasPairedPendantIn: (
+    ints:
+      | readonly {
+          id?: string;
+          requirements?: readonly {
+            done?: boolean;
+            kind?: string;
+            what?: string;
+          }[];
+          state?: string;
+        }[]
+      | null
+      | undefined
+  ) => boolean;
   export const notePhoneOnPairStep: (app: {
     phonePaired?: boolean;
     started?: boolean;
