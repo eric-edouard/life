@@ -70,12 +70,15 @@ import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
+import com.ericedouard.life.voice.ClipAudio
 import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.MediaPlayerBackend
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import com.ericedouard.life.voice.PlaybackStore
 import com.ericedouard.life.voice.PrefsSpeedPreference
 import com.ericedouard.life.voice.QuietRangesAPI
+import com.ericedouard.life.voice.RecordingPlayCoordinator
+import com.ericedouard.life.voice.RecordingsAPI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -105,12 +108,14 @@ class Store(private val context: Context) {
 
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
         syncVoicePairingId()
+        scope.launch(Dispatchers.IO) { clipAudioOrNull?.clearOthers(currentVoicePairingId()) }
         UploadWorker.start(context, now = true, hasPaired = true)
         settlePushToken()
     }, moved = {
         syncVoicePairingId()
         fixes.clear()
         playbackOrNull?.forget()
+        clearClipCache()
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -174,6 +179,7 @@ class Store(private val context: Context) {
         HomeWidget.refresh(context)
         settings.forgetReminders()
         playbackOrNull?.forget()
+        clearClipCache()
     }
 
     /** Life's connector under the pairing held now; null when not paired. */
@@ -185,6 +191,13 @@ class Store(private val context: Context) {
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+
+    /** Cited recording lookups (`/turns/clip`, `/conversations/{id}`, `/transcripts/{id}/audio`), under the active voice pairing. */
+    fun recordings(): RecordingsAPI? = pairing.pairing?.let { RecordingsAPI(it, macLink.client(it.macLink)) }
+
+    /** Recordings API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
+    fun recordingsFor(expectedPairingId: String): RecordingsAPI? =
+        pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { RecordingsAPI(it, macLink.client(it.macLink)) }
 
     /** Voice API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
     fun ownerVoiceFor(expectedPairingId: String): OwnerVoiceAPI? =
@@ -198,6 +211,26 @@ class Store(private val context: Context) {
     }
 
     @Volatile private var playbackOrNull: PlaybackStore? = null
+    @Volatile private var clipAudioOrNull: ClipAudio? = null
+
+    /** Pairing-isolated cache of voice-server clip files (`cacheDir/clips/<hash(voicePairingId)>/<job>.ogg`). */
+    val clipAudio by lazy {
+        ClipAudio(
+            folder = File(context.cacheDir, CLIPS_DIR),
+            pairingIdOf = ::voicePairingId,
+            activePairing = { pairing.pairing },
+            fetchAudio = { target, job -> RecordingsAPI(target, macLink.client(target.macLink)).jobAudio(job) },
+        ).also { clipAudioOrNull = it }
+    }
+
+    private fun clearClipCache() {
+        clipAudioOrNull?.clear() ?: runCatching { File(context.cacheDir, CLIPS_DIR).deleteRecursively() }
+    }
+
+    /** One shared clip-download & rapid-tap coordinator for `ReadAlong` and `MatterEvidenceRow`. */
+    val recordingPlay by lazy {
+        RecordingPlayCoordinator(playback, clipAudio, ::currentVoicePairingId)
+    }
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
@@ -286,6 +319,7 @@ class Store(private val context: Context) {
     val askRecords = AnswerStore(prefs)
 
     companion object {
+        const val CLIPS_DIR = "clips"
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {
