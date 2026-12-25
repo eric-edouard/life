@@ -1187,9 +1187,12 @@ private struct EntryView: View {
                                 {
                                     Spacer(minLength: Metrics.Spacing.xs)
                                     QuietChip("Try again") {
+                                        life.reportUiFailure("ask_life", action: "retry")
                                         _ = thread.ask(
                                             entry.words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
                                     }
+                                    .onAppear { life.reportUiFailure("ask_life", action: "shown") }
+                                    .onDisappear { life.clearUiFailure("ask_life") }
                                     .fixedSize()
                                 }
                             }

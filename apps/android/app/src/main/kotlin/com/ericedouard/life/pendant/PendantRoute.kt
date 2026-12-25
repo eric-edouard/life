@@ -61,6 +61,32 @@ data object PendantPage : Page {
         val now = tickingNow()
         val reading = pendantReading(app, now)
         val state = pendantState(app)
+        val openedAtMs = remember { android.os.SystemClock.elapsedRealtime() }
+        val reportedSync = remember { mutableSetOf<String>() }
+        LaunchedEffect(reading.line, status.link, isSyncOn) {
+            val syncState = when {
+                !isSyncOn -> "transcription_off"
+                reading.line is PendantReading.Line.NoPendant -> "not_paired"
+                reading.line is PendantReading.Line.Checking -> "checking"
+                reading.line is PendantReading.Line.OutOfRange || reading.line is PendantReading.Line.NotConnected -> "pendant_away"
+                status.link == PendantLink.Copying -> "from_pendant"
+                status.isUploading -> "from_phone"
+                status.queued > 0 -> "waiting_sync"
+                else -> "no_queue"
+            }
+            if (reportedSync.add(syncState)) {
+                val seconds = (android.os.SystemClock.elapsedRealtime() - openedAtMs) / 1000.0
+                app.store.reportProgress(
+                    com.ericedouard.life.settings.phone.PhoneReport.pendantSyncState(
+                        state = syncState,
+                        words = "unavailable",
+                        audioClock = "unknown",
+                        seconds = seconds,
+                        phoneBuild = com.ericedouard.life.BuildConfig.VERSION_CODE.toString(),
+                    ),
+                )
+            }
+        }
         val update by app.store.omiUpdater.step.collectAsStateWithLifecycle()
         var isConfirmingForget by remember { mutableStateOf(false) }
         KeepScreenOn(update.isRunning || status.catchUp != null || status.isUploading && status.queued >= CatchUp.BACKLOG)

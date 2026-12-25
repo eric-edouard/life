@@ -82,6 +82,7 @@ struct AgentWorkPage: View {
 
     /// His "Try again": back under the spinner, unlike the poll's own tries.
     private func refresh() {
+        if failure != nil { life.reportUiFailure("activity", action: "retry") }
         failure = nil
         Task { await life.refreshAgentWork() }
     }

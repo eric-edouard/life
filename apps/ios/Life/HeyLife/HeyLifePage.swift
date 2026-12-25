@@ -470,7 +470,12 @@ private struct HeyLifeStages: View {
             notNow
         case .heard: EmptyView()
         case .notHeard:
-            DayButton(title: "Try again", act: flow.tryIt)
+            DayButton(title: "Try again") {
+                life.reportUiFailure("hey_life", action: "retry")
+                flow.tryIt()
+            }
+            .onAppear { life.reportUiFailure("hey_life", action: "shown") }
+            .onDisappear { life.clearUiFailure("hey_life") }
             notNow
         case .notSure:
             DayButton(title: "Read a few lines more", act: flow.addSample)
@@ -539,7 +544,12 @@ private struct HeyLifeStages: View {
     }
 
     @ViewBuilder private var noAnswerWays: some View {
-        DayButton(title: "Try again", act: flow.checkAgain)
+        DayButton(title: "Try again") {
+            life.reportUiFailure("hey_life", action: "retry")
+            flow.checkAgain()
+        }
+        .onAppear { life.reportUiFailure("hey_life", action: "shown") }
+        .onDisappear { life.clearUiFailure("hey_life") }
         if isWalk { goOn } else { skip }
     }
 

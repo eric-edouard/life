@@ -163,6 +163,7 @@ internal fun ChatPageSends(
                         BasicText(end.text, style = small(brand.flag))
                         if (end.showRetry) {
                             Pill("Try again", primary = false) {
+                                app.store.reportUiFailure("chat_send", "retry")
                                 app.store.scope.launch { sends.tryAgain(one.id) }
                             }
                         }

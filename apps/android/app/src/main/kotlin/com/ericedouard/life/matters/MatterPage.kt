@@ -154,9 +154,16 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                     Pill("Mark as done", primary = true, Modifier.fillMaxWidth().padding(top = 8.dp)) { confirm = DONE }
                 }
 
+                androidx.compose.runtime.LaunchedEffect(problem, matter != null) {
+                    if (problem != null) app.store.reportUiFailure("matter", "shown")
+                    else if (matter != null) app.store.uiFailures.clear("matter")
+                }
                 problem?.let {
                     QuietNote(it)
-                    Pill("Try again", primary = false) { attempt++ }
+                    Pill("Try again", primary = false) {
+                        app.store.reportUiFailure("matter", "retry")
+                        attempt++
+                    }
                 }
 
                 if (matter == null) {

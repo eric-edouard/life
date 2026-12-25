@@ -128,6 +128,10 @@ private fun Choices(app: App) {
             }
         }
     }
+    androidx.compose.runtime.LaunchedEffect(updates.hasFailed) {
+        if (updates.hasFailed) app.store.reportUiFailure("updates", "shown")
+        else app.store.uiFailures.clear("updates")
+    }
     if (app.hasNewVersion) Box(Modifier.inset.padding(vertical = 8.dp)) { NewVersion(app.laterVersion.offered, updates.isPhonesTurn) }
     when {
         updates.isUnderWay -> {}

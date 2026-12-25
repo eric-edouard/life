@@ -69,6 +69,7 @@ struct MacSettingsView: View {
                 .foregroundStyle(Brand.muted)
                 .multilineTextAlignment(.center)
             Button {
+                UiFailureReporter.shared.record("settings", action: "retry") { _ = await Helper.run($0) }
                 Task { await store.load() }
             } label: {
                 Text("Try again")
@@ -80,6 +81,9 @@ struct MacSettingsView: View {
             .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            UiFailureReporter.shared.record("settings", action: "shown") { _ = await Helper.run($0) }
+        }
     }
 
     private func content(_ view: SettingsView) -> some View {
@@ -257,12 +261,17 @@ struct MacSettingsView: View {
                             .font(Brand.sans(Brand.TextSize.line))
                             .foregroundStyle(Brand.muted)
                         Button("Try again") {
+                            UiFailureReporter.shared.record("settings", action: "retry") { _ = await Helper.run($0) }
                             Task { await store.refresh() }
                         }
                         .buttonStyle(.plain)
                         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                         .foregroundStyle(Brand.fg)
                     }
+                    .onAppear {
+                        UiFailureReporter.shared.record("settings", action: "shown") { _ = await Helper.run($0) }
+                    }
+                    .onDisappear { UiFailureReporter.shared.clear("settings") }
                 }
 
                 if let key = detailSettingKey, let setting = view.setting(key) ?? detailFallback {

@@ -164,10 +164,53 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
         if (!update.isRunning) Wide("Cancel", primary = false, cancel)
         return
     }
+    val pairingStartedAtMs = remember { android.os.SystemClock.elapsedRealtime() }
     LaunchedEffect(phase) {
+        val kindName = ((if (isPicked) pickedKind ?: store.kind else worn) ?: PendantKind.Omi).name.lowercase()
+        val seconds = (android.os.SystemClock.elapsedRealtime() - pairingStartedAtMs) / 1000.0
+        val pairingState = when (phase) {
+            PendantPairing.Asking -> "unauthorized"
+            PendantPairing.Looking -> "scanning"
+            is PendantPairing.Choosing -> "several_nearby"
+            PendantPairing.Pairing -> "connecting"
+            PendantPairing.Paired -> "ready"
+            is PendantPairing.Failed -> "disconnected"
+        }
+        app.store.reportProgress(
+            com.ericedouard.life.settings.phone.PhoneReport.pendant(
+                event = "pendant_pairing_state",
+                kind = kindName,
+                seconds = seconds,
+                state = pairingState,
+            ),
+        )
         when (phase) {
-            is PendantPairing.Failed -> app.store.reportUiFailure("pendant_pair", "shown")
-            PendantPairing.Paired -> app.store.uiFailures.clear("pendant_pair")
+            is PendantPairing.Failed -> {
+                app.store.reportUiFailure("pendant_pair", "shown")
+                val reason = when (phase.reason) {
+                    Reason.NoneHeard -> "scan_timed_out"
+                    Reason.DidNotPair -> "did_not_pair"
+                    else -> "nothing_answered"
+                }
+                app.store.reportProgress(
+                    com.ericedouard.life.settings.phone.PhoneReport.pendant(
+                        event = "pendant_pairing_failed",
+                        kind = kindName,
+                        seconds = seconds,
+                        reason = reason,
+                    ),
+                )
+            }
+            PendantPairing.Paired -> {
+                app.store.uiFailures.clear("pendant_pair")
+                app.store.reportProgress(
+                    com.ericedouard.life.settings.phone.PhoneReport.pendant(
+                        event = "pendant_paired",
+                        kind = kindName,
+                        seconds = seconds,
+                    ),
+                )
+            }
             else -> {}
         }
     }

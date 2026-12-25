@@ -181,6 +181,7 @@ data class CardPage(val ref: String) : Page {
                         }
                     }
                     CardLoadPhase.OutOfReach -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        androidx.compose.runtime.LaunchedEffect(Unit) { app.store.reportUiFailure("card_action", "shown") }
                         QuietNote("Your computer isn’t answering right now.")
                         Pill("Try again", primary = false) {
                             app.store.reportUiFailure("card_action", "retry")
@@ -188,6 +189,7 @@ data class CardPage(val ref: String) : Page {
                         }
                     }
                     is CardLoadPhase.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        androidx.compose.runtime.LaunchedEffect(phase.reason) { app.store.reportUiFailure("card_action", "shown") }
                         QuietNote(phase.reason)
                         Pill("Try again", primary = false) {
                             app.store.reportUiFailure("card_action", "retry")
@@ -196,6 +198,7 @@ data class CardPage(val ref: String) : Page {
                     }
                     CardLoadPhase.NotFound -> Evidence(app, activeRef)
                     is CardLoadPhase.Ask -> {
+                        androidx.compose.runtime.LaunchedEffect(activeRef) { app.store.uiFailures.clear("card_action") }
                         val shown = ask ?: return@ScrollingColumn
                         shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                         RequestCard(

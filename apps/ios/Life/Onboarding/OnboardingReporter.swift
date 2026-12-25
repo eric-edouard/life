@@ -113,3 +113,18 @@ final class OnboardingReporter {
         }
     }
 }
+
+@MainActor
+extension LifeStore {
+    /// Best-effort post-setup UI failure/retry telemetry (`POST /reporting/phone`, gated by `reporting.diagnostics`).
+    func reportUiFailure(_ surface: String, action: String) {
+        guard isPaired, !isOutOfReach else { return }
+        let api = self.api
+        let report = PhoneReport.FailureTracker.shared.record(surface, action: action)
+        Task { try? await api.reportToDeveloper(report) }
+    }
+
+    func clearUiFailure(_ surface: String) {
+        PhoneReport.FailureTracker.shared.clear(surface)
+    }
+}
