@@ -416,6 +416,8 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         onLoadPeople = { app.people.loadDirectory() },
                         contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                         visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                        draftEdits = app.draftEdits,
+                        onCommitEdit = { app.commitDraftEdit() },
                     )
                 } else {
                     QuietNote("All done here.")

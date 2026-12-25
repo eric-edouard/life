@@ -200,6 +200,16 @@ class Answers(
     /** Takes back an answer kept for later; refused once it is on its way. */
     fun cancelQueued(ref: String) = queue.cancel(ref)
 
+    /** Saves a hand edit to a draft's words now, without sending or queuing offline (`AnswerRequest.editing`, A161). */
+    suspend fun editDraft(request: AnswerRequest): ActionState {
+        follow()
+        if (request.edit == null || request.options.isNotEmpty() || outOfReach.value) {
+            return ActionState.Failed(ActionFailure("Your computer isn’t answering right now.", isRetryAllowed = true, kind = CallError.UNSENT))
+        }
+        val target = pairing() ?: return ActionState.notPaired
+        return sendAndWait(request, target, DeliveryMode.SEND_NOW, isSend = false)
+    }
+
     fun saidCaughtUp() = queue.saidCaughtUp()
 
     /** Life could not be reached: acts outside are off, his word about himself waits. */

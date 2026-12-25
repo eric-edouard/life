@@ -171,6 +171,8 @@ data class CardPage(val ref: String) : Page {
                             },
                             contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                             visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                            draftEdits = app.draftEdits,
+                            onCommitEdit = { app.commitDraftEdit() },
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(
