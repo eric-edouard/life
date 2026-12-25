@@ -225,7 +225,7 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
 public enum HeyLifeWait: String, Codable, Hashable, Sendable {
     /// The paired computer's voice check of this ask is in flight.
     case confirming
-    case missedWake
+    case missedWake = "missed_wake"
     case recording
     /// No check is in flight, and the pendant's audio has not reached the computer yet.
     case sending
