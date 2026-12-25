@@ -56,6 +56,8 @@ import com.ericedouard.life.home.HomeGlance
 import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.LocationStep
 import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.matters.MatterHistoryPage
+import com.ericedouard.life.matters.MatterInstructionsPage
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.messaging.CHAT_FILES_DIR
@@ -977,6 +979,8 @@ class App(application: Application) : AndroidViewModel(application) {
                     is SettingsPathPage -> page.path == SettingsPath.Privacy(PrivacyPage.Hidden)
                     is PersonPage -> page.ref in currentHidden.personRefs
                     is MatterPage -> page.id in currentHidden.allHiddenMatterIDs
+                    is MatterHistoryPage -> page.id in currentHidden.allHiddenMatterIDs
+                    is MatterInstructionsPage -> page.id in currentHidden.allHiddenMatterIDs
                     is ChatPage -> {
                         val resolved = chats.resolvedChatPage(page.target, page.around)
                         val target = resolved?.effectiveTarget ?: page.target
