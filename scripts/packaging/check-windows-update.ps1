@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('desktop','recovery')][string]$Mode = 'desktop',
+  [ValidateSet('desktop','recovery','recovery-rollback','recovery-repair')][string]$Mode = 'desktop',
   [Parameter(Mandatory = $true)][string]$Old,
   [Parameter(Mandatory = $true)][string]$Feed,
   [Parameter(Mandatory = $true)][string]$NewExe
@@ -416,9 +416,13 @@ if ($oldHash -eq $newHash) { throw 'N and N+1 are the same life.exe' }
 $null = Invoke-Life @('init', '--name', 'Sample', '--engine', 'codex', '--language', 'English')
 
 # Two local feed copies with ReleaseNotes: one with a wrong SHA256, one valid.
+$isRecovery = $Mode -in @('recovery', 'recovery-rollback', 'recovery-repair')
+$runBadFeed = $Mode -ne 'recovery-rollback'
+$runRollback = $Mode -in @('recovery', 'recovery-rollback')
+$runRepairAndApply = $Mode -ne 'recovery-rollback'
 $bad = New-FeedCopy 'feed-wrong-hash' $true
 $good = New-FeedCopy 'feed-valid' $false
-$trayPid = Start-Life $bad
+$trayPid = Start-Life $(if ($runBadFeed) { $bad } else { $good })
 
 # An app paired with N: register, a pairing code, the sign-in, its tokens.
 $redirect = 'http://localhost/callback'
@@ -453,32 +457,34 @@ Write-Host 'Paired an app with N'
 
 # 1) Bad feed: prompt appears with ReleaseNotes and no package downloaded; Later dismisses without downloading;
 #    reopening via the real tray menu and clicking Update checks the bad package, rejects it, logs the failure and recovers.
-$null = Assert-PromptShown $trayPid
-if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'A package was downloaded before user acceptance' }
-Write-Host "Prompt opened for $offeredVersion with ReleaseNotes and no premature download"
+if ($runBadFeed) {
+  $null = Assert-PromptShown $trayPid
+  if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'A package was downloaded before user acceptance' }
+  Write-Host "Prompt opened for $offeredVersion with ReleaseNotes and no premature download"
 
-$null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateLaterButton'
-$null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
-Start-Sleep -Seconds 5
-$null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 10
-if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'Choosing Later still downloaded a package' }
-if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'Choosing Later still installed an update' }
-Write-Host 'Later dismissed the prompt without downloading or installing'
+  $null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateLaterButton'
+  $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
+  Start-Sleep -Seconds 5
+  $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 10
+  if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'Choosing Later still downloaded a package' }
+  if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'Choosing Later still installed an update' }
+  Write-Host 'Later dismissed the prompt without downloading or installing'
 
-$null = Invoke-Uia -Action 'open-tray-item' -TrayPid $trayPid -Target "Update Life to $offeredVersion" -WithEllipsis
-$null = Assert-PromptShown $trayPid
-Write-Host 'Reopened update prompt from the native tray menu'
+  $null = Invoke-Uia -Action 'open-tray-item' -TrayPid $trayPid -Target "Update Life to $offeredVersion" -WithEllipsis
+  $null = Assert-PromptShown $trayPid
+  Write-Host 'Reopened update prompt from the native tray menu'
 
-$null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateNowButton'
-$null = Invoke-Uia -Action 'wait-status' -TrayPid $trayPid -Target $verifyError -Timeout 90
-if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'A package with the wrong hash was installed' }
-if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'A package with the wrong hash was kept' }
-if (!(Test-Gateway)) { throw 'N stopped on a wrong feed' }
-$badLog = Get-ChildItem (Join-Path $life 'state/log/*.jsonl') -ErrorAction SilentlyContinue |
-  Select-String -Pattern '"windows-update".*is not the file the feed names|is not the file the feed names.*"windows-update"'
-if (!$badLog) { throw 'Expected windows-update log proving the bad package hash was checked and refused' }
-Write-Host 'Accepted bad package via UI, verified rejection and recovery, and kept N running'
-Stop-Life
+  $null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateNowButton'
+  $null = Invoke-Uia -Action 'wait-status' -TrayPid $trayPid -Target $verifyError -Timeout 90
+  if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'A package with the wrong hash was installed' }
+  if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'A package with the wrong hash was kept' }
+  if (!(Test-Gateway)) { throw 'N stopped on a wrong feed' }
+  $badLog = Get-ChildItem (Join-Path $life 'state/log/*.jsonl') -ErrorAction SilentlyContinue |
+    Select-String -Pattern '"windows-update".*is not the file the feed names|is not the file the feed names.*"windows-update"'
+  if (!$badLog) { throw 'Expected windows-update log proving the bad package hash was checked and refused' }
+  Write-Host 'Accepted bad package via UI, verified rejection and recovery, and kept N running'
+  Stop-Life
+}
 
 # The paired gateway's local decision contract. Only the disposable build has an actionable offer.
 $updateDir = Join-Path $life 'state\host-update'
@@ -493,14 +499,8 @@ function Choose-Offer($Offer, [string]$Action) {
   [IO.File]::WriteAllText($temp,($decision | ConvertTo-Json -Compress))
   [IO.File]::Move($temp,(Join-Path $updateDir "decision-$($Offer.offerId).json"))
 }
-if ($Mode -eq 'recovery') {
-  $trayPid = Start-Life $good
-  $null = Assert-PromptShown $trayPid
-  $offer = Read-Update
-  Choose-Offer $offer 'later'
-  Wait-Until { $s = Read-Update; $s.deferred -and $s.offerId -and $s.offerId -ne $offer.offerId } 30 'Later to rotate the offer'
-  $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
-
+if ($isRecovery) {
+  $scriptPath = Join-Path $updateDir 'recover-update.ps1'
   # N+1's store is swapped between N's exit and N+1's start, so only N+1 meets it: polled fast, Update.exe is already
   # waiting on N.
   $store = Join-Path $life 'state/agent-service/agent-service.sqlite'
@@ -531,39 +531,48 @@ if ($Mode -eq 'recovery') {
     Move-Item -Path "$kept/*" -Destination (Split-Path $store) -Force
   }
 
-  # Before the write boundary: N+1 starts but can't read its store, so it never asks to convert. N must come back.
-  Choose-Offer (Read-Update) 'update'
-  Swap-Store ([Text.Encoding]::ASCII.GetBytes('not a database ' * 512))
-  Wait-Until { (Read-Update 'transaction').phase -eq 'preflight' -and (Read-Update 'helpers').version -eq $offeredVersion } 300 'the supervisor of N+1 to start under recovery'
-  $txn = Read-Update 'transaction'
-  if ($txn.shape -eq $txn.targetShape) { throw 'N and N+1 store data the same way: this rehearses nothing' }
-  $login = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').LifeRecovery
-  $scriptPath = Join-Path $updateDir 'recover-update.ps1'
-  if (!$login -or !$login.EndsWith('"' + $scriptPath + '"')) { throw 'Recovery missing at login' }
-  $watcher = Get-Process -Id $txn.watcher
-  if ($watcher.Path -ne $ps5) { throw 'Wrong recovery process' }
-  $early = Start-Process -FilePath $exe -ArgumentList 'validate' -PassThru
-  $null = $early.Handle
-  if (!$early.WaitForExit(60000) -or $early.ExitCode -ne 2) { throw "A command ran before the write boundary ($($early.ExitCode))" }
-  $watcher.Kill()
-  if (!$watcher.WaitForExit(15000)) { throw 'Could not interrupt recovery' }
-  # Life's own start picks the abandoned update up again, without a login.
-  Stop-Life
-  $null = Start-Process -FilePath $exe
-  Wait-Until { (Read-Update 'transaction').phase -in @('restoring', 'restarting', 'manual', 'repairNeeded', 'updated') } 720 'recovery to give up on N+1'
-  if ((Read-Update 'transaction').phase -notin @('restoring', 'restarting')) { throw "Recovery ended as '$((Read-Update 'transaction').phase)' before the write boundary" }
-  if (!$durable -or (Read-Durable) -ne $durable) { throw 'N+1 changed stored data before the write boundary' }
-  Restore-Store
-  Wait-Until { (Read-Update).phase -eq 'rolledBack' -and (Test-Gateway) } 850 'verified rollback'
-  if (Test-Path (Join-Path $updateDir "$($txn.id)/write-boundary.ack")) { throw 'Rolled back after the write boundary' }
-  if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash -or (Read-Update).offerId) { throw 'Rollback or suppression failed' }
-  $refresh = Get-Refreshed $client $refresh
-  if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after rollback' }
-  Write-Host 'Abandoned recovery resumed at start, restored N before the write boundary, verified health and pairing'
-  Stop-Life
-  # Reset just the disposable proof's failed-release suppression for a separate acceptance of the same N+1.
-  Move-Item "$updateDir/transaction.json" "$updateDir/rollback-proof.json"
-  Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
+  if ($runRollback) {
+    if ($runBadFeed) { $trayPid = Start-Life $good }
+    $null = Assert-PromptShown $trayPid
+    $offer = Read-Update
+    Choose-Offer $offer 'later'
+    Wait-Until { $s = Read-Update; $s.deferred -and $s.offerId -and $s.offerId -ne $offer.offerId } 30 'Later to rotate the offer'
+    $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
+
+    # Before the write boundary: N+1 starts but can't read its store, so it never asks to convert. N must come back.
+    Choose-Offer (Read-Update) 'update'
+    Swap-Store ([Text.Encoding]::ASCII.GetBytes('not a database ' * 512))
+    Wait-Until { (Read-Update 'transaction').phase -eq 'preflight' -and (Read-Update 'helpers').version -eq $offeredVersion } 300 'the supervisor of N+1 to start under recovery'
+    $txn = Read-Update 'transaction'
+    if ($txn.shape -eq $txn.targetShape) { throw 'N and N+1 store data the same way: this rehearses nothing' }
+    $login = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').LifeRecovery
+    if (!$login -or !$login.EndsWith('"' + $scriptPath + '"')) { throw 'Recovery missing at login' }
+    $watcher = Get-Process -Id $txn.watcher
+    if ($watcher.Path -ne $ps5) { throw 'Wrong recovery process' }
+    $early = Start-Process -FilePath $exe -ArgumentList 'validate' -PassThru
+    $null = $early.Handle
+    if (!$early.WaitForExit(60000) -or $early.ExitCode -ne 2) { throw "A command ran before the write boundary ($($early.ExitCode))" }
+    $watcher.Kill()
+    if (!$watcher.WaitForExit(15000)) { throw 'Could not interrupt recovery' }
+    # Life's own start picks the abandoned update up again, without a login.
+    Stop-Life
+    $null = Start-Process -FilePath $exe
+    Wait-Until { (Read-Update 'transaction').phase -in @('restoring', 'restarting', 'manual', 'repairNeeded', 'updated') } 720 'recovery to give up on N+1'
+    if ((Read-Update 'transaction').phase -notin @('restoring', 'restarting')) { throw "Recovery ended as '$((Read-Update 'transaction').phase)' before the write boundary" }
+    if (!$durable -or (Read-Durable) -ne $durable) { throw 'N+1 changed stored data before the write boundary' }
+    Restore-Store
+    Wait-Until { (Read-Update).phase -eq 'rolledBack' -and (Test-Gateway) } 850 'verified rollback'
+    if (Test-Path (Join-Path $updateDir "$($txn.id)/write-boundary.ack")) { throw 'Rolled back after the write boundary' }
+    if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash -or (Read-Update).offerId) { throw 'Rollback or suppression failed' }
+    $refresh = Get-Refreshed $client $refresh
+    if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after rollback' }
+    Write-Host 'Abandoned recovery resumed at start, restored N before the write boundary, verified health and pairing'
+    Stop-Life
+    if (!$runRepairAndApply) { exit 0 }
+    # Reset just the disposable proof's failed-release suppression for a separate acceptance of the same N+1.
+    Move-Item "$updateDir/transaction.json" "$updateDir/rollback-proof.json"
+    Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
+  }
 
   # Past the write boundary: N+1's own conversion fails on a store no step can convert. The old app must never come
   # back over data a conversion touched: recovery parks, N+1 stays installed and its gateway still answers the phone.
@@ -657,7 +666,7 @@ $expected = "$offeredVersion.0"
 if ($version -ne $expected) { throw "life.exe reports $version, not $expected" }
 Write-Host "N+1 runs and reports $version"
 
-if ($Mode -eq 'recovery') {
+if ($isRecovery) {
   Wait-Until { (Read-Update).phase -eq 'updated' -and (Read-Update).current -eq $offeredVersion } 620 '90 seconds of stable replacement health'
   if (@(Get-ChildItem -Path "$updateDir/*/previous" -Directory).Count -ne 1) { throw 'Old copies of the app were left behind' }
 }

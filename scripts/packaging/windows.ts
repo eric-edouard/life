@@ -64,12 +64,14 @@ const VPK = join(
  * for its own host unless the `[win]` directive says otherwise, so a build on another system asks for Windows. */
 export function vpkArgs({
   icon,
+  noPortable = false,
   outDir,
   packDir,
   platform,
   version,
 }: {
   icon: string;
+  noPortable?: boolean;
   outDir: string;
   packDir: string;
   platform: string;
@@ -97,11 +99,31 @@ export function vpkArgs({
     "--skipVeloAppCheck",
     "--shortcuts",
     "StartMenuRoot",
+    ...(noPortable ? ["--noPortable"] : []),
   ];
 }
 
-/** The zips' downloads, kept between builds. */
-const CACHE = join(OUT, "downloads");
+/** The zips' downloads, kept between builds outside `dist/windows` so each build's clean slate never wipes them. */
+const CACHE = join(ROOT, "dist", "windows-cache", "downloads");
+
+/** Finds the single `lib/<tfm>` directory inside a Velopack `.nupkg` archive listing that carries `life.exe`. */
+export function nupkgAppPrefix(listing: string): string {
+  const prefixes = new Set<string>();
+  for (const raw of listing.split(/\r?\n/u)) {
+    const match = /^(lib\/[^/]+)\/life\.exe$/u.exec(
+      raw.trim().replaceAll("\\", "/")
+    );
+    if (match?.[1] !== undefined) {
+      prefixes.add(match[1]);
+    }
+  }
+  if (prefixes.size !== 1) {
+    throw new Error(
+      `windows: expected one lib/<tfm>/life.exe in nupkg, found ${prefixes.size}`
+    );
+  }
+  return [...prefixes][0] ?? "";
+}
 
 /** The tar that reads zip: Windows' own (bsdtar) by full path, since Git's GNU tar on a runner's PATH reads `D:\…` as a
  * remote host; the system's elsewhere. */
@@ -346,7 +368,7 @@ async function stageScreen(app: string) {
   }
 }
 
-async function build(version: string) {
+function ensureWindowsIroh() {
   // Bun skips foreign optional dependencies on a normal Mac install. A bundle
   // without the Windows binding would install but leave phone pairing unusable.
   try {
@@ -359,9 +381,9 @@ async function build(version: string) {
       "Install the locked Windows phone link with bun install --frozen-lockfile --ignore-scripts --os=win32 --cpu=x64 before packaging."
     );
   }
-  await rm(OUT, { force: true, recursive: true });
-  await mkdir(APP, { recursive: true });
+}
 
+async function compileLifeExe(version: string) {
   // life.exe: the Mac's helper, for Windows, with its own console, icon and version. The feed it updates from is baked
   // in (nothing sets a variable on his PC): the release's own, of the repo this build ships from.
   // Bun writes the exe's icon and version metadata only when it compiles ON Windows: off Windows the exe has none, and
@@ -410,51 +432,13 @@ async function build(version: string) {
       "windows: no LIFE_RELEASES_REPO, so this life.exe checks no updates"
     );
   }
+}
 
-  // The files it reads, its pinned tools and voice's server, all beside the exe (`core/paths.ts` puts `tools\bin` first
-  // on the PATH its children inherit).
-  await buildResources(join(APP, "resources"));
-  const shape = writeRollbackShape(join(APP, "resources"));
-  await copyGoogleClient(join(APP, "resources"));
-  await copyTelegramApp(join(APP, "resources"));
-  await copyFile(
-    join(ROOT, "apps", "voice-server", "scripts", "retrain-wake-model.py"),
-    join(APP, "resources", "retrain-wake-model.py")
-  );
-  await copyFile(
-    join(ROOT, "apps", "voice-server", "assets", "lk_ship_std.onnx"),
-    join(APP, "resources", "lk_ship_std.onnx")
-  );
-  await mkdir(join(APP, "licenses"), { recursive: true });
-  await copyFile(
-    join(ROOT, "licenses", "Apache-2.0.txt"),
-    join(APP, "licenses", "Apache-2.0.txt")
-  );
-  await copyFile(join(ROOT, "NOTICE"), join(APP, "licenses", "NOTICE"));
-  await copyWindowsT3(process.env.LIFE_WINDOWS_T3_BUNDLE, join(APP, "t3"));
-  const resticDest = resticBinaryPath(APP, "win32");
-  const bin = dirname(resticDest);
-  const tools = join(APP, "tools");
-  await unpackArchive(RESTIC_WINDOWS, bin);
-  await renameRestic(bin, basename(resticDest));
-  await unpackArchive(GOG_WINDOWS, bin);
-  const gitDir = join(tools, "git");
-  await unpackArchive(GIT_WINDOWS, gitDir, EXCLUDED_BUNDLED_GIT_TAR_PATHS);
-  await pruneAndVerifyBundledGit(gitDir);
-  if (process.env.LIFE_WINDOWS_LOCAL_SPEECH === "1") {
-    await stageLocalSpeech(APP);
-  }
-  // It installs the messaging server, and local speech where that is packaged.
-  const uv = await cachedDownload(UV_WINDOWS, CACHE);
-  await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
-  await stageWhatsApp(APP);
-  if (isWindows) {
-    await stageScreen(APP);
-    await stageWindowsSynapse(APP, TAR);
-    await stageWindowsBridges(APP, join(OUT, "bridge-tools"), unpackArchive);
-  }
-  await buildServer(join(APP, "resources", "voice-server"));
-
+async function packReleases(
+  version: string,
+  shape: string,
+  noPortable = false
+) {
   if (!existsSync(VPK)) {
     throw new Error(
       `windows: vpk is not installed: dotnet tool install -g vpk (looked in ${VPK})`
@@ -465,6 +449,7 @@ async function build(version: string) {
       VPK,
       ...vpkArgs({
         icon: ICON,
+        noPortable,
         outDir: RELEASES,
         packDir: APP,
         platform: process.platform,
@@ -485,12 +470,131 @@ async function build(version: string) {
   );
 }
 
+async function resolveNupkg(fromNupkg: string): Promise<string> {
+  if (fromNupkg.endsWith(".nupkg")) {
+    return fromNupkg;
+  }
+  const matches = (await readdir(fromNupkg)).filter((name) =>
+    name.endsWith("-full.nupkg")
+  );
+  if (matches.length !== 1 || matches[0] === undefined) {
+    throw new Error(
+      `windows: expected one *-full.nupkg in ${fromNupkg}, found ${matches.length}`
+    );
+  }
+  return join(fromNupkg, matches[0]);
+}
+
+/** Repacks an existing `-full.nupkg` for a new version (e.g. N+1 update checks): swaps in a freshly compiled `life.exe` and current rollback shape without rebuilding unchanged tools, bridges, Synapse or Rust helpers. */
+async function repackFromNupkg(version: string, fromNupkg: string) {
+  ensureWindowsIroh();
+  const nupkg = await resolveNupkg(fromNupkg);
+  await rm(OUT, { force: true, recursive: true });
+  await mkdir(APP, { recursive: true });
+  const listing = await execOk([TAR, "-tf", nupkg], { timeout: 300_000 });
+  const prefix = nupkgAppPrefix(listing);
+  await execOk(
+    [TAR, "-xf", nupkg, "-C", APP, "--strip-components", "2", prefix],
+    { timeout: 300_000 }
+  );
+  await rm(join(APP, "sq.version"), { force: true });
+  await compileLifeExe(version);
+  const shape = writeRollbackShape(join(APP, "resources"));
+  await packReleases(version, shape, true);
+}
+
+async function build(version: string) {
+  ensureWindowsIroh();
+  await rm(OUT, { force: true, recursive: true });
+  await mkdir(APP, { recursive: true });
+
+  const isWindows = process.platform === "win32";
+  await compileLifeExe(version);
+
+  // The files it reads, its pinned tools and voice's server, all beside the exe (`core/paths.ts` puts `tools\bin` first
+  // on the PATH its children inherit). Independent stages run concurrently.
+  const resources = join(APP, "resources");
+  const resticDest = resticBinaryPath(APP, "win32");
+  const bin = dirname(resticDest);
+  const gitDir = join(APP, "tools", "git");
+
+  const [shape] = await Promise.all([
+    (async () => {
+      await buildResources(resources);
+      const nextShape = writeRollbackShape(resources);
+      await Promise.all([
+        copyGoogleClient(resources),
+        copyTelegramApp(resources),
+        copyFile(
+          join(
+            ROOT,
+            "apps",
+            "voice-server",
+            "scripts",
+            "retrain-wake-model.py"
+          ),
+          join(resources, "retrain-wake-model.py")
+        ),
+        copyFile(
+          join(ROOT, "apps", "voice-server", "assets", "lk_ship_std.onnx"),
+          join(resources, "lk_ship_std.onnx")
+        ),
+        process.env.LIFE_WINDOWS_LOCAL_SPEECH === "1"
+          ? stageLocalSpeech(APP)
+          : Promise.resolve(),
+      ]);
+      return nextShape;
+    })(),
+    (async () => {
+      await mkdir(join(APP, "licenses"), { recursive: true });
+      await Promise.all([
+        copyFile(
+          join(ROOT, "licenses", "Apache-2.0.txt"),
+          join(APP, "licenses", "Apache-2.0.txt")
+        ),
+        copyFile(join(ROOT, "NOTICE"), join(APP, "licenses", "NOTICE")),
+      ]);
+    })(),
+    copyWindowsT3(process.env.LIFE_WINDOWS_T3_BUNDLE, join(APP, "t3")),
+    (async () => {
+      await unpackArchive(RESTIC_WINDOWS, bin);
+      await renameRestic(bin, basename(resticDest));
+      await unpackArchive(GOG_WINDOWS, bin);
+    })(),
+    (async () => {
+      await unpackArchive(GIT_WINDOWS, gitDir, EXCLUDED_BUNDLED_GIT_TAR_PATHS);
+      await pruneAndVerifyBundledGit(gitDir);
+    })(),
+    // It installs the messaging server, and local speech where that is packaged.
+    (async () => {
+      const uv = await cachedDownload(UV_WINDOWS, CACHE);
+      await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
+    })(),
+    stageWhatsApp(APP),
+    ...(isWindows
+      ? [
+          stageScreen(APP),
+          stageWindowsSynapse(APP, TAR),
+          stageWindowsBridges(APP, join(OUT, "bridge-tools"), unpackArchive),
+        ]
+      : []),
+    buildServer(join(resources, "voice-server")),
+  ]);
+
+  await packReleases(version, shape);
+}
+
 if (import.meta.main) {
   const {
     positionals: [version = process.env.LIFE_VERSION ?? DEFAULT_VERSION],
+    values,
   } = parseScriptArgs({
     allowPositionals: true,
-    usage: "Usage: bun scripts/packaging/windows.ts [version]",
+    options: { "from-nupkg": { type: "string" } },
+    usage:
+      "Usage: bun scripts/packaging/windows.ts [version] [--from-nupkg <nupkg-or-releases-dir>]",
   });
-  await build(version);
+  await (values["from-nupkg"] !== undefined && values["from-nupkg"] !== ""
+    ? repackFromNupkg(version, values["from-nupkg"])
+    : build(version));
 }
