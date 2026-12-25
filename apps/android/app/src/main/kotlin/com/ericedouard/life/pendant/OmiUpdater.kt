@@ -173,7 +173,8 @@ class OmiUpdater(
             when (val state = next.state) {
                 is OmiUpdateState.NotInstalled -> {
                     store.updatesNotInstalled++
-                    emitReport("failed", elapsedSeconds, reason = "not_installed")
+                    // Unreachable already emitted failed/no_reconnect; don't double-report if it later answers old firmware.
+                    if (before?.isRunning == true) emitReport("failed", elapsedSeconds, reason = "not_installed")
                 }
                 OmiUpdateState.Installed -> {
                     store.updatesNotInstalled = 0

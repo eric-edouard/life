@@ -149,7 +149,10 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
                 SyncService.start(context)
                 app.store.omiUpdater.ask(it)
             },
-            lookAgain = store.nextCopy::ask,
+            lookAgain = {
+                SyncService.start(context)
+                store.nextCopy.ask()
+            },
         )
         if (!update.isRunning) Wide("Cancel", primary = false, cancel)
         return

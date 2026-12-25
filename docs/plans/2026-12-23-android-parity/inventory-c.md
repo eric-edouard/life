@@ -78,12 +78,12 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
-| C44 | Offers the bundled update only to versions it is safe on | `Kit/PendantProtocol/OmiFirmwareUpdate.swift` | | built, tested without an Omi; stays off his phone until one real Omi was updated | Same rules, same pinned SHA-256, on the very bytes handed to the uploader (`OmiImage`) | |
-| C45 | Needs 30% battery or a charger | same | | built, tested without an Omi; stays off his phone until one real Omi was updated | Same, read on the live link right before the start: nothing remembered counts | |
-| C46 | Warns that recordings from 3.0.19 and older cannot be read afterwards | `OmiUpdateCard.swift` | | built, tested without an Omi; stays off his phone until one real Omi was updated | On the card, then a dialog whose main button keeps them. From 3.0.22 on the ring survives the update, and a whole copy must have ended on that link before it starts (never "nothing left on it": custody firmware records while held) | |
-| C47 | Shows upload progress and restart, and cannot be dismissed while running | `OmiUpdateCard.swift`, `Life/Pendant/OmiFirmwareUpdater.swift` | | built, tested without an Omi; stays off his phone until one real Omi was updated | Nordic `mcumgr-ble`, inside the foreground service; the page shows nothing else meanwhile | |
-| C48 | Says installed only after reading the new version back. Offers one more try | same | | built, tested without an Omi; stays off his phone until one real Omi was updated | Same; the tries are kept over a restart of the app | |
-| C49 | Sync holds off during the update and resumes after | `DrainCoordinator.swift` (`holdForFirmwareUpdate`) | | built, tested without an Omi; stays off his phone until one real Omi was updated | No hold to keep: the one loop that copies also runs the update | |
+| C44 | Offers the bundled update only to versions it is safe on | `Kit/PendantProtocol/OmiFirmwareUpdate.swift` | | open #5091: main has the tested rules with nothing on screen | Same rules, same pinned SHA-256 | |
+| C45 | Needs 30% battery or a charger | same | | open #5091: main has the tested rules with nothing on screen | Same | |
+| C46 | Warns that recordings from 3.0.19 and older cannot be read afterwards | `OmiUpdateCard.swift` | | open #5091: main has the refusal rule, no dialog | Dialog | |
+| C47 | Shows upload progress and restart, and cannot be dismissed while running | `OmiUpdateCard.swift`, `Life/Pendant/OmiFirmwareUpdater.swift` | | open #5091 | Nordic `mcumgr-android`, inside the foreground service | |
+| C48 | Says installed only after reading the new version back. Offers one more try | same | | open #5091 | Same | |
+| C49 | Sync holds off during the update and resumes after | `DrainCoordinator.swift` (`holdForFirmwareUpdate`) | | open #5091 | Same hold | |
 
 ## 5. Upload, sync and backup
 

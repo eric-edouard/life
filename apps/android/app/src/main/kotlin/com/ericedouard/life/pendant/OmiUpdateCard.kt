@@ -118,7 +118,8 @@ fun OmiUpdateCard(step: OmiUpdateStep, offer: Offer?, omi: OmiFacts, isBehind: B
         BasicText(words.title, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, style = heading(if (words.isFlagged) brand.flag else brand.ink))
         val state = (step as? OmiUpdateStep.Run)?.state
         if (state is OmiUpdateState.Uploading) LinearProgressIndicator(
-            { state.sent.toFloat() / state.total }, Modifier.fillMaxWidth(), color = brand.ink, trackColor = brand.tint,
+            { if (state.total > 0) (state.sent.toFloat() / state.total).coerceIn(0f, 1f) else 0f },
+            Modifier.fillMaxWidth(), color = brand.ink, trackColor = brand.tint,
         ) else if (step.isRunning || step == OmiUpdateStep.Checking) Busy()
         for (line in words.lines) BasicText(line, style = body(brand.muted))
         // Never the way forward the page pushes: it is his to want.

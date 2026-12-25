@@ -276,6 +276,48 @@ class OmiUpdaterTest {
         clock += 20_000L
         reported.versionRead("3.0.24")
         assertEquals(listOf("started" to null, "failed" to "not_installed"), reports.map { it.state to it.reason })
+
+        // Upload stall emits timed_out
+        reports.clear()
+        reported.ask(acceptsLoss = false)
+        assertTrue(reported.admits(OMI, Device("3.0.24"), hasCopied = true) { image })
+        clock += OmiUpdateRun.STALL_MILLIS
+        reported.tick()
+        assertEquals(listOf("started" to null, "failed" to "timed_out"), reports.map { it.state to it.reason })
+
+        // Unreachable -> NotInstalled does not double-report; Unreachable -> Installed still reports succeeded.
+        reports.clear()
+        reported.ask(acceptsLoss = false)
+        assertTrue(reported.admits(OMI, Device("3.0.24"), hasCopied = true) { image })
+        reported.send(OMI) { Upload(OmiUpdateEvent.Uploaded, OmiUpdateEvent.UploaderEnded(failed = false)) }
+        clock += OmiUpdateRun.RESTART_MILLIS
+        reported.tick()
+        assertEquals(listOf("started" to null, "failed" to "no_reconnect"), reports.map { it.state to it.reason })
+        reported.versionRead("3.0.24")
+        assertEquals(2, reports.size)
+
+        store.updatesNotInstalled = 0
+        reports.clear()
+        reported.ask(acceptsLoss = false)
+        assertTrue(reported.admits(OMI, Device("3.0.24"), hasCopied = true) { image })
+        reported.send(OMI) { Upload(OmiUpdateEvent.Uploaded, OmiUpdateEvent.UploaderEnded(failed = false)) }
+        clock += OmiUpdateRun.RESTART_MILLIS
+        reported.tick()
+        reported.versionRead("3.0.26")
+        assertEquals(listOf("started" to null, "failed" to "no_reconnect", "succeeded" to null), reports.map { it.state to it.reason })
+
+        // forget() clears step, awaitsVersion, and fromVersion.
+        reports.clear()
+        reported.ask(acceptsLoss = false)
+        assertTrue(reported.admits(OMI, Device("3.0.24"), hasCopied = true) { image })
+        reported.send(OMI) { Upload(OmiUpdateEvent.Uploaded, OmiUpdateEvent.UploaderEnded(failed = false)) }
+        assertTrue(reported.awaitsVersion(OMI))
+        reported.forget()
+        assertEquals(OmiUpdateStep.None, reported.step.value)
+        assertFalse(reported.awaitsVersion(OMI))
+        reports.clear()
+        reported.versionRead("3.0.26")
+        assertTrue(reports.isEmpty())
     }
 
     private companion object {
