@@ -12,6 +12,8 @@ import { swiftCodeOf } from "./gate-source.test";
 // phone's settings, Siri) has no environment and still goes through `LifeStore`.
 const APP = "apps/ios/Life/";
 const INJECTED_IN = `${APP}Root/LifeApp.swift`;
+const SYNC_STORE = `${APP}Sync/SyncStore.swift`;
+const SERVER_CLIENT_INIT = /\bServerClient(?:\.(?:init|pinned))?\s*\(/u;
 
 /** A top-level type or extension with its body: the formatter closes it on the first brace at the margin. */
 const TOP_LEVEL =
@@ -92,6 +94,17 @@ function lifeStoreEnvironmentCounts(sources: Record<string, string>) {
   return { declarations, files };
 }
 
+/** Files under `apps/ios/Life/` outside `Sync/SyncStore.swift` that construct a `ServerClient` directly. Pure. */
+function unpinnedServerClientFiles(sources: Record<string, string>) {
+  return Object.entries(sources)
+    .filter(
+      ([file, text]) =>
+        file !== SYNC_STORE && SERVER_CLIENT_INIT.test(swiftCodeOf(text))
+    )
+    .map(([file]) => file)
+    .toSorted();
+}
+
 const sources = Object.fromEntries(
   repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).map((file) => [
     file,
@@ -113,6 +126,28 @@ test("ios-life-store: a view reads the store it draws from its environment, neve
 test("ios-life-store: @Environment(LifeStore.self) usage stays at or below the shrinking cap", () => {
   expect(environmentCounts.declarations).toBeLessThanOrEqual(CAPS.declarations);
   expect(environmentCounts.files).toBeLessThanOrEqual(CAPS.files);
+});
+
+test("ios-life-store: no ServerClient is constructed outside Sync/SyncStore.swift", () => {
+  expect(unpinnedServerClientFiles(sources)).toEqual([]);
+  expect(
+    unpinnedServerClientFiles({
+      [SYNC_STORE]:
+        "let client = ServerClient(server: { nil }, token: { nil })",
+      [`${APP}DesignSystem/Bad.swift`]:
+        "// ServerClient() in a comment is fine\nlet c = ServerClient(server: { nil }, token: { nil })",
+      [`${APP}DesignSystem/Explicit.swift`]:
+        "let c = ServerClient.init(server: { nil }, token: { nil })",
+      [`${APP}DesignSystem/Pinned.swift`]:
+        "let c = ServerClient.pinned(pairing)",
+      [`${APP}DesignSystem/Ok.swift`]:
+        "// ServerClient() in a comment\nlet c: ServerClient? = nil",
+    })
+  ).toEqual([
+    `${APP}DesignSystem/Bad.swift`,
+    `${APP}DesignSystem/Explicit.swift`,
+    `${APP}DesignSystem/Pinned.swift`,
+  ]);
 });
 
 test("a made-up view that reads a store through LifeStore is caught, and only that", () => {
