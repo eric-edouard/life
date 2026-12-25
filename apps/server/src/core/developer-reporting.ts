@@ -326,8 +326,223 @@ const DiagnosticContext = z
   .optional();
 type DiagnosticContext = z.infer<typeof DiagnosticContext>;
 
+const DurationBucket = z.enum(["<2s", "2-10s", "10-60s", "60-300s", "300s+"]);
+const LatencyBucket = z.enum([
+  "<100ms",
+  "100-500ms",
+  "0.5-2s",
+  "2-10s",
+  "10s+",
+]);
+const Arch = z.enum(["arm64", "x64", "other"]);
+const OsMajor = z.string().regex(/^[a-z0-9_]{1,20}$/u);
+const RamBucket = z.enum(["<8gb", "8-16gb", "16-32gb", ">32gb"]);
+const CountBucket = z.enum(["1", "2", "3+"]);
+
+const InstallActiveEvent = z.strictObject({
+  event: z.literal("install_active"),
+  hasPhone: z.boolean(),
+  hasPendant: z.boolean(),
+  hasBackup: z.boolean(),
+  hasAgentService: z.boolean(),
+  hasVoice: z.boolean(),
+  arch: Arch.optional(),
+  osMajor: OsMajor.optional(),
+  ramBucket: RamBucket.optional(),
+});
+
+const FeatureUsedEvent = z.strictObject({
+  event: z.literal("feature_used"),
+  feature: z.enum([
+    "memory_search",
+    "memory_read_day",
+    "memory_read_person",
+    "memory_correct",
+    "memory_delete",
+    "card_answered",
+    "draft_sent",
+    "chat_list_read",
+    "chat_read",
+    "message_translated",
+    "chat_act",
+    "agent_task_started",
+    "todo_changed",
+    "appointment_changed",
+    "matter_read",
+    "backup_action",
+    "dictation",
+    "siri_intent",
+    "widget_tap",
+    "screen_control",
+    "unlock",
+    "other",
+  ]),
+  callerKind: z.enum(["phone", "agent", "connector"]).optional(),
+  outcome: z.enum(["ok", "error", "cancelled"]).optional(),
+  latencyBucket: LatencyBucket.optional(),
+  platform: Platform.optional(),
+  phoneBuild: PhoneBuild,
+});
+
+const CardDraftEditedEvent = z.strictObject({
+  event: z.literal("card_draft_edited"),
+  editCountBucket: CountBucket,
+});
+
+const CardWithdrawnEvent = z.strictObject({
+  event: z.literal("card_withdrawn"),
+  by: z.enum(["owner", "undo", "expired", "superseded", "other"]),
+});
+
+const LifeAskStoppedEvent = z.strictObject({
+  event: z.literal("life_ask_stopped"),
+  phase: z.enum(["queued", "streaming", "tool_running"]),
+  elapsedBucket: DurationBucket,
+});
+
+const AppRevokedEvent = z.strictObject({
+  event: z.literal("app_revoked"),
+  kind: z.enum(["phone", "agent", "other"]),
+});
+
+const SettingToggledEvent = z.strictObject({
+  event: z.literal("setting_toggled"),
+  settingKey: z.enum([
+    "agentService",
+    "backup",
+    "connector",
+    "updateChecks",
+    "neverSleep",
+    "screenOnPhone",
+    "unlockFromPhone",
+    "voice_speakers",
+    "voice_listensToCalls",
+    "voice_transcriber",
+    "phone_siri",
+    "phone_androidSyncOn",
+    "messaging_readReceipts",
+    "messaging_typing",
+    "messaging_agentReplies",
+    "other",
+  ]),
+  to: z.enum(["on", "off"]),
+  togglesIn60sBucket: CountBucket,
+});
+
+const AppSessionEvent = z.strictObject({
+  event: z.literal("app_session"),
+  startKind: z.enum([
+    "cold",
+    "warm",
+    "shortcut",
+    "push",
+    "widget",
+    "siri",
+    "share",
+  ]),
+  durationBucket: DurationBucket,
+  platform: PhonePlatform,
+  phoneBuild: PhoneBuild,
+});
+
+const ScreenDwellEvent = z.strictObject({
+  event: z.literal("screen_dwell"),
+  surface: UiSurface,
+  prevSurface: UiSurface.optional(),
+  dwellBucket: DurationBucket,
+  platform: PhonePlatform,
+  phoneBuild: PhoneBuild,
+});
+
+const ReadLatencyEvent = z.strictObject({
+  event: z.literal("read_latency"),
+  surface: UiSurface,
+  bucketMs: LatencyBucket,
+  outcome: z.enum(["ok", "timeout", "error"]),
+  platform: PhonePlatform,
+  phoneBuild: PhoneBuild,
+});
+
+const NetworkStateChangedEvent = z.strictObject({
+  event: z.literal("network_state_changed"),
+  state: z.enum(["online", "offline", "host_unreachable"]),
+  durationBucket: DurationBucket.optional(),
+  platform: PhonePlatform,
+  phoneBuild: PhoneBuild,
+});
+
+const WorkerRunEvent = z.strictObject({
+  event: z.literal("worker_run"),
+  worker: z.enum([
+    "push_token",
+    "news",
+    "upload",
+    "health_sync",
+    "sign_in",
+    "due_alert",
+    "other",
+  ]),
+  outcome: z.enum(["ok", "retry", "failed"]),
+  attemptBucket: CountBucket.optional(),
+  durationBucket: LatencyBucket.optional(),
+  platform: PhonePlatform,
+  phoneBuild: PhoneBuild,
+});
+
+const PushEvent = z.strictObject({
+  event: z.literal("push_event"),
+  kind: z.enum(["ask", "reminder", "news", "card", "token", "other"]),
+  outcome: z.enum([
+    "received",
+    "deleted",
+    "token_ok",
+    "token_failed",
+    "timeout",
+  ]),
+  platform: PhonePlatform,
+  phoneBuild: PhoneBuild,
+});
+
+const PermissionStateEvent = z.strictObject({
+  event: z.literal("permission_state"),
+  permission: z.enum([
+    "notifications",
+    "bluetooth",
+    "location",
+    "microphone",
+    "health",
+    "contacts",
+    "fda",
+    "automation",
+    "screen_recording",
+    "exact_alarm",
+    "other",
+  ]),
+  state: z.enum(["granted", "denied", "denied_permanently", "revoked"]),
+  platform: PhonePlatform,
+  phoneBuild: PhoneBuild,
+});
+
+const ServerAnalyticsEvent = z.union([
+  InstallActiveEvent,
+  FeatureUsedEvent,
+  CardDraftEditedEvent,
+  CardWithdrawnEvent,
+  LifeAskStoppedEvent,
+  AppRevokedEvent,
+  SettingToggledEvent,
+]);
+
 const PhoneEvent = z.union([
   UiFailureEvent,
+  FeatureUsedEvent,
+  AppSessionEvent,
+  ScreenDwellEvent,
+  ReadLatencyEvent,
+  NetworkStateChangedEvent,
+  WorkerRunEvent,
+  PushEvent,
+  PermissionStateEvent,
   z.strictObject({
     event: z.literal("voice_setup_state"),
     phoneBuild: PhoneBuild,
@@ -504,6 +719,7 @@ type Event =
   | z.infer<typeof Failures>
   | z.infer<typeof Features>
   | z.infer<typeof HostUpdateEvent>
+  | z.infer<typeof ServerAnalyticsEvent>
   | PhoneEvent;
 const projectKey = Object.fromEntries([["api_key", PROJECT]]);
 const MAX_PENDING = 8;
@@ -540,6 +756,7 @@ const captureOf = (
     ? PhoneEvent.safeParse(report)
     : ({ success: false } as const);
   const hostUpdate = HostUpdateEvent.safeParse(report);
+  const serverAnalytics = ServerAnalyticsEvent.safeParse(report);
   if (
     !(
       consent !== undefined &&
@@ -548,7 +765,8 @@ const captureOf = (
       (isDiagnostic ||
         Features.safeParse(report).success ||
         phone.success ||
-        hostUpdate.success)
+        hostUpdate.success ||
+        serverAnalytics.success)
     )
   ) {
     return undefined;
@@ -563,7 +781,9 @@ const captureOf = (
       ? phone.data
       : hostUpdate.success
         ? hostUpdate.data
-        : { event: String(report) };
+        : serverAnalytics.success
+          ? serverAnalytics.data
+          : { event: String(report) };
   // Never stamp host OS onto an older phone event that omitted `platform`.
   const platform: Platform | undefined = uiFailure.success
     ? (uiFailure.data.platform ?? HOST_PLATFORM)
@@ -681,12 +901,14 @@ export {
   captureOf,
   DiagnosticContext,
   drainReporting,
+  InstallActiveEvent,
   PhoneEvent,
   RepeatBucket,
   repeatBucketOf,
   reportToDeveloper,
   runFailureOf,
   sendToDeveloper,
+  ServerAnalyticsEvent,
   UiFailureEvent,
   UiSurface,
   VoiceStage,

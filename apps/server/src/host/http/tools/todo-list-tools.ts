@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 import { collectionPageOf } from "../../../core/collection-page";
+import { reportToDeveloper } from "../../../core/developer-reporting";
 import { isOn } from "../../../core/outputs";
+import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone, Refused } from "../../../core/refused";
 import { readObservation } from "../../../memory/reads/changes";
 import type { LedgerEntry } from "../../../records/ledger-entry";
@@ -51,6 +53,11 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     if (obs && said) {
       throw notDone("pass `said` or `obs`, not both.");
     }
+    reportToDeveloper(LIFE_STATE_DIR, {
+      event: "feature_used",
+      feature: "todo_changed",
+      callerKind: caller.isHisPhone ? "phone" : "connector",
+    });
     const readSavedDue = dueReader();
     let done: LedgerEntry;
     if (obs) {
