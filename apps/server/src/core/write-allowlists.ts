@@ -29,7 +29,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   "change-directory-entry": true,
   "chat-marks": true,
   "chat-sync": ["join-proof", "double-puppet"],
-  "computer-screen": ["ask"],
+  "computer-screen": ["ask", "forget", "install-ocr"],
   "connect-google": true,
   design: ["set", "reset-all", "undo"],
   "imessage-automation": ["off", "check"],

@@ -3,9 +3,11 @@ import { expect, test } from "bun:test";
 import {
   CLIPBOARD_MAX_BYTES,
   clipboardPreviewOf,
+  isValidBcp47Tag,
   isWindowsLockedOf,
   letGoOfScreenOnWindows,
   parseClipboardReadOutput,
+  parseWindowsOcrStatus,
   windowsClipboardReadCommand,
   windowsClipboardWriteCommand,
   writeClipboardOnWindows,
@@ -109,4 +111,31 @@ test("writeClipboardOnWindows rejects empty and oversized payloads before spawni
   ).toBe("too-large");
   // Multi-byte UTF-8: 22,000 3-byte chars = 66,000 bytes > 65,536.
   expect(await writeClipboardOnWindows("€".repeat(22_000))).toBe("too-large");
+});
+
+test("Windows OCR status parsing and BCP-47 tag validation accept valid tags and reject injection", () => {
+  expect(isValidBcp47Tag("fr-FR")).toBe(true);
+  expect(isValidBcp47Tag("zh-Hans-CN")).toBe(true);
+  expect(isValidBcp47Tag("en")).toBe(true);
+  expect(isValidBcp47Tag("")).toBe(false);
+  expect(isValidBcp47Tag("fr-FR'; calc.exe")).toBe(false);
+  expect(isValidBcp47Tag("../en-US")).toBe(false);
+
+  expect(parseWindowsOcrStatus({ code: 0, stdout: '{"ok":true}\n' })).toEqual({
+    language: undefined,
+    ok: true,
+  });
+  expect(
+    parseWindowsOcrStatus({
+      code: 0,
+      stdout: '{"ok":false,"language":"fr-FR"}\n',
+    })
+  ).toEqual({ language: "fr-FR", ok: false });
+  expect(
+    parseWindowsOcrStatus({
+      code: 0,
+      stdout: '{"ok":false,"language":"bad;tag"}\n',
+    })
+  ).toEqual({ language: undefined, ok: false });
+  expect(parseWindowsOcrStatus({ code: 1, stdout: "" })).toEqual({ ok: true });
 });

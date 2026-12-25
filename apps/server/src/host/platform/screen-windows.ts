@@ -166,3 +166,75 @@ export const readIsLockedOnWindows = async () => {
     ? null
     : isWindowsLockedOf(await exec([helper, "lock"], { timeout: 5000 }));
 };
+
+/** Validates a BCP-47 language tag before passing it to Windows capability install (pure). */
+export const isValidBcp47Tag = (tag: string) =>
+  /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/u.test(tag);
+
+/** Parses `life-screen.exe ocr-status` stdout into `{ ok, language? }` (pure). */
+export function parseWindowsOcrStatus({
+  code,
+  stdout,
+}: {
+  code: number;
+  stdout: string;
+}): { language?: string; ok: boolean } {
+  if (code !== 0) {
+    return { ok: true };
+  }
+  try {
+    const parsed = JSON.parse(stdout.trim()) as {
+      language?: unknown;
+      ok?: unknown;
+    };
+    const language =
+      typeof parsed.language === "string" && isValidBcp47Tag(parsed.language)
+        ? parsed.language
+        : undefined;
+    return { language, ok: parsed.ok === true };
+  } catch {
+    return { ok: true };
+  }
+}
+
+/** Checks Windows OCR language pack readiness via `life-screen.exe ocr-status` (bounded 3 s). */
+export const readOcrStatusOnWindows = async () => {
+  const helper = screenHelperOnWindows();
+  if (helper === undefined) {
+    return { ok: true };
+  }
+  return parseWindowsOcrStatus(
+    await exec([helper, "ocr-status"], { timeout: 3000 })
+  );
+};
+
+/**
+ * Asks Windows to install the missing OCR language capability on the owner's tap (owner ruling, 25 Dec 2026),
+ * falling back to Windows' Language & region settings pane if the capability command fails.
+ */
+export async function installOcrOnWindows(
+  language: string
+): Promise<"installed" | "opened-settings"> {
+  if (!isValidBcp47Tag(language)) {
+    throw new Error(`invalid language tag: ${language}`);
+  }
+  const capability = `Language.OCR~~~${language}~0.0.1.0`;
+  const result = await exec(
+    powershellCommandOf(
+      `Add-WindowsCapability -Online -Name '${capability}'`,
+      []
+    ),
+    { timeout: 60_000 }
+  );
+  if (result.code === 0) {
+    return "installed";
+  }
+  const opened = await exec(
+    powershellCommandOf("Start-Process 'ms-settings:regionlanguage'", []),
+    { timeout: 5000 }
+  );
+  if (opened.code !== 0) {
+    throw new Error("Life could not open Windows Language settings.");
+  }
+  return "opened-settings";
+}

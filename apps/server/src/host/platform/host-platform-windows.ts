@@ -28,8 +28,10 @@ import {
   helperBesideLife,
   readClipboardOnWindows,
   readIsLockedOnWindows,
+  readOcrStatusOnWindows,
   screenHelperOnWindows,
   writeClipboardOnWindows,
+  installOcrOnWindows,
 } from "./screen-windows";
 import {
   hasSpeechBundle,
@@ -138,6 +140,8 @@ export const WINDOWS_HOST: HostPlatform = {
   readResources: readWindowsResources,
   screenAccess: {
     ask: openMicrophoneSettings,
+    installOcr: installOcrOnWindows,
+    ocrStatus: readOcrStatusOnWindows,
     // Windows asks for neither the screen nor the hands.
     read: async () => ({
       accessibility: "done",

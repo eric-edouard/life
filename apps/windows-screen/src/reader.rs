@@ -25,6 +25,21 @@ pub fn reader() -> Result<Option<OcrEngine>> {
     }
 }
 
+/// JSON readiness report for `life-screen ocr-status`: `{"ok":true}` or `{"ok":false,"language":"..."}`.
+pub fn ocr_status_json() -> String {
+    match reader() {
+        Ok(Some(_)) => r#"{"ok":true}"#.to_string(),
+        Ok(None) => {
+            let lang = windows::Globalization::Language::CurrentInputMethodLanguageTag()
+                .ok()
+                .map(|tag| tag.to_string_lossy())
+                .filter(|s| !s.is_empty());
+            serde_json::json!({ "ok": false, "language": lang }).to_string()
+        }
+        Err(_) => r#"{"ok":false}"#.to_string(),
+    }
+}
+
 /// The lines of `picture`, top to bottom.
 pub fn words_in(engine: &OcrEngine, picture: &Picture) -> Result<Vec<String>> {
     let writer = DataWriter::new()?;
