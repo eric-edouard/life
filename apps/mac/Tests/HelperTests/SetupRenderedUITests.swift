@@ -885,24 +885,24 @@ internal struct SetupRenderedUITests {
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-ai-readiness.png"))
         }
 
-        // DeepSeek is visible immediately. Tapping it must disclose costs before setup starts.
-        let deepSeekButton: AnyObject = try #require(
+        // OpenRouter is visible immediately. Tapping it must disclose costs before setup starts.
+        let openRouterButton: AnyObject = try #require(
             RenderedSetupHarness.accessibilityTree(of: hosting).first {
                 $0.accessibilityRole?() == .button
-                    && (($0.accessibilityLabel?() ?? "").contains("DeepSeek")
-                        || ($0.accessibilityTitle?() ?? "").contains("DeepSeek"))
+                    && (($0.accessibilityLabel?() ?? "").contains("OpenRouter")
+                        || ($0.accessibilityTitle?() ?? "").contains("OpenRouter"))
             })
-        #expect(deepSeekButton.accessibilityPerformPress?() == true)
+        #expect(openRouterButton.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
         let disclosureText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(disclosureText.contains("OpenRouter runs everything, pay as you go"))
         #expect(disclosureText.contains("Continue with OpenRouter"))
         #expect(!ranInitOrOpenRouter)
-        // A second tap on the DeepSeek card while disclosure is pending must not bypass confirmation.
+        // A second tap on the OpenRouter card while disclosure is pending must not bypass confirmation.
         if let pendingCard = RenderedSetupHarness.accessibilityTree(of: hosting).first(where: {
             $0.accessibilityRole?() == .button
-                && (($0.accessibilityLabel?() ?? "").contains("DeepSeek")
-                    || ($0.accessibilityTitle?() ?? "").contains("DeepSeek"))
+                && (($0.accessibilityLabel?() ?? "").contains("OpenRouter")
+                    || ($0.accessibilityTitle?() ?? "").contains("OpenRouter"))
                 && !($0.accessibilityLabel?() ?? "").contains("Continue with OpenRouter")
                 && !($0.accessibilityTitle?() ?? "").contains("Continue with OpenRouter")
         }) {
