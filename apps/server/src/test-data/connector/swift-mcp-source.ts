@@ -194,6 +194,20 @@ function parseSwiftEncodableStructs(
       }
     }
   }
+  const aliasRe =
+    /\btypealias\s+(?<alias>[A-Za-z_]\w*)\s*=\s*(?<target>[A-Za-z_]\w*)\b/gu;
+  for (const swift of swiftSources.values()) {
+    for (const match of swift.matchAll(aliasRe)) {
+      const alias = match.groups?.alias;
+      const target = match.groups?.target;
+      if (alias !== undefined && target !== undefined && !map.has(alias)) {
+        const fields = map.get(target);
+        if (fields !== undefined) {
+          map.set(alias, fields);
+        }
+      }
+    }
+  }
   return map;
 }
 
