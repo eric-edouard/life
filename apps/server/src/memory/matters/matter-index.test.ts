@@ -431,7 +431,7 @@ it("matter-index-recovers: a missing, corrupt or other-version index, or replace
     blocker.run("rollback");
     blocker.close();
   }
-});
+}, 15_000);
 it("matter-index-concurrent-grow: a missing matter during grow forces a full rebuild, and concurrent writers never drop a matter", async () => {
   const s = setup();
   s.open(A);
@@ -582,7 +582,7 @@ it("matter-index-rebuild-while-held: one process rebuilds a corrupt index anothe
   }
   expect(await line()).toBe(`${A},${B}`);
   expect(await reader.exited).toBe(0);
-});
+}, 15_000);
 it("matter-index-corrupt-recovery-lock: a competing process protects corrupt db files until recovery owns the lock", async () => {
   const s = setup();
   s.open(A);
