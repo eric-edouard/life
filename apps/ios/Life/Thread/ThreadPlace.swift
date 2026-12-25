@@ -18,6 +18,9 @@ import UIKit
     private(set) var top: CGFloat = 0
     /// Whole screens of turns drawn above the ones he sees.
     var screensAbove = 0
+    /// Live visible height of the scroll viewport, kept non-observed so keyboard/composer motion never rebuilds
+    /// `ThreadView.body` when no turn is pinned.
+    var viewportHeight: CGFloat = 0
     var phase = ScrollPhase.idle
     /// His finger moved the thread since the last jump: after one, `isPositionedByUser` stays false under his flings.
     var isPlacedByHim = false

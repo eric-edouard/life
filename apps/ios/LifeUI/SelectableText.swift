@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 import UIKit
 
@@ -57,15 +58,50 @@ struct SelectableText: UIViewRepresentable {
         context.coordinator.assigned = text
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView view: UITextView, context: Context) -> CGSize? {
+    private final class HeightEntry: NSObject {
+        let width: CGFloat
+        let height: CGFloat
+        init(width: CGFloat, height: CGFloat) {
+            self.width = width
+            self.height = height
+        }
+    }
+
+    private static let heightCache: NSCache<NSAttributedString, HeightEntry> = {
+        let cache = NSCache<NSAttributedString, HeightEntry>()
+        cache.countLimit = 600
+        return cache
+    }()
+
+    /// Fast, shared-cache CoreText height measurement (avoids eager TextKit 2 `_performTextKit2LayoutCalculation`
+    /// on the main thread during SwiftUI `sizeThatFits` passes while scrolling).
+    private static func measureHeight(of text: NSAttributedString, width: CGFloat) -> CGFloat {
+        guard text.length > 0, width > 0 else { return 0 }
+        let roundedWidth = width.rounded(.toNearestOrAwayFromZero)
+        if let hit = heightCache.object(forKey: text), abs(hit.width - roundedWidth) < 0.5 {
+            return hit.height
+        }
+        let framesetter = CTFramesetterCreateWithAttributedString(text)
+        let fit = CTFramesetterSuggestFrameSizeWithConstraints(
+            framesetter,
+            CFRange(location: 0, length: 0),
+            nil,
+            CGSize(width: width, height: .greatestFiniteMagnitude),
+            nil
+        )
+        let height = ceil(fit.height)
+        heightCache.setObject(HeightEntry(width: roundedWidth, height: height), forKey: text)
+        return height
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView _: UITextView, context: Context) -> CGSize? {
         let width = proposal.width ?? UIView.layoutFittingExpandedSize.width
-        // Measuring lays the text out: a page's redraw (an overlay starting to close) must not pay it again.
-        if let last = context.coordinator.measured, last.width == width,
+        if let last = context.coordinator.measured, abs(last.width - width) < 0.5,
             last.text === text || last.text.isEqual(to: text)
         {
             return CGSize(width: width, height: last.height)
         }
-        let height = view.sizeThatFits(CGSize(width: width, height: .infinity)).height
+        let height = Self.measureHeight(of: text, width: width)
         context.coordinator.measured = (text, width, height)
         return CGSize(width: width, height: height)
     }
