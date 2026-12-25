@@ -5,5 +5,7 @@
 -keepattributes RuntimeVisibleAnnotations,Signature,InnerClasses,EnclosingMethod
 # JNA's desktop windows, which Android does not have.
 -dontwarn java.awt.**
+# ONNX Runtime JNI callbacks reach these classes by name.
+-keep class ai.onnxruntime.** { *; }
 # A crash names the lines of Life's own code; the names are public in this repository.
 -keepattributes SourceFile,LineNumberTable

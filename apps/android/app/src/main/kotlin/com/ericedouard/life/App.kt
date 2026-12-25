@@ -72,7 +72,10 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.settings.phone.AndroidDeviceSignals
+import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.LookChanges
+import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
@@ -82,6 +85,7 @@ import com.ericedouard.life.settings.HiddenRevealController
 import com.ericedouard.life.settings.PrivacyPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathPage
+import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.shouldPublishHomeGlance
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.phone.PhoneSettings
@@ -117,6 +121,8 @@ import com.ericedouard.life.ui.Design
 import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.voice.OwnerVoice
+import com.ericedouard.life.voice.RecordVoicePage
+import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -131,14 +137,20 @@ import java.util.UUID
 
 /** What the app holds while it runs, kept through a rotation, a fold or a resize: its models, its pages, its toasts. */
 class App(application: Application) : AndroidViewModel(application) {
+    private val onReset = mutableListOf<() -> Unit>()
+    private fun registerReset(block: () -> Unit) {
+        onReset += block
+    }
+    private fun <T> T.resetWith(block: T.() -> Unit): T = apply { registerReset { block() } }
+
     val store = Store.of(application)
     val pages = TabbedPages()
-    val toasts = Toasts()
+    val toasts = Toasts().resetWith { clear() }
     /** Undo stays as long as he set Android to leave what can be tapped, as its toast does. */
     private val undoMillis: Long
         get() = getApplication<Application>().getSystemService(AccessibilityManager::class.java)
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
-    val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
+    val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) }).resetWith { clear() }
     private fun currentDismissalScope(): String? =
         store.pairing.load()?.let { DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId) }
     /** Pairing-scoped quiet thread dismissals (`#5489`), holding opaque SHA-256 digests only. */
@@ -158,9 +170,9 @@ class App(application: Application) : AndroidViewModel(application) {
     val draftEdits = DraftEditStore(
         lease = matterHoldLease,
         pairing = { store.pairing.load()?.pairingId },
-    )
-    val hidden: HiddenRevealController = HiddenRevealController(onPurge = ::purgeHiddenCaches)
-    private val hiddenPageViews = mutableMapOf<String, String>()
+    ).resetWith { startOver() }
+    val hidden: HiddenRevealController = HiddenRevealController(onPurge = ::purgeHiddenCaches).resetWith { resetForBackground() }
+    private val hiddenPageViews = mutableMapOf<String, String>().resetWith { clear() }
     val hiddenInLife: HiddenInLife? get() = store.settingsModel.view?.hiddenInLife
 
     /** Opens a hidden person, chat, or matter from Settings and ties its view token to its stack entry (#5468). */
@@ -227,23 +239,29 @@ class App(application: Application) : AndroidViewModel(application) {
         isDone = { it.isDone(this) },
         loadCursor = { store.setup.cursor },
         saveCursor = { store.setup.cursor = it },
-    )
+        reportProgress = { report ->
+            val sharingOn = store.settingsModel.view?.setting("reporting.analytics")?.value?.isOn == true
+            if (sharingOn) {
+                store.scope.launch { PhoneProgressReporter.send(store.api(), report, isSharingEnabled = true) }
+            }
+        },
+    ).resetWith { resetWalk() }
 
-    /** Setup fills the screen; only chat sign-in (`ReconnectNetwork`) punches through while setup is open. */
+    /** Setup fills the screen; chat sign-in (`ReconnectNetwork`) and voice teaching (`RecordVoicePage`) punch through. */
     fun isInSetup(pairedWith: PairingStatus): Boolean {
         val top = pages.top.page
-        val isChatSignIn = top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork
-        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !isChatSignIn
+        val allowsOverSetup = (top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork) || top is RecordVoicePage
+        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !allowsOverSetup
     }
 
-    private val fields = FieldWords(store.askRecords)
+    private val fields = FieldWords(store.askRecords).resetWith { clear() }
 
     /** The words in the Ask Life field that speaks to `subject` (a card's ref; empty: the thread): kept while he looks
      * elsewhere, and once he left the app too. */
     fun draft(subject: String): TextFieldState = fields.of(subject)
 
     /** The photos and files in those fields. */
-    val tray = FileTray(store.files, store::api, viewModelScope)
+    val tray = FileTray(store.files, store::api, viewModelScope).resetWith { open() }
     private val intake = FileIntake(application, toasts)
 
     /** Puts what he picked or took in the field that speaks to `subject`, copied first; `copied` runs once it is, or could not be. */
@@ -414,9 +432,9 @@ class App(application: Application) : AndroidViewModel(application) {
     /** A link opened while the phone cannot read its pairing. */
     private val waitingLink = WaitingLink()
 
-    val evidence = EvidenceReads(store::api)
-    val people = People(store::api, showsHiddenInLife = { hidden.showsHiddenInLife }, hiddenEpoch = { hidden.epoch })
-    val matters = Matters(store::api, viewModelScope)
+    val evidence = EvidenceReads(store::api).resetWith { forget() }
+    val people = People(store::api, showsHiddenInLife = { hidden.showsHiddenInLife }, hiddenEpoch = { hidden.epoch }).resetWith { forget() }
+    val matters = Matters(store::api, viewModelScope).resetWith { forget() }
     val chats = Chats(
         store::api,
         isOutOfReach = { thread.outOfReachSince != null },
@@ -447,9 +465,9 @@ class App(application: Application) : AndroidViewModel(application) {
         },
     ) {
         store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person
-    }
-    val laterVersion = LaterVersion(installedVersion(application), store::api)
-    val hostUpdates = store.hostUpdates { laterVersion.offered }
+    }.resetWith { forget() }
+    val laterVersion = LaterVersion(installedVersion(application), store::api).resetWith { forget() }
+    val hostUpdates = store.hostUpdates { laterVersion.offered }.resetWith { forget() }
 
     /** The entry a link asked for: the thread shows it once it holds it. */
     var entryToShow by mutableStateOf<EntryToShow?>(null)
@@ -458,13 +476,13 @@ class App(application: Application) : AndroidViewModel(application) {
 
     var design by mutableStateOf(Design.builtIn)
         private set
-    val voice = OwnerVoice(store::ownerVoice, store::api, store.scope)
-    val sleptComputer = SleptComputer(viewModelScope) { store.settingsModel.landed }
+    val voice = OwnerVoice(store::ownerVoice, store::api, store.scope).resetWith { forget() }
+    val sleptComputer = SleptComputer(viewModelScope) { store.settingsModel.landed }.resetWith { forget() }
     val networkSignIn = NetworkSignIn(store::api, viewModelScope) {
         refreshSettings()
         store.networks.readAgain()
     }
-    val look = LookChanges(store::api, viewModelScope, ::tookLook)
+    val look = LookChanges(store::api, viewModelScope, ::tookLook).resetWith { forget() }
 
     private val faceBitmap: (com.ericedouard.life.answers.Party) -> android.graphics.Bitmap? = { party ->
         party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() }
@@ -475,6 +493,15 @@ class App(application: Application) : AndroidViewModel(application) {
         store.showsHiddenInLife = { hidden.showsHiddenInLife }
         store.hiddenEpoch = { hidden.epoch }
         store.faceBitmap = faceBitmap
+        CrashAndErrorReporter.installUncaughtHandler(
+            outbox = store.crashOutbox,
+            build = AndroidDeviceSignals.currentBuild(),
+            isAllowed = { store.diagnosticConsent.isDiagnosticsOn },
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            store.flushReports()
+            store.maybeSendHeartbeat()
+        }
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Release hidden page view tokens as soon as those pages leave either tab's stack (#5468).
         viewModelScope.launch {
@@ -571,8 +598,8 @@ class App(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 store.clipAudio.clearOthers(store.currentVoicePairingId())
-                // What the app's end cut as it was copied, left open, or kept for a chat page.
-                for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR)) File(application.cacheDir, cut).deleteRecursively()
+                // What the app's end cut as it was copied, left open, kept for a chat page, or recorded as a voice sample.
+                for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR, VOICE_SAMPLE_DIR)) File(application.cacheDir, cut).deleteRecursively()
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }
             }?.let(Design::of)?.let { design = it }
         }
@@ -614,34 +641,18 @@ class App(application: Application) : AndroidViewModel(application) {
 
     private suspend fun forget(kept: Page? = null) {
         pages.closeAll(kept)
-        toasts.clear()
-        discards.clear()
+        onReset.forEach { it() }
         dismissalsRestored = false
         dismissalsDirtyBeforeRestore = false
         dismissedAppearances = DismissedThreadAppearances(scope = currentDismissalScope())
-        draftEdits.startOver()
-        hidden.resetForBackground()
-        hiddenPageViews.clear()
-        fields.clear()
-        tray.open()
-        evidence.forget()
         com.ericedouard.life.messaging.clearCopiedPhotos(getApplication<Application>().cacheDir)
-        chats.forget()
-        people.forget()
-        matters.forget()
         entryToShow = null
         hasUnsavedWordingEdit = false
         dictationHost.onPairingChanged()
         homeEventReadAt = 0L
         lastHomeThreadRead.value = null
         design = Design.builtIn
-        laterVersion.forget()
-        hostUpdates.forget()
-        look.forget()
-        voice.forget()
         store.playback.forget()
-        sleptComputer.forget()
-        setup.resetWalk()
         store.pairedApps.forget()
         store.profileChanges.forget()
         withContext(Dispatchers.IO) {
@@ -649,6 +660,7 @@ class App(application: Application) : AndroidViewModel(application) {
             store.files.dropOthers()
             store.dismissedAppearances.clear()
             store.clipAudio.clear()
+            runCatching { File(getApplication<Application>().cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
             store.homeGlance.clear()
             HomeWidget.refresh(getApplication())
         }

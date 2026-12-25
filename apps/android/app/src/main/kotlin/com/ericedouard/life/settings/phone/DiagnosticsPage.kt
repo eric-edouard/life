@@ -49,20 +49,24 @@ internal object DiagnosticsReport {
     const val EVERYTHING_WORKS = "Everything works"
 
     private val BEARER_TOKEN = Regex("""(?i)\bbearer\s+\S+""")
-    private val URL_TOKEN = Regex("""(?i)https?://\S+""")
+    private val URL_TOKEN = Regex("""(?i)(?:https?|life)://\S+""")
     private val EMAIL = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
     private val IPV4 = Regex("""\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b""")
     private val MAC = Regex("""\b(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}\b""")
+    private val JWT_TOKEN = Regex("""\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b""")
     private val LONG_HEX = Regex("""\b[0-9A-Fa-f]{24,}\b""")
+    private val BASE64URL_TOKEN = Regex("""(?<![A-Za-z0-9_.-])(?=[A-Za-z0-9_-]*[0-9_-])(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_.-])""")
 
-    /** Strips secrets, tokens, addresses, URLs, emails, IPs, and MACs before copying or reporting. */
+    /** Strips secrets, tokens, addresses, URLs, `life://` URIs, JWTs, emails, IPs, and MACs before copying or reporting. */
     fun redact(text: String): String = text
         .replace(BEARER_TOKEN, "Bearer [redacted]")
         .replace(URL_TOKEN, "[address]")
         .replace(EMAIL, "[email]")
         .replace(MAC, "[device]")
         .replace(IPV4, "[ip]")
+        .replace(JWT_TOKEN, "[token]")
         .replace(LONG_HEX, "[id]")
+        .replace(BASE64URL_TOKEN, "[token]")
 
     fun build(
         lifeCheck: ConnectionCheck?,
@@ -87,7 +91,7 @@ internal object DiagnosticsReport {
 
     fun summary(rows: List<DiagnosticsRow>): String? {
         if (rows.any { it.isFlagged }) return NEEDS_ATTENTION
-        val core = rows.filter { it.title == "Life answers" || it.title == "Pendant server" }
+        val core = rows.filter { (it.title == "Life answers" || it.title == "Pendant server") && it.word != "Not paired" }
         return if (core.isNotEmpty() && core.all { it.isOk }) EVERYTHING_WORKS else null
     }
 
@@ -114,9 +118,9 @@ internal object DiagnosticsReport {
     }
 
     private fun connectionRow(title: String, check: ConnectionCheck?, isChecking: Boolean): DiagnosticsRow = when {
-        isChecking || check == null -> DiagnosticsRow(title, "Checking…")
+        isChecking -> DiagnosticsRow(title, "Checking…")
+        check == null -> DiagnosticsRow(title, "Not paired")
         check.found == ConnectionCheck.Found.Works -> DiagnosticsRow(title, "Works", isOk = true)
-        check.found == ConnectionCheck.Found.Offline -> DiagnosticsRow(title, check.found.word, isFlagged = true)
         else -> DiagnosticsRow(title, check.found.word, isFlagged = true)
     }
 
@@ -150,7 +154,8 @@ internal fun DiagnosticsContent(app: App) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
-    val hasKnownPendant = app.store.pendant.recorder != null
+    val chosenPendant by app.store.pendant.chosen.collectAsStateWithLifecycle()
+    val hasKnownPendant = chosenPendant != null
     val version = remember { "Build ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Android ${Build.VERSION.RELEASE}" }
 
     var lifeCheck by remember { mutableStateOf<ConnectionCheck?>(null) }
@@ -159,15 +164,19 @@ internal fun DiagnosticsContent(app: App) {
     var isCopied by remember { mutableStateOf(false) }
 
     suspend fun runAll() {
+        if (isChecking) return
         isChecking = true
         isCopied = false
-        coroutineScope {
-            val lifeJob = async { app.checkConnection(Half.Life) }
-            val voiceJob = async { app.checkConnection(Half.Voice) }
-            lifeCheck = lifeJob.await()
-            voiceCheck = voiceJob.await()
+        try {
+            coroutineScope {
+                val lifeJob = async { app.checkConnection(Half.Life) }
+                val voiceJob = async { app.checkConnection(Half.Voice) }
+                lifeCheck = lifeJob.await()
+                voiceCheck = voiceJob.await()
+            }
+        } finally {
+            isChecking = false
         }
-        isChecking = false
     }
 
     WhileInFront { runAll() }

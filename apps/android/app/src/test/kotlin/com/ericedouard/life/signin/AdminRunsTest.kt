@@ -19,12 +19,10 @@ import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.cards.adminHere
 import com.ericedouard.life.cards.oneTapOptions
-import com.ericedouard.life.connector.AdminRunOutcome
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.runAsAdmin
 import com.ericedouard.life.thread.ThreadKit.Companion.until
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

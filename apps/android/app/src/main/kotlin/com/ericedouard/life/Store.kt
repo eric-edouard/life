@@ -45,8 +45,10 @@ import com.ericedouard.life.onboarding.PermissionRefusals
 import com.ericedouard.life.onboarding.SetupStore
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
+import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
+import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.pendant.PendantRecordingTile
 import com.ericedouard.life.pendant.PendantTileState
@@ -81,9 +83,16 @@ import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.isOn
+import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CRASH_OUTBOX_DIR
+import com.ericedouard.life.settings.phone.CrashAndErrorReporter
+import com.ericedouard.life.settings.phone.CrashOutbox
+import com.ericedouard.life.settings.phone.DiagnosticConsent
+import com.ericedouard.life.settings.phone.HeartbeatSchedule
 import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
+import com.ericedouard.life.settings.phone.VoiceReportAPI
 import com.ericedouard.life.settings.privacy.BackupKeys
 import com.ericedouard.life.settings.ai.SpendingModel
 import com.ericedouard.life.share.SharedInbox
@@ -121,6 +130,11 @@ import com.ericedouard.life.voice.PrefsSpeedPreference
 import com.ericedouard.life.voice.QuietRangesAPI
 import com.ericedouard.life.voice.RecordingPlayCoordinator
 import com.ericedouard.life.voice.RecordingsAPI
+import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
+import com.ericedouard.life.wake.HeyLifeDetector
+import com.ericedouard.life.wake.WakeModelAPI
+import com.ericedouard.life.wake.WakeModelCache
+import com.ericedouard.life.wake.WakeModelDownload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -128,26 +142,37 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
+import java.time.ZoneId
 
 /**
  * What the phone keeps besides the outbox, in app-private preferences (the app opts out of backup): one part per
  * feature, each in its feature's package, all over one file, so a write across two parts is still one write.
  */
 class Store(private val context: Context) {
+    private val onReset = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    private fun registerReset(block: () -> Unit) {
+        onReset += block
+    }
+    private fun <T> T.resetWith(block: T.() -> Unit): T = apply { registerReset { block() } }
+
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
     /** Eagerly constructed before `PairingStore` so `knownAlarmIds` is seeded before `OF_PAIRING` can wipe `prefs`. */
     val reminderRingerStore = ReminderRingerStore(prefs)
 
-    val wording = NotificationWordingStore(prefs)
+    val wording = NotificationWordingStore(prefs).resetWith { clear() }
     /** Already-cached face bitmap lookup supplied by `App` while running (C165); never blocks. */
     @Volatile var faceBitmap: ((Party) -> Bitmap?)? = null
-    val standIns = SystemStandIns(context, wording) { pairing.load() }
-    private val cardNotices = SystemCardNotices(context, standIns, wording, faceBitmap = { faceBitmap?.invoke(it) }) { pairing.load() }
-    private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }
-    private val computerNotice = SystemComputerNotice(context)
+    val standIns = SystemStandIns(context, wording) { pairing.load() }.resetWith { clear() }
+    private val cardNotices = SystemCardNotices(context, standIns, wording, faceBitmap = { faceBitmap?.invoke(it) }) { pairing.load() }.resetWith { clear() }
+    private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }.resetWith { clear() }
+    private val computerNotice = SystemComputerNotice(context).resetWith { clear() }
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
     private val _voicePairingId = MutableStateFlow<String?>(null)
     /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
@@ -165,8 +190,10 @@ class Store(private val context: Context) {
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
-        runCatching { File(context.noBackupFilesDir, CRASH_OUTBOX_DIR).deleteRecursively() }
+        clearReports()
+        runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
+        clearWakeDetector()
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -175,21 +202,24 @@ class Store(private val context: Context) {
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
-    val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }
-    val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
+    val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }.resetWith {
+        clear()
+        HomeWidget.refresh(context)
+    }
+    val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }.resetWith { dropOthers() }
     val dismissedAppearances = com.ericedouard.life.thread.DismissedAppearancesStore(File(context.filesDir, "dismissed-appearances")) {
         pairing.load()?.let { com.ericedouard.life.thread.DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId) }
-    }
+    }.resetWith { clear() }
     val files = PhoneFiles(
         File(context.filesDir, "tray"), File(context.cacheDir, "files"), isUnread = { Half.Life in pairing.status.value.unread },
-    ) { pairing.load()?.pairingId }
+    ) { pairing.load()?.pairingId }.resetWith { dropOthers() }
     val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
     val cardsTold = CardsTold(prefs, pairing, cardNotices)
-    val replyStore = ReplyStore(prefs)
+    val replyStore = ReplyStore(prefs).resetWith { clear() }
     /** Words he typed on a notification, until the app sends them (`App.replied`). */
-    val reply = MutableStateFlow<Reply?>(replyStore.load())
-    val settings = SettingsStore(prefs)
+    val reply = MutableStateFlow<Reply?>(replyStore.load()).resetWith { value = null }
+    val settings = SettingsStore(prefs).resetWith { forgetReminders() }
 
     /** Work that outlives a screen: a turned one never loses his change. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -210,7 +240,11 @@ class Store(private val context: Context) {
             scope = scope,
             follow = { view ->
                 settings.follow(view)
+                val diagnosticsOn = view.setting("reporting.diagnostics")?.value?.isOn == true
+                val analyticsOn = view.setting("reporting.analytics")?.value?.isOn == true
+                diagnosticConsent.update(isDiagnosticsOn = diagnosticsOn, isAnalyticsOn = analyticsOn)
                 pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
+                if (diagnosticsOn || analyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
             },
             beforeRead = { unlockStore.beginRead() },
             afterRead = { view, token -> unlockStore.read(view, token as? UnlockStore.ReadToken) },
@@ -290,32 +324,103 @@ class Store(private val context: Context) {
         }
     }
 
+    /** Bounded crash/error outbox cleared on unpair/re-pair or when `reporting.diagnostics` turns OFF. */
+    val crashOutbox by lazy { CrashOutbox(File(context.noBackupFilesDir, CRASH_OUTBOX_DIR)) }
+
+    /** Persisted `reporting.diagnostics` / `reporting.analytics` consent boundary for O3 reporting. */
+    val diagnosticConsent by lazy { DiagnosticConsent(prefs, crashOutbox) }
+
+    private val reportJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private fun clearReports() {
+        diagnosticConsent.clear()
+        prefs.edit { remove(HEARTBEAT_SCHEDULE_KEY) }
+    }
+
+    /** Voice-server reporting API under the active voice pairing; null when unpaired. */
+    fun voiceReports(): VoiceReportAPI? = pairing.pairing?.let { VoiceReportAPI(it, macLink.client(it.macLink)) }
+
+    /** Collects post-consent historical exits and flushes pending reports gated on current consent. */
+    suspend fun flushReports() = withContext(Dispatchers.IO) {
+        val reportsApi = voiceReports() ?: return@withContext
+        val diagOn = diagnosticConsent.isDiagnosticsOn
+        val analyticsOn = diagnosticConsent.isAnalyticsOn
+        val sinceMs = diagnosticConsent.diagnosticsSinceMs
+        if (diagOn && sinceMs > 0L) {
+            val newest = CrashAndErrorReporter.collectHistoricalExits(
+                context = context,
+                outbox = crashOutbox,
+                lastSeenTimestampMs = diagnosticConsent.lastExitTimestampMs,
+                isAllowed = true,
+                consentSinceMs = sinceMs,
+            )
+            if (newest > diagnosticConsent.lastExitTimestampMs) {
+                diagnosticConsent.lastExitTimestampMs = newest
+            }
+        }
+        CrashAndErrorReporter.flush(
+            outbox = crashOutbox,
+            isDiagnosticsAllowed = diagOn,
+            isEventsAllowed = analyticsOn,
+            diagnosticsConsentSinceMs = sinceMs,
+        ) { path, bodyJson -> reportsApi.postRaw(path, bodyJson) }
+    }
+
+    /** Sends a capture-health heartbeat when due (every 6 h, zone change, or notable link/storage/write transitions). */
+    suspend fun maybeSendHeartbeat() = withContext(Dispatchers.IO) {
+        val reportsApi = voiceReports() ?: return@withContext
+        val nowMs = System.currentTimeMillis()
+        val zoneId = ZoneId.systemDefault().id
+        val status = pendant.status.value
+        val freeBytes = runCatching { context.filesDir.usableSpace }.getOrNull()
+        val current = prefs.getString(HEARTBEAT_SCHEDULE_KEY, null)
+            ?.let { runCatching { reportJson.decodeFromString<HeartbeatSchedule>(it) }.getOrNull() }
+            ?: HeartbeatSchedule()
+        val recState = if (status.link.isUp) "recording" else "unknown"
+        val decision = current.evaluate(
+            connected = status.link.isUp || status.link == PendantLink.Resting,
+            recordingState = recState,
+            writeFailure = status.failure == CopyFailure.CantSave,
+            storageLow = (freeBytes ?: Long.MAX_VALUE) < HeartbeatSchedule.PHONE_LOW_BYTES,
+            nowMillis = nowMs,
+            zoneId = zoneId,
+        ) ?: return@withContext
+        val upload = AndroidDeviceSignals.buildHeartbeat(
+            reason = decision.reason,
+            status = status,
+            phone = AndroidDeviceSignals.phoneOf(context, freeBytes),
+            focus = AndroidDeviceSignals.focusOf(context),
+            onCall = AndroidDeviceSignals.onCallOf(context),
+            nowMillis = nowMs,
+            zoneId = zoneId,
+        )
+        val code = reportsApi.postHeartbeat(upload)
+        if (code in 200..299) {
+            prefs.edit { putString(HEARTBEAT_SCHEDULE_KEY, reportJson.encodeToString(decision.next)) }
+        }
+    }
+
     /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
     private fun left() {
-        standIns.clear()
-        notices.clear()
-        cardNotices.clear()
-        wording.clear()
-        replyStore.clear()
-        reply.value = null
-        scope.launch { reminderRinger.forget() }
-        signIns.forget()
-        adminRuns.forget()
-        unlockStore.paired(pairedMacLink())
-        computerNotice.clear()
-        reads.dropOthers()
-        files.dropOthers()
-        dismissedAppearances.clear()
+        onReset.forEach { it() }
         com.ericedouard.life.messaging.clearCopiedPhotos(context.cacheDir)
-        homeGlance.clear()
-        HomeWidget.refresh(context)
-        settings.forgetReminders()
-        playbackOrNull?.forget()
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
-        runCatching { File(context.noBackupFilesDir, CRASH_OUTBOX_DIR).deleteRecursively() }
+        clearReports()
+        runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
+        clearWakeDetector()
+    }
+
+    internal fun clearWakeDetector() {
+        val detector = wakeDetectorOrNull
+        if (detector != null) {
+            detector.fenceForPairingChange()
+            scope.launch(Dispatchers.IO) { detector.wipePendingForPairingChange() }
+        } else {
+            WakeModelCache(File(context.noBackupFilesDir, "wake-model")).clear()
+        }
     }
 
     /** Mac link ID of the currently paired computer; null when unpaired or paired without a Mac link. */
@@ -372,10 +477,24 @@ class Store(private val context: Context) {
     }
 
     /** Voices answered during this session ("Named just now"), cleared automatically on re-pairing or sign-out. */
-    val namedVoices = NamedVoices()
+    val namedVoices = NamedVoices().resetWith { clear() }
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
+
+    @Volatile private var wakeDetectorOrNull: HeyLifeDetector? = null
+
+    /** On-device Hey Life wake-word detector (CPU-only ONNX Runtime, model from `GET /wake-model`, no backup). */
+    val wakeDetector: HeyLifeDetector by lazy {
+        HeyLifeDetector(
+            cache = WakeModelCache(File(context.noBackupFilesDir, "wake-model")),
+            download = { etag ->
+                val active = pairing.pairing ?: return@HeyLifeDetector WakeModelDownload.NotFound
+                WakeModelAPI(active, macLink.client(active.macLink)).download(etag)
+            },
+            isQuiet = { _, _ -> playbackOrNull?.isHeardByPendant == true },
+        ).also { wakeDetectorOrNull = it }
+    }
 
     /** Crash-safe dictation PCM recovery journal (`no_backup.xml` excluded), wiped on unpair. */
     val dictationRecovery by lazy { DictationRecoveryStore(File(context.filesDir, "dictation-recovery")) }
@@ -416,7 +535,10 @@ class Store(private val context: Context) {
             scope = scope,
             speeds = PrefsSpeedPreference(prefs),
             quietOutbox = quietOutbox,
-        ).also { playbackOrNull = it }
+        ).also {
+            playbackOrNull = it
+            registerReset { it.forget() }
+        }
     }
 
     internal fun voicePairingId(voice: com.ericedouard.life.Pairing): String = voicePairingKey(voice)
@@ -497,7 +619,10 @@ class Store(private val context: Context) {
     }
 
     /** His sign-ins on cards, in memory alone. */
-    val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) } }
+    val signIns by lazy {
+        SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) }
+            .also { registerReset { it.forget() } }
+    }
 
     /** Shared computer password store behind `BIOMETRIC_STRONG`, keyed by Mac link ID (C5 Admin & C3 Unlock). */
     val macPassword by lazy {
@@ -537,6 +662,8 @@ class Store(private val context: Context) {
 
     // After `pushToken`, `ownerPrompt`, `macPassword` and `unlockStore`: it runs at once.
     init {
+        registerReset { scope.launch { reminderRinger.forget() } }
+        registerReset { unlockStore.paired(pairedMacLink()) }
         syncVoicePairingId()
         if (Half.Life !in pairing.status.value.unread) unlockStore.paired(pairedMacLink())
         scope.launch {
@@ -557,7 +684,7 @@ class Store(private val context: Context) {
             passwords = macPassword,
             stayAwake = { SignInWorker.start(context) },
             onRefused = { unlockStore.adminRefused() },
-        )
+        ).also { registerReset { it.forget() } }
     }
 
     /** Process-wide dead proxy coordinator for sealed visuals & previews, with C2 site sign-in handoff hook. */
@@ -583,6 +710,7 @@ class Store(private val context: Context) {
 
     companion object {
         const val CLIPS_DIR = "clips"
+        private const val HEARTBEAT_SCHEDULE_KEY = "heartbeatSchedule"
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {

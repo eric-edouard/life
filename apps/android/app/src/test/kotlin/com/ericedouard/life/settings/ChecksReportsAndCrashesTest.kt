@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import android.app.ApplicationExitInfo
+import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connection.ConnectionCheck
 import com.ericedouard.life.pendant.OmiFacts
@@ -9,6 +10,7 @@ import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.CrashOutbox
+import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.settings.phone.DiagnosticSanitizer
 import com.ericedouard.life.settings.phone.DiagnosticsReport
 import com.ericedouard.life.settings.phone.HeartbeatBuild
@@ -62,14 +64,25 @@ class ChecksReportsAndCrashesTest {
         assertEquals("None paired", noPendant.first { it.title == "Pendant connection" }.word)
         assertNull(noPendant.firstOrNull { it.title == "Uploads" })
 
-        val dirty = "Bearer eyJhbGciOiJIUzI1NiJ9.secret https://voice.example.com/x ada@example.com AA:BB:CC:DD:EE:FF 192.168.1.10:8080 0123456789abcdef0123456789abcdef"
+        val dirty = "Bearer eyJhbGciOiJIUzI1NiJ9.secret https://voice.example.com/x life://pair?life=https%3A%2F%2Fa&code=XYZ999 ada@example.com AA:BB:CC:DD:EE:FF 192.168.1.10:8080 0123456789abcdef0123456789abcdef eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U tok_sample_0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
         val clean = DiagnosticsReport.redact(dirty)
         assertFalse(clean.contains("eyJ"))
         assertFalse(clean.contains("voice.example.com"))
+        assertFalse(clean.contains("life://pair"))
+        assertFalse(clean.contains("XYZ999"))
         assertFalse(clean.contains("ada@example.com"))
         assertFalse(clean.contains("AA:BB:CC:DD:EE:FF"))
         assertFalse(clean.contains("192.168.1.10"))
         assertFalse(clean.contains("0123456789abcdef0123456789abcdef"))
+        assertFalse(clean.contains("dozjgNryP4"))
+        assertFalse(clean.contains("tok_sample_0123456789"))
+
+        // Unpaired half shows "Not paired" and does not block "Everything works" when the paired half works.
+        val halfPaired = DiagnosticsReport.build(ok, null, isChecking = false, PendantStatus(), hasKnownPendant = false, version = "Build 1.0 (1)")
+        assertEquals("Not paired", halfPaired.first { it.title == "Pendant server" }.word)
+        assertEquals(DiagnosticsReport.EVERYTHING_WORKS, DiagnosticsReport.summary(halfPaired))
+        val neitherPaired = DiagnosticsReport.build(null, null, isChecking = false, PendantStatus(), hasKnownPendant = false, version = "Build 1.0 (1)")
+        assertNull(DiagnosticsReport.summary(neitherPaired))
 
         val copied = DiagnosticsReport.copyText("Build 1.0 (1)", healthy)
         assertTrue(copied.startsWith("Build 1.0 (1)\nLife answers: Works"))
@@ -107,6 +120,50 @@ class ChecksReportsAndCrashesTest {
         // 6 hours later triggers periodic again.
         val later = zone.next.evaluate(false, "recording", true, true, t0 + 4_000_000L + HeartbeatSchedule.PERIOD_MILLIS, "Europe/Paris")!!
         assertEquals(HeartbeatReason.Periodic, later.reason)
+
+        // Time zone filter omits non-IANA offset forms like "GMT+02:00".
+        assertEquals("Europe/Paris", AndroidDeviceSignals.validTimeZone("Europe/Paris"))
+        assertEquals("UTC", AndroidDeviceSignals.validTimeZone("UTC"))
+        assertNull(AndroidDeviceSignals.validTimeZone("GMT+02:00"))
+        val offsetZone = AndroidDeviceSignals.buildHeartbeat(
+            reason = HeartbeatReason.Periodic,
+            status = PendantStatus(link = PendantLink.Resting),
+            phone = HeartbeatPhone(freeBytes = 10_000_000L, lowPowerMode = false),
+            focus = null,
+            onCall = null,
+            nowMillis = t0,
+            zoneId = "GMT+02:00",
+            build = HeartbeatBuild("1.0", "1", "Android 15", "Pixel 9"),
+        )
+        assertNull(offsetZone.timeZone)
+        assertEquals("idle", offsetZone.connection.state)
+        assertNull(offsetZone.connection.disconnectReason)
+
+        val btOff = AndroidDeviceSignals.buildHeartbeat(
+            reason = HeartbeatReason.Disconnect,
+            status = PendantStatus(link = PendantLink.BluetoothOff),
+            phone = HeartbeatPhone(freeBytes = 10_000_000L, lowPowerMode = false),
+            focus = null,
+            onCall = null,
+            nowMillis = t0,
+            zoneId = "UTC",
+            build = HeartbeatBuild("1.0", "1", "Android 15", "Pixel 9"),
+        )
+        assertEquals("bluetooth_off", btOff.connection.state)
+        assertNull(btOff.connection.disconnectReason)
+
+        val away = AndroidDeviceSignals.buildHeartbeat(
+            reason = HeartbeatReason.Disconnect,
+            status = PendantStatus(link = PendantLink.Away),
+            phone = HeartbeatPhone(freeBytes = 10_000_000L, lowPowerMode = false),
+            focus = null,
+            onCall = null,
+            nowMillis = t0,
+            zoneId = "UTC",
+            build = HeartbeatBuild("1.0", "1", "Android 15", "Pixel 9"),
+        )
+        assertEquals("disconnected", away.connection.state)
+        assertEquals("link_lost", away.connection.disconnectReason)
 
         // Wire check against VoiceReportAPI over local HTTP.
         val payload = AndroidDeviceSignals.buildHeartbeat(
@@ -180,6 +237,39 @@ class ChecksReportsAndCrashesTest {
             val event = DiagnosticSanitizer.event("sync.done", mapOf("token" to "Bearer topsecret"), 1_000L)
             assertNotNull(event)
             assertFalse(event!!.fields["token"]!!.contains("topsecret"))
+
+            // Pre-consent boundary: entries predating consent timestamp are discarded, and turning consent OFF clears the outbox.
+            outbox.enqueue("pre", "/diagnostics", """{"old":true}""", occurredAtMillis = 900L)
+            outbox.enqueue("post", "/diagnostics", """{"new":true}""", occurredAtMillis = 1_100L)
+            val flushed = mutableListOf<String>()
+            CrashAndErrorReporter.flush(
+                outbox = outbox,
+                isDiagnosticsAllowed = true,
+                isEventsAllowed = false,
+                diagnosticsConsentSinceMs = 1_000L,
+            ) { _, body ->
+                flushed += body
+                200
+            }
+            assertEquals(listOf("""{"new":true}"""), flushed)
+            assertTrue(outbox.list().isEmpty())
+
+            var clock = 2_000L
+            val consent = DiagnosticConsent(FakePreferences(), outbox, nowMillis = { clock })
+            consent.update(isDiagnosticsOn = true, isAnalyticsOn = false)
+            assertEquals(2_000L, consent.diagnosticsSinceMs)
+            outbox.enqueue("queued", "/diagnostics", """{"q":1}""", occurredAtMillis = 2_100L)
+            assertEquals(1, outbox.list().size)
+            consent.update(isDiagnosticsOn = false, isAnalyticsOn = false)
+            assertEquals(0L, consent.diagnosticsSinceMs)
+            assertTrue(outbox.list().isEmpty())
+
+            // Crash summary includes exception class + top frame file/line and redacts secrets.
+            val err = IllegalStateException("bad life://pair?life=https://a&code=ABC123")
+            val summary = DiagnosticSanitizer.crashSummary(err)
+            assertTrue(summary.contains("IllegalStateException"))
+            assertFalse(summary.contains("ABC123"))
+            assertNotNull(DiagnosticSanitizer.topFrame(err)?.fileName)
         } finally {
             dir.deleteRecursively()
         }
@@ -201,6 +291,16 @@ class ChecksReportsAndCrashesTest {
         assertEquals("3.0.24", fw.firmware)
         assertNull(PhoneReport.pendantFirmware("omi", "no-version", 4.0))
         assertNull(PhoneReport.pendant("pendant_paired", "unknown_kind", 1.0))
+        assertNotNull(PhoneReport.pendant("pendant_pairing_state", "omi", 2.0, state = "ready"))
+        assertNull(PhoneReport.pendant("pendant_pairing_state", "omi", 2.0, state = "bogus"))
+        assertNull(PhoneReport.pendant("pendant_pairing_state", "omi", 2.0, state = "ready", reason = "did_not_pair"))
+        assertNotNull(PhoneReport.pendant("pendant_pairing_failed", "limitless", 2.0, reason = "did_not_pair"))
+        assertNull(PhoneReport.pendant("pendant_pairing_failed", "limitless", 2.0, reason = "other"))
+        assertNotNull(PhoneReport.pendant("pendant_chosen", "omi", 1.0, reason = "closest"))
+        assertNull(PhoneReport.pendant("pendant_paired", "omi", 1.0, state = "ready"))
+        assertNotNull(PhoneReport.firmwareUpdate("failed", "1.0.0", "1.1.0", 9.4, reason = "timed_out"))
+        assertNull(PhoneReport.firmwareUpdate("bogus", "1.0.0", "1.1.0", 9.4))
+        assertNull(PhoneReport.firmwareUpdate("failed", "1.0.0", "1.1.0", 9.4, reason = "bogus"))
 
         // Opt-out guard: refuses immediately even with null/valid API.
         assertFalse(PhoneProgressReporter.send(api = null, report = step, isSharingEnabled = true))

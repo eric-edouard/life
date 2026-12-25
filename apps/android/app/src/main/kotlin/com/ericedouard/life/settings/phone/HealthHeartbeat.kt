@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import com.ericedouard.life.BuildConfig
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
 import java.io.IOException
 import java.time.Instant
@@ -119,7 +120,7 @@ data class HeartbeatUpload(
     val phone: HeartbeatPhone,
     val incidents: List<String> = emptyList(),
     val wakes: HeartbeatWakes,
-    val timeZone: String,
+    val timeZone: String? = null,
     val focus: Boolean? = null,
     val onCall: Boolean? = null,
     val uploads: HeartbeatUploads? = null,
@@ -178,6 +179,12 @@ data class HeartbeatSchedule(
 
 /** Permission-free Android signals for heartbeat Focus (C153), call mode (C154), and phone battery/power (C155). */
 object AndroidDeviceSignals {
+    private val IANA_ZONE = Regex("""^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$""")
+
+    /** Returns `zoneId` only if it matches an IANA zone shape; omits offset forms like `"GMT+02:00"` that fail server Zod. */
+    fun validTimeZone(zoneId: String?): String? =
+        zoneId?.takeIf { IANA_ZONE.matches(it) }
+
     fun currentBuild(): HeartbeatBuild = HeartbeatBuild(
         appVersion = BuildConfig.VERSION_NAME,
         appBuild = BuildConfig.VERSION_CODE.toString(),
@@ -241,7 +248,15 @@ object AndroidDeviceSignals {
         val nowIso = Instant.ofEpochMilli(nowMillis).toString()
         val sinceIso = Instant.ofEpochMilli(status.apartSince ?: status.omi.copiedAt ?: nowMillis).toString()
         val lastContactIso = status.omi.copiedAt?.let { Instant.ofEpochMilli(it).toString() }
-        val connState = if (status.link.isUp) "ready" else "disconnected"
+        val connState = when (status.link) {
+            PendantLink.BluetoothOff -> "bluetooth_off"
+            PendantLink.Resting -> "idle"
+            PendantLink.Away -> "disconnected"
+            PendantLink.Copying, PendantLink.Held -> "ready"
+        }
+        // Voice server `disconnectReason` only accepts "link_lost" | "connect_failed" | "cancelled".
+        // `bluetooth_off` is reported via `connection.state`; `Resting` is a normal Omi between-syncs state.
+        val disconnectReason = if (status.link == PendantLink.Away) "link_lost" else null
         val recState = if (status.link.isUp) "recording" else "unknown"
         val syncPhase = if (status.isUploading) "downloading" else if (status.uploadError != null) "failed" else "idle"
         val unsentSec = if (status.queued > 0L && status.recordMillis > 0L) (status.queued * status.recordMillis) / 1000.0 else 0.0
@@ -251,7 +266,7 @@ object AndroidDeviceSignals {
             build = build,
             connection = HeartbeatConnection(
                 state = connState,
-                disconnectReason = if (!status.link.isUp) "link_lost" else null,
+                disconnectReason = disconnectReason,
                 since = sinceIso,
                 lastContact = lastContactIso,
             ),
@@ -267,7 +282,7 @@ object AndroidDeviceSignals {
             phone = phone,
             incidents = emptyList(),
             wakes = HeartbeatWakes(last24h = 0, pagesSaved24h = 0, duplicates24h = 0, bytes24h = 0),
-            timeZone = zoneId,
+            timeZone = validTimeZone(zoneId),
             focus = focus,
             onCall = onCall,
             uploads = HeartbeatUploads(

@@ -3,9 +3,12 @@ package com.ericedouard.life.settings.phone
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.io.File
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -17,6 +20,8 @@ data class DiagnosticErrorDetail(
     val type: String,
     val message: String,
     val count: Int = 1,
+    val file: String? = null,
+    val line: Int? = null,
     val stack: String? = null,
     val httpStatus: Int? = null,
 )
@@ -72,6 +77,24 @@ object DiagnosticSanitizer {
     fun message(raw: String?, maxLen: Int = MAX_MESSAGE): String =
         DiagnosticsReport.redact(raw.orEmpty().replace('\n', ' ').trim()).take(maxLen)
 
+    /** Top app frame for voice-server `signatureOf` (avoids `"undefined undefined"`), falling back to frame 0. */
+    fun topFrame(throwable: Throwable): StackTraceElement? {
+        val trace = throwable.stackTrace
+        return trace.firstOrNull { it.className.startsWith("com.ericedouard.life.") } ?: trace.firstOrNull()
+    }
+
+    /** Exception class + optional top frame + sanitized summary without raw unredacted message dumping. */
+    fun crashSummary(throwable: Throwable): String {
+        val kind = throwable::class.java.simpleName.ifBlank { "Throwable" }.take(200)
+        val where = topFrame(throwable)?.let { frame ->
+            val file = frame.fileName?.take(120) ?: return@let null
+            if (frame.lineNumber >= 0) "$file:${frame.lineNumber}" else file
+        }
+        val base = if (where != null) "$kind at $where" else kind
+        val detail = message(throwable.message, maxLen = 200)
+        return (if (detail.isNotBlank()) "$base ($detail)" else base).take(MAX_MESSAGE)
+    }
+
     fun stack(throwable: Throwable): String =
         DiagnosticsReport.redact(throwable.stackTraceToString()).take(MAX_STACK)
 
@@ -103,14 +126,24 @@ object DiagnosticSanitizer {
     }
 }
 
-/** Bounded app-private outbox for crash/error diagnostics; cleared immediately on pairing change. */
+/** Bounded app-private outbox for crash/error diagnostics; cleared immediately on pairing change or consent off. */
 class CrashOutbox(private val directory: File, private val maxFiles: Int = 20) {
     private val json = Json { encodeDefaults = true; explicitNulls = false; ignoreUnknownKeys = true }
 
     @Serializable
-    data class Entry(val id: String, val path: String, val bodyJson: String)
+    data class Entry(
+        val id: String,
+        val path: String,
+        val bodyJson: String,
+        val occurredAtMillis: Long = 0L,
+    )
 
-    @Synchronized fun enqueue(id: String, path: String, bodyJson: String) {
+    @Synchronized fun enqueue(
+        id: String,
+        path: String,
+        bodyJson: String,
+        occurredAtMillis: Long = System.currentTimeMillis(),
+    ) {
         directory.mkdirs()
         val existing = directory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }
             ?.sortedBy { it.lastModified() }.orEmpty()
@@ -119,7 +152,7 @@ class CrashOutbox(private val directory: File, private val maxFiles: Int = 20) {
         }
         val safeId = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(directory, "$safeId.json")
-        runCatching { file.writeText(json.encodeToString(Entry(id, path, bodyJson))) }
+        runCatching { file.writeText(json.encodeToString(Entry(id, path, bodyJson, occurredAtMillis))) }
     }
 
     @Synchronized fun list(): List<Entry> =
@@ -139,46 +172,124 @@ class CrashOutbox(private val directory: File, private val maxFiles: Int = 20) {
 }
 
 /**
+ * Persisted `reporting.diagnostics` / `reporting.analytics` consent boundary (`at >= consent[1]` on server).
+ * Clears `CrashOutbox` immediately whenever diagnostics consent is OFF or cleared on unpair/re-pair.
+ */
+class DiagnosticConsent(
+    private val prefs: SharedPreferences,
+    private val outbox: CrashOutbox,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+) {
+    @Volatile var isDiagnosticsOn: Boolean = prefs.getBoolean(KEY_DIAG_ON, false)
+        private set
+
+    @Volatile var diagnosticsSinceMs: Long = prefs.getLong(KEY_DIAG_SINCE, 0L)
+        private set
+
+    @Volatile var isAnalyticsOn: Boolean = prefs.getBoolean(KEY_ANALYTICS_ON, false)
+        private set
+
+    var lastExitTimestampMs: Long
+        get() = prefs.getLong(KEY_LAST_EXIT, 0L)
+        set(value) = prefs.edit { putLong(KEY_LAST_EXIT, value) }
+
+    @Synchronized fun update(isDiagnosticsOn: Boolean, isAnalyticsOn: Boolean) {
+        val nextSince = if (isDiagnosticsOn) {
+            if (this.isDiagnosticsOn && diagnosticsSinceMs > 0L) diagnosticsSinceMs else nowMillis()
+        } else {
+            0L
+        }
+        this.isDiagnosticsOn = isDiagnosticsOn
+        this.diagnosticsSinceMs = nextSince
+        this.isAnalyticsOn = isAnalyticsOn
+        prefs.edit {
+            putBoolean(KEY_DIAG_ON, isDiagnosticsOn)
+            putLong(KEY_DIAG_SINCE, nextSince)
+            putBoolean(KEY_ANALYTICS_ON, isAnalyticsOn)
+        }
+        if (!isDiagnosticsOn) outbox.clear()
+    }
+
+    @Synchronized fun clear() {
+        isDiagnosticsOn = false
+        diagnosticsSinceMs = 0L
+        isAnalyticsOn = false
+        prefs.edit {
+            remove(KEY_DIAG_ON)
+            remove(KEY_DIAG_SINCE)
+            remove(KEY_ANALYTICS_ON)
+            remove(KEY_LAST_EXIT)
+        }
+        outbox.clear()
+    }
+
+    companion object {
+        const val KEY_DIAG_ON = "crashDiagnosticsOn"
+        const val KEY_DIAG_SINCE = "crashDiagnosticsSinceMs"
+        const val KEY_ANALYTICS_ON = "crashAnalyticsOn"
+        const val KEY_LAST_EXIT = "crashLastExitMs"
+    }
+}
+
+/**
  * Privacy-gated crash & error collector (row C156):
- * - Captures uncaught exceptions and `ApplicationExitInfo` crash/ANR records locally without personal content.
- * - Sends ONLY when the owner explicitly enabled `reporting.diagnostics` (or `reporting.analytics` for events).
+ * - Captures uncaught exceptions and `ApplicationExitInfo` crash/ANR records ONLY when `reporting.diagnostics` is ON
+ *   and the event occurred at or after consent was granted (matches `developer-reporting.ts:358`).
+ * - Sends ONLY when the matching reporting switch is explicitly enabled by the owner.
  */
 object CrashAndErrorReporter {
     private val json = Json { encodeDefaults = true; explicitNulls = false }
+    private val installed = AtomicBoolean(false)
 
-    fun installUncaughtHandler(outbox: CrashOutbox, build: HeartbeatBuild, nowMillis: () -> Long = System::currentTimeMillis) {
+    fun installUncaughtHandler(
+        outbox: CrashOutbox,
+        build: HeartbeatBuild,
+        isAllowed: () -> Boolean,
+        nowMillis: () -> Long = System::currentTimeMillis,
+    ) {
+        if (!installed.compareAndSet(false, true)) return
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching {
-                val at = Instant.ofEpochMilli(nowMillis()).toString()
-                val upload = DiagnosticUpload(
-                    kind = "crash",
-                    begin = at,
-                    end = at,
-                    build = build,
-                    crash = DiagnosticCrashDetail(
-                        terminationCategory = throwable::class.java.simpleName.ifBlank { "Throwable" }.take(200),
-                        terminationReason = DiagnosticSanitizer.message(throwable.message, 500).ifBlank { null },
-                    ),
-                    error = DiagnosticErrorDetail(
-                        type = throwable::class.java.name.take(200),
-                        message = DiagnosticSanitizer.message(throwable.message),
-                        stack = DiagnosticSanitizer.stack(throwable),
-                    ),
-                )
-                outbox.enqueue(upload.id, "/diagnostics", json.encodeToString(upload))
+            if (runCatching { isAllowed() }.getOrDefault(false)) {
+                runCatching {
+                    val occurredAt = nowMillis()
+                    val at = Instant.ofEpochMilli(occurredAt).toString()
+                    val frame = DiagnosticSanitizer.topFrame(throwable)
+                    val category = throwable::class.java.simpleName.ifBlank { "Throwable" }.take(200)
+                    val upload = DiagnosticUpload(
+                        kind = "crash",
+                        begin = at,
+                        end = at,
+                        build = build,
+                        crash = DiagnosticCrashDetail(
+                            terminationCategory = category,
+                            terminationReason = DiagnosticSanitizer.crashSummary(throwable).take(500),
+                        ),
+                        error = DiagnosticErrorDetail(
+                            type = throwable::class.java.name.take(200),
+                            message = DiagnosticSanitizer.crashSummary(throwable),
+                            file = frame?.fileName?.take(200),
+                            line = frame?.lineNumber?.takeIf { it >= 0 },
+                            stack = DiagnosticSanitizer.stack(throwable),
+                        ),
+                    )
+                    outbox.enqueue(upload.id, "/diagnostics", json.encodeToString(upload), occurredAtMillis = occurredAt)
+                }
             }
             previous?.uncaughtException(thread, throwable)
         }
     }
 
-    /** Records new historical crash/ANR/low-memory exits strictly newer than `lastSeenTimestampMs`. */
+    /** Records new historical crash/ANR/low-memory exits strictly newer than `lastSeenTimestampMs` and `>= consentSinceMs`. */
     fun collectHistoricalExits(
         context: Context,
         outbox: CrashOutbox,
         lastSeenTimestampMs: Long,
+        isAllowed: Boolean,
+        consentSinceMs: Long,
         build: HeartbeatBuild = AndroidDeviceSignals.currentBuild(),
     ): Long {
+        if (!isAllowed || consentSinceMs <= 0L) return lastSeenTimestampMs
         val manager = context.getSystemService(ActivityManager::class.java) ?: return lastSeenTimestampMs
         val exits = runCatching { manager.getHistoricalProcessExitReasons(context.packageName, 0, 10) }
             .getOrDefault(emptyList())
@@ -186,9 +297,11 @@ object CrashAndErrorReporter {
         for (exit in exits) {
             if (exit.timestamp <= lastSeenTimestampMs) continue
             if (exit.timestamp > newest) newest = exit.timestamp
+            if (exit.timestamp < consentSinceMs) continue
             if (!DiagnosticSanitizer.isReportableExit(exit.reason)) continue
             val at = Instant.ofEpochMilli(exit.timestamp).toString()
             val code = DiagnosticSanitizer.exitReasonCode(exit.reason)
+            val detail = DiagnosticSanitizer.message(exit.description, maxLen = 200)
             val upload = DiagnosticUpload(
                 id = UUID.nameUUIDFromBytes("exit:${exit.timestamp}:${exit.reason}".toByteArray()).toString(),
                 kind = "crash",
@@ -197,22 +310,30 @@ object CrashAndErrorReporter {
                 build = build,
                 crash = DiagnosticCrashDetail(
                     terminationCategory = code,
-                    terminationReason = DiagnosticSanitizer.message(exit.description, 500).ifBlank { null },
+                    terminationReason = if (detail.isNotBlank()) "$code ($detail)".take(500) else code,
                 ),
             )
-            outbox.enqueue(upload.id, "/diagnostics", json.encodeToString(upload))
+            outbox.enqueue(upload.id, "/diagnostics", json.encodeToString(upload), occurredAtMillis = exit.timestamp)
         }
         return newest
     }
 
-    /** Flushes pending reports ONLY when the matching reporting switch is explicitly enabled by the owner. */
+    /**
+     * Flushes pending reports ONLY when the matching reporting switch is explicitly enabled.
+     * Any `/diagnostics` entry predating `diagnosticsConsentSinceMs` is discarded (matches `at >= consent[1]`).
+     */
     suspend fun flush(
         outbox: CrashOutbox,
         isDiagnosticsAllowed: Boolean,
         isEventsAllowed: Boolean,
+        diagnosticsConsentSinceMs: Long = 0L,
         send: suspend (path: String, bodyJson: String) -> Int,
     ) {
         for (entry in outbox.list()) {
+            if (entry.path == "/diagnostics" && isDiagnosticsAllowed && entry.occurredAtMillis < diagnosticsConsentSinceMs) {
+                outbox.remove(entry.id)
+                continue
+            }
             val allowed = when (entry.path) {
                 "/diagnostics" -> isDiagnosticsAllowed
                 "/events" -> isEventsAllowed
