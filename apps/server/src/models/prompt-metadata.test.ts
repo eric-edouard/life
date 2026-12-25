@@ -16,7 +16,9 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
     const {SUBMIT_REQUEST_FOR_OWNER} = await import("./apps/server/src/host/http/tools/owner-request-tools.ts");
     const {needPageOf} = await import("./apps/server/src/memory/asks/needs.ts");
     const metadata = JSON.stringify(SUBMIT_REQUEST_FOR_OWNER);
-    assert(metadata.includes("{{owner}}"));
+    assert.equal(typeof SUBMIT_REQUEST_FOR_OWNER.says[1], "function");
+    assert(!metadata.includes("Avery") && !metadata.includes("Rowan"));
+    assert.throws(() => SUBMIT_REQUEST_FOR_OWNER.says[1](), /ENOENT/);
     assert(request.OWNER_REQUEST_RULES.includes("{{owner}}"));
     assert(request.OWNER_REQUEST_SELF_CHECK.includes("{{owner}}"));
     assert(needPageOf("access").includes("{{owner}}"));
@@ -30,16 +32,25 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
       assert(page.includes("Avery"));
       assert(!page.includes("{{owner}}"));
     }
+    const averyToolPage = SUBMIT_REQUEST_FOR_OWNER.says[1]();
+    assert(averyToolPage.includes("Avery"));
+    assert(!averyToolPage.includes("{{owner}}"));
     owner("Rowan");
     assert(request.readRequestRules().includes("Rowan"));
     assert(!request.readRequestRules().includes("Avery"));
+    const rowanToolPage = SUBMIT_REQUEST_FOR_OWNER.says[1]();
+    assert(rowanToolPage.includes("Rowan"));
+    assert(!rowanToolPage.includes("Avery"));
     assert.equal(JSON.stringify(SUBMIT_REQUEST_FOR_OWNER), metadata);
     writeFileSync(file, "schemaVersion: 1\\npeople: []\\n");
     assert.throws(() => request.readRequestRules(), /has no "me"/);
+    assert.throws(() => SUBMIT_REQUEST_FOR_OWNER.says[1](), /has no "me"/);
     writeFileSync(file, "broken: [");
     assert.throws(() => request.readRequestRules());
+    assert.throws(() => SUBMIT_REQUEST_FOR_OWNER.says[1]());
     rmSync(file);
     assert.throws(() => request.readRequestRules(), /ENOENT/);
+    assert.throws(() => SUBMIT_REQUEST_FOR_OWNER.says[1](), /ENOENT/);
     assert.equal(JSON.stringify(SUBMIT_REQUEST_FOR_OWNER), metadata);
     console.log("q4 lazy metadata and rendering pass");
   `;

@@ -407,8 +407,12 @@ const V0_14_0_HOST_CONTRACT: Record<
 const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
   change_ai_account:
     "added with the AI usage page's saved reset (#4659); an older host answers an unknown tool and the phone says to update Life on the computer.",
+  manage_connected_life:
+    "added in #5774 (Connected Lives UI); an older host answers an unknown tool and the phone shows the failure.",
   sleep_host:
     "added in #4277 (Settings' Sleep now); an older host answers an unknown tool and the phone shows the failure.",
+  read_connected_lives:
+    "added in #5774 (Connected Lives UI); an older host answers an unknown tool and the phone shows the failure on Connected Lives.",
   read_next_calendar_event:
     "added with the Home Screen widget; an older host answers an unknown tool and the widget shows no event.",
   read_agent_work:
@@ -450,6 +454,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 MainSessionAskFields was .strict() and rejected speechStart; sent only with wakeStart on Hey Life tap/verified sends (omitted when nil); normal asks are unaffected.",
   "ask_life.wakeStart":
     "v0.14.0 MainSessionAskFields was .strict() and rejected wakeStart; sent only when tapping Send on a Hey Life live bubble (#4327/#4332, omitted when nil); an older host rejects that tap with invalid arguments while normal asks are unaffected.",
+  "change_directory_entry.goalsShown":
+    "added on iPhone in #5854 (matching #5097); sent only on goal edit/remove/reorder to prevent overwriting concurrent goal changes (omitted on other directory edits).",
   "change_local_chat_state.hiddenInLife":
     "added with V10 Hide in Life; sent only when tapping Hide in Life / Show again (omitted when nil); an older host refuses that tap while all other chat marks stay unaffected.",
   "change_local_chat_state.matter":
