@@ -57,6 +57,9 @@ class ChatPageModel(
     /** The page before the oldest held did not come. */
     var isEarlierMissing by mutableStateOf(false)
         private set
+    /** Cursors already traversed with a successful response: stops stuck/repeating/cyclic pagination loops (`#5418`). */
+    private val seenEarlierCursors = mutableSetOf<String>()
+    private val seenLaterCursors = mutableSetOf<String>()
     /** Why the last read of the newest page, or of the one he came for, failed. */
     var problem by mutableStateOf<String?>(null)
         private set
@@ -229,13 +232,24 @@ class ChatPageModel(
         try {
             reading.withLock {
                 val cursor = pages.firstOrNull()?.earlier ?: return
+                if (cursor in seenEarlierCursors) {
+                    pages = listOf(pages.first().copy(earlier = null)) + pages.drop(1)
+                    return
+                }
                 val includeHidden = showsHiddenInLife()
                 val epoch = hiddenEpoch()
                 val (page) = read { readChatPage(effectiveTarget, before = cursor, includeHidden = includeHidden) } ?: return
                 if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 isEarlierMissing = page == null
                 if (page == null) return
-                pages = listOf(Held(new(page), page.earlier)) + pages
+                val added = new(page)
+                val nextCursor = paginationNextCursor(cursor, page.earlier, added.size, seenEarlierCursors)
+                seenEarlierCursors += cursor
+                pages = if (added.isEmpty()) {
+                    listOf(pages.first().copy(earlier = nextCursor)) + pages.drop(1)
+                } else {
+                    listOf(Held(added, nextCursor)) + pages
+                }
                 isStart = page.isStart
             }
         } finally {
@@ -250,14 +264,21 @@ class ChatPageModel(
         try {
             reading.withLock {
                 val cursor = later ?: return
+                if (cursor in seenLaterCursors) {
+                    later = null
+                    return
+                }
                 val includeHidden = showsHiddenInLife()
                 val epoch = hiddenEpoch()
                 val (page) = read { readChatPage(effectiveTarget, after = cursor, includeHidden = includeHidden) } ?: return
                 if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 isLaterMissing = page == null
                 if (page == null) return
-                pages += Held(new(page), page.earlier)
-                later = page.later
+                val added = new(page)
+                val nextCursor = paginationNextCursor(cursor, page.later, added.size, seenLaterCursors)
+                seenLaterCursors += cursor
+                if (added.isNotEmpty()) pages += Held(added, page.earlier)
+                later = nextCursor
             }
         } finally {
             isReadingLater = false
@@ -276,6 +297,7 @@ class ChatPageModel(
         if (pages.size > 1) {
             isStart = false
             pages = pages.takeLast(1)
+            seenEarlierCursors.clear()
         }
     }
 
@@ -399,6 +421,8 @@ class ChatPageModel(
     }
 
     private fun replace(page: ChatPageRead) {
+        seenEarlierCursors.clear()
+        seenLaterCursors.clear()
         pages = listOf(Held(page.messages.reversed(), page.earlier))
         later = page.later
         isLaterMissing = false
@@ -406,6 +430,8 @@ class ChatPageModel(
     }
 
     private fun drop() {
+        seenEarlierCursors.clear()
+        seenLaterCursors.clear()
         isEarlierMissing = false
         isLaterMissing = false
         pages = emptyList()
@@ -431,4 +457,19 @@ class ChatPageModel(
         val READS_NOTHING = setOf("typing", "receipt", "networkReach")
         const val READ_EVERY_MILLIS = 2_000L
     }
+}
+
+/**
+ * Pure runaway-pagination guard (`#5418`): stops when a page gives no next cursor, repeats the current cursor,
+ * loops back to an already-seen cursor, or returns zero new messages.
+ */
+internal fun paginationNextCursor(
+    currentCursor: String,
+    nextCursor: String?,
+    addedCount: Int,
+    seenCursors: Set<String>,
+): String? {
+    if (addedCount <= 0 || nextCursor.isNullOrBlank()) return null
+    if (nextCursor == currentCursor || nextCursor in seenCursors) return null
+    return nextCursor
 }
