@@ -38,6 +38,10 @@ export const ScopeKey = z
   .string()
   .regex(/^(?:area|project):[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
+/** A plugin's identifier (folder name and backend id): lowercase alphanumeric and hyphens, 1–40 chars. */
+export const PluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+export type PluginId = z.infer<typeof PluginId>;
+
 /**
  * The apps he pays with (his yes of 28 Nov 2026): a payment card whose `amount` need is in an entry's currency, for its
  * payer (absent: him), shows that app (`needsShownOf`); an entry with no payer serves any payer with none of its own.
@@ -312,13 +316,13 @@ export const Settings = z
       .strict()
       .optional(),
     /**
-     * His payments. `backend`, where they come from (`apps/server/src/payments/`): his `money` CLI; on, `read_day` and
-     * `read_payments` place each payment in his day; absent (the default), Life shows none. `payWith`, the apps he pays
-     * with (`PayWith`, set by his word through `change_setting`).
+     * His payments. `backend`, where they come from (`apps/server/src/payments/`): built-in `"money"` or an installed
+     * payments plugin id; on, `read_day` and `read_payments` place each payment in his day; absent (the default), Life
+     * shows none. `payWith`, the apps he pays with (`PayWith`, set by his word through `change_setting`).
      */
     payments: z
       .object({
-        backend: z.literal("money").optional(),
+        backend: PluginId.optional(),
         payWith: PayWith.optional(),
       })
       .strict()
