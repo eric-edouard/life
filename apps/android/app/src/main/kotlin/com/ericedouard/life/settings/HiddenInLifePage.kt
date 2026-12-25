@@ -45,8 +45,7 @@ internal fun HiddenInLifeContent(app: App) {
                         detail = waitingDetail(person.waitingCount),
                         canShow = !isOutOfReach,
                         onOpen = {
-                            app.hidden.beginView()
-                            app.pages.open(PersonPage(person.ref, person.name))
+                            app.openHiddenPage(PersonPage(person.ref, person.name))
                         },
                         onShow = { app.showInLife(HiddenInLifeTarget.Person(person.ref, person.name)) },
                     )
@@ -60,8 +59,7 @@ internal fun HiddenInLifeContent(app: App) {
                         detail = listOfNotNull(NetworkName.of(chat.source), waitingDetail(chat.waitingCount)).joinToString(" · "),
                         canShow = !isOutOfReach,
                         onOpen = {
-                            app.hidden.beginView()
-                            app.pages.open(ChatPage(ChatTarget(chat = chat.ref), chat.name))
+                            app.openHiddenPage(ChatPage(ChatTarget(chat = chat.ref), chat.name))
                         },
                         onShow = { app.showInLife(HiddenInLifeTarget.Chat(chat.ref, chat.name)) },
                     )
@@ -75,8 +73,7 @@ internal fun HiddenInLifeContent(app: App) {
                         detail = waitingDetail(matter.waitingCount),
                         canShow = !isOutOfReach,
                         onOpen = {
-                            app.hidden.beginView()
-                            app.pages.open(MatterPage(matter.id, matter.name))
+                            app.openHiddenPage(MatterPage(matter.id, matter.name))
                         },
                         onShow = { app.showInLife(HiddenInLifeTarget.Matter(matter.id, matter.name)) },
                     )

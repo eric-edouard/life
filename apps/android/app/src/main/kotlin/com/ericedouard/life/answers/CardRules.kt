@@ -35,26 +35,94 @@ fun RequestForOwner.requiresProofReview(option: Option): Boolean {
     return reviewFiles.any { it.optionId == null || it.optionId == option.id }
 }
 
-/** Whether `request` approves or acts on bound review files that Android cannot render yet (fail closed). */
-fun RequestForOwner.requiresProofReview(request: AnswerRequest): Boolean =
-    picked(request).any(::requiresProofReview)
+fun RequestForOwner.requiresProofReview(optionId: String): Boolean =
+    options.firstOrNull { it.id == optionId }?.let(::requiresProofReview) == true
+
+/** The review files bound to `option` (either global `optionId == null` or bound specifically to `option.id`). */
+fun RequestForOwner.boundReviewFiles(option: Option): List<RequestForOwner.ReviewFile> =
+    if (!requiresProofReview(option)) emptyList()
+    else reviewFiles.filter { it.optionId == null || it.optionId == option.id }
+
+/**
+ * Why picking `optionId` is blocked because a required review file is unavailable or failed to load; null when
+ * allowed (ordinary file-free choices, declines/drops/put-offs, or options whose bound proof files are intact).
+ * Matches Swift `RequestForOwner.unavailableProofReason(forOption:failedFileIDs:)`.
+ */
+fun RequestForOwner.unavailableProofReason(optionId: String, failedFileIDs: Set<String> = emptySet()): String? {
+    if (!requiresProofReview(optionId)) return null
+    val broken = reviewFiles.firstOrNull { file ->
+        val applies = file.optionId == null || file.optionId == optionId
+        applies && (!file.isAvailable || (file.id.isNotEmpty() && file.id in failedFileIDs))
+    } ?: return null
+    val name = broken.name.ifBlank { "file" }
+    return "Proof unavailable: $name. Retry loading it or ask for a revised file."
+}
+
+/** First unavailable proof reason across `optionIds` (e.g. multi-select picks submitted together); null when all are allowed. */
+fun RequestForOwner.unavailableProofReason(optionIds: Iterable<String>, failedFileIDs: Set<String> = emptySet()): String? {
+    for (optionId in optionIds) {
+        unavailableProofReason(optionId, failedFileIDs)?.let { return it }
+    }
+    return null
+}
+
+/**
+ * Whether `option` is currently blocked by bound review files.
+ * `loadedReviewFileIDs == null` fails closed (caller has not verified/rendered review files yet, e.g. notifications).
+ * Non-null `loadedReviewFileIDs` unblocks `option` once every bound review file is available, loaded intact, and not in `failedReviewFileIDs`.
+ */
+fun RequestForOwner.isProofBlocked(
+    option: Option,
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
+): Boolean {
+    val bound = boundReviewFiles(option)
+    if (bound.isEmpty()) return false
+    if (loadedReviewFileIDs == null) return true
+    return bound.any { file ->
+        !file.isAvailable ||
+            file.id.isEmpty() ||
+            file.id in failedReviewFileIDs ||
+            file.id !in loadedReviewFileIDs
+    }
+}
+
+/** Whether `request` is blocked by bound review files (`loadedReviewFileIDs == null` fails closed). */
+fun RequestForOwner.requiresProofReview(
+    request: AnswerRequest,
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
+): Boolean = picked(request).any { isProofBlocked(it, failedReviewFileIDs, loadedReviewFileIDs) }
 
 /** Whether an outgoing answer may go from a screen that draws the draft's fields `drawn`: he saw all it sends, Life
- * knows who it goes to, and no newer draft is on its way. */
-fun RequestForOwner.canSend(drawn: Set<String>): Boolean =
+ * knows who it goes to, bound review files are verified, and no newer draft is on its way. */
+fun RequestForOwner.canSend(
+    drawn: Set<String>,
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
+): Boolean =
     !isRecipientGuessed && !isRedoing && wroteSince == null &&
-        options.none { it.outgoing && requiresProofReview(it) } &&
+        options.none { it.outgoing && isProofBlocked(it, failedReviewFileIDs, loadedReviewFileIDs) } &&
         draft?.isShownWhole(drawn) != false
 
 /** Why its Send is off on a screen that draws the draft's fields `drawn`; null when it may go. */
-fun RequestForOwner.whyNotSend(drawn: Set<String>): String? = when {
-    canSend(drawn) -> null
-    // Life's own reason: the draft is his to copy, and says it.
-    draft?.sendBlocked != null -> null
-    isRedoing -> "Life is changing it. Send waits for the new words."
-    wroteSince != null -> "They wrote since. Life is redrafting it, and Send waits."
-    isRecipientGuessed -> "Life isn’t sure who this goes to. Say who on iPhone or Mac, then send."
-    else -> "Review and send on iPhone or Mac"
+fun RequestForOwner.whyNotSend(
+    drawn: Set<String>,
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
+): String? {
+    if (canSend(drawn, failedReviewFileIDs, loadedReviewFileIDs)) return null
+    if (draft?.sendBlocked != null) return null
+    if (isRedoing) return "Life is changing it. Send waits for the new words."
+    if (wroteSince != null) return "They wrote since. Life is redrafting it, and Send waits."
+    if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on iPhone or Mac, then send."
+    options.firstOrNull { it.outgoing && requiresProofReview(it) }?.let { sendOption ->
+        unavailableProofReason(sendOption.id, failedReviewFileIDs)?.let { return it }
+        if (loadedReviewFileIDs == null || isProofBlocked(sendOption, failedReviewFileIDs, loadedReviewFileIDs)) {
+            return "Loading attached files…"
+        }
+    }
+    return "Review and send on iPhone or Mac"
 }
 
 fun RequestForOwner.picked(request: AnswerRequest): List<Option> = options.filter { it.id in request.options }

@@ -124,6 +124,7 @@ export function appAnswer() {
       windows: hostPlatform.windows,
     }),
     transcriptionStatus: transcriptionStepStatus(current),
+    unlockFromPhone: current.host?.unlockFromPhone === true,
     updateChecks: isUpdateChecksAllowed(),
   };
 }

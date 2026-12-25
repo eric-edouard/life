@@ -18,7 +18,9 @@ final class MacLockScreen: LockScreen, Sendable {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1)
     }
 
-    func screen() -> ConsoleScreen {
+    func screen() -> ConsoleScreen { Self.screen(for: getuid()) }
+
+    static func screen(for uid: uid_t) -> ConsoleScreen {
         let root = IORegistryGetRootEntry(kIOMainPortDefault)
         defer { IOObjectRelease(root) }
         let users =
@@ -26,7 +28,7 @@ final class MacLockScreen: LockScreen, Sendable {
             .takeRetainedValue() as? [[String: Any]] ?? []
         guard
             let mine = users.first(where: {
-                ($0["kCGSSessionUserIDKey"] as? Int) == Int(getuid())
+                ($0["kCGSSessionUserIDKey"] as? Int) == Int(uid)
                     && ($0["kCGSSessionOnConsoleKey"] as? Bool) == true
             })
         else { return .otherUser }
@@ -61,8 +63,9 @@ final class MacLockScreen: LockScreen, Sendable {
         AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString) == .success
     }
 
-    /// Return for loginwindow alone: on 27.3 `AXConfirm` reports success, drops the focus and submits nothing.
+    /// Submits Return via the root LaunchDaemon when available, else directly to `loginwindow`'s PID.
     func pressReturn(_ field: AXUIElement) {
+        if UnlockDaemonClient().send(.pressReturn) { return }
         var pid: pid_t = 0
         guard AXUIElementGetPid(field, &pid) == .success else { return }
         for isDown in [true, false] {
@@ -77,11 +80,17 @@ final class MacLockScreen: LockScreen, Sendable {
         _ = IOPMAssertionDeclareUserActivity("Life: unlocking" as CFString, kIOPMUserActiveLocal, &id)
     }
 
-    /// Shift alone shows a hidden field and types nothing.
+    /// Asks the root LaunchDaemon to reveal a hidden Touch ID password field; falls back to Shift when absent.
     func pressShift() {
+        if UnlockDaemonClient().send(.reveal) { return }
         for isDown in [true, false] {
-            CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: shift, keyDown: isDown)?
-                .post(tap: .cghidEventTap)
+            guard
+                let event = CGEvent(
+                    keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: shift, keyDown: isDown)
+            else { continue }
+            event.type = .flagsChanged
+            event.flags = isDown ? .maskShift : []
+            event.post(tap: .cghidEventTap)
             usleep(40_000)
         }
     }

@@ -49,6 +49,7 @@ import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
@@ -99,11 +100,15 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                 val now = Instant.now()
                 val hasDraft = matter?.requestsForOwner.orEmpty().any { app.thread.page?.card(it.ref)?.draft != null }
                 Head(matter, name, hasDraft, clock, now)
+                LaunchedEffect(app.hiddenInLife == null) {
+                    if (app.hiddenInLife == null) app.store.settingsModel.refresh()
+                }
                 if (name != null) {
                     val isHidden = app.hiddenInLife?.matterIDs?.contains(id) == true
                     SettingsRow(
                         if (isHidden) "Show in Life" else "Hide in Life",
                         if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+                        isEnabled = !isOutOfReach,
                     ) {
                         val target = HiddenInLifeTarget.Matter(id, name)
                         if (isHidden) app.showInLife(target) else app.hideInLife(target)
@@ -155,6 +160,8 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     card, app.store.answers, cardNow = { app.thread.page.cardToAnswer(request.ref) }, check = { app.check(request.ref) },
                     discard = { option -> card.card?.let { app.discard(option, it) } },
                     signIns = app.store.signIns, refresh = app::refresh,
+                    api = app.store::api,
+                    onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }

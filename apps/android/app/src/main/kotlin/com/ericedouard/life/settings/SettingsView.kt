@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.LifeAPI
+import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -40,6 +41,8 @@ data class SettingsView(
     val profile: Profile? = null,
     /** Reversible Hide in Life summary (`Settings > Privacy > Hidden`, #5468); null from older hosts or narrowed reads. */
     val hiddenInLife: HiddenInLife? = null,
+    /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
+    val readAt: Instant? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 

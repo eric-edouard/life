@@ -29,6 +29,15 @@ struct MenuBar: View {
                         Chip(words: "Open Login Items") { supervisor.onOpenLoginItems?() }
                     }
                 }.menuRow()
+            } else if supervisor.unlockDaemonNeedsApproval {
+                VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
+                    Text("Allow Life in the background so your iPhone can unlock this Mac.")
+                        .foregroundStyle(Brand.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Brand.Spacing.s) {
+                        Chip(words: "Open Login Items") { supervisor.onOpenLoginItems?() }
+                    }
+                }.menuRow()
             }
             ForEach(supervisor.failures) { failure in
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {

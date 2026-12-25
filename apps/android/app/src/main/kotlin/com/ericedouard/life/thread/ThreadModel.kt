@@ -802,7 +802,7 @@ class ThreadModel(
                 if (asks.any { it.id == row && it.replyEntry == null }) answersLanded++
                 // Life has the changes it carried; one noted meanwhile goes with his next words.
                 change { it.copy(changes = it.changes - sent.toSet()) }
-                if (parsed.second) applySettingOnce(api, askKey)
+                if (parsed.second && askKey != null) applySettingOnce(api, askKey)
                 scope.launch { refresh() }
             }
             is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped) {

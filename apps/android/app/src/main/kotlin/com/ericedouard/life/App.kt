@@ -60,6 +60,7 @@ import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.settings.HiddenInLife
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenRevealController
+import com.ericedouard.life.settings.shouldPublishHomeGlance
 import com.ericedouard.life.settings.LookChanges
 import com.ericedouard.life.settings.NetworkSignIn
 import com.ericedouard.life.settings.PairPage
@@ -117,7 +118,15 @@ class App(application: Application) : AndroidViewModel(application) {
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
     val hidden: HiddenRevealController = HiddenRevealController(onPurge = ::purgeHiddenCaches)
+    private val hiddenPageViews = mutableMapOf<String, String>()
     val hiddenInLife: HiddenInLife? get() = store.settingsModel.view?.hiddenInLife
+
+    /** Opens a hidden person, chat, or matter from Settings and ties its view token to its stack entry (#5468). */
+    fun openHiddenPage(page: Page) {
+        val token = hidden.beginView()
+        pages.open(page)
+        hiddenPageViews[pages.top.id] = token
+    }
 
     val thread = ThreadModel(
         store::api,
@@ -133,8 +142,10 @@ class App(application: Application) : AndroidViewModel(application) {
         showsHiddenInLife = { hidden.showsHiddenInLife },
         hiddenEpoch = { hidden.epoch },
     ) { pairingId, page ->
-        val now = System.currentTimeMillis()
-        lastHomeThreadRead.value = Triple(pairingId, page, now)
+        if (shouldPublishHomeGlance(hidden.showsHiddenInLife)) {
+            val now = System.currentTimeMillis()
+            lastHomeThreadRead.value = Triple(pairingId, page, now)
+        }
         val inFront = pages.isThreadInFront && !setup.record.isOpen
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
@@ -261,7 +272,12 @@ class App(application: Application) : AndroidViewModel(application) {
         thread.wentToBackground()
         tray.left()
         if (hidden.resetForBackground()) {
-            pages.closeAll(Tab.Life)
+            pages.closeAll()
+        } else {
+            val currentHidden = hiddenInLife
+            if (currentHidden != null && !currentHidden.isEmpty && hasOpenHiddenPage(currentHidden)) {
+                pages.closeAll()
+            }
         }
     }
 
@@ -347,6 +363,14 @@ class App(application: Application) : AndroidViewModel(application) {
                 wasInSettings = isInSettings
             }
         }
+        // Release hidden page view tokens as soon as those pages leave either tab's stack (#5468).
+        viewModelScope.launch {
+            snapshotFlow { Tab.entries.flatMap { pages.stack(it) }.mapTo(mutableSetOf()) { it.id } }.collect { openIds ->
+                hiddenPageViews.keys.filterNot { it in openIds }.forEach { shownId ->
+                    hiddenPageViews.remove(shownId)?.let(hidden::endView)
+                }
+            }
+        }
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
@@ -376,8 +400,10 @@ class App(application: Application) : AndroidViewModel(application) {
             snapshotFlow { store.agents.work to store.agents.workPairingId }.collect { (work, workPairingId) ->
                 val w = work ?: return@collect
                 val originPairingId = workPairingId ?: return@collect
+                if (!shouldPublishHomeGlance(hidden.showsHiddenInLife)) return@collect
                 withContext(Dispatchers.IO) {
                     val current = store.pairing.load()?.takeIf { it.pairingId == originPairingId } ?: return@withContext
+                    if (!shouldPublishHomeGlance(hidden.showsHiddenInLife)) return@withContext
                     val nextWork = HomeGlance.workOf(w, System.currentTimeMillis())
                     if (store.homeGlance.update(originPairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(work = nextWork) }) {
                         HomeWidget.refresh(getApplication())
@@ -501,6 +527,7 @@ class App(application: Application) : AndroidViewModel(application) {
         answerStates: Map<String, ActionState>,
     ) {
         val current = store.pairing.load()?.takeIf { it.pairingId == pairingId } ?: return
+        if (!shouldPublishHomeGlance(hidden.showsHiddenInLife)) return
         val cards = HomeGlance.cardsOf(page, readAt, current.endpoint.origin, current.endpoint.clientId) { ask ->
             HomeGlance.isLocallyHandled(ask, ask.isDiscarded(gone), queuedRefs, answerStates)
         }
@@ -635,15 +662,34 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun hasOpenHiddenPage(currentHidden: HiddenInLife): Boolean =
+        Tab.entries.any { tab ->
+            pages.stack(tab).any { shown ->
+                when (val page = shown.page) {
+                    is PersonPage -> page.ref in currentHidden.personRefs
+                    is MatterPage -> page.id in currentHidden.allHiddenMatterIDs
+                    is ChatPage -> page.target.chat?.let { it in currentHidden.chatRefs } == true ||
+                        page.target.person?.let { it in currentHidden.personRefs } == true
+                    else -> false
+                }
+            }
+        }
+
     private fun purgeHiddenCaches(clearDetails: Boolean) {
-        chats.purgeHiddenCaches(includeLists = true)
+        chats.purgeHiddenCaches(includeLists = true, clearDetails = clearDetails, clearDisk = false)
         people.forget()
         store.agents.forgetWork()
         thread.clearRevealedHistory()
-        store.reads.clear()
+        lastHomeThreadRead.value = null
         if (clearDetails) {
+            hiddenPageViews.clear()
             matters.forget()
-            store.clearClipCache()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            store.reads.clear()
+            store.homeGlance.clear()
+            HomeWidget.refresh(getApplication())
+            if (clearDetails) store.clearClipCache()
         }
     }
 

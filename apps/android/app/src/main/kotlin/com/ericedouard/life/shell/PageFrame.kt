@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -56,6 +57,7 @@ import com.ericedouard.life.ui.small
 @Composable
 fun PageFrame(
     app: App, title: String, isRoot: Boolean = false, under: String? = null, about: Pair<String, () -> Unit>? = null,
+    titleFace: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     field: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
@@ -66,9 +68,16 @@ fun PageFrame(
             Column {
                 TopAppBar(
                     title = {
-                        Column(if (about == null) Modifier else Modifier.clickable(onClickLabel = about.first, role = Role.Button, onClick = about.second)) {
-                            Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (under == null) LocalTextStyle.current else heading(brand.ink))
-                            if (under != null) Text(under, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.muted))
+                        Row(
+                            if (about == null) Modifier else Modifier.clickable(onClickLabel = about.first, role = Role.Button, onClick = about.second),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            titleFace?.invoke()
+                            Column {
+                                Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (under == null) LocalTextStyle.current else heading(brand.ink))
+                                if (under != null) Text(under, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.muted))
+                            }
                         }
                     },
                     navigationIcon = {

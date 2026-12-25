@@ -18,6 +18,7 @@ import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.PICTURES_AT_ONCE
 import com.ericedouard.life.connector.ReadReceipt
 import com.ericedouard.life.connector.ReadTo
@@ -324,6 +325,17 @@ class Chats(
         return page
     }
 
+    /** Per-chat reach networks combining the list with a fresher open-page `networkReach` for its head member (#5339). */
+    internal fun networksForReach(target: ChatTarget, source: String?): List<ListedNetwork>? {
+        val listNetworks = list.newest?.networks
+        if (source == null) return listNetworks
+        val page = heldPage(target)
+        val effective = effectiveNetworkReach(source, page?.chat, page?.loadedAt, listNetworks.orEmpty(), list.loadedAt)
+            ?: return listNetworks
+        if (listNetworks == null) return listOf(effective)
+        return listNetworks.filterNot { it.source == source } + effective
+    }
+
     /** Per-chat typed-send queue, pinned in memory while it has unfinished work. */
     fun sends(target: ChatTarget): ChatSends = chatSends.getOrPut(target) {
         ChatSends(
@@ -336,7 +348,7 @@ class Chats(
                 MessagingReach.canSend(
                     isLifeOutOfReach = isOutOfReach(),
                     sendsFromHere = list.newest?.sendsFromHere,
-                    networks = list.newest?.networks.orEmpty(),
+                    networks = networksForReach(target, chatRef.source).orEmpty(),
                     source = chatRef.source,
                 )
             },
@@ -344,7 +356,7 @@ class Chats(
                 MessagingReach.canSendDraft(
                     isLifeOutOfReach = isOutOfReach(),
                     sendsFromHere = list.newest?.sendsFromHere,
-                    networks = list.newest?.networks,
+                    networks = networksForReach(target, channel),
                     channel = channel,
                 )
             },
@@ -609,6 +621,26 @@ class Chats(
         }
     }
 
+    /** Cancels prefetch and purges list, page, media, transcript, and picture caches after a hide/reveal reset (#5468). */
+    fun purgeHiddenCaches(includeLists: Boolean, clearDetails: Boolean = false, clearDisk: Boolean = true) {
+        cancelPrefetch()
+        if (clearDetails) {
+            pages.values.forEach(ChatPageModel::close)
+            pages.clear()
+        } else {
+            pages.values.filterNot { it.isOpen }.forEach { pages.remove(it.target) }
+        }
+        messagePages.values.forEach(ChatPageModel::close)
+        messagePages.clear()
+        pictures.forget()
+        media.forget()
+        voiceTranscripts.forget()
+        if (includeLists) {
+            list.purgeInMemoryAndDisk(clearDisk = clearDisk)
+            archived.purgeInMemoryAndDisk(clearDisk = clearDisk)
+        }
+    }
+
     /** Paired again, or no more: nothing of the last Life stays. */
     fun forget() {
         cancelPrefetch()
@@ -680,18 +712,9 @@ data class ChatListShape(val isByPerson: Boolean = false, val sources: List<Stri
 class ChatListModel(
     private val api: () -> LifeAPI?,
     val isArchived: Boolean,
-    /** Cancels prefetch and purges list, page, and picture caches after a hide/reveal reset (#5468). */
-    fun purgeHiddenCaches(includeLists: Boolean) {
-        cancelPrefetch()
-        pages.values.filterNot { it.isOpen }.forEach { pages.remove(it.target) }
-        pictures.forget()
-        if (includeLists) {
-            list.purgeInMemoryAndDisk()
-            archived.purgeInMemoryAndDisk()
-        }
-    }
-
     private val cache: ReadCache? = null,
+    private val showsHiddenInLife: () -> Boolean = { false },
+    private val hiddenEpoch: () -> Long = { 0L },
     private val shape: () -> ChatListShape,
 ) {
     private var pages by mutableStateOf<List<ChatList>>(emptyList())
@@ -712,7 +735,7 @@ class ChatListModel(
 
     /** Restores the last launch's metadata-only first page as stale until a live read arrives. */
     fun hydrateFromCache() {
-        if (isArchived || pages.isNotEmpty() || cache == null) return
+        if (isArchived || showsHiddenInLife() || pages.isNotEmpty() || cache == null) return
         val pairingId = api()?.pairingId ?: return
         val text = cache.read(pairingId, CACHE_NAME) ?: return
         val cached = runCatching { LifeAPI.json.decodeFromString<ChatList>(text).withoutMessageWords() }.getOrNull() ?: return
@@ -761,16 +784,19 @@ class ChatListModel(
     suspend fun refresh(): Boolean = reading.withLock {
         val api = api() ?: return@withLock false
         val asked = shape()
-        val held = pages.takeIf { asked == shapeRead && !isStaleFromCache }.orEmpty()
+        val includeHidden = showsHiddenInLife()
+        val epoch = hiddenEpoch()
+        val held = pages.takeIf { asked == shapeRead && !isStaleFromCache && !includeHidden }.orEmpty()
         val saved = taps.saved()
         val read = attempt(api) {
-            val newest = api.readChatList(isArchived, asked.isByPerson, asked.sources, held = held.firstOrNull())
+            val newest = api.readChatList(isArchived, asked.isByPerson, asked.sources, held = held.firstOrNull(), includeHidden = includeHidden)
             if (newest === held.firstOrNull()) return@attempt held
             buildList {
                 add(newest)
-                while (size < held.size) add(api.readChatList(isArchived, asked.isByPerson, asked.sources, before = last().earlier ?: break))
+                while (size < held.size) add(api.readChatList(isArchived, asked.isByPerson, asked.sources, before = last().earlier ?: break, includeHidden = includeHidden))
             }
         } ?: return@withLock false
+        if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return@withLock false
         // He left the tab meanwhile (`keepNewest`).
         pages = if (held.isNotEmpty() && pages.size < held.size) read.take(1) else read
         shapeRead = asked
@@ -778,8 +804,8 @@ class ChatListModel(
         loadedAt = Instant.now()
         taps.settle(saved)
         if (asked.sources == null) every = pages
-        // Offline launch cache: first page of the default unarchived list only, stripped of message words.
-        if (!isArchived && asked == ChatListShape() && cache != null) {
+        // Offline launch cache: first page of the default unarchived list only, stripped of message words, never when revealed.
+        if (!isArchived && !includeHidden && asked == ChatListShape() && cache != null && !showsHiddenInLife() && epoch == hiddenEpoch()) {
             runCatching { LifeAPI.json.encodeToString(read.first().withoutMessageWords()) }
                 .getOrNull()?.let { cache.write(api.pairingId, CACHE_NAME, it) }
         }
@@ -796,18 +822,20 @@ class ChatListModel(
     suspend fun readEarlier(isWanted: () -> Boolean = { true }): Unit = reading.withLock {
         val cursor = pages.lastOrNull()?.earlier
         val api = api()
+        val includeHidden = showsHiddenInLife()
+        val epoch = hiddenEpoch()
         if (cursor == null || api == null || !isWanted()) return@withLock
         isReadingEarlier = true
         isEarlierMissing = false
         val read = try {
-            api.readChatList(isArchived, shapeRead.isByPerson, shapeRead.sources, before = cursor)
+            api.readChatList(isArchived, shapeRead.isByPerson, shapeRead.sources, before = cursor, includeHidden = includeHidden)
         } catch (_: LifeError) {
             null
         } finally {
             isReadingEarlier = false
         }
-        // Paired again meanwhile, or he left the tab (`keepNewest`): it would follow nothing.
-        if (api()?.pairingId != api.pairingId || pages.lastOrNull()?.earlier != cursor) return@withLock
+        // Paired again meanwhile, reveal mode/epoch changed, or he left the tab (`keepNewest`): it would follow nothing.
+        if (api()?.pairingId != api.pairingId || pages.lastOrNull()?.earlier != cursor || epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return@withLock
         if (read != null) pages += read else isEarlierMissing = true
     }
 
@@ -823,6 +851,19 @@ class ChatListModel(
         pages = pages.take(1)
         every = every.take(1)
         isEarlierMissing = false
+    }
+
+    /** Clears all in-memory pages and optionally disk cache after a hide/reveal reset (#5468). */
+    fun purgeInMemoryAndDisk(clearDisk: Boolean = true) {
+        pages = emptyList()
+        every = emptyList()
+        loadedAt = null
+        isEarlierMissing = false
+        isStaleFromCache = false
+        taps.forget()
+        problem = null
+        failuresInARow = 0
+        if (clearDisk) cache?.clear()
     }
 
     fun forget() {

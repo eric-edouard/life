@@ -166,7 +166,10 @@ const val PICTURES_AT_ONCE = 64
 }
 
 /** A chat's own picture (`id`), or some of its people's (`stack`) with how many `more` they are. */
-@Serializable data class ChatPicture(val id: String? = null, val stack: List<String> = emptyList(), val more: Int = 0)
+@Serializable data class ChatPicture(val id: String? = null, val stack: List<String> = emptyList(), val more: Int = 0) {
+    /** The conversation's own image id; null for participant stacks (even when only one person has a photo). */
+    val oneID: String? get() = if (stack.isEmpty()) id else null
+}
 
 @Serializable private data class WirePictures(val pictures: List<Picture> = emptyList()) {
     @Serializable data class Picture(val id: String, val data: String)

@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.ChatMarksChange
 import com.ericedouard.life.connector.ChatMarksResult
@@ -19,6 +20,7 @@ import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.messaging.ChatListModel
 import com.ericedouard.life.messaging.ChatListShape
 import java.io.File
+import java.nio.file.Files
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -53,7 +55,7 @@ class HiddenInLifeAH1Test {
                     "read_messaging_chat_page" -> """{"chat":{"ref":"chat:whatsapp|1","name":"Ana"},"messages":[],"isStart":true}"""
                     "read_life_conversation" -> readFixture("read_life_conversation.json")
                     "read_people_and_organizations" -> """{"people":[]}"""
-                    "read_agent_work" -> """{"work":[]}"""
+                    "read_agent_work" -> """{"running":[]}"""
                     else -> """{"ok":true}"""
                 }
             }
@@ -146,16 +148,15 @@ class HiddenInLifeAH1Test {
         val controller = HiddenRevealController(onPurge = { purges += it })
 
         assertFalse(controller.showsHiddenInLife)
+        assertTrue(shouldPublishHomeGlance(controller.showsHiddenInLife))
         assertTrue(controller.setRevealing(true))
-        val revealedTicket = controller.beginRead()
-        assertTrue(revealedTicket.includeHidden)
-        assertFalse("Revealed reads must never persist to disk", controller.shouldPersistCache(revealedTicket))
+        assertFalse("HomeGlance must never publish during temporary reveal", shouldPublishHomeGlance(controller.showsHiddenInLife))
 
-        // Leaving Settings resets reveal, bumps epoch, purges details, and invalidates the in-flight ticket.
+        // Leaving Settings resets reveal, bumps epoch, and purges details.
         assertTrue(controller.onLeftSettings())
         assertFalse(controller.showsHiddenInLife)
+        assertTrue(shouldPublishHomeGlance(controller.showsHiddenInLife))
         assertEquals(listOf(true), purges)
-        assertFalse(controller.isReadCurrent(revealedTicket))
 
         // Backgrounding while a hidden detail view is open resets and purges.
         val viewId = controller.beginView()
@@ -204,6 +205,60 @@ class HiddenInLifeAH1Test {
             assertFalse("Stale revealed read must be dropped", inFlight.await())
             assertTrue("Revealed chat must never populate the list", listModel.rows.isEmpty())
             assertNull(listModel.newest)
+        }
+    }
+
+    /** Revealed `ChatListModel` reads never write to `ReadCache` and skip cache hydration while revealed. */
+    @Test fun revealedChatListReadSkipsReadCacheAndHydration() = runBlocking {
+        val dir = Files.createTempDirectory("ah1-cache-test").toFile()
+        try {
+            FakeLife().use { life ->
+                val store = FakeLife.Memory(life.pair())
+                val pairingId = store.held!!.pairingId
+                val client = MCPClient(store)
+                val cache = ReadCache(dir) { pairingId }
+                val controller = HiddenRevealController()
+                var reply = """{"version":"v-normal","chats":[{"ref":"chat:whatsapp|normal","source":"whatsapp","name":"Normal","last":{"id":"m1","at":"2026-12-25T10:00:00Z"}}],"networkReach":[]}"""
+                life.answer = { reply }
+
+                val listModel = ChatListModel(
+                    api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                    isArchived = false,
+                    cache = cache,
+                    showsHiddenInLife = { controller.showsHiddenInLife },
+                    hiddenEpoch = { controller.epoch },
+                ) { ChatListShape() }
+
+                // Normal read caches to disk.
+                assertTrue(listModel.refresh())
+                val cachedBefore = cache.read(pairingId, ChatListModel.CACHE_NAME)
+                assertTrue(cachedBefore != null && "Normal" in cachedBefore)
+
+                // Revealed read must NOT overwrite disk cache with secret chats.
+                controller.setRevealing(true)
+                reply = """{"version":"v-secret","chats":[{"ref":"chat:whatsapp|secret","source":"whatsapp","name":"Secret","last":{"id":"m2","at":"2026-12-25T10:01:00Z"}}],"networkReach":[]}"""
+                assertTrue(listModel.refresh())
+                val cachedAfter = cache.read(pairingId, ChatListModel.CACHE_NAME)
+                assertEquals(cachedBefore, cachedAfter)
+                assertFalse("Secret" in cachedAfter.orEmpty())
+
+                // Hydrating while revealed skips ReadCache completely.
+                val hydratedWhileRevealed = ChatListModel(
+                    api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                    isArchived = false,
+                    cache = cache,
+                    showsHiddenInLife = { controller.showsHiddenInLife },
+                    hiddenEpoch = { controller.epoch },
+                ) { ChatListShape() }
+                assertTrue(hydratedWhileRevealed.rows.isEmpty())
+
+                // Purge clears both memory and disk cache.
+                listModel.purgeInMemoryAndDisk()
+                assertTrue(listModel.rows.isEmpty())
+                assertNull(cache.read(pairingId, ChatListModel.CACHE_NAME))
+            }
+        } finally {
+            dir.deleteRecursively()
         }
     }
 }

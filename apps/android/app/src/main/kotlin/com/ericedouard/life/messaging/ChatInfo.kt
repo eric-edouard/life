@@ -69,7 +69,7 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
                 Modifier.fillMaxWidth().inset.padding(vertical = 12.dp).semantics(mergeDescendants = true) {},
                 Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
             ) {
-                ChatFace(chat.name, chat.picture, chat.partyKind, chat.networks.take(2), pictures)
+                ChatFace(chat.name, chat.picture, chat.partyKind, chat.networks.take(2), pictures, isGroup = chat.isGroup)
                 BasicText(chat.name, style = heading(brand.ink).copy(textAlign = TextAlign.Center))
                 BasicText(chat.subline, style = small(brand.muted).copy(textAlign = TextAlign.Center))
                 val openLinks = remember(chat) { chatOpenLinks(chat) }
@@ -125,11 +125,10 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
                     SettingsRow(
                         if (action.isHidden) "Show in Life" else "Hide in Life",
                         if (action.isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+                        isEnabled = isOn,
                     ) {
-                        if (isOn) {
-                            if (action.isHidden) app.showInLife(action.target) else app.hideInLife(action.target)
-                            close()
-                        }
+                        if (action.isHidden) app.showInLife(action.target) else app.hideInLife(action.target)
+                        close()
                     }
                 }
             }

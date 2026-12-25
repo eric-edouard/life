@@ -54,9 +54,6 @@ data class HiddenInLife(
     val matterIDs: Set<String> get() = matters.mapTo(mutableSetOf()) { it.id }
     val allHiddenMatterIDs: Set<String> get() = matterIDs + affectedMatters
 
-    /** Prefers live `hiddenInLife` from `read_settings` over a cached row/page mark (`SettingsView.HiddenInLife.isChatHidden`). */
-    fun isChatHidden(chatRef: String, loadedMark: Boolean): Boolean = chatRef in chatRefs || (isEmpty && loadedMark)
-
     companion object {
         fun isChatHidden(hidden: HiddenInLife?, chatRef: String, loadedMark: Boolean): Boolean =
             if (hidden != null) chatRef in hidden.chatRefs else loadedMark
@@ -84,53 +81,54 @@ sealed interface HiddenInLifeTarget {
 /** Aligned Hide/Show action: `isHidden` always describes the exact `target` toggled. */
 data class ChatRowHiddenAction(val target: HiddenInLifeTarget, val isHidden: Boolean)
 
-/**
- * Resolves a chat row's Hide/Show action (#5468), preferring live `hidden` over cached `marks.hiddenInLife`.
- * Single-chat rows hidden only via their person target `.Person` so unhiding actually works.
- */
-fun ChatRow.hiddenInLifeAction(hidden: HiddenInLife?): ChatRowHiddenAction? {
-    val chatRef = ref
-    val personRef = person?.takeIf { it.isNotEmpty() && it != "person:me" }
+/** Shared resolver for Hide/Show across chat list rows and chat info (#5468). */
+internal fun resolveChatHiddenAction(
+    chatRef: String?,
+    personRef: String?,
+    name: String,
+    chatMarkHidden: Boolean,
+    personMarkHidden: Boolean,
+    hidden: HiddenInLife?,
+): ChatRowHiddenAction? {
+    val cleanPerson = personRef?.takeIf { it.isNotEmpty() && it != "person:me" }
     if (chatRef != null) {
-        if (HiddenInLife.isChatHidden(hidden, chatRef, marks.hiddenInLife)) {
+        if (HiddenInLife.isChatHidden(hidden, chatRef, chatMarkHidden)) {
             return ChatRowHiddenAction(HiddenInLifeTarget.Chat(chatRef, name), isHidden = true)
         }
-        if (personRef != null && hidden?.personRefs?.contains(personRef) == true) {
-            return ChatRowHiddenAction(HiddenInLifeTarget.Person(personRef, name), isHidden = true)
+        if (cleanPerson != null && hidden?.personRefs?.contains(cleanPerson) == true) {
+            return ChatRowHiddenAction(HiddenInLifeTarget.Person(cleanPerson, name), isHidden = true)
         }
         return ChatRowHiddenAction(HiddenInLifeTarget.Chat(chatRef, name), isHidden = false)
     }
-    if (personRef != null) {
+    if (cleanPerson != null) {
         return ChatRowHiddenAction(
-            HiddenInLifeTarget.Person(personRef, name),
-            isHidden = hidden?.personRefs?.contains(personRef) ?: marks.hiddenInLife,
+            HiddenInLifeTarget.Person(cleanPerson, name),
+            isHidden = hidden?.personRefs?.contains(cleanPerson) ?: personMarkHidden,
         )
     }
     return null
 }
 
+/**
+ * Resolves a chat row's Hide/Show action (#5468), preferring live `hidden` over cached `marks.hiddenInLife`.
+ * Single-chat rows hidden only via their person target `.Person` so unhiding actually works.
+ */
+fun ChatRow.hiddenInLifeAction(hidden: HiddenInLife?): ChatRowHiddenAction? =
+    resolveChatHiddenAction(ref, person, name, marks.hiddenInLife, marks.hiddenInLife, hidden)
+
 /** Resolves a chat page's Hide/Show action for `ChatInfo` (#5468). */
-fun PageChat.hiddenInLifeAction(hidden: HiddenInLife?): ChatRowHiddenAction? {
-    val chatRef = ref
-    val personRef = (person ?: personNotify?.person)?.takeIf { it.isNotEmpty() && it != "person:me" }
-    if (chatRef != null) {
-        if (HiddenInLife.isChatHidden(hidden, chatRef, marks.hiddenInLife)) {
-            return ChatRowHiddenAction(HiddenInLifeTarget.Chat(chatRef, name), isHidden = true)
-        }
-        if (personRef != null && hidden?.personRefs?.contains(personRef) == true) {
-            return ChatRowHiddenAction(HiddenInLifeTarget.Person(personRef, name), isHidden = true)
-        }
-        return ChatRowHiddenAction(HiddenInLifeTarget.Chat(chatRef, name), isHidden = false)
-    }
-    if (personRef != null) {
-        val fallback = personNotify?.hiddenInLife ?: marks.hiddenInLife
-        return ChatRowHiddenAction(
-            HiddenInLifeTarget.Person(personRef, name),
-            isHidden = hidden?.personRefs?.contains(personRef) ?: fallback,
-        )
-    }
-    return null
-}
+fun PageChat.hiddenInLifeAction(hidden: HiddenInLife?): ChatRowHiddenAction? =
+    resolveChatHiddenAction(
+        ref,
+        person ?: personNotify?.person,
+        name,
+        marks.hiddenInLife,
+        personNotify?.hiddenInLife ?: marks.hiddenInLife,
+        hidden,
+    )
+
+/** Home Screen widget / glance may never publish revealed reads (#5468). */
+internal fun shouldPublishHomeGlance(showsHiddenInLife: Boolean): Boolean = !showsHiddenInLife
 
 /**
  * Coordinates temporary "Show hidden for now" reveal, epoch fencing of background reads, and cache purges
@@ -139,8 +137,6 @@ fun PageChat.hiddenInLifeAction(hidden: HiddenInLife?): ChatRowHiddenAction? {
 class HiddenRevealController(
     private val onPurge: (clearDetails: Boolean) -> Unit = {},
 ) {
-    data class ReadTicket(val epoch: Long, val includeHidden: Boolean)
-
     var showsHiddenInLife by mutableStateOf(false)
         private set
 
@@ -148,17 +144,6 @@ class HiddenRevealController(
         private set
 
     private val activeViews = mutableSetOf<String>()
-
-    /** Captures the current reveal mode & epoch before issuing a read. */
-    fun beginRead(): ReadTicket = ReadTicket(epoch = epoch, includeHidden = showsHiddenInLife)
-
-    /** True only if no purge/reset occurred and reveal mode did not change while the read was in flight. */
-    fun isReadCurrent(ticket: ReadTicket): Boolean =
-        ticket.epoch == epoch && ticket.includeHidden == showsHiddenInLife
-
-    /** Disk caches may only be written for non-revealed, current-epoch reads. */
-    fun shouldPersistCache(ticket: ReadTicket): Boolean =
-        !ticket.includeHidden && isReadCurrent(ticket)
 
     fun beginView(): String = UUID.randomUUID().toString().also { activeViews += it }
 
@@ -189,17 +174,12 @@ class HiddenRevealController(
     }
 
     /** Ends temporary reveal & purges caches when leaving Settings. */
-    fun onLeftSettings(): Boolean {
-        if (!showsHiddenInLife && activeViews.isEmpty()) return false
-        showsHiddenInLife = false
-        activeViews.clear()
-        epoch += 1L
-        onPurge(true)
-        return true
-    }
+    fun onLeftSettings(): Boolean = reset()
 
     /** Ends temporary reveal & purges caches when the app backgrounds. */
-    fun resetForBackground(): Boolean {
+    fun resetForBackground(): Boolean = reset()
+
+    private fun reset(): Boolean {
         if (!showsHiddenInLife && activeViews.isEmpty()) return false
         showsHiddenInLife = false
         activeViews.clear()

@@ -1,6 +1,7 @@
 package com.ericedouard.life.connector
 
 import java.io.File
+import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -19,6 +20,27 @@ data class ThreadFile(val id: String, val name: String, val type: String, val si
     companion object {
         /** An id is a name on this phone's disk too: nothing else is ever taken for one. */
         val ID = Regex("^file_[0-9a-f]{64}$")
+        private val MADE_PICTURE = Regex("^(?:life:)?file:(file_[0-9a-f]{64})(?:#.*)?$")
+        private val PICTURE_SIZE = Regex("#(\\d{1,6})x(\\d{1,6})$")
+        private val CARD_REF = Regex("^[A-Za-z0-9._-]+$")
+        private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
+
+        /** The kept picture a `life:file:file_<64 hex>` ref names (`ThreadFile.madePicture` in Swift); null otherwise. */
+        fun madePicture(ref: String): ThreadFile? {
+            val match = MADE_PICTURE.matchEntire(ref) ?: return null
+            return ThreadFile(id = match.groupValues[1], name = "picture", type = "image/*")
+        }
+
+        /** Optional `#WxH` dimensions on a made-picture ref. */
+        fun pictureSize(ref: String): Pair<Int, Int>? {
+            val match = PICTURE_SIZE.find(ref) ?: return null
+            val w = match.groupValues[1].toIntOrNull() ?: return null
+            val h = match.groupValues[2].toIntOrNull() ?: return null
+            return if (w > 0 && h > 0) w to h else null
+        }
+
+        fun isSafeCardRef(card: String): Boolean = card.isNotEmpty() && !card.contains("..") && CARD_REF.matches(card)
+        fun isSha256Hex(sha: String): Boolean = SHA256_HEX.matches(sha)
     }
 }
 
@@ -38,6 +60,38 @@ suspend fun LifeAPI.readFile(id: String, to: File) {
     } finally {
         part.delete()
     }
+}
+
+/** Reads bytes of a kept file (`GET /files/<id>`), validating its id first. */
+suspend fun LifeAPI.readFileBytes(id: String): ByteArray {
+    if (!ThreadFile.ID.matches(id)) throw LifeError.Failed("Life couldn’t open this file.")
+    return exchange("/files/$id", { get() }) { it.body.bytes() }
+}
+
+/** Reads bytes of a draft attachment (`GET /files/<card>/<index>`). */
+suspend fun LifeAPI.readDraftFileBytes(card: String, index: Int, thumb: Boolean = false): ByteArray {
+    if (!ThreadFile.isSafeCardRef(card) || index < 0) throw LifeError.Failed("Life couldn’t open this file.")
+    val query = if (thumb) "?form=thumb" else ""
+    return exchange("/files/$card/$index$query", { get() }) { it.body.bytes() }
+}
+
+/** Reads bytes of a bound review/proof file (`GET /files/<card>/review/<index>`) and verifies its SHA-256 digest. */
+suspend fun LifeAPI.readReviewFileBytes(card: String, index: Int, expectedSha256: String, thumb: Boolean = false): ByteArray {
+    if (!ThreadFile.isSafeCardRef(card) || index < 0 || !ThreadFile.isSha256Hex(expectedSha256)) {
+        throw LifeError.Failed("Life couldn’t open this file.")
+    }
+    val query = if (thumb) "?form=thumb" else ""
+    val bytes = exchange("/files/$card/review/$index$query", { get() }) { it.body.bytes() }
+    if (!sha256Matches(bytes, expectedSha256)) {
+        throw LifeError.Failed("This file doesn’t match the one bound to this request.")
+    }
+    return bytes
+}
+
+internal fun sha256Matches(bytes: ByteArray, expectedHex: String): Boolean {
+    if (!ThreadFile.isSha256Hex(expectedHex)) return false
+    val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    return digest.equals(expectedHex, ignoreCase = true)
 }
 
 /** The form a chat message's file is served in (`GET /chat-files/<token>?form=`, `chat-files-routes.ts`). */
