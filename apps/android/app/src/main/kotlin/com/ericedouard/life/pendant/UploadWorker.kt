@@ -1,6 +1,7 @@
 package com.ericedouard.life.pendant
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -13,6 +14,7 @@ import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.settings.phone.PhoneReport
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = uploading.withLock {
         val store = Store.of(applicationContext)
+        val startedAtMs = SystemClock.elapsedRealtime()
         store.pairing.look()
         val pairing = store.pairing.pairing
         val turn = turn(store.pendant.isSyncOn, isPaired = pairing != null, isUnread = Half.Voice in store.pairing.status.value.unread)
@@ -50,7 +53,18 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                 queued = store.outbox.count, awaitsNextPage = upload.isSuccess && store.outbox.files().any(clock::holdsBack),
             )
         }
-        if (upload.isSuccess && store.pendant.presses.waiting.isEmpty()) Result.success() else Result.retry()
+        val result = if (upload.isSuccess && store.pendant.presses.waiting.isEmpty()) Result.success() else Result.retry()
+        val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
+        store.reportProgress(
+            PhoneReport.workerRun(
+                worker = "upload",
+                outcome = if (result is Result.Success) "ok" else "retry",
+                attempt = runAttemptCount + 1,
+                durationMs = elapsedMs,
+                phoneBuild = store.phoneBuild,
+            ),
+        )
+        result
     }
 
     internal enum class Turn { Send, Later, Nothing }

@@ -32,6 +32,15 @@ data class PhoneReport(
     val action: String? = null,
     val attempt: Int? = null,
     val prevSurface: String? = null,
+    val startKind: String? = null,
+    val durationBucket: String? = null,
+    val dwellBucket: String? = null,
+    val bucketMs: String? = null,
+    val latencyBucket: String? = null,
+    val outcome: String? = null,
+    val worker: String? = null,
+    val attemptBucket: String? = null,
+    val permission: String? = null,
 ) {
     companion object {
         private const val MAX_SECONDS = 2_592_000
@@ -78,12 +87,163 @@ data class PhoneReport(
             "activity", "other",
         )
         private val UI_ACTIONS = setOf("shown", "retry")
+        private val START_KINDS = setOf("cold", "warm", "shortcut", "push", "widget", "siri", "share")
+        private val READ_LATENCY_OUTCOMES = setOf("ok", "timeout", "error")
+        private val NETWORK_STATES = setOf("online", "offline", "host_unreachable")
+        private val WORKERS = setOf("push_token", "news", "upload", "health_sync", "sign_in", "due_alert", "other")
+        private val WORKER_OUTCOMES = setOf("ok", "retry", "failed")
+        private val PUSH_KINDS = setOf("ask", "reminder", "news", "card", "token", "other")
+        private val PUSH_OUTCOMES = setOf("received", "deleted", "token_ok", "token_failed", "timeout")
+        private val PERMISSIONS = setOf(
+            "notifications", "bluetooth", "location", "microphone", "health", "contacts",
+            "fda", "automation", "screen_recording", "exact_alarm", "other",
+        )
+        private val PERMISSION_STATES = setOf("granted", "denied", "denied_permanently", "revoked")
 
         fun wholeSeconds(seconds: Double): Int =
             if (seconds.isFinite()) seconds.coerceIn(0.0, MAX_SECONDS.toDouble()).roundToInt() else 0
 
+        /** Matches `developer-reporting.ts` `DurationBucket`. */
+        fun durationBucket(seconds: Double): String = when {
+            !seconds.isFinite() || seconds < 2.0 -> "<2s"
+            seconds < 10.0 -> "2-10s"
+            seconds < 60.0 -> "10-60s"
+            seconds < 300.0 -> "60-300s"
+            else -> "300s+"
+        }
+
+        /** Matches `developer-reporting.ts` `LatencyBucket`. */
+        fun latencyBucket(ms: Long): String = when {
+            ms < 100L -> "<100ms"
+            ms < 500L -> "100-500ms"
+            ms < 2_000L -> "0.5-2s"
+            ms < 10_000L -> "2-10s"
+            else -> "10s+"
+        }
+
+        /** Matches `developer-reporting.ts` `CountBucket`. */
+        fun countBucket(n: Int): String = when {
+            n <= 1 -> "1"
+            n == 2 -> "2"
+            else -> "3+"
+        }
+
         /** Matches `developer-reporting.ts` `PhoneBuild` format (`YYYYMMDD.HHMM` or numeric Android `VERSION_CODE`), else null. */
         fun sanitizeBuild(raw: String?): String? = raw?.trim()?.takeIf { PHONE_BUILD_REGEX.matches(it) }
+
+        fun appSession(
+            startKind: String,
+            durationSeconds: Double,
+            phoneBuild: String? = null,
+        ): PhoneReport? {
+            if (startKind !in START_KINDS) return null
+            return PhoneReport(
+                event = "app_session",
+                startKind = startKind,
+                durationBucket = durationBucket(durationSeconds),
+                platform = "android",
+                phoneBuild = sanitizeBuild(phoneBuild),
+            )
+        }
+
+        fun screenDwell(
+            surface: String,
+            dwellSeconds: Double,
+            prevSurface: String? = null,
+            phoneBuild: String? = null,
+        ): PhoneReport? {
+            if (surface !in UI_SURFACES) return null
+            val cleanPrev = prevSurface?.takeIf { it in UI_SURFACES && it != surface }
+            return PhoneReport(
+                event = "screen_dwell",
+                surface = surface,
+                prevSurface = cleanPrev,
+                dwellBucket = durationBucket(dwellSeconds),
+                platform = "android",
+                phoneBuild = sanitizeBuild(phoneBuild),
+            )
+        }
+
+        fun readLatency(
+            surface: String,
+            durationMs: Long,
+            outcome: String,
+            phoneBuild: String? = null,
+        ): PhoneReport? {
+            if (surface !in UI_SURFACES || outcome !in READ_LATENCY_OUTCOMES) return null
+            return PhoneReport(
+                event = "read_latency",
+                surface = surface,
+                bucketMs = latencyBucket(durationMs),
+                outcome = outcome,
+                platform = "android",
+                phoneBuild = sanitizeBuild(phoneBuild),
+            )
+        }
+
+        fun networkStateChanged(
+            state: String,
+            durationSeconds: Double? = null,
+            phoneBuild: String? = null,
+        ): PhoneReport? {
+            if (state !in NETWORK_STATES) return null
+            return PhoneReport(
+                event = "network_state_changed",
+                state = state,
+                durationBucket = durationSeconds?.let(::durationBucket),
+                platform = "android",
+                phoneBuild = sanitizeBuild(phoneBuild),
+            )
+        }
+
+        fun workerRun(
+            worker: String,
+            outcome: String,
+            attempt: Int? = null,
+            durationMs: Long? = null,
+            phoneBuild: String? = null,
+        ): PhoneReport? {
+            if (worker !in WORKERS || outcome !in WORKER_OUTCOMES) return null
+            return PhoneReport(
+                event = "worker_run",
+                worker = worker,
+                outcome = outcome,
+                attemptBucket = attempt?.let(::countBucket),
+                durationBucket = durationMs?.let(::latencyBucket),
+                platform = "android",
+                phoneBuild = sanitizeBuild(phoneBuild),
+            )
+        }
+
+        fun pushEvent(
+            kind: String,
+            outcome: String,
+            phoneBuild: String? = null,
+        ): PhoneReport? {
+            if (kind !in PUSH_KINDS || outcome !in PUSH_OUTCOMES) return null
+            return PhoneReport(
+                event = "push_event",
+                kind = kind,
+                outcome = outcome,
+                platform = "android",
+                phoneBuild = sanitizeBuild(phoneBuild),
+            )
+        }
+
+        fun permissionState(
+            permission: String,
+            state: String,
+            phoneBuild: String? = null,
+        ): PhoneReport? {
+            if (permission !in PERMISSIONS || state !in PERMISSION_STATES) return null
+            return PhoneReport(
+                event = "permission_state",
+                permission = permission,
+                state = state,
+                platform = "android",
+                phoneBuild = sanitizeBuild(phoneBuild),
+            )
+        }
 
         fun uiFailure(
             surface: String,

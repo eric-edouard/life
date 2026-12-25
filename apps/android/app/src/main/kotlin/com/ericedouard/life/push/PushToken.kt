@@ -8,6 +8,7 @@ import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
 import java.io.IOException
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
@@ -52,6 +53,7 @@ class PushToken(
     private val google: GoogleToken,
     private val send: suspend (Pairing, String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    private val onResult: (isOk: Boolean) -> Unit = {},
 ) {
     /** `at`: which pairing holds the token, as a digest. `sentAt`: when its computer last took it; 0 while it has not. */
     @Serializable private data class Kept(val at: String, val sentAt: Long = 0)
@@ -109,8 +111,16 @@ class PushToken(
             if (computer == null || at == null) continue
             // Before Google is asked: a stop in between leaves a token this phone still knows to delete.
             kept = Kept(at)
-            send(computer, google.make())
-            kept = Kept(at, now())
+            try {
+                send(computer, google.make())
+                kept = Kept(at, now())
+                onResult(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onResult(false)
+                throw e
+            }
         }
     }
 

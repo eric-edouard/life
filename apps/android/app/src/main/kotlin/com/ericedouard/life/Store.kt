@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
@@ -13,6 +14,7 @@ import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.cards.SystemCardNotices
 import com.ericedouard.life.cards.readAppointment
+import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.WebAddressProver
@@ -167,18 +169,21 @@ import kotlinx.serialization.json.floatOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.net.SocketTimeoutException
 import java.time.ZoneId
 
 /**
@@ -280,8 +285,10 @@ class Store(private val context: Context) {
             }
         },
     )
+    val phoneBuild: String = com.ericedouard.life.BuildConfig.VERSION_CODE.toString()
+
     val uiFailures = com.ericedouard.life.settings.phone.UiFailureTracker(
-        phoneBuild = com.ericedouard.life.BuildConfig.VERSION_CODE.toString(),
+        phoneBuild = phoneBuild,
     )
 
     fun reportUiFailure(surface: String, action: String) {
@@ -298,8 +305,29 @@ class Store(private val context: Context) {
         }
     }
     val setup = SetupStore(prefs)
-    val refusals = PermissionRefusals(prefs)
-    val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
+    val refusals = PermissionRefusals(prefs) { permission, state ->
+        reportProgress(
+            com.ericedouard.life.settings.phone.PhoneReport.permissionState(
+                permission = permission,
+                state = state,
+                phoneBuild = phoneBuild,
+            ),
+        )
+    }
+    val reach = ReachStore(
+        prefs, pairing, computerNotice, pendant::isSyncOn,
+        onReachChange = { change, downDurationMs ->
+            val state = if (change == ComputerReach.Change.Down) "host_unreachable" else "online"
+            val durationSeconds = downDurationMs?.let { it / 1000.0 }
+            reportProgress(
+                com.ericedouard.life.settings.phone.PhoneReport.networkStateChanged(
+                    state = state,
+                    durationSeconds = durationSeconds,
+                    phoneBuild = phoneBuild,
+                ),
+            )
+        },
+    )
     val webAddressProver by lazy { WebAddressProver(prefs, ::api, { pairing.load()?.pairingId }) }
     fun proveWebAddress() {
         scope.launch(Dispatchers.IO) { webAddressProver.prove() }
@@ -385,6 +413,21 @@ class Store(private val context: Context) {
         }
         scope.launch(Dispatchers.Default) {
             pendant.status.collect { status -> liveAudio.onPendantLinkChanged(status.link.isUp) }
+        }
+        scope.launch(Dispatchers.Default) {
+            var changedAtMs = SystemClock.elapsedRealtime()
+            network.network.map { it != null }.distinctUntilChanged().drop(1).collect { isOnline ->
+                val now = SystemClock.elapsedRealtime()
+                val durationSeconds = ((now - changedAtMs).coerceAtLeast(0L)) / 1000.0
+                changedAtMs = now
+                reportProgress(
+                    com.ericedouard.life.settings.phone.PhoneReport.networkStateChanged(
+                        state = if (isOnline) "online" else "offline",
+                        durationSeconds = durationSeconds,
+                        phoneBuild = phoneBuild,
+                    ),
+                )
+            }
         }
     }
 
@@ -800,7 +843,19 @@ class Store(private val context: Context) {
 
     val pushToken by lazy {
         val manager = context.getSystemService(NotificationManager::class.java)
-        PushToken(prefs, pairing, { manager.areNotificationsEnabled() && hasPlayServices(context) }, FirebaseToken, { computer, token -> PushToken.put(computer, token, macLink.client(computer.macLink)) })
+        PushToken(
+            prefs, pairing, { manager.areNotificationsEnabled() && hasPlayServices(context) }, FirebaseToken,
+            { computer, token -> PushToken.put(computer, token, macLink.client(computer.macLink)) },
+            onResult = { isOk ->
+                reportProgress(
+                    com.ericedouard.life.settings.phone.PhoneReport.pushEvent(
+                        kind = "token",
+                        outcome = if (isOk) "token_ok" else "token_failed",
+                        phoneBuild = phoneBuild,
+                    ),
+                )
+            },
+        )
     }
 
     /** Whoever may push to this phone may have changed: a pairing, or whether he lets Life notify. */
@@ -816,13 +871,39 @@ class Store(private val context: Context) {
             { api()?.let { tellNews(it).isSuccess } == true }, { NewsWorker.start(context) }, scope,
             readPush = { push -> api()?.let { tellPushedEntry(it, push) } == true },
             readAppointment = { push -> api()?.let { tellPushedAppointment(it, push) } == true },
+            onTimeout = { push ->
+                reportProgress(
+                    com.ericedouard.life.settings.phone.PhoneReport.pushEvent(
+                        kind = push.kind.telemetryKind,
+                        outcome = "timeout",
+                        phoneBuild = phoneBuild,
+                    ),
+                )
+            },
         )
     }
 
     /** Reads his thread and notifies what he was not told yet, whoever asks: a push, its later try, or the pendant's service every few minutes. */
     suspend fun tellNews(api: LifeAPI): Result<ThreadPage> {
         val asked = System.currentTimeMillis()
-        return attempt { api.readLifeConversation() }.onSuccess { page ->
+        val startedAtMs = SystemClock.elapsedRealtime()
+        val result = attempt { api.readLifeConversation() }
+        val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
+        val outcome = when {
+            result.isSuccess -> "ok"
+            result.exceptionOrNull() is SocketTimeoutException ||
+                result.exceptionOrNull() is TimeoutCancellationException -> "timeout"
+            else -> "error"
+        }
+        reportProgress(
+            com.ericedouard.life.settings.phone.PhoneReport.readLatency(
+                surface = "ask_life",
+                durationMs = elapsedMs,
+                outcome = outcome,
+                phoneBuild = phoneBuild,
+            ),
+        )
+        return result.onSuccess { page ->
             if (pairing.load()?.pairingId != api.pairingId) return@onSuccess
             attempt { told.notify(api.pairingId, page) }
             attempt { cardsTold.notify(api.pairingId, page) }

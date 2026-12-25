@@ -25,6 +25,16 @@ enum class PushKind(val wire: String, val title: String = "", val body: String =
 
     /** Whether the thread in front shows it by itself. */
     val isInThread get() = isRead || about == About.Ask
+
+    /** Closed `developer-reporting.ts` `push_event.kind` category. */
+    val telemetryKind: String
+        get() = when (this) {
+            CARD -> "card"
+            ANSWERED, FAILED, HEARD -> "ask"
+            APPOINTMENT, EXACT_ALERT -> "reminder"
+            COMPUTER_UPDATE, PENDANT_WAITS -> "news"
+            NOTIFICATIONS_TEST, REMOVED -> "other"
+        }
 }
 
 /** One push, as Google brings it (`fcmMessageOf`, `apps/push-relay/fcm-request.ts`): a kind, a level and opaque ids, never a word. */

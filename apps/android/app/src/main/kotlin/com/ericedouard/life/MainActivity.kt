@@ -15,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.cards.SystemOwnerPrompt
 import com.ericedouard.life.pendant.LocalSyncSwitch
 import com.ericedouard.life.pendant.SyncSwitch
+import com.ericedouard.life.settings.phone.PhoneReport
 import com.ericedouard.life.share.Shared
 import com.ericedouard.life.shell.Shell
 import com.ericedouard.life.shell.Shortcuts
@@ -29,10 +30,15 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private val app by viewModels<App>()
     private val ownerPrompt = SystemOwnerPrompt(this)
+    private var sessionStartedAtMs: Long = 0L
+    private var sessionStartKind: String = "cold"
+    private var pendingStartKind: String? = null
+    private var hasStartedOnce: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingStartKind = startKindOf(intent, isCold = savedInstanceState == null)
         app.store.ownerPrompt.came(ownerPrompt)
         val sync = SyncSwitch.of(this, app.store)
         // The opening screen fades into the app; with animations off it just goes.
@@ -70,7 +76,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        pendingStartKind = startKindOf(intent, isCold = false)
         follow(intent)
+    }
+
+    private fun startKindOf(intent: Intent?, isCold: Boolean): String = when {
+        intent != null && Shared.isOne(intent) -> "share"
+        intent?.action == Shortcuts.ASK -> "shortcut"
+        isCold -> "cold"
+        else -> "warm"
     }
 
     private fun follow(intent: Intent) {
@@ -84,7 +98,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Shortcuts.offer(this)
-        app.pages.cameBack(SystemClock.elapsedRealtime())
+        val now = SystemClock.elapsedRealtime()
+        sessionStartKind = pendingStartKind ?: if (hasStartedOnce) "warm" else "cold"
+        pendingStartKind = null
+        hasStartedOnce = true
+        sessionStartedAtMs = now
+        app.pages.cameBack(now)
     }
 
     /** Back from Android's own question too: he may just have let Life notify. */
@@ -98,7 +117,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        app.pages.wentAway(SystemClock.elapsedRealtime())
+        val now = SystemClock.elapsedRealtime()
+        if (!isChangingConfigurations && sessionStartedAtMs > 0L) {
+            val seconds = ((now - sessionStartedAtMs).coerceAtLeast(0L)) / 1000.0
+            app.store.reportProgress(
+                PhoneReport.appSession(sessionStartKind, seconds, phoneBuild = app.store.phoneBuild),
+            )
+            sessionStartedAtMs = 0L
+        }
+        app.pages.wentAway(now)
         app.wentAway(isLeaving = !isChangingConfigurations)
     }
 

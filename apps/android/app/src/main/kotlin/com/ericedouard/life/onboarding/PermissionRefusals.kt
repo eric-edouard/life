@@ -5,7 +5,10 @@ import androidx.core.content.edit
 
 /** Which permissions he refused once. Android says "I would not explain it" both of a question he closed unanswered the
  * first time, which it asks again, and of one refused twice, which it never does: only a refusal before tells them apart. */
-class PermissionRefusals(private val prefs: SharedPreferences) {
+class PermissionRefusals(
+    private val prefs: SharedPreferences,
+    private val onOutcome: (permission: String, state: String) -> Unit = { _, _ -> },
+) {
     /** As Android is about to ask, too: he may have refused before the app kept this. `isExplained`: its
      * `shouldShowRequestPermissionRationale`, true after one refusal. */
     fun asking(permission: String, isExplained: Boolean) {
@@ -15,8 +18,31 @@ class PermissionRefusals(private val prefs: SharedPreferences) {
     /** Whether his answer leaves only Android's Settings to allow it. */
     fun isForGood(permission: String, isGranted: Boolean, isExplained: Boolean): Boolean {
         if (isGranted) prefs.edit(commit = true) { remove(key(permission)) } else asking(permission, isExplained)
-        return !isGranted && !isExplained && prefs.getBoolean(key(permission), false)
+        val permanentlyDenied = !isGranted && !isExplained && prefs.getBoolean(key(permission), false)
+        val state = when {
+            isGranted -> "granted"
+            permanentlyDenied -> "denied_permanently"
+            else -> "denied"
+        }
+        onOutcome(telemetryPermissionOf(permission), state)
+        return permanentlyDenied
     }
 
     private fun key(permission: String) = "refused.$permission"
+
+    companion object {
+        internal fun telemetryPermissionOf(permission: String): String {
+            val upper = permission.uppercase()
+            return when {
+                "NOTIFICATION" in upper -> "notifications"
+                "BLUETOOTH" in upper || "NEARBY" in upper -> "bluetooth"
+                "LOCATION" in upper -> "location"
+                "RECORD_AUDIO" in upper || "MICROPHONE" in upper -> "microphone"
+                "HEALTH" in upper -> "health"
+                "CONTACTS" in upper -> "contacts"
+                "EXACT_ALARM" in upper -> "exact_alarm"
+                else -> "other"
+            }
+        }
+    }
 }

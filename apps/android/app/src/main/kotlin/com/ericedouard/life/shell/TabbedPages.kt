@@ -32,7 +32,11 @@ interface Page {
  * What is open over each tab, ported from the iPhone's `TabbedPages`: each tab keeps its own stack, and every page is
  * pushed (Android's Pendant and Settings are pages too, not sheets). `awaySince` runs on a clock that counts sleep.
  */
-class TabbedPages {
+class TabbedPages(
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val surfaceOf: (Shown) -> String = ::defaultSurfaceOf,
+    private val onDwell: (surface: String, prevSurface: String?, dwellSeconds: Double) -> Unit = { _, _, _ -> },
+) {
     /** One opening of a page: the same page opened twice is two, and so is one opened after the app was stopped. A tab's root has no page. */
     data class Shown(val id: String, val tab: Tab, val page: Page?)
 
@@ -41,9 +45,22 @@ class TabbedPages {
 
     private val stacks = Tab.entries.associateWith { mutableStateListOf(Shown("root-$it", it, null)) }
     private var awaySince: Long? = null
+    private var currentSurface: String = surfaceOf(stacks.getValue(Tab.Life).last())
+    private var prevSurface: String? = null
+    private var enteredSurfaceAtMs: Long = nowMillis()
 
     /** The tab a link selected while the app was away: it wins over the clock when he comes back. */
     private var linked: Tab? = null
+
+    private fun trackTransition(at: Long = nowMillis()) {
+        val next = surfaceOf(top)
+        if (next == currentSurface) return
+        val dwellSeconds = ((at - enteredSurfaceAtMs).coerceAtLeast(0L)) / 1000.0
+        onDwell(currentSurface, prevSurface, dwellSeconds)
+        prevSurface = currentSurface
+        currentSurface = next
+        enteredSurfaceAtMs = at
+    }
 
     /** `tab`'s root, then its pages, the last on top. */
     fun stack(tab: Tab): List<Shown> = stacks.getValue(tab)
@@ -65,12 +82,17 @@ class TabbedPages {
         val tab = page.tab ?: selected
         selected = tab
         if (stack(tab).last().page != page) stacks.getValue(tab) += Shown(UUID.randomUUID().toString(), tab, page)
+        trackTransition()
     }
 
     /** A link: its tab's pages close, then it opens there; the other tabs keep theirs. */
     fun replace(page: Page) {
-        closeAll(page.tab ?: Tab.Life)
-        open(page)
+        val tab = page.tab ?: Tab.Life
+        stacks.getValue(tab).run { removeRange(1, size) }
+        selected = tab
+        linked = tab
+        if (stack(tab).last().page != page) stacks.getValue(tab) += Shown(UUID.randomUUID().toString(), tab, page)
+        trackTransition()
     }
 
     /** Back to `tab`'s root. */
@@ -78,21 +100,23 @@ class TabbedPages {
         stacks.getValue(tab).run { removeRange(1, size) }
         selected = tab
         linked = tab
+        trackTransition()
     }
 
     /** Another pairing, or none: nothing of the last one stays open, but `kept` if he had it open. */
     fun closeAll(kept: Page? = null) {
         val wasOpen = kept != null && isOpen(kept)
-        Tab.entries.forEach(::closeAll)
+        Tab.entries.forEach { tab -> stacks.getValue(tab).run { removeRange(1, size) } }
         selected = Tab.Life
         linked = null
-        if (wasOpen) open(kept)
+        if (wasOpen) open(kept) else trackTransition()
     }
 
     /** His tap on a tab: switches tabs, pops overlays when not at root, or asks Life's root thread to jump to latest (#5366). */
     fun tap(tab: Tab): TabReselectAction {
         if (tab != selected) {
             selected = tab
+            trackTransition()
             return TabReselectAction.None
         }
         if (stack(tab).size > 1) {
@@ -106,9 +130,14 @@ class TabbedPages {
     fun back() {
         val stack = stacks.getValue(selected)
         if (stack.size > 1) stack.removeAt(stack.lastIndex) else selected = Tab.Life
+        trackTransition()
     }
 
     fun wentAway(now: Long) {
+        if (awaySince == null) {
+            val dwellSeconds = ((nowMillis() - enteredSurfaceAtMs).coerceAtLeast(0L)) / 1000.0
+            onDwell(currentSurface, prevSurface, dwellSeconds)
+        }
         awaySince = awaySince ?: now
         linked = null
     }
@@ -118,7 +147,15 @@ class TabbedPages {
         selected = launchTab(selected, away, now, linked)
         awaySince = null
         linked = null
+        currentSurface = surfaceOf(top)
+        enteredSurfaceAtMs = nowMillis()
     }
+}
+
+private fun defaultSurfaceOf(shown: TabbedPages.Shown): String = when {
+    shown.page != null -> "other"
+    shown.tab == Tab.Messaging -> "chat_list"
+    else -> "ask_life"
 }
 
 /** On a wide window, which page of `stack` stays beside the one on top: the last that lists others under it. None: the

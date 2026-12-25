@@ -1,6 +1,7 @@
 package com.ericedouard.life.health
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -13,6 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
 import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.settings.phone.PhoneReport
 import java.util.concurrent.TimeUnit
 
 /** Hourly read-only Health Connect sync worker (C149). Stops cleanly when unpaired, opted out, or revoked. */
@@ -22,16 +24,28 @@ class HealthSyncWorker(
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val store = Store.of(applicationContext)
+        val startedAtMs = SystemClock.elapsedRealtime()
         store.pairing.look()
         val pairing = store.pairing.pairing ?: return Result.success()
         if (!store.healthStore.isEnabled.value) return Result.success()
         val expectedPairingId = store.voicePairingId(pairing)
         val api = HealthAPI(pairing, AppMacLink.of(applicationContext).client(pairing.macLink))
-        return when (store.healthSync.sync(expectedPairingId = expectedPairingId) { chunk -> api.upload(chunk) }) {
+        val result = when (store.healthSync.sync(expectedPairingId = expectedPairingId) { chunk -> api.upload(chunk) }) {
             is HealthSync.Outcome.Synced -> Result.success()
             is HealthSync.Outcome.Skipped -> Result.success()
             HealthSync.Outcome.Failed -> Result.retry()
         }
+        val elapsedMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
+        store.reportProgress(
+            PhoneReport.workerRun(
+                worker = "health_sync",
+                outcome = if (result is Result.Success) "ok" else "retry",
+                attempt = runAttemptCount + 1,
+                durationMs = elapsedMs,
+                phoneBuild = store.phoneBuild,
+            ),
+        )
+        return result
     }
 
     companion object {
