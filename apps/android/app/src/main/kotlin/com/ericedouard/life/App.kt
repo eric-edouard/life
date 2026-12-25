@@ -80,9 +80,9 @@ import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
+import com.ericedouard.life.dictation.ComposerOwner
 import com.ericedouard.life.settings.AgentWorkPage
 import com.ericedouard.life.settings.HiddenInLife
-import com.ericedouard.life.settings.AgentWorkPage
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenRevealController
 import com.ericedouard.life.settings.PrivacyPage
@@ -553,7 +553,7 @@ class App(application: Application) : AndroidViewModel(application) {
                         ?: return@withContext null
                     pending.id to pcm
                 } ?: return@collect
-                if (store.pairing.status.value.isPairedWithLife) {
+                if (store.pairing.status.value.isPairedWithLife && dictationHost.owner == ComposerOwner.Thread) {
                     dictationHost.restorePendingRecovery(recovered.first, recovered.second)
                 }
             }

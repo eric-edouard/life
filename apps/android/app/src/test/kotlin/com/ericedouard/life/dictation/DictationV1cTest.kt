@@ -56,6 +56,13 @@ class DictationV1cTest {
             val host = DictationHost(engine, scope)
 
             assertFalse(host.restorePendingRecovery(recovery, target = "missing"))
+            // Reconnecting while focused in a non-thread composer never attaches a "thread" clip there.
+            val chat = ComposerOwner.Chat("chat:a")
+            host.focus(chat, recoveryTarget = "chat:a", destination = "chat:a")
+            assertFalse(host.restorePendingRecovery(recovery, target = "thread"))
+            assertNull(engine.state.value.activeRecoveryId)
+            host.leave(chat)
+
             assertTrue(host.restorePendingRecovery(recovery, target = "thread"))
             assertEquals("rec-thread", engine.state.value.activeRecoveryId)
             assertEquals(Dictation.Phase.Rest, engine.state.value.phase)

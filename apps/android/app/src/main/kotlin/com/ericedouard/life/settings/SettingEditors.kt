@@ -24,6 +24,7 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -298,6 +299,10 @@ internal fun replaceListItem(
 private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement, dictationHost: DictationHost) {
     var editingIndex by remember(setting.key, shown) { mutableStateOf<Int?>(null) }
     var editingOriginal by remember(setting.key, shown) { mutableStateOf<JsonElement?>(null) }
+    var activeField by remember(setting.key, shown) { mutableStateOf("add") }
+    LaunchedEffect(editingIndex) {
+        activeField = if (editingIndex != null) "edit:$editingIndex" else "add"
+    }
     val editState = rememberTextFieldState()
     if (shown.items.isEmpty()) Said("None yet")
     shown.items.forEachIndexed { index, item ->
@@ -308,6 +313,8 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement, di
                 "Edit item in ${setting.label}",
                 dictationHost = dictationHost,
                 dictationTarget = "setting:${setting.key}:edit",
+                isDictationActive = activeField == "edit:$index",
+                onFocused = { activeField = "edit:$index" },
             )
             val updated = editState.text.trim().toString()
             Row(Modifier.inset.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -350,6 +357,8 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement, di
         "Add to ${setting.label}",
         dictationHost = dictationHost,
         dictationTarget = "setting:${setting.key}:add",
+        isDictationActive = activeField == "add",
+        onFocused = { activeField = "add" },
     )
     val word = added.text.trim().toString()
     if (word.isNotEmpty()) {
