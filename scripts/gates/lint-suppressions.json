@@ -1916,20 +1916,11 @@
     }
   },
   "apps/server/src/host/acts/change-directory-entry.ts": {
-    "no-unmodified-loop-condition": {
-      "count": 1
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
-      "count": 4
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
+      "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 13
+      "count": 11
     }
   },
   "apps/server/src/host/acts/change-todo-item.test.ts": {

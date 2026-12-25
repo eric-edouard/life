@@ -14,7 +14,11 @@ import {
   recordPartsDeleted,
   withdrawAnswer,
 } from "../../memory/owner-requests/owner-request-after-answer";
-import { hasOptionMarkWhere } from "../../memory/owner-requests/request-submission";
+import type { OptionMarkUndoPolicy } from "../../memory/owner-requests/request-submission";
+import {
+  OPTION_MARK_RULES,
+  optionMarksOf,
+} from "../../memory/owner-requests/request-submission";
 import {
   actUndoRefusalOf,
   unsendDraft,
@@ -66,6 +70,75 @@ const isRemovableOf = ({ added }: SubmittedRequestForOwner) =>
   added.account !== "" &&
   (added.error === undefined || added.error === "");
 
+type UndoDecision = { line: string | null } | null;
+
+/** One evaluator per `OptionMarkUndoPolicy`: every policy in `OPTION_MARK_RULES` is handled explicitly. */
+const UNDO_POLICY_HANDLERS: Record<
+  OptionMarkUndoPolicy,
+  (
+    d: SubmittedRequestForOwner,
+    now: Date,
+    isTaken: () => boolean
+  ) => UndoDecision
+> = {
+  before_outcome: (d, _now, isTaken) =>
+    d.end !== undefined || d.doneSeen !== undefined || isTaken()
+      ? null
+      : { line: null },
+  before_taken: (_d, _now, isTaken) => (isTaken() ? null : { line: null }),
+  // His sign-in started nothing outside Life: its Undo closes the browser whenever, even once the worker took the answer.
+  even_after_taken: () => ({ line: null }),
+  if_removable: (d, _now, isTaken) =>
+    (d.added !== undefined && !isRemovableOf(d)) || isTaken()
+      ? null
+      : { line: null },
+  if_unsent: (d, now, isTaken) => {
+    const { draft, send } = d;
+    if (send === undefined) {
+      return isTaken() ? null : { line: null };
+    }
+    // Only its message (or the parts of it that went), deleted.
+    const line =
+      send.eventId !== undefined && send.eventId !== "" && draft !== undefined
+        ? unsendLineOf(draft, firstSentAtOf({ ...d, send }), now)
+        : undefined;
+    return line !== undefined && line !== "" && !isTaken() ? { line } : null;
+  },
+  never: () => null,
+};
+
+/** The `undoPolicy` rules that govern an answered card: every mark on its picked option(s), plus any stored outcome or act. */
+function undoPoliciesOf(
+  d: SubmittedRequestForOwner,
+  act: ReturnType<typeof actDueOf>
+): OptionMarkUndoPolicy[] {
+  const { answer } = d;
+  const picked = answer
+    ? d.options.filter((o) => answer.options.includes(o.id))
+    : [];
+  const policies = new Set<OptionMarkUndoPolicy>(
+    picked.flatMap((o) =>
+      optionMarksOf(o).map((m) => OPTION_MARK_RULES[m].undoPolicy)
+    )
+  );
+  if (act === "run") {
+    policies.add("never");
+  }
+  if (d.end !== undefined || d.doneSeen !== undefined) {
+    policies.add("before_outcome");
+  }
+  if (d.added !== undefined) {
+    policies.add("if_removable");
+  }
+  if (d.send !== undefined) {
+    policies.add("if_unsent");
+  }
+  if (policies.size === 0) {
+    policies.add("before_taken");
+  }
+  return [...policies];
+}
+
 /**
  * What his Undo of his answer to `d` would do now, or null when there is none: an answered card whose answer did nothing
  * outside Life yet (no end or look; an event only where Life can remove it), or whose send its chat lets Life
@@ -74,41 +147,27 @@ const isRemovableOf = ({ added }: SubmittedRequestForOwner) =>
  */
 export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
   const act = actDueOf(d);
-  const { answer } = d;
-  const picked = answer
-    ? d.options.filter((o) => answer.options.includes(o.id))
-    : [];
   // An act still running (its outcome line not in yet) holds the card: an Undo now would let it send or end twice. A
   // send runs only once its turn came (`send-started`): one still waiting its turn is undone, and never goes.
-  const isRunning = isActRunningOf(d, act);
-  if (
-    d.state !== "answered" ||
-    act === "run" ||
-    hasOptionMarkWhere(picked, (rule) => rule.undoPolicy === "never") ||
-    isRunning ||
-    d.end ||
-    (d.added && !isRemovableOf(d)) ||
-    d.doneSeen
-  ) {
+  if (d.state !== "answered" || isActRunningOf(d, act)) {
     return null;
   }
-  const { draft, send } = d;
-  if (send) {
-    // Only its message (or the parts of it that went), deleted.
-    const line =
-      send.eventId !== undefined && send.eventId !== "" && draft !== undefined
-        ? unsendLineOf(draft, firstSentAtOf({ ...d, send }), now)
-        : undefined;
-    return line !== undefined && line !== "" && !isTakenOf(d) ? { line } : null;
+  let taken: boolean | undefined;
+  const isTaken = () => {
+    taken ??= isTakenOf(d);
+    return taken;
+  };
+  let line: string | null = null;
+  for (const policy of undoPoliciesOf(d, act)) {
+    const decision = UNDO_POLICY_HANDLERS[policy](d, now, isTaken);
+    if (decision === null) {
+      return null;
+    }
+    if (decision.line !== null) {
+      line = decision.line;
+    }
   }
-  // His sign-in started nothing outside Life: its Undo closes the browser whenever, even once the worker took the answer.
-  return isTakenOf(d) &&
-    !hasOptionMarkWhere(
-      picked,
-      (rule) => rule.undoPolicy === "even_after_taken"
-    )
-    ? null
-    : { line: null };
+  return { line };
 }
 
 /** `answer_request_for_owner`'s arguments on a card he answered: his Undo, or his mark ("How am I doing?", `rateOffersOf`). */
