@@ -2,6 +2,7 @@ package com.ericedouard.life.pendant
 
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.pendant.OmiUpdate.Refusal
+import com.ericedouard.life.settings.phone.PhoneReport
 import java.io.File
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -238,6 +239,43 @@ class OmiUpdaterTest {
         assertNull(behind.action)
         val losing = OmiUpdateWords.of(OmiUpdateStep.None, OmiUpdate.Offer.UpdateLosingRecordings, "3.0.19", isBehind = false)!!
         assertTrue("is lost" in losing.lines.last())
+    }
+
+    @Test fun reportsFirmwareUpdateStartSuccessAndFailureCategories() = runBlocking {
+        val reports = mutableListOf<PhoneReport>()
+        val reported = OmiUpdater(store, { clock }, letsGoMillis = 0, report = reports::add)
+
+        // Start -> succeed
+        reported.ask(acceptsLoss = false)
+        assertTrue(reported.admits(OMI, Device("v3.0.24-beta"), hasCopied = true) { image })
+        reported.send(OMI) { Upload(OmiUpdateEvent.Uploaded, OmiUpdateEvent.UploaderEnded(failed = false)) }
+        clock += 12_000L
+        reported.versionRead("3.0.26")
+        assertEquals(2, reports.size)
+        assertEquals("pendant_firmware_update", reports[0].event)
+        assertEquals("started", reports[0].state)
+        assertEquals("3.0.24", reports[0].from)
+        assertEquals("3.0.26", reports[0].to)
+        assertNull(reports[0].reason)
+        assertEquals("succeeded", reports[1].state)
+        assertEquals(12, reports[1].seconds)
+        assertNull(reports[1].reason)
+
+        // Upload failure
+        reports.clear()
+        reported.ask(acceptsLoss = false)
+        assertTrue(reported.admits(OMI, Device("3.0.24"), hasCopied = true) { image })
+        reported.send(OMI) { Upload(OmiUpdateEvent.UploaderEnded(failed = true)) }
+        assertEquals(listOf("started" to null, "failed" to "upload_failed"), reports.map { it.state to it.reason })
+
+        // Not installed on old version read-back
+        reports.clear()
+        reported.ask(acceptsLoss = false)
+        assertTrue(reported.admits(OMI, Device("3.0.24"), hasCopied = true) { image })
+        reported.send(OMI) { Upload(OmiUpdateEvent.Uploaded, OmiUpdateEvent.UploaderEnded(failed = false)) }
+        clock += 20_000L
+        reported.versionRead("3.0.24")
+        assertEquals(listOf("started" to null, "failed" to "not_installed"), reports.map { it.state to it.reason })
     }
 
     private companion object {

@@ -2,6 +2,7 @@ package com.ericedouard.life.pendant
 
 import android.os.SystemClock
 import com.ericedouard.life.pendant.OmiUpdate.Refusal
+import com.ericedouard.life.settings.phone.PhoneReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
@@ -47,6 +48,8 @@ class OmiUpdater(
     private val now: () -> Long = SystemClock::elapsedRealtime,
     /** Life's own link goes first, as in Omi's app (`prepareDFU`). */
     private val letsGoMillis: Long = 2_000,
+    /** Optional developer-reporting hook (`POST /reporting/phone`, gated by `reporting.analytics` in caller). */
+    private val report: (PhoneReport) -> Unit = {},
 ) {
     val step = MutableStateFlow<OmiUpdateStep>(OmiUpdateStep.None)
 
@@ -55,9 +58,10 @@ class OmiUpdater(
     private var ask: Ask? = null
     private var run: OmiUpdateRun? = null
 
-    /** The Omi `run` updates, and when it began. */
+    /** The Omi `run` updates, when it began, and the version it reported before starting. */
     private var omi: String? = null
     private var begunAt = 0L
+    private var fromVersion: String? = null
 
     /** Admitted, until its sending begins. */
     private var image: OmiImage? = null
@@ -92,10 +96,10 @@ class OmiUpdater(
         // The copy comes, then it is asked again.
         if (refusal == Refusal.NotCopied) return false
         val released = if (refusal == null) attempt(load).getOrNull()?.let { OmiImage.of(it) } else null
-        return settle(asked, refusal, battery?.percent, released)
+        return settle(asked, refusal, battery?.percent, at.revision, released)
     }
 
-    @Synchronized private fun settle(asked: Ask, refusal: Refusal?, battery: Int?, released: OmiImage?): Boolean {
+    @Synchronized private fun settle(asked: Ask, refusal: Refusal?, battery: Int?, revision: String?, released: OmiImage?): Boolean {
         // It ran out of time meanwhile.
         if (ask !== asked) return false
         ask = null
@@ -105,8 +109,10 @@ class OmiUpdater(
         }
         omi = asked.omi
         begunAt = now()
+        fromVersion = revision
         image = released
         become(OmiUpdateRun(released.bytes.size))
+        emitReport("started", seconds = 0.0, reason = null)
         // Whatever becomes of this process, the next link reads the version again.
         store.change { it.copy(omi = it.omi.copy(firmwareAt = 0)) }
         return true
@@ -162,12 +168,31 @@ class OmiUpdater(
         val before = run
         if (next == null || next == before) return
         run = next
-        if (next.state != before?.state) when (next.state) {
-            is OmiUpdateState.NotInstalled -> store.updatesNotInstalled++
-            OmiUpdateState.Installed -> store.updatesNotInstalled = 0
-            else -> Unit
+        if (next.state != before?.state) {
+            val elapsedSeconds = (now() - begunAt).coerceAtLeast(0L) / 1_000.0
+            when (val state = next.state) {
+                is OmiUpdateState.NotInstalled -> {
+                    store.updatesNotInstalled++
+                    emitReport("failed", elapsedSeconds, reason = "not_installed")
+                }
+                OmiUpdateState.Installed -> {
+                    store.updatesNotInstalled = 0
+                    emitReport("succeeded", elapsedSeconds, reason = null)
+                }
+                is OmiUpdateState.UploadFailed ->
+                    emitReport("failed", elapsedSeconds, reason = if (state.timedOut) "timed_out" else "upload_failed")
+                OmiUpdateState.Unreachable ->
+                    emitReport("failed", elapsedSeconds, reason = "no_reconnect")
+                is OmiUpdateState.Uploading, OmiUpdateState.Restarting -> Unit
+            }
         }
         step.value = OmiUpdateStep.Run(next.state)
+    }
+
+    private fun emitReport(state: String, seconds: Double, reason: String?) {
+        val from = fromVersion ?: return
+        val to = "${OmiImage.VERSION.major}.${OmiImage.VERSION.minor}.${OmiImage.VERSION.patch}"
+        PhoneReport.firmwareUpdate(state = state, from = from, to = to, seconds = seconds, reason = reason)?.let(report)
     }
 
     /** Bounds every wait, and keeps the phone awake for it (`stayAwake`: a few seconds more). */
@@ -209,6 +234,7 @@ class OmiUpdater(
         run = null
         image = null
         omi = null
+        fromVersion = null
         step.value = OmiUpdateStep.None
     }
 
