@@ -38,7 +38,10 @@ test("the send guard's list (`CONNECTOR_WRITES`) is exactly the connector's tool
 });
 
 test("tools/list gives the connector's tools in their families' order, then the shared writes", async () => {
-  const { json } = await rpc(await token(), "tools/list");
+  const { json } = await rpc(
+    await token({ agent: undefined, client_id: "phone", phone: true }),
+    "tools/list"
+  );
   expect(json.result.tools.map((t: { name: string }) => t.name)).toEqual([
     "search",
     "fetch",

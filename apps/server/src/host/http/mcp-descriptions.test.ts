@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { Tool } from "@modelcontextprotocol/server";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import { setSettings, settings } from "../../core/settings";
 import { readAskPage } from "../../memory/owner-requests/owner-request-pages";
@@ -81,6 +82,31 @@ test("each tool's description stays within 600 characters, all within 16,000, no
   const reads = buildServer("reads");
   expect(reads.pages.get("read_pending_owner_requests")).toBeTruthy();
   expect(reads.pages.get("correct_memory")).toBeUndefined();
+  const readsInit = await createMcpHandler(
+    () => buildServer("reads").mcp
+  ).fetch(
+    new Request("http://127.0.0.1/reads", {
+      body: JSON.stringify({
+        id: 1,
+        jsonrpc: "2.0",
+        method: "initialize",
+        params: {
+          capabilities: {},
+          clientInfo: { name: "test", version: "1.0.0" },
+          protocolVersion: "2025-03-26",
+        },
+      }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  const readsBody = await readsInit.text();
+  const readsLine = readsBody.split("\n").find((l) => l.startsWith("data:"));
+  const readsJson = JSON.parse(readsLine ? readsLine.slice(5) : readsBody);
+  expect(readsJson.result.instructions).toBeUndefined();
 });
 
 test("a tool's short line names no field its tool page leaves out: a field renamed in one fails here", () => {
