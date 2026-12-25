@@ -3,6 +3,7 @@
 // Manual usage:
 //   bun scripts/release/testflight.ts [--notes "what to test"] [--force]
 // It adds no testers and targets only the internal group "Pilots" (no external beta or beta app review).
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock, SECOND } from "@life/server/src/core/clock";
@@ -13,6 +14,7 @@ import { inHeavyLane } from "../gates/heavy-lane";
 import { maskCredentials } from "../gates/scrub-check";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 import { archive, verifyAppSymbols } from "./dsyms";
+import { latestMergedVersionTagOf, releaseVersionOf } from "./release-version";
 import type {
   AscRunner,
   ConfirmedDelivery,
@@ -45,12 +47,66 @@ interface BuildAndPublishOptions {
   buildNumber: string;
   commit: string;
   developmentTeam: string;
+  marketingVersion: string;
   notes?: string;
   runAsc?: AscRunner;
   scriptRoot?: string;
   sourceDir: string;
   target: PilotsTarget;
 }
+
+const childBundlesIn = async (
+  dir: string,
+  suffix: string
+): Promise<string[]> => {
+  try {
+    const entries = await readdir(dir);
+    return entries
+      .filter((entry) => entry.endsWith(suffix))
+      .map((entry) => join(dir, entry));
+  } catch {
+    return [];
+  }
+};
+
+/** Verifies `CFBundleShortVersionString` in the archived app and every embedded extension/Watch bundle before upload. */
+const verifyArchiveMarketingVersion = async (
+  archivePath: string,
+  expectedVersion: string
+): Promise<void> => {
+  const expected = releaseVersionOf(expectedVersion).full;
+  const appPath = join(archivePath, "Products/Applications/Life.app");
+  const bundles = [
+    appPath,
+    ...(await childBundlesIn(join(appPath, "PlugIns"), ".appex")),
+  ];
+  const watchApps = await childBundlesIn(join(appPath, "Watch"), ".app");
+  for (const watchApp of watchApps) {
+    bundles.push(
+      watchApp,
+      ...(await childBundlesIn(join(watchApp, "PlugIns"), ".appex"))
+    );
+  }
+  for (const bundle of bundles) {
+    const plist = join(bundle, "Info.plist");
+    const actual = (
+      await execOk([
+        "plutil",
+        "-extract",
+        "CFBundleShortVersionString",
+        "raw",
+        "-o",
+        "-",
+        plist,
+      ])
+    ).trim();
+    if (actual !== expected) {
+      throw new Error(
+        `Archived ${plist} has CFBundleShortVersionString "${actual}", expected "${expected}"`
+      );
+    }
+  }
+};
 
 /**
  * Uploads the IPA, then checks Apple until the build is in Pilots, has failed, or 30 minutes pass. `asc publish --ipa`
@@ -114,6 +170,7 @@ const archiveExportAndPublish = async (
   await withScratchDir("life-testflight-", async (tmp) => {
     const archivePath = join(tmp, "Life.xcarchive");
     const ipaPath = join(tmp, "Life.ipa");
+    const marketingVersion = releaseVersionOf(options.marketingVersion).full;
 
     await runAsc(
       [
@@ -128,9 +185,11 @@ const archiveExportAndPublish = async (
         "--xcodebuild-flag=-allowProvisioningUpdates",
         "--xcodebuild-flag=-skipPackagePluginValidation",
         `--xcodebuild-flag=CURRENT_PROJECT_VERSION=${options.buildNumber}`,
+        `--xcodebuild-flag=MARKETING_VERSION=${marketingVersion}`,
       ],
       RELEASE_TIMEOUT
     );
+    await verifyArchiveMarketingVersion(archivePath, marketingVersion);
     // Retain symbols before anything can leave this machine, even if publication later times out.
     const kept = await archive(
       join(archivePath, "dSYMs"),
@@ -343,6 +402,7 @@ const runManualCli = async (): Promise<void> => {
       buildNumber: build,
       commit,
       developmentTeam: projectConfig.developmentTeam,
+      marketingVersion: latestMergedVersionTagOf(ROOT),
       notes,
       sourceDir: ROOT,
       target,

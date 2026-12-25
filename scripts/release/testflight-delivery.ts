@@ -18,6 +18,7 @@ import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { RemoteTagDetails } from "./release-notes";
 import { readPublished, readRemoteTagDetailsIn } from "./release-notes";
 import { changedPlatforms } from "./release-platforms";
+import { releaseVersionOf } from "./release-version";
 import { archiveExportAndPublish } from "./testflight";
 import {
   deliverExternally,
@@ -383,6 +384,7 @@ const deliverQueuedAttempt = async (
         buildNumber,
         commit: verified.commit,
         developmentTeam: projectConfig.developmentTeam,
+        marketingVersion: releaseVersionOf(verified.version).full,
         notes: verified.notesBody,
         runAsc: io.runAsc,
         scriptRoot: io.root,
