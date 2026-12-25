@@ -125,9 +125,15 @@ function stampOf(
 
 // Where a run stamped `stamp` starts after audio ending at `end`, and why it breaks from it:
 // jitter and overlaps start back to back; a short silence stays where the clock put it. `step`: how coarse the stamps are.
+// An overlap is a clock that stepped back: a stamp no earlier than `before`, the stamp of the
+// run before, only trails audio that outran its stamps (an Omi resuming sends over two seconds
+// of records under one second), and continues it.
+// ponytail: a batch's first record has no `before`, so one that starts inside such a stretch
+// breaks once; carry the last stamp in the seed if those breaks matter.
 function follow(
   stamp: number,
   end: number | undefined,
+  before: number | undefined,
   breaks: Set<string>,
   step: number
 ) {
@@ -138,7 +144,10 @@ function follow(
   if (jump > SILENCE_FILL_MS + step) {
     breaks.add("timeGap");
   }
-  if (jump < -(CONTINUITY_MS + step)) {
+  if (
+    jump < -(CONTINUITY_MS + step) &&
+    (before === undefined || stamp < before)
+  ) {
     breaks.add("overlap");
   }
   return jump <= CONTINUITY_MS + step ? end : stamp;
@@ -190,6 +199,7 @@ export function placeBatch(
   let pending = new Set<string>(after?.breaks);
   let previous = after?.page;
   let end = after?.end;
+  let before: number | undefined;
   for (const page of pages.toSorted((a, b) => a.index - b.index)) {
     if (previous !== undefined && previous + 1 < page.index) {
       pending.add("missingPages");
@@ -203,12 +213,15 @@ export function placeBatch(
       continue;
     }
     for (const { count, offset, skip } of packetRuns(page)) {
+      const stamped = stamp + offset;
       const start = follow(
-        stamp + offset,
+        stamped,
         end,
+        before,
         skip > 0 ? new Set() : pending,
         page.stepMs
       );
+      before = stamped;
       const run: PlacedRun = {
         packets: count,
         page: page.index,

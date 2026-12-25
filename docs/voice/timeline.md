@@ -39,7 +39,9 @@ Pendant starts a new one every time it starts or stops recording.
 **Overlaps.** Within one flash life, audio is never placed before audio of a lower index. If a page's clock
 says otherwise (a clock stepped back with no anchor to fix it), its audio starts right where the earlier audio ends,
 in a new span marked `overlap`. Every packet plays exactly once and none is dropped; only the time between the two
-is uncertain.
+is uncertain. The audio after it continues that span: only a clock that steps back again starts another. Audio that
+outran its stamps is no overlap: an Omi resuming sends over two seconds of records under one whole second, and the
+records after them, stamped no earlier, play back to back in the same span.
 
 Omi can deliver a later offline recording in a lower page range than earlier live speech. At a new flash life,
 a backward jump larger than one timestamp step plus jitter starts at the recorded time. On opening a timeline,
