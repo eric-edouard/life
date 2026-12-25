@@ -12,6 +12,7 @@ import { testWorkspace } from "../shared/test-workspace";
 import {
   anonymizeDataset,
   assertNotInsideRepoWithRemote,
+  parseHeliumVoiceOutput,
 } from "./anonymize-dataset";
 
 // Built at runtime so this test file never holds a credential-shaped string itself.
@@ -342,12 +343,13 @@ describe("anonymize-dataset", () => {
     const ftsDb = new Database(ftsDbPath);
     try {
       ftsDb.run(
-        "CREATE TABLE docs (id INTEGER PRIMARY KEY, body TEXT); CREATE VIRTUAL TABLE docs_fts USING fts5(body, content='docs', content_rowid='id'); CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;"
+        "CREATE TABLE docs (id INTEGER PRIMARY KEY, body TEXT); CREATE VIRTUAL TABLE docs_fts USING fts5(body, content='docs', content_rowid='id'); CREATE VIRTUAL TABLE search USING fts5(body); CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;"
       );
       ftsDb.run(
         "INSERT INTO docs (id, body) VALUES (1, 'Met Niko Halvorsen at Nordwind Labs')"
       );
       ftsDb.run("INSERT INTO docs_fts(docs_fts) VALUES('rebuild')");
+      ftsDb.run("INSERT INTO search (body) VALUES ('Called Niko Halvorsen')");
       ftsDb.run("INSERT INTO kv (k, v) VALUES ('tag', 'keep')");
     } finally {
       ftsDb.close();
@@ -373,10 +375,57 @@ describe("anonymize-dataset", () => {
         expect(rows.length).toBe(1);
         expect(rows[0]?.body).not.toContain("Niko Halvorsen");
         expect(rows[0]?.body).toContain("Owner Bramwell");
+
+        const standaloneRows = outDb
+          .query<{ body: string }, []>("SELECT body FROM search")
+          .all();
+        expect(standaloneRows.length).toBe(1);
+        expect(standaloneRows[0]?.body).not.toContain("Niko Halvorsen");
+        expect(standaloneRows[0]?.body).toContain("Owner Bramwell");
       } finally {
         outDb.close();
       }
     });
+  });
+
+  it("parses claude structured_output, codex final, openrouter text, and unrun outputs in parseHeliumVoiceOutput", () => {
+    expect(
+      parseHeliumVoiceOutput({
+        status: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          is_error: false,
+          result: "",
+          structured_output: { text: "scrubbed-claude" },
+        }),
+        timedOut: false,
+      })
+    ).toBe("scrubbed-claude");
+
+    expect(
+      parseHeliumVoiceOutput({
+        final: JSON.stringify({ text: "scrubbed-codex" }),
+        status: 0,
+        stderr: "",
+        stdout: "",
+        timedOut: false,
+      })
+    ).toBe("scrubbed-codex");
+
+    expect(
+      parseHeliumVoiceOutput({
+        status: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          text: JSON.stringify({ text: "scrubbed-openrouter" }),
+        }),
+        timedOut: false,
+      })
+    ).toBe("scrubbed-openrouter");
+
+    expect(() =>
+      parseHeliumVoiceOutput({ canRetryLater: true, unrun: "no sign-in" })
+    ).toThrow("helium scrub unavailable: no sign-in");
   });
 
   it("refuses an existing non-empty output directory without deleting pre-existing files", async () => {

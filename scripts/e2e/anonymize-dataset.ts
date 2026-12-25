@@ -19,6 +19,7 @@ import { dirname, extname, join, relative, resolve } from "node:path";
 import { git } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { llmFor } from "@life/server/src/models/llm";
+import type { VoiceModelOutput } from "@life/server/src/models/voice-model-call";
 import { runVoiceModelCall } from "@life/server/src/models/voice-model-call";
 import { AreasFile } from "@life/server/src/records/areas";
 import type { Chat } from "@life/server/src/records/chats";
@@ -530,11 +531,13 @@ function rewriteSqliteDatabase(path: string, table: ReplacementTable): boolean {
         "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
       )
       .all();
-    const ftsTables = new Set<string>();
+    const externalFtsTables = new Set<string>();
     const ftsShadowTables = new Set<string>();
     for (const { name, sql } of tables) {
       if (sql !== null && /\bUSING\s+fts5\b/iu.test(sql)) {
-        ftsTables.add(name);
+        if (/\bcontent\s*=/iu.test(sql)) {
+          externalFtsTables.add(name);
+        }
         for (const suffix of FTS5_SHADOW_SUFFIXES) {
           ftsShadowTables.add(`${name}${suffix}`);
         }
@@ -542,7 +545,7 @@ function rewriteSqliteDatabase(path: string, table: ReplacementTable): boolean {
     }
     for (const { name, sql } of tables) {
       if (
-        ftsTables.has(name) ||
+        externalFtsTables.has(name) ||
         ftsShadowTables.has(name) ||
         (sql !== null && /\bWITHOUT\s+ROWID\b/iu.test(sql))
       ) {
@@ -592,7 +595,7 @@ function rewriteSqliteDatabase(path: string, table: ReplacementTable): boolean {
         }
       }
     }
-    for (const fts of ftsTables) {
+    for (const fts of externalFtsTables) {
       const quoted = `"${fts.replaceAll('"', '""')}"`;
       db.run(`INSERT INTO ${quoted}(${quoted}) VALUES('rebuild')`);
     }
@@ -622,6 +625,40 @@ function formatFindingsWithoutSecrets(findings: ScanFinding[]): string {
   return findings.map((f) => `  - ${f.file} (${f.kind})`).join("\n");
 }
 
+export function parseHeliumVoiceOutput(out: VoiceModelOutput): string {
+  if ("unrun" in out) {
+    throw new Error(`helium scrub unavailable: ${out.unrun}`);
+  }
+  if (out.status !== 0) {
+    throw new Error(
+      `helium scrub failed (exit ${out.status}): ${out.stderr.slice(0, 200)}`
+    );
+  }
+  if (out.final !== undefined && out.final.trim() !== "") {
+    return HeliumReply.parse(JSON.parse(out.final)).text;
+  }
+  const parsed: unknown = JSON.parse(out.stdout);
+  const envelope = z
+    .object({
+      result: z.string().optional(),
+      structured_output: HeliumReply.optional(),
+      text: z.string().optional(),
+    })
+    .parse(parsed);
+  if (envelope.structured_output !== undefined) {
+    return envelope.structured_output.text;
+  }
+  const rawText =
+    (envelope.text !== undefined && envelope.text.trim() !== ""
+      ? envelope.text
+      : undefined) ??
+    (envelope.result !== undefined && envelope.result.trim() !== ""
+      ? envelope.result
+      : undefined) ??
+    out.stdout;
+  return HeliumReply.parse(JSON.parse(rawText)).text;
+}
+
 function createHeliumScrubber(): ScrubTextHook {
   const llm = llmFor("fast");
   const engine =
@@ -645,27 +682,7 @@ function createHeliumScrubber(): ScrubTextHook {
       system: HELIUM_SCRUB_PROMPT,
       timeoutMs: 60_000,
     });
-    if ("reason" in out) {
-      throw new Error(`helium scrub unavailable: ${out.reason}`);
-    }
-    if (out.status !== 0) {
-      throw new Error(
-        `helium scrub failed (exit ${out.status}): ${out.stderr.slice(0, 200)}`
-      );
-    }
-    const rawText =
-      out.final ??
-      (() => {
-        const parsed: unknown = JSON.parse(out.stdout);
-        const envelope = z
-          .object({
-            result: z.string().optional(),
-            text: z.string().optional(),
-          })
-          .parse(parsed);
-        return envelope.text ?? envelope.result ?? out.stdout;
-      })();
-    return HeliumReply.parse(JSON.parse(rawText)).text;
+    return parseHeliumVoiceOutput(out);
   };
 }
 
