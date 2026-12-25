@@ -64,9 +64,13 @@ object OwnerVoiceRecovery {
         val resultMessage: String? get() = if (this == Added) ADDED_MESSAGE else null
     }
 
-    /** Runs confirm with one automatic retry on transient failure; hides quietly on cancellation, 403/404, or refusal. */
-    suspend fun confirmWithSingleRetry(attempt: suspend () -> Boolean): ConfirmState {
+    /** Runs confirm with one automatic retry on transient failure; hides quietly on pairing change, cancellation, 403/404, or refusal. */
+    suspend fun confirmWithSingleRetry(
+        stillValid: () -> Boolean = { true },
+        attempt: suspend () -> Boolean,
+    ): ConfirmState {
         for (index in 0..1) {
+            if (!stillValid()) return ConfirmState.Hidden
             try {
                 return if (attempt()) ConfirmState.Added else ConfirmState.Hidden
             } catch (_: CancellationException) {

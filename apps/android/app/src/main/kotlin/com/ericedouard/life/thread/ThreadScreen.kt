@@ -27,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -86,6 +87,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceRecovery
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -182,15 +184,18 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val pinned = scroll.pinned(lines.last().key)
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
-    val activePairingId = app.store.api()?.pairingId
+    val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
     val voiceScope = rememberCoroutineScope()
     var voiceBatcherTick by remember { mutableIntStateOf(0) }
-    val voiceBatcher = remember(activePairingId) {
+    val voiceBatcher = remember(activeVoicePairingId) {
         OwnerVoiceCandidateBatcher(scope = voiceScope, onChanged = { voiceBatcherTick += 1 })
     }
-    var confirmedVoiceTurns by remember(activePairingId) { mutableStateOf(emptySet<String>()) }
-    val refusedTurns = remember(lines, activePairingId) {
-        if (activePairingId == null) emptyList()
+    DisposableEffect(voiceBatcher) {
+        onDispose { voiceBatcher.clear() }
+    }
+    var confirmedVoiceTurns by remember(activeVoicePairingId) { mutableStateOf(emptySet<String>()) }
+    val refusedTurns = remember(lines, activeVoicePairingId) {
+        if (activeVoicePairingId == null) emptyList()
         else lines.filterIsInstance<Line.Turn>().mapNotNull { turn ->
             val e = turn.entry
             val ref = e.spokenTurn ?: return@mapNotNull null
@@ -204,10 +209,17 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             ) ref else null
         }
     }
-    LaunchedEffect(activePairingId, refusedTurns) {
-        val pairing = activePairingId ?: return@LaunchedEffect
-        val api = app.store.ownerVoice() ?: return@LaunchedEffect
-        if (refusedTurns.isNotEmpty()) voiceBatcher.resolve(pairing, refusedTurns) { api.exactCandidates(it) }
+    LaunchedEffect(activeVoicePairingId, refusedTurns) {
+        val pairing = activeVoicePairingId ?: return@LaunchedEffect
+        val api = app.store.ownerVoiceFor(pairing) ?: return@LaunchedEffect
+        if (refusedTurns.isNotEmpty()) {
+            voiceBatcher.resolve(pairing, refusedTurns) { turns ->
+                if (app.store.currentVoicePairingId() != pairing) throw CancellationException("Voice pairing changed")
+                val reply = api.exactCandidates(turns)
+                if (app.store.currentVoicePairingId() != pairing) throw CancellationException("Voice pairing changed")
+                reply
+            }
+        }
     }
     Box(
         Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
@@ -245,25 +257,27 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                         is Line.Turn -> {
                             val turnRef = line.entry.spokenTurn
                             val turnKey = turnRef?.let { "${it.jobId.lowercase()}#${it.turnIndex}" }
+                            val currentVoicePairing = activeVoicePairingId?.takeIf { app.store.currentVoicePairingId() == it }
                             val isVoiceEligible = turnRef != null && OwnerVoiceRecovery.canConfirmSpokenRefusal(
                                 isFailed = line.entry.phase == ThreadEntry.Phase.Failed,
                                 hasAnswer = !line.entry.answer.isNullOrBlank(),
                                 jobId = turnRef.jobId,
                                 turnIndex = turnRef.turnIndex,
-                                isHostSupported = activePairingId != null,
+                                isHostSupported = currentVoicePairing != null,
                             )
-                            val voiceClip = if (voiceBatcherTick >= 0 && isVoiceEligible && activePairingId != null && turnRef != null) {
-                                voiceBatcher.candidate(activePairingId, turnRef.jobId, turnRef.turnIndex)
+                            val voiceClip = if (voiceBatcherTick >= 0 && isVoiceEligible && currentVoicePairing != null && turnRef != null) {
+                                voiceBatcher.candidate(currentVoicePairing, turnRef.jobId, turnRef.turnIndex)
                             } else null
                             Turn(
                                 line, app,
                                 isLatest = line.key == lastAsk,
                                 isNewest = line.key == newest,
                                 voiceClip = voiceClip,
-                                isVoiceConfirmed = turnKey != null && turnKey in confirmedVoiceTurns,
+                                voicePairingId = currentVoicePairing,
+                                isVoiceConfirmed = currentVoicePairing != null && turnKey != null && turnKey in confirmedVoiceTurns,
                                 onVoiceConfirmFinished = { outcome ->
-                                    if (turnRef != null && activePairingId != null) {
-                                        voiceBatcher.invalidate(activePairingId, turnRef.jobId, turnRef.turnIndex)
+                                    if (turnRef != null && currentVoicePairing != null && app.store.currentVoicePairingId() == currentVoicePairing) {
+                                        voiceBatcher.invalidate(currentVoicePairing, turnRef.jobId, turnRef.turnIndex)
                                         if (outcome == OwnerVoiceRecovery.ConfirmState.Added && turnKey != null) {
                                             confirmedVoiceTurns = confirmedVoiceTurns + turnKey
                                         }

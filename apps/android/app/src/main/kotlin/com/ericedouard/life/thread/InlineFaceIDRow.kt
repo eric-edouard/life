@@ -51,10 +51,13 @@ internal fun InlineFaceIDRow(live: LiveAnswer, app: App, modifier: Modifier = Mo
         if (!lifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         if (live.faceID?.ref != check.ref) return
         if (!check.begin()) return
-        scope.launch {
-            val isVerified = app.store.answers.confirmInline(check.ref, check.cardVersion)
-            // Ignore stale outcome if a newer check replaced this one meanwhile.
-            if (live.faceID?.ref == check.ref) check.ended(isVerified)
+        val job = scope.launch {
+            runBegunInlineFaceIDCheck(live, check) { ref, version ->
+                app.store.answers.confirmInline(ref, version)
+            }
+        }
+        job.invokeOnCompletion { cause ->
+            if (cause != null) check.ended(isVerified = false)
         }
     }
 
@@ -94,5 +97,22 @@ internal fun InlineFaceIDRow(live: LiveAnswer, app: App, modifier: Modifier = Mo
                 Pill("Try again", primary = false) { check.retry() }
             }
         }
+    }
+}
+
+/** Runs an already-begun inline biometric check, resetting it to `NotConfirmed` on cancellation or error. */
+internal suspend fun runBegunInlineFaceIDCheck(
+    live: LiveAnswer,
+    check: InlineFaceID,
+    confirm: suspend (ref: String, cardVersion: String) -> Boolean,
+) {
+    var completed = false
+    try {
+        val isVerified = confirm(check.ref, check.cardVersion)
+        completed = true
+        // Ignore stale outcome if a newer check replaced this one meanwhile.
+        if (live.faceID?.ref == check.ref) check.ended(isVerified) else check.ended(isVerified = false)
+    } finally {
+        if (!completed) check.ended(isVerified = false)
     }
 }

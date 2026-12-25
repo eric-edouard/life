@@ -29,6 +29,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -43,24 +44,43 @@ import kotlinx.coroutines.launch
 internal fun OwnerVoiceConfirmControl(
     clip: VoiceClip,
     app: App,
+    voicePairingId: String?,
     modifier: Modifier = Modifier,
     actionLabel: String = OwnerVoiceRecovery.ACTION_LABEL,
     onConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit = {},
 ) {
+    val originVoicePairing = voicePairingId ?: return
+    if (app.store.currentVoicePairingId() != originVoicePairing) return
     val brand = Brand.current
     val scope = rememberCoroutineScope()
     val playback = app.store.playback
-    val playbackId = "owner-voice:${clip.id}"
-    var state by remember(clip.id) { mutableStateOf(OwnerVoiceRecovery.ConfirmState.Ready) }
+    val playbackId = "owner-voice:$originVoicePairing:${clip.id}"
+    var state by remember(originVoicePairing, clip.id) { mutableStateOf(OwnerVoiceRecovery.ConfirmState.Ready) }
 
-    LaunchedEffect(state, clip.id) {
+    LaunchedEffect(state, originVoicePairing, clip.id) {
         if (state != OwnerVoiceRecovery.ConfirmState.Listening) return@LaunchedEffect
-        val api = app.store.ownerVoice() ?: return@LaunchedEffect
-        val wav = runCatching { api.sound(clip) }.getOrNull() ?: return@LaunchedEffect
+        val api = app.store.ownerVoiceFor(originVoicePairing) ?: run {
+            state = OwnerVoiceRecovery.ConfirmState.Hidden
+            onConfirmFinished(OwnerVoiceRecovery.ConfirmState.Hidden)
+            return@LaunchedEffect
+        }
+        val wav = try {
+            api.sound(clip)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return@LaunchedEffect
+        }
+        if (app.store.currentVoicePairingId() != originVoicePairing) {
+            playback.stopIf(playbackId)
+            state = OwnerVoiceRecovery.ConfirmState.Hidden
+            onConfirmFinished(OwnerVoiceRecovery.ConfirmState.Hidden)
+            return@LaunchedEffect
+        }
         playback.playBytes(playbackId, wav, applyPreferredSpeed = false)
     }
 
-    DisposableEffect(clip.id) {
+    DisposableEffect(originVoicePairing, clip.id) {
         onDispose { playback.stopIf(playbackId) }
     }
 
@@ -88,17 +108,21 @@ internal fun OwnerVoiceConfirmControl(
                     ) {
                         if (isConfirming) return@Pill
                         playback.stopIf(playbackId)
-                        state = OwnerVoiceRecovery.ConfirmState.Confirming
-                        val api = app.store.ownerVoice()
-                        val originPairing = app.store.api()?.pairingId
-                        if (api == null || originPairing == null) {
+                        if (app.store.currentVoicePairingId() != originVoicePairing || app.store.ownerVoiceFor(originVoicePairing) == null) {
                             state = OwnerVoiceRecovery.ConfirmState.Hidden
                             onConfirmFinished(OwnerVoiceRecovery.ConfirmState.Hidden)
                             return@Pill
                         }
+                        state = OwnerVoiceRecovery.ConfirmState.Confirming
                         scope.launch {
-                            val outcome = OwnerVoiceRecovery.confirmWithSingleRetry { api.confirm(clip) }
-                            if (app.store.api()?.pairingId != originPairing) return@launch
+                            val outcome = OwnerVoiceRecovery.confirmWithSingleRetry(
+                                stillValid = { app.store.currentVoicePairingId() == originVoicePairing },
+                            ) {
+                                val api = app.store.ownerVoiceFor(originVoicePairing)
+                                    ?: throw CancellationException("Voice pairing changed")
+                                api.confirm(clip)
+                            }
+                            if (app.store.currentVoicePairingId() != originVoicePairing) return@launch
                             state = outcome
                             onConfirmFinished(outcome)
                         }

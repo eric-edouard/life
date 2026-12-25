@@ -87,6 +87,7 @@ internal fun Turn(
     isLatest: Boolean,
     isNewest: Boolean,
     voiceClip: VoiceClip? = null,
+    voicePairingId: String? = null,
     isVoiceConfirmed: Boolean = false,
     onVoiceConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit = {},
     drawn: () -> Unit,
@@ -98,11 +99,11 @@ internal fun Turn(
         if (line.hasQuestion) Question(entry, app, isLatest)
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest)
         else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) {
-            Answer(response, app, isLatest, isNewest, voiceClip, isVoiceConfirmed, onVoiceConfirmFinished, drawn)
+            Answer(response, app, isLatest, isNewest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished, drawn)
         }
         // Its answer stands under a later ask of his; how the ask itself went still shows under it.
         if (response?.id != entry.id && (entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped)) {
-            Ending(entry, app, isLatest, voiceClip, isVoiceConfirmed, onVoiceConfirmFinished)
+            Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
         }
     }
 }
@@ -193,6 +194,7 @@ private fun Answer(
     isLatest: Boolean,
     isNewest: Boolean,
     voiceClip: VoiceClip?,
+    voicePairingId: String?,
     isVoiceConfirmed: Boolean,
     onVoiceConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit,
     drawn: () -> Unit,
@@ -216,7 +218,7 @@ private fun Answer(
         }
         if (live == null) {
             entry.reminder?.let { ReminderAnswers(it, app) }
-            Ending(entry, app, isLatest, voiceClip, isVoiceConfirmed, onVoiceConfirmFinished)
+            Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
             HandedRows(entry.handed)
         }
     }
@@ -283,6 +285,7 @@ private fun Ending(
     app: App,
     isLatest: Boolean,
     voiceClip: VoiceClip? = null,
+    voicePairingId: String? = null,
     isVoiceConfirmed: Boolean = false,
     onVoiceConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit = {},
 ) {
@@ -292,18 +295,19 @@ private fun Ending(
         if (isVoiceConfirmed) {
             BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
             OwnerVoiceAddedLine()
-        } else if (voiceClip != null) {
+        } else if (voiceClip != null && voicePairingId != null) {
             BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
             OwnerVoiceConfirmControl(
                 clip = voiceClip,
                 app = app,
+                voicePairingId = voicePairingId,
                 onConfirmFinished = onVoiceConfirmFinished,
             )
         } else {
             Failure(entry.failure)
         }
         when {
-            isVoiceConfirmed || voiceClip != null -> {}
+            isVoiceConfirmed || (voiceClip != null && voicePairingId != null) -> {}
             entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) { app.pages.open(SettingsPage) }
             entry.action == FailureAction.AI_ACCOUNTS -> Pill("AI accounts on your computer", primary = false, onClick = app::openAccountsOnComputer)
             entry.action == FailureAction.SIGN_IN -> Pill("Sign in on your computer", primary = false, onClick = app::openAccountsOnComputer)
