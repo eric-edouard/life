@@ -70,17 +70,8 @@ class Toasts {
         stack = stack.dismissAllTransient()
     }
 
-    /** Clears foreground notification toasts posted under the `notification:` prefix (`#5384`). */
-    fun clearNotifications() {
-        stack = stack.withdrawMatching { it.startsWith(NOTIFICATION_PREFIX) }
-    }
-
     /** Another pairing: nothing said of the last one stays, nor what he put away. */
     fun clear() {
         stack = ToastStack()
-    }
-
-    companion object {
-        const val NOTIFICATION_PREFIX = "notification:"
     }
 }

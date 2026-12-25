@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -19,11 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.connector.MainSessionStatus
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.small
@@ -72,9 +73,7 @@ data class MainSessionPillPresentation(
             now: Instant = Instant.now(),
         ): MainSessionPillPresentation {
             val overview = settings?.aiOverview?.askLife
-            val overviewAccount = overview?.instanceId?.let { id ->
-                settings.aiOverview.accounts?.firstOrNull { it.instanceId == id }
-            }
+            val overviewAccount = overview?.instanceId?.let { id -> settings.aiOverview.account(id) }
             val resolvedDriver = status?.provider ?: overviewAccount?.driver
             val resolvedProviderName = status?.providerName ?: overviewAccount?.label
 
@@ -213,10 +212,14 @@ internal fun MainSessionPill(presentation: MainSessionPillPresentation, onClick:
     }
     Row(
         modifier
+            .widthIn(max = 148.dp)
             .clip(RoundedCornerShape(50))
             .background(brand.card)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = presentation.talkBackLabel }
+            .clickable(onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = presentation.talkBackLabel
+                role = Role.Button
+            }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

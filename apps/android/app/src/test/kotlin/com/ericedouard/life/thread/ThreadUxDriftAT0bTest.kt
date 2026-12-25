@@ -1,11 +1,9 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.MainSessionStatus
-import com.ericedouard.life.connector.parseThread
-import com.ericedouard.life.settings.AiOverview
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.ai.AiOverview
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabReselectAction
 import com.ericedouard.life.shell.TabbedPages
@@ -95,20 +93,16 @@ class ThreadUxDriftAT0bTest {
 
         val toasts = Toasts()
         toasts.stand(Toast("Out of reach"), about = "connection")
-        toasts.post(Toast("Notice 1"), about = "${Toasts.NOTIFICATION_PREFIX}1")
-        toasts.post(Toast("Notice 2"), about = "other")
-        assertEquals(2, toasts.stack.transientCount)
+        toasts.post(Toast("Notice 1"), about = "n1")
+        toasts.post(Toast("Notice 2"), about = "n2")
+        toasts.post(Toast("Notice 3"), about = "n3")
+        toasts.post(Toast("Notice 4"), about = "n4")
+        assertEquals(4, toasts.stack.transientCount)
 
         toasts.dismissAllTransient()
-        assertFalse(toasts.stack.holds("${Toasts.NOTIFICATION_PREFIX}1"))
-        assertFalse(toasts.stack.holds("other"))
+        assertFalse(toasts.stack.holds("n1"))
+        assertFalse(toasts.stack.holds("n4"))
         assertTrue(toasts.stack.stands("connection"))
-
-        toasts.post(Toast("N1"), about = "${Toasts.NOTIFICATION_PREFIX}a")
-        toasts.post(Toast("Saved"), about = "saved")
-        toasts.clearNotifications()
-        assertFalse(toasts.stack.holds("${Toasts.NOTIFICATION_PREFIX}a"))
-        assertTrue(toasts.stack.holds("saved"))
         assertEquals(1, ToastStack<String>().post("a", "a", 1000).transientCount)
     }
 

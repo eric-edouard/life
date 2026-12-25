@@ -115,7 +115,7 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
     Column(
         Modifier
             .offset { IntOffset(offset.value.x.roundToInt(), offset.value.y.roundToInt()) }
-            .pointerInput(entry.subject) {
+            .pointerInput(entry.subject, entry.isTransient) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     isHeld = true
