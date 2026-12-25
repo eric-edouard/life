@@ -144,7 +144,6 @@ struct OwnerVoiceClipsSheet: View {
                 source: source,
                 isDimmedBeforePlay: false,
                 isVoiceCard: true,
-                showsSpeed: false,
                 transcriptFont: .clipTranscript,
                 wordRowSpacing: 6,
                 unlitStyle: upcomingWordInk

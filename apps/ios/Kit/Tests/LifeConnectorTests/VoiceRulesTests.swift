@@ -44,12 +44,9 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
     #expect(guessed.voiceDisplayLabel(for: guessed.options[2], isPrimary: false) == "A stranger")
     #expect(guessed.voiceDisplayLabel(for: guessed.options[3], isPrimary: false) == "TV or video")
     #expect(guessed.voiceDisplayLabel(for: guessed.options[4], isPrimary: false) == "Don’t ask again")
-    #expect(guessed.voiceReachLine == "Names Nina in 3 conversations")
-    #expect(guessed.voiceMediaNote == "“TV or video” removes this speech from your conversations")
-    #expect(guessed.voiceListRowTitle == "Nina?")
-    #expect(guessed.isVoiceListRowGuess)
+    #expect(guessed.voiceConversationCountLine == "3 conversations")
 
-    // Owner guess uses "Yes, it’s me", "Names you in 1 conversation", and "You?".
+    // Owner guess uses "Yes, it’s me" and singular "1 conversation".
     let guessedOwner = try decodeVoice(
         """
         {
@@ -77,9 +74,7 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
         """
     )
     #expect(guessedOwner.voiceDisplayLabel(for: guessedOwner.options[0], isPrimary: true) == "Yes, it’s me")
-    #expect(guessedOwner.voiceReachLine == "Names you in 1 conversation")
-    #expect(guessedOwner.voiceListRowTitle == "You?")
-    #expect(guessedOwner.isVoiceListRowGuess)
+    #expect(guessedOwner.voiceConversationCountLine == "1 conversation")
 }
 
 /// SHARED-RULES §3 & §10: an unguessed voice ("Who is this?") has no cream pill, hides its reach line when
@@ -112,16 +107,13 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
         """
     )
     #expect(unguessed.voiceGuessedOption == nil)
-    #expect(unguessed.voiceReachLine == "Names them in 2 conversations")
-    #expect(unguessed.voiceMediaNote == "“TV or video” removes this speech from your conversations")
-    #expect(unguessed.voiceListRowTitle == "At the workshop")
-    #expect(!unguessed.isVoiceListRowGuess)
+    #expect(unguessed.voiceConversationCountLine == "2 conversations")
     // Transcript stays available even when no audio attachment is present (silent reading).
     let silentSource = ReadAlongSource(try #require(unguessed.latestVoiceClip))
     #expect(silentSource.audio == nil)
     #expect(silentSource.text == "I can send the samples on Monday")
 
-    // Missing `conversations` keeps the reach slot hidden rather than inventing a count.
+    // Missing `conversations` keeps the count hidden rather than inventing one.
     let noCount = try decodeVoice(
         """
         {
@@ -143,9 +135,9 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
         }
         """
     )
-    #expect(noCount.voiceReachLine == nil)
+    #expect(noCount.voiceConversationCountLine == nil)
 
-    // Sure TV or video puts `media` first as the cream answer and surfaces the removal line directly above it.
+    // Sure TV or video puts `media` first as the cream answer.
     let sureMedia = try decodeVoice(
         """
         {
@@ -172,10 +164,7 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
     )
     #expect(sureMedia.voiceGuessedOption?.id == RequestForOwner.VoiceOptionID.media)
     #expect(sureMedia.voiceDisplayLabel(for: sureMedia.options[0], isPrimary: true) == "Yes, TV or video")
-    #expect(sureMedia.voiceReachLine == "Removes this speech from your conversations")
-    #expect(sureMedia.voiceMediaNote == nil)
-    #expect(sureMedia.voiceListRowTitle == "TV or video?")
-    #expect(sureMedia.isVoiceListRowGuess)
+    #expect(sureMedia.voiceConversationCountLine == "1 conversation")
 }
 
 @Test func voiceClipPrecedingLineDecodesAndSurvivesTrimAndReadAlong() throws {
@@ -217,8 +206,8 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
     #expect(ReadAlongSource(ask.clips[1]).before == nil)
 }
 
-@Test func voiceLatestClipIndexToastCopyAndUnguessedReason() throws {
-    // Clips ordered oldest-first: latestVoiceClipIndex must point to index 1 (same clip VoicesList plays).
+@Test func voiceLatestClipIndexAndUnguessedReason() throws {
+    // Clips ordered oldest-first: latestVoiceClipIndex must point to index 1.
     let guessed = try decodeVoice(
         """
         {
@@ -252,10 +241,6 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
     #expect(guessed.latestVoiceClipIndex == 1)
     #expect(guessed.latestVoiceClip?.text == "Newer clip.")
     #expect(guessed.voiceGuessReason == "Paul says her name just before")
-    #expect(guessed.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.isThem) == "Nina")
-    #expect(guessed.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.stranger) == "Marked as a stranger")
-    #expect(guessed.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.media) == "Marked as TV or video")
-    #expect(guessed.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.notRelevant) == "Won’t ask again")
 
     // Unguessed voice carrying stale/non-selected voiceGuesses must still show no reason line.
     let unguessed = try decodeVoice(
@@ -287,28 +272,4 @@ private func decodeVoice(_ json: String) throws -> RequestForOwner {
     )
     #expect(unguessed.suggestedParty == nil)
     #expect(unguessed.voiceGuessReason == nil)
-
-    // Owner guess uses "You" as its confirmed toast title.
-    let ownerGuess = try decodeVoice(
-        """
-        {
-          "ref": "voice:v8",
-          "cardVersion": "0000000000000009",
-          "group": "voice",
-          "title": "Is this you?",
-          "question": "Is this you?",
-          "asker": "Life",
-          "subject": "person:me",
-          "clips": [],
-          "likelyPeople": [
-            { "ref": "person:me", "name": "Me", "kind": "person" }
-          ],
-          "options": [
-            { "id": "is-them", "label": "Yes" }
-          ],
-          "links": []
-        }
-        """
-    )
-    #expect(ownerGuess.voiceToastTitle(forOptionID: RequestForOwner.VoiceOptionID.isThem) == "You")
 }

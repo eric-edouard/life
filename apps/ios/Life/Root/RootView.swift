@@ -1155,6 +1155,16 @@ struct RootView: View {
         guard files.count == attachments.count else { return }
         // An open Ask, Matter, or Profile sends a normal turn about that item and returns to the main chat.
         let about = activeOverlayContext
+        // Typing or speaking a name while on a voice card names that voice directly instead of leaving for the main chat.
+        if files.isEmpty, let about, cards.ask(about.ref)?.requestForOwner?.group == .voice,
+            let handler = life.voiceNameTypedHandler
+        {
+            text = ""
+            isAsking = false
+            let target = life.pairedLife
+            Task { _ = await handler.handle(words, target) }
+            return
+        }
         let screen = Onboarding.screen(
             cards.threadScreen(onTop: door.askPages), asking: onboarding.next,
             isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)

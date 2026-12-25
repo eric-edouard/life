@@ -145,14 +145,11 @@ enum AID {
     static func fromLifeDismiss(_ ref: String) -> String { "thread.fromLife.dismiss.\(ref)" }
     static func fromLifeDismissUndo(_ ref: String) -> String { "thread.fromLife.dismissUndo.\(ref)" }
     static func matterHold(_ id: String) -> String { "matter.hold.\(id)" }
-    // The folded voices row and its card (`VoicesRow`)
+    // The folded voices row and its deck (`VoicesRow`, `VoicesFullScreenContent`)
     static let voicesRow = "voices.row"
     static let peopleRow = "people.row"
     static func voicesAnswer(_ id: String) -> String { "voices.answer.\(id)" }
-    static let voicesAnother = "voices.another"
-    static func voicesListRow(_ ref: String) -> String { "voices.list.row.\(ref)" }
-    static func voicesNamed(_ ref: String) -> String { "voices.named.\(ref)" }
-    static let voicesOneByOne = "voices.oneByOne"
+    static let voicesNameSomeone = "voices.nameSomeone"
     static func personPick(_ ref: String) -> String { "person.pick.\(ref)" }
     static func askRate(_ ref: String, _ mark: String) -> String { "ask.rate.\(ref).\(mark)" }
 

@@ -91,7 +91,6 @@ struct OwnerVoiceConfirmControl: View {
                     source: source,
                     isDimmedBeforePlay: false,
                     isVoiceCard: true,
-                    showsSpeed: false,
                     transcriptFont: .clipTranscript,
                     wordRowSpacing: 6,
                     unlitStyle: colorScheme == .dark ? Palette.fg.opacity(0.66) : Palette.muted

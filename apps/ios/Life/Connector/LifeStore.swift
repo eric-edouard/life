@@ -76,8 +76,8 @@ final class LifeStore {
     /// Each new read of his settings, for the phone to carry out its own (`PhoneSettings`). Not the one kept from the
     /// last launch: what it said is already where the phone keeps it.
     @ObservationIgnored var appliesSettings: (SettingsView) -> Void = { _ in }
-    /// Active voices-screen hook for names typed in the Ask field so they follow the same toast/Undo path as taps.
-    @ObservationIgnored var voiceNameTypedHandler: (id: UUID, handle: (PairedLife?) async -> Bool)?
+    /// Active voices-screen hook for names typed or dictated in the persistent bottom bar.
+    @ObservationIgnored var voiceNameTypedHandler: (id: UUID, handle: (String, PairedLife?) async -> Bool)?
     /// His instructions (`read_instructions`, with History), for the Instructions page.
     let instructionsStore: ReadStore<InstructionsView>
     var instructions: ReadState<InstructionsView> {
