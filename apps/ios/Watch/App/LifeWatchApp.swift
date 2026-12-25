@@ -27,7 +27,11 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
             // Done once WatchConnectivity has handed over what woke us (bounded, so the wake can't run away).
             Task {
                 for _ in 0..<20 where phone.hasContentPending {
-                    try? await Task.sleep(for: .milliseconds(500))
+                    do {
+                        try await Task.sleep(for: .milliseconds(500))
+                    } catch {
+                        break
+                    }
                 }
                 connectivity.setTaskCompletedWithSnapshot(false)
             }
@@ -39,6 +43,7 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
 /// answerable live via iPhone), upcoming calendar event, and active agent work.
 struct RemoteView: View {
     @Environment(PhoneLink.self) private var phone
+    @State private var path: [WatchCard] = []
 
     var body: some View {
         // Redrawn when evidence or snapshot freshness ages out, so it never reads fresher than it is.
@@ -46,14 +51,11 @@ struct RemoteView: View {
             [Date.now]
             + (phone.glance?.changeDates ?? [])
             + (phone.snapshot?.changeDates(after: .now) ?? [])
-        NavigationStack {
+        WatchRouter(path: $path) {
             TimelineView(.explicit(schedule)) { context in
-                Remote(glance: phone.glance, snapshot: phone.snapshot, now: context.date)
-            }
-            .containerBackground(Palette.bg.gradient, for: .navigation)
-            .navigationDestination(for: WatchCard.self) { card in
-                WatchCardDetailView(card: card)
-                    .containerBackground(Palette.bg.gradient, for: .navigation)
+                Remote(glance: phone.glance, snapshot: phone.snapshot, now: context.date) { card in
+                    path.append(card)
+                }
             }
         }
         .onOpenURL { url in
@@ -67,6 +69,7 @@ private struct Remote: View {
     let glance: RecordingGlance?
     let snapshot: WatchSnapshot?
     let now: Date
+    let onOpenCard: (WatchCard) -> Void
 
     var body: some View {
         let waitingCount = snapshot?.visibleWaitingCount(now: now)
@@ -88,7 +91,9 @@ private struct Remote: View {
                 if let waitingCount {
                     WaitingHeader(count: waitingCount, snapshot: snapshot, now: now)
                     ForEach(cards) { card in
-                        NavigationLink(value: card) {
+                        Button {
+                            onOpenCard(card)
+                        } label: {
                             WatchCardRow(card: card)
                         }
                         .buttonStyle(.plain)
@@ -166,7 +171,7 @@ private struct RecordingButton: View {
                     }
                     Text(title)
                         .font(AccessoryType.title)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .minimumScaleFactor(0.6)
                 }
                 Text(caption(request))
@@ -284,7 +289,7 @@ private struct WatchEventCard: View {
             Text(line)
                 .font(.caption2)
                 .foregroundStyle(Palette.muted)
-                .lineLimit(1)
+                .lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Metrics.Spacing.m)
@@ -316,7 +321,7 @@ private struct WatchWorkCard: View {
 }
 
 /// Detail screen for one waiting card. Sensitive cards show no draft and no actions (phone-only).
-private struct WatchCardDetailView: View {
+internal struct WatchCardDetailView: View {
     @Environment(PhoneLink.self) private var phone
     @Environment(\.dismiss) private var dismiss
     let card: WatchCard
@@ -414,7 +419,11 @@ private struct WatchCardDetailView: View {
             busyLabel = nil
             feedback = reply
             if reply.ok {
-                try? await Task.sleep(for: .milliseconds(900))
+                do {
+                    try await Task.sleep(for: .milliseconds(900))
+                } catch {
+                    return
+                }
                 dismiss()
             }
         }

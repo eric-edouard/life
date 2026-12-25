@@ -76,15 +76,21 @@ final class PhoneLink: NSObject {
         }
         let payload = WatchCardAnswer(
             ref: card.ref, cardVersion: card.cardVersion, action: action, replyText: replyText)
-        guard let data = try? JSONEncoder().encode(payload) else {
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(payload)
+        } catch {
             return WatchActionReply(ok: false, outcome: "Not done", detail: "Couldn’t send that request.")
         }
         do {
             let reply = try await send([WatchMessage.answerCard: data])
-            if let replyData = reply[WatchMessage.actionReply] as? Data,
-                let decoded = try? JSONDecoder.json().decode(WatchActionReply.self, from: replyData)
-            {
-                return decoded
+            if let replyData = reply[WatchMessage.actionReply] as? Data {
+                do {
+                    return try JSONDecoder.json().decode(WatchActionReply.self, from: replyData)
+                } catch {
+                    return WatchActionReply(
+                        ok: false, outcome: "Not sure", detail: "Open Life on your iPhone to check.")
+                }
             }
             return WatchActionReply(ok: false, outcome: "Not sure", detail: "Open Life on your iPhone to check.")
         } catch {
@@ -97,7 +103,11 @@ final class PhoneLink: NSObject {
     /// ponytail: polls 2 s; wait on `sessionReachabilityDidChange` if that proves short.
     func reachable() async -> Bool {
         for _ in 0..<10 where !session.isReachable {
-            try? await Task.sleep(for: .milliseconds(200))
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+            } catch {
+                break
+            }
         }
         return session.isReachable
     }
@@ -117,9 +127,14 @@ final class PhoneLink: NSObject {
     }
 
     private func receiveGlance(_ data: Data?) {
-        guard let data, let new = try? JSONDecoder.json().decode(RecordingGlance.self, from: data),
-            RecordingGlance.shouldAccept(new, over: glance)
-        else {
+        guard let data else { return }
+        let new: RecordingGlance
+        do {
+            new = try JSONDecoder.json().decode(RecordingGlance.self, from: data)
+        } catch {
+            return
+        }
+        guard RecordingGlance.shouldAccept(new, over: glance) else {
             return
         }
         let change = glance.map(new.change(from:)) ?? .state
@@ -131,9 +146,14 @@ final class PhoneLink: NSObject {
     }
 
     private func receiveSnapshot(_ data: Data?) {
-        guard let data, let incoming = try? JSONDecoder.json().decode(WatchSnapshot.self, from: data),
-            WatchSnapshot.shouldAccept(incoming, over: lastAcceptedSnapshot)
-        else {
+        guard let data else { return }
+        let incoming: WatchSnapshot
+        do {
+            incoming = try JSONDecoder.json().decode(WatchSnapshot.self, from: data)
+        } catch {
+            return
+        }
+        guard WatchSnapshot.shouldAccept(incoming, over: lastAcceptedSnapshot) else {
             return
         }
         lastAcceptedSnapshot = incoming

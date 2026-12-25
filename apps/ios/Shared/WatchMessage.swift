@@ -22,12 +22,20 @@ nonisolated extension WatchSnapshot {
     /// On the Watch: the last snapshot the iPhone sent (including `cleared` wipes for monotonic ordering).
     static func stored() -> WatchSnapshot? {
         AppGroup.defaults.data(forKey: AppGroup.Key.watchSnapshot).flatMap { data in
-            try? JSONDecoder.json().decode(WatchSnapshot.self, from: data)
+            do {
+                return try JSONDecoder.json().decode(WatchSnapshot.self, from: data)
+            } catch {
+                return nil
+            }
         }
     }
 
     func store() {
-        AppGroup.defaults.set(try? JSONEncoder().encode(self), forKey: AppGroup.Key.watchSnapshot)
+        do {
+            AppGroup.defaults.set(try JSONEncoder().encode(self), forKey: AppGroup.Key.watchSnapshot)
+        } catch {
+            AppGroup.defaults.removeObject(forKey: AppGroup.Key.watchSnapshot)
+        }
     }
 }
 
@@ -35,12 +43,20 @@ nonisolated extension RecordingGlance {
     /// On the Watch: the last glance the iPhone sent, for the app and its complications.
     static func stored() -> RecordingGlance? {
         AppGroup.defaults.data(forKey: AppGroup.Key.recordingGlance).flatMap { data in
-            try? JSONDecoder.json().decode(RecordingGlance.self, from: data)
+            do {
+                return try JSONDecoder.json().decode(RecordingGlance.self, from: data)
+            } catch {
+                return nil
+            }
         }
     }
 
     func store() {
-        AppGroup.defaults.set(try? JSONEncoder().encode(self), forKey: AppGroup.Key.recordingGlance)
+        do {
+            AppGroup.defaults.set(try JSONEncoder().encode(self), forKey: AppGroup.Key.recordingGlance)
+        } catch {
+            AppGroup.defaults.removeObject(forKey: AppGroup.Key.recordingGlance)
+        }
     }
 
     /// What a tap on the Watch asks for: the opposite of the Pendant's last report while connected. Nothing while a
