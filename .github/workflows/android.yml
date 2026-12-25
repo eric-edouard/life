@@ -50,7 +50,26 @@ jobs:
         working-directory: apps/android
         env:
           LIFE_VERSION: 1.2.3
-        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease --console=plain
+        run: |
+          # Normal runs finish in 8-9 min; dump worker threads at 15 min so a stuck test names itself instead of burning 30 min.
+          ./gradlew testDebugUnitTest assembleDebug assembleRelease --console=plain &
+          gpid=$!
+          elapsed=0
+          while kill -0 "$gpid" 2>/dev/null; do
+            sleep 5
+            elapsed=$((elapsed + 5))
+            if [ "$elapsed" -ge 900 ]; then
+              echo "::error::Gradle exceeded 15 minutes; dumping GradleWorkerMain threads"
+              jstack_bin=$(command -v jstack || find /usr/lib/jvm "$HOME/.gradle/jdks" -name jstack 2>/dev/null | head -1 || true)
+              for pid in $(pgrep -f GradleWorkerMain || true); do
+                echo "--- GradleWorkerMain PID $pid ---"
+                if [ -n "$jstack_bin" ]; then "$jstack_bin" "$pid" || true; else kill -3 "$pid" || true; fi
+              done
+              kill "$gpid" || true
+              exit 1
+            fi
+          done
+          wait "$gpid"
       - name: Save Gradle cache
         if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
