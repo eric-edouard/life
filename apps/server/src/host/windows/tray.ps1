@@ -500,7 +500,7 @@ function ShowFrozen {
   $restart.add_Click({ Note "restart-clicked"; RestartLife })
   [void]$menu.Items.Add($restart)
   # Greyed out: nobody would read the click.
-  AddRecordings $true
+  AddRecordings $true ([bool]$script:lastShowExportRecordings)
   AddDiagnostics
   SetIcon $BrokenIcon
   $notify.Text = "Life isn" + [char]0x2019 + "t responding"
@@ -598,7 +598,8 @@ function Show($line) {
   $open = New-Object System.Windows.Forms.ToolStripMenuItem("Open Life")
   $open.add_Click({ Click "open-life" })
   [void]$menu.Items.Add($open)
-  AddRecordings ([bool](Prop $state 'recordingsRunning')) ([bool](Prop $state 'showExportRecordings'))
+  $script:lastShowExportRecordings = [bool](Prop $state 'showExportRecordings')
+  AddRecordings ([bool](Prop $state 'recordingsRunning')) $script:lastShowExportRecordings
   $agents = New-Object System.Windows.Forms.ToolStripMenuItem("AI accounts" + [char]0x2026)
   $agents.add_Click({ Click "agent-accounts" })
   [void]$menu.Items.Add($agents)
