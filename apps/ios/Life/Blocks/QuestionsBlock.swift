@@ -46,6 +46,7 @@ struct QuestionsBlock: View {
     /// The question he opened himself, else the next one waiting.
     @State private var opened: Int?
     @State private var filled: Pick?
+    @State private var foldTask: Task<Void, Never>?
     @State private var ticked: [Int: Set<String>] = [:]
     /// The last one answered here: "Change" stands on its line.
     @State private var latest: Int?
@@ -122,8 +123,9 @@ struct QuestionsBlock: View {
         .motion(Motion.rise, value: turn.asked)
         .motion(Motion.rise, value: filled)
         .onChange(of: turn.asked) { old, new in answered(old, new) }
-        .onChange(of: filled) { old, new in
-            if let old, new == nil { fold(old.question) }
+        .onDisappear {
+            foldTask?.cancel()
+            foldTask = nil
         }
     }
 
@@ -369,13 +371,24 @@ struct QuestionsBlock: View {
         filled = Pick(question: asked.id, answer: answer)
         if waiting.count > 1 { Haptics.play(.light) }
         turn.answer(asked.id, answer)
-        Task {
-            do { try await Task.sleep(for: Self.foldsAfter) } catch { /* It folds at once. */  }
+        foldTask?.cancel()
+        foldTask = Task {
+            do {
+                try await Task.sleep(for: Self.foldsAfter)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            foldTask = nil
             filled = nil
+            fold(asked.id)
         }
     }
 
     private func show(_ question: Int) {
+        foldTask?.cancel()
+        foldTask = nil
+        filled = nil
         Motion.animate(Motion.rise) {
             opened = question
         } completion: {
