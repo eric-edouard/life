@@ -9,6 +9,7 @@ import { z } from "zod";
 import { hostedProofFromJobs, jobsResponseSchema } from "../gates/hosted-proof";
 import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";
+import type { ScopedGroup } from "./promotion-state";
 import { evidenceDirOf } from "./promotion-state";
 
 /** A promotion run's title names its version and size (promotion-version.ts); filtered and scoped runs never match. */
@@ -208,15 +209,53 @@ const cancelRun = (io: GhReader, run?: number): void => {
   }
 };
 
+const JOB_GROUPS: Record<string, ScopedGroup> = {
+  "Static checks (Linux)": "static",
+  "Voice tests (Linux)": "voice",
+  "Server & script tests (Linux)": "application",
+  "Server & script tests (macOS)": "application",
+  "iOS & macOS Swift checks (macOS)": "apple",
+  "Mac packaged onboarding & Codex proof": "mac-e2e",
+};
+
+const jobGroupOf = (name: string): ScopedGroup | undefined => {
+  if (name.startsWith("Windows install & Codex proof / ")) {
+    return "windows";
+  }
+  return JOB_GROUPS[name];
+};
+
+/** Returns the single `portable.yml` group covering every failed job, or `undefined` for multi-group/unknown failures. */
+const scopedGroupOf = (jobs: JobRecord[]): ScopedGroup | undefined => {
+  if (jobs.length === 0) {
+    return undefined;
+  }
+  let group: ScopedGroup | undefined;
+  for (const job of jobs) {
+    const mapped = jobGroupOf(job.name);
+    if (mapped === undefined) {
+      return undefined;
+    }
+    if (group === undefined) {
+      group = mapped;
+    } else if (group !== mapped) {
+      return undefined;
+    }
+  }
+  return group;
+};
+
 /**
- * Creates the promotion branch at the candidate and dispatches every group on it, titled for its version. Returns ""
- * when started, else why not. A version's branch can outlive a failed attempt, so it is cleared first.
+ * Creates the promotion branch at the candidate and dispatches every group (or a single repair group) on it, titled
+ * for its version. Returns "" when started, else why not. A version's branch can outlive a failed attempt, so it is
+ * cleared first.
  */
 const startRunOn = (
   io: GhReader,
   run: {
     branch: string;
     candidate: string;
+    group?: ScopedGroup;
     /** Pushes a candidate GitHub does not have yet (a picked one) instead of creating the branch at it. */
     push?: () => string;
     title?: string;
@@ -239,7 +278,7 @@ const startRunOn = (
     "--ref",
     run.branch,
     "-f",
-    "group=all",
+    `group=${run.group ?? "all"}`,
     ...(run.title === undefined ? [] : ["-f", `title=${run.title}`]),
   ]);
   return dispatched.code === 0
@@ -341,6 +380,59 @@ const verifyRunOf = (
 };
 
 /**
+ * Verifies a scoped repair precheck run for one group: never grants full `PROMOTION_GROUPS` proof, requires at least
+ * one target-group job with strict `conclusion === "success"` (never `"skipped"`).
+ */
+const verifyScopedRunOf = (
+  run: RunRecord,
+  jobs: JobRecord[],
+  expected: {
+    branch: string;
+    candidate: string;
+    group: ScopedGroup;
+    repository: string;
+  }
+): {
+  groups: string[];
+  isRunnerFault: boolean;
+  isUnstarted: boolean;
+  problems: string[];
+} => {
+  const identity = identityProblemsOf(run, expected);
+  const hasPassingTarget = jobs.some(
+    (j: JobRecord): boolean =>
+      jobGroupOf(j.name) === expected.group &&
+      j.status === "completed" &&
+      j.conclusion === "success"
+  );
+  const unfinished = jobs.filter(
+    (j: JobRecord): boolean =>
+      j.status !== "completed" || !PASSED.includes(j.conclusion ?? "")
+  );
+  const problems = [
+    ...identity.map((v: string): string => `run identity mismatch: ${v}`),
+    ...(run.status === "completed" && run.conclusion === "success"
+      ? []
+      : [`run ${run.status}/${run.conclusion}`]),
+    ...(hasPassingTarget
+      ? []
+      : [`scoped group ${expected.group} has no passing job`]),
+    ...unfinished.map(
+      (j: JobRecord): string => `job "${j.name}" ${j.status}/${j.conclusion}`
+    ),
+  ];
+  const isOurs = identity.length === 0 && unfinished.length > 0;
+  const isRunnerFault = isOurs && unfinished.every(isRunnerEnded);
+  const isUnstarted = isOurs && unfinished.every(isNeverStarted);
+  return {
+    groups: hasPassingTarget ? [expected.group] : [],
+    isRunnerFault,
+    isUnstarted,
+    problems,
+  };
+};
+
+/**
  * Re-reads a run from GitHub and verifies it for the candidate: the publisher and the pre-push hook call this, so a
  * production write never rests on evidence its caller wrote. Exit 0 only for a verified run.
  */
@@ -402,8 +494,10 @@ export {
   PROMOTION_GROUPS,
   readJobs,
   readRun,
+  scopedGroupOf,
   STATIC_JOB_LABEL,
   startRunOn,
   verifyRunOf,
+  verifyScopedRunOf,
   writeRunEvidence,
 };

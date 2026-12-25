@@ -78,6 +78,7 @@ interface Run {
   conclusion?: string;
   createdAt: string;
   failJob?: string;
+  group?: string;
   headSha: string;
   id: number;
   /** `failJob` never got a runner. */
@@ -86,6 +87,13 @@ interface Run {
   /** The title the promoter dispatched it under. */
   title?: string;
 }
+
+const JOBS_BY_GROUP: Record<string, string[]> = {
+  apple: ["Plan checks", "iOS & macOS Swift checks (macOS)"],
+  application: ["Plan checks", "Server & script tests (Linux)"],
+  static: ["Plan checks", "Static checks (Linux)"],
+  voice: ["Plan checks", "Voice tests (Linux)"],
+};
 
 type Rehearsal = AsyncDisposable &
   Paths &
@@ -198,9 +206,14 @@ const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
     sh(["git", "update-ref", "-d", `refs/${ref}`], r.origin);
   } else if (verb === "workflow") {
     const branch = rest[rest.indexOf("--ref") + 1] ?? "";
+    const group =
+      rest
+        .find((a: string): boolean => a.startsWith("group="))
+        ?.slice("group=".length) ?? "all";
     r.runs.push({
       branch,
       createdAt: new Date(r.clock).toISOString(),
+      group,
       headSha: tip(r, branch),
       id: FIRST_RUN_ID + r.runs.length,
       status: "in_progress",
@@ -261,8 +274,12 @@ const readGh = (r: Rehearsal, path: string): GhResult | undefined => {
   const jobsOf = JOBS_OF_RUN.exec(path);
   if (jobsOf) {
     const run = runOf(jobsOf.groups?.id);
+    const runJobs =
+      run?.group !== undefined && run.group !== "all"
+        ? (JOBS_BY_GROUP[run.group] ?? JOBS)
+        : JOBS;
     return ok({
-      jobs: JOBS.map((name: string, index: number) => {
+      jobs: runJobs.map((name: string, index: number) => {
         const isDone = run?.status === "completed" || run?.failJob === name;
         const isUnstarted = run?.isUnstarted === true && run.failJob === name;
         return {
@@ -475,6 +492,17 @@ const failRecheck = async (r: Rehearsal): Promise<PromotionState> => {
   return step(r);
 };
 
+/** Finishes a repaired batch's hosted recheck (scoped precheck when present, then full `group=all` proof). */
+const finishRecheck = async (r: Rehearsal): Promise<PromotionState> => {
+  finishRun(r, "success");
+  const after = await step(r);
+  if (after.phase !== "hosted") {
+    return after;
+  }
+  finishRun(r, "success");
+  return step(r);
+};
+
 /** A batch whose hosted run fails its server tests. */
 const failNextBatch = async (r: Rehearsal): Promise<PromotionState> => {
   advance(r);
@@ -626,6 +654,7 @@ export {
   failNextBatch,
   failRecheck,
   fakeSha,
+  finishRecheck,
   finishRun,
   git,
   ioOf,
