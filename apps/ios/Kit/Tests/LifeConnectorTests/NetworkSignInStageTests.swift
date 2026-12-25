@@ -148,3 +148,7 @@ struct NetworkSignInStageTests {
         #expect(waits.hasBegun)
     }
 }
+
+private extension Optional where Wrapped == [String: String] {
+    var isEmpty: Bool { self?.isEmpty ?? true }
+}
