@@ -18,7 +18,7 @@ import {
   readProjectAreas,
 } from "../../memory/identity/read-truth";
 import { dayNow } from "../../memory/time/zone-store";
-import { SOURCES } from "../../memory/units/sources";
+import { sourceByName, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
@@ -110,6 +110,40 @@ function checkedOf({ key, value }: SettingChange) {
   }
   if (key === "agentService.scopes" && isObject(parsed.data)) {
     unknownScopesRefused(Object.keys(parsed.data));
+  }
+  if (
+    (key === "engine" || key === "backfillEngine") &&
+    (typeof parsed.data !== "string" || !Object.hasOwn(PROVIDERS, parsed.data))
+  ) {
+    throw new Error(
+      `Not done: \`${key}\` must be a known engine (${Object.keys(PROVIDERS).join(", ")}).`
+    );
+  }
+  if (
+    (key === "sources" || key === "memory.hiddenSources") &&
+    Array.isArray(parsed.data)
+  ) {
+    const unknown = parsed.data.filter(
+      (s): s is string => typeof s === "string" && sourceByName(s) === undefined
+    );
+    if (unknown.length > 0) {
+      throw new Error(
+        `Not done: \`${key}\` names unknown source(s): ${unknown.join(", ")}.`
+      );
+    }
+  }
+  if (
+    (key === "messaging.readReceipts" || key === "messaging.typing") &&
+    isObject(parsed.data)
+  ) {
+    const unknown = Object.keys(parsed.data).filter(
+      (s) => sourceByName(s) === undefined
+    );
+    if (unknown.length > 0) {
+      throw new Error(
+        `Not done: \`${key}\` names unknown source(s): ${unknown.join(", ")}.`
+      );
+    }
   }
   return { def, value: parsed.data };
 }

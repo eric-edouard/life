@@ -13,12 +13,12 @@
     "connector": "371eb2a55cb5fbab"
   },
   "change_directory_entry": {
-    "agentTool": "2e40ec0c23b6e53e",
-    "connector": "df5ac05163fb4fb8"
+    "agentTool": "2dee9c9c9d46610d",
+    "connector": "f57d03518869ddb4"
   },
   "change_local_chat_state": {
-    "agentTool": "70b267d4ec390619",
-    "connector": "645fa106cd24b49c"
+    "agentTool": "8219f486bca0eb8f",
+    "connector": "6af8a9bed236c219"
   },
   "change_registered_agent": {
     "agentTool": "411f9b53cce974c4",

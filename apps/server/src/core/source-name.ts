@@ -1,7 +1,7 @@
-import type { z } from "zod";
+import { z } from "zod";
 
 import { AGENT_WORD } from "./life-names";
-import { PluginId } from "./plugin-id";
+import { PLUGIN_ID_PATTERN } from "./plugin-id";
 
 const SOURCED_CHAT = "chat:";
 const MESSAGE = "msg:";
@@ -32,7 +32,7 @@ export const SOURCE_NAMES = [
 ] as const;
 
 /** Where a unit or an observation comes from (built-in or plugin source id). */
-export const SourceName = PluginId;
+export const SourceName = z.string().regex(PLUGIN_ID_PATTERN);
 
 export type SourceName = z.infer<typeof SourceName>;
 

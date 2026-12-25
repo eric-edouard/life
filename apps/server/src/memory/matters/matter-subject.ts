@@ -1,5 +1,5 @@
 import { DAY } from "../../core/clock";
-import { SourceName } from "../../core/source-name";
+import type { SourceName } from "../../core/source-name";
 import type { MatterNow } from "../../records/matter-event";
 import {
   matterKeyOf,
@@ -11,6 +11,7 @@ import { sourceRefOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import type { People } from "../people/read-people";
 import { isReplyMatterKeyOf } from "../replies/reply-matter";
+import { sourceByName } from "../units/sources";
 import type { InstructionSubject } from "./instructions";
 import type { MatterBatchItem } from "./matter-candidates";
 import { touchOf } from "./matter-candidates";
@@ -76,7 +77,7 @@ function chatOfSources(
     newest.channel ?? (bar !== -1 ? raw.slice(0, bar) : undefined);
   const source =
     channel !== undefined && channel !== ""
-      ? SourceName.safeParse(channel).data
+      ? sourceByName(channel)?.name
       : undefined;
   const people = new Set(matterPeople.map((p) => refOf(p)));
   const unit =
@@ -111,7 +112,7 @@ export const matterChatOfNow = (
 
 /** Maps an item channel string to a known `SourceName` (or `"memory"` fallback) for `readsOf`. */
 export const sourceOfChannel = (channel: string): SourceName =>
-  SourceName.safeParse(channel).data ?? "memory";
+  sourceByName(channel)?.name ?? "memory";
 
 /** 14-day bounded policy staleness check: true iff `m` is open, updated within `POLICY_LOOKBACK_DAYS`, and `policyHash` differs. */
 export function isPolicyStale(
