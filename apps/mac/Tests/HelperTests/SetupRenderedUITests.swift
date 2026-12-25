@@ -663,7 +663,7 @@ internal struct SetupRenderedUITests {
         }
         #expect(setup.step == .computerScreen)
         let afterGrant: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(afterGrant.contains("Let your computer reach you"))
+        #expect(afterGrant.contains("Find anything you saw"))
     }
 
     @Test("rendered-you-step-always-on-disclosure-and-login-item-approval")

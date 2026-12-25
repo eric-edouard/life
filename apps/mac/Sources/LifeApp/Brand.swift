@@ -18,6 +18,12 @@ enum Brand {
     static let ai = Color(light: 0x33468f, dark: 0x9aa8ec)
     /// It worked.
     static let ok = Color(light: 0x2c7a4b, dark: 0x78b88a)
+    /// Someone's face, and the little pictures setup draws.
+    static let faceRose = Color(light: 0xa3345e, dark: 0xee8fb1)
+    static let faceAmber = Color(light: 0x8f5510, dark: 0xf2ad5b)
+    static let faceSand = Color(light: 0x7a5a24, dark: 0xe3c48f)
+    static let faceSage = Color(light: 0x3f6b35, dark: 0xa7cf96)
+    static let faceSky = Color(light: 0x1f5f8b, dark: 0x86c5f0)
     /// Text on a filled button.
     static let on = Color(light: 0xf3f4f5, dark: 0x000000)
 

@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
         let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
         UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
-        if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.turnedScreenOn) }
+        if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.keptScreenUse) }
         supervisor.onFirstInfo = { [weak self] info in self?.correctGuess(info) }
         if origin == .person {
             if isReturning {

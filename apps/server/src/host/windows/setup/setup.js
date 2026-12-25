@@ -398,6 +398,7 @@ const computerScreen = createComputerScreen({
   finish,
   go,
   json,
+  refresh: () => readState(true),
   writeSetting: (key, value) => actions.writeSetting(key, value),
 });
 const whatsapp = whatsappSetup(
@@ -512,6 +513,7 @@ function syncFooter() {
   back.hidden =
     (shownStep() !== "voice" &&
       !isInSourceFlow() &&
+      !(shownStep() === "computer_screen" && S.screenAt > 0) &&
       ((S.current !== "far" && stepAt() <= 0) || isAlone())) ||
     (S.app?.started !== true && S.explicitStep === "pair") ||
     claudeRunning ||
@@ -917,7 +919,9 @@ document.addEventListener("click", (event) => {
   } else if (button.id === "go") {
     handlers.answered();
   } else if (button.id === "back") {
-    go(-1);
+    if (shownStep() !== "computer_screen" || !computerScreen.back()) {
+      go(-1);
+    }
   } else if (button.id === "skip") {
     if (shownStep() === "computer_screen") {
       void computerScreen.notNow();

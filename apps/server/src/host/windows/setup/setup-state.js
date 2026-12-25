@@ -128,10 +128,15 @@ export const S = {
   qrFailed: false,
   reportWanted: null,
   returnStep: "",
-  // "Let your computer reach you": what Windows allows, and the parts asked on this visit, in order, and whether he turned it on in it.
+  // "Let your computer reach you": what Windows allows, the language it can't read yet and where adding it stands, the
+  // uses the page walks through and where it is, then the parts asked for that one on this visit.
   screenAccess: null,
+  screenAdding: "",
   screenAsked: [],
-  screenTurnedOn: false,
+  screenAt: 0,
+  screenSaveFailed: false,
+  screenUnread: "",
+  screenUses: ["find", "calls", "phone"],
   rowWhy: {},
   saveWhy: "",
   settings: {},

@@ -37,6 +37,7 @@ import {
   setupPageUrlOf,
 } from "../platform/children";
 import { hasPhoneLink } from "../platform/phone-link";
+import { isValidBcp47Tag } from "../platform/screen-windows";
 import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
 import type { whatsappLive } from "../platform/whatsapp-live";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
@@ -216,6 +217,7 @@ const WHOLE_COMMANDS = new Set([
   "backup unsaved-key",
   "bridge restart",
   "computer-screen ask microphone",
+  "computer-screen ocr-status",
   "computer-screen status",
   "pair --link",
   "sign-in codex",
@@ -255,6 +257,7 @@ function isInit(rest: readonly string[]): boolean {
 /** The commands that take one argument: the account, the folder. */
 const ONE_ARG: Record<string, (arg: string) => boolean> = {
   "backup start": (arg) => !!arg,
+  "computer-screen install-ocr": isValidBcp47Tag,
   "connect-google": (arg) => arg.includes("@"),
   "sign-in codex model": (arg) => {
     const trimmed = arg.trimStart();

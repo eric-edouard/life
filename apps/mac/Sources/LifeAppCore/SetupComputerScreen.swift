@@ -1,8 +1,7 @@
 import Foundation
 import LifeAppWire
 
-/// What "Let your computer reach you" needs from macOS, in the order the page asks (`life computer-screen`): the raw
-/// values are the helper's checks.
+/// What macOS keeps from Life until he allows it (`life computer-screen`): the raw values are the helper's checks.
 public enum ScreenPart: String, CaseIterable, Sendable {
     case screen = "screen_recording"
     case microphone
@@ -11,41 +10,93 @@ public enum ScreenPart: String, CaseIterable, Sendable {
     var answer: String {
         switch self {
         case .screen: "Turn it on"
-        case .microphone: "Next: Microphone"
-        case .control: "Next: Control"
+        case .microphone: "Allow microphone"
+        case .control: "Allow control"
         }
     }
 }
 
-/// "Let your computer reach you": his screen on his phone and his calls, one page with one answer that walks through what
-/// macOS still keeps from Life. His yes is `host.screenOnPhone` and each permission is macOS' own word, so a Quit & Reopen
-/// in the middle goes on exactly where he was. Windows' twin is `setup-computer-screen.js`.
+/// What his screen is for, one at a time (his pick of 25 Dec 2026): each use is one setting, over what macOS must allow.
+public enum ScreenUse: String, CaseIterable, Sendable {
+    case find, calls, phone
+
+    var setting: String {
+        switch self {
+        case .find: "screen.remembersWords"
+        case .calls: "voice.listensToCalls"
+        case .phone: "host.screenOnPhone"
+        }
+    }
+
+    /// The screen first: without it none of them works. Any other one missing leaves the use on with less.
+    var parts: [ScreenPart] {
+        switch self {
+        case .find: [.screen]
+        case .calls: [.screen, .microphone]
+        case .phone: [.screen, .control]
+        }
+    }
+}
+
+/// "Let your computer reach you": one use at a time, each with its own yes and no more than one permission of its own. The
+/// setting is written last, once macOS allowed the screen: its helper would ask macOS by itself before then. Windows' twin
+/// is `setup-computer-screen.js`.
 extension Setup {
-    /// He said yes to it.
-    public var isScreenChosen: Bool { screenOnPhone == true }
+    public var screenUse: ScreenUse { screenUses.indices.contains(screenAt) ? screenUses[screenAt] : .find }
 
     public func isAllowed(_ part: ScreenPart) -> Bool { screenAccess[part.rawValue] == "done" }
 
+    /// The part of this use macOS still keeps, once he was asked for it.
+    public var refusedPart: ScreenPart? {
+        screenUse.parts.first { !isAllowed($0) && screenAsked.contains($0) }
+    }
+
     /// The part the answer asks next: missing, and not asked on this visit. One he left off is never asked twice.
     private var nextPart: ScreenPart? {
-        ScreenPart.allCases.first { !isAllowed($0) && !screenAsked.contains($0) }
+        guard refusedPart != .screen else { return nil }
+        return screenUse.parts.first { !isAllowed($0) && !screenAsked.contains($0) }
     }
 
-    public var screenAnswer: String {
-        guard isScreenChosen else { return ScreenPart.screen.answer }
-        return nextPart?.answer ?? (isScreenAlone ? "Done" : "Continue")
+    /// The cream answer; none while macOS still keeps the screen he was asked for.
+    public var screenAnswer: String? {
+        if refusedPart == .screen { return nil }
+        if isSavingScreen { return "Saving…" }
+        if screenSaveFailed { return "Try again" }
+        if let nextPart { return nextPart.answer }
+        guard isOn(screenUse) || saidYesToUse else { return ScreenPart.screen.answer }
+        return isScreenAlone && screenAt == screenUses.count - 1 ? "Done" : "Continue"
     }
 
-    /// "Not now", while something is still his to turn on.
-    public var canLeaveScreenOff: Bool { !isScreenChosen || nextPart != nil }
+    /// "Not now", while this use is still his to turn on.
+    public var canLeaveScreenOff: Bool {
+        refusedPart == .screen || nextPart != nil || !(isOn(screenUse) || saidYesToUse) || screenSaveFailed
+    }
 
     /// Opened from his settings on a Mac already set up: the page alone, which ends where it began.
     var isScreenAlone: Bool { explicit == .computerScreen && supervisor.info?.started == true }
 
+    func isOn(_ use: ScreenUse) -> Bool {
+        switch use {
+        case .find: remembersWords == true
+        case .calls: listensToCalls == true
+        case .phone: screenOnPhone == true
+        }
+    }
+
     public func enterScreen() async {
-        screenAsked = []
+        let returned = host.defaults.string(forKey: Self.keptScreenUse).flatMap(ScreenUse.init(rawValue:))
         await readScreenAccess()
         await readSettings(refreshVoice: false)
+        screenUses = isScreenAlone ? usesToFix : ScreenUse.allCases
+        show(returned.flatMap(screenUses.firstIndex(of:)) ?? 0)
+        saidYesToUse = returned == screenUse
+    }
+
+    /// From his settings: the uses that are on and missing something, else those still off, else the last one, to look at.
+    private var usesToFix: [ScreenUse] {
+        let missing = ScreenUse.allCases.filter { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
+        let off = ScreenUse.allCases.filter { !isOn($0) }
+        return [missing, off].first { !$0.isEmpty } ?? [.phone]
     }
 
     /// What macOS allows now, silently; a failed read keeps the last one.
@@ -56,68 +107,62 @@ extension Setup {
         screenAccess = access
     }
 
-    /// The cream answer: turn it on, ask the next part, or go on with what he allowed.
+    /// The cream answer: ask what this use still misses, else turn it on and show the next one.
     public func answerScreen() async {
         guard !isSavingScreen else { return }
-        isSavingScreen = true
-        defer { isSavingScreen = false }
-        if isScreenChosen, nextPart == nil {
-            guard await rememberWhatHeTurnedOn() else { return }
-            leaveScreen()
+        if screenAccess.isEmpty { await readScreenAccess() }
+        if let nextPart {
+            await ask(nextPart)
             return
         }
-        if !isScreenChosen {
-            guard await writeSetting("host.screenOnPhone", true) else { return }
-            host.defaults.set(true, forKey: Self.turnedScreenOn)
-        }
-        if screenAccess.isEmpty { await readScreenAccess() }
-        if let nextPart { await ask(nextPart) }
+        guard refusedPart != .screen else { return }
+        if !isOn(screenUse) { guard await save(true) else { return } }
+        showNextUse()
     }
 
     /// Shows him one permission: macOS' question the first time, its pane after that.
     public func ask(_ part: ScreenPart) async {
         screenAsked.removeAll { $0 == part }
         screenAsked.append(part)
-        // Screen Recording is on only once Life is opened again, which macOS offers: Life comes back to this page.
+        saidYesToUse = true
+        // Screen Recording is on only once Life is opened again, which macOS offers: Life comes back to this use.
         keep(step)
         host.defaults.set(true, forKey: Self.returningFromSettings)
+        host.defaults.set(screenUse.rawValue, forKey: Self.keptScreenUse)
         let asked = await host.run(["computer-screen", "ask", part.rawValue])
         saveWhy = asked.code == 0 ? nil : "Life couldn’t open System Settings. Try again."
     }
 
-    /// "Not now": in setup it stays off, all of it; from his settings, on a Mac already set up, nothing changes.
+    /// "Not now": in setup this use alone stays off; from his settings, on a Mac already set up, nothing changes.
     public func leaveScreenOff() async {
         guard !isSavingScreen else { return }
-        if !isScreenAlone {
-            isSavingScreen = true
-            defer { isSavingScreen = false }
-            guard await writeSetting("host.screenOnPhone", false) else { return }
-            for (key, isOn) in remembering where isOn == true {
-                guard await writeSetting(key, false) else { return }
-            }
-        }
-        leaveScreen()
+        if !isScreenAlone { guard await save(false) else { return } }
+        showNextUse()
     }
 
-    /// What it remembers: his calls, and the words on his screen.
-    private var remembering: [(key: String, isOn: Bool?)] {
-        [("voice.listensToCalls", listensToCalls), ("screen.remembersWords", remembersWords)]
+    private func save(_ isOn: Bool) async -> Bool {
+        isSavingScreen = true
+        defer { isSavingScreen = false }
+        screenSaveFailed = !(await writeSetting(screenUse.setting, isOn))
+        if screenSaveFailed { saveWhy = "Life couldn’t save your choice. Nothing changed." }
+        return !screenSaveFailed
     }
 
-    /// Turns on what the page promised, last: each comes through the screen's permission alone, and its helper would ask
-    /// macOS by itself before then. Only his "Turn it on" does it (or setup, where he never answered): a page that was on
-    /// when it opened leaves both as they are.
-    private func rememberWhatHeTurnedOn() async -> Bool {
-        guard isAllowed(.screen) else { return true }
-        let turnedOn = host.defaults.bool(forKey: Self.turnedScreenOn)
-        for (key, isOn) in remembering where isOn != true && (turnedOn || (isOn == nil && !isScreenAlone)) {
-            guard await writeSetting(key, true) else { return false }
-        }
-        return true
+    private func showNextUse() {
+        if screenAt + 1 < screenUses.count { show(screenAt + 1) } else { leaveScreen() }
+    }
+
+    /// Back, within the page: the use before this one.
+    func showUseBefore() { show(screenAt - 1) }
+
+    private func show(_ at: Int) {
+        host.defaults.removeObject(forKey: Self.keptScreenUse)
+        (screenAt, screenAsked, saidYesToUse, screenSaveFailed) = (at, [], false, false)
+        saveWhy = nil
     }
 
     private func leaveScreen() {
-        host.defaults.removeObject(forKey: Self.turnedScreenOn)
+        host.defaults.removeObject(forKey: Self.keptScreenUse)
         guard isScreenAlone else {
             advance()
             return
