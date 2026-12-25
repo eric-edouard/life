@@ -96,14 +96,6 @@
       "name": "Debug component preview",
       "description": "Shows one component full screen from a debug link, filled with the link's values or catalog samples."
     },
-    "apps/ios/Life/Blocks/PhraseBlock.swift": {
-      "name": "Foreign phrase block",
-      "description": "Shows a phrase that a tap speaks aloud in its language or enlarges to show someone."
-    },
-    "apps/ios/Life/Blocks/PlaceBlock.swift": {
-      "name": "Place tile",
-      "description": "Shows a place's name and address with a button for each installed maps app."
-    },
     "apps/ios/Life/Blocks/QuestionBlock.swift": {
       "name": "In-answer question pills",
       "description": "Shows a question inside an answer with its choices as pills, two to a line or stacked."
@@ -111,10 +103,6 @@
     "apps/ios/Life/Blocks/RichVisualView.swift": {
       "name": "Sandboxed answer visual renderer",
       "description": "Shows HTML visuals from answers in an offline, locked-down web view, with cached heights and snapshots."
-    },
-    "apps/ios/Life/Blocks/WhichPersonBlock.swift": {
-      "name": "Person disambiguation block",
-      "description": "Shows face tiles for people a name could mean and sends the tapped one as the owner's reply."
     },
     "apps/ios/Life/Field/AskAttachment.swift": {
       "name": "Question attachments",

@@ -63,7 +63,7 @@
       "code": [
         "apps/server/src/memory/episodes/episodes.ts",
         "apps/server/src/memory/episodes/episode-reply.ts",
-        "prompts/memory-episodes.v12.md",
+        "prompts/memory-episodes.v13.md",
         "apps/server/src/records/verdict.ts"
       ]
     },

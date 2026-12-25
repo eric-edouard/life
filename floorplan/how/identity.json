@@ -51,7 +51,7 @@
       "code": [
         "apps/server/src/memory/episodes/episode-people.ts",
         "apps/server/src/records/inferred-person.ts",
-        "prompts/memory-episodes.v12.md"
+        "prompts/memory-episodes.v13.md"
       ],
       "see": "facts"
     },

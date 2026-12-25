@@ -29,7 +29,10 @@
     "apps/server/src/sources/tests/**",
     "apps/voice-identity/test_*.py",
     "apps/android/**/test/**",
+    "apps/android/**/androidTest/**",
+    "apps/ios/LifeSettingsUI/Tests/**",
     "apps/whatsapp-link/*_test.go",
+    "artifacts/**",
     "scripts/**",
     "tools/**",
     "rules/**",
@@ -72,9 +75,13 @@
         "apps/voice-server/src/cut/**",
         "apps/voice-server/src/thin-phone/**",
         "apps/ios/Watch/**",
-        "apps/android/wear/src/**"
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/**",
+        "apps/android/wear/**"
       ],
-      "details": "Life works cleanly without a pendant across all platforms; pendant UI stays out of the way when none is connected. When paired, a guide explains the lights of each pendant, and the pendant’s page shows what was just heard. Life can update the firmware of an older Omi CV1. An Apple Watch app shows the recording state and can pause or resume it."
+      "exclude": [
+        "apps/ios/Life/Pendant/ReminderAlarms.swift"
+      ],
+      "details": "Life works cleanly without a pendant across all platforms; pendant UI stays out of the way when none is connected. When paired on iPhone or Android, a guide explains the lights of each pendant, and the pendant’s page shows what was just heard. Life can update the firmware of an older Omi CV1. Apple Watch and Wear OS companions show the recording state and pause or resume it."
     },
     {
       "id": "capture.transcription",
@@ -95,12 +102,13 @@
       "kind": "feature",
       "summary": "Recognizes who spoke. The owner names unknown voices, and teaches Life their own voice.",
       "parent": "capture",
-      "details": "Unknown voices are shown one at a time, with a clip and a suggestion. The owner can also answer that a voice is a stranger or a video.",
+      "details": "Unknown voices are shown one at a time on iPhone and Android, with a clip and a suggestion. Sure matches label automatically, and the owner can mark a voice as a stranger or a video.",
       "paths": [
         "apps/voice-server/src/speakers/**",
         "apps/voice-server/src/naming/**",
         "apps/server/src/memory/people/voice-*.ts",
-        "apps/ios/Kit/Sources/ServerAPI/OwnerVoiceTeaching.swift"
+        "apps/ios/Kit/Sources/ServerAPI/OwnerVoiceTeaching.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/voice/**"
       ]
     },
     {
@@ -131,7 +139,7 @@
       "parent": "capture",
       "label": "Messages and calls",
       "kind": "feature",
-      "summary": "Reads iMessage, WhatsApp, LINE, Instagram, Messenger, LinkedIn, Telegram and calls. Windows has only WhatsApp.",
+      "summary": "Reads WhatsApp, LINE, Instagram, Messenger, LinkedIn, Telegram and calls on Mac and Windows, plus iMessage on Mac.",
       "paths": [
         "apps/server/src/sources/imessage/**",
         "apps/server/src/sources/whatsapp/**",
@@ -165,10 +173,12 @@
         "apps/server/src/sources/calendar/**",
         "apps/ios/Life/Health/AppleHealth*.swift",
         "apps/ios/Life/Pendant/LocationRecorder.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/health/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/location/**",
         "apps/voice-server/src/phone/location.ts",
         "apps/server/src/host/watcher/describe-photos.ts"
       ],
-      "details": "A model on the computer describes new photos, so that search can find them by what they show."
+      "details": "Reads Apple Health on iPhone and Health Connect on Android. A model on the computer describes new photos, so that search can find them by what they show."
     },
     {
       "id": "capture.screen",
@@ -254,7 +264,6 @@
         "apps/server/src/memory/people/**",
         "apps/server/src/memory/identity/**",
         "apps/server/src/memory/communication-styles/**",
-        "apps/server/src/personal/**",
         "apps/ios/Life/People/**",
         "apps/ios/Life/Profile/**",
         "apps/server/src/sources/contacts/**"
@@ -342,15 +351,21 @@
       "label": "Conversation",
       "kind": "feature",
       "summary": "Keeps one conversation with Life, where the owner can add files, steer or queue follow-ups mid-answer, or stop an answer.",
-      "details": "Life delivers ordered multi-part asks in sequence, keeps persistent in-thread request receipts, and can change a setting when the owner asks for it here. After an answer, the message field suggests a next question. The Android app offers this conversation, request answers, matters and recording with an Omi pendant.",
+      "details": "Life delivers ordered multi-part asks in sequence, keeps persistent in-thread request receipts, and can change a setting when the owner asks for it here. After an answer, the message field suggests a next question. Both iPhone and Android offer the conversation, requests, matters, messaging, search, settings and pendant recording.",
       "paths": [
         "apps/ios/Life/Thread/**",
-        "apps/ios/Life/Blocks/**",
         "apps/ios/Life/Field/**",
         "apps/ios/Kit/Sources/LifeThreadState/**",
         "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/**",
         "apps/server/src/agent-service/main-session/**",
         "apps/server/src/host/life-thread/**"
+      ],
+      "exclude": [
+        "apps/ios/Life/Thread/ReminderRows.swift",
+        "apps/ios/Life/Thread/ReminderChanges.swift",
+        "apps/ios/Kit/Sources/LifeThreadState/Thread/ReminderRinger.swift",
+        "apps/server/src/agent-service/main-session/reminders.ts",
+        "apps/server/src/agent-service/main-session/change-reminder.ts"
       ]
     },
     {
@@ -361,39 +376,44 @@
       "summary": "Starts a request when the owner says “Hey Life” near the pendant, and accepts only the owner’s voice.",
       "paths": [
         "apps/ios/Kit/Sources/HeyLife/**",
+        "apps/ios/Life/HeyLife/**",
         "apps/ios/Life/Pendant/HeyLife*.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/heylife/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/wake/**",
         "apps/voice-server/src/wake/**",
         "apps/voice-server/src/naming/hey-life*.ts",
         "apps/server/src/host/watcher/hear-*.ts",
         "apps/server/src/host/watcher/hearing-queue.ts",
-        "apps/server/src/host/watcher/marked-wake-ends.ts",
-        "apps/ios/Life/HeyLife/**"
+        "apps/server/src/host/watcher/marked-wake-ends.ts"
       ],
-      "details": "Detection on the iPhone is off by default. Without it, Life still finds the request later, when the recording reaches the computer. A press on the pendant can also send what the owner just said."
+      "details": "On-device detection on iPhone and Android is off by default. Without it, Life still finds the request later, when the recording reaches the computer. A press on the pendant can also send what the owner just said."
     },
     {
       "id": "ask.dictation",
       "parent": "ask",
       "label": "Dictation",
       "kind": "feature",
-      "summary": "Turns speech into text in any field of the iPhone app: on the iPhone, on the computer or in the cloud.",
+      "summary": "Turns speech into text in any field on the iPhone or Android app, using the phone first and the computer in doubt.",
       "paths": [
         "apps/ios/Life/Dictation/**",
         "apps/ios/Kit/Sources/FieldDictation/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/dictation/**",
         "apps/voice-server/src/transcribe/field-dictation.ts"
       ],
-      "details": "The iPhone does it by default."
+      "details": "Runs on the phone with no mode to pick; the computer refines uncertain words."
     },
     {
       "id": "ask.answers",
       "label": "Visual answers",
       "kind": "feature",
-      "summary": "Shows tables, timelines, places, photos and small interactive pictures inside an answer.",
+      "summary": "Shows places, photos, link cards, quick contacts, tappable questions and interactive visuals inside an answer on iOS and Android.",
       "parent": "ask",
-      "details": "A picture runs on the iPhone without any network access.",
+      "details": "Interactive visuals stream into a sealed local page on the phone without network access. Pictures an agent makes open full-width in the thread.",
       "paths": [
         "apps/ios/Life/Blocks/**",
         "apps/ios/Kit/Sources/LifeNavigation/Navigation/RichVisual*.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/blocks/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/sealedpage/**",
         "apps/server/src/wire/answer-blocks.ts"
       ]
     },
@@ -412,12 +432,13 @@
       "id": "ask.sharing",
       "label": "Share to Life",
       "kind": "feature",
-      "summary": "Receives photos, files, links and text from any iPhone app.",
+      "summary": "Receives photos, files, links and text from any iPhone or Android app.",
       "parent": "ask",
       "details": "They wait in the message field until the owner sends them.",
       "paths": [
         "apps/ios/Share/**",
-        "apps/ios/Kit/Sources/Sharing/**"
+        "apps/ios/Kit/Sources/Sharing/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/share/**"
       ]
     },
     {
@@ -439,9 +460,7 @@
       "summary": "Lists, searches and filters chats. The owner can mute, pin or archive them.",
       "paths": [
         "apps/server/src/host/messaging/chat-list*.ts",
-        "apps/server/src/host/messaging/chat-marks*.ts",
-        "apps/server/src/host/messaging/chat-filter*.ts",
-        "apps/server/src/host/watcher/chat-filter-reader.ts"
+        "apps/server/src/host/messaging/chat-marks*.ts"
       ]
     },
     {
@@ -453,7 +472,12 @@
       "paths": [
         "apps/server/src/host/messaging/**",
         "apps/ios/Life/Messaging/**",
-        "apps/ios/Kit/Sources/LifeMessaging/**"
+        "apps/ios/Kit/Sources/LifeMessaging/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/**"
+      ],
+      "exclude": [
+        "apps/ios/Life/Messaging/*Translat*.swift",
+        "apps/server/src/host/messaging/*translat*.ts"
       ]
     },
     {
@@ -486,12 +510,12 @@
       "parent": "messaging",
       "label": "Network accounts",
       "kind": "feature",
-      "summary": "Connects WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram on a Mac. Windows can only read WhatsApp.",
+      "summary": "Connects WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram on Mac and Windows.",
       "paths": [
         "apps/server/src/host/bridges/**",
         "apps/server/src/sources/matrix/**"
       ],
-      "details": "The owner can sign in again from the iPhone when a network signs out."
+      "details": "The owner can sign in again from the phone or computer when a network signs out."
     },
     {
       "id": "commitments",
@@ -546,6 +570,23 @@
       ]
     },
     {
+      "id": "commitments.reminders",
+      "parent": "commitments",
+      "label": "Reminders",
+      "kind": "feature",
+      "summary": "Keeps timed and condition-based reminders, rings the phone even when the computer is off, and takes Done or Later.",
+      "paths": [
+        "apps/server/src/agent-service/main-session/reminders.ts",
+        "apps/server/src/agent-service/main-session/change-reminder.ts",
+        "apps/server/src/agent-service-reads/reminder-*.ts",
+        "apps/server/src/agent-service/store/reminder-writes.ts",
+        "apps/ios/Life/Thread/ReminderRows.swift",
+        "apps/ios/Life/Thread/ReminderChanges.swift",
+        "apps/ios/Kit/Sources/LifeThreadState/Thread/ReminderRinger.swift",
+        "apps/ios/Life/Pendant/ReminderAlarms.swift"
+      ]
+    },
+    {
       "id": "commitments.todos",
       "parent": "commitments",
       "label": "To-do items",
@@ -596,6 +637,13 @@
         "apps/ios/Life/AgentWork/**",
         "apps/server/src/agent-service-reads/**"
       ],
+      "exclude": [
+        "apps/server/src/agent-service/store/reminder-writes.ts",
+        "apps/server/src/agent-service-reads/reminder-*.ts",
+        "apps/server/src/agent-service-reads/assignment-power.ts",
+        "apps/server/src/agent-service-reads/peer-reads.ts",
+        "apps/server/src/agent-service-reads/requested-work.ts"
+      ],
       "details": "The iPhone shows a progress ring for each agent at work, with its current step."
     },
     {
@@ -625,12 +673,13 @@
       "id": "agents.sites",
       "label": "Website sign-in",
       "kind": "feature",
-      "summary": "Signs in to a website so that an agent can read it. The agent never sees the password.",
+      "summary": "Signs in to a website on Mac or Windows so an agent can use it. The agent never sees the password.",
       "parent": "agents",
-      "details": "The owner types the login on the iPhone, or uses a saved one. The agent can read pages but cannot click or type.",
+      "details": "The owner signs in on the phone or picks a saved login. Read-only cards allow reading only; interactive cards let the agent click and type on that origin.",
       "paths": [
         "apps/server/src/host/site-sign-in/**",
         "apps/ios/Life/Items/SignInForm.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/signin/**",
         "apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts"
       ]
     },
@@ -649,8 +698,8 @@
       "parent": "agents",
       "label": "Plugins",
       "kind": "feature",
-      "summary": "Runs plugins in separate processes, managed from the command line, giving assistants read-only tools.",
-      "details": "Each plugin runs in its own process with saved lifecycle state, guarded writes and read-only tools in the connector.",
+      "summary": "Runs out-of-process plugins with phone install approvals, declarative settings, data sources and read-only assistant tools.",
+      "details": "Each plugin runs in its own process with crash backoff, guarded writes, proposed actions and connector tools.",
       "paths": [
         "apps/server/src/plugins/**",
         "apps/server/src/host/commands/plugin-command.ts",
@@ -707,7 +756,7 @@
       "parent": "decisions",
       "label": "Approved sends and undo",
       "kind": "feature",
-      "summary": "Sends a draft once, exactly as shown, after the owner approves it or asks for it. Some sends can be undone.",
+      "summary": "Sends a draft once, as shown, after the owner approves it, asks for it, or authorizes it by standing instruction. Some sends undo.",
       "paths": [
         "apps/server/src/memory/owner-requests/draft-send*.ts",
         "apps/server/src/memory/owner-requests/owner-request-send.ts",
@@ -743,19 +792,22 @@
       "parent": "decisions",
       "label": "Phone notifications",
       "kind": "feature",
-      "summary": "Shows notifications and widgets on the iPhone. The owner can answer a request from the notification.",
+      "summary": "Shows notifications and widgets on iPhone and Android. The owner can answer a request from the notification.",
       "paths": [
         "apps/server/src/phone-push/**",
         "apps/voice-server/src/push/**",
         "apps/push-relay/**",
-        "apps/ios/Life/LiveActivity/**",
         "apps/ios/Kit/Sources/Glance/**",
         "apps/ios/NotificationContent/**",
         "apps/ios/NotificationService/**",
         "apps/ios/Widgets/**",
-        "apps/ios/Life/Pendant/IncidentNotifier.swift"
+        "apps/ios/Life/Pendant/IncidentNotifier.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/push/**"
       ],
-      "details": "The owner can rewrite the text of each kind of notification. The Android app only notifies answers to the owner’s own questions."
+      "exclude": [
+        "apps/voice-server/src/push/*activity*.ts"
+      ],
+      "details": "The owner can rewrite the text of each notification kind. Android receives id-only pushes through Google via the push relay, plus an ongoing live notification and Quick Settings tiles."
     },
     {
       "id": "decisions.live",
@@ -831,7 +883,7 @@
         "apps/server/src/memory/matters/convert-daily-todo-limit.ts",
         "apps/server/src/host/http/tools/instruction*.ts"
       ],
-      "details": "An instruction can also name a person whose new messages start work immediately."
+      "details": "An instruction can also name a person whose new messages start work immediately, capture learned guidance from feedback, and set voice preferences."
     },
     {
       "id": "autonomy.limits",
@@ -864,7 +916,7 @@
       "label": "Remote access",
       "kind": "feature",
       "summary": "Reaches the owner’s computer from anywhere.",
-      "details": "The iPhone connects to the computer directly and with end-to-end encryption. No VPN is needed."
+      "details": "The phone connects to the computer directly and with end-to-end encryption. No VPN is needed."
     },
     {
       "id": "remote.connection",
@@ -883,25 +935,34 @@
       "parent": "remote",
       "label": "Computer control",
       "kind": "feature",
-      "summary": "Shows the computer’s screen on the iPhone, and accepts taps and typing. It is off by default.",
+      "summary": "Shows the computer’s screen on iPhone or Android, and accepts taps, typing and clipboard paste. It is off by default.",
+      "details": "Offers a phone-shaped mode and focused CAPTCHA framing when a website needs the owner’s hands.",
       "paths": [
         "apps/ios/Life/ComputerScreen/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/screen/**",
         "apps/server/src/host/http/computer-screen*.ts",
+        "apps/server/src/host/connector/computer-screen.ts",
         "apps/windows-screen/src/*.rs",
         "apps/mac/Sources/{LifeScreen,ScreenRules}/**"
       ]
     },
     {
       "id": "remote.unlock",
-      "label": "Mac unlock",
+      "label": "Mac unlock and admin",
       "kind": "feature",
-      "summary": "Unlocking the Mac from the iPhone is paused. Life only removes the old version.",
+      "summary": "Unlocks the Mac or approves one administrator command from the phone over the private connection, behind biometrics.",
       "parent": "remote",
-      "details": "Older releases put a lock screen plug-in on the Mac. One row in Computer setup takes it off.",
+      "details": "Uses a Mac background daemon so lock screens with Touch ID unlock cleanly. The Mac password stays on the phone behind Face ID, Touch ID or Android biometrics.",
       "paths": [
         "apps/server/src/host/platform/unlock-mac.ts",
+        "apps/server/src/host/connector/unlock-session.ts",
+        "apps/server/src/host/acts/admin-*.ts",
+        "apps/server/src/host/acts/run-admin-command.ts",
+        "apps/mac/Sources/LifeUnlock/**",
+        "apps/mac/Sources/UnlockRules/**",
         "apps/ios/Kit/Sources/LifeNavigation/Navigation/UnlockState.swift",
-        "apps/ios/Life/Settings/Areas/Unlock*.swift"
+        "apps/ios/Life/Settings/Areas/Unlock*.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/unlock/**"
       ]
     },
     {
@@ -946,7 +1007,7 @@
         "apps/server/src/agent-service-reads/peer-reads.ts",
         "apps/ios/Life/ConnectedLives/**"
       ],
-      "details": "Inbound peer replies wake the open asking agent immediately. Each connected Life enforces its own trust boundary and Hide in Life rules."
+      "details": "Managed from Connected Lives on iPhone and Android. Inbound peer replies wake the open asking agent immediately. Each connected Life enforces its own trust boundary and Hide in Life rules."
     },
     {
       "id": "privacy",
@@ -970,8 +1031,9 @@
       "id": "privacy.hidden",
       "label": "Hidden sources",
       "kind": "feature",
-      "summary": "Leaves a source out of memory while Life keeps reading it, enforced across Global Search, Matter briefings, Peer Link and mobile. Showing it again takes effect immediately.",
+      "summary": "Hides people, chats, matters or sources from Life surfaces and reads. Showing them again takes effect immediately.",
       "parent": "privacy",
+      "details": "Enforced across Global Search, Matter briefings, Peer Link and mobile.",
       "paths": [
         "apps/server/src/memory/corrections/hidden-sources.ts",
         "apps/server/src/memory/index/hidden-source-reads.ts"
@@ -981,7 +1043,7 @@
       "id": "privacy.logins",
       "label": "Saved logins",
       "kind": "feature",
-      "summary": "Stores website logins in the iPhone’s Keychain behind Face ID, or reads them from one 1Password vault.",
+      "summary": "Stores website logins in iPhone Keychain or Android Keystore behind biometrics, or reads one 1Password vault.",
       "parent": "privacy",
       "paths": [
         "apps/ios/Kit/Sources/MacLink/SavedLogins.swift",
@@ -991,9 +1053,9 @@
     },
     {
       "id": "privacy.identity",
-      "label": "Face ID check",
+      "label": "Identity check",
       "kind": "feature",
-      "summary": "Asks the owner for Face ID before Life answers or acts, when the owner requested this protection.",
+      "summary": "Asks the owner for Face ID, Touch ID or Android biometrics before Life answers or acts, when requested.",
       "parent": "privacy",
       "paths": [
         "apps/server/src/host/owner-requests/face-id-check.ts"
@@ -1033,43 +1095,60 @@
         "apps/ios/Life/Onboarding/**",
         "apps/ios/Life/Connection/**",
         "apps/ios/Kit/Sources/LifeOnboarding/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/**",
         "apps/mac/Sources/LifeApp/**",
         "apps/mac/Sources/LifeAppCore/**",
         "apps/server/src/host/windows/setup*/**",
         "apps/server/src/host/windows/setup*.ts",
-        "apps/server/src/host/connector/oauth.ts",
-        "apps/server/src/host/http/tools/pairing-tools.ts"
+        "apps/server/src/host/connector/oauth.ts"
       ],
-      "details": "After pairing, a short interview on the iPhone fills in the owner’s people and goals."
+      "details": "After pairing on iPhone or Android, a short interview fills in the owner’s people and goals."
     },
     {
       "id": "system.settings",
       "parent": "system",
       "label": "Settings",
       "kind": "feature",
-      "summary": "Changes settings from the phone or the computer. A few settings require the command line.",
+      "summary": "Changes settings from iPhone, Android, Mac or Windows. A few settings require the command line.",
       "paths": [
         "apps/ios/Life/Settings/**",
+        "apps/ios/LifeSettingsUI/Sources/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/**",
         "apps/server/src/host/settings/**",
         "apps/server/src/wire/settings/**",
-        "apps/ios/Kit/Sources/OwnerSettings/**",
-        "apps/ios/LifeSettingsUI/Sources/**"
+        "apps/ios/Kit/Sources/OwnerSettings/**"
+      ],
+      "exclude": [
+        "apps/ios/Life/Settings/*Agent*.swift",
+        "apps/ios/Life/Settings/Areas/OpenRouterModelPickerSheet.swift",
+        "apps/ios/Life/Settings/Areas/ChatFiltersPage.swift",
+        "apps/ios/Life/Settings/ChatFilterPage.swift",
+        "apps/ios/Life/Settings/Areas/Unlock*.swift",
+        "apps/ios/Life/Settings/Areas/Privacy*.swift",
+        "apps/ios/Life/Settings/Areas/SavedLoginsPage.swift",
+        "apps/ios/Life/Settings/Areas/UsageAndDiagnosticsPage.swift",
+        "apps/ios/LifeSettingsUI/Sources/LifeSettingsUI/ScreenTodayView.swift",
+        "apps/ios/LifeSettingsUI/Sources/LifeSettingsCore/ScreenTodayStore.swift",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/ai/OpenRouterModelPicker.kt"
       ],
       "details": "The owner can also ask Life to change a setting, and can choose the language of memory."
     },
     {
       "id": "system.backup",
       "parent": "system",
-      "label": "Backup and restore",
+      "label": "Backup, restore and move",
       "kind": "feature",
-      "summary": "Makes encrypted daily backups once the owner chooses a folder. Restoring one requires the command line.",
+      "summary": "Makes encrypted daily backups once the owner chooses a folder, and moves Life to another Mac or Windows computer from a backup.",
+      "details": "Restoring a backup requires the command line. Move Life offers macOS and Windows setup screens with iCloud Keychain key sync.",
       "paths": [
         "apps/server/src/host/backups/**",
         "apps/voice-server/src/backup/**",
         "apps/ios/Life/Export/**",
         "apps/ios/Kit/Sources/Export/**",
         "apps/server/src/host/commands/import-command.ts",
-        "apps/server/src/host/commands/backup-command.ts"
+        "apps/server/src/host/commands/backup-command.ts",
+        "apps/server/src/host/commands/move-command.ts"
       ]
     },
     {
@@ -1077,12 +1156,12 @@
       "parent": "system",
       "label": "Status",
       "kind": "feature",
-      "summary": "Shows whether Life is working, on the computer and on the iPhone, with a repair button for each problem.",
+      "summary": "Shows whether Life is working, on the computer and phone, with a repair button for each problem.",
       "paths": [
         "apps/server/src/host/status/**",
         "apps/server/src/host/health/**"
       ],
-      "details": "The iPhone notifies the owner when the computer has not answered for 2 minutes."
+      "details": "The phone notifies the owner when the computer has not answered for 2 minutes, and the Mac menu bar offers frozen-supervisor recovery."
     },
     {
       "id": "system.updates",
@@ -1090,10 +1169,11 @@
       "kind": "feature",
       "summary": "Installs a new version after the owner accepts it. On Windows, an update that fails before data changes is undone.",
       "parent": "system",
-      "details": "The iPhone shows the notes and the progress. On a Mac, the owner accepts the update at the computer.",
+      "details": "Both iPhone and Android show release notes, progress and approval controls for computer updates, and offer new phone app versions.",
       "paths": [
         "apps/server/src/host/updates/**",
-        "apps/mac/Sources/{LifeRecovery,MacRecovery}/**"
+        "apps/mac/Sources/{LifeRecovery,MacRecovery}/**",
+        "apps/android/app/src/main/kotlin/com/ericedouard/life/update/**"
       ]
     }
   ],
@@ -1475,6 +1555,12 @@
       "to": "agents.delegation",
       "kind": "event",
       "label": "inbound peer reply"
+    },
+    {
+      "from": "commitments.reminders",
+      "to": "decisions.notifications",
+      "kind": "call",
+      "label": "ringing reminder"
     }
   ],
   "flows": [

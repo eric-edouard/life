@@ -29,8 +29,10 @@
     "apps/server/src/sources/tests/**",
     "apps/voice-identity/test_*.py",
     "apps/android/**/test/**",
+    "apps/android/**/androidTest/**",
+    "apps/ios/LifeSettingsUI/Tests/**",
     "apps/whatsapp-link/*_test.go",
-    "apps/ios/LifeSettingsUI/Tests/**"
+    "artifacts/**"
   ],
   "nodes": [
     {
@@ -38,7 +40,7 @@
       "label": "Phone apps",
       "kind": "ui",
       "summary": "Run Life on iPhone and Android.",
-      "details": "The Android app has fewer features. The owner asks Life, answers its requests, reads chats and records conversations here.",
+      "details": "The owner asks Life, answers requests, reads chats, controls the computer and records conversations on iPhone and Android.",
       "paths": [
         "apps/ios",
         "apps/android"
@@ -65,6 +67,7 @@
         "apps/ios/Life/Thread/**",
         "apps/ios/Life/Blocks/**",
         "apps/ios/Life/Field/**",
+        "apps/ios/Life/Search/**",
         "apps/ios/Life/AgentWork/**",
         "apps/ios/Life/Siri/**",
         "apps/ios/Life/Intents/**",
@@ -113,6 +116,7 @@
       "summary": "Detects “Hey Life” in the pendant sound, and turns speech into text in any field.",
       "paths": [
         "apps/ios/Life/Dictation/**",
+        "apps/ios/Life/HeyLife/**",
         "apps/ios/Kit/Sources/FieldDictation/**",
         "apps/ios/Kit/Sources/HeyLife/**",
         "apps/ios/Life/Pendant/HeyLife*.swift"
@@ -142,6 +146,8 @@
       "paths": [
         "apps/ios/Life/Pendant/Permissions.swift",
         "apps/ios/Life/Settings/**",
+        "apps/ios/Life/ConnectedLives/**",
+        "apps/ios/LifeSettingsUI/Sources/**",
         "apps/ios/Life/Onboarding/**",
         "apps/ios/Life/Connection/**",
         "apps/ios/Life/Export/**",
@@ -313,7 +319,7 @@
       "parent": "phone",
       "label": "Android app",
       "kind": "ui",
-      "summary": "Offers the conversation with Life, request answers and Omi recording. It notifies only answers to the owner’s questions.",
+      "summary": "Offers the conversation, requests, matters, messaging, search, computer control, notifications and pendant recording on Android.",
       "paths": [
         "apps/android/**"
       ]
@@ -371,7 +377,7 @@
       "kind": "service",
       "summary": "Pairs the phone and assistants, and issues and checks their access.",
       "paths": [
-        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/connector/oauth.ts",
         "apps/server/src/host/http/auth.ts",
         "apps/server/src/host/http/vault-*.ts",
         "apps/server/src/host/http/sign-in-routes.ts",
@@ -387,7 +393,8 @@
       "summary": "Connects the phone from any network, and gives the computer a web address for paired assistants and published pages.",
       "details": "The web relay is a small service hosted on Fly. It forwards encrypted traffic for the web address, which is created after the first phone is paired, and cannot read it. The phone’s encrypted link does not use it: that link goes through a public iroh relay until a direct path opens.",
       "paths": [
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
+        "apps/server/src/host/connector/peer-*.ts",
         "apps/server/src/host/http/web-address*.ts",
         "apps/web-relay/**"
       ]
@@ -413,8 +420,12 @@
       "summary": "Streams the computer’s screen to the phone, and unlocks the Mac on request.",
       "paths": [
         "apps/server/src/host/http/computer-screen*.ts",
+        "apps/server/src/host/connector/computer-screen.ts",
+        "apps/server/src/host/connector/unlock-session.ts",
         "apps/server/src/host/http/unlock-*.ts",
         "apps/server/src/host/platform/unlock-mac.ts",
+        "apps/server/src/host/acts/admin-*.ts",
+        "apps/server/src/host/acts/run-admin-command.ts",
         "apps/mac/Sources/LifeUnlock/**",
         "apps/mac/Sources/UnlockRules/**"
       ]
@@ -568,10 +579,7 @@
         "apps/server/src/memory/communication-styles/**",
         "apps/server/src/personal/**",
         "apps/server/src/host/acts/change-directory-entry.ts",
-        "apps/server/src/host/acts/admin-by-his-word.ts",
-        "apps/server/src/host/acts/admin-readiness.ts",
-        "apps/server/src/host/acts/directory-entry-edits.ts",
-        "apps/server/src/host/acts/run-admin-command.ts"
+        "apps/server/src/host/acts/directory-entry-edits.ts"
       ]
     },
     {
@@ -604,6 +612,7 @@
       "summary": "Opens a fact, a day, a person or an original message for the phone and agents.",
       "paths": [
         "apps/server/src/memory/reads/**",
+        "apps/server/src/memory/day-records.ts",
         "apps/server/src/memory/lookups/**",
         "apps/server/src/memory/refs/**"
       ]
@@ -802,6 +811,8 @@
       "summary": "Matches events with waiting agents, and decides which agent runs next.",
       "paths": [
         "apps/server/src/agent-service/wakes/**",
+        "apps/server/src/agent-service/contracts/wake-rule.ts",
+        "apps/server/src/agent-service/peer-inbox.ts",
         "apps/server/src/events/**",
         "apps/server/src/host/http/event-poll.ts",
         "apps/server/src/host/http/event-stream.ts"
@@ -827,7 +838,8 @@
       "kind": "library",
       "summary": "Runs agents on the embedded T3 server and starts that server.",
       "paths": [
-        "apps/server/src/agent-service/runtimes/**"
+        "apps/server/src/agent-service/runtimes/**",
+        "apps/server/src/agent-service/contracts/contract.ts"
       ],
       "details": "T3 also holds the AI accounts and their sign-in. Life ships a fixed version of T3 with its own patches."
     },
@@ -840,7 +852,8 @@
       "details": "The check runs before each tool call, including the calls of helper agents. Each turn has its own key, which ends with the turn.",
       "paths": [
         "apps/server/src/agent-service/runtimes/send-guard*.ts",
-        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/agent-service/runtimes/tool-guard.ts",
+        "apps/server/src/agent-service-reads/assignment-power.ts",
         "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts",
         "apps/server/src/agent-service/owner-requests/spending-stop.ts",
         "apps/server/src/memory/matters/matter-scope.ts"
@@ -1001,12 +1014,13 @@
     {
       "id": "host.configuration.integrations",
       "parent": "host.configuration",
-      "label": "Connected apps",
+      "label": "Connected apps and plugins",
       "kind": "feature",
-      "summary": "Reports which apps are connected, and signs the owner in to websites.",
+      "summary": "Reports connected apps, runs out-of-process plugins, and signs the owner in to websites.",
       "paths": [
         "apps/server/src/host/integrations/**",
-        "apps/server/src/host/site-sign-in/**"
+        "apps/server/src/host/site-sign-in/**",
+        "apps/server/src/plugins/**"
       ]
     },
     {
@@ -1468,13 +1482,13 @@
       "from": "phone.android",
       "to": "host.connectivity.tools",
       "kind": "http",
-      "label": "five tools"
+      "label": "questions, answers, chats and settings"
     },
     {
       "from": "phone.android",
       "to": "voice.api",
       "kind": "http",
-      "label": "Omi recordings"
+      "label": "pendant recordings"
     },
     {
       "from": "assistants",

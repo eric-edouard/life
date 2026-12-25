@@ -8,10 +8,6 @@
       "name": "Text model call",
       "description": "Runs one tool-free model call on the owner's chosen provider and returns its JSON reply."
     },
-    "apps/server/src/models/model-call.ts": {
-      "name": "Model call contract",
-      "description": "Defines the request, reply, token count and quota shape that every provider shares."
-    },
     "apps/server/src/models/prompt-parts.ts": {
       "name": "Optional prompt paragraphs",
       "description": "Removes prompt paragraphs belonging to add-ons that are switched off."

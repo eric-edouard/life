@@ -48,14 +48,6 @@
       "name": "Backup and restore screen",
       "description": "Shows the backup and restore actions with the system share and file pickers."
     },
-    "apps/ios/Life/Onboarding/AllSetCelebrationMark.swift": {
-      "name": "Animated success checkmark",
-      "description": "Draws a checkmark with haptic feedback when setup completes."
-    },
-    "apps/ios/Life/Onboarding/CinematicStageElement.swift": {
-      "name": "Staggered stage animation",
-      "description": "Fades and slides onboarding elements in one after another, respecting Reduce Motion."
-    },
     "apps/ios/Life/Onboarding/InlineScannerState.swift": {
       "name": "QR scanner states",
       "description": "Defines whether the camera for scanning is not yet asked, live or denied."
@@ -68,25 +60,9 @@
       "name": "Full-screen onboarding flow",
       "description": "Shows the setup stages from Mac pairing through each permission to the finish."
     },
-    "apps/ios/Life/Onboarding/OnboardingFlowView+Pair.swift": {
-      "name": "Onboarding pairing step",
-      "description": "Shows the first step, scanning the computer's pairing QR code."
-    },
-    "apps/ios/Life/Onboarding/OnboardingHeroMark.swift": {
-      "name": "Onboarding step icon",
-      "description": "Draws the large icon for each setup step."
-    },
-    "apps/ios/Life/Onboarding/OnboardingNoteCard.swift": {
-      "name": "Onboarding note card",
-      "description": "Shows an icon, title and message card, optionally as a warning."
-    },
     "apps/ios/Life/Onboarding/OnboardingPairStage.swift": {
       "name": "QR scanning viewfinder",
       "description": "Shows the camera viewfinder and its status while scanning."
-    },
-    "apps/ios/Life/Onboarding/OnboardingProgressIndicator.swift": {
-      "name": "Onboarding progress dots",
-      "description": "Shows how far setup has advanced."
     },
     "apps/ios/Life/Onboarding/OnboardingReporter.swift": {
       "name": "Onboarding step reports",
@@ -96,17 +72,9 @@
       "name": "First pairing answers",
       "description": "Keeps the setup questions and fills their answers from granted permissions, pendant and integrations."
     },
-    "apps/ios/Life/Onboarding/OnboardingVisualKind.swift": {
-      "name": "Onboarding step kinds",
-      "description": "Defines the kinds of setup step that have a visual."
-    },
     "apps/ios/Life/Onboarding/OpenAppSettings.swift": {
       "name": "Open iOS app settings",
       "description": "Opens the app's page in iOS Settings."
-    },
-    "apps/ios/Life/Onboarding/PairMenuBarInstruction.swift": {
-      "name": "Pairing menu instructions",
-      "description": "Tells the owner to open the computer's menu bar icon and pair an app."
     },
     "apps/ios/Life/Onboarding/PairOtherOptionsSheet.swift": {
       "name": "Other pairing options sheet",
@@ -115,10 +83,6 @@
     "apps/ios/Life/Onboarding/PendantPairingBox.swift": {
       "name": "Pendant pairing status",
       "description": "Shows the pendant's name and live pairing progress."
-    },
-    "apps/ios/Life/Onboarding/PermissionPreviewCard.swift": {
-      "name": "Permission example previews",
-      "description": "Shows a made-up example of what each permission provides."
     },
     "apps/ios/Life/Onboarding/PhoneAccess+Onboarding.swift": {
       "name": "Permission icons",

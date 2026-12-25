@@ -160,7 +160,7 @@
       "details": "The owner's answer, words or requested change make a turn due immediately. For other events, code waits until nothing new came for 60 seconds, 10 minutes at most, and normally leaves 10 minutes after the last turn. Several messages then cause one turn.\n\nIf the owner is handling the matter, only the owner's words start a turn.",
       "code": [
         "apps/server/src/agent-service-reads/wake-policy.ts",
-        "apps/server/src/agent-service/wakes/wake-rule.ts",
+        "apps/server/src/agent-service/contracts/wake-rule.ts",
         "apps/server/src/agent-service/wakes/agent-service-polls.ts"
       ]
     }

@@ -20,10 +20,6 @@
       "name": "Unplayable media tile",
       "description": "Shows a tile for a photo or video that cannot be displayed, with the app that has it."
     },
-    "apps/ios/Life/Messaging/MediaTime.swift": {
-      "name": "Time label on media",
-      "description": "Shows a message's time in a corner of its photo, video or sticker."
-    },
     "apps/ios/Life/Messaging/MessageFocus.swift": {
       "name": "Long-press message focus",
       "description": "Shows a long-pressed message lifted over a blurred page with its reactions and menu."
@@ -91,10 +87,6 @@
     "apps/ios/Life/Messaging/TextBubble.swift": {
       "name": "Text message bubble",
       "description": "Shows a message's words with its quoted reply, attached media and links."
-    },
-    "apps/ios/Life/Messaging/TranslationRow.swift": {
-      "name": "Translation preview above composer",
-      "description": "Shows the translated messages that will actually be sent and allows editing them."
     },
     "apps/ios/Life/Messaging/TypingDots.swift": {
       "name": "Typing indicator",

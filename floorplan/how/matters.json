@@ -57,7 +57,7 @@
       "summary": "A model without tools proposes to open, change or close a matter, with exact quotes from the sources.",
       "details": "The model runs at the AI provider the owner chose. Each proposal names 1 to 6 sources and copies the words it rests on. It must also say what can move the matter forward: a step for the owner, or something to wait for.\n\nThe model cannot write anything itself. It returns text, and code decides what to do with it.",
       "code": [
-        "prompts/memory-matter-observer.v20.md",
+        "prompts/memory-matter-observer.v23.md",
         "apps/server/src/memory/observer/matter-observer.ts"
       ],
       "see": "attention"

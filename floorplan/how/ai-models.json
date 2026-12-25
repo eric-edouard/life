@@ -52,10 +52,10 @@
       "label": "Model for each kind of work",
       "runs": "computer",
       "summary": "Code, not a model, fixes how strong a model each task gets. On a subscription the default is the lightest.",
-      "details": "On a subscription, one setting covers almost all memory work. “Economy” is the default: Haiku with Claude, or GPT-6.1 Sol at low effort with Codex. “Balanced” means Sonnet or medium effort, “High” means Opus or high effort.\n\nOn OpenRouter the model is always DeepSeek V4.1 Flash, and only the amount of reasoning changes. Facts and episodes use little, because a test found about as many correct facts and only about half as many wrong ones as with much reasoning. Pages use much. allmodels.io uses a variant of DeepSeek V4.1 Flash that is changed to refuse less.\n\nOne task cannot wait: finding the end of a “Hey Life” request. It always uses the fastest level. The model that grades Life's tests has its own fixed level, so that results stay comparable.",
+      "details": "On a subscription, one setting covers almost all memory work. “Economy” is the default: Haiku with Claude, or GPT-6.1 Sol at low effort with Codex. “Balanced” means Sonnet or medium effort, “High” means Opus or high effort.\n\nOn OpenRouter, DeepSeek V4.1 Flash is the default zero-data-retention model, and the owner can pick another zero-data-retention model from the catalog, excluding Anthropic and OpenAI. Only the amount of reasoning changes by step: facts and episodes use little, because a test found about as many correct facts and only about half as many wrong ones as with much reasoning, and pages use much. allmodels.io uses a variant of DeepSeek V4.1 Flash that is changed to refuse less.\n\nOne task cannot wait: finding the end of a “Hey Life” request. It always uses the fastest level. The model that grades Life's tests has its own fixed level, so that results stay comparable.",
       "code": [
         "apps/server/src/models/llm.ts",
-        "apps/server/src/models/model-call.ts",
+        "apps/server/src/models/contract/model-call.ts",
         "apps/server/src/models/providers/api-engines.ts",
         "apps/server/src/models/providers/codex/codex.ts",
         "apps/server/src/wire/settings/setting-rows.json"
@@ -143,7 +143,7 @@
       "summary": "A reply must be complete, readable data. With a key, it must also come from the host that was asked.",
       "details": "A refusal, an error, a reply that breaks off or one that is not in the expected form is not used. A reply from another host than the one named is refused too, even if it is good.\n\nA failure is recorded with its kind, such as “timed out”, and never with the model's words, because these could repeat a private message. The material stays marked as unread, and a later run tries again. No other provider is asked instead.\n\nWhether the content is true is a separate question. For facts, code compares each quote with the source.",
       "code": [
-        "apps/server/src/models/model-call.ts",
+        "apps/server/src/models/contract/model-call.ts",
         "apps/server/src/models/providers/api-routes.ts",
         "apps/server/src/models/llm.ts"
       ],

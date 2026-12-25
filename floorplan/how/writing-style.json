@@ -2,7 +2,7 @@
   "id": "writing-style",
   "label": "Style and language of a message",
   "summary": "Drafts follow the way the owner writes to that person, and the iPhone translates the owner's words into the language of the chat.",
-  "details": "A draft for a sister sounds different from a draft for a landlord. Life describes how the owner writes to each person, in short sentences with real examples, and gives this description to the agent that drafts. In a chat in another language, the owner can type in their own and see exactly what will be sent.\n\nThe main danger is a loop. If Life learned from the drafts it wrote itself, its own habits would slowly replace the owner's. So text that Life sent is taken out before a model reads the messages. This works for chats. Emails sent from a draft are not recognised yet and can still count.\n\nThe second decision is where a translation happens. It runs on the iPhone, so the text goes to no company. Only a tap on “Better wording” sends the text, the last 10 messages of the chat and the style to the AI provider the owner chose.\n\nTranslating while typing exists only in the iPhone app. It appears when the owner's languages are known and the chat is in another one. A style is a help for the agent, not a condition: a draft without one is accepted.",
+  "details": "A draft for a sister sounds different from a draft for a landlord. Life describes how the owner writes to each person, in short sentences with real examples, and gives this description to the agent that drafts. In a chat in another language, the owner can type in the owner's own language and review the translated message before sending.\n\nThe main danger is a loop. If Life learned from the drafts it wrote itself, its own habits would slowly replace the owner's. So text that Life sent is taken out before a model reads the messages. This works for chats. Emails sent from a draft are not recognised yet and can still count.\n\nFor outgoing messages, the iPhone detects the chat language on-device and skips words already in that language. When the translate toggle is on and the owner taps Send, the computer calls the Ask Life session's AI model with the owner's words, the chat's style and the last 10 messages, and stores nothing. For incoming messages in languages the owner does not read, the computer translates them in the background with the same AI model and the iPhone displays the translation in the chat.\n\nOutgoing translation review exists only in the iPhone app. It appears when the owner's languages are known and the chat is in another one. A style is a help for the agent, not a condition: a draft without one is accepted.",
   "product": [
     "autonomy.replies",
     "messaging.translation"
@@ -124,8 +124,8 @@
       "id": "language",
       "label": "Language of the chat",
       "runs": "phone",
-      "summary": "The iPhone finds the most common language in the other side's last 30 messages.",
-      "details": "Apple's language detection runs on the iPhone. A message shorter than 4 characters is ignored, because “ok” belongs to many languages. A result counts only with a certainty of 80% or more. If no message is clear, Life uses the language it knows for the chat.\n\nThe translation row appears only if this language is not one of the owner's. Words that the owner already typed in the language of the chat are never translated.",
+      "summary": "Finds the most common language in the other side's last 30 messages on the iPhone, and skips messages already in it.",
+      "details": "Apple's language detection runs on the iPhone. A message shorter than 4 characters is ignored, because “ok” belongs to many languages. A result counts only with a certainty of 80% or more. If no message is clear, Life uses the language it knows for the chat.\n\nThe translate toggle appears only if this language is not one of the owner's. Words that the owner already typed in the language of the chat are skipped.",
       "code": [
         "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatLanguage.swift",
         "apps/ios/Life/Messaging/ChatComposer.swift",
@@ -134,38 +134,39 @@
     },
     {
       "id": "translate",
-      "label": "Translation on the iPhone",
+      "label": "Translate toggle in composer",
       "runs": "phone",
-      "summary": "Apple's translation on the iPhone writes the owner's words in the language of the chat, a moment after typing stops.",
-      "details": "The iPhone waits about a third of a second after the last key, then translates each message. The text does not leave the iPhone.\n\nThe two languages must be on the iPhone. If one is missing, the row says so, offers the download from Apple, and says that Send will use the words as typed. The owner can also switch the translation off.",
+      "summary": "Offers a translate toggle in the composer for chats in another language, and shows received translations in the chat.",
+      "details": "When the chat's language is not one the owner writes, the composer shows a translate toggle beside the microphone. Messages the owner already typed in the chat's language are skipped automatically.\n\nFor incoming messages in languages the owner does not read, the computer translates them in the background and the iPhone shows the translation in the chat.",
       "code": [
-        "apps/ios/Kit/Sources/LifeMessaging/Messaging/ComposerStore.swift",
-        "apps/ios/LifeUI/DraftView.swift",
-        "apps/ios/Life/Messaging/TranslationRow.swift",
-        "apps/ios/Life/Messaging/ChatComposer.swift"
+        "apps/ios/Life/Messaging/ComposerTranslation.swift",
+        "apps/ios/Life/Messaging/ChatComposer.swift",
+        "apps/ios/Life/Messaging/ChatTranslation.swift",
+        "apps/server/src/host/watcher/message-translator.ts",
+        "prompts/messaging-translate-received.v1.md"
       ]
     },
     {
       "id": "better",
-      "label": "Better wording",
+      "label": "AI translation with chat style",
       "runs": "computer",
-      "summary": "On a tap, an AI model writes the message as the owner writes in this chat.",
-      "details": "A literal translation can sound stiff or too polite. The model gets the owner's words, the last 10 messages of the chat and the style. It must keep the meaning and add nothing. It is the only part of the translation that sends text away, to the AI provider the owner chose.\n\nIf the style is still being made, the model follows the recent messages alone. Without a connection to the computer the button is off. If the call fails, the translation from the iPhone stays and the reason is shown.",
+      "summary": "Calls the Ask Life session's AI model on Send with the owner's words, the chat's style and recent messages.",
+      "details": "When translation is on and the owner taps Send, the computer calls the Ask Life session's AI model with the owner's words, the chat's style and the last 10 messages of the chat. It returns the translation, a back-translation in the owner's language, and whether the meaning changed. Nothing is stored.\n\nIf the style is still being made, the model follows the recent messages alone. Without a connection to the computer, or if the call fails, the review shows the reason and nothing goes.",
       "code": [
         "apps/server/src/host/messaging/translate-text.ts",
-        "prompts/messaging-translate.v1.md",
+        "prompts/messaging-translate.v2.md",
         "apps/ios/Life/Messaging/ChatComposer.swift"
       ]
     },
     {
       "id": "shown",
-      "label": "Exact text before Send",
+      "label": "Review overlay before Send",
       "runs": "phone",
-      "summary": "Shows the message exactly as it will be sent, and what a changed one says in the owner's language.",
-      "details": "What is on the screen is what goes. While a translation is running, Send is off, so an old translation can never go with new words.\n\nThe owner can edit the translated text. After such an edit, or after “Better wording”, the iPhone translates the text back and shows it as “Says: …”. Send waits for this, because the owner may not be able to read the language.",
+      "summary": "Opens a review overlay with the owner's words, translation, back-translation and meaning check; Send waits until ready.",
+      "details": "Tapping Send with translation on opens a review overlay over the chat instead of sending right away. It shows the owner's words, the outgoing bubble in the chat's language, what that says back in the owner's language, and whether the meaning changed.\n\nSend stays off until every message's translation and back-translation are ready. The owner can confirm to send the exact text shown, retry after a failure, or return to edit the owner's words.",
       "code": [
+        "apps/ios/Life/Messaging/TranslationReview.swift",
         "apps/ios/LifeWire/Sources/LifeWire/ComposerBubble.swift",
-        "apps/ios/Life/Messaging/TranslationRow.swift",
         "apps/ios/Kit/Sources/LifeMessaging/Messaging/ComposerStore.swift"
       ],
       "see": "approved-send"
@@ -225,17 +226,17 @@
     {
       "from": "translate",
       "to": "shown",
-      "label": "translated text"
+      "label": "opens review overlay"
     },
     {
       "from": "translate",
       "to": "better",
-      "label": "tap on Better wording"
+      "label": "tap Send with toggle on"
     },
     {
       "from": "better",
       "to": "shown",
-      "label": "new wording"
+      "label": "translation and check"
     }
   ],
   "walk": [
@@ -269,11 +270,11 @@
     },
     {
       "step": "better",
-      "note": "The owner has typed “Can we meet at ten instead?” in English. The iPhone's translation sounds stiff, so the owner taps “Better wording”. The model uses the style."
+      "note": "The owner types “Can we meet at ten instead?” in English with the translate toggle on and taps Send. The computer calls the Ask Life session's AI model with the chat's style and recent messages."
     },
     {
       "step": "shown",
-      "note": "A shorter Thai sentence appears, with “Says: Shall we meet at ten instead?” below it. The owner taps Send."
+      "note": "The review overlay shows the owner's words, a short Thai bubble, the back-translation “Shall we meet at ten instead?”, and that the meaning stayed the same. Send turns on and the owner confirms."
     }
   ]
 }

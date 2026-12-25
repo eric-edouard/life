@@ -24,10 +24,6 @@
       "name": "Chat page store",
       "description": "Loads and refreshes a chat's messages, draft, reactions and read ticks, including merged chats."
     },
-    "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatSearchStore.swift": {
-      "name": "Message search store",
-      "description": "Searches all chats after each typing pause and keeps only the newest results."
-    },
     "apps/ios/Kit/Sources/LifeMessaging/Messaging/ChatSends.swift": {
       "name": "Outgoing message queue",
       "description": "Sends typed messages, edits and draft cards in order, holding later ones and reporting failures."
@@ -71,10 +67,6 @@
     "apps/ios/Life/Messaging/ArchivedChats.swift": {
       "name": "Archived chats page",
       "description": "Shows the archived chat list with the option to unarchive."
-    },
-    "apps/ios/Life/Messaging/BarSearchField.swift": {
-      "name": "Glass search field",
-      "description": "Shows a search field with clear glass under a tab's title."
     },
     "apps/ios/Life/Messaging/CallLine.swift": {
       "name": "Call line in chat",
@@ -131,14 +123,6 @@
     "apps/ios/Life/Messaging/ChatRowCell.swift": {
       "name": "Chat row with actions",
       "description": "Shows a chat row that opens the page and offers swipe and menu actions."
-    },
-    "apps/ios/Life/Messaging/ChatSearchResults.swift": {
-      "name": "Search results list",
-      "description": "Shows matching chats and then matching messages while the owner searches."
-    },
-    "apps/ios/Life/Messaging/ChatSearchRow.swift": {
-      "name": "Search result row",
-      "description": "Shows one matching chat or message with its sender, time and words."
     },
     "apps/ios/Life/Messaging/CouldntShow.swift": {
       "name": "Unshowable attachment line",
