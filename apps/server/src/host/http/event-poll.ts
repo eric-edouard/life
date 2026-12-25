@@ -21,7 +21,7 @@ import {
   pollOwnerRequests,
 } from "../../events/events";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import type { Reader } from "../../memory/corrections/visibility";
+import type { Reader } from "../../memory/corrections/corrections";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_CHANGED, pollChatChanges } from "../messaging/chat-changes";

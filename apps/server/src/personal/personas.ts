@@ -13,8 +13,7 @@ import { isHiddenUntilRedone } from "../memory/corrections/deletions";
 import { OWNER } from "../memory/identity/read-truth";
 import { readVoiceUnitsForPeople } from "../memory/index/memory-reads";
 import { pagedNow, YEARS } from "../memory/people/closeness";
-import { readPeopleStamp } from "../memory/people/people-stamp";
-import { readPeople } from "../memory/people/read-people";
+import { readPeople, readPeopleStamp } from "../memory/people/read-people";
 import {
   begin,
   derivedRecordWriter,

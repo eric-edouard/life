@@ -4,7 +4,7 @@ import { daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { collectShownDerived } from "../memory/delete-from-memory";
-import type { PortraitMaterial } from "../memory/pages/person-portrait-pass";
+import type { PortraitMaterial } from "../memory/pages/pages";
 import type { SituationReadings } from "../memory/pages/situations";
 import type { People } from "../memory/people/read-people";
 import { dayNow, localDate } from "../memory/time/zone-store";

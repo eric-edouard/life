@@ -187,3 +187,5 @@ export async function publishTodayUnits(
   }
   return diff;
 }
+
+export { recordToldLife } from "./record-told-life";

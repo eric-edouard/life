@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 
 import { isSectionOn } from "../../core/add-ons";
@@ -6,9 +6,6 @@ import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
 import { readChangeStamp } from "../../core/file-stamp";
 import { newestIn, readJson } from "../../core/files";
 import { sqliteAttachPath } from "../../core/platform";
-import { openWritable } from "../../core/sqlite";
-import type { Correction } from "../../records/correction";
-import type { Episode } from "../../records/episode";
 import type { Observation } from "../../records/observation";
 import type { Unit } from "../../records/unit";
 import { Verdict } from "../../records/verdict";
@@ -21,12 +18,8 @@ import {
 } from "../corrections/status-folds";
 import { OWNER, TRUTH } from "../identity/read-truth";
 import { syncAnsweredChecksInDb } from "../index/answered-checks";
+import { hydrateObservationsInDb } from "../index/memory-reads";
 import {
-  episodesInDayOrder,
-  hydrateObservationsInDb,
-} from "../index/memory-reads";
-import {
-  MEMORY_STORE_VERSION,
   openMemoryStore,
   syncCorrectionRefsInDb,
   syncEpisodesInDb,
@@ -50,10 +43,6 @@ import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { lidPhonesNow } from "../people/who";
 import {
-  CORRECTIONS,
-  EPISODES,
-  FACT_CHECK_ANSWERS,
-  FACT_CHECKS,
   INDEX,
   PAGES,
   READ_REPLIES,
@@ -64,22 +53,18 @@ import {
   advanceCursor,
   IN,
   idsOf,
-  isBusy,
-  isFileSyncNeeded,
-  isFolderSyncNeeded,
   peekFile,
   rawRowsOf,
   readProjectionStamp,
-  readUserVersion,
   writeProjectionStamp,
 } from "../store/projection";
 import { localDate } from "../time/zone-store";
-import { daysOf } from "../time/zone-time";
 import { preparePassageTexts } from "../units/passage-writer";
 import { kindOf, listening } from "../units/sources";
 import { unitNow } from "../units/unit-now";
 import type { Verdicts } from "../units/unit-verdicts";
 import { readVerdicts, verdictOf } from "../units/unit-verdicts";
+import { deleteRows, projectEpisodes } from "./episode-index-sync";
 import type { DirtySet } from "./index-dirty";
 import {
   changedPeopleOf,
@@ -89,16 +74,14 @@ import {
   wholeSetOf,
   writePersonEntries,
 } from "./index-dirty";
-import {
-  CURRENT,
-  episodeTextNow,
-  OBSERVATION_TEXT,
-  UNIT_TEXT,
-} from "./index-rows";
+import { CURRENT, OBSERVATION_TEXT, UNIT_TEXT } from "./index-rows";
 import {
   readSummaryIndexWork,
   SUMMARY_VALIDATION_STAMP,
 } from "./summary-index-work";
+
+export type { EpisodeRows } from "./episode-index-sync";
+export { indexEpisodes } from "./episode-index-sync";
 
 // LIFE_STATE_DIR/memory/index.sqlite: the one incremental maintenance path (`reindex`), the row writers `buildIndex` (test-data) shares,
 // `hasTruthChanged` (watcher voice-unit resync on truth/ edit), and `readSearchedTexts` (for `embedNew`).
@@ -107,12 +90,6 @@ import {
 function retirement(o: Observation, statusInputs: ObservationStatusInputs) {
   const s = observationStatusOf(o, statusInputs);
   return s.state === "retired" ? s : null;
-}
-
-/** Where each standing episode lives (`episode_days`) and who it is with as of today (`episode_people`). */
-export interface EpisodeRows {
-  days: { day: string; episode: string }[];
-  people: { episode: string; person: string }[];
 }
 
 /** A unit and its verdict, as the index holds them. */
@@ -233,28 +210,6 @@ export function indexObservations(
   return count;
 }
 
-export function indexEpisodes(
-  db: Database,
-  episodes: readonly Episode[],
-  episodeRows: EpisodeRows
-) {
-  const episodeDay = insertInto(db, "episode_days", 2);
-  for (const { day, episode } of episodeRows.days) {
-    episodeDay.run(episode, day);
-  }
-  const episodePerson = insertInto(db, "episode_people", 2);
-  for (const { episode, person } of episodeRows.people) {
-    episodePerson.run(episode, person);
-  }
-  const hash = insertInto(db, "search_hashes", 2);
-  const textRow = insertInto(db, "searched_texts", 3);
-  for (const episode of episodes) {
-    const words = episodeTextNow(episode);
-    hash.run(episode.id, textHashOf(EMBEDDER_MODEL, words));
-    textRow.run(episode.id, daysOf(episode)[0], words);
-  }
-}
-
 export function indexSummaries(
   db: Database,
   summaries: readonly HeldSummary[]
@@ -307,28 +262,6 @@ export function readSearchedTexts(
   return hasIndex && wholePassages;
 }
 
-const episodeRowsOf = (
-  episodes: readonly Episode[],
-  files: readonly { day: string; id: string }[],
-  refOf: (ref: string) => string
-): EpisodeRows => {
-  const dayFiles = Map.groupBy(files, (x) => x.id);
-  return {
-    days: episodes.flatMap((m) =>
-      [...new Set(dayFiles.get(m.id)?.map((x) => x.day))].map((day) => ({
-        day,
-        episode: m.id,
-      }))
-    ),
-    people: episodes.flatMap((m) =>
-      [...new Set(m.people.map((p) => refOf(p.ref)))].map((person) => ({
-        episode: m.id,
-        person,
-      }))
-    ),
-  };
-};
-
 /** Whether `truth/` has changed since the last full voice-unit sync; search reindexing cannot consume it. */
 export function hasTruthChanged(): boolean {
   const current = String(newestIn(TRUTH));
@@ -336,145 +269,6 @@ export function hasTruthChanged(): boolean {
     return false;
   }
   return readJson<string>(VOICE_TRUTH_STAMP) !== current;
-}
-
-/** Deletes `ids`' rows from each `[table, column]` of `where`, in the caller's transaction. */
-function deleteRows(
-  db: Database,
-  ids: readonly string[],
-  where: readonly (readonly [string, string])[]
-) {
-  for (const [table, col] of where) {
-    db.run(`delete from ${table} where ${col} ${IN}`, [JSON.stringify(ids)]);
-  }
-}
-
-/** Episodes `ids` as they stand now (`episodesNow` over their lines): their days, text and hash, and with `refOf` who
- * each is with today, written in the caller's transaction after their old rows go. Search's catch-up passes no `refOf`. */
-function projectEpisodes(
-  db: Database,
-  ids: readonly string[],
-  corrections: Correction[],
-  refOf?: (ref: string) => string
-) {
-  deleteRows(db, ids, [
-    ["episode_days", "episode"],
-    ["searched_texts", "id"],
-    ["search_hashes", "id"],
-    ...(refOf ? [["episode_people", "episode"] as const] : []),
-  ]);
-  const rows = db
-    .query<{ day: string; id: string; raw_json: string }, [string]>(
-      `select day, id, raw_json from episode_lines where id ${IN} order by day, line_no`
-    )
-    .all(JSON.stringify(ids));
-  const standing = episodesInDayOrder(
-    rows.map((r) => JSON.parse(r.raw_json) as Episode),
-    corrections
-  );
-  const epRows = episodeRowsOf(standing, rows, refOf ?? ((r) => r));
-  indexEpisodes(db, standing, refOf ? epRows : { ...epRows, people: [] });
-}
-
-const SEARCHED_EPISODES_DIRTY_STAMP = "searched_episodes_dirty";
-
-const maxEpisodeDirtySeq = (db: Database): number =>
-  db
-    .query<{ n: number }, []>(
-      "select coalesce(max(seq), 0) as n from index_dirty where kind in ('episode', 'ref')"
-    )
-    .get()?.n ?? 0;
-
-const syncSearchedEpisodesInDb = (
-  db: Database,
-  corrections: Correction[]
-): void => {
-  if (readUserVersion(db) !== MEMORY_STORE_VERSION) {
-    return;
-  }
-  db.transaction(() => {
-    syncEpisodesInDb(db);
-    syncCorrectionRefsInDb(db);
-    syncAnsweredChecksInDb(db);
-    const maxSeq = maxEpisodeDirtySeq(db);
-    const lastSynced = Number(
-      readProjectionStamp(db, SEARCHED_EPISODES_DIRTY_STAMP) ?? "0"
-    );
-    if (maxSeq === 0 || maxSeq <= lastSynced) {
-      return;
-    }
-    const refs = idsOf(
-      db,
-      "select id from index_dirty where kind in ('episode', 'ref') and seq > ?",
-      lastSynced
-    );
-    if (refs.length === 0) {
-      writeProjectionStamp(db, SEARCHED_EPISODES_DIRTY_STAMP, String(maxSeq));
-      return;
-    }
-    const json = JSON.stringify([...new Set(refs)]);
-    const episodes = idsOf(
-      db,
-      "select distinct id from episode_lines where id in (select value from json_each(?1)) union select episode from episode_units where unit in (select value from json_each(?1))",
-      json
-    );
-    projectEpisodes(db, episodes, corrections);
-    writeProjectionStamp(db, SEARCHED_EPISODES_DIRTY_STAMP, String(maxSeq));
-  }).immediate();
-};
-
-/**
- * Before an unranged episode search (finding 10): brings `searched_texts` and `episode_days` up to the episode files and
- * his corrections and answers, and nothing else: no `reindex()` (search holds no memory lock; a rebuild, an add-on
- * toggle or a directory change stays the locked writer's). The episodes stay in `index_dirty` for the next `reindex`.
- * Waits at most `busyMs` for another writer, then leaves the last indexed text (one locked write behind at most).
- */
-const needsSearchedEpisodeSync = (path: string): boolean => {
-  let ro: Database | undefined;
-  try {
-    ro = new Database(path, { readonly: true });
-    if (readUserVersion(ro) !== MEMORY_STORE_VERSION) {
-      return false;
-    }
-    if (
-      isFolderSyncNeeded(ro, EPISODES) ||
-      isFileSyncNeeded(ro, CORRECTIONS) ||
-      isFileSyncNeeded(ro, FACT_CHECK_ANSWERS) ||
-      isFileSyncNeeded(ro, FACT_CHECKS)
-    ) {
-      return true;
-    }
-    const maxSeq = maxEpisodeDirtySeq(ro);
-    const lastSynced = Number(
-      readProjectionStamp(ro, SEARCHED_EPISODES_DIRTY_STAMP) ?? "0"
-    );
-    return maxSeq > lastSynced;
-  } catch {
-    return true;
-  } finally {
-    ro?.close();
-  }
-};
-
-export function syncSearchedEpisodes(
-  corrections: Correction[],
-  path = INDEX,
-  busyMs = 2000
-) {
-  if (!(existsSync(path) && needsSearchedEpisodeSync(path))) {
-    return;
-  }
-  let db: Database | undefined;
-  try {
-    db = openWritable(path, busyMs);
-    syncSearchedEpisodesInDb(db, corrections);
-  } catch (error) {
-    if (!isBusy(error)) {
-      throw error;
-    }
-  } finally {
-    db?.close();
-  }
 }
 
 /** The page section switches the frozen-only set hangs on (`isSectionOn`): one flipping re-projects every observation. */

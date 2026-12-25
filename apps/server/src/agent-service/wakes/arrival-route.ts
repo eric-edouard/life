@@ -51,12 +51,12 @@ import {
   matterChatOfNow,
 } from "../../memory/matters/matter-subject";
 import { wroteSince } from "../../memory/owner-requests/requests-for-owner";
-import type { People } from "../../memory/people/read-people";
 import type {
+  People,
   StoredWriting,
   WakingSender,
-} from "../../memory/people/read-waking-sender";
-import { withWakingSenders } from "../../memory/people/read-waking-sender";
+} from "../../memory/people/read-people";
+import { withWakingSenders } from "../../memory/people/read-people";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";

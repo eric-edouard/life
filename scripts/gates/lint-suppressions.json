@@ -5164,13 +5164,13 @@
   },
   "apps/server/src/memory/matters/matter-controls.ts": {
     "typescript/consistent-return": {
-      "count": 3
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 9
     }
   },
   "apps/server/src/memory/matters/matter-delivery.test.ts": {
@@ -6858,9 +6858,6 @@
       "count": 1
     },
     "typescript/await-thenable": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
     "typescript/strict-boolean-expressions": {

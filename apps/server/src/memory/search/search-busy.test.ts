@@ -10,7 +10,8 @@ import {
   readEpisodesOverlapping,
 } from "../index/memory-reads";
 import { EPISODES, INDEX } from "../store/memory-paths";
-import { reindex, syncSearchedEpisodes } from "./index-writer";
+import { syncSearchedEpisodes } from "./episode-index-sync";
+import { reindex } from "./index-writer";
 import { search } from "./search";
 
 const NO_EXTRA = () => [] as const;

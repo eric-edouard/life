@@ -9,6 +9,7 @@ import { readAccessStatuses } from "../../memory/asks/access";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import { readMatterBookAndRecords } from "../../memory/matters/matters";
 import type {
+  BubbleEdit,
   EndByHisWord,
   OwnerAnswer,
   StartAgent,
@@ -16,19 +17,20 @@ import type {
 import {
   LATER,
   answerRequestForOwner,
+  askRevision,
+  editDraftByHand,
   liftLaterOf,
   resolveOptionClosureOf,
 } from "../../memory/needs-owner/answer-owner-request";
-import type { BubbleEdit } from "../../memory/needs-owner/hand-edit";
-import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
-import { askRevision } from "../../memory/needs-owner/owner-request-revision";
-import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
-import { readVersionClosures } from "../../memory/needs-owner/submitted-request-version-reads";
+import {
+  agentQuestionCheckOf,
+  readVersionClosures,
+} from "../../memory/needs-owner/owner-request-model";
 import { STALE_WORDS } from "../../memory/owner-requests/defer-owner-request";
-import { STEP } from "../../memory/owner-requests/draft-send-parts";
+import { STEP } from "../../memory/owner-requests/owner-request-delivery";
+import type { HeldNow } from "../../memory/owner-requests/owner-request-delivery";
 import { hasOptionMarkWhere } from "../../memory/owner-requests/request-submission";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import type { HeldNow } from "../../memory/owner-requests/send-outcome";
 import type {
   Answered,
   SubmittedRequestForOwner,

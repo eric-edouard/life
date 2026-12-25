@@ -137,18 +137,28 @@ interface Parsed {
   file: string;
   nodes: SyntaxNode[];
 }
-/** The memory modules that write: a registered writer's (memory-writers.json), or one taking a value from it. */
-const writerModulesOf = (parsed: Parsed[]): Set<string> =>
-  new Set([
-    ...REGISTERED,
-    ...parsed
-      .filter(({ file, nodes }: Parsed): boolean =>
-        valueSourcesOf(file, nodes).some((m: string): boolean =>
-          REGISTERED.has(m)
-        )
-      )
-      .map(({ file }: Parsed): string => moduleOf(file)),
+/** The memory modules that write: a registered writer's (memory-writers.json), or one transitively taking a value from it. */
+const writerModulesOf = (parsed: Parsed[]): Set<string> => {
+  const writers = new Set<string>(REGISTERED);
+  const edges = parsed.map(({ file, nodes }: Parsed): [string, string[]] => [
+    moduleOf(file),
+    valueSourcesOf(file, nodes),
   ]);
+  let hasChanged = true;
+  while (hasChanged) {
+    hasChanged = false;
+    for (const [mod, deps] of edges) {
+      if (
+        !writers.has(mod) &&
+        deps.some((m: string): boolean => writers.has(m))
+      ) {
+        writers.add(mod);
+        hasChanged = true;
+      }
+    }
+  }
+  return writers;
+};
 
 /**
  * Readers cannot write directly, through a local helper, or by taking a value from a writer module, nor hand back a
@@ -273,6 +283,26 @@ describe("memory-reads-never-refresh-writes", (): void => {
         problemsOf([WRITER_MODULE, { file: `${ROOT}memory/${file}`, text }])
       ).toHaveLength(1);
     }
+  });
+  it("rejects a transitive 2-hop reader -> helper -> writer value import, while ignoring type-only imports", (): void => {
+    const helper: Source = {
+      file: `${ROOT}memory/search/helper.ts`,
+      text: 'import { describeFiles } from "../units/message-files"; export const helperFn = () => describeFiles;',
+    };
+    const reader: Source = {
+      file: `${ROOT}memory/reads/read-something.ts`,
+      text: 'import { helperFn } from "../search/helper"; export const readSomething = () => helperFn();',
+    };
+    expect(problemsOf([WRITER_MODULE, helper, reader])).toStrictEqual([
+      `${ROOT}memory/reads/read-something.ts imports a writer module`,
+    ]);
+    const typeOnlyReader: Source = {
+      file: `${ROOT}memory/reads/read-types.ts`,
+      text: 'import type { helperFn } from "../search/helper"; export type T = typeof helperFn;',
+    };
+    expect(problemsOf([WRITER_MODULE, helper, typeOnlyReader])).toStrictEqual(
+      []
+    );
   });
 });
 

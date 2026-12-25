@@ -48,7 +48,8 @@ import { readPassageCandidates } from "../units/passages";
 import { listening } from "../units/sources";
 import { turnsWithDeletedTwin } from "../units/twin-deletions";
 import { chatHits, MAIL_HITS, mailHits } from "./chat-hits";
-import type { IndexRow, UnitRow } from "./index-rows";
+import { syncSearchedEpisodes } from "./episode-index-sync";
+import type { IndexRow } from "./index-rows";
 import {
   COLUMNS,
   CURRENT,
@@ -57,9 +58,9 @@ import {
   LIMIT,
   observationLine,
   unitLine,
+  unitRowsOf,
   withIndex,
 } from "./index-rows";
-import { syncSearchedEpisodes } from "./index-writer";
 import {
   lifeNamesOfEpisodes,
   lifeNamesOfTurns,
@@ -215,18 +216,6 @@ function observationCandidates(
     : [];
   return { hashes, held };
 }
-
-/** The units of `ids`, in their order (skipping any deleted since the last rebuild). */
-export const unitRowsOf = (
-  db: Database,
-  ids: string[],
-  d: Deletions = deletionsNow()
-) =>
-  rowsFor<UnitRow>(
-    db,
-    "select id, date, source, title, topics from units where id in (select value from json_each(?))",
-    ids
-  ).filter((u) => !isGone(u.id, d));
 
 function matchedLines(
   db: Database,

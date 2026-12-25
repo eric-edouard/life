@@ -48,7 +48,8 @@ import {
   UNITS,
 } from "../store/memory-paths";
 import { turnKey } from "../units/voice-units";
-import { reindex, syncSearchedEpisodes } from "./index-writer";
+import { syncSearchedEpisodes } from "./episode-index-sync";
+import { reindex } from "./index-writer";
 import {
   EPISODE_SYNC_BUSY_MS,
   readSituations,

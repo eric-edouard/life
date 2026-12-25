@@ -159,3 +159,6 @@ export {
   readOnce,
   styleTargetOfChat,
 } from "./style-targets";
+
+export type { StylePeople } from "./style-samples";
+export { chatOfRef, messagingOfSource, readStylePeople } from "./style-samples";

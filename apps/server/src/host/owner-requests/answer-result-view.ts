@@ -19,7 +19,7 @@ import { shownRecipientOf } from "../../memory/asks/draft";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import type { OwnerAnswer } from "../../memory/needs-owner/answer-owner-request";
 import { LATER } from "../../memory/needs-owner/answer-owner-request";
-import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
+import { readSubmittedRequestVersion } from "../../memory/needs-owner/owner-request-model";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
   SendFailed,

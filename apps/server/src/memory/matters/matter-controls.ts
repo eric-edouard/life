@@ -3,14 +3,7 @@ import { log } from "../../core/log";
 import { notDone, Refused } from "../../core/refused";
 import { InstructionId } from "../../records/fields";
 import type { MatterControl, MatterNow } from "../../records/matter-event";
-import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
-import {
-  isTickedOrRemoved,
-  todoItemsOf,
-} from "../../todo-list/todo-items-from-ledger";
-import { deletionsNow, readCorrections } from "../corrections/corrections";
-import { reopenedAtOf } from "../corrections/status-folds";
-import { readLedger } from "../ledger/read-ledger";
+import { deletionsNow } from "../corrections/corrections";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
 import type { InstructionMatterOps } from "./apply-instruction";
@@ -21,16 +14,13 @@ import {
   isOpenMatter,
   stepOfRef,
 } from "./matter-events";
-import {
-  readMatterById,
-  readMatterWithEvents,
-  readOpenMatters,
-} from "./matter-index-reads";
+import { readMatterById, readOpenMatters } from "./matter-index-reads";
 import { isLedgerRef } from "./matter-protection";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
-import type { IsMoveEndBack, MoveEnded } from "./move-ended";
-import { itemsToReopenOf } from "./move-ended";
+import { logBackOf } from "./move-ended";
+
+export { isMoveEndBack, isStoreBack } from "./move-ended";
 
 // His controls on a matter (handled, dismiss, snooze, defer, take, hand back, feedback, reopen, a step's ending and his
 // Undo of it), each his own events in the matter log (#2443, E2b-2), `said` his words when he gave some.
@@ -360,91 +350,6 @@ export function reopenMatter(
   const done = recordMatterControl(matterId, { kind: "reopen" }, opts);
   return done?.isWritten ? done.now : undefined;
 }
-
-/** The accepted suffix and current state from one indexed snapshot; absent if another change settled the tap. */
-function logBackOf(
-  matter: string,
-  anchor: string | undefined,
-  steps: readonly string[],
-  file: string
-) {
-  if (!anchor) {
-    return;
-  }
-  const current = readMatterWithEvents(matter, deletionsNow(), file);
-  if (!current || current.now.mergedInto) {
-    return;
-  }
-  const at = current.events.findIndex((e) => e.id === anchor);
-  if (at === -1) {
-    return;
-  }
-  const ids = new Set(
-    steps.flatMap((ref) => {
-      const step = stepOfRef(current.now, ref);
-      return step ? [step.id] : [];
-    })
-  );
-  const suffix = current.events.slice(at + 1);
-  if (
-    !suffix.every(
-      (e) =>
-        e.by === "owner" &&
-        e.undoes === anchor &&
-        (e.kind === "reopened" ||
-          (e.kind === "step_reopened" &&
-            e.step !== undefined &&
-            ids.has(e.step)))
-    )
-  ) {
-    return;
-  }
-  return { hasRestoration: suffix.length > 0, now: current.now };
-}
-
-/** Compute eligibility and completion together, without reading the index again. */
-function readMoveEndUndo(end: MoveEnded) {
-  const current = logBackOf(
-    end.matter,
-    end.matterEventId,
-    end.steps,
-    MATTER_LOG
-  );
-  if (!current) {
-    return;
-  }
-  const items = todoItemsOf(readLedger());
-  const observations = end.steps.filter((ref) => ref.startsWith("obs_"));
-  const reopened = reopenedAtOf(observations.length ? readCorrections() : []);
-  const isUndone =
-    current.hasRestoration &&
-    isOpenMatter(current.now) &&
-    !end.steps.some((ref) => Boolean(stepOfRef(current.now, ref)?.ending)) &&
-    end.items.every((key) =>
-      [...items.values()].some((it) => it.key === key && !isTickedOrRemoved(it))
-    ) &&
-    observations.every(
-      (ref) => Date.parse(reopened.get(ref) ?? "") >= Date.parse(end.at)
-    );
-  return { isUndone, items };
-}
-
-export const isStoreBack = (end: MoveEnded) => {
-  const state = readMoveEndUndo(end);
-  return !!state && !state.isUndone;
-};
-
-/** Shared by the thread and matter read; the writer reports a changed item through its existing check. */
-export const isMoveEndBack: IsMoveEndBack = (end) => {
-  const state = readMoveEndUndo(end);
-  return (
-    !!state &&
-    !state.isUndone &&
-    (end.items.length === 0 ||
-      "keys" in
-        itemsToReopenOf(end, state.items, canRestoreTodoItems, backendPrefix()))
-  );
-};
 
 /** Reopen exactly the tap's steps; every written event cites the accepted end it takes back. */
 export function restoreMatter(

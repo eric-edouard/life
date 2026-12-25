@@ -3,10 +3,14 @@ import type { FileCursor } from "../../core/jsonl";
 import { readLogSince } from "../../core/jsonl";
 import { CHAT_CHANGES } from "../../core/paths";
 import { withReadOnlyDb } from "../../core/sqlite";
+import type { StylePeople } from "../../memory/communication-styles/communication-style-read";
 import {
+  chatOfRef,
+  messagingOfSource,
   readCanonicalChatRef,
   readOnce,
   readStyleOf,
+  readStylePeople,
   styleTargetOfChat,
 } from "../../memory/communication-styles/communication-style-read";
 import type { StyleMade } from "../../memory/communication-styles/communication-styles";
@@ -18,12 +22,6 @@ import {
   dropStyleWants,
   readStyleWants,
 } from "../../memory/communication-styles/record-style-wants";
-import type { StylePeople } from "../../memory/communication-styles/style-samples";
-import {
-  chatOfRef,
-  messagingOfSource,
-  readStylePeople,
-} from "../../memory/communication-styles/style-samples";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   OWNER_REQUESTS,

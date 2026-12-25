@@ -4,13 +4,13 @@ import { withoutUnsafePaymentDetails } from "../../memory/lookups/payment-eviden
 import { isMoveEndBack } from "../../memory/matters/matter-controls";
 import type { MoveEnded } from "../../memory/matters/matter-direct";
 import { shownMoveEndsOf } from "../../memory/matters/matter-direct";
-import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
+import { agentQuestionCheckOf } from "../../memory/needs-owner/owner-request-model";
 import type { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { shownOutcomeOf } from "../../memory/owner-requests/submitted-request-events";
 import { actOutcomeOf } from "../../memory/owner-requests/submitted-request-state";
-import { withNetworkIdentity } from "../../memory/people/network-identity";
+import { withNetworkIdentity } from "../../memory/people/read-people";
 import type { readPeople } from "../../memory/people/read-people";
 import { shownCardOf } from "../../memory/refs/refs";
 import { readEventZone } from "../../memory/time/zone-store";

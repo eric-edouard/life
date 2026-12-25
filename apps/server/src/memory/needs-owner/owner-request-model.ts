@@ -98,11 +98,7 @@ import {
 import { voiceConfirmationsOf } from "./voice-owner-requests";
 import { ownerStepRequestsOf } from "./your-move";
 
-export {
-  byAsked,
-  requestsOnMatterOf,
-  requestsWithoutMatterByPartyOf,
-} from "./owner-request-views";
+export { byAsked, requestsOnMatterOf } from "./owner-request-views";
 
 // Requests for the owner: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
 // shown with its evidence while something rides on it (Life uses its guess meanwhile), or a request an agent
@@ -765,3 +761,14 @@ export const openRequestsForOwnerOf = (
     isWaitingOnOwner: isWaitingOnOwner(c),
     pushId: pushIdOf(c.ref, key),
   }));
+
+export {
+  agentQuestionCheckOf,
+  agentQuestionVersionOf,
+  revisionShownOf,
+} from "./submitted-request-summary";
+export {
+  readSubmittedRequestVersion,
+  readSubmittedRequestVersionAndClosures,
+  readVersionClosures,
+} from "./submitted-request-version-reads";

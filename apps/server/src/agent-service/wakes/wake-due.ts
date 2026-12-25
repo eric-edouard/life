@@ -55,7 +55,7 @@ import {
   workerSkillLines,
   skillContextOf,
   readSkillSelections,
-} from "../../memory/reads/skill-guidance";
+} from "../../memory/reads/memory-holdings";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";

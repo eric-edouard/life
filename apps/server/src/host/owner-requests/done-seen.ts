@@ -14,7 +14,7 @@ import {
   payeeNamesOf,
 } from "../../memory/asks/needs";
 import type { LookForDone } from "../../memory/needs-owner/answer-owner-request";
-import { recordDoneSeenIfOpen } from "../../memory/needs-owner/checked-background-writes";
+import { recordDoneSeenIfOpen } from "../../memory/needs-owner/answer-owner-request";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { fixesNow } from "../../memory/owner-requests/requests-for-owner";
 import type {

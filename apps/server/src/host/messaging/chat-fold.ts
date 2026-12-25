@@ -17,8 +17,7 @@ import {
   OWNER_REQUESTS,
 } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { readPeopleStamp } from "../../memory/people/people-stamp";
-import { readPeople } from "../../memory/people/read-people";
+import { readPeople, readPeopleStamp } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { readFiles } from "../../memory/units/read-files";

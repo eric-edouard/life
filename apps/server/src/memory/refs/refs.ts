@@ -362,3 +362,5 @@ export function isDerivedRefOf(id: string): boolean {
 /** `text` with each link to a record down to its words, for where no link can be drawn. */
 export const linkWordsOf = (text: string) =>
   text.replaceAll(/\[([^\]]*)\]\(life:[^)]*\)/gu, "$1");
+
+export { SubmittedRequestId, latestInUseOf } from "./ref-kinds";

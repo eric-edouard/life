@@ -16,7 +16,7 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { recordDeliveredIfPending } from "../../memory/needs-owner/checked-background-writes";
+import { recordDeliveredIfPending } from "../../memory/needs-owner/answer-owner-request";
 import type { GateVerdict } from "../../memory/owner-requests/gate-verdict";
 import {
   effectsOf,

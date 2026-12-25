@@ -190,3 +190,6 @@ export function replyHourOf(rows: readonly ExchangeCounts[], now: Date) {
     ? (median(hours) ?? undefined)
     : undefined;
 }
+
+export type { ExchangeReadWork } from "./exchange-reads";
+export { EXCHANGE_READ_SLACK, readExchangeReadWork } from "./exchange-reads";

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { SubmittedRequestId } from "../../memory/refs/ref-kinds";
+import { SubmittedRequestId } from "../../memory/refs/refs";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 

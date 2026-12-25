@@ -16,7 +16,7 @@ import type { SourceName } from "../../core/source-name";
 import { openWritable } from "../../core/sqlite";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import { FRESHEN_MS } from "../../memory/owner-requests/draft-send-parts";
+import { FRESHEN_MS } from "../../memory/owner-requests/owner-request-delivery";
 import { chatRefOf } from "../../memory/refs/refs";
 import type { IndexedSource } from "../../memory/search/search";
 import { indexChatsOnce } from "../../memory/search/search";

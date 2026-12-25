@@ -48,3 +48,12 @@ export {
   readOf,
 } from "./read-person-page";
 export { readSourceUse, sourceUseLine, sourceUseText } from "./source-use";
+
+export {
+  mainSkillIndex,
+  readLearnedSkillsCatalog,
+  readSkillDetail,
+  readSkillSelections,
+  skillContextOf,
+  workerSkillLines,
+} from "./skill-guidance";

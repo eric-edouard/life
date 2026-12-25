@@ -595,3 +595,12 @@ export function readSystemResourceSamples(now = clock(), dir = LOG_DIR) {
   const hour = back.toReversed();
   return { hour, latest: hour.at(-1) ?? null, observedAt };
 }
+
+export type {
+  Basis,
+  Spend,
+  SpendKind,
+  SpendProvider,
+  TurnSpent,
+} from "./spends";
+export { spendOfTurn, spendsOf, spendsOfVoice } from "./spends";

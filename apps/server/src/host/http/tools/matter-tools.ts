@@ -15,8 +15,10 @@ import {
 } from "../../../memory/needs-owner/matter-list";
 import { requestsOnMatterOf } from "../../../memory/needs-owner/owner-request-model";
 import type { RequestForOwner } from "../../../memory/owner-requests/requests-for-owner";
-import { withNetworkIdentities } from "../../../memory/people/network-identity";
-import { readPeople } from "../../../memory/people/read-people";
+import {
+  readPeople,
+  withNetworkIdentities,
+} from "../../../memory/people/read-people";
 import { dayNow } from "../../../memory/time/zone-store";
 import {
   readActiveAgentOf,

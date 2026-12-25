@@ -5,11 +5,11 @@ import type { readMatterRecords } from "../../memory/matters/matters";
 import { readWithPeople } from "../../memory/people/closeness";
 import type { ConversationSummaryWork } from "../../memory/people/conversation-summaries";
 import { readConversationSummaryWork } from "../../memory/people/conversation-summaries";
-import type { ExchangeReadWork } from "../../memory/people/exchange-reads";
+import type { ExchangeReadWork } from "../../memory/people/exchange-counts";
 import {
   EXCHANGE_READ_SLACK,
   readExchangeReadWork,
-} from "../../memory/people/exchange-reads";
+} from "../../memory/people/exchange-counts";
 import type { People } from "../../memory/people/read-people";
 import { readPeopleWithStamp } from "../../memory/people/read-people";
 import { dayStart, lastDays } from "../../memory/time/zone-store";

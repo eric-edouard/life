@@ -4,7 +4,7 @@ import { z } from "zod";
 import { byInstant, clock } from "../../core/clock";
 import { CHAT_CHANGES } from "../../core/paths";
 import { withReadOnlyDb } from "../../core/sqlite";
-import type { Reader } from "../../memory/corrections/visibility";
+import type { Reader } from "../../memory/corrections/corrections";
 import { readDraftLaterChanges } from "../../memory/owner-requests/defer-owner-request";
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";

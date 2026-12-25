@@ -41,8 +41,8 @@ import {
   offersOf,
   openById,
 } from "../../../memory/reads/memory-holdings";
-import { SubmittedRequestId } from "../../../memory/refs/ref-kinds";
 import {
+  SubmittedRequestId,
   askDeepLinkOf,
   chatRefOf,
   deepLinkOf,

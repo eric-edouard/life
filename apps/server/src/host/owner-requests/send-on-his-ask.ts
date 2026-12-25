@@ -7,16 +7,16 @@
 import { clock } from "../../core/clock";
 import { isSendable } from "../../memory/asks/draft";
 import { effectOf } from "../../memory/matters/instructions";
-import { draftPersonOf } from "../../memory/owner-requests/draft-ask";
+import {
+  PARTLY_UNCONFIRMED,
+  TURNED_AWAY,
+} from "../../memory/owner-requests/owner-request-delivery";
 import {
   requestInstructionsOf,
   withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
 import { hasOptionMarkWhere } from "../../memory/owner-requests/request-submission";
-import {
-  PARTLY_UNCONFIRMED,
-  TURNED_AWAY,
-} from "../../memory/owner-requests/send-outcome";
+import { draftPersonOf } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   readAll,

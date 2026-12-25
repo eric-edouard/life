@@ -545,3 +545,5 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
     situations: targets.length,
   });
 }
+
+export { projectSituations } from "./project-situations";

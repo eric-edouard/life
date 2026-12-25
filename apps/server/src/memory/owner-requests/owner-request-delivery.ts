@@ -113,3 +113,8 @@ export function deliveredAtOf(d: Gated, now = clock()) {
   const shown = d.shownAt ? Date.parse(d.shownAt) : Number.POSITIVE_INFINITY;
   return iso(Math.min(ungatedShowsAt(d), shown));
 }
+
+export type { CardStep } from "./draft-send-parts";
+export { FRESHEN_MS, STEP, isAsStamped } from "./draft-send-parts";
+export type { HeldNow } from "./send-outcome";
+export { PARTLY_UNCONFIRMED, TURNED_AWAY } from "./send-outcome";

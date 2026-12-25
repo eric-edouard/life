@@ -41,8 +41,7 @@ import {
 import { readRefsProblem, readsOnce } from "../../memory/lookups/find-refs";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import type { People } from "../../memory/people/read-people";
-import { readPeople } from "../../memory/people/read-people";
-import { withWakingSenders } from "../../memory/people/read-waking-sender";
+import { readPeople, withWakingSenders } from "../../memory/people/read-people";
 import {
   holdEvents,
   lookAgainAt,

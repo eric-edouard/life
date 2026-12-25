@@ -68,6 +68,8 @@ const RAW: Record<string, string> = {
   "memory/lookups/payment-evidence.ts":
     "a payment card's safety check reads its evidence raw (pending cards stay, a stated limit)",
   "memory/reads/source-use.ts": "per-source counts for the nightly report",
+  "memory/search/episode-index-sync.ts":
+    "the searched-episodes projection sync",
   "memory/search/index-dirty.ts": "the index's dirty set",
   "memory/search/index-writer.ts": "the index writer",
   "memory/units/coverage.ts": "capture coverage",

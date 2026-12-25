@@ -7,10 +7,10 @@ import {
   isBeingMade,
   readCanonicalChatRef,
   readOnce,
+  readStylePeople,
   styleTargetOfChat,
 } from "../../memory/communication-styles/communication-style-read";
 import { styleOrWant } from "../../memory/communication-styles/record-style-wants";
-import { readStylePeople } from "../../memory/communication-styles/style-samples";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { readTranslateInto } from "../../memory/identity/languages";
 import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";

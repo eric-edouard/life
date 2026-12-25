@@ -1,7 +1,17 @@
 import { HOUR } from "../../core/clock";
 import type { Correction } from "../../records/correction";
+import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
 import type { LedgerTodoItem } from "../../todo-list/todo-items-from-ledger";
-import { isTickedOrRemoved } from "../../todo-list/todo-items-from-ledger";
+import {
+  isTickedOrRemoved,
+  todoItemsOf,
+} from "../../todo-list/todo-items-from-ledger";
+import { deletionsNow, readCorrections } from "../corrections/corrections";
+import { reopenedAtOf } from "../corrections/status-folds";
+import { readLedger } from "../ledger/read-ledger";
+import { MATTER_LOG } from "../store/memory-paths";
+import { isOpenMatter, stepOfRef } from "./matter-events";
+import { readMatterWithEvents } from "./matter-index-reads";
 
 // His Undo of his Mark step done or Drop on a your move card: the one rule for whether it may still be taken back, read by
 // `read_life_conversation` (its settled card), `read_matter` (a step's `undo`) and the writer (host's `undoMoveEnd`). Pure.
@@ -103,3 +113,93 @@ export function itemsToReopenOf(
   }
   return { keys };
 }
+
+/** The accepted suffix and current state from one indexed snapshot; absent if another change settled the tap. */
+export function logBackOf(
+  matter: string,
+  anchor: string | undefined,
+  steps: readonly string[],
+  file: string
+) {
+  if (anchor === undefined || anchor === "") {
+    return undefined;
+  }
+  const current = readMatterWithEvents(matter, deletionsNow(), file);
+  if (
+    !current ||
+    (current.now.mergedInto !== undefined && current.now.mergedInto !== "")
+  ) {
+    return undefined;
+  }
+  const at = current.events.findIndex((e) => e.id === anchor);
+  if (at === -1) {
+    return undefined;
+  }
+  const ids = new Set(
+    steps.flatMap((ref) => {
+      const step = stepOfRef(current.now, ref);
+      return step ? [step.id] : [];
+    })
+  );
+  const suffix = current.events.slice(at + 1);
+  if (
+    !suffix.every(
+      (e) =>
+        e.by === "owner" &&
+        e.undoes === anchor &&
+        (e.kind === "reopened" ||
+          (e.kind === "step_reopened" &&
+            e.step !== undefined &&
+            ids.has(e.step)))
+    )
+  ) {
+    return undefined;
+  }
+  return { hasRestoration: suffix.length > 0, now: current.now };
+}
+
+/** Compute eligibility and completion together, without reading the index again. */
+function readMoveEndUndo(end: MoveEnded) {
+  const current = logBackOf(
+    end.matter,
+    end.matterEventId,
+    end.steps,
+    MATTER_LOG
+  );
+  if (!current) {
+    return undefined;
+  }
+  const items = todoItemsOf(readLedger());
+  const observations = end.steps.filter((ref) => ref.startsWith("obs_"));
+  const reopened = reopenedAtOf(
+    observations.length > 0 ? readCorrections() : []
+  );
+  const isUndone =
+    current.hasRestoration &&
+    isOpenMatter(current.now) &&
+    !end.steps.some((ref) => Boolean(stepOfRef(current.now, ref)?.ending)) &&
+    end.items.every((key) =>
+      [...items.values()].some((it) => it.key === key && !isTickedOrRemoved(it))
+    ) &&
+    observations.every(
+      (ref) => Date.parse(reopened.get(ref) ?? "") >= Date.parse(end.at)
+    );
+  return { isUndone, items };
+}
+
+export const isStoreBack = (end: MoveEnded) => {
+  const state = readMoveEndUndo(end);
+  return !!state && !state.isUndone;
+};
+
+/** Shared by the thread and matter read; the writer reports a changed item through its existing check. */
+export const isMoveEndBack: IsMoveEndBack = (end) => {
+  const state = readMoveEndUndo(end);
+  return (
+    !!state &&
+    !state.isUndone &&
+    (end.items.length === 0 ||
+      "keys" in
+        itemsToReopenOf(end, state.items, canRestoreTodoItems, backendPrefix()))
+  );
+};

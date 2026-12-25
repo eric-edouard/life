@@ -23,7 +23,7 @@ import {
   askFilePathOf,
   isAskFileId,
   readImageType,
-} from "../memory/asks/review-files";
+} from "../memory/asks/needs";
 import {
   deletionsNow,
   readCorrections,
@@ -53,7 +53,7 @@ export {
   isAskFileId,
   readImageType,
   readReviewFileType,
-} from "../memory/asks/review-files";
+} from "../memory/asks/needs";
 
 /** Cursor key storing authorized ownership records for kept private files (`kept-file:<id>`). */
 export const keptFileOwnerCursorOf = (id: string) => `kept-file:${id}`;
