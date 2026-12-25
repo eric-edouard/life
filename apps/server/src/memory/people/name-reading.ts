@@ -31,7 +31,9 @@ const contactKeyFrom = (nameOrHandle: string, from?: HandleFrom) =>
     ? contactKeyOf(nameOrHandle)
     : writtenContactKeyOf(
         nameOrHandle,
-        !!from && !!sourceOf(from)?.hasPhoneHandles
+        from !== undefined &&
+          from !== "" &&
+          sourceOf(from)?.hasPhoneHandles === true
       );
 
 /** Whether a card's handle and a name or handle as written are one: a key in common, or the same phone or email. */
@@ -51,7 +53,7 @@ export const isSameNameOrHandle = (
  * never meets an id "336…".
  */
 const kindKeysOf = (nameOrHandle: string, key: string | undefined) =>
-  key
+  key !== undefined && key !== ""
     ? [nameOrHandle.trim(), nameOrHandle.trim().toLowerCase(), `\0${key}`]
     : keysOf(nameOrHandle);
 
@@ -95,7 +97,7 @@ const handleIndex = (people: Person[]) => ({
     people.flatMap((p) =>
       phonesAndEmailsOf(p).flatMap((h) => {
         const key = contactKeyOf(h);
-        return key ? [[key, p.id] as const] : [];
+        return key !== undefined && key !== "" ? [[key, p.id] as const] : [];
       })
     )
   ),
@@ -122,7 +124,7 @@ function wordOf(corrections: Correction[]) {
     )) {
       if (c.kind === "not-this-person") {
         not.add(`${k}|${c.person}`);
-      } else if (c.inConversation) {
+      } else if (c.inConversation !== undefined && c.inConversation !== "") {
         saidIn.set(`${c.inConversation}|${k}`, c.person);
       } else {
         said.set(k, c.person);
@@ -165,7 +167,7 @@ export function readingOf(
   for (const c of contacts) {
     for (const s of c.handles) {
       const key = contactKeyOf(s);
-      if (key) {
+      if (key !== undefined && key !== "") {
         card(carded.contact, key, c.id);
         continue;
       }
@@ -182,7 +184,7 @@ export function readingOf(
     key: string | undefined,
     ks: string[]
   ) =>
-    key
+    key !== undefined && key !== ""
       ? index.contact.get(key)
       : ks.map((k) => index.exact.get(k)).find(Boolean);
   // A phone or an email (it has a contact key) meets only truth/'s and a card's phones and emails, anything else only
@@ -197,7 +199,10 @@ export function readingOf(
     const words = kindKeysOf(nameOrHandle, key);
     const truth = meet(handles, key, ks.slice(0, 2));
     // A name as the voice server gives it, its parentheses left out ("Jean (Me)").
-    const bare = key ? "" : nameKey(nameOrHandle.trim().replace(PAREN, ""));
+    const bare =
+      key !== undefined && key !== ""
+        ? ""
+        : nameKey(nameOrHandle.trim().replace(PAREN, ""));
     const named = bare ? names.get(bare) : undefined;
     const guesses = words.map((k) => guessed.get(k));
     const onCard =
@@ -205,23 +210,43 @@ export function readingOf(
     const isShared =
       !!bare && (names.get(bare) === null || cardNames.get(bare) === null);
     // His word said of this very conversation is more specific than any ruling-out of the name everywhere.
-    const here = inConversation
-      ? words.flatMap((k) => saidIn.get(`${inConversation}|${k}`) ?? [])
-      : [];
+    const here =
+      inConversation !== undefined && inConversation !== ""
+        ? words.flatMap((k) => saidIn.get(`${inConversation}|${k}`) ?? [])
+        : [];
     const tiers: (readonly [Reading["by"], string | null | undefined])[] = [
       ...here.map((r) => ["his word", r] as const),
       ...words.map((k) => ["his word", said.get(k)] as const),
-      ["truth", truth && `person:${truth}`],
-      ["truth", named && `person:${named}`],
-      ["contacts", onCard && `person:${onCard}`],
+      [
+        "truth",
+        truth !== undefined && truth !== "" ? `person:${truth}` : undefined,
+      ],
+      [
+        "truth",
+        named !== null && named !== undefined && named !== ""
+          ? `person:${named}`
+          : undefined,
+      ],
+      [
+        "contacts",
+        onCard !== null && onCard !== undefined && onCard !== ""
+          ? `person:${onCard}`
+          : undefined,
+      ],
       ...guesses.map((g) => ["guess", g?.person] as const),
       ...guesses.map((g) => ["guess", g && `person:${g.id}`] as const),
     ];
     const found = tiers.find(
       ([, r]) =>
-        r && (here.includes(r) || !words.some((k) => not.has(`${k}|${r}`)))
+        r !== null &&
+        r !== undefined &&
+        r !== "" &&
+        (here.includes(r) || !words.some((k) => not.has(`${k}|${r}`)))
     );
-    return found?.[1] ? { by: found[0], isShared, ref: found[1] } : null;
+    const ref = found?.[1];
+    return found && ref !== null && ref !== undefined && ref !== ""
+      ? { by: found[0], isShared, ref }
+      : null;
   };
   // His word on a lid, either way, is about the lid: the bridge's phone is never read for it (so a person he ruled
   // out never comes back through the phone, a card, or a fold).
@@ -235,12 +260,17 @@ export function readingOf(
     inConversation?: string
   ): Reading | null => {
     const phone = lidPhones.get(nameOrHandle.trim());
-    return (
-      (phone &&
-        !keysOf(nameOrHandle).some((k) => heard.has(k)) &&
-        read(phone)) ||
-      read(nameOrHandle, from, inConversation)
-    );
+    if (
+      phone !== undefined &&
+      phone !== "" &&
+      !keysOf(nameOrHandle).some((k) => heard.has(k))
+    ) {
+      const hit = read(phone);
+      if (hit) {
+        return hit;
+      }
+    }
+    return read(nameOrHandle, from, inConversation);
   };
 }
 

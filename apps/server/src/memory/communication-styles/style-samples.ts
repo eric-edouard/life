@@ -116,7 +116,7 @@ const eventOf = (source: string, m: ChatMessage): SourceEvent => ({
   fromMe: m.fromMe,
   id: m.id,
   sender: m.sender,
-  source: source as SourceEvent["source"],
+  source,
   text: m.call ? "" : m.text,
 });
 
@@ -229,6 +229,6 @@ export async function readStylePeople(): Promise<StylePeople> {
   const people = await readPeople();
   return {
     paged: await pagedNow(people),
-    resolve: (h, s) => people.resolve(h, s as SourceEvent["source"]),
+    resolve: (h, s) => people.resolve(h, s),
   };
 }

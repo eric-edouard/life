@@ -250,8 +250,12 @@ export function stepQuoteOf(
     ref: step.ref,
     text: step.quote,
     where: [
-      step.by && byOf(people, step.by),
-      source && sourceByName(source)?.label,
+      typeof step.by === "string" && step.by !== ""
+        ? byOf(people, step.by)
+        : undefined,
+      source !== undefined && source !== ""
+        ? sourceByName(source)?.label
+        : undefined,
       plain(step.day),
     ]
       .filter(Boolean)
@@ -300,11 +304,13 @@ export function nameGroupsOf<L extends NameLine>(c: {
   unresolved: readonly NameRow[];
 }) {
   const keyOf = (r: NameRow) => nameKey(r.nameAsWritten) || r.nameAsWritten;
-  const placed = c.unresolved.filter((r) => !c.people.resolve(r.nameAsWritten));
+  const placed = c.unresolved.filter(
+    (r) => (c.people.resolve(r.nameAsWritten) ?? "") === ""
+  );
   const rowsBy = Map.groupBy(placed, keyOf);
   const open = [
     ...Map.groupBy(
-      placed.filter((r) => r.observation),
+      placed.filter((r) => r.observation !== undefined && r.observation !== ""),
       keyOf
     ),
   ].flatMap(([key, rows]) => {
@@ -338,7 +344,7 @@ export function nameGroupsOf<L extends NameLine>(c: {
     .map(({ key, names, rows }) => {
       const lines = [...new Set(rows.map((r) => r.observation))].flatMap(
         (id) => {
-          const l = id ? byId.get(id) : undefined;
+          const l = id !== undefined && id !== "" ? byId.get(id) : undefined;
           return l && c.kept.has(l.id) ? [l] : [];
         }
       );

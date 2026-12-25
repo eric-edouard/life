@@ -233,7 +233,7 @@ test("the judgment is checked: a person not asked about, twice, or a level out o
         model: "m",
         prompt: "memory-closeness.v1",
         run: "r",
-      } as never,
+      },
     }
   );
   expect(invalid).toBe(3);

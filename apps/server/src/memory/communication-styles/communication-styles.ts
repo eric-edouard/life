@@ -100,7 +100,7 @@ export function styleLines(reply: unknown, sample: StyleSample) {
       quotes,
       text,
       writer,
-      ...(source && sources.has(source as SourceEvent["source"]) && { source }),
+      ...(source && sources.has(source) && { source }),
     });
     return l.success ? [l.data] : [];
   });

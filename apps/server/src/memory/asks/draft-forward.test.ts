@@ -64,7 +64,7 @@ const chatSource = (
     const e = events().find((x) => x.id === id);
     return e && { first: e.at, last: e.at };
   },
-  name: name as never,
+  name,
   read: () => events(),
   send: {
     block: async () => undefined,

@@ -570,16 +570,15 @@ test("a paged person's style made from a want or an event reads their own sample
     chat: string,
     i: number,
     fromMe: boolean
-  ): SourceEvent =>
-    ({
-      at: new Date(NOW.getTime() - (i + 1) * DAY).toISOString(),
-      chat,
-      fromMe,
-      id: `${source}:${chat}/${i}`,
-      sender: fromMe ? "Test Owner" : "Test Ana",
-      source,
-      text: `${source} ${fromMe ? "mine" : "theirs"} ${i}`,
-    }) as SourceEvent;
+  ): SourceEvent => ({
+    at: new Date(NOW.getTime() - (i + 1) * DAY).toISOString(),
+    chat,
+    fromMe,
+    id: `${source}:${chat}/${i}`,
+    sender: fromMe ? "Test Owner" : "Test Ana",
+    source,
+    text: `${source} ${fromMe ? "mine" : "theirs"} ${i}`,
+  });
   const events = [0, 1, 2, 3, 4, 5].flatMap((i) => [
     event("imessage", "+15550000001", i, i % 2 === 0),
     event("mail", "thread-ana", i, i % 2 === 1),
