@@ -1,6 +1,7 @@
 import { clock, daysBefore } from "../core/clock";
 import type { Episode } from "../records/episode";
 import { DAY_RECORD_READ, DayRecord } from "../records/model-analysis-result";
+import { readEpisodesOverlapping } from "./index/memory-reads";
 import { doneOnOf } from "./lookups/read-open-items";
 import type { MatterView } from "./matters/matters";
 import {
@@ -21,7 +22,6 @@ import type { Step } from "./runs/run";
 import { begin, inputsOf, readsOf } from "./runs/run";
 import { READ_REPLIES } from "./store/memory-paths";
 import { dayNow, dayStart, localDate } from "./time/zone-store";
-import { inDays } from "./time/zone-time";
 import { DAYS } from "./units/gather";
 
 // The day records (docs/glossary.md): one model call per closed day, the night after it, writing what the day was —
@@ -152,8 +152,9 @@ export async function dayRecords(
   // the last day is the records' input, as of today `dueContext`'s.
   const records = kept?.records ?? (await readMatterRecords(people));
   const shared = {
-    all: records.episodes.filter(
-      inDays({ from: daysBefore(first, 2), to: daysBefore(last, -2) })
+    all: readEpisodesOverlapping(
+      { from: daysBefore(first, 2), to: daysBefore(last, -2) },
+      people.corrections
     ),
     ledger: records.ledger,
     matters: matterBookAndRecordsOf(records, dayNow()),

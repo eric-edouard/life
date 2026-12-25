@@ -11,6 +11,7 @@ import { storeFiles } from "../../voice-server/voice-store";
 import { ACCESS_STATUSES } from "../asks/access";
 import { COMPUTER_HANDOFFS } from "../asks/computer-handoff";
 import { deletionsNow } from "../corrections/corrections";
+import { readObservationsForIdsAndSubjects } from "../index/memory-reads";
 import { ICON_PICKS } from "../ledger/icon-picks";
 import { INSTRUCTIONS } from "../matters/instructions";
 import { readGateMatters } from "../matters/matter-delivery";
@@ -25,6 +26,7 @@ import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import { PROJECT_SITUATIONS } from "../pages/situation-parts";
 import { readAtOrganizationPairs } from "../people/at-organization";
 import { pagedNow } from "../people/closeness";
+import { peopleReadsOf } from "../people/people-reads";
 import { readPeopleStamp } from "../people/people-stamp";
 import {
   peopleStampOf,
@@ -163,6 +165,23 @@ async function buildBaseProjection(today: string) {
     pagedNow(people),
   ]);
   await letWaitingRequestsRun();
+  const samePersons = samePersonPairsOf(people);
+  const extraObs = await readObservationsForIdsAndSubjects(
+    {
+      ids: unresolved.flatMap((r) =>
+        r.observation !== undefined && r.observation !== ""
+          ? [r.observation]
+          : []
+      ),
+      subjects: [
+        ...people.inferred.map((p) => `person:${p.id}`),
+        ...people.ambiguousCards.map((a) => a.card),
+        ...samePersons.flatMap((p) => [p.guess, p.other]),
+      ],
+    },
+    peopleReadsOf(people)
+  );
+  await letWaitingRequestsRun();
   const storedMatters = readGateMatters(deletionsNow(), people.refOf);
   await letWaitingRequestsRun();
   const matters = liveMatterBook(records, today);
@@ -174,10 +193,20 @@ async function buildBaseProjection(today: string) {
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
       : []
   );
-  const lines = records.observations;
+  const seenIds = new Set(records.observations.map((o) => o.id));
+  const lines = [
+    ...records.observations,
+    ...extraObs.observations.filter((o) => !seenIds.has(o.id)),
+  ];
   const kept = new Set(
     lines
-      .filter((o) => o.importance >= KEEP_AT && !records.retired.has(o.id))
+      .filter(
+        (o) =>
+          o.importance >= KEEP_AT &&
+          !(
+            records.retired.has(o.id) || extraObs.statusInputs.retired.has(o.id)
+          )
+      )
       .map((o) => o.id)
   );
   const nameGroups = nameGroupsOf({
@@ -212,7 +241,7 @@ async function buildBaseProjection(today: string) {
     people,
     places: readPlaces(),
     records,
-    samePersons: samePersonPairsOf(people),
+    samePersons,
     storedMatters,
     titles,
     today,

@@ -502,7 +502,7 @@ export function syncObservationsInDb(
             dropMonth(month);
           }
           const insObs = db.query(
-            "insert or replace into observation_lines (id, month, unit, date, at, channel, source_ref, importance, when_day, made_run, made_hash, raw_json) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "insert or replace into observation_lines (id, month, unit, date, at, channel, type, source_ref, importance, when_day, made_run, made_hash, raw_json) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
           );
           const insSubj = db.query(
             "insert or ignore into obs_subjects_raw values (?, ?)"
@@ -517,6 +517,7 @@ export function syncObservationsInDb(
               o.date,
               o.at,
               o.source.channel,
+              o.type,
               refKeyOf(sourceRefOf(o.source.channel, o.source.ref)),
               o.importance,
               o.when ?? null,

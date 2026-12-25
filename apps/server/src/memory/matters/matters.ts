@@ -1,5 +1,6 @@
-import { clock } from "../../core/clock";
+import { clock, daysBefore } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
+import type { Episode } from "../../records/episode";
 import type { NextStep } from "../../records/matter";
 import type {
   MatterNow,
@@ -16,15 +17,15 @@ import {
   outdatedBy,
   reopenedAtOf,
 } from "../corrections/status-folds";
-import { episodesWhere, readBy } from "../episodes/read-episodes";
+import { readBy } from "../episodes/read-episodes";
 import { OWNER } from "../identity/read-truth";
 import {
   readEpisodesForUnits,
+  readMatterRecordInputs,
   readStepBookInputs,
   readStepObservationRefs,
 } from "../index/memory-reads";
 import { readLedger } from "../ledger/read-ledger";
-import { observationsNow } from "../observations/observations-now";
 import {
   inheritEndings,
   READ_AGAIN,
@@ -45,7 +46,7 @@ import {
   SUPERSESSIONS,
   UNRESOLVED,
 } from "../store/memory-paths";
-import { localDate } from "../time/zone-store";
+import { dayNow, localDate } from "../time/zone-store";
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
 import { matterOverridesNow } from "./instructions";
 import { asleepUntilOf } from "./matter-asleep";
@@ -104,14 +105,19 @@ let keptMatterRecords:
     }
   | undefined;
 
-/** The records every matter's steps are read from, as they stand today: episodes, observations, ledger. Kept until their stamp moves. */
+/** The records every matter's steps and open owner steps are read from, as they stand today: indexed step/actionable observations, step episodes, ledger. Kept until their stamp moves. */
 export async function readMatterRecords(
   people: People & { peopleStamp?: string }
 ) {
   const load = async () => {
-    const episodes = await episodesWhere(() => true);
-    await letWaitingRequestsRun();
-    const now = await observationsNow(people);
+    const stored = readUnmergedMatters(deletionsNow());
+    const { episodes, now } = await readMatterRecordInputs(
+      {
+        recentFromDay: daysBefore(dayNow(), 1),
+        stepRefs: stored.flatMap((m) => m.steps.map(stepRefOf)),
+      },
+      peopleReadsOf(people)
+    );
     await letWaitingRequestsRun();
     return recordsOf(people, episodes, now, readLedger());
   };
@@ -138,10 +144,8 @@ export async function readMatterRecords(
 
 const recordsOf = (
   people: People,
-  episodes: Awaited<ReturnType<typeof episodesWhere>>,
-  now: Awaited<ReturnType<typeof observationsNow>> & {
-    extraAtById?: ReadonlyMap<string, string>;
-  },
+  episodes: Episode[],
+  now: Awaited<ReturnType<typeof readStepBookInputs<Shown>>>["now"],
   ledger: ReturnType<typeof readLedger>
 ): Omit<MatterRecords, "observations"> & {
   episodes: typeof episodes;
@@ -157,7 +161,7 @@ const recordsOf = (
   const atOf = new Map<string, string>([
     ...episodes.map((e): [string, string] => [e.id, episodeAt(e)]),
     ...observations.map((o): [string, string] => [o.id, o.at]),
-    ...(now.extraAtById ?? []),
+    ...now.extraAtById,
   ]);
   const reopenedAt = reopenedAtOf(people.corrections);
   const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
@@ -322,10 +326,10 @@ const matterRecordsStampOf = (
   peopleStamp: string,
   extra: readonly string[] = []
 ) =>
-  `${peopleStamp}/${readChangeStamp([EPISODES, EXTRACTED, LEDGER, OBSERVATIONS, SUPERSESSIONS, UNRESOLVED, ...extra])}`;
+  `${peopleStamp}/${readChangeStamp([EPISODES, EXTRACTED, LEDGER, MATTER_LOG, OBSERVATIONS, SUPERSESSIONS, UNRESOLVED, ...extra])}`;
 /** What last changed in what the matter book is read from (the records and the matter log), units aside, with `extra`: one key for every cache of the book. */
 export const matterBookStampOf = (extra: readonly string[] = []) =>
-  matterRecordsStampOf(readPeopleStamp(), [MATTER_LOG, ...extra]);
+  matterRecordsStampOf(readPeopleStamp(), extra);
 
 /** The live matter book: the indexed matter log projected with his instructions and the records. */
 export const liveMatterBook = (

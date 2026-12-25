@@ -588,7 +588,7 @@
     ],
     "due": "2026-12-31",
     "issue": 3005,
-    "max": 2,
+    "max": 0,
     "until": "B-MATTERS reads matters by id (C2, readEpisodesByIds) and deletes observationsNow, episodesWhere and their private whole readers"
   },
   {
