@@ -3,13 +3,12 @@ package com.ericedouard.life.messaging
 import android.graphics.ImageDecoder
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.ericedouard.life.connector.CHAT_FILE_TOKEN
-import com.ericedouard.life.connector.ChatFileForm
-import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.files.CHAT_FILE_TOKEN
+import com.ericedouard.life.files.ChatFileForm
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.readChatFile
-import com.ericedouard.life.connector.readChatFileBytes
+import com.ericedouard.life.files.readChatFile
+import com.ericedouard.life.files.readChatFileBytes
 import com.ericedouard.life.files.FileIntake
 import java.io.File
 import java.io.IOException

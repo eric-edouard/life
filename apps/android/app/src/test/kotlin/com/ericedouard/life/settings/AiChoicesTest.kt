@@ -5,6 +5,17 @@ import kotlinx.serialization.json.JsonNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.ericedouard.life.settings.agents.AISelection
+import com.ericedouard.life.settings.ai.AccountDefaults
+import com.ericedouard.life.settings.ai.AiChoice
+import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.ai.MonthSpending
+import com.ericedouard.life.settings.ai.agentAccounts
+import com.ericedouard.life.settings.ai.agentNotes
+import com.ericedouard.life.settings.ai.memoryChoices
+import com.ericedouard.life.settings.ai.spendingAmounts
+import com.ericedouard.life.settings.ai.stepped
+import com.ericedouard.life.settings.ai.typedNumber
 
 /** What each AI choice says and sends: the iPhone's cases. */
 class AiChoicesTest {

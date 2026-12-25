@@ -39,7 +39,7 @@ import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
-import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.shell.Page
@@ -98,6 +98,7 @@ data class CardPage(val ref: String) : Page {
         PageFrame(app, "From Life", field = { AskField(
             app, AskedFrom(open = activeRef, title = ask?.title?.take(500)),
             prompt = if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
+            isSendBlocked = phase == CardLoadPhase.Loading,
         )
     }) { padding ->
             ScrollingColumn(padding) {
@@ -174,6 +175,8 @@ data class CardPage(val ref: String) : Page {
                             api = app.store::api,
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                             adminRuns = app.store.adminRuns,
+                            draftEdits = app.draftEdits,
+                            onCommitEdit = { app.commitDraftEdit() },
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(

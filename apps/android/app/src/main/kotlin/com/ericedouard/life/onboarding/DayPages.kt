@@ -41,20 +41,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.ComputerSignInOffer
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.cancelComputerSignIn
-import com.ericedouard.life.connector.changeSetting
-import com.ericedouard.life.connector.finishComputerSignIn
-import com.ericedouard.life.connector.readComputerSignIn
-import com.ericedouard.life.connector.startComputerSignIn
 import com.ericedouard.life.messaging.NetworkMark
 import com.ericedouard.life.settings.ChoiceRow
-import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.changeSetting
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.settings.with
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -90,7 +85,7 @@ fun ComputerMomentPage(
 ) {
     val canSignInOnPhone = stepId in ComputerSignInOffer.steps
     var showSheet by remember(stepId) { mutableStateOf(false) }
-    var usePhoneSignIn by remember(stepId) { mutableStateOf(canSignInOnPhone && !isLit) }
+    var usePhoneSignIn by remember(stepId) { mutableStateOf(false) }
 
     if (usePhoneSignIn && !isLit) {
         PhoneSignInStep(
@@ -110,9 +105,10 @@ fun ComputerMomentPage(
             foot = {
                 if (isLit) {
                     Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
+                } else if (canSignInOnPhone) {
+                    Pill("Sign in", primary = true, Modifier.fillMaxWidth()) { usePhoneSignIn = true }
                 } else {
-                    val label = if (canSignInOnPhone) "Sign in" else "Open it on my computer"
-                    Pill(label, primary = true, Modifier.fillMaxWidth()) { showSheet = true }
+                    Pill("Open it on my computer", primary = true, Modifier.fillMaxWidth()) { showSheet = true }
                 }
             },
         )

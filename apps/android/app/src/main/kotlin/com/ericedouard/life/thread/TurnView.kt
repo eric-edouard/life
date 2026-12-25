@@ -58,8 +58,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
-import com.ericedouard.life.connector.FailureAction
-import com.ericedouard.life.connector.Handed
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsArea
@@ -231,6 +229,16 @@ private fun Answer(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (live != null) {
             live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
+            live.loadingBlock?.let { kind ->
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 96.dp)
+                        .clip(RoundedCornerShape(Brand.block)).background(Brand.current.tint)
+                        .padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    QuietNote(if (kind == "visual") "Making picture…" else "Loading…")
+                }
+            }
             InlineFaceIDRow(live, app)
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest)
@@ -246,7 +254,8 @@ private fun Answer(
             if (entry.answer.isNullOrBlank()) {
                 entry.memoryReceipt?.takeIf { !it.isEmpty }?.let { WriteReceiptRow(it, app) }
             }
-            entry.reminder?.let { ReminderAnswers(it, app) }
+            val shownReminders = entry.reminders.ifEmpty { listOfNotNull(entry.reminder) }
+            if (shownReminders.isNotEmpty()) ReminderRows(shownReminders, app, isLatest = isLatest)
             Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
             HandedRows(entry.handed)
         }
@@ -378,11 +387,13 @@ private fun Ending(
                 voicePairingId = voicePairingId,
                 onConfirmFinished = onVoiceConfirmFinished,
             )
+        } else if (entry.spokenTurn != null) {
+            BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
         } else {
             Failure(entry.failure)
         }
         when {
-            isVoiceConfirmed || (voiceClip != null && voicePairingId != null) -> {}
+            isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
             entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) {
                 app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
             }

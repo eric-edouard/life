@@ -22,6 +22,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.answers.answerRequestForOwner
 
 /** A send Life gave no answer to, from the tap to the wire and back: the errors are the ones the app really makes. */
 class UnsureAnswerTest {

@@ -3,8 +3,8 @@ package com.ericedouard.life.onboarding
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.core.net.toUri
-import com.ericedouard.life.connector.ComputerSignInStart
 import com.ericedouard.life.connector.LifeError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -15,9 +15,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun customTabIntent(url: String): Intent =
     Intent(Intent.ACTION_VIEW, url.toUri()).apply {
         addCategory(Intent.CATEGORY_BROWSABLE)
-        // Standard Custom Tabs protocol extra: Chrome/Firefox/Edge render it as an in-app tab sharing their cookies.
-        putExtra("android.support.customtabs.extra.SESSION", null as android.os.IBinder?)
-        putExtra("android.support.customtabs.extra.SHOW_TITLE", true)
+        // Standard Custom Tabs protocol extras: Chrome/Firefox/Edge render it as an in-app tab sharing their cookies.
+        putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
+        putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1)
     }
 
 /** Opens `url` in a Custom Tab or default browser. Returns false if no browser can handle HTTPS. */

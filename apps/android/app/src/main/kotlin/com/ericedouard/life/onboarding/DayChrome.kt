@@ -32,8 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.readReporting
-import com.ericedouard.life.connector.setReporting
+import com.ericedouard.life.settings.readReporting
+import com.ericedouard.life.settings.setReporting
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.small

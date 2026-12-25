@@ -3,7 +3,6 @@ package com.ericedouard.life.onboarding
 import androidx.compose.runtime.Composable
 import com.ericedouard.life.App
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.connector.ComputerSignInOffer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeEndpoint
@@ -55,13 +54,31 @@ class SetupWalkPairingIsolationTest {
         assertFalse(store.record.isOpen)
 
         // Different computer resets walk state and reopens, keeping hasNoPendant.
+        setup.dayStage = DayStage.Moment(SetupPage.Chats)
+        setup.dayVisited += SetupPage.Chats
+        setup.hasStartedDay = true
         setup.begin(on = "MACKEY_TWO")
         assertTrue(store.record.isOpen)
+        assertTrue(setup.isShowing)
+        assertEquals(DayStage.Intro, setup.dayStage)
+        assertTrue(setup.dayVisited.isEmpty())
+        assertFalse(setup.hasStartedDay)
         assertFalse(store.record.hasCompletedFlow)
         assertTrue(store.record.hasNoPendant)
         assertNull(setup.resumePage)
         assertTrue(setup.laterSetupPages.isEmpty())
         assertEquals("MACKEY_TWO", store.record.computer)
+
+        // Deferring marks isShowing false without closing the record.
+        setup.isPutOff = true
+        assertFalse(setup.isShowing)
+        assertTrue(store.record.isOpen)
+        setup.reopen() // already open, no-op
+        setup.close()
+        assertFalse(setup.isShowing)
+        setup.reopen()
+        assertTrue(setup.isShowing)
+        assertEquals(DayStage.Intro, setup.dayStage)
     }
 
     @Test fun originVsMacLinkFormatDifferenceDoesNotReset() {

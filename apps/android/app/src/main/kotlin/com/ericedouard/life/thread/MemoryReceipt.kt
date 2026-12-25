@@ -1,7 +1,6 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.MainSessionAct
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor

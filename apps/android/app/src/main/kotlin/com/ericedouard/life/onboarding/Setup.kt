@@ -35,6 +35,13 @@ sealed interface SetupStage {
     data object AllSet : SetupStage
 }
 
+/** Stage currently displayed by the Day setup walk, held on `Setup` so chat sign-in returns cleanly. */
+sealed interface DayStage {
+    data object Intro : DayStage
+    data class Moment(val page: SetupPage) : DayStage
+    data object Finale : DayStage
+}
+
 /**
  * The phone's setup: which steps are left, and the flow through them. The steps are listed as it opens, so a permission
  * granted meanwhile never moves the ones he has yet to see; one that has something to ask only now joins them. `isDone` is read again by `refresh`, as he comes back to the app.
@@ -83,6 +90,24 @@ class Setup(
     /** Temporarily set aside when the computer didn't answer; setup comes back next launch. */
     var isPutOff by mutableStateOf(false)
 
+    /** True while setup is open and not deferred to the next launch. */
+    val isShowing: Boolean get() = record.isOpen && !isPutOff
+
+    /** Day walk navigation state, kept on `Setup` so returning from pushed sign-in screens preserves progress. */
+    var dayStage by mutableStateOf<DayStage>(DayStage.Intro)
+    val dayVisited = mutableStateListOf<SetupPage>()
+    var isFromDay by mutableStateOf(false)
+    var hasPlayedDay by mutableStateOf(false)
+    var hasStartedDay by mutableStateOf(false)
+
+    private fun resetDayUi() {
+        dayStage = DayStage.Intro
+        dayVisited.clear()
+        isFromDay = false
+        hasPlayedDay = false
+        hasStartedDay = false
+    }
+
     init {
         refresh()
         if (record.isOpen) start()
@@ -103,7 +128,10 @@ class Setup(
     fun begin(on: String? = null) {
         val next = record.begun(on)
         val switched = next.computer != record.computer && record.computer != null && on != null
-        if (switched) walkCursor = SetupWalkCursor()
+        if (switched) {
+            resetDayUi()
+            walkCursor = SetupWalkCursor()
+        }
         if (next == record && !switched) return
         isPutOff = false
         record = next
@@ -125,12 +153,14 @@ class Setup(
     /** Clears pairing-bound walk cursor & in-memory session state on unpair/re-pair. */
     fun resetWalk() {
         isPutOff = false
+        resetDayUi()
         walkCursor = SetupWalkCursor()
     }
 
     /** Marks the Day walk complete and closes setup. */
     fun completeFlow() {
         isPutOff = false
+        resetDayUi()
         walkCursor = SetupWalkCursor()
         record = record.copy(isOpen = false, hasCompletedFlow = true)
     }
@@ -144,6 +174,7 @@ class Setup(
     fun reopen() {
         if (record.isOpen) return
         isPutOff = false
+        resetDayUi()
         walkCursor = SetupWalkCursor()
         record = record.copy(isOpen = true, isAgain = true, later = emptySet())
         start()
@@ -179,6 +210,7 @@ class Setup(
     }
 
     fun close() {
+        resetDayUi()
         record = record.copy(isOpen = false)
     }
 

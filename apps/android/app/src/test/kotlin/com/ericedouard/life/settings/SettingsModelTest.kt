@@ -30,6 +30,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.phone.ComputerSleep
+import com.ericedouard.life.settings.phone.SleepChoices
+import com.ericedouard.life.settings.privacy.choose
 
 /** His changes end to end against a made-up Life on the loopback: shown at once, asked first, refused, out of reach. */
 class SettingsModelTest {
@@ -484,6 +487,31 @@ class SettingsModelTest {
         assertEquals("the second switch never goes", 1, sleeps().size)
         assertEquals("Not now.", model.refusal(NEVER))
         assertNull(choices.pending)
+    }
+
+    @Test fun refusedEditsStayListedUntilDismissedOrPairingChanges() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        refusal = "Pick Auto, Light or Dark."
+        model.change(model.setting("look"), JsonPrimitive("dark"))
+        settled()
+        assertEquals(listOf("look" to "Pick Auto, Light or Dark."), model.refusedEdits)
+        // A plain refresh clears inline `refusal`, while Connection's list holds it until dismissed.
+        refusal = null
+        model.refresh()
+        assertNull(model.refusal("look"))
+        assertEquals(listOf("look" to "Pick Auto, Light or Dark."), model.refusedEdits)
+        model.dismissRefusal("look")
+        assertTrue(model.refusedEdits.isEmpty())
+
+        // Pairing switch also wipes kept refusals so another Life's edit never leaks.
+        refusal = "Not now."
+        model.change(model.setting("look"), JsonPrimitive("dark"))
+        settled()
+        assertEquals(1, model.refusedEdits.size)
+        store.held = store.held!!.copy(pairingId = "pairing-2")
+        model.refresh()
+        assertTrue(model.refusedEdits.isEmpty())
     }
 
     private companion object {

@@ -1,5 +1,6 @@
 package com.ericedouard.life.onboarding
 
+import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,7 +35,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.location.LocationStep
+import com.ericedouard.life.location.mayAlwaysLocate
 import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.toasts.ToastRoom
@@ -46,13 +49,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-/** Stage currently displayed by the Day setup walk. */
-private sealed interface DayStage {
-    data object Intro : DayStage
-    data class Moment(val page: SetupPage) : DayStage
-    data object Finale : DayStage
-}
 
 /**
  * The phone's Day setup walk (`OnboardingFlowView.swift`), shown in place of the tabs until "Open Life":
@@ -70,13 +66,11 @@ fun SetupScreen(app: App) {
 
     val walk = buildWalk(app, settingsModel.view, settingsModel.integrations)
     var previousWalk by remember { mutableStateOf(walk) }
-
-    var stage by remember { mutableStateOf<DayStage>(DayStage.Intro) }
     var isResuming by remember { mutableStateOf(false) }
-    val visited = remember { mutableStateListOf<SetupPage>() }
-    var isFromDay by remember { mutableStateOf(false) }
-    var hasPlayedDay by remember { mutableStateOf(false) }
 
+    val stage = setup.dayStage
+    val visited = setup.dayVisited
+    val isFromDay = setup.isFromDay
     val canClose = setup.record.isAgain && stage == DayStage.Intro
     val activePage = (stage as? DayStage.Moment)?.page
     val activePhoneStep: SetupStep? = when (activePage) {
@@ -97,16 +91,18 @@ fun SetupScreen(app: App) {
 
     LaunchedEffect(pairingStatus.life) {
         if (pairingStatus.life == null) {
-            visited.clear()
-            isFromDay = false
-            hasPlayedDay = false
-            stage = DayStage.Intro
             setup.resetWalk()
             return@LaunchedEffect
         }
+        // Returning from a pushed chat sign-in keeps the current Day walk state intact.
+        if (setup.hasStartedDay) {
+            reread()
+            return@LaunchedEffect
+        }
+        setup.hasStartedDay = true
         val saved = setup.resumePage
         if (saved == null) {
-            stage = DayStage.Intro
+            setup.dayStage = DayStage.Intro
             reread()
             return@LaunchedEffect
         }
@@ -121,16 +117,16 @@ fun SetupScreen(app: App) {
         if (currentWalk.standing(saved) == SetupWalk.Standing.Open && saved !in setup.laterSetupPages) {
             visited.clear()
             visited += saved
-            stage = DayStage.Moment(saved)
+            setup.dayStage = DayStage.Moment(saved)
         } else {
             val next = currentWalk.next(saved, setup.laterSetupPages)
             if (next != null) {
                 visited.clear()
                 visited += next
                 setup.stands(next)
-                stage = DayStage.Moment(next)
+                setup.dayStage = DayStage.Moment(next)
             } else {
-                stage = DayStage.Finale
+                setup.dayStage = DayStage.Finale
             }
         }
         isResuming = false
@@ -152,7 +148,7 @@ fun SetupScreen(app: App) {
             if (next != null) {
                 visited += next
                 setup.stands(next)
-                stage = DayStage.Moment(next)
+                setup.dayStage = DayStage.Moment(next)
             }
         }
     }
@@ -163,7 +159,7 @@ fun SetupScreen(app: App) {
     }
 
     DisposableEffect(setup) {
-        onDispose { if (!setup.record.isOpen) undo() }
+        onDispose { if (!setup.isShowing) undo() }
     }
 
     fun advance(from: SetupPage?) {
@@ -171,18 +167,18 @@ fun SetupScreen(app: App) {
         if (next != null) {
             visited += next
             setup.stands(next)
-            stage = DayStage.Moment(next)
+            setup.dayStage = DayStage.Moment(next)
         } else {
-            stage = DayStage.Finale
+            setup.dayStage = DayStage.Finale
         }
     }
 
     fun leave(page: SetupPage, how: DayLeave) {
         undo()
         if (how == DayLeave.Later) setup.leavePage(page)
-        if (isFromDay) {
-            isFromDay = false
-            stage = DayStage.Finale
+        if (setup.isFromDay) {
+            setup.isFromDay = false
+            setup.dayStage = DayStage.Finale
         } else {
             advance(page)
         }
@@ -198,22 +194,23 @@ fun SetupScreen(app: App) {
     val goBack = {
         undo()
         when {
-            stage is DayStage.Moment && isFromDay -> {
-                isFromDay = false
-                stage = DayStage.Finale
+            stage is DayStage.Moment && setup.isFromDay -> {
+                setup.isFromDay = false
+                setup.dayStage = DayStage.Finale
             }
             stage is DayStage.Moment && visited.size > 1 -> {
                 visited.removeAt(visited.lastIndex)
                 val target = visited.last()
                 setup.stands(target)
-                stage = DayStage.Moment(target)
+                setup.dayStage = DayStage.Moment(target)
             }
             canClose -> setup.close()
         }
     }
 
+    // Phone steps (including Pendant's "Finish later") already render their own exit control in the page body.
     val canLeaveLater = activePage != null &&
-        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place) &&
+        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place, SetupPage.Pendant) &&
         walk.standing(activePage) != SetupWalk.Standing.Lit
 
     BackHandler(canGoBack, goBack)
@@ -325,11 +322,11 @@ fun SetupScreen(app: App) {
                 DayStage.Finale -> DayFinale(
                     app = app,
                     walk = walk,
-                    hasPlayed = hasPlayedDay,
-                    onPlayed = { hasPlayedDay = true },
+                    hasPlayed = setup.hasPlayedDay,
+                    onPlayed = { setup.hasPlayedDay = true },
                     onSetUp = { page ->
-                        isFromDay = true
-                        stage = DayStage.Moment(page)
+                        setup.isFromDay = true
+                        setup.dayStage = DayStage.Moment(page)
                     },
                     onFinish = {
                         setup.completeFlow()
@@ -352,7 +349,7 @@ private fun PhoneStepInDay(
     isLit: Boolean,
     leave: (DayLeave) -> Unit,
 ) {
-    val isDone = isLit || step.isDone(app)
+    val isDone = isLit || app.setup.has(step)
     val leaveLater = { leave(DayLeave.Later) }
     DayPage(
         heading = step.title,
@@ -374,11 +371,11 @@ private fun PhoneStepInDay(
     )
 }
 
-/** Builds the live `SetupWalk` from computer reads and Android permission facts. */
+/** Builds the live `SetupWalk` from computer reads and observable `Setup.has(...)` facts. */
 private fun buildWalk(
     app: App,
-    view: com.ericedouard.life.settings.SettingsView?,
-    integrations: List<com.ericedouard.life.settings.Integration>?,
+    view: SettingsView?,
+    integrations: List<Integration>?,
 ): SetupWalk {
     val steps = view?.setupSteps
     val list = when {
@@ -386,16 +383,24 @@ private fun buildWalk(
         steps == null -> SetupWalk.StepList.Older
         else -> SetupWalk.StepList.Steps(steps)
     }
+    // Unconditionally observe all three steps so permission grants and pendant pairing trigger recomposition.
+    val hasNotifications = app.setup.has(NotificationsStep)
+    val hasPendant = app.setup.has(PendantStep)
+    val hasLocationStep = app.setup.has(LocationStep)
+    val hasLocation = app.getApplication<Application>().mayAlwaysLocate()
     // Health Connect is O2; interview runs in the thread once setup finishes.
-    val phone = mapOf(
-        "notifications" to NotificationsStep.isDone(app),
-        "location" to LocationStep.isDone(app),
-    )
+    // Omit location when no pendant is paired and location isn't granted so Place stays Absent, not falsely Lit.
+    val phone = buildMap {
+        put("notifications", hasNotifications)
+        if (hasLocation || app.store.pendant.recorder != null) {
+            put("location", hasLocationStep)
+        }
+    }
     return SetupWalk(
         list = list,
         integrations = integrations,
         phone = phone,
-        hasPendantHere = PendantStep.isDone(app),
+        hasPendantHere = hasPendant,
         hasNoPendant = app.setup.record.hasNoPendant,
     )
 }

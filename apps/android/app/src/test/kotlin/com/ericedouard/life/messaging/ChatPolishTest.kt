@@ -1,7 +1,5 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.LifeAPI
 import java.time.Instant
 import java.time.LocalDate

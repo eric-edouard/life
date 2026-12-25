@@ -3,7 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.changeAiAccount
+import com.ericedouard.life.settings.ai.changeAiAccount
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -1,6 +1,5 @@
 package com.ericedouard.life.onboarding
 
-import com.ericedouard.life.connector.ComputerSignInStart
 import com.ericedouard.life.connector.LifeError
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -37,6 +36,12 @@ class SignInListenerTest {
     @Test fun onlyAnHttpsPageComingBackToThisDeviceIsCaught() {
         assertEquals(50_244, SignInPage.parse(pageUrl(50_244))?.port)
         assertEquals("localhost", SignInPage.parse(pageUrl(1455, host = "localhost"))?.host)
+        val plusState = SignInPage.parse(pageUrl(50_244, state = "abc+def%2Bghi"))
+        assertEquals("abc+def+ghi", plusState?.state)
+        assertEquals(
+            "http://127.0.0.1:50244/callback?state=abc+def%2Bghi&code=x+y",
+            plusState?.callback("GET /callback?state=abc+def%2Bghi&code=x+y HTTP/1.1"),
+        )
         for (refused in listOf(
             pageUrl(50_244).replace("https:", "http:"),
             pageUrl(50_244, host = "example.test"),

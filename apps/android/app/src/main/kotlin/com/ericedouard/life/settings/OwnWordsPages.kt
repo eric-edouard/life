@@ -1,8 +1,13 @@
 package com.ericedouard.life.settings
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -14,12 +19,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.SectionHeading
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.small
 import java.time.Instant
 
 /** His instructions of one kind, newest first, with a way to add one. `detail` says what one did, in place of its status. */
@@ -29,7 +39,7 @@ internal fun OwnWordsList(
 ) {
     val model = app.store.instructions
     val clock = hisClock()
-    val held = model.view?.inForce?.filter(lines)?.sortedByDescending { it.at }
+    val held = model.view?.genericLines?.filter(lines)?.sortedByDescending { it.at }
     var showsAll by rememberSaveable { mutableStateOf(false) }
     SettingsHeading(title)
     when {
@@ -59,9 +69,59 @@ private fun NotReadYet(app: App) {
     if (model.problem != null) Pill("Try again", primary = false, Modifier.inset.padding(vertical = 4.dp)) { model.readAgain() }
 }
 
+/** How Life handles one matter or person (`HowLifeHandles.swift`, rows A184 & A187): reuses the exact Settings editor
+ * without adding duplicate horizontal gutter inside `ScrollingColumn`. */
+@Composable
+internal fun HowLifeHandles(
+    app: App,
+    title: String,
+    own: Set<String>,
+    reaching: Set<String>,
+    scope: String,
+) {
+    val brand = Brand.current
+    val model = app.store.instructions
+    WhileInFront { if (model.view == null) model.refresh() }
+    val (ownLines, broaderLines) = model.view?.handling(own, reaching) ?: (emptyList<Instruction>() to emptyList())
+    val clock = hisClock()
+    val now = Instant.now()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeading(title)
+        if (ownLines.isEmpty() && broaderLines.isEmpty()) {
+            BasicText("Follows your defaults.", style = small(brand.muted))
+        }
+        ownLines.forEach { line ->
+            InstructionHandleRow("“${line.ownWords}”", line.status(now, clock)) { app.pages.open(OwnWordsPage(line.id)) }
+        }
+        broaderLines.forEach { line ->
+            InstructionHandleRow("“${line.ownWords}”", line.name?.let { "From $it" } ?: line.status(now, clock)) {
+                app.pages.open(OwnWordsPage(line.id))
+            }
+        }
+        Pill("Add rule", primary = false) {
+            app.pages.open(OwnWordsPage(id = null, defaultScope = scope))
+        }
+    }
+}
+
+@Composable
+private fun InstructionHandleRow(words: String, detail: String?, onClick: () -> Unit) {
+    val brand = Brand.current
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        BasicText(words, style = body(brand.ink))
+        if (!detail.isNullOrBlank()) BasicText(detail, style = small(brand.muted))
+    }
+}
+
 /** One of his instructions, in his own words, to change or remove; and how Life understands it. Null `id`: a new one, on how
- * Life works. */
-data class OwnWordsPage(val id: String?) : SettingsPlace {
+ * Life works (or on `defaultScope` when opened from a matter or person). */
+data class OwnWordsPage(
+    val id: String?,
+    val defaultScope: String? = null,
+) : SettingsPlace {
     /** What `InstructionsModel` knows a change made here by. */
     private val subject: String get() = id ?: "instruction.new"
 
@@ -109,7 +169,7 @@ data class OwnWordsPage(val id: String?) : SettingsPlace {
             isTried = true
             when {
                 isEmpty -> {}
-                line == null -> change(app, InstructionChange.Apply(InstructionRequest(EVERYTHING, said, said)))
+                line == null -> change(app, InstructionChange.Apply(InstructionRequest(defaultScope ?: EVERYTHING, said, said)))
                 said == line.ownWords -> close(app)
                 else -> line.rewritten(said)?.let { change(app, InstructionChange.Apply(it)) } ?: askLife(app, line, said)
             }
@@ -148,8 +208,9 @@ internal fun EarlierInstructions(app: App) {
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
     WhileInFront { model.refresh() }
     val view = model.view ?: return NotReadYet(app)
-    if (view.history.isEmpty()) Said("No earlier instructions", isLarge = true)
-    for (line in view.history) {
+    val history = view.genericHistory
+    if (history.isEmpty()) Said("No earlier instructions", isLarge = true)
+    for (line in history) {
         val canRestore = line.restoration(Instant.now()) != null
         PlainRow(
             "“${line.ownWords}”", listOfNotNull(clock.moment(line.at), line.understanding, line.status(Instant.now(), clock)).joinToString("\n"),

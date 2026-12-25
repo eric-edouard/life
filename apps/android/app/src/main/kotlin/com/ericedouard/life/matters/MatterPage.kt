@@ -54,12 +54,12 @@ import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenInLifeToggleRow
+import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -90,10 +90,22 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
     @Composable override fun Content(app: App) {
         val matter = app.matters[id]
         val name = matter?.name ?: name
-        PageFrame(app, "Matter", field = { AskField(app, AskedFrom(open = id, title = name?.take(500)), prompt = "Tell Life about this…", matter = id) }) { padding ->
+        var problem by remember(id) { mutableStateOf<String?>(null) }
+        var attempt by remember(id) { mutableIntStateOf(0) }
+        PageFrame(
+            app,
+            "Matter",
+            field = {
+                AskField(
+                    app,
+                    AskedFrom(open = id, title = name?.take(500)),
+                    prompt = "Tell Life about this…",
+                    matter = id,
+                    isSendBlocked = matter == null && problem == null,
+                )
+            },
+        ) { padding ->
             ScrollingColumn(padding) {
-                var problem by remember(id) { mutableStateOf<String?>(null) }
-                var attempt by remember(id) { mutableIntStateOf(0) }
                 val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
                 // While the answer to his tap is lost, each time Life answers the thread may be the time it can say.
                 val lostSince = if (app.matters.isUnsettled(id)) app.thread.pagesRead else 0
@@ -160,6 +172,8 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
                     visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                    draftEdits = app.draftEdits,
+                    onCommitEdit = { app.commitDraftEdit() },
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
@@ -217,6 +231,13 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         }
         if (matter.unknowns.isNotEmpty()) Section("Open questions") { matter.unknowns.forEach { BasicText("• $it", style = body(brand.muted)) } }
     }
+    HowLifeHandles(
+        app = app,
+        title = "How Life handles this",
+        own = setOf("matter:${matter.id}"),
+        reaching = emptySet(),
+        scope = "matter:${matter.id}",
+    )
 }
 
 @Composable

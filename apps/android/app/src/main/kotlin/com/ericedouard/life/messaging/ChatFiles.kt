@@ -1,7 +1,6 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 
 /**
  * Pure rules for attaching files in a chat composer (A244) and prefetching the newest chats (A237).

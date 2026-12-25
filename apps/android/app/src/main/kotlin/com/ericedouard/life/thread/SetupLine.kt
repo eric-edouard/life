@@ -5,7 +5,6 @@ import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.phoneSignInNetwork
 import com.ericedouard.life.answers.signInNetwork
-import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.SettingsPath
 

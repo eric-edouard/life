@@ -13,8 +13,8 @@ import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.onboarding.SetupWalkCursor
+import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.push.NotificationWordingStore
-import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.thread.ReplyStore
 import com.ericedouard.life.thread.ReminderRingerStore
 import com.ericedouard.life.thread.ToldStore

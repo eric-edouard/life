@@ -446,7 +446,7 @@ test("a cold HealthKit wake restores the sleep observer synchronously after setu
     reader.indexOf("task = Task {")
   );
   expect(launch).toContain(
-    "if UserDefaults.standard.bool(forKey: Self.sleepObserverKey)"
+    "if UserDefaults.standard.bool(forKey: Self.sleepWatchKey)"
   );
   expect(launch).toContain("installSleepObserverIfNeeded()");
   expect(launch).not.toContain("isProtectedDataAvailable");
@@ -455,7 +455,7 @@ test("a cold HealthKit wake restores the sleep observer synchronously after setu
   );
   expect(reader).toContain("if syncOnLaunch { await sync(client()) }");
   expect(reader).toContain(
-    "UserDefaults.standard.set(asked, forKey: Self.sleepObserverKey)"
+    "UserDefaults.standard.set(asked, forKey: Self.sleepWatchKey)"
   );
 });
 

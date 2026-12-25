@@ -5,9 +5,8 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isRedoing
-import com.ericedouard.life.connector.NextCalendarEvent
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.settings.AgentWork
+import com.ericedouard.life.thread.ThreadPage
+import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.shell.ScreenLink
 import java.io.File
 import java.net.URLEncoder

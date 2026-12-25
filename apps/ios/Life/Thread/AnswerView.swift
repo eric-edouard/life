@@ -92,19 +92,10 @@ struct AnswerView: View {
                 Group {
                     switch item {
                     case .markdown(let text, let isLive):
-                        if isLive && !text.contains("```") && !text.contains("\n|") {
-                            LiveWords(text)
-                                .font(.threadBody)
-                                .foregroundStyle(Palette.fg)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .disabled(true)
-                                .allowsHitTesting(false)
-                        } else {
-                            MarkdownView(text: text, isAnswer: true)
-                                .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                                .disabled(isLive)
-                                .allowsHitTesting(!isLive)
-                        }
+                        MarkdownView(text: text, isAnswer: true, isLive: isLive)
+                            .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
+                            .disabled(isLive)
+                            .allowsHitTesting(!isLive)
                         if !isLive, let ref = unfolded[i] {
                             LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
                         }

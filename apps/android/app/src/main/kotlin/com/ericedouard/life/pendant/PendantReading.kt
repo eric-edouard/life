@@ -1,6 +1,6 @@
 package com.ericedouard.life.pendant
 
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 
 /**
  * What the Pendant page says of the pendant at one moment: its state in one line, and each problem once with what to do.

@@ -1,7 +1,7 @@
 package com.ericedouard.life.onboarding
 
+import java.io.ByteArrayOutputStream
 import java.net.URI
-import java.net.URLDecoder
 
 /**
  * A sign-in page this phone can finish (`SignInPage.swift`): HTTPS only, redirecting back to a single loopback
@@ -59,7 +59,26 @@ data class SignInPage(
             }
         }
 
-        private fun decode(part: String): String =
-            runCatching { URLDecoder.decode(part, Charsets.UTF_8.name()) }.getOrDefault(part)
+        /** RFC 3986 percent-decoding: preserves literal `+` instead of turning it into a space. */
+        private fun decode(part: String): String {
+            if ('%' !in part) return part
+            val out = ByteArrayOutputStream(part.length)
+            var i = 0
+            while (i < part.length) {
+                val ch = part[i]
+                if (ch == '%' && i + 2 < part.length) {
+                    val hi = part[i + 1].digitToIntOrNull(16)
+                    val lo = part[i + 2].digitToIntOrNull(16)
+                    if (hi != null && lo != null) {
+                        out.write((hi shl 4) or lo)
+                        i += 3
+                        continue
+                    }
+                }
+                out.write(ch.toString().toByteArray(Charsets.UTF_8))
+                i++
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
     }
 }
