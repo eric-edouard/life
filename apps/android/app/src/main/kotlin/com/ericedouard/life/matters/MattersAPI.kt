@@ -6,6 +6,7 @@ import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.failingAsLifeError
+import com.ericedouard.life.ui.PluginAnnotation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -80,6 +81,8 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     val sources: List<Source> = emptyList(),
     /** Optional bespoke visual briefing, lossy-decoded; suppressed when closed (`Matter.activeVisual`). */
     @Serializable(with = RequestForOwner.LossyVisualReader::class) val visual: RequestForOwner.CardVisual? = null,
+    /** Quiet annotations attached to this matter by enabled plugins. */
+    val annotations: List<PluginAnnotation> = emptyList(),
 ) {
     /** Model-written headline and open pieces (`matterBriefing`). */
     data class Briefing(val headline: String? = null, val parts: List<Part> = emptyList())

@@ -203,6 +203,10 @@ public protocol LifeAPI: Sendable {
     func cancelComputerSignIn(flow: String) async throws
     /// One real notification with fixed words, to prove they arrive: whether Apple took it (`POST /notifications-test`).
     func sendTestNotification() async throws -> Bool
+    /// Turns a 1-tap plugin annotation action into an owner approval card (`POST /plugins/propose-action`).
+    func proposePluginAction(
+        pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
+    ) async throws -> PluginActionProposalResponse
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
     func reportToDeveloper(_ report: PhoneReport) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
@@ -246,6 +250,12 @@ extension LifeAPI {
 
     public func searchChatMessages(q: String, limit: Int? = nil) async throws -> ChatMessageSearchReply {
         ChatMessageSearchReply()
+    }
+
+    public func proposePluginAction(
+        pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
+    ) async throws -> PluginActionProposalResponse {
+        throw LifeError.refused("Plugin actions are unavailable")
     }
 
     public func readChatList(
@@ -777,6 +787,12 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func sendTestNotification() async throws -> Bool { try await client.sendTestNotification() }
+
+    public func proposePluginAction(
+        pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
+    ) async throws -> PluginActionProposalResponse {
+        try await client.proposePluginAction(pluginId: pluginId, action: action, params: params)
+    }
 
     public func reportToDeveloper(_ report: PhoneReport) async throws {
         try await client.reportToDeveloper(report)

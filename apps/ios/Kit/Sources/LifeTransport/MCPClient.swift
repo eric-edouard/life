@@ -394,6 +394,21 @@ public struct MCPClient: Sendable {
         return try await post("notifications-test", [:], as: Sent.self).sent
     }
 
+    func proposePluginAction(
+        pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
+    ) async throws -> PluginActionProposalResponse {
+        struct Body: Encodable {
+            let pluginId: String
+            let action: String
+            let params: [String: PluginAnnotation.Action.ParamValue]?
+        }
+        let data = try await files(
+            method: "POST", path: "plugins/propose-action",
+            body: try JSONEncoder().encode(Body(pluginId: pluginId, action: action, params: params)),
+            type: "application/json", timeout: 25)
+        return try JSONDecoder.json().decode(PluginActionProposalResponse.self, from: data)
+    }
+
     private func post<Answer: Decodable>(
         _ path: String, _ body: [String: String], as _: Answer.Type, timeout: TimeInterval = 30
     ) async throws -> Answer {

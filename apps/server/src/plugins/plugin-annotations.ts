@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { clock } from "../core/clock";
 import { readJsonIfThere, writeJson } from "../core/files";
 import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
@@ -16,6 +17,7 @@ import type {
 import {
   EntityRefKindSchema,
   EntityRefSchema,
+  PluginAnnotationActionSchema,
   PluginAnnotationSchema,
   PluginAnnotationToneSchema,
 } from "../wire/plugin-annotation";
@@ -30,6 +32,7 @@ const entityKeyOf = (kind: EntityRefKind, id: string): string =>
 
 export const PluginAnnotationInputSchema = z
   .object({
+    action: PluginAnnotationActionSchema.optional(),
     detail: z.string().min(1).max(4000).optional(),
     label: z.string().min(1).max(48),
     symbol: z.string().min(1).max(64).optional(),
@@ -38,6 +41,37 @@ export const PluginAnnotationInputSchema = z
   .strict();
 
 export type PluginAnnotationInput = z.infer<typeof PluginAnnotationInputSchema>;
+
+/** Path to the monotonic annotation mutation stamp (`$LIFE_STATE_DIR/plugin-data/annotations.stamp`). */
+export function annotationsStampPath(dataRoot = defaultDataRoot()): string {
+  return join(dataRoot, "annotations.stamp");
+}
+
+/** Reads the current annotation mutation sequence (`0` when absent or unreadable). Pure read-only. */
+export function readAnnotationsStamp(dataRoot = defaultDataRoot()): number {
+  try {
+    const raw = readJsonIfThere<unknown>(annotationsStampPath(dataRoot));
+    if (
+      isObject(raw) &&
+      typeof raw.seq === "number" &&
+      Number.isInteger(raw.seq) &&
+      raw.seq >= 0
+    ) {
+      return raw.seq;
+    }
+    return 0;
+  } catch {
+    return 0;
+  }
+}
+
+function touchAnnotationsStamp(dataRoot: string): void {
+  const next = readAnnotationsStamp(dataRoot) + 1;
+  writeJson(annotationsStampPath(dataRoot), {
+    at: clock().toISOString(),
+    seq: next,
+  });
+}
 
 /** Path to a plugin's persisted annotations file (`$LIFE_STATE_DIR/plugin-data/<id>/annotations.json`). */
 export function pluginAnnotationsPath(
@@ -64,7 +98,10 @@ function readStoredMap(path: string): Record<string, unknown> {
   }
 }
 
-/** Validates and atomically stores one plugin annotation (max 1000 entries per plugin). */
+/**
+ * Validates and atomically stores one plugin annotation with deterministic LRU eviction
+ * (re-setting an existing key moves it to most-recent; inserting past 1000 evicts the oldest key).
+ */
 export function setPluginAnnotation(
   pluginId: string,
   entity: EntityRef,
@@ -75,6 +112,7 @@ export function setPluginAnnotation(
   const validEntity = EntityRefSchema.parse(entity);
   const parsedInput = PluginAnnotationInputSchema.parse(input);
   const annotation = PluginAnnotationSchema.parse({
+    ...(parsedInput.action !== undefined ? { action: parsedInput.action } : {}),
     ...(parsedInput.detail !== undefined ? { detail: parsedInput.detail } : {}),
     label: parsedInput.label,
     pluginId: validId,
@@ -85,16 +123,15 @@ export function setPluginAnnotation(
   const path = pluginAnnotationsPath(validId, dataRoot);
   const stored = readStoredMap(path);
   const key = entityKeyOf(validEntity.kind, validEntity.id);
-  if (
-    !Object.hasOwn(stored, key) &&
-    Object.keys(stored).length >= MAX_ANNOTATIONS_PER_PLUGIN
-  ) {
-    throw new Error(
-      `plugin "${validId}" exceeded max ${MAX_ANNOTATIONS_PER_PLUGIN} annotations`
-    );
-  }
+  const withoutKey = Object.entries(stored).filter(([k]) => k !== key);
+  const keepCount = MAX_ANNOTATIONS_PER_PLUGIN - 1;
+  const kept =
+    withoutKey.length > keepCount
+      ? withoutKey.slice(withoutKey.length - keepCount)
+      : withoutKey;
 
-  writeJson(path, { ...stored, [key]: annotation });
+  writeJson(path, Object.fromEntries([...kept, [key, annotation]]));
+  touchAnnotationsStamp(dataRoot);
   return annotation;
 }
 
@@ -116,6 +153,7 @@ export function deletePluginAnnotation(
     Object.entries(stored).filter(([k]) => k !== key)
   );
   writeJson(path, next);
+  touchAnnotationsStamp(dataRoot);
   return true;
 }
 

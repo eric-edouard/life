@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.failingAsLifeError
+import com.ericedouard.life.ui.PluginAnnotation
 
 /** Someone's page (`<ref>/now`), or null when Life answers in words: it has no page of theirs. */
 suspend fun LifeAPI.readPerson(ref: String): PersonNow? = readPersonRaw(ref).first
@@ -84,6 +85,8 @@ internal fun personNow(text: String): PersonNow? {
     val portrait: Portrait? = null,
     /** Days in touch per year, counted by code. */
     val exchangeCounts: ExchangeCounts? = null,
+    /** Quiet annotations attached to this person by enabled plugins. */
+    val annotations: List<PluginAnnotation> = emptyList(),
 ) {
     /** An app they are reached on, and their accounts there, the last used first. */
     @Serializable data class Reach(val network: String, val label: String, val accounts: List<Account>)

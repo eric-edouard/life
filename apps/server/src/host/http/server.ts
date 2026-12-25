@@ -51,6 +51,7 @@ import {
   minimalGatewayRoutes,
 } from "./minimal-gateway";
 import { phoneReportingRoute } from "./phone-reporting-route";
+import { pluginActionRoutes } from "./plugin-action-route";
 import { notificationsTestRoute } from "./prove-notifications-route";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
@@ -461,6 +462,7 @@ export function publicPortRoutes(
     .route("/", backupRoutes())
     .route("/", computerSignInRoutes())
     .use(bodyLimit({ maxSize: BODY }))
+    .route("/", pluginActionRoutes())
     .route("/", life.app)
     .route("/", createMcp(life.issuer))
     .route("/", brand);

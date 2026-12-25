@@ -105,6 +105,12 @@ struct MatterFullScreenView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Metrics.Spacing.xs)
             }
+            if let matter, !matter.annotations.isEmpty {
+                PluginAnnotationPills(annotations: matter.annotations) { annotation in
+                    door?.open(.pluginAnnotation(annotation), zoom: .system)
+                }
+                .padding(.top, Metrics.Spacing.xs)
+            }
             if let matter, matter.lifecycle == .closing, matter.requestsForOwner.isEmpty {
                 Button("Mark as done") { confirmClose(matter, isDropped: false) }
                     .buttonStyle(.pill(.filled, isBusy: actionState.isRunning))

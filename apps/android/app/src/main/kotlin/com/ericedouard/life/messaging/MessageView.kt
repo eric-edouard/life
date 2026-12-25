@@ -87,6 +87,8 @@ import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.chatColours
+import com.ericedouard.life.ui.PluginAnnotationPills
+import com.ericedouard.life.ui.PluginAnnotationSheet
 import com.ericedouard.life.ui.hueOf
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
@@ -108,6 +110,7 @@ internal fun MessageView(
     onFocus: ((ChatMessage) -> Unit)? = null,
     onSwipeReply: ((ChatMessage) -> Unit)? = null,
     onTapReaction: ((ChatMessage.Reaction) -> Unit)? = null,
+    onTapAnnotation: ((PluginAnnotation) -> Unit)? = null,
 ) {
     val message = row.message
     message.call?.let { call ->
@@ -241,7 +244,13 @@ internal fun MessageView(
             if (message.reactions.isNotEmpty()) Reactions(message.reactions, onTapReaction)
             if (message.annotations.isNotEmpty()) {
                 var selectedAnnotation by remember(message.id) { mutableStateOf<PluginAnnotation?>(null) }
-                AnnotationPills(message.annotations) { selectedAnnotation = it }
+                PluginAnnotationPills(
+                    annotations = message.annotations,
+                    symbolDrawable = ::pluginSymbolDrawable,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) { annotation ->
+                    if (onTapAnnotation != null) onTapAnnotation(annotation) else selectedAnnotation = annotation
+                }
                 selectedAnnotation?.let { annotation ->
                     PluginAnnotationSheet(annotation) { selectedAnnotation = null }
                 }
@@ -508,69 +517,6 @@ internal fun UnreadDivider(modifier: Modifier = Modifier) {
         Box(Modifier.weight(1f).size(height = 1.dp, width = 1.dp).background(brand.ai.copy(alpha = 0.35f)))
         BasicText("New messages", style = small(brand.ai).copy(fontWeight = FontWeight.SemiBold))
         Box(Modifier.weight(1f).size(height = 1.dp, width = 1.dp).background(brand.ai.copy(alpha = 0.35f)))
-    }
-}
-
-@Composable
-private fun AnnotationPills(annotations: List<PluginAnnotation>, onTap: (PluginAnnotation) -> Unit) {
-    val brand = Brand.current
-    Row(
-        Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        annotations.forEach { annotation ->
-            val (fg, bg) = when (annotation.tone) {
-                "info" -> brand.ai to brand.ai.copy(alpha = 0.14f)
-                "caution" -> brand.flag to brand.flag.copy(alpha = 0.12f)
-                "warning" -> brand.flag to brand.flag.copy(alpha = 0.18f)
-                else -> brand.muted to brand.wash
-            }
-            val iconRes = pluginSymbolDrawable(annotation.symbol)
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(bg)
-                    .clickable(role = Role.Button, onClickLabel = annotation.label) { onTap(annotation) }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (iconRes != null) {
-                    Icon(
-                        painter = painterResource(iconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = fg,
-                    )
-                }
-                BasicText(
-                    annotation.label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = small(fg),
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PluginAnnotationSheet(annotation: PluginAnnotation, onDismiss: () -> Unit) {
-    val brand = Brand.current
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = brand.page) {
-        Column(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            BasicText(annotation.label, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
-            BasicText(annotation.pluginId, style = small(brand.muted))
-            val detail = annotation.detail
-            if (!detail.isNullOrBlank()) {
-                BasicText(detail, style = body(brand.ink))
-            }
-        }
     }
 }
 

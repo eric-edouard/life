@@ -146,6 +146,13 @@ struct ChatPage: View {
         if let chat, canDraw {
             VStack(spacing: Metrics.Spacing.zero) {
                 notices
+                if let annotations = chat.annotations, !annotations.isEmpty {
+                    PluginAnnotationPills(annotations: annotations) { annotation in
+                        door.open(.pluginAnnotation(annotation), zoom: .system)
+                    }
+                    .padding(.horizontal, Metrics.Spacing.l)
+                    .padding(.vertical, Metrics.Spacing.xs)
+                }
                 messages(of: chat)
             }
             .transition(Motion.replaces)

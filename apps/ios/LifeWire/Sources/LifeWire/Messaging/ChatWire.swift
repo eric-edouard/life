@@ -408,6 +408,8 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let open: ChatOpen?
     /// A 1:1's person (a merged page's own) and his notify mark on them; nil for a group or no one known.
     public let personNotify: PersonNotify?
+    /// Quiet annotations attached to this chat by enabled plugins; nil when none.
+    public let annotations: [PluginAnnotation]?
 
     /// One member of a merged page, with the capabilities and signals of its own chat.
     public struct Member: Decodable, Sendable, Equatable {
@@ -530,16 +532,86 @@ public struct PluginAnnotation: Codable, Hashable, Sendable {
         case neutral, info, caution, warning, unknown
     }
 
+    /// Optional 1-tap action that proposes an approval card via `POST /plugins/propose-action`.
+    public struct Action: Codable, Hashable, Sendable {
+        /// Arbitrary JSON value preserved verbatim for `params`.
+        public enum ParamValue: Codable, Hashable, Sendable {
+            case string(String)
+            case int(Int)
+            case double(Double)
+            case bool(Bool)
+            case array([ParamValue])
+            case object([String: ParamValue])
+            case null
+
+            public init(from decoder: any Decoder) throws {
+                let c = try decoder.singleValueContainer()
+                if c.decodeNil() {
+                    self = .null
+                } else if let b = try? c.decode(Bool.self) {
+                    self = .bool(b)
+                } else if let i = try? c.decode(Int.self) {
+                    self = .int(i)
+                } else if let d = try? c.decode(Double.self) {
+                    self = .double(d)
+                } else if let s = try? c.decode(String.self) {
+                    self = .string(s)
+                } else if let a = try? c.decode([ParamValue].self) {
+                    self = .array(a)
+                } else if let o = try? c.decode([String: ParamValue].self) {
+                    self = .object(o)
+                } else {
+                    self = .null
+                }
+            }
+
+            public func encode(to encoder: any Encoder) throws {
+                var c = encoder.singleValueContainer()
+                switch self {
+                case .string(let v): try c.encode(v)
+                case .int(let v): try c.encode(v)
+                case .double(let v): try c.encode(v)
+                case .bool(let v): try c.encode(v)
+                case .array(let v): try c.encode(v)
+                case .object(let v): try c.encode(v)
+                case .null: try c.encodeNil()
+                }
+            }
+        }
+
+        public let action: String
+        public let label: String
+        public let params: [String: ParamValue]?
+
+        public init(action: String, label: String, params: [String: ParamValue]? = nil) {
+            (self.action, self.label, self.params) = (action, label, params)
+        }
+    }
+
     public let pluginId: String
     public let label: String
     public let tone: Tone
     public let symbol: String?
     public let detail: String?
+    public let action: Action?
 
     public init(
-        pluginId: String, label: String, tone: Tone = .neutral, symbol: String? = nil, detail: String? = nil
+        pluginId: String, label: String, tone: Tone = .neutral, symbol: String? = nil, detail: String? = nil,
+        action: Action? = nil
     ) {
-        (self.pluginId, self.label, self.tone, self.symbol, self.detail) = (pluginId, label, tone, symbol, detail)
+        (self.pluginId, self.label, self.tone, self.symbol, self.detail, self.action) =
+            (pluginId, label, tone, symbol, detail, action)
+    }
+}
+
+/// Response from `POST /plugins/propose-action` after submitting an owner approval card.
+public struct PluginActionProposalResponse: Decodable, Hashable, Sendable {
+    public let id: String
+    public let ok: Bool
+    public let title: String?
+
+    public init(id: String, ok: Bool, title: String? = nil) {
+        (self.id, self.ok, self.title) = (id, ok, title)
     }
 }
 
@@ -746,6 +818,8 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let isRecipientGuessed: Bool
         /// It asks him to pay (Life's `isPaymentOf`): its Drop says the debt stays owed, as on its card.
         public let isPayment: Bool
+        /// Quiet annotations attached to this draft by enabled plugins.
+        public let annotations: [PluginAnnotation]
 
         public var id: String { requestForOwner }
 
@@ -761,7 +835,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         private enum CodingKeys: String, CodingKey {
             case requestForOwner, cardVersion, at, title, question, context, deadline, draft, matter, multiSelect,
                 notSent, options, remainderOf, typed, handEditedAt, bubblesByOwner, laterUntil, askAgainAt, wroteSince,
-                edits, revision, isRevisable, isRecipientGuessed, isPayment
+                edits, revision, isRevisable, isRecipientGuessed, isPayment, annotations
         }
 
         public init(from decoder: any Decoder) throws {
@@ -793,6 +867,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             isRecipientGuessed =
                 Self.tolerant { try c.decodeIfPresent(Bool.self, forKey: .isRecipientGuessed) } ?? false
             isPayment = Self.tolerant { try c.decodeIfPresent(Bool.self, forKey: .isPayment) } ?? false
+            annotations = Self.tolerant { try c.decodeIfPresent([PluginAnnotation].self, forKey: .annotations) } ?? []
         }
 
         /// A value this build can't read is none.
@@ -805,7 +880,8 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             options: [RequestForOwner.Option], matter: String? = nil, title: String? = nil,
             handEditedAt: String? = nil, wroteSince: RequestForOwner.WroteSince? = nil, typed: Bool = false,
             askAgainAt: Date? = nil, edits: [String] = [], revision: RequestForOwner.Revision? = nil,
-            isRevisable: Bool = false, isRecipientGuessed: Bool = false, isPayment: Bool = false
+            isRevisable: Bool = false, isRecipientGuessed: Bool = false, isPayment: Bool = false,
+            annotations: [PluginAnnotation] = []
         ) {
             (self.requestForOwner, self.cardVersion, self.draft, self.options, self.matter, self.title) = (
                 requestForOwner, cardVersion, draft, options, matter, title
@@ -816,7 +892,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             )
             (bubblesByOwner, laterUntil, self.askAgainAt) = ([], nil, askAgainAt)
             (self.edits, self.revision, self.isRevisable) = (edits, revision, isRevisable)
-            (self.isRecipientGuessed, self.isPayment) = (isRecipientGuessed, isPayment)
+            (self.isRecipientGuessed, self.isPayment, self.annotations) = (isRecipientGuessed, isPayment, annotations)
         }
 
         /// Whether Send waits while Life redrafts it: someone wrote since, and it is not his own typed card.

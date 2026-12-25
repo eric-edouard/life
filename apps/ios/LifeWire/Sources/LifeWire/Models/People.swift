@@ -363,9 +363,11 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     public let exchangeCounts: ExchangeCounts?
     /// Under what the page starts with, for his phone alone; nil: none, or Life hides it.
     public let portrait: Portrait?
+    /// Quiet annotations attached to this person by enabled plugins.
+    public let annotations: [PluginAnnotation]
 
     private enum Key: String, CodingKey {
-        case exchangeCounts, portrait
+        case exchangeCounts, portrait, annotations
         case reach, details, knows, open, situation, requestsForOwner, more, moreReach, domains, pictures
         case members = "people"
         case top = "personNow"
@@ -384,6 +386,7 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         top = try container.decodeIfPresent(Extra<Top>.self, forKey: .top)?.value
         exchangeCounts = try container.decodeIfPresent(Extra<ExchangeCounts>.self, forKey: .exchangeCounts)?.value
         portrait = try container.decodeIfPresent(Extra<Portrait>.self, forKey: .portrait)?.value
+        annotations = try container.decodeIfPresent([PluginAnnotation].self, forKey: .annotations) ?? []
     }
 
     /// The facts line under who they are, what of it Life knows. Of a home, its city alone, never the address: someone beside

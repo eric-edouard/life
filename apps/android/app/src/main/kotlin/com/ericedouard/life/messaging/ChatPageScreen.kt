@@ -77,6 +77,8 @@ import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.proposePluginAction
+import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.thread.askLife
 import com.ericedouard.life.files.ChatFileItem
 import com.ericedouard.life.files.ChatFilePage
@@ -86,6 +88,8 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.PluginAnnotationPills
+import com.ericedouard.life.ui.PluginAnnotationSheet
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
@@ -128,6 +132,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     var hasLanded by rememberSaveable { mutableStateOf(around == null) }
     var jumpTo by remember { mutableStateOf(around.takeUnless { hasLanded }) }
     var flashed by remember { mutableStateOf<String?>(null) }
+    var selectedAnnotation by remember { mutableStateOf<PluginAnnotation?>(null) }
     var edited by remember { mutableStateOf<ChatMessage?>(null) }
     var focusedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var confirmUnsend by remember { mutableStateOf<Pair<ChatMessage, Int?>?>(null) }
@@ -347,6 +352,13 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         model.problem?.takeIf { app.thread.outOfReachSince == null }?.let { why ->
             Box(Modifier.padding(horizontal = gutter, vertical = 6.dp)) { Notice("This chat may be old", why) }
         }
+        if (chat.annotations.isNotEmpty()) {
+            PluginAnnotationPills(
+                annotations = chat.annotations,
+                symbolDrawable = ::pluginSymbolDrawable,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 6.dp),
+            ) { selectedAnnotation = it }
+        }
         Box(Modifier.weight(1f)) {
             LazyColumn(
                 Modifier.fillMaxSize().nestedScroll(dismissImeOnScroll), state, PaddingValues(bottom = padding.calculateBottomPadding() + 8.dp), reverseLayout = true,
@@ -363,6 +375,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             answerStates,
                             unsureSends,
                             onStopAsk = ::stopDraftAsk,
+                            onTapAnnotation = { selectedAnnotation = it },
                             modifier = line.padding(top = 8.dp),
                         )
                     }
@@ -408,6 +421,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             onFocus = { focusedMessage = it },
                             onSwipeReply = { app.chats.replyTo(activeTarget, it) },
                             onTapReaction = { reactionDetail = it },
+                            onTapAnnotation = { selectedAnnotation = it },
                         )
                     }
                 }
@@ -563,6 +577,21 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     forwarding?.let { message ->
         ForwardSheet(app.chats, isOutOfReach = app.thread.outOfReachSince != null, message = message) { forwarding = null }
+    }
+    selectedAnnotation?.let { annotation ->
+        PluginAnnotationSheet(
+            annotation = annotation,
+            isOutOfReach = app.thread.outOfReachSince != null,
+            onProposeAction = { action ->
+                runCatching {
+                    val api = app.store.api() ?: throw LifeError.Refused("Computer not connected")
+                    val res = api.proposePluginAction(annotation.pluginId, action.action, action.params)
+                    app.refresh()
+                    res.id
+                }
+            },
+            onDismiss = { selectedAnnotation = null },
+        )
     }
 }
 

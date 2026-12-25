@@ -154,6 +154,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/vault/1password/disconnect",
     "/reporting/phone",
     "/live-activity-token",
+    "/plugins/propose-action",
     "/host-update",
     "/notifications-test",
     "/backup",

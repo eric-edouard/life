@@ -80,6 +80,11 @@ export function registerPluginCardSubmitter(
   }
 }
 
+/** Returns the host's registered plugin card submitter, or null when not registered. */
+export function registeredPluginCardSubmitter(): PluginCardSubmitter | null {
+  return cardSubmitter;
+}
+
 /** Registers the loader's declared-action lookup without creating a module cycle. */
 export function registerPluginActionLookup(
   lookup: PluginActionLookup | null
@@ -247,7 +252,7 @@ function handleSetAnnotation(
   if (!isObject(params)) {
     throw new PluginHostRpcError(
       -32_602,
-      "invalid params: expected { entity, label, tone?, symbol?, detail? }"
+      "invalid params: expected { entity, label, tone?, symbol?, detail?, action? }"
     );
   }
   const entityResult = EntityRefSchema.safeParse(params.entity);
@@ -258,6 +263,7 @@ function handleSetAnnotation(
     );
   }
   const inputResult = PluginAnnotationInputSchema.safeParse({
+    ...(params.action !== undefined ? { action: params.action } : {}),
     label: params.label,
     ...(params.tone !== undefined ? { tone: params.tone } : {}),
     ...(params.symbol !== undefined ? { symbol: params.symbol } : {}),
@@ -267,6 +273,15 @@ function handleSetAnnotation(
     throw new PluginHostRpcError(
       -32_602,
       `invalid params: ${inputResult.error.issues[0]?.message ?? "invalid annotation"}`
+    );
+  }
+  if (
+    inputResult.data.action !== undefined &&
+    capabilities?.includes("actions") !== true
+  ) {
+    throw new PluginHostRpcError(
+      -32_003,
+      "permission denied: actions capability not declared"
     );
   }
   try {

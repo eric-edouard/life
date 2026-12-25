@@ -64,6 +64,8 @@ import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.AreYouSure
@@ -72,6 +74,7 @@ import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -83,6 +86,9 @@ import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.NetworkMarkIcon
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.PluginAnnotation
+import com.ericedouard.life.ui.PluginAnnotationPills
+import com.ericedouard.life.ui.PluginAnnotationSheet
 import com.ericedouard.life.ui.QuietLinkRow
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.QuietSectionLabel
@@ -103,6 +109,7 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
         var problem by remember(id) { mutableStateOf<String?>(null) }
         var attempt by remember(id) { mutableIntStateOf(0) }
         var confirm by rememberSaveable(id) { mutableStateOf<String?>(null) }
+        var selectedAnnotation by remember(id) { mutableStateOf<PluginAnnotation?>(null) }
         val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
         val isChanging = app.matters.isChanging(id)
         val mayHaveGone = app.matters.mayHaveGone(id)
@@ -149,6 +156,12 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                 val clock = hisClock()
                 val quiet = matter?.quietLine(clock, isHidden, isChanging, mayHaveGone, isUnsettled, actProblem)
                 MatterHead(shownName, matter, quiet)
+                if (matter != null && matter.annotations.isNotEmpty()) {
+                    PluginAnnotationPills(
+                        annotations = matter.annotations,
+                        symbolDrawable = ::pluginSymbolDrawable,
+                    ) { selectedAnnotation = it }
+                }
 
                 if (matter != null && matter.showsClosingMarkDone && canAct) {
                     Pill("Mark as done", primary = true, Modifier.fillMaxWidth().padding(top = 8.dp)) { confirm = DONE }
@@ -200,6 +213,21 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                         confirm = null
                         if (isYes) app.matters.close(matter.id, isDropped)
                     }
+                }
+                selectedAnnotation?.let { annotation ->
+                    PluginAnnotationSheet(
+                        annotation = annotation,
+                        isOutOfReach = isOutOfReach,
+                        onProposeAction = { action ->
+                            runCatching {
+                                val api = app.store.api() ?: throw LifeError.Refused("Computer not connected")
+                                val res = api.proposePluginAction(annotation.pluginId, action.action, action.params)
+                                app.refresh()
+                                res.id
+                            }
+                        },
+                        onDismiss = { selectedAnnotation = null },
+                    )
                 }
             }
         }
