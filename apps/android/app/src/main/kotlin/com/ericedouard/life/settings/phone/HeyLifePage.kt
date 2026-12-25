@@ -75,7 +75,6 @@ import kotlinx.coroutines.delay
 internal fun HeyLifeContent(app: App) {
     val brand = Brand.current
     val context = LocalContext.current
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val model = app.store.settingsModel
     val view = model.view
