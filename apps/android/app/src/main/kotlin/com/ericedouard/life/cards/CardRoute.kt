@@ -42,6 +42,7 @@ import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.people.NetworkIdentityRow
+import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -174,6 +175,7 @@ data class CardPage(val ref: String) : Page {
                             api = app.store::api,
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                             adminRuns = app.store.adminRuns,
+                            onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(

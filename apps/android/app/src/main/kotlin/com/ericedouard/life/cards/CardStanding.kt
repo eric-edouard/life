@@ -182,6 +182,10 @@ val RequestForOwner.signInHere: Pair<Option, Need>?
 val RequestForOwner.adminHere: Pair<Option, AdminCommand>?
     get() = options.firstOrNull { it.runsAdmin }?.let { option -> needs.firstNotNullOfOrNull { it.adminCommand }?.let { option to it } }
 
+/** An option that opens the computer's live screen directly (`A139`), answering nothing on the card. */
+val RequestForOwner.showsComputerOption: Option?
+    get() = options.firstOrNull { it.showsComputer }
+
 /** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves none,
  * so no other answer takes its place. */
 val RequestForOwner.primaryOption: Option? get() = primaryOption()
