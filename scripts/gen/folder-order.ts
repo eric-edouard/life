@@ -170,7 +170,7 @@ export const hostZones = (): Zone[] => [
   [
     "host-entry",
     HOST_ROOT.map((file) => `${HOST_DIR}${file}`),
-    [...HOST_OUTSIDE, ...HOST_FOLDERS.map(hostZoneOf)],
+    [...HOST_OUTSIDE, ...HOST_FOLDERS.map(hostZoneOf), "plugins"],
   ],
   ...HOST_FOLDERS.map((folder, at): Zone => [
     hostZoneOf(folder),

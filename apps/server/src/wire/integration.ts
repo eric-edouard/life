@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // An integration is anything a user turns on that needs something from them to work: a source, a messaging network,
 // Google, the AI, the voice engine, the pendant, the way the phone reaches the host. It is not the connector (Life's MCP
 // server, which keeps that name), an output (`core/outputs.ts`) or an add-on (`core/add-ons.ts`), which are settings with
@@ -35,3 +37,35 @@ export interface IntegrationTerms {
   requirements: readonly Requirement[];
   value: { answer: string; ask: string };
 }
+
+const RequirementSchema = z.discriminatedUnion("kind", [
+  z.object({
+    check: z.literal("full_disk_access"),
+    kind: z.literal("permission"),
+  }),
+  z.object({
+    kind: z.literal("sign_in"),
+    with: z.enum(["google", "network", "claude", "codex"]),
+  }),
+  z.object({
+    kind: z.literal("key"),
+    name: z.string().min(1),
+    opens: z.string().min(1),
+    optional: z.literal(true).optional(),
+  }),
+  z.object({ kind: z.literal("credits"), with: z.literal("openrouter") }),
+  z.object({
+    kind: z.literal("install"),
+    what: z.enum(["claude_code", "codex"]),
+  }),
+  z.object({ kind: z.literal("device"), what: z.enum(["pendant", "phone"]) }),
+]);
+
+export const IntegrationTermsSchema = z.object({
+  privacy: z.string().min(1),
+  requirements: z.array(RequirementSchema),
+  value: z.object({
+    answer: z.string().min(1),
+    ask: z.string().min(1),
+  }),
+});
