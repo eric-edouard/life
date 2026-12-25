@@ -420,6 +420,8 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         api = app.store::api,
                         onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                         adminRuns = app.store.adminRuns,
+                        draftEdits = app.draftEdits,
+                        onCommitEdit = { app.commitDraftEdit() },
                     )
                 } else {
                     QuietNote("All done here.")
