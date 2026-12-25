@@ -1,9 +1,11 @@
 package com.ericedouard.life.ui
 
 import android.provider.Settings
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -58,11 +61,18 @@ fun clampedTabFontScale(fontScale: Float): Float = fontScale.coerceAtMost(MAX_TA
 @Composable
 fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val brand = Brand.current
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier
+            .springPress(interactionSource)
             .clip(RoundedCornerShape(50))
             .background(if (primary) brand.ink else brand.tint)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
@@ -186,12 +196,20 @@ fun ConfirmPill(
 ) {
     val brand = Brand.current
     val active = enabled && count > 0 && !isBusy
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier
+            .springPress(interactionSource, enabled = active)
             .clip(RoundedCornerShape(50))
             .background(if (active || isBusy) brand.ink else brand.tint)
             .alpha(if (active || isBusy) 1f else 0.4f)
-            .clickable(enabled = active, role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                enabled = active,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

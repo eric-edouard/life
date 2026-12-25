@@ -1,8 +1,10 @@
 package com.ericedouard.life.cards
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,6 +100,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.ui.springPress
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -477,11 +480,19 @@ fun RequestCard(
                 rows.forEach { option ->
                     val isOn = option.id in ticked
                     val effect = card.effect(option, now, clock)
+                    val rowInteraction = remember(option.id) { MutableInteractionSource() }
+                    val rowEnabled = state?.isRunning != true
                     Row(
                         Modifier.fillMaxWidth()
+                            .springPress(rowInteraction, enabled = rowEnabled, pressedScale = 0.98f)
                             .clip(RoundedCornerShape(Brand.block))
                             .background(if (isOn) brand.glass else brand.wash)
-                            .clickable(enabled = state?.isRunning != true, role = Role.Checkbox) {
+                            .clickable(
+                                interactionSource = rowInteraction,
+                                indication = LocalIndication.current,
+                                enabled = rowEnabled,
+                                role = Role.Checkbox,
+                            ) {
                                 ticked = if (isOn) ticked - option.id else ticked + option.id
                             }
                             .semantics { selected = isOn }
