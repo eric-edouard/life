@@ -13,6 +13,7 @@ import type { UsageWindow } from "../../core/usage-window";
 // session's runs (`talk`) share one session kept open across them.
 
 /** The runtimes whose stored rows the store step `drop-retired-runtimes` removes once, from stores written before agents ran on the embedded T3. */
+export const RETIRED_RUNTIMES = ["claude", "pi"] as const;
 
 /** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`). */
 export const READS_SERVER = "life_connector";
