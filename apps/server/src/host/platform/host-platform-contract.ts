@@ -178,6 +178,10 @@ export interface HostPlatform {
   screenAccess: {
     ask: (check: ScreenCheck) => Promise<void>;
     read: () => Promise<Record<ScreenCheck, AccessStatus>>;
+    /** Windows OCR language pack readiness (`{ ok: true }` on macOS). */
+    ocrStatus?: () => Promise<{ language?: string; ok: boolean }>;
+    /** Ask Windows to install a missing OCR language pack on the owner's tap (owner ruling, 25 Dec 2026). */
+    installOcr?: (language: string) => Promise<"installed" | "opened-settings">;
   };
   /** `life-screen`, the computer's screen on his phone; undefined where this install has none. */
   screenHelper: () => string | undefined;

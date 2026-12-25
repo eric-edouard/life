@@ -1,10 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 
+import { setSettings, settings } from "../../core/settings";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
-import { searchFor } from "./search-worker";
+import {
+  isEmptySearchResult,
+  SCREEN_HINT_FILE,
+  searchFor,
+} from "./search-worker";
 
-afterEach(() => rmSync(archiveDb("screen"), { force: true }));
+afterEach(() => {
+  rmSync(archiveDb("screen"), { force: true });
+  rmSync(SCREEN_HINT_FILE, { force: true });
+});
 
 test("screen-words-damaged: a screen store that can't be read costs its own section, never the rest of the answer", async () => {
   const ask = { range: {}, words: "marbeck lease" };
@@ -17,4 +25,43 @@ test("screen-words-damaged: a screen store that can't be read costs its own sect
     "(what was seen on the owner's screen is unavailable, so this search did not look there: "
   );
   expect(await searchFor(ask)).toBe(rest);
+});
+
+test("screen-discovery-hint: fires once on an empty search when remembersWords is unset, never on chat hits or when already set", async () => {
+  expect(isEmptySearchResult("Chats and notes:\n(nothing found)")).toBe(true);
+  expect(
+    isEmptySearchResult("Chats and notes:\n## Tamsin\n10:00 Tamsin: hello")
+  ).toBe(false);
+
+  const prev = settings().screen;
+  setSettings({ screen: null });
+  try {
+    const first = await searchFor({
+      range: {},
+      seesScreen: true,
+      words: "zyxwvut_nonexistent_token",
+    });
+    expect(first).toContain('"Remember the screen" is not turned on yet');
+    // Second empty search does not repeat the offer.
+    const second = await searchFor({
+      range: {},
+      seesScreen: true,
+      words: "zyxwvut_nonexistent_token",
+    });
+    expect(second).not.toContain('"Remember the screen" is not turned on yet');
+
+    // Explicitly set false suppresses even if hint file is absent.
+    rmSync(SCREEN_HINT_FILE, { force: true });
+    setSettings({ screen: { remembersWords: false } });
+    const optedOut = await searchFor({
+      range: {},
+      seesScreen: true,
+      words: "zyxwvut_nonexistent_token",
+    });
+    expect(optedOut).not.toContain(
+      '"Remember the screen" is not turned on yet'
+    );
+  } finally {
+    setSettings({ screen: prev ?? null });
+  }
 });

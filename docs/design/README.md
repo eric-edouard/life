@@ -73,6 +73,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Remember the screen](2026-12-25-screen-onboarding/index.html) | Two structures for turning on, finding later and controlling what Life remembers of the computer's screen: setup on Mac and Windows (a missing text reading language included), discovery for people already set up, and Settings one level down on iPhone, Android, Mac and Windows. Every state, made-up data. | Picked (B) |
 | [Global search](2026-12-25-global-search/index.html) | Context-aware global search across Life and Messaging, reusing the composer and system search field. | Picked |
 | [Voice naming rework](2026-12-25-voice-naming/index.html) | Three structural proposals (straight deck + sheet, actionable quick-clear list, bottom-bar namer) with swipeable clips, no progress bar or speed clutter, and all edge states. | [Picked](philosophy.md#25-dec-2026) |
 | [Everyday actions in Life](2026-12-24-conversation-core.html) | Interactive study of everyday actions in Life's conversation: payments, drafts, choices, links, places, file proofs and agent-drawn comparisons. | Open |

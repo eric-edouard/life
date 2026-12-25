@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Remember the screen · Life</title>
+<style>
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,200..800;1,9..40,200..800&display=swap");
+/* assets/brand/tokens.css, copied 25 Dec 2026 */
+:root {
+  --bg: light-dark(#f3f4f5, #000000);
+  --fg: light-dark(#0d0e11, #fff8ea);
+  --card: light-dark(#e8e9eb, #0b0c0e);
+  --tile: light-dark(#e8e9eb, #111214);
+  --sheet: light-dark(#f3f4f5, #000000);
+  --raised: light-dark(#f3f4f5, #1a1c20);
+  --paper: light-dark(#fbfbfa, #131416);
+  --muted: light-dark(#57544f, #8a867e);
+  --faint: light-dark(#6c6964, #85817a);
+  --line: light-dark(#d8d9dc, #1f2024);
+  --frame: light-dark(#aeb1b7, #44474e);
+  --flag: light-dark(#b3412b, #f0896f);
+  --ai: light-dark(#33468f, #9aa8ec);
+  --ok: light-dark(#2c7a4b, #78b88a);
+  --warn: light-dark(#b45f06, #f5a742);
+  --critical: light-dark(#c4261a, #ff5f4a);
+  --on: light-dark(#f3f4f5, #000000);
+  --switch-on: light-dark(#3b3935, #56534e);
+  --sans:
+    "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI",
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --tint: color-mix(in srgb, var(--fg) 10%, transparent);
+  --glass: color-mix(in srgb, var(--fg) 14%, transparent);
+  --wash: color-mix(in srgb, var(--fg) 5%, transparent);
+  --face-rose: light-dark(#a3345e, #ee8fb1);
+  --face-amber: light-dark(#8f5510, #f2ad5b);
+  --face-sand: light-dark(#7a5a24, #e3c48f);
+  --face-sage: light-dark(#3f6b35, #a7cf96);
+  --face-teal: light-dark(#126e66, #6cd0c4);
+  --face-sky: light-dark(#1f5f8b, #86c5f0);
+  --face-orchid: light-dark(#6a3ba6, #c59bf0);
+  --face-silver: light-dark(#555963, #c4c7cf);
+  --control-radius: 12px;
+  --block-radius: 18px;
+  --panel-radius: 22px;
+  --mark-scale: 0.78;
+  --text-thread-body: 17px;
+  --text-thread-headline: 48px;
+  --thread-speaker-gap: 28px;
+  --text-greeting: 48px;
+  --text-idea: 44px;
+  --text-question: 34px;
+  --text-widget-title: 24px;
+  --text-widget-title-large: 28px;
+  --text-widget-headline: 36px;
+  --text-widget-minutes: 56px;
+  --text-widget-minutes-large: 84px;
+  --text-onboarding-title: 30px;
+  --text-profile: 26px;
+  --text-header: 19px;
+  --text-title: 16px;
+  --text-body: 15px;
+  --text-line: 13.5px;
+  --text-heading: 13px;
+  --text-meta: 11.5px;
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* The page around the drawings: a step away from the app's own background, so a window's edge shows without a line. */
+:root { --desk: light-dark(#dcdee2, #17181b); --desk-on: light-dark(#f3f4f5, #26282d);
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", sans-serif;
+  --paper2: light-dark(var(--paper), color-mix(in srgb, var(--fg) 7%, var(--tile))); }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 450 15px/1.45 var(--ui); color: var(--fg); background: var(--desk); -webkit-font-smoothing: antialiased; }
+button { padding: 0; margin: 0; font: inherit; color: inherit; text-align: inherit; cursor: pointer; background: none; border: 0; }
+button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+button:disabled { cursor: default; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; } ul { list-style: none; }
+.muted { color: var(--muted); } .flag { color: var(--flag); } .ok { color: var(--ok); }
+
+/* controls of this page */
+.top { position: sticky; top: 0; z-index: 9; padding: 16px 24px 12px; background: var(--desk); }
+.top .line { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.top h1 { flex: 1; min-width: 220px; font: 600 24px/1.2 var(--sans); letter-spacing: -.015em; }
+.top .line + .line { margin-top: 10px; }
+.seg { display: inline-flex; padding: 3px; background: var(--tint); border-radius: 22px; }
+.seg button { min-height: 34px; padding: 0 14px; font-size: 13.5px; font-weight: 600; border-radius: 17px; color: var(--muted); white-space: nowrap; }
+.seg button.on { color: var(--on); background: var(--fg); }
+.states { display: flex; flex-wrap: wrap; gap: 4px; }
+.states button { min-height: 32px; padding: 0 12px; font-size: 13px; color: var(--muted); border-radius: 16px; }
+.states button.on { color: var(--fg); background: var(--tint); font-weight: 600; }
+.stage { display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; align-items: flex-start; padding: 12px 24px 40px; }
+.stage.col { flex-direction: column; align-items: center; }
+.shot > p { margin: 0 4px 10px; font-size: 15px; } .shot > p b { font-weight: 650; }
+.notes { display: grid; gap: 40px 56px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); max-width: 1080px; margin: 0 auto; padding: 24px 24px 96px; }
+.notes h2 { margin-bottom: 10px; font: 600 24px/1.2 var(--sans); letter-spacing: -.01em; }
+.notes li + li, .notes p + p { margin-top: 10px; } .notes b { font-weight: 650; }
+
+/* parts every frame uses */
+.frame { position: relative; overflow: hidden; background: var(--bg); color: var(--fg); }
+.pill { display: inline-flex; gap: 8px; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; font-weight: 650; background: var(--tint); border-radius: 22px; white-space: nowrap; }
+.pill.go { color: var(--on); background: var(--fg); } .pill.sm { min-height: 32px; padding: 0 14px; font-size: 13.5px; border-radius: 16px; }
+.phone .pill.sm { min-height: 44px; border-radius: 22px; padding: 0 16px; }
+.pill.wide { width: 100%; } .pill.busy { color: var(--muted); background: var(--tint); } .pill.done { color: var(--ok); background: var(--tint); }
+.spin { flex: none; width: 15px; height: 15px; border-radius: 50%; background: conic-gradient(transparent 25%, currentColor); -webkit-mask: radial-gradient(closest-side, transparent 74%, #000 78%); mask: radial-gradient(closest-side, transparent 74%, #000 78%); animation: spin .8s linear infinite; }
+.spin.big { width: 26px; height: 26px; color: var(--muted); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sw { position: relative; flex: none; width: 51px; height: 31px; background: var(--tint); border-radius: 16px; transition: background .2s; }
+.sw::after { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; content: ""; background: #fff; border-radius: 50%; transition: transform .2s; }
+.sw.on { background: var(--switch-on); } .sw.on::after { transform: translateX(20px); }
+.desk .sw { width: 40px; height: 24px; } .desk .sw::after { width: 20px; height: 20px; } .desk .sw.on::after { transform: translateX(16px); }
+.android .sw::after { top: 7px; left: 7px; width: 17px; height: 17px; background: var(--muted); } .android .sw.on::after { top: 4px; left: 4px; width: 23px; height: 23px; background: #fff; }
+.row { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 60px; }
+.row .t { flex: 1; min-width: 0; } .row b, .row small { display: block; } .row b { font-weight: 600; font-size: 16px; line-height: 1.3; } .row small { font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.row small.flag { color: var(--flag); }
+.desk .row { min-height: 46px; } .desk .row b { font-size: 14px; } .desk .row small { font-size: 12.5px; }
+.chev { flex: none; width: 8px; height: 14px; color: var(--muted); }
+.ic { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--tint); }
+.ic svg { width: 58%; height: 58%; fill: currentColor; }
+.ic.dim { background: var(--tint) !important; color: var(--muted) !important; }
+h3.sec { margin: 22px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.priv { display: flex; gap: 7px; font-size: 12.5px; line-height: 1.45; color: var(--muted); } .priv svg { flex: none; width: 12px; height: 14px; margin-top: 2px; }
+.say { padding: 14px 16px; background: var(--tile); border-radius: 18px; font-size: 14px; } .say b { display: block; font-weight: 600; font-size: 15px; } .say .pill { margin-top: 12px; }
+
+/* setup's window */
+.win { width: 680px; height: 740px; border-radius: 14px; font-family: var(--sans); font-size: 15px; }
+.win.mac { font-family: var(--ui); }
+.bar { display: flex; gap: 8px; align-items: center; height: 38px; padding: 0 16px; font: 450 12px var(--ui); color: var(--muted); } .bar i { width: 11px; height: 11px; background: var(--tint); border-radius: 50%; }
+.bar.pc { justify-content: space-between; padding-right: 0; } .bar.pc span { display: flex; } .bar.pc svg { width: 44px; height: 10px; }
+.setup { display: flex; flex-direction: column; height: calc(100% - 38px); padding: 14px 40px 28px; }
+.setup .body { display: flex; flex: 1; flex-direction: column; gap: 14px; min-height: 0; }
+.setup h2 { margin-top: 8px; font: 600 30px/1.12 var(--sans); letter-spacing: -.015em; }
+.setup .lead { max-width: 540px; } .foot { display: flex; gap: 12px; align-items: center; padding-top: 14px; }
+.dots { display: flex; flex: 1; gap: 6px; } .dots i { width: 6px; height: 6px; background: var(--tint); border-radius: 3px; } .dots i.on { width: 18px; background: var(--fg); }
+.back { display: grid; place-items: center; width: 44px; height: 44px; background: var(--tint); border-radius: 50%; } .back svg { width: 9px; height: 16px; }
+.parts { padding: 4px 16px; background: var(--tile); border-radius: 18px; } .parts li { display: flex; gap: 14px; align-items: center; padding: 9px 0; min-height: 60px; }
+.parts .t { flex: 1; } .parts b, .parts small { display: block; } .parts b { font-weight: 600; } .parts small { font-size: 13.5px; color: var(--muted); } .parts .show { flex: 1; min-height: 40px; }
+.dot { display: grid; flex: none; place-items: center; width: 22px; height: 22px; font-size: 12px; font-weight: 700; color: var(--ok); background: var(--tint); border-radius: 50%; } .dot .spin { color: var(--muted); }
+.big .setup h2 { font-size: 36px; } .big .setup .lead, .big .parts b { font-size: 18.5px; } .big .parts small, .big .priv { font-size: 16.5px; } .big .setup .body { overflow: auto; scrollbar-width: none; } .big .setup .scene { height: 140px; } .big .scene .in { zoom: .68; } .big.vb .setup .scene { height: 290px; } .big.vb .setup .scene .in { zoom: 1; }
+.enter > * { animation: rise .3s cubic-bezier(.2,.8,.2,1) backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+/* the three pictures */
+.scene { position: relative; flex: none; height: 216px; overflow: hidden; background: var(--tile); border-radius: 18px; font-family: var(--ui); }
+.vb .setup .scene { height: 356px; } .vb .setup .scene .in { zoom: 1.2; }
+.scene .in { position: absolute; inset: 0; display: flex; gap: 24px; align-items: center; justify-content: center; padding: 20px 28px; }
+.page { flex: none; width: 236px; padding: 12px; background: var(--paper2); border-radius: 12px; } .page .l { display: flex; gap: 5px; margin-bottom: 10px; } .page .l i { width: 7px; height: 7px; background: var(--tint); border-radius: 50%; }
+.page .pic { display: block; width: 100%; height: 84px; border-radius: 8px; animation: gone 1s 1.3s forwards; } .vb .setup .page .pic { height: 118px; }
+.page .w { display: table; margin-top: 8px; padding: 1px 5px; font-size: 13px; line-height: 1.35; border-radius: 5px; background: linear-gradient(var(--glass), var(--glass)) no-repeat 0 0 / 0 100%; animation: read .5s .7s forwards; } .page .w.h { font-size: 15px; font-weight: 650; } .page .w + .w { margin-top: 4px; animation-delay: 1s; }
+.page .blank { height: 11px; margin-top: 10px; background: var(--tint); border-radius: 6px; }
+@keyframes read { to { background-size: 100% 100%; } } @keyframes gone { to { opacity: .14; } }
+.talk { display: flex; flex-direction: column; gap: 12px; width: 236px; font-size: 13.5px; line-height: 1.4; } .talk .me { align-self: flex-end; padding: 9px 13px; background: var(--tint); border-radius: 16px; animation: rise .4s 1.9s backwards; } .talk .life { animation: rise .4s 2.7s backwards; } .talk .life span { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
+.vb .setup .talk { font-size: 14px; width: 196px; } .vb .setup .page { width: 216px; } .vb .setup .reach .page { width: 270px; }
+.voices { display: grid; gap: 18px; width: 380px; font-size: 14.5px; line-height: 1.4; } .voices div { display: flex; gap: 12px; align-items: center; animation: rise .4s .4s backwards; } .voices div + div { animation-delay: 1.2s; } .face { display: grid; flex: none; place-items: center; width: 44px; height: 44px; font: 600 17px var(--sans); color: var(--bg); background: var(--face-amber); border-radius: 50%; } .face.y { background: var(--face-sky); } .voices small { display: block; font-size: 12px; color: var(--muted); } .mute { width: 190px; height: 10px; margin-top: 5px; background: var(--tint); border-radius: 5px; } .off .face { background: var(--tint); color: var(--muted); }
+.reach .page { width: 290px; } .cap { display: flex; gap: 10px; align-items: center; width: max-content; padding: 11px 13px; font-size: 13.5px; font-weight: 500; background: var(--tile); border-radius: 10px; } .cap .bx { display: grid; place-items: center; width: 20px; height: 20px; font-weight: 700; color: var(--ok); background: var(--tint); border-radius: 6px; } .cap .bx i { font-style: normal; animation: tick .3s 2.2s backwards; } @keyframes tick { from { opacity: 0; transform: scale(.6); } }
+.reach .res { margin-top: 12px; font-size: 13px; color: var(--ok); animation: rise .4s 2.6s backwards; }
+.hand { position: relative; flex: none; width: 100px; height: 178px; padding: 18px 9px; background: var(--bg); border-radius: 21px; font-size: 10px; line-height: 1.25; } .hand .cap { width: auto; gap: 6px; padding: 9px 7px; margin-top: 9px; font-size: 9px; background: var(--paper2); } .hand .bx { width: 14px; height: 14px; font-size: 9px; border-radius: 4px; } .hand::after { position: absolute; top: 60px; left: 12px; width: 24px; height: 24px; content: ""; background: var(--fg); border-radius: 50%; opacity: 0; animation: tap 1s 1.4s; } @keyframes tap { 50% { opacity: .4; transform: scale(.85); } }
+.still *, .still *::after { animation-duration: 0s !important; animation-delay: 0s !important; } .still .spin { animation: spin .8s linear infinite !important; }
+.syspane { display: flex; gap: 12px; align-items: center; padding: 12px 16px; background: var(--tile); border-radius: 14px; font-size: 14px; } .syspane .ic { background: var(--fg); color: var(--on); } .syspane .t { flex: 1; } .syspane small { display: block; font-size: 13px; color: var(--muted); }
+.next { flex: 1; }
+
+/* the phone */
+.phone { width: 390px; height: 844px; border-radius: 46px; } .phone.android { border-radius: 30px; font-family: Roboto, var(--ui); }
+.clock { display: flex; justify-content: space-between; padding: 17px 30px 0; font-size: 15px; font-weight: 600; } .clock i { width: 24px; height: 12px; background: var(--fg); border-radius: 4px; } .android .clock { font-weight: 500; font-size: 14px; }
+.scroll { position: absolute; inset: 44px 0 0; overflow-y: auto; padding: 10px 20px 40px; scrollbar-width: none; } .scroll::-webkit-scrollbar { display: none; }
+.scroll .back { margin-left: -4px; } .phone h2 { margin-top: 12px; font: 600 30px/1.15 var(--sans); letter-spacing: -.015em; } .phone .sub { margin-top: 2px; color: var(--muted); min-height: 22px; }
+.lap { position: relative; width: 210px; margin: 26px auto 34px; } .lap .s { height: 128px; padding: 9px; background: var(--frame); border-radius: 12px 12px 4px 4px; } .lap .s div { height: 100%; padding: 14px; background: var(--bg); border-radius: 5px; } .lap .s span { display: block; width: 62%; height: 8px; margin-bottom: 8px; background: var(--glass); border-radius: 4px; } .lap .s span:nth-child(2) { width: 86%; } .lap .s span:nth-child(3) { width: 44%; } .lap .k { height: 14px; margin: 3px -24px 0; background: var(--frame); border-radius: 3px 3px 12px 12px; }
+.sheet { position: absolute; inset: auto 8px 8px; max-height: 88%; overflow: auto; padding: 24px 20px 20px; background: var(--raised); border-radius: 38px; animation: up .35s cubic-bezier(.2,.8,.2,1); } @keyframes up { from { transform: translateY(40px); opacity: 0; } } .sheet h2 { margin: 0 52px 4px 0; font-size: 24px; } .x { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; font-size: 16px; background: var(--tint); border-radius: 50%; } .veil { position: absolute; inset: 0; background: light-dark(rgb(0 0 0 / .22), rgb(0 0 0 / .55)); }
+.toast { position: absolute; top: 58px; left: 50%; padding: 12px 20px; font-size: 14.5px; font-weight: 600; white-space: nowrap; background: light-dark(rgb(251 251 250 / .82), rgb(40 42 47 / .82)); backdrop-filter: blur(18px); border-radius: 24px; transform: translateX(-50%); animation: drop .35s; } @keyframes drop { from { opacity: 0; transform: translate(-50%, -14px); } }
+.gone li { display: flex; gap: 12px; align-items: center; min-height: 46px; font-size: 14.5px; } .gone .ic { width: 28px; height: 28px; border-radius: 7px; } .gone span:not(.ic) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gone time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; } .gone { max-height: 300px; overflow: auto; margin: 10px 0 14px; } .desk .gone li { min-height: 36px; font-size: 13px; }
+.picks { display: flex; gap: 8px; } .picks .pill { flex: 1; padding: 0 6px; font-size: 14px; } .desk .picks .pill { min-height: 34px; font-size: 12.5px; }
+
+/* B: today, drawn */
+.day { position: relative; height: 104px; margin: 18px 0 14px; } .day .m { position: absolute; top: 8px; width: 7px; height: 58px; margin-left: -3px; background: var(--fg); border-radius: 5px; transition: opacity .3s, transform .3s; } .day .m.sel { opacity: .28; transform: scaleY(.62); } .day .m.out { opacity: 0; transform: scaleY(0); } .day .band { position: absolute; top: 0; height: 74px; right: 0; background: var(--tint); border-radius: 12px; transition: left .3s; } .day time { position: absolute; top: 84px; font-size: 12px; color: var(--muted); transform: translateX(-50%); font-variant-numeric: tabular-nums; } .day .base { position: absolute; top: 35px; left: 0; right: 0; height: 4px; background: var(--tint); border-radius: 2px; } .day.quiet .m { opacity: .2; }
+.pick3 { display: flex; padding: 4px; background: var(--tint); border-radius: 26px; } .pick3 button { flex: 1; min-height: 44px; font-size: 14.5px; font-weight: 600; text-align: center; border-radius: 22px; } .pick3 button.on { color: var(--on); background: var(--fg); } .desk .pick3 button { min-height: 32px; font-size: 12.5px; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 6px; margin-top: 12px; } .grid button { display: flex; flex-direction: column; gap: 6px; align-items: center; font-size: 12.5px; font-weight: 600; text-align: center; min-width: 0; } .grid .ic { position: relative; width: 56px; height: 56px; border-radius: 15px; } .grid small { display: block; font-size: 12px; font-weight: 450; color: var(--muted); } .grid span:not(.ic) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .desk .grid .ic { width: 42px; height: 42px; border-radius: 11px; } .desk .grid { gap: 12px 4px; } .desk .grid button { font-size: 11.5px; } .desk .grid small { font-size: 11px; }
+.cut::after { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 22px; height: 22px; content: "✕"; font-size: 10px; color: var(--fg); background: var(--frame); border-radius: 50%; }
+
+.status { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 40px; }
+
+/* the chat */
+.chat { display: flex; flex-direction: column; gap: 26px; padding-top: 70px; font-size: 17px; line-height: 1.5; } .chat .me { align-self: flex-end; max-width: 82%; padding: 13px 18px; background: var(--tint); border-radius: 22px; } .offer { margin-top: 16px; padding: 18px; background: var(--tile); border-radius: 18px; font-size: 15px; } .offer b { display: block; font-size: 17px; font-weight: 600; } .offer p { margin: 4px 0 14px; color: var(--muted); } .ask { position: absolute; inset: auto 16px 30px; display: flex; align-items: center; height: 54px; padding: 0 20px; color: var(--muted); background: var(--tile); border-radius: 27px; }
+
+/* Life's window on the computer */
+.desk { width: 1040px; height: 690px; border-radius: 14px; } .desk.pc { font-family: var(--sans); } .desk .hd { padding: 22px 38px 0; } .desk h2 { font: 600 26px/1.2 var(--sans); letter-spacing: -.015em; }
+.map { position: absolute; inset: 0; transition: opacity .3s; } .map.dim { opacity: .34; } .map svg.wires { position: absolute; inset: 0; } .map .n { position: absolute; display: flex; gap: 10px; align-items: center; height: 28px; font-size: 13.5px; } .map .n .ic { width: 21px; height: 21px; border-radius: 6px; } .map .src { left: 38px; width: 246px; padding: 0 8px; border-radius: 9px; } .map .src span:not(.ic) { flex: 1; white-space: nowrap; } .map .src small, .map .out small { font-size: 12.5px; color: var(--muted); } .map .out small { display: block; line-height: 1.25; } .map .src.off span:not(.ic) { color: var(--muted); } .map .src.lit { background: var(--tint); } .hub { position: absolute; left: 476px; top: 330px; width: 72px; height: 72px; background: var(--fg); color: var(--on); border-radius: 18px; } .hub svg { position: absolute; inset: 14px; width: 44px; height: 44px; } .hubn { position: absolute; left: 452px; top: 412px; width: 120px; font-size: 13px; font-weight: 600; text-align: center; }
+.panel { position: absolute; top: 60px; right: 28px; bottom: 28px; width: 372px; padding: 24px 24px 20px; overflow: auto; background: var(--tile); border-radius: 22px; scrollbar-width: none; animation: rise .3s; } .panel::-webkit-scrollbar { display: none; } .panel .x { width: 32px; height: 32px; font-size: 13px; top: 20px; right: 20px; } .panel .back { width: 32px; height: 32px; margin-bottom: 12px; } .panel .back svg { width: 7px; height: 12px; } .panel h2 { font-size: 24px; margin-right: 40px; } .panel .sub { color: var(--muted); font-size: 14px; } .panel .txt { margin: 12px 0; font-size: 14px; } .panel .scene { height: 178px; margin: 14px 0; } .panel .scene .in { padding: 12px; gap: 12px; } .panel .page { width: 140px; padding: 9px; background: var(--raised); } .panel .page .pic { height: 58px; } .panel .page .w { font-size: 10.5px; } .panel .page .w.h { font-size: 12.5px; } .panel .talk { width: 140px; font-size: 12px; gap: 8px; } .panel .scene { background: var(--wash); } .panel .talk .life span { font-size: 11px; } .panel .say { background: var(--wash); }
+.load { display: grid; place-items: center; height: 300px; }
+@media (max-width: 700px) { .top { position: static; padding: 14px 14px 8px; } .stage { padding: 8px 10px 28px; } .states { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .states button { min-height: 44px; flex: none; } .seg { max-width: 100%; overflow-x: auto; } .seg button { min-height: 40px; } }
+@media (prefers-reduced-motion: reduce) { *, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="line"><h1>Remember the screen</h1><span class="seg" id="v"></span><span class="seg" id="theme"></span></div>
+  <div class="line"><span class="seg" id="part"></span><span class="seg" id="dev"></span></div>
+  <div class="line"><div class="states" id="st"></div></div>
+</header>
+<main class="stage" id="stage"></main>
+<section class="notes" id="notes"></section>
+<script>
+const M = {"mail": "<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M3.600 5h16.800a1.600 1.600 0 0 1 1.050 .4L12 13.300 2.550 5.400A1.600 1.600 0 0 1 3.600 5zM2 7.400l6.700 5.600L2 18.200zM22 7.400l-6.700 5.600L22 18.200zM9.900 14l1.450 1.200a1 1 0 0 0 1.300 0L14.100 14l6.500 5H3.400z\"/></svg>", "notes": "<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M5 3h14a2 2 0 0 1 2 2v3H3V5a2 2 0 0 1 2-2z\"/><path d=\"M3 9.500h18V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM6.500 12.300v1.500h11v-1.500zM6.500 16v1.500h7V16z\"/></svg>", "photos": "<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#f7a325\" d=\"M9.40 8.40L9.40 4.60A2.600 2.600 0 0 1 14.60 4.60L14.60 8.40A2.600 2.600 0 0 1 9.40 8.40Z\"/><path fill=\"#f2d21b\" d=\"M12.71 7.62L15.39 4.93A2.600 2.600 0 0 1 19.07 8.61L16.38 11.29A2.600 2.600 0 0 1 12.71 7.62Z\"/><path fill=\"#a5cf3c\" d=\"M15.60 9.40L19.40 9.40A2.600 2.600 0 0 1 19.40 14.60L15.60 14.60A2.600 2.600 0 0 1 15.60 9.40Z\"/><path fill=\"#43b77c\" d=\"M16.38 12.71L19.07 15.39A2.600 2.600 0 0 1 15.39 19.07L12.71 16.38A2.600 2.600 0 0 1 16.38 12.71Z\"/><path fill=\"#3ba9d8\" d=\"M14.60 15.60L14.60 19.40A2.600 2.600 0 0 1 9.40 19.40L9.40 15.60A2.600 2.600 0 0 1 14.60 15.60Z\"/><path fill=\"#5a78cf\" d=\"M11.29 16.38L8.61 19.07A2.600 2.600 0 0 1 4.93 15.39L7.62 12.71A2.600 2.600 0 0 1 11.29 16.38Z\"/><path fill=\"#a25fb5\" d=\"M8.40 14.60L4.60 14.60A2.600 2.600 0 0 1 4.60 9.40L8.40 9.40A2.600 2.600 0 0 1 8.40 14.60Z\"/><path fill=\"#ea5668\" d=\"M7.62 11.29L4.93 8.61A2.600 2.600 0 0 1 8.61 4.93L11.29 7.62A2.600 2.600 0 0 1 7.62 11.29Z\"/></svg>", "vscode": "<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z\"/></svg>", "gmail": "<svg role=\"img\" viewBox=\"50 34 92 82\" xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"#4285f4\" d=\"M58 108h14V74L52 59v43c0 3.320 2.690 6 6 6\"/><path fill=\"#34a853\" d=\"M120 108h14c3.320 0 6-2.690 6-6V59l-20 15\"/><path fill=\"#fbbc04\" d=\"M120 48v26l20-15v-8c0-7.420-8.470-11.650-14.400-7.200\"/><path fill=\"#ea4335\" d=\"M72 74V48l24 18 24-18v26L96 92\"/><path fill=\"#c5221f\" d=\"M52 51v8l20 15V48l-5.600-4.200c-5.940-4.450-14.400-.220-14.400 7.200\"/></svg>", "screen-time": "<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M5.5 2h13v2.400h-1.500v2.200c0 2.1-1.3 3.7-3.2 5.4 1.9 1.7 3.2 3.3 3.2 5.400v2.200h1.500V22h-13v-2.400H7v-2.200c0-2.1 1.3-3.7 3.2-5.400C8.3 10.3 7 8.7 7 6.600V4.400H5.500Z\"/></svg>", "whatsapp": "<svg role=\"img\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\">  <path d=\"M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z\" /> </svg>", "lifeL": "<svg viewBox=\"0 0 492 625\" xmlns=\"http://www.w3.org/2000/svg\">  <path d=\"M14 0Q12 0 12.0 6.0Q12 12 14.478260869565217 12Q40.91304347826087 12 54.95652173913044 17.0Q69 22 76.23809523809524 37.0Q83.47619047619048 52 88 81L170 544Q178 587 168.0 600.0Q158 613 119.6 613Q118 613 118.0 619.0Q118 625 120.24242424242425 625Q142.66666666666666 625 170.13636363636363 623.5Q197.6060606060606 622 229 622Q261.1829268292683 622 290.5914634146342 623.5Q320 625 342 625Q344 625 344.0 619.0Q344 613 342 613Q315 613 301.0 607.5Q287 602 280.2142857142857 587.0Q273.42857142857144 572 268 543L187 85Q180 44.88059701492537 187.5 32.940298507462686Q195 21 223 21H249Q323 21 379.0 57.5Q435 94 480 171Q482 173 487.0 172.0Q492 171 491 168Q483 137 472.4347826086956 94.1826923076923Q461.8695652173913 51.36538461538461 456 15Q452.9162790697674 0 439.553488372093 0Z\" fill=\"currentColor\" transform=\"translate(0 625) scale(1 -1)\" /> </svg>"};
+const I = {
+  back: '<svg viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 1.5 1.5 8l6 6.5"/></svg>',
+  chev: '<svg class="chev" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m1.500 1.500 5 5.500-5 5.500"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+};
+const line = (d) => `<svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round">${d}</svg>`;
+const G = {
+  key: line('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/>'), eye: line('<path d="m3 3 18 18M10.500 5.200A10 10 0 0 1 22 12a14 14 0 0 1-3 3.600M6.500 6.600A14 14 0 0 0 2 12s3.500 7 10 7a10 10 0 0 0 5-1.400"/>'),
+  plus: line('<path d="M12 5v14M5 12h14"/>'), screen: line('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M7 8h7M7 12h4"/>'), web: line('<circle cx="12" cy="12" r="9"/><path d="m15.500 8.500-2 5-5 2 2-5z"/>'),
+  book: line('<path d="M6 3h12v18H6zM10 3v18"/>'), phone: line('<rect x="7" y="3" width="10" height="18" rx="2"/>'), call: line('<path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1"/>'), wave: line('<path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/>'), mem: line('<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>'), spark: line('<path d="M12 3c1 5 3 7 8 8-5 1-7 3-8 8-1-5-3-7-8-8 5-1 7-3 8-8"/>'), disk: line('<path d="M5 5h14l2 9v5H3v-5zM3 14h18"/>'),
+};
+const APPS = { // [name, mark, background, ink]
+  mail: ['Mail', M.mail, '#2f8df5', '#fff'], notes: ['Notes', M.notes, '#fff8ea', '#8f5510'], web: ['Safari', G.web, '#fbfbfa', '#1f5f8b'], pc: ['Edge', G.web, '#1f5f8b', '#fff'], photos: ['Photos', M.photos, '#fff', '#a3345e'], code: ['VS Code', M.vscode, '#1f5f8b', '#fff'], diary: ['Diary', G.book, '#6a3ba6', '#fff'],
+  wa: ['WhatsApp', M.whatsapp, '#25d366', '#fff'], gmail: ['Gmail', M.gmail, '#fff', '#b3412b'], time: ['Screen Time', M['screen-time'], '#555963', '#fff'], long: ['Municipal Archive Reader for Teams', G.book, '#126e66', '#fff'],
+};
+const ic = (k, cls = '') => { const a = APPS[k]; return `<span class="ic ${cls}" style="background:${a[2]};color:${a[3]}">${a[1]}</span>`; };
+const gl = (g, cls = '') => `<span class="ic ${cls}">${G[g]}</span>`;
+const S = { v: 'both', part: 'setup', dev: 'mac', st: 'start', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', sel: 1, cut: ['diary'], still: false };
+
+/* ---------- what the drawings hold: all made up ---------- */
+const DAY = [['09:05','mail','Inbox'],['09:20','notes','Trip list'],['10:02','code','garden-site'],['10:40','web','Alder cabin, by the lake'],['11:15','mail','Keys for Saturday'],['13:30','photos','Autumn'],['14:20','web','Train times to the lake'],['15:50','web','Paint colours for the hallway'],['16:05','notes','Hallway'],['16:31','mail','Invoice from the garage'],['16:36','web','Tyres for a 28 inch wheel']];
+const min = (t) => +t.slice(0, 2) * 60 + +t.slice(3), NOW = min('16:40'), FROM = min('08:30');
+const SPANS = [['Last 15 min', 15], ['Last hour', 60], ['Today', 1440]];
+const inSpan = (i) => DAY.filter(([t]) => NOW - min(t) <= SPANS[i][1]);
+const pcOf = () => S.dev === 'win' ? 'PC' : 'Mac';
+const n = (x) => x === 1 ? '1 window' : `${x} windows`;
+
+/* ---------- pictures ---------- */
+const CABIN = '<svg class="pic" viewBox="0 0 212 118" preserveAspectRatio="xMidYMid slice"><path fill="#86c5f0" d="M0 0h212v118H0z"/><path fill="#a7cf96" d="m0 74 48-40 44 34 40-46 80 52v44H0z"/><path fill="#1f5f8b" d="M0 88h212v30H0z"/><path fill="#7a5a24" d="M84 58h46v32H84z"/><path fill="#a3345e" d="m78 60 29-24 29 24z"/><path fill="#fff8ea" d="M101 68h12v22h-12z"/></svg>';
+const lights = '<div class="l"><i></i><i></i><i></i></div>';
+const find = (unread) => `<div class="in" role="img" aria-label="A page is on the computer's screen. Life keeps its words and lets the picture go. Days later a question about it gets its answer."><div class="page">${lights}${CABIN}${unread ? '<div class="blank" style="width:58%"></div><div class="blank" style="width:80%"></div>' : '<span class="w h">Alder cabin</span><span class="w">By the lake, 140 a night</span>'}</div>${unread ? '' : `<div class="talk"><div class="me">Which cabin did I like on Tuesday?</div><div class="life">Alder cabin, by the lake. 140 a night.<span>Seen on this ${pcOf()}, Tuesday at 10:40</span></div></div>`}</div>`;
+const call = (mine, any = true) => `<div class="in" role="img" aria-label="What two people say in a call, written down."><div class="voices"><div class="${any ? '' : 'off'}"><span class="face">M</span><span><small>Mia</small>${any ? 'The plumber comes Thursday at nine.' : '<p class="mute"></p>'}</span></div><div class="${mine ? '' : 'off'}"><span class="face y">Y</span><span><small>You</small>${mine ? 'I’ll leave the key next door.' : '<p class="mute"></p>'}</span></div></div></div>`;
+const reach = () => '<div class="in reach" role="img" aria-label="The computer is stuck on a check. The phone shows it, one tap solves it, and Life carries on."><div class="page">' + lights + '<div class="cap"><span class="bx"><i>✓</i></span>I’m not a robot</div><p class="res">Table booked for 8:00</p></div><div class="hand">Your computer needs you<div class="cap"><span class="bx"><i>✓</i></span>Not a robot</div></div></div>';
+const scene = (x) => `<div class="scene">${x}</div>`;
+const priv = (t) => `<div class="priv">${I.lock}<span>${t}</span></div>`;
+const btn = (t, go, cls = '') => `<button class="pill ${cls}" ${go ? `data-go="${go}"` : ''}>${t}</button>`;
+const busy = (t, cls = '') => `<button class="pill busy ${cls}" disabled><span class="spin"></span>${t}</button>`;
+
+/* ---------- setup ---------- */
+const setupFrame = (v, body, foot) => `<div class="frame win ${S.dev} v${v} ${S.st === 'large' ? 'big' : ''}">${S.dev === 'mac' ? '<div class="bar"><i></i><i></i><i></i></div>' : '<div class="bar pc">Set up Life<span><svg viewBox="0 0 44 10" stroke="currentColor"><path d="M17 5h10"/></svg><svg viewBox="0 0 44 10" fill="none" stroke="currentColor"><path d="M17.500.500h9v9h-9z"/></svg><svg viewBox="0 0 44 10" stroke="currentColor"><path d="m17 0 10 10M27 0 17 10"/></svg></span></div>'}<div class="setup"><div class="body enter">${body}</div><div class="foot"><button class="back" aria-label="Back" data-go="start">${I.back}</button><div class="dots" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div>${foot}</div></div></div>`;
+const PRIVACY = { screen: () => `Life keeps the words, never pictures. They stay on this ${pcOf()}, and only your AI reads them, to answer you. Password managers are never read.` };
+const notNow = (go) => btn('Not now', go);
+const afterStart = () => S.dev === 'mac' ? 'wait' : 'mic';
+
+function setupA() {
+  const st = S.st, win = S.dev === 'win';
+  const at = { start: 0, large: 0, saving: 0, failed: 0, wait: 0, lang: 1, adding: 1, langfail: 1, mic: 1, micoff: 2, control: 2, done: 3 }[st];
+  const micOn = ['control', 'done'].includes(st), lang = ['lang', 'adding', 'langfail'].includes(st);
+  const rows = [
+    ['Find anything you saw', 'Life remembers the words on your screen', at > 0, st === 'wait' ? 'Waiting for you to allow Life…' : ''],
+    ['Remember your calls', 'What they say, and what you say', micOn, st === 'micoff' ? (win ? 'Off: no calls remembered' : 'Off: only the other side is remembered') : ''],
+    [`Use this ${pcOf()} from your phone`, 'See your screen there, click and type', st === 'done', ''],
+  ];
+  const li = ([t, d, on, said], i) => `<li><span class="dot">${i === 0 && st === 'wait' ? '<span class="spin"></span>' : on && !(i === 0 && lang) ? '<span aria-label="On">✓</span>' : ''}</span><button class="show t" data-scene="${i}"><b>${t}</b><small>${said || d}</small></button>${said && (st !== 'saving') ? btn('Open again', '', 'sm') : ''}</li>`;
+  const langRow = lang ? `<li><span class="dot">${st === 'adding' ? '<span class="spin"></span>' : ''}</span><div class="t"><b>Text reading for French</b><small>${{ lang: 'Your PC needs it to read the words on your screen', adding: 'Waiting for Windows. You can go on meanwhile', langfail: 'Still missing. Until it’s there, only this part stays off' }[st]}</small></div>${st === 'lang' ? '' : btn('Open again', 'adding', 'sm')}</li>` : '';
+  const pic = lang ? find(true) : at === 1 ? call(false) : st === 'micoff' || st === 'control' || st === 'done' ? reach() : find();
+  const go = { start: ['Turn it on', afterStart()], large: ['Turn it on', afterStart()], failed: ['Try again', afterStart()], wait: ['Next: Microphone', 'mic'], lang: ['Open Windows Settings', 'adding'], adding: ['Next: Microphone', 'mic'], langfail: ['Next: Microphone', 'mic'], mic: ['Next: Microphone', 'control'], micoff: ['Next: Control', 'done'], control: ['Next: Control', 'done'], done: ['Continue', 'start'] }[st];
+  return setupFrame('a', `${scene(pic)}<h2>Let Life see your screen</h2><p class="lead">Ask about anything you saw, get back what was said in a call, and use this ${pcOf()} from your phone.</p><ul class="parts">${li(rows[0], 0)}${langRow}${li(rows[1], 1)}${li(rows[2], 2)}</ul>${lang || st === 'failed' ? '' : priv(PRIVACY.screen() + ' Other people on a call aren’t told.')}${st === 'failed' ? '<p class="flag">Life couldn’t save your choice. Nothing is on yet.</p>' : ''}`,
+    st === 'saving' ? busy('Saving…') : `${st === 'done' ? '' : notNow('done')}${btn(go[0], go[1], 'go')}`);
+}
+
+function setupB() {
+  const st = S.st, win = S.dev === 'win', mac = !win;
+  let pic, title, lead, more = '', foot;
+  if (['mic', 'micoff'].includes(st)) {
+    [pic, title, lead] = [call(st === 'mic', st === 'mic' || mac), 'Remember your calls', `What you and they say, written down on this ${pcOf()}.`];
+    more = st === 'mic' ? priv('Other people on a call aren’t told. Telling them is up to you.') : `<div class="syspane"><span class="ic">${M.lifeL}</span><span class="t">The microphone is off for Life<small>${mac ? 'Only the other side of a call is remembered' : 'No calls are remembered'}</small></span>${btn('Open again', '', 'sm')}</div>`;
+    foot = st === 'mic' ? notNow('control') + btn('Allow microphone', 'control', 'go') : btn('Continue', 'control', 'go');
+  } else if (['control', 'done'].includes(st)) {
+    [pic, title, lead] = [reach(), `Use this ${pcOf()} from your phone`, 'When something needs you, see your screen on your phone and take care of it there.'];
+    more = priv('Only your phone can see your screen.');
+    foot = st === 'done' ? btn('✓ On', 'start', 'done') : notNow('start') + btn(win ? 'Turn it on' : 'Allow control', 'done', 'go');
+  } else {
+    const lang = ['lang', 'adding', 'langfail'].includes(st);
+    [pic, title, lead] = [find(lang), 'Find anything you saw', lang ? (st === 'lang' ? 'One thing is missing: your PC can’t read French text yet. Windows can add it.' : 'Your PC can’t read French text yet.') : `Life remembers the words on your screen. Days later, just ask.`];
+    more = st === 'wait' ? `<div class="syspane"><span class="ic">${M.lifeL}</span><span class="t">Turn on Life in the list<small>Then choose Quit & Reopen. You come back right here.</small></span><span class="sw on" aria-hidden="true"></span></div>`
+      : st === 'adding' ? '<p class="muted">Windows is adding it. You can go on: Life starts reading by itself once it’s there.</p>'
+      : st === 'langfail' ? '<p class="flag">Windows couldn’t add it. Nothing else is affected.</p>'
+      : st === 'lang' ? '<p class="muted">Windows asks you to confirm.</p>'
+      : st === 'failed' ? '<p class="flag">Life couldn’t save your choice. Nothing is on yet.</p>' : priv(PRIVACY.screen());
+    foot = { saving: busy('Saving…'), wait: notNow('mic') + btn('Open again', 'mic', ''), lang: notNow('mic') + btn('Add French', 'adding', 'go'), adding: btn('Continue', 'mic', 'go'), langfail: notNow('mic') + btn('Open Windows Settings', 'mic', 'go'), failed: notNow('mic') + btn('Try again', afterStart(), 'go') }[st] ?? notNow('mic') + btn('Turn it on', afterStart(), 'go');
+  }
+  return setupFrame('b', `${scene(pic)}<h2>${title}</h2><p class="lead">${lead}</p>${more}`, foot);
+}
+
+/* ---------- frames ---------- */
+const isPhone = () => S.dev === 'ios' || S.dev === 'android';
+const phone = (inner, over = '') => `<div class="frame phone ${S.dev}"><div class="clock"><span>16:40</span><i></i></div>${inner}${over}</div>`;
+const sw = (on, go, label = 'Remember the screen') => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${label}" data-go="${go}"></button>`;
+function mapOf({ screen, dim, lit, thisLit }) {
+  const src = [['wa', '64 messages', 1], ['gmail', '38 emails', 1], ['mail', '2 emails', 1], 0, ['wave', 'Pendant', '2 h 14 min', 1], ['call', 'Calls', '3 calls', 1], ...(screen ? [['screen', 'Screen', screen, screen === 'Add' ? 0 : screen[0] === 'N' ? 2 : 1]] : []), ['time', '5 h 40 min', 1], ['photos', '5 photos', 1], ['notes', '1 note', 1]];
+  const out = [['mem', 'Memory', 'Up to date'], ['spark', 'Agents', 'Worked 14 times today'], ['phone', 'Phone', 'Connected'], ['disk', 'Backup', 'Today at 10:15']];
+  let y = 196, h = '', w = '';
+  for (const r of src) { if (r === 0) { y += 18; continue; }
+    const own = r.length === 4, name = own ? r[1] : APPS[r[0]][0], val = own ? r[2] : r[1], on = own ? r[3] : r[2], me = r[0] === 'screen';
+    const c = on === 2 ? 'var(--flag)' : on ? 'var(--ok)' : 'var(--muted)';
+    h += `<${me ? 'button data-go="open"' : 'div'} class="n src ${on ? '' : 'off'} ${me && lit ? 'lit' : ''}" style="top:${y - 14}px">${own ? `<span class="ic" style="background:none;flex:none;${on ? '' : 'color:var(--muted)'}">${G[r[0]]}</span>` : ic(r[0])}<span>${name}</span><small class="${on === 2 ? 'flag' : ''}">${val}</small></${me ? 'button' : 'div'}>`;
+    w += `<circle cx="298" cy="${y}" r="3.500" fill="${on ? c : 'none'}" stroke="${c}"/><path d="M310 ${y}C410 ${y} 380 366 476 366" fill="none" stroke="${me && lit ? 'var(--fg)' : on === 2 ? 'var(--flag)' : 'var(--muted)'}" stroke-width="${me && lit ? 2 : 1}" opacity="${me && lit ? 1 : .5}" ${on ? '' : 'stroke-dasharray="1 5"'}/>`; y += 31; }
+  y = 254; for (const [g, t, s] of out) { h += `<div class="n out" style="left:796px;top:${y - 18}px;height:36px"><span class="ic" style="background:none">${G[g]}</span><div>${t}<small>${s}</small></div></div>`; w += `<circle cx="780" cy="${y}" r="3.500" fill="var(--ok)"/><path d="M548 366C680 366 650 ${y} 768 ${y}" fill="none" stroke="var(--muted)" opacity=".5"/>`; y += 74; }
+  return `<div class="map ${dim ? 'dim' : ''}"><svg class="wires" viewBox="0 0 1040 690" aria-hidden="true">${w}</svg>${h}<button class="hub" data-go="${thisLit ?? 'top'}" aria-label="This ${pcOf()}">${M.lifeL}</button><p class="hubn">This ${pcOf()}</p></div>`;
+}
+const desk = (map, panel = '', over = '') => `<div class="frame desk ${S.dev === 'win' ? 'pc' : 'mac'}">${S.dev === 'mac' ? '<div class="bar"><i></i><i></i><i></i></div>' : '<div class="bar pc">Life<span></span></div>'}<div class="hd"><h2>${S.part === 'settings' && ['blocked', 'topblocked'].includes(S.st) ? '1 thing needs you' : 'All good'}</h2><p class="muted">Today: 64 messages, 40 emails and 2 h 14 min of speech.</p></div>${map}${panel ? `<aside class="panel">${panel}</aside>` : ''}${over}</div>`;
+const xbtn = (go) => `<button class="x" aria-label="Close" data-go="${go}">✕</button>`;
+
+/* ---------- the switch, one line in its place ---------- */
+const nowOf = () => ({ off: ['Find anything you saw on it', 0, 0], empty: ['Nothing yet today', 1, 0], blocked: ['Needs Screen Recording', 1, 1], topblocked: [S.dev === 'win' ? 'Needs text reading for French' : 'Needs Screen Recording', 1, 1], away: ['Your Mac isn’t answering', 1, 0], loading: ['', 1, 0] }[S.st] ?? [S.st === 'forgot' && S.sel === 2 ? 'Nothing left from today' : n(S.st === 'forgot' ? 11 - inSpan(S.sel).length : 11) + ' today', 1, 0]);
+const screenRow = (go = 'on') => { const [said, on, bad] = nowOf(); return `<div class="row"><button class="t" data-go="${go}"><b>Remember the screen</b><small class="${bad ? 'flag' : ''}">${said}</small></button>${bad ? btn(S.dev === 'win' ? 'Fix' : 'Allow', 'on', 'sm') : ''}${sw(!!on, on ? 'off' : 'on')}${go ? I.chev : ''}</div>`; };
+const plainRow = (t, s, right = I.chev) => `<div class="row"><span class="t"><b>${t}</b><small>${s}</small></span>${right}</div>`;
+const computerPage = () => phone(`<div class="scroll"><button class="back" aria-label="Back">${I.back}</button><h2>Computer</h2><p class="sub">Awake and unlocked, 82% battery</p><div class="lap"><div class="s"><div><span></span><span></span><span></span></div></div><div class="k"></div></div>${screenRow()}${plainRow('Computer sleep', 'Never')}${plainRow('Backup', 'Last night at 03:10')}${plainRow('Updates', 'Up to date')}${plainRow('Connection and setup', 'At home, direct')}</div>`);
+const thisPanel = () => `${xbtn('top')}<h2>This ${pcOf()}</h2><p class="sub">Awake, 82% battery</p><div style="margin-top:14px">${plainRow('Can sleep', 'Never')}${plainRow('See it from your phone', 'And click there', '<span class="sw on"></span>')}${plainRow('Remember calls', 'What you and they say', '<span class="sw on"></span>')}${screenRow()}${plainRow('Open at login', 'Life starts by itself', '<span class="sw on"></span>')}${plainRow('Check for updates', 'Up to date', '<span class="sw on"></span>')}</div>`;
+
+/* ---------- settings, one level down ---------- */
+const SKIPPED = () => [['key', 'Passwords', 'Password managers and password fields'], ['eye', 'Private windows', S.dev === 'win' ? 'In Edge, Chrome, Firefox and others' : 'In Chrome, Firefox and others. Safari’s can slip through']];
+const long = () => S.st === 'long';
+const goneList = (i) => `<ul class="gone">${inSpan(i).slice().reverse().map(([t, a, w]) => `<li>${ic(a === 'web' && S.dev === 'win' ? 'pc' : a)}<span>${w}</span><time>${t}</time></li>`).join('')}</ul>`;
+const fixCard = () => S.st !== 'blocked' ? '' : S.dev === 'win' ? `<div class="say" style="margin:10px 0"><b>Your PC can’t read French text yet</b><span class="muted">Until Windows adds it, nothing new is remembered.</span><br>${btn('Open Windows Settings', 'on', 'go sm')}</div>` : `<div class="say" style="margin:10px 0"><b>Screen Recording is off for Life</b><span class="muted">Nothing new is remembered until you allow it${isPhone() ? ' on your Mac' : ''}. What’s there stays.</span><br>${btn('Allow', 'on', 'go sm')}</div>`;
+const awayCard = () => S.st === 'away' ? '<div class="say" style="margin:10px 0"><b>Your Mac isn’t answering</b><span class="muted">This page fills in by itself when it’s back.</span></div>' : '';
+const pageHead = () => `<h2>Remember the screen</h2><div class="status"><p class="sub">${{ off: 'Off', blocked: 'Nothing new since 16:36', away: 'Last known: on', loading: '', empty: 'Nothing yet today' }[S.st] ?? nowOf()[0]}</p>${['away', 'loading'].includes(S.st) ? '' : sw(S.st !== 'off', S.st === 'off' ? 'on' : 'off')}</div>`;
+const privAll = () => priv(`Words only, never pictures. They stay on your ${pcOf()}. Only your AI reads them, to answer you.`);
+const failWords = () => `Your ${pcOf()} didn’t answer, so Life can’t tell if they’re gone. Trying again is safe.`;
+
+function depthA() {
+  if (S.st === 'loading') return `${pageHead()}<div class="load"><span class="spin big"></span></div>`;
+  if (S.st === 'away') return pageHead() + awayCard();
+  const apps = [...S.cut, ...(long() ? ['long', 'photos', 'code'] : [])];
+  return `${pageHead()}${fixCard()}
+  <h3 class="sec">Excluded apps</h3>${apps.map((a) => `<div class="row">${ic(a)}<span class="t"><b>${APPS[a][0]}</b></span><button class="pill sm" data-uncut="${a}" aria-label="Read ${APPS[a][0]} again">Remove</button></div>`).join('')}<button class="row" data-go="add">${gl('plus')}<span class="t"><b>Add an app</b></span></button>
+  <h3 class="sec">Always excluded</h3>${SKIPPED().map(([g, t, s]) => `<div class="row">${gl(g, 'dim')}<span class="t"><b>${t}</b><small>${s}</small></span></div>`).join('')}
+  <h3 class="sec">Forget recent screen</h3>${S.st === 'empty' ? '<p class="muted">Nothing to forget yet today.</p>' : `<div class="picks">${SPANS.map(([t], i) => `<button class="pill" data-forget="${i}">${t}</button>`).join('')}</div>`}<div style="margin-top:22px">${privAll()}</div>`;
+}
+function sureA() {
+  const c = inSpan(S.sel).length, name = SPANS[S.sel][0].toLowerCase();
+  if (S.st === 'nothing') return `<h2>Nothing to forget</h2><p class="muted">Life read nothing in the last 15 minutes.</p><div style="margin-top:18px">${btn('Done', 'on', 'wide')}</div>`;
+  return `<h2>Forget ${name === 'today' ? 'today' : 'the ' + name}?</h2><p class="muted">You can’t undo this.</p>${goneList(S.sel)}${S.st === 'forgetfail' ? `<p class="flag" style="margin-bottom:12px">${failWords()}</p>` : ''}${S.st === 'forgetting' ? busy('Forgetting…', 'wide') : btn(S.st === 'forgetfail' ? 'Try again' : 'Forget ' + n(c), 'forgot', 'go wide')}`;
+}
+const addList = () => `<h2>Exclude an app</h2><p class="muted">From now on. What’s already there stays.</p><div style="margin-top:8px">${['mail', 'web', 'notes', 'code', 'photos', 'wa'].filter((a) => !S.cut.includes(a)).map((a) => `<button class="row" data-cut="${a}">${ic(a)}<span class="t"><b>${APPS[a][0]}</b></span></button>`).join('')}</div>`;
+
+function depthB() {
+  if (S.st === 'loading') return `${pageHead()}<div class="load"><span class="spin big"></span></div>`;
+  if (S.st === 'away') return pageHead() + awayCard();
+  const picking = ['forget', 'forgetting', 'forgetfail', 'forgot', 'nothing'].includes(S.st), i = S.st === 'nothing' ? 0 : S.sel, sel = inSpan(i);
+  const x = (m) => ((m - FROM) / (NOW - FROM + 12)) * 100;
+  const none = ['empty', 'off'].includes(S.st) && S.st === 'empty';
+  const isBare = S.st === 'nothing';
+  const marks = none ? '' : DAY.filter(([t]) => !(isBare && NOW - min(t) <= 15)).map((d) => `<i class="m ${picking && sel.includes(d) ? (S.st === 'forgot' ? 'out' : 'sel') : ''}" style="left:${x(min(d[0]))}%" title="${d[0]} ${d[2]}"></i>`).join('');
+  const band = picking && S.st !== 'forgot' ? `<span class="band" style="left:${Math.max(0, x(NOW - SPANS[i][1]))}%"></span>` : '';
+  const under = !picking ? '' : isBare ? '<p class="muted" style="margin-top:14px">Life read nothing in the last 15 minutes.</p>' : S.st === 'forgot' ? `<div style="margin-top:14px">${btn('✓ Forgotten', 'on', 'done wide')}</div>` : `${goneList(i)}${S.st === 'forgetfail' ? `<p class="flag" style="margin-bottom:12px">${failWords()}</p>` : ''}${S.st === 'forgetting' ? busy('Forgetting…', 'wide') : btn(S.st === 'forgetfail' ? 'Try again' : 'Forget ' + n(sel.length), 'forgot', 'go wide')}<p class="muted" style="margin-top:8px;text-align:center;font-size:13px">You can’t undo this.</p>`;
+  const apps = ['web', 'mail', 'notes', 'photos', 'code', 'diary', ...(long() ? ['long', 'wa', 'gmail'] : [])];
+  return `${pageHead()}<div class="day ${['off', 'blocked'].includes(S.st) ? 'quiet' : ''}" role="img" aria-label="${none ? 'Nothing read yet today' : 'Each mark is a window Life read today, from 9 to now'}">${band}<span class="base"></span>${marks}${['9:00', '12:00', '15:00'].map((t) => `<time style="left:${x(min(t.padStart(5, '0')))}%">${t}</time>`).join('')}<time style="left:auto;right:0;transform:none">Now</time></div>
+  ${fixCard()}${none ? '<p class="muted">Each window you use leaves a mark here.</p>' : `<h3 class="sec" style="margin-top:4px">Forget recent screen</h3><div class="pick3">${SPANS.map(([t], k) => `<button class="${picking && k === i && S.st !== 'forgot' ? 'on' : ''}" data-forget="${k}">${t}</button>`).join('')}</div>${under}`}
+  <h3 class="sec">Apps Life reads</h3><div class="grid">${apps.map((a) => { const c = S.cut.includes(a), k = a === 'web' && S.dev === 'win' ? 'pc' : a; return `<button data-${c ? 'uncut' : 'cut'}="${a}" aria-pressed="${!c}">${ic(k, c ? 'dim cut' : '')}<span>${APPS[k][0]}${c ? '<small>Excluded</small>' : ''}</span></button>`; }).join('')}<button data-go="add">${gl('plus')}<span>Other app</span></button></div>
+  <p class="muted" style="margin-top:14px;font-size:13px">Tap an app to exclude it.</p><div class="row" style="margin-top:8px">${gl('key', 'dim')}<span class="t"><b>Always skipped</b><small>Password managers and private windows.${S.dev === 'win' ? '' : ' Safari’s private windows can slip through: exclude Safari to be sure.'}</small></span></div><div style="margin-top:16px">${privAll()}</div>`;
+}
+function settings(v) {
+  const top = ['top', 'topblocked'].includes(S.st), sheet = ['forget', 'forgetting', 'forgetfail', 'nothing'].includes(S.st);
+  const back = `<button class="back" aria-label="Back" data-go="top">${I.back}</button>`;
+  if (isPhone()) {
+    if (top) return computerPage();
+    const body = `<div class="scroll">${back}${v === 'a' ? depthA() : depthB()}</div>`;
+    if ((v === 'a' && sheet) || S.st === 'add') return phone(body, `<div class="veil"></div><div class="sheet">${xbtn('on')}${S.st === 'add' ? addList() : sureA()}</div>`);
+    return phone(body, v === 'a' && S.st === 'forgot' ? `<div class="toast">Forgot ${n(inSpan(S.sel).length)}</div>` : '');
+  }
+  const [said, , bad] = nowOf(), val = bad ? 'Needs you' : S.st === 'empty' ? '0 windows' : S.st === 'off' ? 'Off' : (said || '').replace(' today', '');
+  if (v === 'a') {
+    if (top) return desk(mapOf({ screen: val }));
+    const p = sheet ? `<button class="back" aria-label="Back" data-go="on">${I.back}</button>${sureA()}` : S.st === 'add' ? `<button class="back" aria-label="Back" data-go="on">${I.back}</button>${addList()}` : xbtn('top') + depthA();
+    return desk(mapOf({ screen: val || 'Checking', dim: 1, lit: 1 }), p, S.st === 'forgot' ? `<div class="toast">Forgot ${n(inSpan(S.sel).length)}</div>` : '');
+  }
+  const close = `<button class="back" aria-label="Back" data-go="on">${I.back}</button>`;
+  return desk(mapOf({ dim: 1 }), top ? thisPanel() : S.st === 'add' ? close + addList() : back + depthB());
+}
+
+/* ---------- finding it later ---------- */
+function discoverA() {
+  const st = S.st;
+  if (isPhone()) { const was = S.st; S.st = { quiet: 'off', on: 'empty', blocked: 'topblocked' }[was] ?? 'off'; const h = computerPage(); S.st = was; return h; }
+  if (st === 'quiet') return desk(mapOf({ screen: 'Add' }));
+  const p = st === 'on' ? `<h2>Screen</h2><p class="sub">On, nothing read yet</p>` : `<h2>Screen</h2><p class="sub">Off</p>`;
+  return desk(mapOf({ screen: st === 'on' ? '0 windows' : 'Add', dim: 1, lit: 1 }), `${xbtn('quiet')}${p}${scene(find())}<p class="txt"><b style="font-weight:600">Find anything you saw.</b> Life remembers the words on your screen. Days later, just ask.</p>${st === 'failed' ? `<p class="flag" style="margin-bottom:12px">Life couldn’t save your choice. It’s still off.</p>` : ''}${st === 'on' ? btn('✓ On', '', 'done') : st === 'busy' ? busy('Turning on…') : btn(st === 'failed' ? 'Try again' : 'Turn on', 'on', 'go')}<div style="margin-top:18px">${priv(PRIVACY.screen())}</div>`);
+}
+function discoverB() {
+  const st = S.st;
+  if (!isPhone()) { const was = S.st; S.st = { on: 'empty' }[was] ?? 'off'; const h = desk(mapOf({ dim: 1 }), thisPanel()); S.st = was; return h; }
+  const q = '<div class="me">Which cabin did I look at on Tuesday?</div>';
+  const offer = (inner) => `<div class="offer"><b>Remember the screen</b><p>The words you see on your Mac, never pictures. They stay there, and only your AI reads them, to answer you.</p>${inner}</div>`;
+  const body = st === 'looking' ? `${q}<div class="muted" style="display:flex;gap:10px;align-items:center"><span class="spin"></span>Looking in your messages, mail and notes</div>`
+    : st === 'again' ? '<div class="me">What was that paint colour I saw yesterday?</div><div>I can’t find it in your messages, mail or notes. If you only saw it on your Mac, I don’t have it: your screen isn’t remembered.</div>'
+    : `${q}<div>I can’t find a cabin in your messages, mail or notes. If you only saw it on your Mac, I wasn’t remembering your screen on Tuesday. I can from now on.${offer(st === 'busy' ? busy('Turning on…', 'wide') : st === 'on' ? btn('✓ On', '', 'done wide') : st === 'failed' ? `<p class="flag" style="color:var(--flag)">Your Mac isn’t answering. It’s still off.</p>${btn('Try again', 'on', 'go wide')}` : btn('Turn on', 'on', 'go wide'))}</div>`;
+  return phone(`<div class="scroll chat">${body}</div><div class="ask">Ask Life</div>`);
+}
+
+/* ---------- this page ---------- */
+const STATES = {
+  setup: () => [['start', 'Start'], ...(S.dev === 'mac' ? [['wait', 'macOS asks']] : [['lang', 'Text reading missing'], ['adding', 'Being added'], ['langfail', 'Couldn’t be added']]), ['mic', 'Microphone'], ['micoff', 'Microphone refused'], ['control', 'Control'], ['done', 'All on'], ['saving', 'Saving'], ['failed', 'Couldn’t save'], ['large', 'Large text']],
+  later: () => isPhone() ? [['quiet', 'First seen'], ['looking', 'Looking'], ['busy', 'Turning on'], ['on', 'On'], ['again', 'Asked again, still off'], ['failed', 'No answer']] : [['quiet', 'First seen'], ['open', 'Opened'], ['busy', 'Turning on'], ['on', 'On'], ['failed', 'Couldn’t save']],
+  settings: () => [['top', 'The switch'], ['topblocked', 'The switch, needs you'], ['on', 'One level down'], ['forget', 'Forget'], ['forgetting', 'Forgetting'], ['forgot', 'Forgotten'], ['forgetfail', 'No answer'], ['nothing', 'Nothing to forget'], ['add', 'Exclude an app'], ['empty', 'Nothing yet'], ['blocked', 'Needs you'], ['off', 'Off'], ['loading', 'Loading'], ...(isPhone() ? [['away', 'Mac out of reach']] : []), ['long', 'Long names']],
+};
+const DEVS = { setup: [['mac', 'Mac'], ['win', 'Windows']], later: [['ios', 'iPhone'], ['android', 'Android'], ['mac', 'Mac'], ['win', 'Windows']], settings: [['ios', 'iPhone'], ['android', 'Android'], ['mac', 'Mac'], ['win', 'Windows']] };
+const PARTS = [['setup', 'Setup'], ['later', 'Finding it later'], ['settings', 'Settings']];
+const SAYS = { setup: { a: 'One page, three uses', b: 'One use at a time' }, later: { a: 'In its place on the map', b: 'When it would have helped' }, settings: { a: 'A list', b: 'Today, drawn' } };
+const NOTES = {
+  setup: ['Setup', ['<b>A</b> keeps the approved page: one picture, three rows, one button. The rows now say what you get, with finding first. Tap a row to see its picture.', '<b>B</b> gives each use its own moment: one picture, one sentence, one permission. Not now leaves only that use off. Same number of permissions, one press fewer.', '<b>Recommended: B.</b> Nobody can miss what the screen is for, and each yes covers exactly one thing.']],
+  later: ['Finding it later', ['<b>A</b> adds Screen to the map, waiting with Add like LinkedIn. On the phone it is the off switch under Computer.', '<b>B</b> offers it in the chat, only when a search came back empty and the screen might have had the answer. Asked again later, Life says it plainly without the offer.', '<b>Recommended: B.</b> It costs nothing until the minute it matters. No badge, no notification, no launch message in either.']],
+  settings: ['Settings', ['The switch sits under Computer in both, with what it read today beneath it.', '<b>A</b> lists excluded apps, then three Forget buttons. A second step shows what goes.', '<b>B</b> draws today: each mark is a window Life read. Pick a time and the marks that go shrink, with their titles below. Tap an app to exclude it.', '<b>Recommended: B.</b> It answers the real question, what does it have on me, before asking for a choice.']],
+};
+const seg = (id, items, now, key) => { document.getElementById(id).innerHTML = items.map(([k, t]) => `<button class="${k === now ? 'on' : ''}" aria-pressed="${k === now}" data-set="${key}:${k}">${t}</button>`).join(''); };
+const DRAW = { setup: { a: setupA, b: setupB }, later: { a: discoverA, b: discoverB }, settings: { a: () => settings('a'), b: () => settings('b') } };
+function draw() {
+  document.documentElement.dataset.theme = S.theme;
+  if (!DEVS[S.part].some(([d]) => d === S.dev)) S.dev = DEVS[S.part][0][0];
+  const list = STATES[S.part](); if (!list.some(([k]) => k === S.st)) S.st = list[0][0];
+  seg('v', [['a', 'A'], ['b', 'B'], ['both', 'Both']], S.v, 'v'); seg('theme', [['light', 'Light'], ['dark', 'Dark']], S.theme, 'theme'); seg('part', PARTS, S.part, 'part'); seg('dev', DEVS[S.part], S.dev, 'dev');
+  document.getElementById('st').innerHTML = list.map(([k, t]) => `<button class="${k === S.st ? 'on' : ''}" aria-pressed="${k === S.st}" data-go="${k}">${t}</button>`).join('');
+  const stage = document.getElementById('stage'), vs = S.v === 'both' ? ['a', 'b'] : [S.v];
+  const wide = S.part !== 'setup' && !isPhone(); stage.className = `stage ${wide ? 'col' : ''} ${S.still ? 'still' : ''}`;
+  const keep = [...stage.querySelectorAll('.scroll, .panel')].map((e) => e.scrollTop);
+  stage.innerHTML = vs.map((v) => `<section class="shot" data-v="${v}"><p><b>${v.toUpperCase()}</b> <span class="muted">${SAYS[S.part][v]}</span></p>${DRAW[S.part][v]()}</section>`).join('');
+  if (S.last === S.part + S.dev + S.v) [...stage.querySelectorAll('.scroll, .panel')].forEach((e, i) => { e.scrollTop = keep[i] ?? 0; });
+  S.last = S.part + S.dev + S.v; fit();
+  document.getElementById('notes').innerHTML = `<div><h2>${NOTES[S.part][0]}</h2><ul>${NOTES[S.part][1].map((x) => `<li>${x}</li>`).join('')}</ul></div>
+  <div><h2>Needs your yes</h2><ul><li><b>Adding text reading on Windows.</b> Today Life promises to install nothing. A opens Windows’ own page. B lets Life ask Windows for it, which you confirm.</li><li><b>Forget on the computer.</b> Life’s window there may not delete anything today. The phone already may.</li><li><b>One yes per use.</b> In B, each use of the screen is its own choice. Today one press turns on all three. On a Mac, calls need Screen Recording too, so they ask for it if you skipped the first.</li></ul></div>
+  <div><h2>Not true yet</h2><ul><li><b>Private windows in Safari</b> are only spotted on their first page, so no words here promise it. Chrome on a Mac still needs a check on a real one.</li><li><b>Text reading during setup:</b> Life notices it missing only after setup. Setup’s own check has to say it.</li><li><b>Windows read today</b> and the marks need one new read.</li></ul></div>`;
+  try { history.replaceState(null, '', `#${[S.v, S.part, S.dev, S.st, S.theme, S.sel].join('/')}`); } catch {}
+}
+function fit() {
+  const room = document.getElementById('stage').clientWidth - (innerWidth < 700 ? 20 : 48), two = S.v === 'both';
+  document.querySelectorAll('.frame').forEach((f) => { f.style.zoom = 1; const w = f.offsetWidth, both = two && !f.classList.contains('desk') && innerWidth > 900; f.style.zoom = Math.min(1, both ? (room - 32) / (2 * w) : room / w); });
+}
+function read() { const [v, part, dev, st, theme, sel] = location.hash.slice(1).split('/'); if (v) Object.assign(S, { v, part, dev, st }, theme ? { theme } : {}, sel ? { sel: +sel } : {}); }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.set) { const [k, x] = d.set.split(':'); S[k] = x; if (k === 'part') S.st = ''; }
+  else if (d.scene) { const s = b.closest('.setup').querySelector('.scene'); s.innerHTML = [find, () => call(true), reach][d.scene](); return; }
+  else if (d.forget) { S.sel = +d.forget; S.st = 'forget'; }
+  else if (d.cut) { S.cut = [...S.cut, d.cut]; if (S.st === 'add') S.st = 'on'; }
+  else if (d.uncut) S.cut = S.cut.filter((a) => a !== d.uncut);
+  else if (d.go) S.st = { settings: { open: 'on' }, later: { top: 'quiet', off: 'quiet' } }[S.part]?.[d.go] ?? d.go; else return;
+  draw();
+});
+addEventListener('hashchange', () => { read(); draw(); }); addEventListener('resize', fit);
+if (new URLSearchParams(location.search).has('still')) S.still = true;
+read(); draw();
+</script>
+</body>
+</html>

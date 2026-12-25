@@ -11,7 +11,7 @@ import {
 } from "../corrections/hidden-sources";
 import type { ScreenWordsSpan } from "../refs/refs";
 import { parseScreenWordsRef, screenWordsRefOf } from "../refs/refs";
-import { dayRanges, localTime } from "../time/zone-store";
+import { dayNow, dayRanges, localTime } from "../time/zone-store";
 import type { DayRange } from "../time/zone-time";
 import { asData } from "../units/unit-lines";
 import { CJK_OR_THAI, searchScreenWordsIndex } from "./screen-words-index";
@@ -231,6 +231,40 @@ export function openScreenWords(ref: string) {
           ...(next === undefined ? [] : [`Next: fetch ${next}`]),
         ]
   );
+}
+
+/** One mark in today's screen-words timeline for Settings depth ("N windows today" and Forget preview). */
+export interface ScreenWordsDayMark {
+  app: string;
+  appName: string;
+  at: string;
+  title: string;
+}
+
+/**
+ * Today's local-day screen-words summary (`count` and newest-first `marks`), with deletions and hidden-source applied.
+ */
+export function readScreenWordsDaySummary(now = clock()): {
+  count: number;
+  marks: ScreenWordsDayMark[];
+} {
+  if (isSourceHidden("screen")) {
+    return { count: 0, marks: [] };
+  }
+  const today = dayNow(now);
+  const marks: ScreenWordsDayMark[] = [];
+  for (const { from, to } of dayRanges(today, today).toReversed()) {
+    readRowsLeft({ from, to }, (row) => {
+      marks.push({
+        app: row.app,
+        appName: row.appName || row.app,
+        at: row.at,
+        title: row.title,
+      });
+      return undefined;
+    });
+  }
+  return { count: marks.length, marks };
 }
 
 /**

@@ -1,12 +1,50 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { parentPort } from "node:worker_threads";
 
 import { errorOf } from "../../core/log-line";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { settings } from "../../core/settings";
 import type { SearchPhases } from "../../memory/search/search";
 import { screenWordsFound, search } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
 import { loadPlugins } from "../../plugins/loader";
 import { readMatterRowsNow } from "../matters/matter-rows";
+
+export const SCREEN_HINT_FILE = join(LIFE_STATE_DIR, "screen-words-hint.json");
+
+/** True only when `search()` produced zero hits across episodes, summaries, situations, observations, voice, chats and mail. */
+export const isEmptySearchResult = (found: string) =>
+  !found.includes("Episodes (what happened):") &&
+  !found.includes("Conversation summaries (") &&
+  !/^## /m.test(found) &&
+  !/^-\s/m.test(found);
+
+/**
+ * One-time empty-search discovery note (Variant B, owner pick of 25 Dec 2026): when a search finds nothing and
+ * `screen.remembersWords` was never set (`undefined`), atomically claim the hint file (`flag: "wx"`) and offer once.
+ */
+function screenDiscoveryHint(found: string, screenSection: string): string {
+  if (
+    screenSection !== "" ||
+    !isEmptySearchResult(found) ||
+    settings().screen?.remembersWords !== undefined
+  ) {
+    return "";
+  }
+  try {
+    mkdirSync(dirname(SCREEN_HINT_FILE), { recursive: true });
+    writeFileSync(
+      SCREEN_HINT_FILE,
+      JSON.stringify({ shownAt: new Date().toISOString() }),
+      { encoding: "utf8", flag: "wx" }
+    );
+  } catch {
+    return "";
+  }
+  return '\n\n(Note: "Remember the screen" is not turned on yet. If this might have been on the owner\'s computer screen, you may offer once to turn it on so Life can find things like this next time.)';
+}
 
 /** One search the worker answers: `words` over `range`, with what was seen on the owner's screen when `seesScreen`. */
 export const searchFor = async ({
@@ -30,7 +68,8 @@ export const searchFor = async ({
     return found;
   }
   try {
-    return found + screenWordsFound(words, range);
+    const screen = screenWordsFound(words, range);
+    return found + screen + screenDiscoveryHint(found, screen);
   } catch (error) {
     // A damaged screen store costs its own section, never the chats and mail already found.
     return `${found}\n\n(what was seen on the owner's screen is unavailable, so this search did not look there: ${errorOf(error).error})`;

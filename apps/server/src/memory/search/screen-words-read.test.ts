@@ -8,7 +8,11 @@ import { keepScreenWords } from "../../sources/screen/screen-words";
 import { deleteFromMemory } from "../delete-from-memory";
 import { CORRECTIONS } from "../store/memory-paths";
 import { SCREEN_WORDS_SEARCH } from "./screen-words-index";
-import { openScreenWords, screenWordsFound } from "./screen-words-read";
+import {
+  openScreenWords,
+  readScreenWordsDaySummary,
+  screenWordsFound,
+} from "./screen-words-read";
 
 // The one read door of screen words, on made-up screens in the test's own archive.
 
@@ -273,6 +277,25 @@ test("screen-words-span: a long span opens newest first, and its next ref gives 
     ref = /Next: fetch (\S+)/.exec(page)?.[1];
   }
   expect(seen).toEqual(Array.from({ length: 20 }, (_, i) => `${20 - i}`));
+});
+
+test("screen-words-day-summary: counts today's marks and respects deletions and hidden source", async () => {
+  keep(8, ["First window"]);
+  keep(9, ["Second window"], "mail");
+  const today = at(12);
+  expect(readScreenWordsDaySummary(today).count).toBe(2);
+  await deleted({ refs: ["screen-words:1"] });
+  const afterDelete = readScreenWordsDaySummary(today);
+  expect(afterDelete.count).toBe(1);
+  expect(afterDelete.marks[0]?.appName).toBe("Mail");
+
+  const { memory } = settings();
+  setSettings({ memory: { hiddenSources: ["screen"] } });
+  try {
+    expect(readScreenWordsDaySummary(today)).toEqual({ count: 0, marks: [] });
+  } finally {
+    setSettings({ memory: memory ?? null });
+  }
 });
 
 test("screen-words-hidden: hiding Screen Time's source hides these too, and showing it again brings them back", () => {

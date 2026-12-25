@@ -57,11 +57,20 @@ test("screen-words-gate: the read door opens for his search, his fetch and his d
     "memory/deletion-targets.ts",
     "memory/search/screen-words-read.ts",
   ]);
+  expect(naming(/\breadScreenWordsDaySummary\b/)).toEqual([
+    "host/commands/computer-screen-command.ts",
+    "memory/search/screen-words-read.ts",
+    "memory/search/search.ts",
+  ]);
   expect(
     readFileSync(join(SRC, "memory/search/search.ts"), "utf8").match(
-      /\b(openScreenWords|screenWordsFound)\b/g
+      /\b(openScreenWords|readScreenWordsDaySummary|screenWordsFound)\b/g
     )
-  ).toEqual(["openScreenWords", "screenWordsFound"]);
+  ).toEqual([
+    "openScreenWords",
+    "readScreenWordsDaySummary",
+    "screenWordsFound",
+  ]);
   // The one search that asks for them is the connector's tool, and it asks only for his own reads.
   expect(naming(/\bseesScreen\b/)).toEqual([
     "host/http/tools/memory-read-tools.ts",

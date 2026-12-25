@@ -42,9 +42,10 @@ fn main() {
         Some("stream") => view::run(),
         Some("release") => std::process::exit(i32::from(!hands::let_go_of_all())),
         Some("lock") => println!("{}", pc::is_locked().map_or("null".into(), |l| l.to_string())),
+        Some("ocr-status") => println!("{}", reader::ocr_status_json()),
         Some("words") => words::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         _ => {
-            eprintln!("usage: life-screen stream|release|lock|words <apps left out>");
+            eprintln!("usage: life-screen stream|release|lock|ocr-status|words <apps left out>");
             std::process::exit(1);
         }
     }

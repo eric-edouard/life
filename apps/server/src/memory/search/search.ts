@@ -711,7 +711,11 @@ export async function readSituations(
   );
 }
 
-export { openScreenWords, screenWordsFound } from "./screen-words-read";
+export {
+  openScreenWords,
+  readScreenWordsDaySummary,
+  screenWordsFound,
+} from "./screen-words-read";
 export type { IndexedSource } from "./chat-search-index";
 export {
   ChatSearchCursor,
