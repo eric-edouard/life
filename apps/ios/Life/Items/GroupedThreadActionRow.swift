@@ -121,8 +121,7 @@ struct GroupedThreadActionRow: View {
             inProgress = AskInProgressState()
             rowState.onCardVersionChanged()
         }
-        .onScrollVisibilityChange(threshold: 0.5) { if isInThread { cards.show(ask.ref, row: row, isShown: $0) } }
-        .onDisappear { if isInThread { cards.show(ask.ref, row: row, isShown: false) } }
+        .trackThreadCardVisibility(ask.ref, row: row, isInThread: isInThread, cards: cards)
         .id(ask.ref)
     }
 
