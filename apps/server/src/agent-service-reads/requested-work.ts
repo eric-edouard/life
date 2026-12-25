@@ -41,6 +41,7 @@ import {
   isHisCardAnswer,
   isHisOwn,
   MATTER_WOKE_EVENT,
+  PEER_REPLY_EVENT,
   wakePolicyOf,
 } from "./wake-policy";
 
@@ -433,8 +434,8 @@ export const requestedWakeOf = (
       if (boundary && e.rowid <= boundary.event && !isHisCardAnswer(e)) {
         return false;
       }
-      if (e.name === WORK_REPORTED) {
-        // Named by the wait itself (`isAwaitedResult`), whichever of the two came first.
+      if (e.name === WORK_REPORTED || e.name === PEER_REPLY_EVENT) {
+        // Named by the wait itself (`isAwaitedResult`) or a correlated reply to this assignment's own `ask_peer_life`.
         return Date.parse(e.receivedAt) >= cutoff;
       }
       const at = ownerActionAt(e, s.matter_id, boundary?.ref);

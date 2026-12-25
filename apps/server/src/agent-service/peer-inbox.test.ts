@@ -449,7 +449,6 @@ describe("peer-inbox & peer-tools", () => {
 
       const workerAgent = insertAgent(svc.db, {
         brief: "Trip planner",
-        role: "worker",
         runtime: "codex",
       });
       const workerAssign = openAssignment(svc, workerAgent.id, {

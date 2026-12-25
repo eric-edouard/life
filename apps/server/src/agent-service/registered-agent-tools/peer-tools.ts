@@ -63,7 +63,7 @@ export function peerToolsOf(
           trust: p.trust,
         })),
       }),
-      says: 'List paired peer Lives, their trust mode ("ask_first" or "direct"), and any owner rule.',
+      says: 'List people whose Life is connected to this Life (Connected Lives), their trust mode ("ask_first" or "direct"), and any owner rule.',
     }),
     registeredAgentTool({
       access: "write",
@@ -104,7 +104,7 @@ export function peerToolsOf(
             : turnsIn(agentService.db).get(turn.id);
         appendPeerExchange(
           {
-            assignmentId: s.id,
+            ...(activeMain === undefined ? { assignmentId: s.id } : {}),
             at: clock().toISOString(),
             direction: "outbound",
             exchangeId,
@@ -120,7 +120,7 @@ export function peerToolsOf(
         );
         return { exchangeId, peer: peer.name, status: "sent" };
       },
-      says: "Ask a paired peer's Life a question over the encrypted peer link. Their reply returns to this thread.",
+      says: "Ask a connected person's Life a question over the encrypted peer link (their Life handles their own privacy check — asking them or answering directly). Their reply returns to this thread and automatically wakes an open worker assignment via `peer.reply`, so never poll.",
     }),
     registeredAgentTool({
       access: "write",
