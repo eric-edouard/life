@@ -23,7 +23,7 @@ import {
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { reindex } from "../../memory/search/index-writer";

@@ -227,8 +227,10 @@ const UNRANGED_BASELINE: typeof BASELINE = {
     "apps/server/src/memory/people/conversation-summaries-writer.ts": 1,
     "apps/server/src/memory/people/conversation-summaries.ts": 1,
   },
+  "apps/server/src/memory:currentSummaries": {
+    "apps/server/src/memory/day-records.ts": 1,
+  },
   "apps/server/src/memory/reads:currentSummaries": {
-    "apps/server/src/memory/reads/day-records.ts": 1,
     "apps/server/src/memory/reads/read-day.ts": 1,
   },
   "apps/server/src/memory/search:currentSummaries": {

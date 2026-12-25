@@ -7,7 +7,7 @@ import {
   mapLinksOf,
 } from "../../memory/appointments/calendar-events";
 import { eventOf } from "../../memory/asks/needs";
-import type { AddEventByHisWord } from "../../memory/owner-requests/owner-request-add";
+import type { AddEventByHisWord } from "../../memory/owner-requests/requests-for-owner";
 import type { Added } from "../../memory/owner-requests/submitted-request-events";
 import { clip } from "../../memory/units/units";
 import { googleCalendar } from "../outputs/google-calendar";

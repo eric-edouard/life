@@ -10,11 +10,8 @@ import {
   rateSubmittedRequest,
   withdrawAnswer,
 } from "./owner-request-after-answer";
-import {
-  deliveryOf,
-  FACE_ID_INLINE,
-  recordDelivered,
-} from "./owner-request-delivery";
+import { deliveryOf, FACE_ID_INLINE } from "./owner-request-delivery";
+import { recordDelivered } from "./record-delivered";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,

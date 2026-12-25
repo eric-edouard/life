@@ -126,11 +126,11 @@ const MODEL_STAGES: readonly Stage[] = [
     stage: "voice-naming",
   },
   {
-    file: "memory/reads/day-records.ts",
+    file: "memory/day-records.ts",
     key: "each closed day's digest of the lines it rests on",
     prompts: ["memory-day-record.v2"],
     rerun:
-      "memory/reads/day-records.test.ts::day-records-given-records: the night's records serve while nothing they read changed",
+      "memory/day-records.test.ts::day-records-given-records: the night's records serve while nothing they read changed",
     stage: "day-records",
   },
   {

@@ -20,8 +20,8 @@ import {
 } from "../../host/owner-requests/send-on-his-ask";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/submitted-request-summary";
-import { askedOrRecentMailWarningOf } from "../../memory/owner-requests/owner-request-preview";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
+import { askedOrRecentMailWarningOf } from "../../memory/owner-requests/requests-for-owner";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { locate } from "../../memory/units/quote-check";
 import {

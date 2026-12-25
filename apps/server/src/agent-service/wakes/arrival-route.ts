@@ -38,9 +38,9 @@ import {
 import {
   isStandingAskOf,
   readFirstDirectAt,
+  readIsOwnerHolding,
 } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
-import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import {
   readMatterById,
   readMergedInto,
@@ -50,7 +50,7 @@ import {
   isMatterAuthorizedForUnattendedWork,
   matterChatOfNow,
 } from "../../memory/matters/matter-subject";
-import { wroteSince } from "../../memory/owner-requests/draft-send";
+import { wroteSince } from "../../memory/owner-requests/requests-for-owner";
 import type { People } from "../../memory/people/read-people";
 import type {
   StoredWriting,

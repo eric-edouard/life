@@ -9,7 +9,7 @@ import {
   agentQuestionCheckOf,
   submittedRequestOf,
 } from "../../memory/needs-owner/submitted-request-summary";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import {
   Added,
   AnswerWithdrawn,

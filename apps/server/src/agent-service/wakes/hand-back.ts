@@ -4,8 +4,8 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { ownerWorkSince } from "../../core/settings";
 import { MATTER_HANDED_BACK } from "../../events/events";
+import { readOpenMatterHolders } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
-import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import {
   readMergedInto,
   readOpenMatters,

@@ -16,7 +16,7 @@ import {
   requestInstructionsAt,
   withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
-import { readDeliveredLinesSince } from "../../memory/owner-requests/owner-request-store";
+import { readDeliveredLinesSince } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { Delivered } from "../../memory/owner-requests/submitted-request-events";
 import {

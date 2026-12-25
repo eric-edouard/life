@@ -34,8 +34,8 @@ import {
 } from "../../memory/needs-owner/submit-owner-request";
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import * as draftSend from "../../memory/owner-requests/draft-send";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import {
   OWNER_REQUESTS,

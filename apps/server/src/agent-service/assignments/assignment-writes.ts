@@ -34,6 +34,11 @@ import {
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/acts/asks";
 import { isOpenableRef } from "../../memory/lookups/find-refs";
+import type { MatterEventRefusal } from "../../memory/matters/matter-direct";
+import {
+  appendMatterEvent,
+  appendMatterEvents,
+} from "../../memory/matters/matter-direct";
 import { matterWatchOf } from "../../memory/matters/matter-document";
 import {
   isEligibleForMatterReview,
@@ -43,11 +48,6 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import type { MatterEventRefusal } from "../../memory/matters/matter-writer";
-import {
-  appendMatterEvent,
-  appendMatterEvents,
-} from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { parseCursor } from "../../memory/reads/changes";
 import { isDerivedRefOf } from "../../memory/refs/refs";

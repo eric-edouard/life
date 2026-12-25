@@ -5,7 +5,7 @@ import { z } from "zod";
 import { DAY, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import type { BrokenSetup } from "../../memory/owner-requests/fix-owner-requests";
+import type { BrokenSetup } from "../../memory/owner-requests/requests-for-owner";
 import type { BackupProblem } from "./backup-status";
 
 // Broken setup (docs/glossary.md): what worked, stopped, and Life's own repair did not bring back. Decided by code from
