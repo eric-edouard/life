@@ -11,6 +11,8 @@ import UIKit
 /// and goes by itself once the card is over. Leaving, by Close or with the app, ends the view on the computer.
 struct ComputerScreenPage: View {
     private static let pollEvery: Duration = .seconds(2)
+    private static let scrimExtra: CGFloat = 24
+    private static let maxScrimFraction: CGFloat = 0.30
 
     let close: () -> Void
     let answerRequest:
@@ -19,24 +21,27 @@ struct ComputerScreenPage: View {
         >
     let refreshItems: @MainActor () async -> ReadOutcome
     /// The card as he last saw it here; nil: opened from Settings.
-    @State private var presentation: ComputerScreenPresentation?
+    let presentation: ComputerScreenPresentation?
     @State private var view: ComputerScreenView
     @State private var picture = ComputerScreenPicture()
     @State private var hands: ComputerScreenHands
     @State private var focus: ComputerScreenFocus
     @State private var bars = ComputerScreenFocusTransform.Bars()
+    @State private var pageHeight: CGFloat = 0
     @State private var isAnswering = false
     @State private var failure: ComputerScreenDone.Failure?
-    @State private var outcome: Outcome?
+    @State private var outcome: ComputerScreenOutcome.Words?
+    @State private var isOutcomePresented = false
+    @State private var canMoveOnByTap = false
+    @State private var closeGate = ComputerScreenCloseGate()
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
 
-    /// What it says before it goes, and for how long.
-    private struct Outcome: Equatable {
-        let words: ComputerScreenOutcome.Words
-        let stay: Duration
+    nonisolated private struct LayoutMetrics: Equatable, Sendable {
+        let bars: ComputerScreenFocusTransform.Bars
+        let height: CGFloat
     }
 
     init(
@@ -49,43 +54,76 @@ struct ComputerScreenPage: View {
         close: @escaping () -> Void
     ) {
         self.close = close
+        self.presentation = presentation
         self.answerRequest = answerRequest
         self.refreshItems = refreshItems
         let view = ComputerScreenView(api: api)
-        _presentation = State(initialValue: presentation)
         _view = State(initialValue: view)
         _hands = State(initialValue: ComputerScreenHands(view: view))
         _focus = State(initialValue: ComputerScreenFocus(presentation?.focus))
     }
 
+    private func scrimHeight(for inset: CGFloat) -> CGFloat {
+        let raw = inset + Self.scrimExtra
+        return pageHeight > 0 ? min(raw, pageHeight * Self.maxScrimFraction) : raw
+    }
+
     var body: some View {
         ZStack {
             Palette.bg.ignoresSafeArea()
+            if outcome == nil {
+                if view.phase == .live, let screen = view.screen {
+                    ComputerScreenSurface(
+                        picture: picture, hands: hands, screen: screen, focus: focus,
+                        // Typing, the picture already ends above the keys.
+                        bars: .init(top: bars.top, bottom: hands.isTyping ? 0 : bars.bottom)
+                    )
+                    .ignoresSafeArea(edges: hands.isTyping ? [.top, .horizontal] : .all)
+                    .transition(.opacity.animation(Motion.leave))
+
+                    VStack(spacing: 0) {
+                        ComputerScreenScrim(edge: .top, height: scrimHeight(for: bars.top))
+                        Spacer(minLength: 0)
+                        if !hands.isTyping {
+                            ComputerScreenScrim(edge: .bottom, height: scrimHeight(for: bars.bottom))
+                        }
+                    }
+                    .ignoresSafeArea()
+                    .transition(.opacity.animation(Motion.leave))
+                } else {
+                    ComputerScreenNotice(phase: view.phase) { view.open() }
+                        .transition(.opacity)
+                }
+            }
             if let outcome {
-                ComputerScreenOutcome(words: outcome.words)
-                    .transition(.opacity)
-            } else if view.phase == .live, let screen = view.screen {
-                ComputerScreenSurface(
-                    picture: picture, hands: hands, screen: screen, focus: focus,
-                    // Typing, the picture already ends above the keys.
-                    bars: .init(top: bars.top, bottom: hands.isTyping ? 0 : bars.bottom)
+                ComputerScreenOutcome(
+                    words: outcome,
+                    isPresented: isOutcomePresented,
+                    canMoveOnByTap: canMoveOnByTap,
+                    moveOn: { moveOn() }
                 )
-                .ignoresSafeArea(edges: hands.isTyping ? [.top, .horizontal] : .all)
-                .transition(.opacity)
-            } else {
-                ComputerScreenNotice(phase: view.phase) { view.open() }
-                    .transition(.opacity)
             }
         }
         .motion(Motion.standard, value: view.phase)
-        .motion(Motion.standard, value: outcome)
-        .onGeometryChange(for: ComputerScreenFocusTransform.Bars.self) {
-            .init(top: $0.safeAreaInsets.top, bottom: $0.safeAreaInsets.bottom)
+        .motion(Motion.leave, value: outcome)
+        .onGeometryChange(for: LayoutMetrics.self) {
+            LayoutMetrics(
+                bars: .init(top: $0.safeAreaInsets.top, bottom: $0.safeAreaInsets.bottom),
+                height: $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom)
         } action: {
-            bars = $0
+            bars = $0.bars
+            pageHeight = $0.height
         }
-        .safeAreaBar(edge: .top) { top }
-        .safeAreaBar(edge: .bottom) { if outcome == nil { bottom } }
+        .safeAreaBar(edge: .top) {
+            if outcome == nil {
+                top.transition(.opacity.animation(Motion.leave))
+            }
+        }
+        .safeAreaBar(edge: .bottom) {
+            if outcome == nil {
+                bottom.transition(.opacity.animation(Motion.leave))
+            }
+        }
         .task {
             view.draw = { picture.draw($0) }
             view.open()
@@ -154,7 +192,7 @@ struct ComputerScreenPage: View {
         Task {
             let state = await answerRequest(request) { state in
                 // At once, before Life's cards are read again.
-                if ThreadRequests.settles(by: request, as: state) { say(done.doneLabel, stay: .seconds(1)) }
+                if ThreadRequests.settles(by: request, as: state) { say(done.doneLabel) }
             }
             isAnswering = false
             guard outcome == nil else { return }
@@ -197,27 +235,71 @@ struct ComputerScreenPage: View {
 
     private func end(_ ended: ComputerScreenCardEnd) {
         switch ended {
-        case .solved(let why): say("Solved", line: why, stay: .seconds(1.2))
+        case .solved(let why): say("Solved", line: why)
         case .expired:
             toasts.post(
                 Toast(mark: .clock, title: "Expired", detail: presentation?.title), about: .notice("computerCard"),
                 stay: .seconds(4))
-            close()
-        case .elsewhere: close()
+            moveOn(popUnderlyingCard: false)
+        case .elsewhere: moveOn(popUnderlyingCard: false)
         }
     }
 
-    /// Lets go of the computer and says how it ended, for a moment.
-    private func say(_ title: String, line: String? = nil, stay: Duration) {
+    /// Lets go of the computer and choreographs the drawn-tick confirmation before moving on.
+    private func say(_ title: String, line: String? = nil) {
         guard outcome == nil else { return }
-        outcome = Outcome(words: .init(title: title, line: line), stay: stay)
+        hands.isTyping = false
+        outcome = ComputerScreenOutcome.Words(title: title, line: line)
         leave()
     }
 
     private func leaveAfterOutcome() async {
         guard let outcome else { return }
-        do { try await Task.sleep(for: outcome.stay) } catch { return }
+        do {
+            try await Task.sleep(for: ComputerScreenOutcomeTiming.leaveDelay)
+            isOutcomePresented = true
+            try await Task.sleep(for: ComputerScreenOutcomeTiming.tapUnlockFromPresented)
+            canMoveOnByTap = true
+            let total = ComputerScreenOutcomeTiming.holdDuration(
+                hasReason: outcome.line != nil,
+                isScreenReaderRunning: UIAccessibility.isVoiceOverRunning)
+            let remaining = total - ComputerScreenOutcomeTiming.tapUnlockAfter
+            if remaining > .zero {
+                try await Task.sleep(for: remaining)
+            }
+            moveOn()
+        } catch {
+            return
+        }
+    }
+
+    /// Single-close guard: pops the finished card page underneath when it matches, then closes the cover once.
+    private func moveOn(popUnderlyingCard: Bool = true) {
+        guard closeGate.take() else { return }
+        if popUnderlyingCard, let ref = presentation?.cardRef {
+            _ = door.dismissHiddenPages { page in
+                isUnderlyingCard(page, ref: ref)
+            }
+        }
         close()
+    }
+
+    private func isUnderlyingCard(_ page: OutsideThread, ref: String) -> Bool {
+        guard case .ask(let askPage) = page else { return false }
+        let matches: (String) -> Bool = { candidate in
+            candidate == ref || cards.latestRef(from: candidate) == ref
+        }
+        if let resolvedRef = cards.resolutions[askPage.id]?.ref, matches(resolvedRef) { return true }
+        if cards.openRef(onTop: [askPage.id]) == ref { return true }
+        switch askPage.kind {
+        case .ref(let pageRef, _, _):
+            return matches(pageRef)
+        case .notification(_, let kept, _, _):
+            guard let kept, let decoded = OwnerRequestNotification.decodeRequestForOwner(kept) else { return false }
+            return matches(decoded.ref)
+        case .evidence, .voices, .people:
+            return false
+        }
     }
 
     /// Tells the computer, given the few seconds iOS leaves an app that goes.

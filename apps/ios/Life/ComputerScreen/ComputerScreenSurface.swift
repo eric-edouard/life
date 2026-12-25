@@ -49,6 +49,10 @@ final class ComputerScreenScroll: UIScrollView, UIScrollViewDelegate {
         (minimumZoomScale, maximumZoomScale) = (1, 12)
         (showsVerticalScrollIndicator, showsHorizontalScrollIndicator) = (false, false)
         contentInsetAdjustmentBehavior = .never
+        if #available(iOS 26.0, *) {
+            topEdgeEffect.isHidden = true
+            bottomEdgeEffect.isHidden = true
+        }
         // Two fingers are the computer's scroll.
         panGestureRecognizer.maximumNumberOfTouches = 1
         delegate = self
