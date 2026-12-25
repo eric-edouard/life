@@ -13,7 +13,7 @@ const words = (text: string): string[] => (text ? text.split(WHITESPACE) : []);
 const AGENT_SERVICE_BASE = [
   ...MEMORY_ZONES,
   ...words(
-    "core-pure core-clock core-io models voice-server phone-push sources todo-list payments personal records events agent-service-reads runtime-contract agent-service-store-writes wake-rule"
+    "core-pure core-clock core-io models voice-server phone-push sources todo-list payments personal records events agent-service-reads agent-service-contracts agent-service-store-writes"
   ),
 ];
 const AGENT_SERVICE_WITH_RUNTIMES: string[] = [
@@ -156,9 +156,14 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
     ],
   ],
   [
-    "runtime-contract",
-    words("apps/server/src/agent-service/runtimes/contract.ts"),
-    words("core-pure core-clock core-io"),
+    "agent-service-contracts",
+    words("apps/server/src/agent-service/contracts/**"),
+    [
+      ...MEMORY_ZONES,
+      ...words(
+        "core-pure core-clock core-io records events agent-service-reads wire"
+      ),
+    ],
   ],
   [
     "agent-service-store-writes",
@@ -166,17 +171,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
     [
       ...MEMORY_ZONES,
       ...words(
-        "core-pure core-clock core-io records events agent-service-reads runtime-contract wire"
-      ),
-    ],
-  ],
-  [
-    "wake-rule",
-    words("apps/server/src/agent-service/wakes/wake-rule.ts"),
-    [
-      ...MEMORY_ZONES,
-      ...words(
-        "core-pure core-clock core-io records events agent-service-reads agent-service-store-writes wire"
+        "core-pure core-clock core-io records events agent-service-reads agent-service-contracts wire"
       ),
     ],
   ],

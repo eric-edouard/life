@@ -4,6 +4,12 @@ import { filtersOf } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { matterWatchOf } from "../../memory/matters/matter-document";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
+import {
+  assignmentWakeOf,
+  DEFAULT_SETTLE_MS,
+  nextWakeOf,
+  settleMsOf,
+} from "../contracts/wake-rule";
 import { queue } from "../store/agent-service-writes";
 import {
   ANA,
@@ -12,12 +18,6 @@ import {
   on,
   setup,
 } from "../test-support/test-agent-service";
-import {
-  assignmentWakeOf,
-  DEFAULT_SETTLE_MS,
-  nextWakeOf,
-  settleMsOf,
-} from "./wake-rule";
 
 // His decisions of 7 Dec 2026 on an agent's wait: a filter may ask longer for one
 // chatty person or matter, and a filter he asked to stand stays until he lifts it. Made-up chats only.

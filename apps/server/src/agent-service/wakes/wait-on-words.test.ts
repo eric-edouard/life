@@ -9,6 +9,7 @@ import {
   register,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import { DEFAULT_SETTLE_MS } from "../contracts/wake-rule";
 import {
   advance,
   ahead,
@@ -18,7 +19,6 @@ import {
 } from "../test-support/test-agent-service";
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { wakeDue } from "./wake-due";
-import { DEFAULT_SETTLE_MS } from "./wake-rule";
 
 // An agent's wait may test a message's words (`text_matches`): a wake by a sender nobody knows, handing no text.
 

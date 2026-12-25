@@ -1,15 +1,14 @@
 import { describe, expect, it, test } from "bun:test";
 
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
-import type { GuardedCall } from "./send-guard";
+import { agentActOf, programsOf } from "./action-classifier";
+import type { GuardedCall } from "./tool-guard";
 import {
-  agentActOf,
   delegationRefusalOf,
-  programsOf,
   READS_THREAD,
   readsRefusalOf,
   sendRefusalOf,
-} from "./send-guard";
+} from "./tool-guard";
 
 // The send guard over a table of made-up tool calls: each write to Life as him refused; sends, reads and drafts let through.
 

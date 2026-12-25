@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { RunEnd } from "../runtimes/contract";
+import type { RunEnd } from "../contracts/contract";
 import { COULD_NOT_START, endOfMainTurn } from "./main-turn-end";
 
 // How a main session's run ends: no clock of Life's ends one that works.

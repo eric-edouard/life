@@ -37,7 +37,7 @@ import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { register } from "../assignments/assignment-writes";
-import { sendRefusalOf } from "../runtimes/send-guard";
+import { sendRefusalOf } from "../runtimes/tool-guard";
 import {
   seeding,
   setup as setupAgentService,

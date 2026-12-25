@@ -18,10 +18,10 @@ import type { TurnRules } from "../../host/http/tools/shared-write";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
 import { isHoldingNews } from "../assignments/held-news";
+import { isHoldingHisWords } from "../contracts/wake-rule";
 import { hasUnreadQuestion } from "../main-session/main-questions";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnEventInputsApplied } from "../store/turn-writes";
-import { isHoldingHisWords } from "../wakes/wake-rule";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 // What an agent's turn may call through the agent tool server (`agent-tool-mcp.ts` asks it before each tool): one rule over its turn's state,

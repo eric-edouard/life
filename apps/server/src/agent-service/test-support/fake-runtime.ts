@@ -1,6 +1,6 @@
 import "../../test-data/only-in-tests";
-import type { Run, RunEnd, Runtime, Update } from "../runtimes/contract";
-import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
+import type { Run, RunEnd, Runtime, Update } from "../contracts/contract";
+import { PrePromptCancelled, SessionLive } from "../contracts/contract";
 
 // A runtime for tests: sessions in memory. The test plays the agent (its agent tool server calls and its turn's end) and sets what
 // the runtime does: fail, forget a session, hold a session busy (`running`), end a run (with the usage it reports).
