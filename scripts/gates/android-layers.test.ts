@@ -5,32 +5,142 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 import declared from "./android-folder-references.json" with { type: "json" };
-import { swiftCodeOf } from "./gate-source.test";
 
 // The Android app is one Gradle module, so Kotlin lets any package under `com.ericedouard.life` import any other.
 // Two locks:
 // 1. `connector/` imports no feature packages (only `connector`, `maclink`, root symbols, or std/third-party libs).
-// 2. Cross-package edges are snapshotted in `android-folder-references.json` so no coupling is added silently and
-//    deleting an edge shrinks the ratchet.
+// 2. Cross-package edges are declared in `android-folder-references.json` so new coupling is visible in the diff and
+//    removed edges are deleted.
 const APP = "apps/android/app/src/main/kotlin/com/ericedouard/life/";
 const CONNECTOR = "connector";
 const CONNECTOR_ALLOWED = new Set([CONNECTOR, "maclink"]);
 
-// Shrinking baseline (registered in `scripts/gates/baselines.ts`): these two files were added to `connector/`
-// before this gate existed. Move `AdminAPI.kt` to `answers/` and `ArtifactAPI.kt` to `sealedpage/` (or pass plain
-// values instead of feature types) and delete the entry here.
+// Shrinking baseline (registered in `scripts/gates/baselines.ts` with full repo-relative paths for `existedAtBase`):
+// these two files were added to `connector/` before this gate existed. Move `AdminAPI.kt` to `answers/` and
+// `ArtifactAPI.kt` to `sealedpage/` (or pass plain values instead of feature types) and delete the entry here.
 const CONNECTOR_FEATURE_EXCEPTIONS: Record<string, string[]> = {
-  "connector/AdminAPI.kt": ["answers"],
-  "connector/ArtifactAPI.kt": ["sealedpage"],
+  "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/AdminAPI.kt":
+    ["answers"],
+  "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ArtifactAPI.kt":
+    ["sealedpage"],
 };
 
 const PACKAGE_LINE = /^\s*package\s+[^\n]*$/gmu;
-const RAW_STRING = /"""[\s\S]*?"""/gu;
-const PLAIN_STRING = /"[^"\\\n]*"/gu;
 const LIFE_SUBPACKAGE = /\bcom\.ericedouard\.life\.([a-z][a-z0-9_]*)\./gu;
 
-const folderOf = (file: string) =>
-  file.includes("/") ? (file.split("/", 1)[0] ?? "") : "root";
+const relOf = (file: string) =>
+  file.startsWith(APP) ? file.slice(APP.length) : file;
+
+const folderOf = (file: string) => {
+  const rel = relOf(file);
+  return rel.includes("/") ? (rel.split("/", 1)[0] ?? "") : "root";
+};
+
+/**
+ * Strips Kotlin line comments, nested block comments, char literals, and string literal text while preserving
+ * `${...}` template expressions so FQN references inside templates remain visible. Pure.
+ */
+function kotlinCodeOf(text: string): string {
+  const out: string[] = [];
+  let i = 0;
+  const n = text.length;
+  const scanString = (raw: boolean) => {
+    i += raw ? 3 : 1;
+    while (i < n) {
+      if (raw && text.startsWith('"""', i)) {
+        i += 3;
+        return;
+      }
+      if (!raw && text[i] === "\\") {
+        i += 2;
+        continue;
+      }
+      if (!raw && text[i] === '"') {
+        i += 1;
+        return;
+      }
+      if (text[i] === "$" && text[i + 1] === "{") {
+        i += 2;
+        out.push(" ");
+        let depth = 1;
+        while (i < n && depth > 0) {
+          if (text[i] === "{") {
+            depth += 1;
+            out.push("{");
+            i += 1;
+          } else if (text[i] === "}") {
+            depth -= 1;
+            if (depth > 0) {
+              out.push("}");
+            }
+            i += 1;
+          } else if (text.startsWith('"""', i)) {
+            scanString(true);
+          } else if (text[i] === '"') {
+            scanString(false);
+          } else if (text[i] === "'") {
+            i += text[i + 1] === "\\" ? 4 : 3;
+          } else {
+            out.push(text[i] ?? "");
+            i += 1;
+          }
+        }
+        out.push(" ");
+        continue;
+      }
+      if (text[i] === "\n") {
+        out.push("\n");
+      }
+      i += 1;
+    }
+  };
+
+  while (i < n) {
+    if (text[i] === "/" && text[i + 1] === "/") {
+      i += 2;
+      while (i < n && text[i] !== "\n") {
+        i += 1;
+      }
+    } else if (text[i] === "/" && text[i + 1] === "*") {
+      i += 2;
+      let depth = 1;
+      while (i < n && depth > 0) {
+        if (text[i] === "/" && text[i + 1] === "*") {
+          depth += 1;
+          i += 2;
+        } else if (text[i] === "*" && text[i + 1] === "/") {
+          depth -= 1;
+          i += 2;
+        } else {
+          if (text[i] === "\n") {
+            out.push("\n");
+          }
+          i += 1;
+        }
+      }
+      out.push(" ");
+    } else if (text.startsWith('"""', i)) {
+      scanString(true);
+      out.push(" ");
+    } else if (text[i] === '"') {
+      scanString(false);
+      out.push(" ");
+    } else if (text[i] === "'") {
+      i += 1;
+      while (i < n && text[i] !== "'" && text[i] !== "\n") {
+        i += text[i] === "\\" ? 2 : 1;
+      }
+      if (text[i] === "'") {
+        i += 1;
+      }
+      out.push(" ");
+    } else {
+      out.push(text[i] ?? "");
+      i += 1;
+    }
+  }
+  return out.join("");
+}
 
 interface Reference {
   file: string;
@@ -42,16 +152,13 @@ interface Reference {
 function referencesOf(sources: Record<string, string>): Reference[] {
   const knownFolders = new Set(
     Object.keys(sources)
-      .filter((file) => file.includes("/"))
+      .filter((file) => relOf(file).includes("/"))
       .map(folderOf)
   );
   const refs: Reference[] = [];
   for (const [file, text] of Object.entries(sources)) {
     const from = folderOf(file);
-    const cleaned = swiftCodeOf(text)
-      .replace(RAW_STRING, '""')
-      .replace(PLAIN_STRING, '""')
-      .replace(PACKAGE_LINE, "");
+    const cleaned = kotlinCodeOf(text).replace(PACKAGE_LINE, "");
     const targets = new Set<string>();
     for (const [, to = ""] of cleaned.matchAll(LIFE_SUBPACKAGE)) {
       if (to !== from && knownFolders.has(to)) {
@@ -96,7 +203,7 @@ function foldersNamedOf(references: Reference[]): Record<string, string[]> {
 const references = referencesOf(
   Object.fromEntries(
     repoFiles(LIFE_CODE_DIR, [APP], [".kt"]).map((file) => [
-      file.slice(APP.length),
+      file,
       readFileSync(`${LIFE_CODE_DIR}/${file}`, "utf8"),
     ])
   )
@@ -114,11 +221,11 @@ test("android-folder-references: cross-package references match scripts/gates/an
   const actual = foldersNamedOf(references);
   expect(
     actual,
-    "Android cross-package references changed. Remove accidental new coupling, or if intentional declare it in scripts/gates/android-folder-references.json (and delete removed edges so the ratchet shrinks)."
+    "Android cross-package references changed. Remove accidental new coupling, or if intentional declare it in scripts/gates/android-folder-references.json (and delete removed edges)."
   ).toEqual(declared);
 });
 
-test("a made-up wrong Android package reference is caught, and comments/strings/root symbols are ignored", () => {
+test("a made-up wrong Android package reference is caught, and comments/strings/char literals/root symbols are handled", () => {
   const found = referencesOf({
     "answers/Wire.kt":
       "package com.ericedouard.life.answers\ninterface WireWord",
@@ -129,6 +236,7 @@ test("a made-up wrong Android package reference is caught, and comments/strings/
       "import com.ericedouard.life.BuildConfig",
       "import com.ericedouard.life.MacLinkAddress",
       "import com.ericedouard.life.maclink.HeldAnswer",
+      "val q = '\"'",
       "// import com.ericedouard.life.answers.WireWord",
       'val label = "com.ericedouard.life.answers.WireWord"',
     ].join("\n"),
@@ -138,7 +246,11 @@ test("a made-up wrong Android package reference is caught, and comments/strings/
     ].join("\n"),
     "connector/BadFqn.kt": [
       "package com.ericedouard.life.connector",
-      "val x = com.ericedouard.life.thread.ToldStore()",
+      'val x = log("err\\n", com.ericedouard.life.thread.ToldStore(), "done")',
+    ].join("\n"),
+    "connector/BadTemplate.kt": [
+      "package com.ericedouard.life.connector",
+      ['val s = "$', '{com.ericedouard.life.answers.WireWord}"'].join(""),
     ].join("\n"),
     "thread/ToldStore.kt": [
       "package com.ericedouard.life.thread",
@@ -148,6 +260,7 @@ test("a made-up wrong Android package reference is caught, and comments/strings/
   expect(connectorFeatureImportsOf(found)).toEqual({
     "connector/Bad.kt": ["answers"],
     "connector/BadFqn.kt": ["thread"],
+    "connector/BadTemplate.kt": ["answers"],
   });
   expect(foldersNamedOf(found)).toEqual({
     connector: ["answers", "maclink", "thread"],
