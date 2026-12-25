@@ -33,6 +33,7 @@ import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.StepRow
 import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.WhileInFront
+import com.ericedouard.life.settings.hasOpenRouterAccount
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.text
 

@@ -73,6 +73,7 @@ import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.Standing
 import com.ericedouard.life.settings.StepRow
+import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.amount
