@@ -118,8 +118,16 @@ private final class MidScreenPop: NSObject, UIGestureRecognizerDelegate {
         guard let pages, pages.viewControllers.count > 1, pages.transitionCoordinator == nil,
             let pan = recognizer as? UIPanGestureRecognizer
         else { return false }
-        // Let the system's interactive edge pop own the left edge.
-        guard pan.location(in: pages.view).x >= 30 else { return false }
+        // Let the system's interactive edge pop own the left edge, and never steal drags from an editable composer.
+        let location = pan.location(in: pages.view)
+        guard location.x >= 30 else { return false }
+        if let hit = pages.view.hitTest(location, with: nil),
+            sequence(first: hit as UIResponder?, next: { $0?.next }).contains(where: {
+                ($0 as? UITextView)?.isEditable == true || $0 is UITextField
+            })
+        {
+            return false
+        }
         let speed = pan.velocity(in: pages.view)
         return speed.x > 0 && abs(speed.x) > 1.5 * abs(speed.y)
     }
@@ -134,7 +142,7 @@ private final class MidScreenPop: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(
         _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
-        other is UIPanGestureRecognizer && other.view is UIScrollView
+        other is UIPanGestureRecognizer && other.view is UIScrollView && !(other.view is UITextView)
     }
 }
 
@@ -171,7 +179,7 @@ private final class SwipeAllowance: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(
         _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool {
-        other is UIPanGestureRecognizer && other.view is UIScrollView
+        other is UIPanGestureRecognizer && other.view is UIScrollView && !(other.view is UITextView)
     }
 }
 

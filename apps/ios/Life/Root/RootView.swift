@@ -486,6 +486,9 @@ struct RootView: View {
             } action: {
                 lifeTabTop = $0
             }
+            .onChange(of: sideBar) { _, rail in
+                if rail != nil { settingsCenterY = nil }
+            }
     }
 
     /// What stands between the pill and the words resting under it: on the rail, as much as between the screen's top and
@@ -502,7 +505,7 @@ struct RootView: View {
                     .toastsUnderHeader()
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
-                scrollToBottomButton
+                ScrollToBottomButton(isPhraseShown: isPhraseShown)
             }
             .background {
                 Palette.bg.ignoresSafeArea()
@@ -517,6 +520,18 @@ struct RootView: View {
             .modifier(
                 PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
             )
+            .toolbar {
+                if sideBar != nil, !isPhraseShown {
+                    // On Duo's vertical rail all buttons move to the side; a principal item keeps the top navigation
+                    // bar present so iOS renders the native `.soft` top scroll-edge blur behind the session pill.
+                    ToolbarItem(placement: .principal) {
+                        Color.clear
+                            .frame(width: 1, height: Metrics.tapTarget)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                 if page.what.hidesTabs {
@@ -571,19 +586,10 @@ struct RootView: View {
     }
 
     @ViewBuilder private var topControls: some View {
-        if !isPhraseShown, setupLine != nil || sideBar != nil {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                if sideBar != nil {
-                    // On Duo's vertical rail the nav bar has no horizontal items; reserve the session pill's room so
-                    // iOS renders the native `.soft` top scroll edge blur behind it.
-                    Color.clear.frame(height: MainSessionPillHost.railTop + Metrics.tapTarget)
-                }
-                if let setupLine {
-                    SetupLineView(shown: setupLine)
-                        .padding(.horizontal, Metrics.Spacing.l)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        if !isPhraseShown, let setupLine {
+            SetupLineView(shown: setupLine)
+                .padding(.horizontal, Metrics.Spacing.l)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -670,59 +676,13 @@ struct RootView: View {
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         let hasComposer = !isTypingSecret && (page?.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
-            if !isTypingSecret { agentWorkPill(under: page) }
+            if !isTypingSecret { AgentWorkPillSlot(under: page, isAsking: isAsking) }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
             if hasComposer { askField }
             CompactTabsSlot()
         }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
         .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
-    }
-
-    /// Circular Liquid Glass arrow-down button that floats above the composer (and above `AgentWorkPill` when shown)
-    /// once scrolled more than one screen height above the bottom of the main Life thread. Lives in `lifeStack`'s
-    /// `ZStack(alignment: .bottom)` (never offset outside `safeAreaBar`'s bounds) so touches always reach the button,
-    /// and uses `ToastHost`'s exact `GlassTravel` transition inside `GlassEffectContainer`.
-    @ViewBuilder private var scrollToBottomButton: some View {
-        let isShown = door.selectedTab == .life && thread.showsScrollToBottom && !isPhraseShown
-        GlassEffectContainer {
-            if isShown {
-                Button {
-                    Haptics.play(.selection)
-                    thread.scroll.go(.bottom)
-                } label: {
-                    Glyph(.arrowDown, size: 18)
-                        .foregroundStyle(Palette.fg)
-                        .frame(width: Metrics.disc, height: Metrics.disc)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.bar.interactive(), in: .circle)
-                .accessibilityLabel("Scroll to bottom")
-                .padding(.bottom, Metrics.Spacing.xs)
-                .appears(AnyTransition(GlassTravel(edge: .bottom)))
-            }
-        }
-        .motion(Motion.toast, value: isShown)
-    }
-
-    /// The agents' pill (`AgentWorkPill`): on the Life tab alone, over its thread and the pages pushed on it, while any
-    /// worker runs a turn; never over a preview or "Working on" itself, and out of the way while he types.
-    @ViewBuilder private func agentWorkPill(under page: OutsideThread?) -> some View {
-        let isShownHere: Bool =
-            switch page {
-            case .file?, .artifact?, .agentWork?, .pendant?, .settings?, .settingsPage?: false
-            default: door.selectedTab == .life && !isAsking
-            }
-        Group {
-            if isShownHere, let now = agentWork.value, !now.running.isEmpty {
-                AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoom: .of(zoomFrom)) }
-                    .padding(.bottom, Metrics.Spacing.xs)
-                    .appears(AnyTransition(GlassTravel(edge: .bottom)))
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .motion(Motion.toast, value: isShownHere && !(agentWork.value?.running.isEmpty ?? true))
     }
 
     private func askRef(of page: OutsideThread, fallbackAskPages: [UUID] = []) -> String? {
@@ -1375,6 +1335,67 @@ extension EnvironmentValues {
     var systemRailEdge: HorizontalEdge? {
         if #available(iOS 27.1, *) { return toolbarVerticalEdge }
         return nil
+    }
+}
+
+/// Isolated observer for `thread.showsScrollToBottom` so crossing the scroll threshold never invalidates `RootView.body`.
+private struct ScrollToBottomButton: View {
+    let isPhraseShown: Bool
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(LifeThread.self) private var thread
+
+    var body: some View {
+        let isShown = door.selectedTab == .life && thread.showsScrollToBottom && !isPhraseShown
+        GlassEffectContainer {
+            if isShown {
+                Button {
+                    Haptics.play(.selection)
+                    thread.scroll.go(.bottom)
+                } label: {
+                    Glyph(.arrowDown, size: 18)
+                        .foregroundStyle(Palette.fg)
+                        .frame(width: Metrics.disc, height: Metrics.disc)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.bar.interactive(), in: .circle)
+                .accessibilityLabel("Scroll to bottom")
+                .padding(.bottom, Metrics.Spacing.xs)
+                .appears(AnyTransition(GlassTravel(edge: .bottom)))
+            }
+        }
+        .motion(Motion.toast, value: isShown)
+    }
+}
+
+/// Isolated observer for `agentWork.value` so agent progress ticks never invalidate `RootView.body` during scroll.
+private struct AgentWorkPillSlot: View {
+    let page: OutsideThread?
+    let isAsking: Bool
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
+
+    init(under page: OutsideThread?, isAsking: Bool) {
+        self.page = page
+        self.isAsking = isAsking
+    }
+
+    var body: some View {
+        let isShownHere: Bool =
+            switch page {
+            case .file?, .artifact?, .agentWork?, .pendant?, .settings?, .settingsPage?: false
+            default: door.selectedTab == .life && !isAsking
+            }
+        let isVisible = isShownHere && !(agentWork.value?.running.isEmpty ?? true)
+        Group {
+            if isShownHere, let now = agentWork.value, !now.running.isEmpty {
+                AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoom: .of(zoomFrom)) }
+                    .padding(.bottom, Metrics.Spacing.xs)
+                    .appears(AnyTransition(GlassTravel(edge: .bottom)))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .motion(Motion.toast, value: isVisible)
     }
 }
 

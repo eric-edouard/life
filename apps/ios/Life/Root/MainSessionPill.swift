@@ -19,6 +19,7 @@ struct MainSessionPillHost: ViewModifier {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var containerFrame: CGRect = .zero
+    @State private var safeAreaTop: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
@@ -26,6 +27,11 @@ struct MainSessionPillHost: ViewModifier {
                 $0.frame(in: .global)
             } action: {
                 containerFrame = $0
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.top
+            } action: {
+                safeAreaTop = $0
             }
             .onChange(of: isVisible) { _, visible in
                 if !visible && isExpanded { isExpanded = false }
@@ -53,7 +59,7 @@ struct MainSessionPillHost: ViewModifier {
                                 door.openSettings(.ai(.agents), zoom: .system)
                             }
                         )
-                        .frame(height: isExpanded ? nil : Metrics.tapTarget)
+                        .frame(minHeight: Metrics.tapTarget, alignment: .top)
                         .offset(y: topOffset)
                     }
                 }
@@ -69,13 +75,17 @@ struct MainSessionPillHost: ViewModifier {
         return min(max(available, 220), 340)
     }
 
-    /// Between the tab's safe top and the pill where there is a rail.
-    static let railTop = Metrics.Spacing.xs
+    /// Between the safe top edge and the pill where there is a vertical rail (Duo folded / landscape).
+    static let railTop = Metrics.Spacing.m
 
     private var topOffset: CGFloat {
-        // A rail has no top buttons. Use the tab’s safe top edge, independent of scroll position.
-        guard let settingsCenterY, containerFrame.height > 0 else { return Self.railTop }
-        return settingsCenterY - containerFrame.minY - Metrics.tapTarget / 2
+        // Never allow the pill to ride above the safe area during fold/unfold or rotation transitions.
+        let safeFloor = max(0, safeAreaTop)
+        // A rail has no top buttons: rest cleanly below the top safe area.
+        guard let settingsCenterY, containerFrame.height > 0 else { return safeFloor + Self.railTop }
+        // Vertically centered with the Settings gear (and Pendant on Duo unfolded portrait).
+        let aligned = settingsCenterY - containerFrame.minY - Metrics.tapTarget / 2
+        return max(safeFloor, aligned)
     }
 }
 
@@ -93,6 +103,7 @@ struct MainSessionPill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let expanded = isExpanded
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             let model = MainSessionPillPresentation(
                 status: thread.mainSession,
@@ -102,15 +113,17 @@ struct MainSessionPill: View {
                 isOutOfReach: life.isOutOfReach,
                 now: timeline.date
             )
-            pillSurface(model)
+            pillSurface(model, isExpanded: expanded)
         }
         // T3 publishes its final projection after the answer, sometimes after
         // the phone's last thread refresh. Reuse the conditional conversation read.
-        .task(id: isExpanded) { await pollWhileExpanded() }
+        .task(id: expanded) { await pollWhileExpanded() }
     }
 
     private func pollWhileExpanded() async {
         guard isExpanded else { return }
+        // Let the expand spring settle at 120fps before triggering a background refresh.
+        do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
         while !Task.isCancelled {
             if !life.isOutOfReach {
                 _ = await life.refreshItemsChecked(sparingResults: true, onlyNews: true)
@@ -119,39 +132,36 @@ struct MainSessionPill: View {
         }
     }
 
-    private func pillSurface(_ model: MainSessionPillPresentation) -> some View {
+    private func pillSurface(_ model: MainSessionPillPresentation, isExpanded: Bool) -> some View {
         let cornerRadius: CGFloat = isExpanded ? 24 : 20
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return GlassEffectContainer {
-            VStack(spacing: isExpanded ? Metrics.Spacing.m : Metrics.Spacing.zero) {
-                Button {
-                    Haptics.play(.selection)
-                    Motion.animate(Motion.toast) { isExpanded.toggle() }
-                } label: {
-                    headerRow(model)
-                        .frame(maxWidth: isExpanded ? .infinity : nil)
-                        .frame(minHeight: Metrics.tapTarget - Metrics.Spacing.s)
-                        .padding(.horizontal, isExpanded ? Metrics.Spacing.l : Metrics.Spacing.m)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(model.voiceOverLabel)
-                .accessibilityHint(isExpanded ? "Collapses session details" : "Shows context and cache details")
-                .accessibilityIdentifier(AID.sessionPill)
-
-                if isExpanded {
-                    expandedDetails(model)
-                        .padding(.horizontal, Metrics.Spacing.l)
-                        .padding(.bottom, Metrics.Spacing.l)
-                        .appears(
-                            reduceMotion ? Motion.fade : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-                }
+        return VStack(spacing: isExpanded ? Metrics.Spacing.m : Metrics.Spacing.zero) {
+            Button {
+                Haptics.play(.selection)
+                Motion.animate(Motion.toast) { self.isExpanded.toggle() }
+            } label: {
+                headerRow(model)
+                    .frame(maxWidth: isExpanded ? .infinity : nil)
+                    .frame(minHeight: Metrics.tapTarget - Metrics.Spacing.s)
+                    .padding(.horizontal, isExpanded ? Metrics.Spacing.l : Metrics.Spacing.m)
+                    .contentShape(.rect)
             }
-            .padding(.top, isExpanded ? Metrics.Spacing.s : Metrics.Spacing.zero)
-            .frame(width: isExpanded ? expandedWidth : nil)
-            .glassEffect(.bar.interactive(), in: shape)
-            .clipShape(shape)
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.voiceOverLabel)
+            .accessibilityHint(isExpanded ? "Collapses session details" : "Shows context and cache details")
+            .accessibilityIdentifier(AID.sessionPill)
+
+            if isExpanded {
+                expandedDetails(model)
+                    .padding(.horizontal, Metrics.Spacing.l)
+                    .padding(.bottom, Metrics.Spacing.l)
+                    .appears(
+                        reduceMotion ? Motion.fade : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            }
         }
+        .padding(.top, isExpanded ? Metrics.Spacing.s : Metrics.Spacing.zero)
+        .frame(width: isExpanded ? expandedWidth : nil)
+        .glassEffect(.bar.interactive(), in: shape)
         .frame(maxWidth: isExpanded ? expandedWidth : collapsedMaxWidth)
         .motion(Motion.toast, value: isExpanded)
         .motion(Motion.standard, value: model.isCompacting)

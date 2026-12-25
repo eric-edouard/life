@@ -75,6 +75,12 @@ struct ChatPage: View {
         let contentHeight: CGFloat
     }
 
+    private struct ScrollMetrics: Equatable {
+        let isNearTop: Bool
+        let isFarUp: Bool
+        let isAtFoot: Bool
+    }
+
     init(presentation: ChatPagePresentation) {
         self.presentation = presentation
         _draftReveal = State(initialValue: ChatDraftReveal(revealsDraft: presentation.revealsDraft))
@@ -90,45 +96,48 @@ struct ChatPage: View {
 
     var body: some View {
         // Stacked, so only what is inside comes and goes: the page's own background and composer never fade with it.
-        ZStack { content }
-            .background(Palette.bg.ignoresSafeArea())
-            .modifier(FollowsDraftReply(target: presentation.target))
-            .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
-            // Under the bar, or the composer would lose its own.
-            .accessibilityIdentifier(AID.chatPage)
-            .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
-            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                VStack(spacing: Metrics.Spacing.zero) {
-                    ChatComposer(target: presentation.target, review: $review)
-                    CompactTabsSlot()
-                }
-                .padding(.top, Metrics.Spacing.l)
+        ZStack {
+            content
+            edgeGradients
+        }
+        .background(Palette.bg.ignoresSafeArea())
+        .modifier(FollowsDraftReply(target: presentation.target))
+        .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
+        // Under the bar, or the composer would lose its own.
+        .accessibilityIdentifier(AID.chatPage)
+        .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            VStack(spacing: Metrics.Spacing.zero) {
+                ChatComposer(target: presentation.target, review: $review)
+                CompactTabsSlot()
             }
-            // Over the composer too, or it would cover the menu's foot.
-            .overlay { lifted }
-            .overlay {
-                if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
-            }
-            .transformPreference(ChatInteraction.self) {
-                [isTopLayer, isReviewing = focus != nil || review != nil] value in
-                if !isTopLayer { value = .idle } else if isReviewing { value = .reviewing }
-            }
-            .background { UIViewRefAnchor { [place] in place.pageView = $0 } }
-            .task {
-                // Back from another tab, or from another page of this chat: the store is still open.
-                guard !didOpen || !page.isOpen else { return }
-                didOpen = true
-                await page.open(around: presentation.around)
-                guard let around = presentation.around else { return }
-                if page.isMissing(around) { return door.swap(pageID, for: .ask(.evidence(around.description))) }
-                await land(on: around)
-            }
-            .task(id: pictureIDs) {
-                await parties.pictures.want(pictureIDs)
-            }
-            // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
-            .onDisappear { messaging.closePages(notIn: shownTargets) }
-            .timesFirstRender("chatPage", ready: canDraw, rows: page.shown.count)
+            .padding(.top, Metrics.Spacing.l)
+        }
+        // Over the composer too, or it would cover the menu's foot.
+        .overlay { lifted }
+        .overlay {
+            if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
+        }
+        .transformPreference(ChatInteraction.self) {
+            [isTopLayer, isReviewing = focus != nil || review != nil] value in
+            if !isTopLayer { value = .idle } else if isReviewing { value = .reviewing }
+        }
+        .background { UIViewRefAnchor { [place] in place.pageView = $0 } }
+        .task {
+            // Back from another tab, or from another page of this chat: the store is still open.
+            guard !didOpen || !page.isOpen else { return }
+            didOpen = true
+            await page.open(around: presentation.around)
+            guard let around = presentation.around else { return }
+            if page.isMissing(around) { return door.swap(pageID, for: .ask(.evidence(around.description))) }
+            await land(on: around)
+        }
+        .task(id: pictureIDs) {
+            await parties.pictures.want(pictureIDs)
+        }
+        // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
+        .onDisappear { messaging.closePages(notIn: shownTargets) }
+        .timesFirstRender("chatPage", ready: canDraw, rows: page.shown.count)
     }
 
     // MARK: Content
@@ -156,6 +165,35 @@ struct ChatPage: View {
     }
 
     private var heldRow: ChatRow? { messaging.heldRow(presentation.target) }
+
+    /// Soft top/bottom edge gradients kept inside the chat page's own view tree so they travel smoothly with the page
+    /// during interactive swipe/zoom-to-dismiss instead of disappearing with the external scroll edge effect pocket.
+    private var edgeGradients: some View {
+        VStack(spacing: Metrics.Spacing.zero) {
+            LinearGradient(
+                stops: [
+                    .init(color: Palette.bg.opacity(0.92), location: 0),
+                    .init(color: Palette.bg.opacity(0.55), location: 0.55),
+                    .init(color: .clear, location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: 112)
+            Spacer(minLength: 0)
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: Palette.bg.opacity(0.55), location: 0.45),
+                    .init(color: Palette.bg.opacity(0.92), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: 128)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
 
     /// Out of reach with nothing read: the mark, then what is already known, its row's last message at the foot as its
     /// bubble, and when it opens. Never a blank page.
@@ -265,29 +303,28 @@ struct ChatPage: View {
             if phase == .idle { settle() }
             readEarlierIfDue()
         }
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y <= geometry.containerSize.height - geometry.contentInsets.top
-        } action: { _, isNear in
-            place.isNearTop = isNear
+        .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
+            let below = Self.belowSight(geometry)
+            let height = geometry.containerSize.height
+            let farUp = isFarUp ? below > height * 0.75 : below > height
+            return ScrollMetrics(
+                isNearTop: geometry.contentOffset.y <= height - geometry.contentInsets.top,
+                isFarUp: farUp,
+                isAtFoot: below <= Metrics.tapTarget
+            )
+        } action: { _, metrics in
+            place.isNearTop = metrics.isNearTop
             readEarlierIfDue()
+            if isFarUp != metrics.isFarUp { isFarUp = metrics.isFarUp }
+            if isAtFoot != metrics.isAtFoot { footMoved(isInView: metrics.isAtFoot) }
         }
         // Opened at the newest; then the edge he is at stays still.
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(page.isAtNewest ? .bottom : .top, for: .sizeChanges)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            Self.belowSight(geometry) > geometry.containerSize.height
-        } action: { _, isFar in
-            isFarUp = isFar
-        }
+        .scrollEdgeEffectHidden(true, for: .vertical)
         // Someone reacted to a message of his he is looking at.
         .haptic(.impact(weight: .light), trigger: page.reactionsInSight)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            Self.belowSight(geometry) <= Metrics.tapTarget
-        } action: { _, isAtFoot in
-            footMoved(isInView: isAtFoot)
-        }
         // At the newest the foot sits right over the field. Above the newest, keyboard, media, and incoming layout
         // shifts keep the anchored visible message stationary instead of moving to the foot.
         .onScrollGeometryChange(for: LayoutMetrics.self) { geometry in

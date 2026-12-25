@@ -70,8 +70,7 @@ struct DictationField: View {
     }
 
     @ViewBuilder private var field: some View {
-        @Bindable var run = self.run
-        let field = TextField(prompt, text: $text, selection: $run.selection, axis: axis).tint(Palette.fg)
+        let field = TextField(prompt, text: $text, selection: run.selectionBinding, axis: axis).tint(Palette.fg)
             .accessibilityLabel(label ?? prompt)
         if let focused { field.focused(focused) } else { field }
     }
@@ -89,7 +88,25 @@ struct DictationField: View {
             #endif
             return AVAudioApplication.shared.recordPermission == .denied
         })
-    var selection: TextSelection?
+    /// Kept non-observed so dragging selection handles or moving the caret never invalidates the composer's SwiftUI
+    /// body on every frame; programmatic caret moves go through `setSelection(_:)` which bumps `selectionRevision`.
+    @ObservationIgnored var selection: TextSelection?
+    private(set) var selectionRevision = 0
+
+    func setSelection(_ next: TextSelection?) {
+        selection = next
+        selectionRevision += 1
+    }
+
+    var selectionBinding: Binding<TextSelection?> {
+        Binding(
+            get: {
+                _ = self.selectionRevision
+                return self.selection
+            },
+            set: { self.selection = $0 }
+        )
+    }
     /// The field's text as unsure words left it.
     private var unsureText: String?
     /// The text and caret when the run started: the keyboard goes away while he speaks, and the words land there
@@ -120,7 +137,7 @@ struct DictationField: View {
         let now = text.wrappedValue
         guard let landing = DictatedText.inserting(words, into: now, at: (text: now, selection: picked)) else { return }
         text.wrappedValue = landing.text
-        selection = TextSelection(insertionPoint: landing.caret)
+        setSelection(TextSelection(insertionPoint: landing.caret))
     }
 
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
@@ -140,7 +157,7 @@ struct DictationField: View {
         if let landing = DictatedText.inserting(landed.words, into: text.wrappedValue, at: kept) {
             completed = landing.text
             text.wrappedValue = completed
-            selection = TextSelection(insertionPoint: landing.caret)
+            setSelection(TextSelection(insertionPoint: landing.caret))
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
             AccessibilityNotification.Announcement(landed.words).post()
@@ -148,7 +165,7 @@ struct DictationField: View {
             let trimmed = landed.words.trimmingCharacters(in: .whitespacesAndNewlines)
             completed = text.wrappedValue.isEmpty ? trimmed : text.wrappedValue + " " + trimmed
             text.wrappedValue = completed
-            selection = TextSelection(insertionPoint: completed.endIndex)
+            setSelection(TextSelection(insertionPoint: completed.endIndex))
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
             AccessibilityNotification.Announcement(trimmed).post()

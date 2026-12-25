@@ -79,7 +79,6 @@ struct AskComposer<Plus: View>: View {
     @State private var arrivalTask: Task<Void, Never>?
 
     var body: some View {
-        @Bindable var run = self.run
         let dictation = run.dictation
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if let problem = dictation.problem {
@@ -104,7 +103,7 @@ struct AskComposer<Plus: View>: View {
                 // Keep the editor mounted, with only the visible surface accepting touches.
                 ZStack(alignment: isStacked ? .topLeading : .leading) {
                     TextField(
-                        "", text: $text, selection: $run.selection,
+                        "", text: $text, selection: run.selectionBinding,
                         prompt: offeredSuggestion == nil && !isPendantActive
                             ? Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
                             : Text(""),
@@ -171,6 +170,13 @@ struct AskComposer<Plus: View>: View {
                 )
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    // Make the entire padded text area tappable to focus while unfocused, without attaching any
+                    // gesture while focused so native text selection handles drag unobstructed.
+                    if !focused.wrappedValue, !isDictationShown, !isPendantActive {
+                        Color.clear.contentShape(.rect).onTapGesture { focused.wrappedValue = true }
+                    }
+                }
                 ZStack(alignment: .trailing) {
                     if isPendantActive, let pendant {
                         pendantKeys(pendant, dictation: dictation)
@@ -282,23 +288,23 @@ struct AskComposer<Plus: View>: View {
             }
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
             if isFocused, !text.isEmpty {
-                run.selection = TextSelection(insertionPoint: text.endIndex)
+                run.setSelection(TextSelection(insertionPoint: text.endIndex))
             }
         }
         // Another message of the draft he edits came into the field: he goes on at its end.
         .onChange(of: resetKey) {
-            if focused.wrappedValue { run.selection = TextSelection(insertionPoint: text.endIndex) }
+            if focused.wrappedValue { run.setSelection(TextSelection(insertionPoint: text.endIndex)) }
         }
         .onChange(of: text) { old, new in
             if let accepted = Composer.acceptingPromptSuggestion(
                 old: old, new: new, suggestion: promptSuggestion, isDictating: isDictationShown
             ) {
                 text = accepted
-                run.selection = TextSelection(insertionPoint: accepted.endIndex)
+                run.setSelection(TextSelection(insertionPoint: accepted.endIndex))
                 return
             }
             if old.isEmpty, new.count > 1 {
-                run.selection = TextSelection(insertionPoint: new.endIndex)
+                run.setSelection(TextSelection(insertionPoint: new.endIndex))
             }
         }
     }
@@ -446,8 +452,11 @@ private struct ComposerLayout: Layout, Animatable {
         subviews[3].place(
             at: CGPoint(x: bounds.minX + lead.width, y: middle), anchor: .leading,
             proposal: .init(width: max(0, bounds.width - lead.width - keys.width), height: nil))
-        let wordsX = bounds.minX + lead.width * (1 - t)
-        let wordsY = bounds.midY * (1 - t) + (bounds.minY + wordsSize.height / 2) * t
+        // Lift words above `+` before sliding left over it so placeholder text never crosses through the `+` disc.
+        let liftT = 1 - (1 - t) * (1 - t)
+        let slideT = t * t
+        let wordsX = bounds.minX + lead.width * (1 - slideT)
+        let wordsY = bounds.midY * (1 - liftT) + (bounds.minY + wordsSize.height / 2) * liftT
         subviews[1].place(at: CGPoint(x: wordsX, y: wordsY), anchor: .leading, proposal: wordsProposal)
     }
 
