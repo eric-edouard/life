@@ -297,6 +297,96 @@ class SearchStoreTest {
         }
     }
 
+    @Test fun mergeScreenHitsDeduplicatesNearbyStintsAndKeepsDistinctOnes() {
+        val fast = listOf(
+            PhoneSearchHit(
+                id = "screen-words:10", kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
+                snippet = "Cathode", at = "2026-12-10T10:02:00.000Z", appName = "Arc", screenRef = "screen-words:10",
+            ),
+        )
+        val deep = listOf(
+            PhoneSearchHit(
+                id = "screen-words:10", kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
+                snippet = "dup id", at = "2026-12-10T10:02:00.000Z", appName = "Arc", screenRef = "screen-words:10",
+            ),
+            PhoneSearchHit(
+                id = "screen-words:2026-12-10T10:00:00Z/2026-12-10T10:05:00Z/com.example.arc",
+                kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
+                snippet = "nearby stint", at = "2026-12-10T10:05:00Z", appName = "Arc",
+                screenRef = "screen-words:2026-12-10T10:00:00Z/2026-12-10T10:05:00Z/com.example.arc",
+            ),
+            PhoneSearchHit(
+                id = "screen-words:40", kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
+                snippet = "later stint", at = "2026-12-10T12:05:00Z", appName = "Arc", screenRef = "screen-words:40",
+            ),
+            PhoneSearchHit(
+                id = "screen-words:41", kind = PhoneSearchHit.Kind.SCREEN, title = "Energy Journal",
+                snippet = "safari", at = "2026-12-10T10:03:00Z", appName = "Safari", screenRef = "screen-words:41",
+            ),
+        )
+        val merged = GlobalSearch.mergeScreenHits(fast, deep)
+        assertEquals(listOf("screen-words:10", "screen-words:40", "screen-words:41"), merged.map { it.id })
+    }
+
+    @Test fun partialTierFailureClearsStaleResultsWithoutLosingWorkingTiers() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var failFast = false
+            var failDeep = false
+            val store = SearchStore(
+                scope = scope,
+                searchMessages = { _, _ ->
+                    ChatMessageSearchReply(hits = listOf(messageHit("m1", "Ben", "Dinner in Kyoto")))
+                },
+                searchPhone = { _, tier, _ ->
+                    if (tier == PhoneSearchReply.Tier.FAST && failFast) throw RuntimeException("fast failed")
+                    if (tier == PhoneSearchReply.Tier.DEEP && failDeep) throw RuntimeException("deep failed")
+                    PhoneSearchReply(
+                        tier = tier,
+                        hits = if (tier == PhoneSearchReply.Tier.FAST) {
+                            listOf(
+                                PhoneSearchHit(id = "t1", kind = PhoneSearchHit.Kind.LIFE_TURN, title = "Dinner", snippet = "Kyoto", at = "2026-12-10T10:00:00Z", turnId = 7),
+                                PhoneSearchHit(id = "screen-words:1", kind = PhoneSearchHit.Kind.SCREEN, title = "Dinner Kyoto", snippet = "Ramen", at = "2026-12-10T10:00:00Z", appName = "Arc", screenRef = "screen-words:1"),
+                            )
+                        } else {
+                            listOf(
+                                PhoneSearchHit(id = "v1", kind = PhoneSearchHit.Kind.TRANSCRIPT, title = "Dinner Kyoto", snippet = "Spoken", at = "2026-12-10T10:00:00Z", conversationId = "conv_1"),
+                            )
+                        },
+                        notices = if (tier == PhoneSearchReply.Tier.DEEP) listOf("note") else null,
+                    )
+                },
+                pause = {},
+            )
+
+            // Seed all tiers with a successful query.
+            store.update("dinner", isOutOfReach = false)
+            assertEquals(1, store.messages.size)
+            assertEquals(1, store.turns.size)
+            assertEquals(1, store.screen.size)
+            assertEquals(1, store.transcripts.size)
+
+            // Narrow query where deep fails: stale transcripts & notices must clear, current fast screen hits stay.
+            failDeep = true
+            store.update("dinner kyoto", isOutOfReach = false)
+            assertFalse(store.hasFailed)
+            assertEquals(1, store.screen.size)
+            assertTrue(store.transcripts.isEmpty())
+            assertTrue(store.notices.isEmpty())
+
+            // Narrow again where fast fails (messages succeed) and deep fails: stale turns & screen must clear.
+            failFast = true
+            store.update("dinner kyoto", isOutOfReach = false, isRetry = true)
+            assertFalse(store.hasFailed)
+            assertEquals(1, store.messages.size)
+            assertTrue(store.turns.isEmpty())
+            assertTrue(store.screen.isEmpty())
+            assertTrue(store.transcripts.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun chatRow(ref: String, name: String, preview: String) = ChatRow(
         ref = ref,
         source = "whatsapp",

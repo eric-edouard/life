@@ -208,6 +208,37 @@ object GlobalSearch {
         return heldTurns + remote
     }
 
+    private const val SCREEN_STINT_WINDOW_SECONDS = 10L * 60L
+
+    /**
+     * Merges deep semantic screen hits into fast lexical hits, skipping duplicates by id, ref, or same
+     * `(appName, title)` within a 10-minute stint window.
+     */
+    fun mergeScreenHits(fast: List<PhoneSearchHit>, deep: List<PhoneSearchHit>): List<PhoneSearchHit> {
+        val merged = fast.toMutableList()
+        for (hit in deep) {
+            if (merged.none { isSameScreenStint(it, hit) }) {
+                merged += hit
+            }
+        }
+        return merged
+    }
+
+    private fun isSameScreenStint(a: PhoneSearchHit, b: PhoneSearchHit): Boolean {
+        if (a.id == b.id) return true
+        if (a.screenRef != null && a.screenRef == b.screenRef) return true
+        val titleA = a.title.trim().lowercase(Locale.ROOT)
+        val titleB = b.title.trim().lowercase(Locale.ROOT)
+        if (titleA.isEmpty() || titleA != titleB) return false
+        val appA = a.appName.orEmpty().trim().lowercase(Locale.ROOT)
+        val appB = b.appName.orEmpty().trim().lowercase(Locale.ROOT)
+        if (appA != appB) return false
+        val timeA = wireInstant(a.at)
+        val timeB = wireInstant(b.at)
+        if (timeA == null || timeB == null) return a.at.isNotEmpty() && a.at == b.at
+        return kotlin.math.abs(timeA.epochSecond - timeB.epochSecond) <= SCREEN_STINT_WINDOW_SECONDS
+    }
+
     private fun fold(text: String): String =
         COMBINING_MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
 }

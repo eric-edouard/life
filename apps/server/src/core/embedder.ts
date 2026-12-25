@@ -115,7 +115,8 @@ const QUERY_TIMEOUT_MS = 5000;
 /** The embedder at `url` (llama.cpp's OpenAI-shaped `/v1/embeddings`; `EMBEDDER_URL` but in tests); it throws when the embedder is down or slow. */
 export function embedderAt(
   url: string,
-  queryTimeoutMs = QUERY_TIMEOUT_MS
+  queryTimeoutMs = QUERY_TIMEOUT_MS,
+  passageTimeoutMs = 120_000
 ): Embedder {
   return {
     embed: async (texts, as) => {
@@ -126,7 +127,9 @@ export function embedderAt(
         }),
         headers: { "content-type": "application/json" },
         method: "POST",
-        signal: AbortSignal.timeout(as === "query" ? queryTimeoutMs : 120_000),
+        signal: AbortSignal.timeout(
+          as === "query" ? queryTimeoutMs : passageTimeoutMs
+        ),
       });
       if (!res.ok) {
         throw new Error(`the embedder answered ${res.status}`);

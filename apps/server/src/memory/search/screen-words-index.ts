@@ -5,24 +5,29 @@ import { dirname, join } from "node:path";
 import { DAY } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
 import {
-  bytesOf,
   EMBEDDER_URL,
   embedderAt,
+  float16BytesOf,
+  float16VectorOf,
   similarityOf,
-  vectorOf,
 } from "../../core/embedder";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
 import type { Deletions } from "../corrections/deletions";
-import { readUserVersion } from "../store/projection";
+import {
+  isRebuildable,
+  readUserVersion,
+  removeProjection,
+} from "../store/projection";
+import { embedderNow } from "./vectors";
 
 // Rebuildable FTS5 + bounded local-embedding search index over screen words (`archive/screen.sqlite`): never memory,
 // never exported, rebuilt incrementally on read by `screen-words-read.ts` via callbacks so `screen-words-gate` and
 // `memory-read-purity` stay intact. `pragma secure_delete = on` and table reset + `vacuum` on deletion changes
 // scrub cut and deleted terms and vectors from free pages and FTS segments in one pass.
 
-const SCREEN_WORDS_INDEX_VERSION = 2;
+const SCREEN_WORDS_INDEX_VERSION = 3;
 export const SCREEN_WORDS_SEARCH = join(
   LIFE_STATE_DIR,
   "screen-words-search.sqlite"
@@ -43,9 +48,27 @@ create table if not exists meta (key text primary key, value text not null)`;
 /** Rolling horizon for local screen-word embeddings so 10 years of screen text stays compact. */
 const SEMANTIC_WINDOW_DAYS = 90;
 /** Maximum unembedded recent rows embedded per semantic query pass (keeps latency bounded). */
-const SEMANTIC_BATCH_LIMIT = 32;
+const SEMANTIC_BATCH_LIMIT = 16;
+/** Maximum wait for inline query or passage embedding during a live search. */
+const SEMANTIC_TIMEOUT_MS = 2500;
 /** Minimum cosine similarity for a semantic screen-word hit (calibrated for EmbeddingGemma 300M asymmetric query/document cosine scores). */
 const SEMANTIC_MIN_SIMILARITY = 0.38;
+
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("embedder timeout")), ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
 
 export interface IndexedScreenRow {
   app: string;
@@ -98,25 +121,42 @@ function resetTablesInTx(db: Database) {
   db.run(SCREEN_WORDS_INDEX_SCHEMA);
 }
 
-function openIndex(path: string) {
+function initIndex(path: string) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openWritable(path, 30_000);
-  db.run("pragma secure_delete = on");
-  const needsVacuum = db
-    .transaction(() => {
-      if (readUserVersion(db) !== SCREEN_WORDS_INDEX_VERSION) {
-        resetTablesInTx(db);
-        db.run(`pragma user_version = ${SCREEN_WORDS_INDEX_VERSION}`);
-        return true;
-      }
-      db.run(SCREEN_WORDS_INDEX_SCHEMA);
-      return false;
-    })
-    .immediate();
-  if (needsVacuum) {
-    db.run("vacuum");
+  try {
+    db.run("pragma secure_delete = on");
+    const needsVacuum = db
+      .transaction(() => {
+        if (readUserVersion(db) !== SCREEN_WORDS_INDEX_VERSION) {
+          resetTablesInTx(db);
+          db.run(`pragma user_version = ${SCREEN_WORDS_INDEX_VERSION}`);
+          return true;
+        }
+        db.run(SCREEN_WORDS_INDEX_SCHEMA);
+        return false;
+      })
+      .immediate();
+    if (needsVacuum) {
+      db.run("vacuum");
+    }
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
   }
-  return db;
+}
+
+function openIndex(path: string) {
+  try {
+    return initIndex(path);
+  } catch (error) {
+    if (!isRebuildable(error)) {
+      throw error;
+    }
+    removeProjection(path);
+    return initIndex(path);
+  }
 }
 
 const metaGet = (db: Database, key: string) =>
@@ -309,8 +349,9 @@ export function searchScreenWordsIndex(
 
 /**
  * Local semantic search over recent screen-word rows (up to 90 days) using the Mac's loopback embedder.
- * Embeds up to 32 unembedded recent rows per pass, stores vectors in `stint_vectors` of `screen-words-search.sqlite`
- * (scrubbed on any deletion/cut), and returns `[]` gracefully when the local embedder is offline (e.g. Windows).
+ * Embeds up to 16 unembedded recent rows per pass (bounded to the query timeout), stores float16 vectors in
+ * `stint_vectors` of `screen-words-search.sqlite` (scrubbed on any deletion/cut), and returns `[]` gracefully when
+ * semantic search is disabled or the local embedder is offline (e.g. Windows).
  */
 export async function searchScreenWordsSemantic(
   query: string,
@@ -318,13 +359,20 @@ export async function searchScreenWordsSemantic(
     embedder?: Embedder;
     minSimilarity?: number;
     now?: Date;
+    passageTimeoutMs?: number;
   }
 ): Promise<number[]> {
   const trimmed = query.trim();
   if (!trimmed) {
     return [];
   }
-  const emb = options.embedder ?? embedderAt(EMBEDDER_URL, 2500);
+  if (!options.embedder && !embedderNow()) {
+    return [];
+  }
+  const passageTimeoutMs = options.passageTimeoutMs ?? SEMANTIC_TIMEOUT_MS;
+  const emb =
+    options.embedder ??
+    embedderAt(EMBEDDER_URL, SEMANTIC_TIMEOUT_MS, passageTimeoutMs);
   const now = options.now ?? new Date();
   const minSim = options.minSimilarity ?? SEMANTIC_MIN_SIMILARITY;
   const horizon = new Date(
@@ -354,7 +402,10 @@ export async function searchScreenWordsSemantic(
 
   let queryVector: number[];
   try {
-    const [vec] = await emb.embed([trimmed], "query");
+    const [vec] = await withTimeout(
+      emb.embed([trimmed], "query"),
+      SEMANTIC_TIMEOUT_MS
+    );
     if (!vec) {
       return [];
     }
@@ -401,7 +452,10 @@ export async function searchScreenWordsSemantic(
           const texts = toEmbed.map(
             (r) => `${r.appName} ${r.title}\n${r.words.slice(0, 1200)}`
           );
-          const vectors = await emb.embed(texts, "passage");
+          const vectors = await withTimeout(
+            emb.embed(texts, "passage"),
+            passageTimeoutMs
+          );
           db.transaction(() => {
             const stmt = db.query(
               "insert or replace into stint_vectors (id, at, model, vec) values (?, ?, ?, ?)"
@@ -410,35 +464,50 @@ export async function searchScreenWordsSemantic(
               const row = toEmbed[i];
               const vec = vectors[i];
               if (row && vec) {
-                stmt.run(row.id, row.at, emb.model, bytesOf(vec));
+                stmt.run(row.id, row.at, emb.model, float16BytesOf(vec));
               }
             }
           }).immediate();
         } catch {
-          // Embedder unavailable mid-batch: still score any vectors already stored.
+          // Embedder unavailable or slow mid-batch: still score any vectors already stored.
         }
       }
     }
 
+    const limit = Math.max(0, options.limit);
+    if (limit === 0) {
+      return [];
+    }
     const { clause: vecClause, params: vecParams } = rangeClauseOf(
       "at",
       effectiveRanges
     );
-    const stored = db
+    const top: { id: number; sim: number }[] = [];
+    const iter = db
       .query<{ id: number; vec: Uint8Array }, string[]>(
         `select id, vec from stint_vectors where model = ? and ${vecClause} order by at desc, id desc`
       )
-      .all(emb.model, ...vecParams);
+      .iterate(emb.model, ...vecParams);
 
-    const scored: { id: number; sim: number }[] = [];
-    for (const item of stored) {
-      const sim = similarityOf(queryVector, vectorOf(item.vec));
-      if (sim >= minSim) {
-        scored.push({ id: item.id, sim });
+    for (const item of iter) {
+      const sim = similarityOf(queryVector, float16VectorOf(item.vec));
+      if (!(sim >= minSim)) {
+        continue;
+      }
+      if (top.length === limit && (top.at(-1)?.sim ?? 0) >= sim) {
+        continue;
+      }
+      const before = top.findIndex((b) => b.sim < sim);
+      if (before === -1) {
+        top.push({ id: item.id, sim });
+      } else {
+        top.splice(before, 0, { id: item.id, sim });
+        if (top.length > limit) {
+          top.pop();
+        }
       }
     }
-    scored.sort((a, b) => b.sim - a.sim);
-    return scored.slice(0, options.limit).map((s) => s.id);
+    return top.map((s) => s.id);
   } finally {
     db.close();
   }
