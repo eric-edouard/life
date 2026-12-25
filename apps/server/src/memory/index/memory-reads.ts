@@ -470,7 +470,7 @@ export const readMatterRecordInputs = async <S extends Observation>(
   return finishStepBookInputs(now, query.stepRefs, people, indexPath);
 };
 
-/** Observations matching explicit `ids` or canonicalized `subjects` (for `owner-request-poll-slices.ts`, C2). */
+/** Observations matching explicit `ids` or canonicalized `subjects`, with `source_ref` siblings for re-read succession (for `owner-request-poll-slices.ts`, C2). */
 export function readObservationsForIdsAndSubjects<S extends Observation>(
   query: { ids: readonly string[]; subjects: readonly string[] },
   people: PeopleReads<S>,
@@ -481,7 +481,13 @@ export function readObservationsForIdsAndSubjects<S extends Observation>(
   }
   return readHydratedObservations(people, indexPath, (db, collect) => {
     if (query.ids.length > 0) {
-      collect(readObservationRows(db, `id ${IN}`, JSON.stringify(query.ids)));
+      collect(
+        readObservationRows(
+          db,
+          `source_ref in (select source_ref from observation_lines where id ${IN})`,
+          JSON.stringify(query.ids)
+        )
+      );
     }
     if (query.subjects.length > 0) {
       const raw = rawSubjectsFor(db, people, query.subjects);
@@ -489,7 +495,7 @@ export function readObservationsForIdsAndSubjects<S extends Observation>(
         collect(
           readObservationRows(
             db,
-            `id in (select obs_id from obs_subjects_raw where subject ${IN})`,
+            `source_ref in (select source_ref from observation_lines where id in (select obs_id from obs_subjects_raw where subject ${IN}))`,
             JSON.stringify(raw)
           )
         );

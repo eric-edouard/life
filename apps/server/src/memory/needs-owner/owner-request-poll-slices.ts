@@ -20,6 +20,7 @@ import {
   matterBookStampOf,
   ownerStepsAgain,
   readMatterRecords,
+  retiredObservationIdsOf,
 } from "../matters/matters";
 import { ASK_VISUALS_DIR } from "../owner-requests/ask-visual-cache";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
@@ -177,6 +178,7 @@ async function buildBaseProjection(today: string) {
         ...people.inferred.map((p) => `person:${p.id}`),
         ...people.ambiguousCards.map((a) => a.card),
         ...samePersons.flatMap((p) => [p.guess, p.other]),
+        ...people.truth.people.map((p) => `person:${p.id}`),
       ],
     },
     peopleReadsOf(people)
@@ -193,6 +195,7 @@ async function buildBaseProjection(today: string) {
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
       : []
   );
+  const extraRetired = retiredObservationIdsOf(people, extraObs);
   const seenIds = new Set(records.observations.map((o) => o.id));
   const lines = [
     ...records.observations,
@@ -203,9 +206,7 @@ async function buildBaseProjection(today: string) {
       .filter(
         (o) =>
           o.importance >= KEEP_AT &&
-          !(
-            records.retired.has(o.id) || extraObs.statusInputs.retired.has(o.id)
-          )
+          !(records.retired.has(o.id) || extraRetired.has(o.id))
       )
       .map((o) => o.id)
   );

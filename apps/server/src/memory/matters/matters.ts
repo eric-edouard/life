@@ -105,15 +105,55 @@ let keptMatterRecords:
     }
   | undefined;
 
-/** The records every matter's steps and open owner steps are read from, as they stand today: indexed step/actionable observations, step episodes, ledger. Kept until their stamp moves. */
+/** Computes retired observation ids for a hydrated observation slice (matching `recordsOf`'s re-read succession + `inheritEndings`). */
+export function retiredObservationIdsOf(
+  people: People,
+  now: Pick<
+    Awaited<ReturnType<typeof readStepBookInputs<Shown>>>["now"],
+    "all" | "observations" | "statusInputs"
+  >
+): ReadonlySet<string> {
+  const { statusInputs } = now;
+  const observations = succeedsOf(
+    now.observations,
+    now.all.filter((o) =>
+      READ_AGAIN.includes(observationStatusOf(o, statusInputs).state)
+    )
+  );
+  const atOf = new Map<string, string>(observations.map((o) => [o.id, o.at]));
+  const reopenedAt = reopenedAtOf(people.corrections);
+  const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
+  const retired = new Map(
+    [
+      ...agentReportsRetiredOf(
+        observations,
+        isAgentReportSpeaker(isAgentReport)
+      ),
+      ...outdatedBy(people.corrections).filter((r) =>
+        succeeded.has(r.observation)
+      ),
+      ...statusInputs.retired.values(),
+    ].map((r) => [
+      r.observation,
+      r.by === r.observation
+        ? { at: r.at, why: r.why, ...(r.dropped ? { dropped: r.dropped } : {}) }
+        : { at: atOf.get(r.by) ?? r.at, replacedBy: r.by, why: r.why },
+    ])
+  );
+  inheritEndings(retired, observations, reopenedAt);
+  return new Set(retired.keys());
+}
+
+/** The records every matter's steps and open owner steps are read from, as they stand on `today`: indexed step/actionable observations, step episodes, ledger. Kept until their stamp moves. */
 export async function readMatterRecords(
-  people: People & { peopleStamp?: string }
+  people: People & { peopleStamp?: string },
+  today = dayNow()
 ) {
   const load = async () => {
     const stored = readUnmergedMatters(deletionsNow());
     const { episodes, now } = await readMatterRecordInputs(
       {
-        recentFromDay: daysBefore(dayNow(), 1),
+        recentFromDay: daysBefore(today, 1),
         stepRefs: stored.flatMap((m) => m.steps.map(stepRefOf)),
       },
       peopleReadsOf(people)
@@ -125,7 +165,7 @@ export async function readMatterRecords(
   if (peopleStamp === undefined) {
     return { ...(await load()), stamp: undefined };
   }
-  const stamp = matterRecordsStampOf(peopleStamp);
+  const stamp = `${matterRecordsStampOf(peopleStamp)}|${today}`;
   if (keptMatterRecords?.stamp !== stamp) {
     const promise = load();
     const entry = { promise, stamp };
@@ -253,11 +293,13 @@ export const readThreadBook = async (
   return await readBookFor(stored, people, today, ledger);
 };
 
-export const isMatterRecordsCurrent = ({ stamp }: { stamp?: string }) =>
-  stamp === matterRecordsStampOf(readPeopleStamp());
+export const isMatterRecordsCurrent = (
+  { stamp }: { stamp?: string },
+  today = dayNow()
+) => stamp === `${matterRecordsStampOf(readPeopleStamp())}|${today}`;
 /** Every matter on `today`, with the records it was read from and his owner steps (`ownerStepsOf`). */
 export const readMatterBookAndRecords = async (people: People, today: string) =>
-  matterBookAndRecordsOf(await readMatterRecords(people), today);
+  matterBookAndRecordsOf(await readMatterRecords(people, today), today);
 /** Every matter on `today` and his owner steps, from records already read (`readMatterBookAndRecords`). Pure. */
 export const matterBookAndRecordsOf = (
   records: Awaited<ReturnType<typeof readMatterRecords>>,

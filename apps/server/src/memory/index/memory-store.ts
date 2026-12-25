@@ -531,6 +531,9 @@ export function syncObservationsInDb(
             if (o.about) {
               insSubj.run(o.id, o.about);
             }
+            if (o.speaker && o.speaker !== "me") {
+              insSubj.run(o.id, o.speaker);
+            }
           }
         },
       });
