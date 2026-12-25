@@ -209,8 +209,8 @@ export function extraDesignDecisionChecksOf({
       expect(phoneControls).toContain(
         "measured(SettingsButton(scope: scope), SettingsButton.zoomID(scope))"
       );
-      expect(phoneControls).toContain(
-        "measured(PendantButton(scope: scope), PendantButton.zoomID(scope))"
+      expect(phoneControls).toMatch(
+        /measured\(\s*PendantButton\(scope: scope(?:, pendantState: onboarding\.pendantState)?\),\s*PendantButton\.zoomID\(scope\)\)/
       );
       expect(phoneControls).toContain("BarZoomSources(places: places,");
       expect(phoneControls).toContain("door.open(.settings(nil),");
