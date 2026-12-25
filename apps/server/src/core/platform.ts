@@ -141,6 +141,9 @@ export const MACHINE_DIR = (() => {
   return set ?? APP_MACHINE_DIR;
 })();
 
+/** Local parked-for-move marker (`host/backups/move-lease.ts` writes it; supervisors and voice stop while present). */
+export const MOVE_PARKED_FILE = join(MACHINE_DIR, "move-parked.json");
+
 // A frozen or replayed clock (`clock.ts`, which imports only node's own, so pi's extension can load it) is a second Life's alone.
 for (const clockSet of ["LIFE_NOW", "LIFE_REPLAY_CLOCK"]) {
   if (process.env[clockSet] && isOwnLife()) {

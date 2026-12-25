@@ -474,16 +474,7 @@ export async function prepareMove(
     voiceSnapshotId !== null && voiceSnapshotId.length > 0
       ? { voiceSnapshotId }
       : {};
-  writeActiveHostLease(repository, {
-    hostId,
-    lifeSnapshotId: lifeResult.snapshotId,
-    parkedAt,
-    platform,
-    state: "parked",
-    updatedAt: parkedAt,
-    version: 1,
-    ...voiceField,
-  });
+  // Write local parked marker FIRST so a failed cloud lease write never leaves the remote lease parked while this host stays active.
   writeParkedState(
     {
       hostId,
@@ -495,6 +486,21 @@ export async function prepareMove(
     },
     machineDir
   );
+  try {
+    writeActiveHostLease(repository, {
+      hostId,
+      lifeSnapshotId: lifeResult.snapshotId,
+      parkedAt,
+      platform,
+      state: "parked",
+      updatedAt: parkedAt,
+      version: 1,
+      ...voiceField,
+    });
+  } catch (error) {
+    clearParkedState(machineDir);
+    throw error;
+  }
   return {
     hostId,
     lifeSnapshotId: lifeResult.snapshotId,
@@ -528,7 +534,7 @@ export function resumeMove(deps: MoveDeps = {}): ResumeMoveResult {
     );
   }
   const resumedAt = clock().toISOString();
-  clearParkedState(machineDir);
+  // Claim active-host.json BEFORE clearing local parked state so a cloud write failure never unparks into split-brain.
   writeActiveHostLease(parked.repository, {
     hostId,
     ...(parked.lifeSnapshotId !== undefined && parked.lifeSnapshotId.length > 0
@@ -543,5 +549,6 @@ export function resumeMove(deps: MoveDeps = {}): ResumeMoveResult {
       ? { voiceSnapshotId: parked.voiceSnapshotId }
       : {}),
   });
+  clearParkedState(machineDir);
   return { hostId, repository: parked.repository, resumedAt };
 }

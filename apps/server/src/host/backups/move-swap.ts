@@ -14,9 +14,12 @@ import { slashed } from "../../core/platform";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
 import type { Install } from "./restore";
 
-// Parked-return swap & atomic rollback helpers for moving Life back onto a previously configured computer.
-// Keeps machine-local SECRETS, SECRET_DIRS, and EMBEDDED_T3_BASE untouched in place while parking data/,
-// non-preserved state/, archive/, and voice entries into per-target sibling directories (same filesystem -> zero EXDEV).
+// Move swap & atomic rollback helpers for both parked-return swaps and fresh-install restores:
+// - Parked return: moves existing data/, non-preserved state/, archive/, and voice into per-target sibling dirs
+//   (same filesystem -> zero EXDEV) while keeping local SECRETS, SECRET_DIRS, and EMBEDDED_T3_BASE untouched in place.
+//   Any mid-swap failure rolls back already-moved entries immediately and never deletes staging dirs if rollback fails.
+// - Fresh install: cleans up newly written data/, non-preserved state/, archive/, and voice on failure so retries
+//   never get stuck on `already_active`.
 
 const VOICE_FILES_TO_SWAP = [
   "archive.sqlite",
@@ -129,8 +132,7 @@ function restoreParkedStateDir(
   }
 }
 
-function moveVoiceEntries(fromDir: string, toDir: string): string[] {
-  const moved: string[] = [];
+function moveVoiceEntries(fromDir: string, toDir: string): void {
   for (const name of VOICE_FILES_TO_SWAP) {
     const src = join(fromDir, name);
     if (!existsSync(src)) {
@@ -138,9 +140,7 @@ function moveVoiceEntries(fromDir: string, toDir: string): string[] {
     }
     mkdirSync(toDir, { recursive: true });
     whileBusy(() => renameSync(src, join(toDir, name)));
-    moved.push(name);
   }
-  return moved;
 }
 
 function cleanVoiceEntries(dir: string): void {
@@ -167,61 +167,111 @@ function restoreSingleTarget(
   whileBusy(() => renameSync(parkedCopy, dest));
 }
 
-export interface ParkedSwapHandle {
+export interface MoveSwapHandle {
   dispose: () => Promise<void>;
   parkVoice: (voiceSupportDir: string) => Promise<void>;
   rollback: () => void;
 }
 
 /**
- * Parks existing `data/`, non-preserved `state/`, `archive/` (and optionally Voice) into per-target sibling
- * directories on the same filesystem, returning rollback + dispose handles.
+ * Prepares swap/rollback protection for a restore:
+ * - When `parked` is true: parks existing `data/`, non-preserved `state/`, `archive/` (and optionally Voice) into
+ *   per-target sibling dirs, rolling back immediately if any move fails mid-way.
+ * - When `parked` is false (fresh install): tracks newly written targets so rollback cleans up partial installs cleanly.
  */
-export async function beginParkedSwap(
-  install: Install
-): Promise<ParkedSwapHandle> {
+export async function beginMoveSwap(
+  install: Install,
+  parked: boolean
+): Promise<MoveSwapHandle> {
   const preserved = preservedStatePathsOf(install.state);
+  let voiceSupportDir: string | undefined;
+
+  if (!parked) {
+    return {
+      dispose: () => Promise.resolve(),
+      parkVoice: (supportDir: string) => {
+        voiceSupportDir = supportDir;
+        return Promise.resolve();
+      },
+      rollback: () => {
+        if (voiceSupportDir !== undefined && existsSync(voiceSupportDir)) {
+          cleanVoiceEntries(voiceSupportDir);
+        }
+        cleanNonPreservedState(install.state, preserved);
+        if (existsSync(install.data)) {
+          whileBusy(() =>
+            rmSync(install.data, { force: true, recursive: true })
+          );
+        }
+        if (existsSync(install.archive)) {
+          whileBusy(() =>
+            rmSync(install.archive, { force: true, recursive: true })
+          );
+        }
+      },
+    };
+  }
+
   const dataAside = await stageBeside(install.data);
   const stateAside = await stageBeside(install.state);
   const archiveAside = await stageBeside(install.archive);
   let voiceAside: Awaited<ReturnType<typeof stageBeside>> | undefined;
-  let voiceSupportDir: string | undefined;
-  let swappedVoice = false;
+  let touchedVoice = false;
 
-  if (existsSync(install.data)) {
-    whileBusy(() => renameSync(install.data, join(dataAside.path, "data")));
+  const dispose = async () => {
+    await dataAside[Symbol.asyncDispose]();
+    await stateAside[Symbol.asyncDispose]();
+    await archiveAside[Symbol.asyncDispose]();
+    await voiceAside?.[Symbol.asyncDispose]();
+  };
+
+  const rollback = () => {
+    if (touchedVoice && voiceAside && voiceSupportDir !== undefined) {
+      cleanVoiceEntries(voiceSupportDir);
+      moveVoiceEntries(voiceAside.path, voiceSupportDir);
+    }
+    cleanNonPreservedState(install.state, preserved);
+    restoreParkedStateDir(stateAside.path, install.state);
+    restoreSingleTarget(dataAside.path, "data", install.data);
+    restoreSingleTarget(archiveAside.path, "archive", install.archive);
+  };
+
+  try {
+    if (existsSync(install.data)) {
+      whileBusy(() => renameSync(install.data, join(dataAside.path, "data")));
+    }
+    if (existsSync(install.archive)) {
+      whileBusy(() =>
+        renameSync(install.archive, join(archiveAside.path, "archive"))
+      );
+    }
+    parkNonPreservedState(install.state, stateAside.path, preserved);
+  } catch (error) {
+    // Roll back anything already moved; only dispose staging dirs if rollback succeeded cleanly.
+    let rolledBack = false;
+    try {
+      rollback();
+      rolledBack = true;
+    } finally {
+      if (rolledBack) {
+        await dispose();
+      }
+    }
+    throw error;
   }
-  if (existsSync(install.archive)) {
-    whileBusy(() =>
-      renameSync(install.archive, join(archiveAside.path, "archive"))
-    );
-  }
-  parkNonPreservedState(install.state, stateAside.path, preserved);
 
   return {
-    dispose: async () => {
-      await dataAside[Symbol.asyncDispose]();
-      await stateAside[Symbol.asyncDispose]();
-      await archiveAside[Symbol.asyncDispose]();
-      await voiceAside?.[Symbol.asyncDispose]();
-    },
+    dispose,
     parkVoice: async (supportDir: string) => {
       if (!existsSync(supportDir)) {
         return;
       }
       voiceSupportDir = supportDir;
       voiceAside = await stageBeside(supportDir);
-      swappedVoice = moveVoiceEntries(supportDir, voiceAside.path).length > 0;
+      // Mark touched BEFORE moving the first entry so a partial EBUSY failure still rolls back moved entries.
+      touchedVoice = true;
+      moveVoiceEntries(supportDir, voiceAside.path);
     },
-    rollback: () => {
-      if (swappedVoice && voiceAside && voiceSupportDir !== undefined) {
-        cleanVoiceEntries(voiceSupportDir);
-        moveVoiceEntries(voiceAside.path, voiceSupportDir);
-      }
-      cleanNonPreservedState(install.state, preserved);
-      restoreParkedStateDir(stateAside.path, install.state);
-      restoreSingleTarget(dataAside.path, "data", install.data);
-      restoreSingleTarget(archiveAside.path, "archive", install.archive);
-    },
+    rollback,
   };
 }

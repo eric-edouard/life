@@ -22,6 +22,7 @@ import {
   APP_MACHINE_DIR,
   isMac,
   isOwnLife,
+  MOVE_PARKED_FILE,
   resticBinaryPath,
 } from "../../core/platform";
 import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
@@ -549,6 +550,14 @@ async function prepareVoiceStart(
   o = { keep: keepVoiceJob, loaded: isLoaded, stop: stopVoiceJob }
 ): Promise<Partial<Record<VoiceChild, string>>> {
   await removeRetiredVoiceJob(o.stop);
+  if (existsSync(MOVE_PARKED_FILE)) {
+    const states: Partial<Record<VoiceChild, string>> = {};
+    for (const child of VOICE_CHILDREN) {
+      await hostPlatform.stopVoice(jobOf(child), o.stop);
+      states[child] = "parked";
+    }
+    return states;
+  }
   return await startVoiceChildren(
     await readVoiceInputs(at, mintVoiceSecrets()),
     o
@@ -634,6 +643,9 @@ export const passedWith = (own: Record<string, string>) => ({
  * can't run.
  */
 export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
+  if (existsSync(MOVE_PARKED_FILE)) {
+    return { reason: "Life is parked for a move", state: "refused" as const };
+  }
   const inputs = await readVoiceInputs(at);
   const launch = VOICE_LAUNCHES[child](inputs);
   if (typeof launch !== "object") {

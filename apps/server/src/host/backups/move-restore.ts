@@ -10,6 +10,8 @@ import { join } from "node:path";
 
 import { clock, HOUR } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
@@ -48,8 +50,8 @@ import {
   readParkedState,
   writeActiveHostLease,
 } from "./move-lease";
-import type { ParkedSwapHandle } from "./move-swap";
-import { beginParkedSwap } from "./move-swap";
+import type { MoveSwapHandle } from "./move-swap";
+import { beginMoveSwap } from "./move-swap";
 import type { Install } from "./restore";
 import { restore } from "./restore";
 
@@ -114,11 +116,11 @@ async function unpackSnapshotToRoot(
 async function importVoiceForMove(
   voiceRoot: string,
   voicePaths: VoicePaths,
-  swap: ParkedSwapHandle | undefined,
+  swap: MoveSwapHandle,
   deps: MoveDeps
 ): Promise<void> {
   await (deps.stopVoice ? deps.stopVoice() : stopVoiceServer());
-  await swap?.parkVoice(voicePaths.support);
+  await swap.parkVoice(voicePaths.support);
   if (deps.voiceImport) {
     await deps.voiceImport(voiceRoot);
     return;
@@ -192,8 +194,7 @@ async function verifyRestoreAccess(
   return { key, lifeSnap, resticBin, resticEnv, runExec, voiceSnap };
 }
 
-async function finalizeRestoredHost(args: {
-  deps: MoveDeps;
+function commitRestoredHost(args: {
   hostId: string;
   install: Install;
   key: string;
@@ -201,15 +202,14 @@ async function finalizeRestoredHost(args: {
   machineDir: string;
   platform: LeasePlatform;
   repository: string;
-  voicePaths: VoicePaths;
   voiceSnapId: string | undefined;
-}): Promise<string> {
+}): string {
   rewriteBackupSettingForTarget(args.install.state, args.repository);
   const keyRel = pathInside(LIFE_STATE_DIR, SECRETS.backupKey) ?? "backup.key";
   writePrivate(join(args.install.state, keyRel), args.key);
 
   const restoredAt = clock().toISOString();
-  clearParkedState(args.machineDir);
+  // Claim active-host.json BEFORE clearing local parked state so a cloud write failure never unparks without the lease.
   writeActiveHostLease(args.repository, {
     hostId: args.hostId,
     lifeSnapshotId: args.lifeSnapId,
@@ -221,18 +221,26 @@ async function finalizeRestoredHost(args: {
       ? { voiceSnapshotId: args.voiceSnapId }
       : {}),
   });
-
-  if (
-    args.voiceSnapId !== undefined &&
-    args.deps.startVoiceAfterRestore !== false
-  ) {
-    if (args.deps.voiceStart) {
-      await args.deps.voiceStart();
-    } else if (hostPlatform.keepsVoice === "launchd") {
-      await voiceStart(args.voicePaths);
-    }
-  }
+  clearParkedState(args.machineDir);
   return restoredAt;
+}
+
+async function startVoiceBestEffort(
+  voicePaths: VoicePaths,
+  deps: MoveDeps
+): Promise<void> {
+  if (deps.startVoiceAfterRestore === false) {
+    return;
+  }
+  try {
+    if (deps.voiceStart) {
+      await deps.voiceStart();
+    } else if (hostPlatform.keepsVoice === "launchd") {
+      await voiceStart(voicePaths);
+    }
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.restore.voice-start" });
+  }
 }
 
 /**
@@ -265,7 +273,12 @@ export async function restoreFromMove(
     await verifyRestoreAccess(options, hostId, repository, install, deps);
 
   const restoreTmp = mkdtempSync(join(tmpdir(), "life-move-restore-"));
-  let swap: ParkedSwapHandle | undefined;
+  let swap: MoveSwapHandle | undefined;
+  let shouldDispose = true;
+  let restoredLifeFiles = 0;
+  let voiceRoot: string | undefined;
+  let restoredAt = "";
+
   try {
     const lifeRoot = await unpackSnapshotToRoot(
       resticBin,
@@ -275,7 +288,7 @@ export async function restoreFromMove(
       "life",
       runExec
     );
-    const voiceRoot = voiceSnap
+    voiceRoot = voiceSnap
       ? await unpackSnapshotToRoot(
           resticBin,
           resticEnv,
@@ -286,16 +299,14 @@ export async function restoreFromMove(
         )
       : undefined;
 
-    if (parked) {
-      swap = await beginParkedSwap(install);
-    }
+    swap = await beginMoveSwap(install, Boolean(parked));
     const restoredLife = await (deps.restore ?? restore)(lifeRoot, install);
+    restoredLifeFiles = restoredLife.files;
     if (voiceRoot !== undefined) {
       await importVoiceForMove(voiceRoot, voicePaths, swap, deps);
     }
 
-    const restoredAt = await finalizeRestoredHost({
-      deps,
+    restoredAt = commitRestoredHost({
       hostId,
       install,
       key,
@@ -303,25 +314,33 @@ export async function restoreFromMove(
       machineDir,
       platform,
       repository,
-      voicePaths,
       voiceSnapId: voiceSnap?.id,
     });
-
-    return {
-      hostId,
-      lifeFiles: restoredLife.files,
-      lifeSnapshotId: lifeSnap.id,
-      preservedLocalSecrets: Boolean(parked),
-      repository,
-      restoredAt,
-      voiceRestored: voiceRoot !== undefined,
-      voiceSnapshotId: voiceSnap?.id ?? null,
-    };
   } catch (error) {
+    shouldDispose = false;
     swap?.rollback();
+    shouldDispose = true;
     throw error;
   } finally {
-    await swap?.dispose();
+    if (shouldDispose) {
+      await swap?.dispose();
+    }
     rmSync(restoreTmp, { force: true, recursive: true });
   }
+
+  // Post-commit: start Voice outside the rollback try/catch so a launch hiccup never reverts committed data.
+  if (voiceRoot !== undefined) {
+    await startVoiceBestEffort(voicePaths, deps);
+  }
+
+  return {
+    hostId,
+    lifeFiles: restoredLifeFiles,
+    lifeSnapshotId: lifeSnap.id,
+    preservedLocalSecrets: Boolean(parked),
+    repository,
+    restoredAt,
+    voiceRestored: voiceRoot !== undefined,
+    voiceSnapshotId: voiceSnap?.id ?? null,
+  };
 }

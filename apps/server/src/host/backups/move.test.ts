@@ -11,6 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { MACHINE_DIR } from "../../core/platform";
+import { nightly } from "../night/nightly";
+import { voiceRun, voiceStart } from "../processes/voice";
+import { appAnswer } from "../status/app-answer";
+import { stage } from "./export";
 import type { MoveDeps } from "./move";
 import {
   discoverMoveSources,
@@ -718,5 +723,236 @@ describe("restoreFromMove", () => {
     expect(isMoveParked(machineDir)).toBe(false);
     expect(readActiveHostLease(repo)?.hostId).toBe(hostId);
     expect(readActiveHostLease(repo)?.state).toBe("active");
+  });
+
+  test("fresh-install failure cleans partial target for retry; post-commit voiceStart failure never rolls back", async () => {
+    const cloud = makeTemp("life-cloud-");
+    const repo = repositoryPathOf(cloud);
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, "config"), "{}", "utf8");
+    const lifeExport = makeTemp("life-exp-");
+    const voiceExport = makeTemp("voice-exp-");
+    makeFakeLifeExport(lifeExport, "fresh-data");
+    makeFakeVoiceExport(voiceExport, "fresh-voice");
+
+    const machineDir = makeTemp("life-machine-");
+    const targetRoot = makeTemp("life-fresh-target-");
+    const install: Install = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    const voiceSupport = join(targetRoot, "voice");
+    const { fakeExec } = makeFakeResticExec({
+      lifeExportDir: lifeExport,
+      validKey: "my-key",
+      voiceExportDir: voiceExport,
+    });
+
+    // 1. Fresh install fails during Voice import -> cleans newly written data/state/archive so retry works cleanly.
+    await expect(
+      restoreFromMove(
+        { folder: cloud, key: "my-key" },
+        {
+          exec: fakeExec,
+          install,
+          isSetUp: () => existsSync(join(install.data, "marker.txt")),
+          machineDir,
+          platform: "win32",
+          resticBin: "restic",
+          restore: (staged, to) => {
+            if (to) {
+              cpSync(join(staged, "data"), to.data, { recursive: true });
+              cpSync(join(staged, "state"), to.state, { recursive: true });
+              cpSync(join(staged, "archive"), to.archive, { recursive: true });
+            }
+            return Promise.resolve({
+              files: 3,
+              kept: null,
+              leftOut: EMPTY_LEFT_OUT,
+              notRestored: null,
+            });
+          },
+          stopVoice: () => Promise.resolve(),
+          voiceImport: () =>
+            Promise.reject(new Error("transient voice failure")),
+          voicePaths: {
+            helpers: voiceSupport,
+            resources: voiceSupport,
+            serverEnv: join(voiceSupport, "server.env"),
+            support: voiceSupport,
+          },
+        }
+      )
+    ).rejects.toThrow(/transient voice failure/);
+
+    expect(existsSync(install.data)).toBe(false);
+    expect(existsSync(install.archive)).toBe(false);
+    expect(existsSync(join(install.state, "settings.json"))).toBe(false);
+
+    // 2. Retry succeeds even when post-commit voiceStart throws (must NOT roll back committed restore!).
+    const ok = await restoreFromMove(
+      { folder: cloud, key: "my-key" },
+      {
+        exec: fakeExec,
+        install,
+        isSetUp: () => existsSync(join(install.data, "marker.txt")),
+        machineDir,
+        platform: "win32",
+        resticBin: "restic",
+        restore: (staged, to) => {
+          if (to) {
+            cpSync(join(staged, "data"), to.data, { recursive: true });
+            cpSync(join(staged, "state"), to.state, { recursive: true });
+            cpSync(join(staged, "archive"), to.archive, { recursive: true });
+          }
+          return Promise.resolve({
+            files: 3,
+            kept: null,
+            leftOut: EMPTY_LEFT_OUT,
+            notRestored: null,
+          });
+        },
+        startVoiceAfterRestore: true,
+        stopVoice: () => Promise.resolve(),
+        voiceImport: () => Promise.resolve(),
+        voicePaths: {
+          helpers: voiceSupport,
+          resources: voiceSupport,
+          serverEnv: join(voiceSupport, "server.env"),
+          support: voiceSupport,
+        },
+        voiceStart: () => Promise.reject(new Error("launchd hiccup")),
+      }
+    );
+
+    expect(ok.voiceRestored).toBe(true);
+    expect(readFileSync(join(install.data, "marker.txt"), "utf8")).toBe(
+      "fresh-data"
+    );
+    expect(readActiveHostLease(repo)?.state).toBe("active");
+  });
+
+  test("real stage() -> restoreFromMove() with production restore() preserves nested secrets on parked return", async () => {
+    const cloud = makeTemp("life-cloud-real-");
+    const repo = repositoryPathOf(cloud);
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, "config"), "{}", "utf8");
+
+    const stagedDir = makeTemp("life-real-stage-");
+    await stage(stagedDir);
+
+    const machineDir = makeTemp("life-machine-real-");
+    const hostId = readOrCreateHostId(machineDir);
+    writeParkedState(
+      {
+        hostId,
+        parkedAt: "2026-12-25T16:00:00.000Z",
+        repository: repo,
+        version: 1,
+      },
+      machineDir
+    );
+    const targetRoot = makeTemp("life-real-target-");
+    const install: Install = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    mkdirSync(install.data, { recursive: true });
+    mkdirSync(install.archive, { recursive: true });
+    mkdirSync(join(install.state, "oauth"), { recursive: true });
+    mkdirSync(join(install.state, "peers"), { recursive: true });
+    mkdirSync(join(install.state, "agent-service", "t3"), { recursive: true });
+    writeFileSync(join(install.data, "stale.txt"), "stale", "utf8");
+    writeFileSync(
+      join(install.state, "oauth", "state.json"),
+      "real-oauth-secret",
+      "utf8"
+    );
+    writeFileSync(
+      join(install.state, "peers", "state.json"),
+      "real-peers-secret",
+      "utf8"
+    );
+    writeFileSync(
+      join(install.state, "agent-service", "t3", "providers.json"),
+      "real-t3-secret",
+      "utf8"
+    );
+
+    const { fakeExec } = makeFakeResticExec({
+      lifeExportDir: stagedDir,
+      validKey: "real-key",
+    });
+
+    // Uses production `restore()` (no deps.restore stub).
+    const res = await restoreFromMove(
+      { folder: cloud, key: "real-key" },
+      {
+        exec: fakeExec,
+        install,
+        isSetUp: () => true,
+        machineDir,
+        platform: "darwin",
+        resticBin: "restic",
+        startVoiceAfterRestore: false,
+      }
+    );
+
+    expect(res.preservedLocalSecrets).toBe(true);
+    expect(res.lifeFiles).toBeGreaterThan(0);
+    expect(existsSync(join(install.data, "stale.txt"))).toBe(false);
+    expect(
+      readFileSync(join(install.state, "oauth", "state.json"), "utf8")
+    ).toBe("real-oauth-secret");
+    expect(
+      readFileSync(join(install.state, "peers", "state.json"), "utf8")
+    ).toBe("real-peers-secret");
+    expect(
+      readFileSync(
+        join(install.state, "agent-service", "t3", "providers.json"),
+        "utf8"
+      )
+    ).toBe("real-t3-secret");
+  });
+
+  test("parked host stops appAnswer() supervised daemons, nightly(), and voiceStart()/voiceRun()", async () => {
+    const repo = join(makeTemp("life-park-gate-"), "Life backup", "restic");
+    writeParkedState(
+      {
+        hostId: readOrCreateHostId(MACHINE_DIR),
+        parkedAt: "2026-12-25T17:00:00.000Z",
+        repository: repo,
+        version: 1,
+      },
+      MACHINE_DIR
+    );
+    try {
+      const app = appAnswer();
+      expect(app.moveParked).toBe(true);
+      expect(app.openAtLogin).toBe(false);
+      expect(app.supervised).toEqual([]);
+
+      const night = await nightly();
+      expect(night).toEqual({ failed: 0 });
+
+      const stoppedJobs: string[] = [];
+      const voiceStates = await voiceStart(undefined, {
+        keep: () => Promise.resolve(),
+        loaded: () => Promise.resolve(false),
+        stop: (job) => {
+          stoppedJobs.push(job);
+          return Promise.resolve();
+        },
+      });
+      expect(voiceStates.server).toBe("parked");
+      expect(stoppedJobs.length).toBeGreaterThanOrEqual(3);
+
+      const ran = await voiceRun("server");
+      expect(ran.state).toBe("refused");
+    } finally {
+      rmSync(join(MACHINE_DIR, "move-parked.json"), { force: true });
+    }
   });
 });
