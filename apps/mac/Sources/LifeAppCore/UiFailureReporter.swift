@@ -2,7 +2,7 @@ import Foundation
 
 /// Tracks post-setup UI failure states and repeated "Try again" taps in memory (capped at 20 per surface)
 /// and forwards them best-effort through the helper (`life settings report-failure`, gated by `reporting.diagnostics`).
-@MainActor
+@preconcurrency @MainActor
 public final class UiFailureReporter {
     public static let shared = UiFailureReporter()
 
@@ -11,6 +11,7 @@ public final class UiFailureReporter {
 
     public init() {}
 
+    @preconcurrency
     public func record(
         _ surface: String,
         action: String,

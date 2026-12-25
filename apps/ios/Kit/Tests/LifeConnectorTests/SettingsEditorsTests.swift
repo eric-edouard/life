@@ -112,10 +112,14 @@ import Testing
 @Test func settingVisibilityUsesNeedsMetadata() throws {
     let view = try SettingsView.parsed(wireText("life/read_settings.json"))
     let light = try #require(view.setting("phone.pendantLight"))
+    let reminder = try #require(view.setting("openAppAfterMinutes"))
     let transcription = try #require(view.setting("transcription"))
     #expect(!light.isVisible(hasPendant: false))
     #expect(light.isVisible(hasPendant: true))
-    #expect(!transcription.isVisible(hasPendant: false))
+    #expect(!reminder.isVisible(hasPendant: false))
+    #expect(reminder.isVisible(hasPendant: true))
+    // Transcription works without a pendant (#5807) and has no `needs: "pendant"`.
+    #expect(transcription.isVisible(hasPendant: false))
     #expect(transcription.isVisible(hasPendant: true))
     #expect(view.setting("engine")?.isVisible(hasPendant: false) == true)
 }

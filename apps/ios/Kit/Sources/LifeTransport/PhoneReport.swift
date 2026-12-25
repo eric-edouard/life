@@ -23,7 +23,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     public var prevSurface: String?
 
     /// Tracks post-setup UI failure states and repeated "Try again" taps in memory (capped at 20 per surface).
-    @MainActor
+    @preconcurrency @MainActor
     public final class FailureTracker {
         public static let shared = FailureTracker()
         private let build: String?

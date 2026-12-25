@@ -213,7 +213,7 @@ import Testing
     @Test("setup-screen-set-up-before: a Mac set up before the page is never sent to it")
     func setUpBefore() async throws {
         let mac = try ScreenMac(started: true, settings: ["screen.remembersWords": true])
-        let setup = Setup(supervisor: mac.replay.supervisor, host: mac.host)
+        let setup = mac.replay.setup(step: nil)
         await mac.replay.supervisor.refresh()
         await setup.readSettings(refreshVoice: false)
         defer { mac.replay.supervisor.stop(); setup.pause() }
