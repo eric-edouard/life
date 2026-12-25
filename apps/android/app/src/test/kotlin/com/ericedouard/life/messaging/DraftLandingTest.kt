@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.answers.card
 import com.ericedouard.life.connector.LifeError
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -172,5 +173,23 @@ class DraftLandingTest {
             read.give(null)
             assertEquals(NotifiedDraft.Card, gone.end)
         }
+    }
+
+    @Test fun notifiedDraftMapsPlainChatDraftWithChatRefToChatAndOthersToCard() {
+        val opts = """[{"id":"send","label":"Send","outgoing":true}]"""
+        val chatDraft = card(
+            opts,
+            more = """"draft":{"to":"Mai","channel":"whatsapp","text":"On my way"},"networkIdentity":{"chat":"mai@s.whatsapp.net"}""",
+        )
+        assertEquals(NotifiedDraft.Chat("chat:whatsapp|mai@s.whatsapp.net", "Mai"), NotifiedDraft.of(chatDraft))
+
+        val mailDraft = card(
+            opts,
+            more = """"draft":{"to":"mai@example.test","channel":"gmail","subject":"Hi","text":"Hello"},"networkIdentity":{"chat":"mai@example.test"}""",
+        )
+        assertEquals(NotifiedDraft.Card, NotifiedDraft.of(mailDraft))
+
+        val noChat = card(opts, more = """"draft":{"to":"Mai","channel":"whatsapp","text":"Hi"}""")
+        assertEquals(NotifiedDraft.Card, NotifiedDraft.of(noChat))
     }
 }

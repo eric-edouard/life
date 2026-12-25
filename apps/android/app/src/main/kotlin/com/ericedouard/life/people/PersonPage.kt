@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +75,7 @@ import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** A person's or an organization's page, `name` known before it is read. When opened from a chat, exposes "Chat settings". */
@@ -81,15 +84,18 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
         // Seed disk cache synchronously before reading `app.people[ref]` so cached opens render crisp on frame 0.
         remember(ref) { app.people.seedCached(ref) }
         val read = app.people[ref]
+        val party = read?.party ?: app.people.directory?.firstOrNull { it.ref == ref }
         val shownReach = app.people.reach(ref)
         val hasReachRow = shownReach.isNotEmpty() || read?.people?.isNotEmpty() == true
-        val name = read?.party?.name ?: name
+        val displayName = party?.name ?: name
+        val subjectRef = read?.party?.ref ?: ref
+        val isHidden = app.hiddenInLife?.personRefs?.contains(subjectRef) == true
         val chatModel = remember(chatTarget) { chatTarget?.let(app.chats::page) }
         val chat = chatModel?.chat
         var isChatInfoOpen by rememberSaveable { mutableStateOf(false) }
         var problem by remember(ref) { mutableStateOf<String?>(null) }
         var attempt by remember(ref) { mutableIntStateOf(0) }
-        val prompt = name?.let { "Ask Life about $it…" } ?: "Ask Life about this person…"
+        val prompt = displayName?.let { "Ask Life about $it…" } ?: "Ask Life about this person…"
         val portraits = remember(ref) { PortraitOpening() }
         var opensOnText by remember(ref) { mutableStateOf(false) }
         // Only animate late arrivals when this opening waited cold; cached opens draw crisp on frame 0.
@@ -113,7 +119,7 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
             field = {
                 AskField(
                     app,
-                    AskedFrom(open = ref, title = name?.take(500)),
+                    AskedFrom(open = ref, title = displayName?.take(500)),
                     prompt = prompt,
                     isSendBlocked = read == null && problem == null && !app.people.hasNoPage(ref),
                 )
@@ -132,19 +138,32 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                     }
                 }
                 if (app.people.hasNoPage(ref)) return@ScrollingColumn Evidence(app, ref)
-                if (name != null) Head(app, read?.party, name)
+                if (displayName != null) Head(app, party, displayName, facts = read?.facts(), isHidden = isHidden)
                 AnimatedVisibility(
                     visible = hasReachRow,
                     enter = if (didWaitForReach) fadeIn() else EnterTransition.None,
                 ) {
-                    ReachRow(app, shownReach, read?.people.orEmpty())
+                    ReachRow(app, shownReach, read?.people.orEmpty(), name = displayName)
                 }
                 problem?.let {
                     QuietNote(it)
                     Pill("Try again", primary = false) { attempt++ }
                 }
                 if (read == null && problem == null) {
-                    QuietNote("Reading…")
+                    var showSpinner by remember(ref) { mutableStateOf(false) }
+                    LaunchedEffect(ref) {
+                        delay(PAGE_LOADING_WAIT_MS)
+                        showSpinner = true
+                    }
+                    if (showSpinner) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), Alignment.Center) {
+                            CircularProgressIndicator(
+                                Modifier.size(20.dp).semantics { contentDescription = "Loading details" },
+                                color = Brand.current.muted,
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                    }
                 }
                 AnimatedVisibility(
                     visible = read != null,
@@ -158,10 +177,9 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                         }
                     }
                 }
-                val subjectRef = read?.party?.ref ?: ref
                 val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
                 if (subjectRef != "person:me") {
-                    read?.party?.takeIf { it.kind == Party.Kind.PERSON }?.let { PersonLifeSection(livesScene(app), it) }
+                    party?.takeIf { it.kind == Party.Kind.PERSON }?.let { PersonLifeSection(livesScene(app), it) }
                     HowLifeHandles(
                         app = app,
                         title = "How Life handles this",
@@ -169,11 +187,11 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                         reaching = emptySet(),
                         scope = subjectRef,
                     )
-                    if (name != null) {
+                    if (displayName != null) {
                         HiddenInLifeToggleRow(
                             app = app,
-                            target = HiddenInLifeTarget.Person(subjectRef, name),
-                            isHidden = app.hiddenInLife?.personRefs?.contains(subjectRef) == true,
+                            target = HiddenInLifeTarget.Person(subjectRef, displayName),
+                            isHidden = isHidden,
                             isEnabled = !isOutOfReach,
                         )
                     }
@@ -190,13 +208,15 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
 }
 
 @Composable
-private fun Head(app: App, party: Party?, name: String) {
+private fun Head(app: App, party: Party?, name: String, facts: String? = null, isHidden: Boolean = false) {
     val brand = Brand.current
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         // Its room is kept until Life says what they are.
         Box(Modifier.heightIn(min = 96.dp)) { if (party != null) PartyFace(app, party, 96.dp) }
         SelectionContainer { BasicText(name, Modifier.semantics { heading() }, style = title(brand.ink).copy(textAlign = TextAlign.Center)) }
         party?.line?.let { BasicText(it, style = body(brand.muted).copy(textAlign = TextAlign.Center)) }
+        facts?.let { BasicText(it, style = small(brand.muted).copy(textAlign = TextAlign.Center)) }
+        if (isHidden) BasicText("Hidden in Life", style = small(brand.muted))
     }
 }
 
@@ -220,10 +240,10 @@ private fun Known(app: App, read: PersonNow, top: PersonNow.Top?, portrait: Pers
         }
         if (portrait != null && !portrait.isEmpty) PersonPortraitView(app, portrait, read)
     }
-    if (read.details.isNotEmpty()) {
+    if (read.detailsBelow.isNotEmpty()) {
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                read.details.forEach { BasicText(it.text, style = small(brand.muted)) }
+                read.detailsBelow.forEach { BasicText(it.text, style = small(brand.muted)) }
             }
         }
     }
@@ -381,3 +401,4 @@ fun PartyFace(app: App, party: Party, size: Dp, modifier: Modifier = Modifier) {
 }
 
 private const val MATTERS_SHOWN = 3
+private const val PAGE_LOADING_WAIT_MS = 300L

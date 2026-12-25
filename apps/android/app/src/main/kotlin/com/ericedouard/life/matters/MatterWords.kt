@@ -73,7 +73,7 @@ fun Matter.Watch.detail(clock: HisClock, now: Instant): String? =
 val Matter.worker: Matter.Agent? get() = work.agent?.let { id -> agents.firstOrNull { it.id == id } }
 
 /** Safe display name for the worker: never its prompt title, branch name, or id. */
-val Matter.Agent.shownName: String get() = name?.trim()?.ifEmpty { null } ?: "Agent"
+val Matter.Agent.shownName: String get() = name?.trim()?.ifEmpty { null } ?: "Worker"
 
 val Matter.workerStands: String
     get() = when {
@@ -122,10 +122,14 @@ sealed interface MatterHistoryEntry {
 
     data class ClosedEntry(val closed: Matter.Closed, val time: String, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
     data class WatchEntry(val watch: Matter.Watch, val detail: String?, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
-    data class WorkerEntry(val name: String, val stands: String, val link: String?, override val sortAt: Instant) : MatterHistoryEntry {
-        override val date: LocalDate? = null
-        override val day: RowDay? = null
-    }
+    data class WorkerEntry(
+        val name: String,
+        val stands: String,
+        val link: String?,
+        override val sortAt: Instant,
+        override val date: LocalDate? = null,
+        override val day: RowDay? = null,
+    ) : MatterHistoryEntry
     data class AskEntry(val entry: ThreadEntry, val title: String, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
     data class ToldEntry(val told: Matter.Told, val detail: String, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
     data class StepEntry(val step: Matter.Step, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
@@ -144,7 +148,9 @@ fun Matter.historyEntries(asks: List<ThreadEntry>, clock: HisClock, now: Instant
         add(MatterHistoryEntry.WatchEntry(w, w.detail(clock, now), at, d, d?.let { rowDayOf(it) }))
     }
     worker?.let { agent ->
-        add(MatterHistoryEntry.WorkerEntry(agent.shownName, workerStands, agent.page, now))
+        val at = agent.statusSince ?: now
+        val d = agent.statusSince?.atZone(clock.zone)?.toLocalDate()
+        add(MatterHistoryEntry.WorkerEntry(agent.shownName, workerStands, agent.page, at, d, d?.let { rowDayOf(it) }))
     }
     newAsks(asks).forEach { ask ->
         val d = ask.at.atZone(clock.zone).toLocalDate()

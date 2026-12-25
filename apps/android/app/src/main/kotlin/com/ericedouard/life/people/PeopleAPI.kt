@@ -3,6 +3,7 @@ package com.ericedouard.life.people
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.WireInstant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
@@ -90,7 +91,17 @@ internal fun personNow(text: String): PersonNow? {
     /** `title`: their name on that app, else his Contacts' label; none: the handle says it. */
     @Serializable data class Account(val handle: String, val title: String? = null, val lastAt: WireInstant? = null, val open: Opening)
     @Serializable data class Opening(val url: String)
-    @Serializable data class Detail(val text: String)
+    @Serializable data class Detail(
+        val text: String,
+        val kind: String = "",
+        val city: String? = null,
+        val next: Next? = null,
+    ) {
+        @Serializable data class Next(val age: Int? = null, val day: String = "", val left: Int = 0) {
+            /** How old they are today: `age` is what they turn on `day`. */
+            val ageNow: Int? get() = age?.let { if (left == 0) it else it - 1 }
+        }
+    }
     @Serializable data class OpenMatter(val id: String, val name: String)
     @Serializable data class Situation(val markdown: String)
     @Serializable data class Asked(val ref: String)
@@ -100,7 +111,10 @@ internal fun personNow(text: String): PersonNow? {
         val line get() = until?.let { "$role · until ${it.content}" } ?: role
     }
 
-    @Serializable data class ExchangeCounts(val daysByYear: List<YearCount> = emptyList()) {
+    @Serializable data class ExchangeCounts(
+        val firstAt: WireInstant? = null,
+        val daysByYear: List<YearCount> = emptyList(),
+    ) {
         @Serializable data class YearCount(val year: Int, val days: Int)
     }
 
@@ -188,6 +202,21 @@ internal fun personNow(text: String): PersonNow? {
         val isEmpty: Boolean get() = picture == null && about == null && years.isEmpty()
     }
 
+    /** The facts line under who they are (matching iOS `PersonNow.facts()`): birthday/age, home city, in touch since. */
+    fun facts(zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String? {
+        val born = details.firstOrNull { it.kind == "birthday" }?.let { detail ->
+            val day = formatBirthdayDay(detail.text, locale)
+            val age = detail.next?.ageNow
+            if (age != null) "Age $age, birthday $day" else "Birthday $day"
+        }
+        val home = details.firstOrNull { it.kind == "home" && !it.city.isNullOrBlank() }?.city
+        val since = exchangeCounts?.firstAt?.let { "In touch since ${it.atZone(zone).year}" }
+        return listOfNotNull(born, home, since).joinToString(" · ").ifEmpty { null }
+    }
+
+    /** Details not already covered by `facts()`. */
+    val detailsBelow: List<Detail> get() = details.filter { it.kind != "birthday" }
+
     /** Days in touch over `year`, counted by code; null when zero or absent. */
     fun daysInTouch(year: Portrait.Year): String? {
         val days = exchangeCounts?.daysByYear.orEmpty()
@@ -218,6 +247,17 @@ class PortraitOpening {
 internal fun formatShortDay(raw: String?): String? = parseDay(raw)?.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
 internal fun formatMonth(raw: String?): String? = parseDay(raw)?.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH))
 internal fun formatSpokenDay(raw: String?): String? = parseDay(raw)?.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH))
+
+private fun formatBirthdayDay(raw: String, locale: Locale): String {
+    val parts = raw.trim().split('-').mapNotNull { it.toIntOrNull() }
+    if (parts.size >= 2) {
+        val month = parts[parts.size - 2]
+        val day = parts[parts.size - 1]
+        runCatching { LocalDate.of(2000, month, day).format(DateTimeFormatter.ofPattern("d MMMM", locale)) }
+            .getOrNull()?.let { return it }
+    }
+    return raw
+}
 
 private fun parseDay(raw: String?): LocalDate? {
     val trimmed = raw?.trim().orEmpty()

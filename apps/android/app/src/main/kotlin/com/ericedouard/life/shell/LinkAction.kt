@@ -66,7 +66,16 @@ sealed interface LinkAction {
             (life != null || client != null) && (endpoint == null || life != endpoint.origin || client != endpoint.clientId)
     }
 
-    data class Screen(val screen: ScreenLink) : LinkAction
+    data class Screen(
+        val screen: ScreenLink,
+        val pushId: String? = null,
+        val life: String? = null,
+        val client: String? = null,
+    ) : LinkAction {
+        /** Whether it was made for another pairing than `endpoint`: it opens nothing of this one. */
+        fun isForAnotherPairing(endpoint: LifeEndpoint?): Boolean =
+            (life != null || client != null) && (endpoint == null || life != endpoint.origin || client != endpoint.clientId)
+    }
     data object Ignore : LinkAction
 
     companion object {
@@ -89,7 +98,9 @@ sealed interface LinkAction {
                 name to decoded(value)
             }.filterValues { it.isNotEmpty() }
             items["ref"]?.let { return if (isPlain(it)) Open(it, items["life"], items["client"]) else Ignore }
-            return items["screen"]?.let(ScreenLink::of)?.let(::Screen) ?: Ignore
+            return items["screen"]?.let(ScreenLink::of)?.let {
+                Screen(it, pushId = items["pushId"], life = items["life"], client = items["client"])
+            } ?: Ignore
         }
     }
 }

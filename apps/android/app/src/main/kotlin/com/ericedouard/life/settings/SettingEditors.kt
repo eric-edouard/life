@@ -387,13 +387,14 @@ fun SettingField(
         Modifier.onFocusChanged { if (it.isFocused) onFocused() }
     } else Modifier
     val canDictate = dictationHost != null && dictationTarget != null && !isNumber
-    val isOwnerActive = bindFieldDictation(
+    val fieldDictation = bindFieldDictation(
         dictationHost = if (canDictate) dictationHost else null,
         dictationTarget = dictationTarget,
         isActive = isDictationActive,
     ) { dictation, landed, target ->
         consumeDictationLanded(dictation, landed, state, expectedTarget = target)
     }
+    val isOwnerActive = fieldDictation.isOwnerActive
     if (!canDictate || dictationHost == null) {
         TextField(
             state, Modifier.fillMaxWidth().inset.padding(vertical = 4.dp).then(focusModifier), label = { Text(label) },
@@ -407,7 +408,7 @@ fun SettingField(
         if (isOwnerActive) DictationStatusBar(dictationHost.dictation)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
             TextField(
-                state, Modifier.weight(1f).then(focusModifier), label = { Text(label) },
+                state, Modifier.weight(1f).then(focusModifier).then(fieldDictation.modifier), label = { Text(label) },
                 lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),

@@ -181,16 +181,22 @@ class MatterTest {
     }
 
     @Test fun saysHowItsWorkerStandsAndValidatesLinks() {
-        fun working(lease: String, control: String = "life", link: String = "https://agents.example/1") = made(
-            """"control":"$control","work":{"agent":"agt_1","lease":"$lease"},"agents":[{"id":"agt_1","title":"Prompt title","name":null,"link":"$link"}]""",
+        fun working(lease: String, control: String = "life", link: String = "https://agents.example/1", statusSince: String? = null) = made(
+            """"control":"$control","work":{"agent":"agt_1","lease":"$lease"},"agents":[{"id":"agt_1","title":"Prompt title","name":null,"link":"$link"${statusSince?.let { ""","statusSince":"$it"""" }.orEmpty()}}]""",
         )
-        assertEquals("Agent", working("running").worker?.shownName)
+        assertEquals("Worker", working("running").worker?.shownName)
         assertEquals("Working now", working("running").workerStands)
         assertEquals("Stopped", working("parked").workerStands)
         assertEquals("Between turns", working("newer").workerStands)
         assertEquals("Paused while you’re handling it", working("running", control = "owner").workerStands)
         assertEquals("https://agents.example/1", working("idle").worker?.page)
         for (link in listOf("intent://x", "file:///etc/hosts", "javascript:alert(1)")) assertNull(link, working("idle", link = link).worker?.page)
+
+        val dated = working("running", statusSince = "2026-12-23T10:15:00Z")
+        val workerEntry = dated.historyEntries(emptyList(), clock24, now).filterIsInstance<MatterHistoryEntry.WorkerEntry>().single()
+        assertEquals(java.time.Instant.parse("2026-12-23T10:15:00Z"), workerEntry.sortAt)
+        assertEquals(java.time.LocalDate.of(2026, 12, 23), workerEntry.date)
+        assertEquals("23", workerEntry.day?.number)
     }
 
     @Test fun hisWordsShowUntilItsRecordHoldsThem() {

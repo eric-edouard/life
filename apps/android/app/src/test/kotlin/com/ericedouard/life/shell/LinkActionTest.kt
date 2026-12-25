@@ -106,6 +106,19 @@ class LinkActionTest {
         assertTrue(LinkAction.Open("a", ORIGIN, "client-a").isForAnotherPairing(null))
     }
 
+    @Test fun exactAlertScreenLinkPreservesPushIdAndPairingStamp() {
+        val parsed = of("life://open?screen=thread&pushId=0123456789abcdef&life=https%3A%2F%2Fa.invalid&client=client-a")
+        assertEquals(
+            LinkAction.Screen(ScreenLink.Thread, pushId = "0123456789abcdef", life = ORIGIN, client = "client-a"),
+            parsed,
+        )
+        val screen = parsed as LinkAction.Screen
+        val held = LifeEndpoint(ORIGIN, "client-a", tokenEndpoint = "$ORIGIN/token", resource = "$ORIGIN/mcp")
+        assertFalse(screen.isForAnotherPairing(held))
+        assertTrue(screen.isForAnotherPairing(held.copy(clientId = "client-b")))
+        assertTrue(screen.isForAnotherPairing(null))
+    }
+
     @Test fun refsReadAsTheServersGrammarReadsThem() {
         val cases = LifeAPI.json.parseToJsonElement(File("../../../fixtures/wire/life/ref_kinds.json").readText()).jsonArray
         assertTrue(cases.isNotEmpty())

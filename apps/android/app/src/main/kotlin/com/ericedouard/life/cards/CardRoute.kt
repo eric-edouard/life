@@ -34,6 +34,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.CardNotification
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RatingMark
@@ -46,6 +47,8 @@ import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterPage
+import com.ericedouard.life.messaging.DraftLandingPage
+import com.ericedouard.life.messaging.NotifiedDraft
 import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
@@ -206,6 +209,11 @@ data class CardPage(val ref: String) : Page {
                             draftEdits = app.draftEdits,
                             onCommitEdit = { app.commitDraftEdit() },
                             dictationHost = app.dictationHost,
+                            partyPicture = { party ->
+                                val id = party.picture?.id
+                                if (id != null) LaunchedEffect(id) { app.chats.pictures.want(listOf(id)) }
+                                id?.let(app.chats.pictures::get)
+                            },
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(
@@ -228,7 +236,8 @@ data class CardPage(val ref: String) : Page {
     }
 }
 
-/** Where a tap on the card `ref`, or its notification, leads: straight to his computer's screen when that is all it asks, else the card. */
+/** Where a tap on the card `ref`, or its notification, leads: straight to his computer's screen when that is all it asks,
+ * to [DraftLandingPage] for an open plain chat draft with a known chat, else the card. */
 internal fun App.cardPage(ref: String): Page {
     val page = thread.page ?: return CardPage(ref)
     val answers = store.answers
@@ -237,7 +246,12 @@ internal fun App.cardPage(ref: String): Page {
     val state = answers.states.value[ask.ref]
     val isAnswered = state?.isRunning == true || state is ActionState.Succeeded || answers.queued.value.any { it.request.ref == ask.ref }
     val isOutOfReach = thread.outOfReachSince != null || answers.isOutOfReach.value
-    return ask.directComputerLaunch(isOutOfReach).takeIf { !isAnswered }?.let { ComputerScreenPage(it) } ?: CardPage(ref)
+    ask.directComputerLaunch(isOutOfReach).takeIf { !isAnswered }?.let { return ComputerScreenPage(it) }
+    val card = ask.card
+    if (!isAnswered && ask.isAnswerable && card != null && CardNotification.isDraftReady(card) && NotifiedDraft.of(card) is NotifiedDraft.Chat) {
+        return DraftLandingPage(ask.ref, card.draft?.to)
+    }
+    return CardPage(ref)
 }
 
 private const val CARD_AUTO_RETURN_MILLIS = 1_200L

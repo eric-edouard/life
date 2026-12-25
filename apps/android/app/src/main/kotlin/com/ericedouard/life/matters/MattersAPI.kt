@@ -103,8 +103,8 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     /** Its worker's hold on it: `running`, `parked` or `idle`. */
     @Serializable data class Work(val agent: String? = null, val lease: String = "idle")
 
-    /** Only the worker's own name and external link: prompt title, branch and working notes never enter the phone. */
-    @Serializable data class Agent(val id: String, val name: String? = null, val link: String? = null)
+    /** Only the worker's own name, external link, and status timestamp: prompt title, branch and working notes never enter the phone. */
+    @Serializable data class Agent(val id: String, val name: String? = null, val link: String? = null, val statusSince: WireInstant? = null)
 
     /** `kind` `redraft`: a change he asked of its draft. */
     @Serializable data class Told(val at: WireInstant, val words: String, val kind: String = "")

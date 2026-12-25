@@ -506,4 +506,22 @@ class DraftEditAndLeaseTest {
         assertEquals("dec_1", edits.activeEdit()?.ref)
         assertEquals("A kept", edits.activeWords())
     }
+
+    @Test
+    fun onBackgroundWhileSavingKeepsMatterLeaseHeld() {
+        val holder = lease()
+        val edits = store(holder)
+        edits.begin(byHand("dec_1", listOf("A"), matter = "mat_1", cardVersion = "v1"))
+        edits.setWords("A edited")
+        assertNotNull(edits.commit())
+
+        // Backgrounding while editDraft is in flight must not release MatterHoldLease or race editDraft.
+        edits.onBackground()
+        assertEquals(listOf("mat_1" to true), holds)
+        assertTrue(holder.isTaking("mat_1"))
+
+        edits.saveSettled("dec_1", isTaken = true, madeVersion = "v2")
+        assertEquals(listOf("mat_1" to true), holds)
+        assertFalse(holder.isTaking("mat_1"))
+    }
 }

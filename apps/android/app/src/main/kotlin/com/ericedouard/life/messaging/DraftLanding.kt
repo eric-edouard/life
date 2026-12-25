@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.connector.LifeError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +14,18 @@ import kotlinx.coroutines.launch
 sealed interface NotifiedDraft {
     data object Card : NotifiedDraft
     data class Chat(val ref: String, val name: String) : NotifiedDraft
+
+    companion object {
+        /** Maps a card to its chat landing when it is a plain chat draft with a known chat ref; else [Card]. */
+        fun of(card: RequestForOwner): NotifiedDraft {
+            if (card.isBrokenSetup || card.reviewFiles.isNotEmpty()) return Card
+            val draft = card.draft ?: return Card
+            if (draft.isMail) return Card
+            val source = draft.channel ?: return Card
+            val key = card.networkIdentity?.chat?.takeIf { it.isNotBlank() } ?: return Card
+            return Chat(ChatRef(source, key).description, draft.to)
+        }
+    }
 }
 
 /**

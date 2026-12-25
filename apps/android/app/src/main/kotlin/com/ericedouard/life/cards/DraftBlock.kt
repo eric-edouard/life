@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
@@ -126,7 +127,7 @@ private fun ChatDraft(
             if (i == 0) {
                 draft.subject?.let { BasicText(it, style = heading(brand.ink)) }
                 if (draft.reaction == null) draft.quoted?.let { Quote(draft, it) }
-                draft.files.forEach { DraftFileChip(it.name, it.size) }
+                draft.files.filterNot { it.isPhoto }.forEach { DraftFileChip(it.name, it.size) }
             }
             words.getOrNull(i)?.let { BasicText(if (i == 0) draft.firstWords(brand.ai) else AnnotatedString(it), style = body(brand.ink)) }
             draft.bubbleTranslations.getOrNull(i)?.let { Translation(it) }
@@ -174,7 +175,7 @@ private fun MailDraft(
             }
         }
         draft.reaction?.let { BasicText(it, style = title(brand.ink)) }
-        draft.files.forEach { DraftFileChip(it.name, it.size) }
+        draft.files.filterNot { it.isPhoto }.forEach { DraftFileChip(it.name, it.size) }
     }
     draft.bubbleTranslations.filterNotNull().forEach { Translation(it) }
 }
@@ -300,6 +301,7 @@ fun EarlierDraftRow(
     why: String = "Earlier draft",
     faceName: String? = null,
     isOrganization: Boolean = false,
+    picture: ImageBitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     val brand = Brand.current
@@ -312,7 +314,7 @@ fun EarlierDraftRow(
         verticalAlignment = Alignment.Top,
     ) {
         if (!faceName.isNullOrBlank()) {
-            Face(name = faceName, isOrganization = isOrganization, picture = null, size = 32.dp)
+            Face(name = faceName, isOrganization = isOrganization, picture = picture, size = 32.dp)
         } else {
             Box(
                 Modifier.size(32.dp).clip(CircleShape).background(brand.tint),

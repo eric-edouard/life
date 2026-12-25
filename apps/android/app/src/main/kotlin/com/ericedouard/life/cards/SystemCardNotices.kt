@@ -37,6 +37,11 @@ import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.push.StandIns
 import com.ericedouard.life.ui.qrSquares
 import java.time.ZoneId
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The cards' notifications in Android's shade: a tap opens the card, a button answers it (`CardTapReceiver`). The one with
@@ -126,6 +131,9 @@ class SystemCardNotices(
         val version = shown.notification.extras.getString(VERSION)
         if (version == null || !shown.tag.startsWith(CARD)) null else shown.tag.removePrefix(CARD) to version
     }.toMap()
+
+    override fun draftReadyKept(ref: String): DraftReadyNotification.Kept? =
+        parseDraftReadyKept(active().firstOrNull { it.tag == CARD + ref }?.notification?.extras?.getString(DraftReadyNotification.KEPT_KEY))
 
     override fun remove(refs: Set<String>) {
         val (gone, left) = active().filter { it.tag.startsWith(CARD) }.partition { it.tag.removePrefix(CARD) in refs }
@@ -277,3 +285,11 @@ val CardTap.uri: Uri
 
 fun CardTap.Companion.of(uri: Uri): CardTap? =
     uri.pathSegments.takeIf { uri.scheme == "life-card" && it.size == 4 }?.let { (pairingId, ref, version, action) -> CardTap(pairingId, ref, version, action) }
+
+internal fun parseDraftReadyKept(raw: String?): DraftReadyNotification.Kept? {
+    if (raw.isNullOrBlank()) return null
+    val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+    val digest = obj["digest"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    val isSendable = obj["isSendable"]?.jsonPrimitive?.booleanOrNull ?: return null
+    return DraftReadyNotification.Kept(digest = digest, isSendable = isSendable)
+}

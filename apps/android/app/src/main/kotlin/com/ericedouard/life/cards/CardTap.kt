@@ -3,6 +3,7 @@ package com.ericedouard.life.cards
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardNotification
+import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.answers.notificationOutcome
@@ -49,18 +50,25 @@ class CardTaps(
         if (pairing() != tap.pairingId || !busy.add(tap.ref)) return
         try {
             val isSend = tap.action == CardNotification.SEND
+            val keptDraft = if (isSend) notices.draftReadyKept(tap.ref) else null
             // His words are never lost with an answer that did not go.
             val his = typed?.let { "\nYou wrote: “$it”" }.orEmpty()
             // Stands if the phone ends the app meanwhile, so it says where to look, never how it went.
             notices.say(tap.ref, SaidOutcome(if (isSend) "Sending…" else "Answering…", "Open Life to see how it went.$his"), isUnderWay = true)
-            val outcome = outcome(tap, typed, notDone = if (isSend) "Not sent." else "Not done", his)
+            val outcome = outcome(tap, typed, keptDraft, notDone = if (isSend) "Not sent." else "Not done", his)
             if (pairing() == tap.pairingId) notices.say(tap.ref, outcome)
         } finally {
             busy -= tap.ref
         }
     }
 
-    private suspend fun outcome(tap: CardTap, typed: String?, notDone: String, his: String): SaidOutcome {
+    private suspend fun outcome(
+        tap: CardTap,
+        typed: String?,
+        keptDraft: DraftReadyNotification.Kept?,
+        notDone: String,
+        his: String,
+    ): SaidOutcome {
         fun not(why: String) = SaidOutcome(notDone, why + his)
         // Android's own shade asks for the unlocked phone; an app he lets read his notifications can press their buttons without it.
         if (tap.action != CardNotification.LATER && !isUnlockedSoon(isLocked, pause)) return not("Unlock your phone, then open Life to answer it.")
@@ -71,6 +79,10 @@ class CardTaps(
         answers.reached()
         val card = page.card(tap.ref)?.takeIf { it.isAnswerable }?.card ?: return not("It no longer waits for you. Open Life to see it.")
         if (tap.action != CardNotification.LATER && card.cardVersion != tap.version) return not("It changed. Open Life to answer it.")
+        if (tap.action == CardNotification.SEND && keptDraft != null) {
+            if (!keptDraft.isSendable) return not(DraftReadyNotification.CHANGED)
+            DraftReadyNotification.refusal(card, keptDraft)?.let { return not(it) }
+        }
         val request = CardNotification.answer(tap.action, typed, card) ?: return not("Open Life to answer it.")
         val job = if (request == AnswerRequest.later(card.ref)) answers.tell(request) else answers.answer(request, card, CardNotification.DRAWN)
         job?.join()

@@ -5,7 +5,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Bundle
@@ -113,8 +116,23 @@ class DictationCapture(
                 runCatching { fileOut.flush(); fileOut.fd.sync(); fileOut.close() }
             }
         }, "life-dictation-pcm")
+        val audioManager = context.getSystemService(AudioManager::class.java)
+        val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener {}
+            .build()
+        var focusRequested = false
         var renewJob: Job? = null
         try {
+            if (audioManager != null) {
+                audioManager.requestAudioFocus(focusRequest)
+                focusRequested = true
+            }
             record.startRecording()
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 throw DictationStartException(DictationStartFailure.Busy)
@@ -147,6 +165,7 @@ class DictationCapture(
             renewJob?.cancel()
             runCatching { fileOut.close() }
             runCatching { record.release() }
+            if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
             recoveryStore.delete(started.recording.id)
             if (pairing != null) finalizeQuiet(quietId, pairing, startedMs)
             if (e is DictationStartException) throw e
@@ -162,14 +181,18 @@ class DictationCapture(
             recoveryId = started.recording.id,
             finish = {
                 withContext(Dispatchers.IO) {
-                    // Stop -> join reader -> release so the reader thread never calls read() on a released AudioRecord.
-                    running.set(false)
-                    isRecording = false
-                    renewJob?.cancel()
-                    runCatching { record.stop() }
-                    runCatching { reader.join(1_500L) }
-                    runCatching { record.release() }
-                    if (pairing != null) finalizeQuiet(quietId, pairing, startedMs)
+                    try {
+                        // Stop -> join reader -> release so the reader thread never calls read() on a released AudioRecord.
+                        running.set(false)
+                        isRecording = false
+                        renewJob?.cancel()
+                        runCatching { record.stop() }
+                        runCatching { reader.join(1_500L) }
+                        runCatching { record.release() }
+                        if (pairing != null) finalizeQuiet(quietId, pairing, startedMs)
+                    } finally {
+                        if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
+                    }
                     val pcm = synchronized(pcmBuffer) { pcmBuffer.toByteArray() }
                     if (pcm.isEmpty()) ByteArray(0) else MediaCodecOpusEncoder.encode(pcm)
                 }

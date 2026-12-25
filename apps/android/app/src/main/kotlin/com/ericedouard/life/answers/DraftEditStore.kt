@@ -216,19 +216,19 @@ class DraftEditStore(
         bump()
     }
 
-    /** App went to background (`ON_STOP`): releases every active matter lease without discarding typed words. */
+    /** App went to background (`ON_STOP`): releases every non-saving matter lease without discarding typed words. */
     fun onBackground() {
         val ref = activeRef
         if (ref != null) {
             sessions[ref]?.let { session ->
                 restoreEmptied(session)
                 session.isSetAside = true
-                releaseLease(session)
+                if (!session.saving) releaseLease(session)
             }
             activeRef = null
             bump()
         } else {
-            sessions.values.filter { it.leaseTake != null }.forEach(::releaseLease)
+            sessions.values.filter { it.leaseTake != null && !it.saving }.forEach(::releaseLease)
         }
     }
 

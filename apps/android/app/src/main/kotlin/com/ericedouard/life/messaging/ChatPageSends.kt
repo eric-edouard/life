@@ -568,9 +568,10 @@ private fun ReviseInlineBar(
 ) {
     val brand = Brand.current
     var words by remember { mutableStateOf("") }
-    val isOwnerActive = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
+    val fieldDictation = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
         applyLandedText(dictation, landed, target, words, onApply = { words = it })
     }
+    val isOwnerActive = fieldDictation.isOwnerActive
     Column(
         Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(16.dp)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -599,7 +600,7 @@ private fun ReviseInlineBar(
                     maxLines = 3,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { if (enabled && words.isNotBlank()) onSubmit(words) }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().then(fieldDictation.modifier),
                 )
             }
             if (dictationHost != null && isOwnerActive) {

@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -238,9 +240,16 @@ fun DictationStatusBar(
     }
 }
 
+/** Focus-driven dictation binding for a single text field. Attach [modifier] to the field's input. */
+internal data class FieldDictation(
+    val isOwnerActive: Boolean,
+    val modifier: Modifier,
+)
+
 /**
  * Binds a field's lifecycle to the shared [DictationHost] using a [ComposerOwner.Naming] entry on the focus stack.
- * Returns `true` when this field currently owns the mic; callers show [DictationStatusBar] and [DictationMicKey] only then.
+ * Claims dictation ownership only when the field actually gains focus (`onFocusChanged`), never unconditionally on
+ * composition, so multi-field screens don't steal ownership from the first field.
  */
 @Composable
 internal fun bindFieldDictation(
@@ -248,15 +257,23 @@ internal fun bindFieldDictation(
     dictationTarget: String?,
     isActive: Boolean = true,
     onLanded: (Dictation, Dictation.Landed, String) -> Unit,
-): Boolean {
-    if (dictationHost == null || dictationTarget == null || !isActive) return false
+): FieldDictation {
+    if (dictationHost == null || dictationTarget == null) {
+        return FieldDictation(isOwnerActive = false, modifier = Modifier)
+    }
     val fieldOwner = remember(dictationTarget) { ComposerOwner.Naming(dictationTarget) }
     val activeOwner by dictationHost.ownerFlow.collectAsState()
-    val isOwnerActive = activeOwner == fieldOwner
+    val isOwnerActive = isActive && activeOwner == fieldOwner
     val dictationState by dictationHost.dictation.state.collectAsState()
     val currentOnLanded by rememberUpdatedState(onLanded)
-    LaunchedEffect(fieldOwner, dictationTarget) {
-        dictationHost.focus(fieldOwner, recoveryTarget = dictationTarget, destination = dictationTarget)
+    var isFocused by remember(fieldOwner) { mutableStateOf(false) }
+
+    LaunchedEffect(fieldOwner, dictationTarget, isActive, isFocused) {
+        if (isActive && isFocused) {
+            dictationHost.focus(fieldOwner, recoveryTarget = dictationTarget, destination = dictationTarget)
+        } else if (!isActive && dictationHost.owner == fieldOwner) {
+            dictationHost.leave(fieldOwner)
+        }
     }
     DisposableEffect(fieldOwner) {
         onDispose { dictationHost.leave(fieldOwner) }
@@ -266,7 +283,13 @@ internal fun bindFieldDictation(
         if (dictationHost.owner != fieldOwner) return@LaunchedEffect
         currentOnLanded(dictationHost.dictation, landed, dictationTarget)
     }
-    return isOwnerActive
+    val focusModifier = Modifier.onFocusChanged { state ->
+        isFocused = state.isFocused
+        if (state.isFocused && isActive) {
+            dictationHost.focus(fieldOwner, recoveryTarget = dictationTarget, destination = dictationTarget)
+        }
+    }
+    return FieldDictation(isOwnerActive = isOwnerActive, modifier = focusModifier)
 }
 
 /** Inserts newly landed words at the draft's caret, confirms recovery deletion, and triggers auto-send only when allowed. */
