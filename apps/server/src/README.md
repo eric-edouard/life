@@ -19,7 +19,7 @@ remembered, shown, and at the very end an agent may act on it. A folder uses onl
 | `memory/` | What Life remembers and what needs the owner. [Its parts](memory/README.md). |
 | `personal/` | The add-ons on top of the memory: personas and histories. |
 | `events/` | What can wake an agent: a message, a payment, an arrival, an ended call. |
-| `agent-service-reads/` | Looking at the agents' work without changing it. |
+| `agent-service-reads/` | Looking at the agents' work without changing it. [Its parts](agent-service-reads/README.md). |
 | `host/` | What runs on the owner's computer. [Its parts](host/README.md). |
 | `agent-service/` | Starts and wakes the owner's agents. [Its parts](agent-service/README.md). |
 | `test-data/` | Made-up data for the tests. Nothing that ships uses it. |

@@ -204,10 +204,22 @@ class LifeWireTest {
     }
 
     @Test fun anOptionThisPhoneCannotCarryOutIsNotOneTap() {
-        for (mark in listOf("signsIn", "verifiesOwner\":true,\"unlocksHost", "unlocksHost", "showsComputer", "adds")) {
+        for (mark in listOf("signsIn", "showsComputer", "adds")) {
             val card = card("""[{"id":"go","label":"Go","$mark":true,"takes":null},{"id":"no","label":"No","takes":null}]""")
             assertEquals(mark, listOf("no"), card.oneTapOptions.map { it.id })
         }
+    }
+
+    /** Unlock on an agent card (A141) is one-tap in reach and hidden out of reach with a clear reason. */
+    @Test fun anUnlockOptionIsOfferedOnlyInReach() {
+        val card = card(
+            """[{"id":"unlock","label":"Unlock","verifiesOwner":true,"unlocksHost":true},{"id":"decline","label":"Not now"}]""",
+            """"recommended":"unlock"""",
+        )
+        assertEquals("unlock", card.primaryOption?.id)
+        assertEquals(listOf("unlock", "decline"), card.offered(null, null, emptyMap(), isOutOfReach = false).map { it.id })
+        assertEquals(listOf("decline"), card.offered(null, null, emptyMap(), isOutOfReach = true).map { it.id })
+        assertEquals("Unlocking needs your computer.", card.oneTapOptions.firstNotNullOf { SendTap.outOfReachReason(it, card) })
     }
 
     /** "It's me" is his to give here, at the full width; out of reach it goes, and the card says why. */

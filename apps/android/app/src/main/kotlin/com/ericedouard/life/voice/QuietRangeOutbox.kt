@@ -28,11 +28,17 @@ data class QuietRangeEntry(
     val endMs: Long,
     val finalized: Boolean,
     val sessionId: String,
+    val source: String = SOURCE_PLAYBACK,
 ) {
     val span: QuietSpan get() = QuietSpan(startMs, endMs)
 
     fun isDue(nowMs: Long, activeSessionId: String): Boolean =
         finalized || nowMs >= endMs || sessionId != activeSessionId
+
+    companion object {
+        const val SOURCE_PLAYBACK = "playback"
+        const val SOURCE_DICTATION = "dictation"
+    }
 }
 
 /** Local durable outbox for quiet ranges (mirroring iOS `LibraryStore` + `UploadDriver`). */
@@ -69,7 +75,7 @@ interface QuietRangeOutbox {
         for (piece in PlaybackQuiet.pieces(entry.span)) {
             val pieceId = PlaybackQuiet.pieceId(entry.id, piece)
             val ok = try {
-                writer.write(pieceId, piece, entry.pairingId)
+                writer.write(pieceId, piece, entry.pairingId, entry.source)
             } catch (_: Exception) {
                 false
             }

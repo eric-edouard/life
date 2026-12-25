@@ -29,7 +29,11 @@ class SettingQuestion(
  * `follow` gets each read, for the settings the phone carries out itself.
  */
 class SettingsModel(
-    private val api: () -> LifeAPI?, private val scope: CoroutineScope, private val follow: (SettingsView) -> Unit = {},
+    private val api: () -> LifeAPI?,
+    private val scope: CoroutineScope,
+    private val follow: (SettingsView) -> Unit = {},
+    private val beforeRead: () -> Any? = { null },
+    private val afterRead: (SettingsView, Any?) -> Unit = { _, _ -> },
 ) {
     var view by mutableStateOf<SettingsView?>(null)
         private set
@@ -157,6 +161,7 @@ class SettingsModel(
         val mine = ++asked
         val after = answered
         val held = view
+        val token = beforeRead()
         val read = try {
             api.readSettings(held).copy(readAt = Instant.now())
         } catch (e: LifeError) {
@@ -186,6 +191,7 @@ class SettingsModel(
             }
             unknowns.clear()
             follow(read)
+            afterRead(read, token)
         }
         return read
     }

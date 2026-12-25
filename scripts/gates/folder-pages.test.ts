@@ -175,7 +175,12 @@ for (const page of PAGES) {
 }
 
 /** The maps of the whole repo. */
-const MAPS = ["README.md", "docs/README.md", "docs/architecture.md"];
+const MAPS = [
+  "README.md",
+  "docs/README.md",
+  "docs/architecture.md",
+  "docs/helpers.md",
+];
 const POINTER = /\s(?:href|src|srcset)="(?<to>[^"]*)"/gu;
 const HEADING = /<h[1-6][^>]*>(?<title>[\s\S]*?)<\/h[1-6]>/gu;
 const TABLE_ROW = /^\| `(?<folder>[\w-]+\/)`.*$/gmu;
