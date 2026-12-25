@@ -85,9 +85,11 @@ class MatterPictures : Pictures() {
         Light, Dark,
         life = { life(PIANO_MATTER, PIANO_NAME, listOf(MOVERS_CARD)) },
     ) {
-        tap("Call the movers before noon")
-        see("Call the movers")
-        see(PIANO_NAME)
+        openIt(PIANO_NAME)
+        scrollTo("View request")
+        tap("View request")
+        see("Tell the agent…")
+        scrollTo(PIANO_NAME)
     }
 
     private fun Walk.openIt(matterName: String) {
