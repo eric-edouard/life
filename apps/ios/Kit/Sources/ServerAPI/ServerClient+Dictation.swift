@@ -58,12 +58,13 @@ extension ServerClient {
         return try decode(HeyLifeWords.self, try await send(request, body: ogg))
     }
 
-    /// A "Hey Life" ask's words verified as his: `text` only when the wake phrase opens them and every turn is his
-    /// voice at the spoken path's own bar; else nil and `why` (`no_wake`, `not_his`, `no_clean_sample`, …). Only these
-    /// words may go by themselves at his speech end.
+    /// A "Hey Life" ask's words verified as his: `text` when his voice confirmed the wake (and every turn under
+    /// `everything` or continuations); `isPartlyUnconfirmed` when any kept word after the wake was not in a turn
+    /// confirmed his; else nil and `why` (`no_wake`, `not_his`, `no_clean_sample`, …).
     public struct HeyLifeVerified: Decodable, Equatable, Sendable {
         public var text: String?
         public var why: String?
+        public var isPartlyUnconfirmed: Bool?
     }
 
     /// Asks the paired computer to verify the pendant's Ogg Opus from `from` to `to` (`POST /dictation/hey-life/verified`).
