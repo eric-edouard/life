@@ -54,7 +54,7 @@
       "label": "Search for a duplicate",
       "runs": "computer",
       "summary": "Adds nothing if an open item with the same title exists, or if an earlier try was never answered.",
-      "details": "Titles are compared without regard to capital letters and accents. Only Latin letters and digits count, so two titles written entirely in another script, such as Thai, look the same to this check. Life compares with its own record of the list and not with the app, because the app can be a few seconds behind.\n\nAll programs of Life share one lock, so only one change is made at a time. This rule has a history: two parts of Life once wrote at the same time and made 147 copies of the same items. Today a single function may change the list, and an automatic test checks that.",
+      "details": "Titles are compared without regard to capital letters and Latin accents, keeping letters and digits of every script. Life compares with its own record of the list and not with the app, because the app can be a few seconds behind.\n\nAll programs of Life share one lock, so only one change is made at a time. This rule has a history: two parts of Life once wrote at the same time and made 147 copies of the same items. Today a single function may change the list, and an automatic test checks that.",
       "code": [
         "apps/server/src/host/acts/change-todo-item.ts",
         "apps/server/src/todo-list/todo-items-from-ledger.ts",

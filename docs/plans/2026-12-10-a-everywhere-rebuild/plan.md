@@ -812,7 +812,7 @@ After the last structural landing: write the area globs from the real tree (expl
    already scores everything.
 2. `python3 ~/.agents/skills/codebase-health-audit/health.py suggest`, then one `delegate_task` (role `research`,
    target = its `fable.target`) with the task: `Read ~/.agents/skills/codebase-health-audit/SKILL.md and run its
-   "Orchestrator" section on /Users/ericedouard/Work/life (bucket: <fable.bucket>; start options: --skip android); skip
+   "Orchestrator" section on ~/Work/life (bucket: <fable.bucket>; start options: --skip android); skip
    step 5 (the library-swap check), owner's word; report back to thread <this thread id>.` Scorers are the map's;
    never Codex. End your turn; its report wakes you.
 3. Each criterion below A → its owning warm builder (Appendix B), one message per builder per round → PR → review →

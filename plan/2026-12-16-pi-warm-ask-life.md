@@ -68,7 +68,7 @@ Managed own-Life Ask sessions (`isOwn && a.isMainSession === true && isAsk === t
   - `stop()` marks `isCancelled = true` immediately (disqualifying warm reuse), aborts any active turn (`turns.current`), awaits bounded `pendingOp` / `pendingCleanup`, and closes the Pi subprocess if cancelled during attach, rotation, or cleanup.
   - `rotateGrant(next)` checks `isClean`, `!isCancelled`, `!hasActiveTurn()`, prior grant revoked (`previous.hasTurnGrant?.() !== true`), and `next.hasTurnGrant?.() === true`, awaits `pendingCleanup`, runs `attach` with fresh `readSendFacts()`, and re-verifies `next.hasTurnGrant?.() === true` and `!isCancelled` after the await.
 - **External Terminal takeover (`pi-runtime.ts` + `session-runtime.ts`):**
-  - Fix [pi-runtime.ts:531](file:///Users/ericedouard/.t3/worktrees/life/t3-665af8b6-7019ae5afec0bc87/apps/server/src/agent-service/runtimes/pi/pi-runtime.ts#L531) process matcher from `--session(-id)?[= ][^ ]*${ref}` to `--session(-id)?[= ].*${ref}` so resumed session paths containing spaces (like `Application Support`) are detected.
+  - Fix `apps/server/src/agent-service/runtimes/pi/pi-runtime.ts:531` process matcher from `--session(-id)?[= ][^ ]*${ref}` to `--session(-id)?[= ].*${ref}` so resumed session paths containing spaces (like `Application Support`) are detected.
   - In `session-runtime.ts`, when resuming (`ref !== null`), recheck `row.readSessionState(ref)` after cold `open()` inside `try/catch` — closing the newly opened connection both when `readSessionState` returns `"running"` AND when it throws (Astra R2 finding).
 
 ## Verification results
@@ -84,10 +84,10 @@ Managed own-Life Ask sessions (`isOwn && a.isMainSession === true && isAsk === t
 
 ### 3. Unhobble Pi (`pi-extension.ts`, `docs/helpers.md`, `scripts/gen/product-view/discovery/cost.json`)
 
-- **Remove `contextOf` old-turn tool-result stripping** ([pi-extension.ts:190-220](file:///Users/ericedouard/.t3/worktrees/life/t3-665af8b6-7019ae5afec0bc87/apps/server/src/agent-service/runtimes/pi/pi-extension.ts#L190-L220)):
+- **Remove `contextOf` old-turn tool-result stripping** (`apps/server/src/agent-service/runtimes/pi/pi-extension.ts:190-220`):
   - Preserves KV prompt cache prefix across follow-up turns and stops forcing redundant tool calls for data read in the previous turn.
   - Preserves `recentImagesOf` (step-wise image pruning), `resultTextOf` (spilling oversized results), `stopAtSpendingStop`, `keepRecordOnCompaction`, and intentional main-session tool restrictions (`isolationFlagsOf`).
-  - Update [docs/helpers.md:134](file:///Users/ericedouard/.t3/worktrees/life/t3-665af8b6-7019ae5afec0bc87/docs/helpers.md#L134) and [cost.json:156](file:///Users/ericedouard/.t3/worktrees/life/t3-665af8b6-7019ae5afec0bc87/scripts/gen/product-view/discovery/cost.json#L156).
+  - Update `docs/helpers.md:134` and `scripts/gen/product-view/discovery/cost.json:156`.
 
 ## Verification plan
 

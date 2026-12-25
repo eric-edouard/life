@@ -165,7 +165,7 @@ Cut the wall time of the hosted Mac `apple` job in `.github/workflows/portable.y
 
 ## Live measurement & verification plan
 
-1. **Local checks:** `actionlint .github/workflows/portable.yml`, all `scripts/gates/{hosted-*,swift-cache-mtimes,swift-gates,script-helpers}.test.ts`, `bun run check:lint`, `tsc --noEmit`, plus focused Swift tests via `/Users/ericedouard/Work/life/tools/heavy.sh` (or hosted run).
+1. **Local checks:** `actionlint .github/workflows/portable.yml`, all `scripts/gates/{hosted-*,swift-cache-mtimes,swift-gates,script-helpers}.test.ts`, `bun run check:lint`, `tsc --noEmit`, plus focused Swift tests via `~/Work/life/tools/heavy.sh` (or hosted run).
 2. **Isolated Item 2 branch-local cache benchmark (on throwaway branch `t3/bench-xcodebuild`, isolated cache key prefix `swift-build-bench-v2-` so `main` caches are never touched):**
    - Run 2A (warm): build and save branch-local cache with v2 nanosecond + dir mtimes.
    - Run 2B (no-op warm restore): restore branch-local cache, run `xcodebuild -showBuildTimingSummary` -> verify no-op `xcodebuild` < 30s and measure exact phase delta vs 75.5s/89.3s baseline.

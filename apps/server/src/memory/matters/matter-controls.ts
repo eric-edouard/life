@@ -315,7 +315,7 @@ export function endMatterSteps(
   matterId: string,
   stepRefs: readonly string[],
   isDropped: boolean,
-  opts: { file?: string; now?: Date } = {}
+  opts: { file?: string; now?: Date; said?: string } = {}
 ): MatterControlResult | undefined {
   const file = opts.file ?? MATTER_LOG;
   const now = readMatterById(matterId, deletionsNow(), file);
@@ -330,7 +330,7 @@ export function endMatterSteps(
       stepRefs.map((ref) => ({ at, dropped: isDropped, ref })),
       "owner"
     ),
-    { at, file }
+    { at, file, said: opts.said }
   );
   if (!ended.matter) {
     return undefined;

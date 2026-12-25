@@ -835,3 +835,64 @@ test("case observer-reads-project-entry: no day-time matter writer imports a rea
     })
   ).toEqual([]);
 });
+
+// #2678: stored instants may carry any offset, so string order is wrong (.claude/rules/one-way.md); use `byInstant` in
+// `core/clock.ts`. Pre-existing sites are ratcheted at their current count so no new site can be added.
+const INSTANT_STRING_COMPARE =
+  /\.at\.localeCompare\(|\.map\(\s*(?:\([^)]*\)|[A-Za-z_$]\w*)\s*=>\s*[A-Za-z_$][\w.?]*\.at\s*\)\.(?:sort|toSorted)\(\s*\)/;
+const INSTANT_STRING_COMPARE_CEILING: Record<string, number> = {
+  "apps/server/src/host/agents/action-log.ts": 2,
+  "apps/server/src/host/commands/archive-command.ts": 1,
+  "apps/server/src/host/life-thread/first-message.ts": 1,
+  "apps/server/src/host/life-thread/life-thread.ts": 1,
+  "apps/server/src/memory/communication-styles/style-samples.ts": 2,
+  "apps/server/src/memory/intake/voice-naming-on-arrival.ts": 1,
+  "apps/server/src/memory/lookups/chat-events.ts": 3,
+  "apps/server/src/memory/lookups/open-items.ts": 1,
+  "apps/server/src/memory/matters/instructions.ts": 1,
+  "apps/server/src/memory/matters/matter-briefing-input.ts": 1,
+  "apps/server/src/memory/matters/matter-steps.ts": 1,
+  "apps/server/src/memory/matters/matters.ts": 1,
+  "apps/server/src/memory/needs-owner/your-move.ts": 1,
+  "apps/server/src/memory/observations/extract.ts": 1,
+  "apps/server/src/memory/owner-requests/draft-ask.ts": 2,
+  "apps/server/src/memory/owner-requests/draft-send.ts": 1,
+  "apps/server/src/memory/pages/pages.ts": 1,
+  "apps/server/src/memory/pages/situations.ts": 1,
+  "apps/server/src/memory/people/conversation-summaries.ts": 4,
+  "apps/server/src/memory/people/exchanges.ts": 1,
+  "apps/server/src/memory/people/naming-context.ts": 3,
+  "apps/server/src/memory/people/read-replies.ts": 1,
+  "apps/server/src/memory/reads/person-now.ts": 1,
+  "apps/server/src/memory/reads/screen-blocks.ts": 1,
+  "apps/server/src/memory/runs/run-log.ts": 1,
+  "apps/server/src/memory/search/chat-hits.ts": 1,
+  "apps/server/src/memory/units/activity-days.ts": 3,
+  "apps/server/src/memory/units/agent-source.ts": 1,
+  "apps/server/src/memory/units/build-units.ts": 2,
+  "apps/server/src/memory/units/passage-writer.ts": 4,
+  "apps/server/src/memory/units/passages.ts": 1,
+  "apps/server/src/memory/units/told-life.ts": 1,
+  "apps/server/src/personal/persona-sampling.ts": 1,
+  "apps/server/src/sources/archive/archived.ts": 1,
+  "apps/server/src/sources/assistants/assistants.ts": 1,
+  "apps/server/src/sources/health/apple-health.ts": 1,
+  "apps/server/src/sources/imessage/imessage-chats.ts": 1,
+  "apps/server/src/sources/screen/screen.ts": 4,
+  "apps/server/src/sources/shared/chat-reads.ts": 1,
+  "apps/server/src/sources/whatsapp/whatsapp-reactions.ts": 1,
+  "apps/server/src/test-data/messaging-fake.ts": 2,
+};
+test("no new string comparison of stored instants (.at.localeCompare or .map(x => x.at).sort())", () => {
+  expect("a.at.localeCompare(b.at)").toMatch(INSTANT_STRING_COMPARE);
+  expect("items.map((x) => x.at).sort()").toMatch(INSTANT_STRING_COMPARE);
+  expect("a.day.localeCompare(b.day)").not.toMatch(INSTANT_STRING_COMPARE);
+  const over = [...texts()].flatMap(([f, text]) => {
+    const n = text
+      .split("\n")
+      .filter((l) => INSTANT_STRING_COMPARE.test(l)).length;
+    const cap = INSTANT_STRING_COMPARE_CEILING[f] ?? 0;
+    return n > cap ? [`${f}: ${n} > ${cap}`] : [];
+  });
+  expect(over).toEqual([]);
+});
