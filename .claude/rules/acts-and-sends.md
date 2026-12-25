@@ -265,7 +265,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac
   (`openMacSetupStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
-  `host/connector/oauth.ts`); `change_design` (his token, or the main session on his words): a thread design basic
+  `host/connector/oauth-store.ts`); `change_design` (his token, or the main session on his words): a thread design basic
   (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)
 - An instruction claiming `via: "tap"` requires the verified phone claim; his required `said` still names the words of the tap.
 - Connector settings, design and Mac-step writes require his words unless a verified phone token proves a tap; only that token may confirm. Connector paired-app revocation requires the verified phone confirmation.
