@@ -156,15 +156,14 @@ export async function answerVoice(
   return [await answerNamingQueue(kept, await answerOf(voice))];
 }
 
-/** Matches a typed voice name against the owner (full name, first name, or aliases) and directory people before creating a new voice person (#266). */
+const firstTokenOf = (value: string) =>
+  value.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+
+/** Matches a typed voice name against the owner (full name, first name, or aliases) and directory people before creating a new voice person (#266). Returns null on ambiguity so no wrong person is assigned. */
 function resolveTypedVoiceRef(people: People, rawName: string): string | null {
   const wanted = rawName.trim();
   if (!wanted) {
     return null;
-  }
-  const resolved = people.resolve(wanted);
-  if (resolved !== null && (resolved === OWNER || people.names.has(resolved))) {
-    return resolved;
   }
   const key = wanted.toLowerCase();
   const ownerEntry = people.truth.people.find(
@@ -174,22 +173,40 @@ function resolveTypedVoiceRef(people: People, rawName: string): string | null {
     ownerEntry?.name ?? people.nameOf(OWNER),
     ...(ownerEntry?.aliases ?? []),
   ].filter(Boolean);
-  if (ownerNames.some((n) => n.trim().toLowerCase() === key)) {
-    return OWNER;
-  }
-  const exactOther = people.truth.people.find(
+  const ownerExact = ownerNames.some((n) => n.trim().toLowerCase() === key);
+  const exactOthers = people.truth.people.filter(
     (p) =>
       `person:${p.id}` !== OWNER &&
       [p.name, ...p.aliases].some((n) => n.trim().toLowerCase() === key)
   );
-  if (exactOther) {
-    return `person:${exactOther.id}`;
+  if (ownerExact && exactOthers.length === 0) {
+    return OWNER;
   }
-  const ownerFirst = (ownerEntry?.name ?? people.nameOf(OWNER))
-    .trim()
-    .split(/\s+/)[0]
-    ?.toLowerCase();
-  return ownerFirst && ownerFirst === key ? OWNER : null;
+  if (!ownerExact && exactOthers.length === 1 && exactOthers[0]) {
+    return `person:${exactOthers[0].id}`;
+  }
+  if (ownerExact || exactOthers.length > 1) {
+    return null;
+  }
+  const resolved = people.resolve(wanted);
+  if (resolved !== null && (resolved === OWNER || people.names.has(resolved))) {
+    return resolved;
+  }
+  const ownerFirst = firstTokenOf(ownerEntry?.name ?? people.nameOf(OWNER));
+  if (!ownerFirst || ownerFirst !== key) {
+    return null;
+  }
+  const otherSharesFirst =
+    people.truth.people.some(
+      (p) =>
+        `person:${p.id}` !== OWNER &&
+        [p.name, ...p.aliases].some((n) => firstTokenOf(n) === ownerFirst)
+    ) ||
+    [...people.names.entries()].some(
+      ([ref, displayName]) =>
+        ref !== OWNER && firstTokenOf(displayName) === ownerFirst
+    );
+  return otherSharesFirst ? null : OWNER;
 }
 
 /**

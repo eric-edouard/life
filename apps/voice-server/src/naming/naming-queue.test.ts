@@ -921,3 +921,164 @@ test("two profiles whose centroids sit at 0.7 cosine raise one Same person? card
     voices: [],
   });
 });
+
+test("same_person cards can be dismissed once or merged via POST /naming-queue/answer without HTTP 400 (#266)", async () => {
+  const me = owner();
+  const [twinA] = env.db
+    .insert(people)
+    .values({ isOwner: false, name: "Mirror One" })
+    .returning()
+    .all();
+  const [twinB] = env.db
+    .insert(people)
+    .values({ isOwner: false, name: "Mirror Two" })
+    .returning()
+    .all();
+  const c1 = conversation(me, talk(2));
+  const c2 = conversation(me, talk(2));
+  const c3 = conversation(me, talk(2));
+  const seed = [
+    {
+      conversationId: c1.id,
+      embedding: [1, 0, 0],
+      jobId: c1.jobId,
+      personId: me,
+    },
+    {
+      conversationId: c2.id,
+      embedding: [0.7, Math.sqrt(1 - 0.7 ** 2), 0],
+      jobId: c2.jobId,
+      personId: twinA?.id ?? "",
+    },
+    {
+      conversationId: c3.id,
+      embedding: [0.7, 0, Math.sqrt(1 - 0.7 ** 2)],
+      jobId: c3.jobId,
+      personId: twinB?.id ?? "",
+    },
+  ];
+  for (const s of seed) {
+    const sampleId = randomUUID();
+    env.db
+      .insert(voiceSamples)
+      .values({
+        conversationId: s.conversationId,
+        durationSeconds: 5,
+        embedding: s.embedding,
+        id: sampleId,
+        jobId: s.jobId,
+        modelId: "mect",
+        modelRevision: "1",
+        speakerLabel: "speaker_0",
+        turnIndex: 0,
+      })
+      .run();
+    env.db
+      .insert(voiceProfiles)
+      .values({ personId: s.personId, sampleId })
+      .run();
+  }
+  const app = createApp(services(testConfig("http://localhost:1"), env.db));
+  const auth = {
+    Authorization: `Bearer ${OWNER_TOKEN}`,
+    "Content-Type": "application/json",
+  };
+  const before = (await (
+    await app.request("/naming-queue", { headers: auth })
+  ).json()) as { id: string; kind: string; likely: string[] }[];
+  const sameBefore = before.filter((c) => c.kind === "same_person");
+  expect(sameBefore.map((c) => c.id).sort()).toEqual(
+    [`same-person:${me}:${twinA?.id}`, `same-person:${me}:${twinB?.id}`].sort()
+  );
+
+  // Dismissing twinA persists and removes it from subsequent GET /naming-queue (flagged once).
+  const dismissRes = await app.request("/naming-queue/answer", {
+    body: JSON.stringify({
+      answer: {
+        fromPersonId: twinA?.id,
+        intoPersonId: me,
+        kind: "different_people",
+      },
+      voices: [],
+    }),
+    headers: auth,
+    method: "POST",
+  });
+  expect(dismissRes.status).toBe(200);
+  expect(await dismissRes.json()).toEqual({ personId: null });
+
+  const afterDismiss = (await (
+    await app.request("/naming-queue", { headers: auth })
+  ).json()) as { id: string; kind: string }[];
+  expect(
+    afterDismiss.filter((c) => c.kind === "same_person").map((c) => c.id)
+  ).toEqual([`same-person:${me}:${twinB?.id}`]);
+
+  // Answering "same_person" merges twinB into owner without HTTP 400.
+  const mergeRes = await app.request("/naming-queue/answer", {
+    body: JSON.stringify({
+      answer: {
+        fromPersonId: twinB?.id,
+        intoPersonId: me,
+        kind: "same_person",
+      },
+      voices: [],
+    }),
+    headers: auth,
+    method: "POST",
+  });
+  expect(mergeRes.status).toBe(200);
+  expect(await mergeRes.json()).toEqual({ personId: me });
+
+  const afterMerge = (await (
+    await app.request("/naming-queue", { headers: auth })
+  ).json()) as { id: string; kind: string }[];
+  expect(afterMerge.filter((c) => c.kind === "same_person")).toEqual([]);
+  expect(
+    env.db
+      .select()
+      .from(people)
+      .all()
+      .map((p) => p.id)
+      .sort()
+  ).toEqual([me, twinA?.id ?? ""].sort());
+});
+
+test("ambiguous owner first name or duplicate alias never silently assigns the wrong person (#266)", () => {
+  const me = owner(); // "Dave (Me)"
+  const [otherDave] = env.db
+    .insert(people)
+    .values({ isOwner: false, name: "Dave Example" })
+    .returning()
+    .all();
+  const [zoranA] = env.db
+    .insert(people)
+    .values({ aliases: ["Zor"], isOwner: false, name: "Zoran One" })
+    .returning()
+    .all();
+  const [zoranB] = env.db
+    .insert(people)
+    .values({ aliases: ["Zor"], isOwner: false, name: "Zoran Two" })
+    .returning()
+    .all();
+  const first = conversation(me, talk(8));
+  const second = conversation(me, talk(8));
+
+  // Owner first name shared with "Dave Example" -> must NOT silently assign to owner.
+  const daveAnswer = answerVoices(
+    env.db,
+    [{ jobId: first.jobId, speakerLabel: "speaker_1" }],
+    { kind: "confirm", name: "Dave" }
+  );
+  expect(daveAnswer?.personId).not.toBe(me);
+  expect(daveAnswer?.personId).not.toBe(otherDave?.id);
+
+  // Duplicate alias "Zor" across Zoran One and Zoran Two -> must NOT silently pick Zoran One.
+  const zorAnswer = answerVoices(
+    env.db,
+    [{ jobId: second.jobId, speakerLabel: "speaker_1" }],
+    { kind: "confirm", name: "Zor" }
+  );
+  expect(zorAnswer?.personId).not.toBe(zoranA?.id);
+  expect(zorAnswer?.personId).not.toBe(zoranB?.id);
+});

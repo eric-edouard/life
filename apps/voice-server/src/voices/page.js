@@ -94,19 +94,25 @@
     stopAudio();
     selected = card;
     isSeveral = false;
+    const isSamePerson = card.kind === "same_person";
     el("several-people").replaceChildren();
     el("several-people").hidden = true;
     el("done").hidden = true;
-    el("name-form").hidden = false;
-    el("several").hidden = isSplit(card);
+    el("name-form").hidden = isSamePerson;
+    el("ignore").hidden = isSamePerson;
+    el("media").hidden = isSamePerson;
+    el("several").hidden = isSamePerson || isSplit(card);
     el("detail").hidden = false;
-    el("title").textContent = card.name || "Who's this?";
-    el("context").textContent =
-      `${card.words.toLocaleString()} words across ${card.conversations} conversations`;
+    el("title").textContent = isSamePerson
+      ? "Same person?"
+      : card.name || "Who's this?";
+    el("context").textContent = isSamePerson
+      ? `${nameOf(card.personId)} and ${card.name || nameOf(card.likely[1])} sound alike.`
+      : `${card.words.toLocaleString()} words across ${card.conversations} conversations`;
     showClips(card);
     showRankings(card);
     el("name").value = "";
-    if (autoplay) {
+    if (autoplay && !isSamePerson) {
       const clip = card.clips.find((c) => c.audio);
       if (clip) {
         play(clip).catch(showError);
@@ -114,6 +120,22 @@
     }
   }
   function showRankings(card) {
+    if (card.kind === "same_person") {
+      const [intoPersonId, fromPersonId] = card.likely;
+      el("answers").replaceChildren(
+        ...(intoPersonId && fromPersonId
+          ? [
+              button(`Same person (merge into ${nameOf(intoPersonId)})`, () =>
+                answer({ fromPersonId, intoPersonId, kind: "same_person" })
+              ),
+              button("Different people", () =>
+                answer({ fromPersonId, intoPersonId, kind: "different_people" })
+              ),
+            ]
+          : [])
+      );
+      return;
+    }
     el("answers").replaceChildren(
       ...(pointOf(card.id)?.ranking ?? []).map((r) =>
         button(
@@ -278,7 +300,13 @@
       stopAudio();
       el("detail").hidden = true;
       await load();
-      status("Voice named. Choose another voice.");
+      status(
+        value.kind === "same_person"
+          ? "People merged."
+          : value.kind === "different_people"
+            ? "Marked as different people."
+            : "Voice named. Choose another voice."
+      );
     } finally {
       saving = false;
       for (const control of controls) {
@@ -366,7 +394,9 @@
     const listed = (cards) =>
       cards.map((card) =>
         button(
-          `${card.name || "Unnamed voice"} · ${card.words.toLocaleString()} words`,
+          card.kind === "same_person"
+            ? `Same person? ${nameOf(card.personId)} & ${card.name || nameOf(card.likely[1])}`
+            : `${card.name || "Unnamed voice"} · ${card.words.toLocaleString()} words`,
           () => show(card)
         )
       );

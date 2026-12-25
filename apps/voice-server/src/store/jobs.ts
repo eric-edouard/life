@@ -204,6 +204,17 @@ export interface AdmissionRequest extends BlockIdentity {
 }
 export const QUIET_RANGES_FROM = Date.parse("2026-10-10T07:14:59.703Z");
 export const BOUGHT_OVERLAP_MS = 2000;
+
+function legacyPendantSourceId(sourceId: string): string | null {
+  if (sourceId.startsWith("omi-pendant-")) {
+    return "omi-pendant";
+  }
+  if (sourceId.startsWith("limitless-pendant-")) {
+    return "limitless-pendant";
+  }
+  return null;
+}
+
 export function alreadyBought(
   db: Pick<Db, "all">,
   map: JobMap,
@@ -218,15 +229,24 @@ export function alreadyBought(
   if (isOwnRecorder(sourceId)) {
     return false;
   }
+  // Upgrading from the legacy fixed pendant source ID (`omi-pendant` / `limitless-pendant`) to a per-device ID
+  // must still treat legacy jobs as covering overlapping audio so nothing is billed twice, while two distinct
+  // per-device iPhones (`omi-pendant-aaa` vs `omi-pendant-bbb`) never block each other (#4913).
+  const legacyId = legacyPendantSourceId(sourceId);
   const [hit] = db.all(sql`
     select 1 from transcription_jobs j, json_each(j.map, '$.segments') s,
       json_each(${JSON.stringify(map.segments)}) b
     where j.state in ('completed', 'submitted')
       and coalesce(j.source_id, '') not like 'import:%'
       and not ${sql.raw(isOwnRecorderSql("coalesce(j.source_id, '')"))}
-      and (j.source_id is null or j.source_id = ${sourceId})
-      and (j.pages is null
-        or j.created_at < (select handed_over_at from sources where id = ${sourceId}))
+      and (
+        (
+          (j.source_id is null or j.source_id = ${sourceId})
+          and (j.pages is null
+            or j.created_at < (select handed_over_at from sources where id = ${sourceId}))
+        )
+        or (${legacyId} is not null and j.source_id = ${legacyId})
+      )
       and j.capture_start < ${range.end} and j.capture_end > ${range.start}
       and min(b.value ->> 1, s.value ->> 1)
         - max(b.value ->> 0, s.value ->> 0) > ${BOUGHT_OVERLAP_MS}

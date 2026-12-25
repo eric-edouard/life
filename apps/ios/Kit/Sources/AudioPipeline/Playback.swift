@@ -42,6 +42,17 @@ public struct DerivedAudioDirectory: Sendable {
         self.url = url
     }
 
+    /// Moves a legacy fixed pendant derived folder (`omi-pendant` / `limitless-pendant`) to its per-device slot once
+    /// on upgrade when the destination does not exist yet (#4913).
+    public func migrateDeviceID(from legacy: String, to current: String) {
+        guard legacy != current else { return }
+        let files = FileManager.default
+        let source = directory(legacy)
+        let target = directory(current)
+        guard files.fileExists(atPath: source.path), !files.fileExists(atPath: target.path) else { return }
+        try? files.moveItem(at: source, to: target)
+    }
+
     public static func standard() throws -> Self {
         var url = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true

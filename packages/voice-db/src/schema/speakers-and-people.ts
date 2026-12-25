@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -161,3 +162,18 @@ export const ownerVoice = sqliteTable("owner_voice", {
     .notNull()
     .references(() => people.id),
 });
+
+// Pairs of people the owner already said are different people (`same_person` card dismissed): flagged once (#266).
+export const samePersonDismissed = sqliteTable(
+  "same_person_dismissed",
+  {
+    createdAt,
+    fromPersonId: uuid("from_person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    intoPersonId: uuid("into_person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.intoPersonId, t.fromPersonId] })]
+);

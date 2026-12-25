@@ -29,7 +29,11 @@ export const isCalled = (
   );
 };
 
-// Existing person matching a typed name: exact name/alias (owner first), else the owner's first name (#266).
+const firstTokenOf = (value: string) =>
+  value.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+
+// Existing person matching a typed name: unique exact name/alias, else the owner's first name when no other person
+// shares it (#266). Returns undefined on ambiguity so a typed name never silently corrupts the wrong person.
 export function findExistingPersonByName<
   T extends { aliases: string[]; id: string; isOwner: boolean; name: string },
 >(everyone: readonly T[], word: string): T | undefined {
@@ -37,16 +41,24 @@ export function findExistingPersonByName<
   if (!wanted) {
     return undefined;
   }
+  const exactMatches = everyone.filter((p) => isCalled(p, wanted));
+  if (exactMatches.length === 1) {
+    return exactMatches[0];
+  }
+  if (exactMatches.length > 1) {
+    return undefined;
+  }
   const owner = everyone.find((p) => p.isOwner);
-  if (owner && isCalled(owner, wanted)) {
-    return owner;
+  const ownerFirst = owner ? firstTokenOf(owner.name) : "";
+  if (!owner || !ownerFirst || ownerFirst !== wanted) {
+    return undefined;
   }
-  const exact = everyone.find((p) => !p.isOwner && isCalled(p, wanted));
-  if (exact) {
-    return exact;
-  }
-  const ownerFirst = owner?.name.trim().split(/\s+/)[0]?.toLowerCase();
-  return owner && ownerFirst && ownerFirst === wanted ? owner : undefined;
+  const otherSharesFirst = everyone.some(
+    (p) =>
+      !p.isOwner &&
+      [p.name, ...p.aliases].some((n) => firstTokenOf(n) === ownerFirst)
+  );
+  return otherSharesFirst ? undefined : owner;
 }
 
 // Aliases trimmed, each once (case aside), never the name itself.

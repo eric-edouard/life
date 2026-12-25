@@ -267,17 +267,15 @@ test("typing the owner's first name or an existing directory alias assigns that 
       people: [
         {
           aliases: ["Sammy"],
-          handles: [],
+          handles: { email: [], phone: [], whatsapp: [] },
           id: "me",
           name: "Sam Rivera",
-          notes: "",
         },
         {
           aliases: ["Dan"],
-          handles: [],
+          handles: { email: [], phone: [], whatsapp: [] },
           id: "dana",
           name: "Dana",
-          notes: "",
         },
       ],
     },
@@ -336,6 +334,101 @@ test("typing the owner's first name or an existing directory alias assigns that 
       [
         [{ jobId: "job-1", speakerLabel: "A" }],
         { kind: "confirm", name: "Nora" },
+      ],
+    ]);
+  } finally {
+    queue.mockRestore();
+    owner.mockRestore();
+    names.mockRestore();
+    people.mockRestore();
+    send.mockRestore();
+  }
+});
+
+test("ambiguous owner first name or duplicate directory alias never silently assigns the wrong person (#266)", async () => {
+  const base = await readPeopleModule.readPeople();
+  const resolve = (s: string) => ({ [DANA_ID]: "person:dana" })[s] ?? null;
+  const mockPeople: People = {
+    ...peopleWith(
+      base,
+      (r) =>
+        ({
+          "person:dana": "Dana A",
+          "person:dana2": "Dana B",
+          "person:me": "Sam Rivera",
+          "person:sam2": "Sam Chen",
+        })[r] ?? r,
+      resolve
+    ),
+    names: new Map([
+      ["person:dana", "Dana A"],
+      ["person:dana2", "Dana B"],
+      ["person:sam2", "Sam Chen"],
+    ]),
+    truth: {
+      ...base.truth,
+      people: [
+        {
+          aliases: [],
+          handles: { email: [], phone: [], whatsapp: [] },
+          id: "me",
+          name: "Sam Rivera",
+        },
+        {
+          aliases: [],
+          handles: { email: [], phone: [], whatsapp: [] },
+          id: "sam2",
+          name: "Sam Chen",
+        },
+        {
+          aliases: ["Dan"],
+          handles: { email: [], phone: [], whatsapp: [] },
+          id: "dana",
+          name: "Dana A",
+        },
+        {
+          aliases: ["Dan"],
+          handles: { email: [], phone: [], whatsapp: [] },
+          id: "dana2",
+          name: "Dana B",
+        },
+      ],
+    },
+  };
+  const voice: RequestForOwner = {
+    ...voiceRequest(base, resolve),
+    ref: voiceConfirmationRefOf(mockPeople, item),
+  };
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
+  const owner = spyOn(speakers, "readOwnerVoiceId").mockResolvedValue(
+    "owner-voice-id"
+  );
+  const names = spyOn(speakers, "readVoiceNames").mockResolvedValue({
+    [DANA_ID]: "Dana A",
+  });
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
+    mockPeople
+  );
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
+    personId: "new-person-id",
+  });
+  try {
+    // Another directory person shares owner's first name "Sam" -> must NOT silently assign to owner.
+    await answerRequest(voice, { name: "Sam", options: ["this-is"] });
+    expect(send.mock.calls).toEqual([
+      [
+        [{ jobId: "job-1", speakerLabel: "A" }],
+        { kind: "confirm", name: "Sam" },
+      ],
+    ]);
+
+    // Two directory people share alias "Dan" -> must NOT silently pick the first one.
+    send.mockClear();
+    await answerRequest(voice, { name: "Dan", options: ["this-is"] });
+    expect(send.mock.calls).toEqual([
+      [
+        [{ jobId: "job-1", speakerLabel: "A" }],
+        { kind: "confirm", name: "Dan" },
       ],
     ]);
   } finally {

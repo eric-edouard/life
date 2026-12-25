@@ -107,7 +107,7 @@ final class CaptureStore {
     @ObservationIgnored private var lastBatteryReading: BatteryReading?
     @ObservationIgnored let wakeLogURL: URL
 
-    private static let knownDeviceKey = "pendantPeripheral"
+    private nonisolated static let knownDeviceKey = "pendantPeripheral"
     private static let knownKindKey = "pendantKind"
     /// The paired pendant's kind, kept with it: known before it connects.
     /// The storage slot defaults to Limitless. Guidance must never infer a device from that default.
@@ -134,9 +134,9 @@ final class CaptureStore {
         #endif
         return UserDefaults.standard.string(forKey: knownKindKey).flatMap(DeviceKind.init(rawValue:)) ?? .limitless
     }
-    static var pairedPeripheral: UUID? {
+    nonisolated static var pairedPeripheral: UUID? {
         #if DEBUG
-            if FakeScenario.selected != nil { return nil }
+            if UserDefaults.standard.string(forKey: "fakePendant") != nil { return nil }
         #endif
         return UserDefaults.standard.string(forKey: knownDeviceKey).flatMap(UUID.init)
     }
@@ -482,17 +482,18 @@ final class CaptureStore {
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try FileManager.default.setAttributes([.protectionKey: Self.protection], ofItemAtPath: root.path)
-            store = try SourceStore(directory: directory, fileProtection: Self.protection)
+            let legacyCutover = knownDevice.map { (Self.pairedKind.deviceID, Self.pairedKind.deviceID(for: $0)) }
+            store = try SourceStore(
+                directory: directory, fileProtection: Self.protection, migrateDeviceID: legacyCutover)
         } catch {
             availability = .unavailable(report(error))
             return
         }
         // Cut over: the old app is retired, so ACK the durable prefix and the Pendant stops re-sending it.
-        let fallbackPeripheral = knownDevice
         let coordinator = DrainCoordinator(
             transport: transport, sink: store,
             deviceIDForPeripheral: { kind, peripheral in
-                kind.deviceID(for: peripheral ?? fallbackPeripheral)
+                kind.deviceID(for: peripheral ?? Self.pairedPeripheral)
             },
             configuration: CaptureConfiguration(ackPolicy: .acknowledge),
             event: appEvent,
