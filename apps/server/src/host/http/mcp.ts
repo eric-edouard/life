@@ -145,7 +145,8 @@ export function buildServer(
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
           throw new Error(
-            asDataOf(pt.name, msg.slice(0, MAX_PLUGIN_ERROR_CHARS))
+            asDataOf(pt.name, msg.slice(0, MAX_PLUGIN_ERROR_CHARS)),
+            { cause: error }
           );
         }
       },
