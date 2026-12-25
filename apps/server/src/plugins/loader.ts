@@ -7,6 +7,7 @@ import { z } from "zod";
 import { log } from "../core/log";
 import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
+import type { PluginId } from "../core/plugin-id";
 import { isObject } from "../core/settings-schema";
 import { registerSource } from "../memory/units/sources";
 import { registerPaymentsBackend } from "../payments/backend";
@@ -36,6 +37,10 @@ import {
   PluginToolMetaSchema,
   parsePluginToolAnswer,
 } from "./contract";
+import {
+  clearPluginActionProposals,
+  setPluginActionExecutor,
+} from "./plugin-actions";
 import { createSubprocessPlugin } from "./plugin-process";
 import { readPluginSettings } from "./plugin-settings";
 import { readPluginState } from "./plugin-state";
@@ -49,10 +54,12 @@ export interface RegisteredPluginTool {
 }
 
 export interface RegisteredPluginAction {
+  actionName: string;
   description: string;
+  execute?: (payload: Record<string, unknown>) => Promise<PluginToolAnswer>;
   input: z.ZodObject;
   name: string;
-  pluginId: string;
+  pluginId: PluginId;
   propose: (args: Record<string, unknown>) => Promise<PluginActionProposal>;
 }
 
@@ -71,6 +78,33 @@ export const registeredPluginTools = (): readonly RegisteredPluginTool[] => [
 export const registeredPluginActions =
   (): readonly RegisteredPluginAction[] => [...pluginActions.values()];
 
+/** Executes a loaded plugin action by plugin id and raw or namespaced action name. */
+export async function executeRegisteredPluginAction(
+  pluginId: PluginId,
+  actionName: string,
+  payload: Record<string, unknown>
+): Promise<PluginToolAnswer> {
+  const action = [...pluginActions.values()].find(
+    (entry) =>
+      entry.pluginId === pluginId &&
+      (entry.actionName === actionName || entry.name === actionName)
+  );
+  if (action === undefined) {
+    throw new Error(`plugin action "${pluginId}/${actionName}" is not loaded`);
+  }
+  if (action.execute === undefined) {
+    throw new Error(
+      `plugin action "${pluginId}/${actionName}" does not support execute`
+    );
+  }
+  return parsePluginToolAnswer(
+    action.actionName,
+    await action.execute(payload)
+  );
+}
+
+setPluginActionExecutor(executeRegisteredPluginAction);
+
 /** Cleanly terminates all spawned out-of-process plugin child processes and clears registered plugin tools and actions. */
 export function closePlugins(): void {
   for (const handle of activeSubprocesses) {
@@ -79,6 +113,7 @@ export function closePlugins(): void {
   activeSubprocesses.clear();
   pluginTools.clear();
   pluginActions.clear();
+  clearPluginActionProposals();
 }
 
 interface PluginLoadResult {
@@ -199,10 +234,16 @@ function parsePluginTools(raw: unknown): PluginTool[] {
   });
 }
 
+const isExecuteFn = (
+  value: unknown
+): value is (payload: Record<string, unknown>) => unknown =>
+  typeof value === "function";
+
 const isPluginActionShape = (
   value: unknown
 ): value is {
   description?: unknown;
+  execute?: unknown;
   input?: unknown;
   name?: unknown;
   propose: (args: Record<string, unknown>) => unknown;
@@ -221,14 +262,24 @@ function parsePluginActions(raw: unknown): PluginAction[] {
         "each plugin action must be an object with a propose() function"
       );
     }
+    if (item.execute !== undefined && !isExecuteFn(item.execute)) {
+      throw new TypeError("plugin action execute must be a function");
+    }
     const meta = PluginToolMetaSchema.parse({
       description: item.description,
       ...(item.input === undefined ? {} : { input: item.input }),
       name: item.name,
     });
     const rawPropose = item.propose;
+    const rawExecute = isExecuteFn(item.execute) ? item.execute : undefined;
     return {
       description: meta.description,
+      ...(rawExecute === undefined
+        ? {}
+        : {
+            execute: async (payload: Record<string, unknown>) =>
+              parsePluginToolAnswer(meta.name, await rawExecute(payload)),
+          }),
       ...(meta.input === undefined ? {} : { input: meta.input }),
       name: meta.name,
       propose: async (args) =>
@@ -302,7 +353,9 @@ function preparePluginActions(
     }
     seen.add(name);
     prepared.push({
+      actionName: action.name,
       description: action.description,
+      ...(action.execute === undefined ? {} : { execute: action.execute }),
       input: compileToolInput(action.input),
       name,
       pluginId,

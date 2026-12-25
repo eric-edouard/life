@@ -14,11 +14,12 @@ Each plugin lives in its own immediate subdirectory named after its `PluginId`:
 
 | File | What it does |
 | --- | --- |
-| `contract.ts` | `PluginManifest` schema, `PluginSource`, `PluginAction`, `PluginActionProposalSchema`, and `LifePlugin` interface. |
+| `contract.ts` | `PluginManifest` schema, `PluginSource`, `PluginAction`, `PluginActionProposalSchema` (with 16 KiB `payload` cap), and `LifePlugin` interface. |
+| `plugin-actions.ts` | Mints/consumes single-use in-memory `pp_` proposal tokens (30 min TTL, max 100) and manages strictly-once on-disk `pending-actions.json` settlement and plugin-removal purges. |
 | `plugin-state.ts` | Persists `<pluginsDir>/state.json` (`disabled` list and `pendingApproval` map), inspects installed plugins without executing them, settles phone approval answers, and handles local install/enable/disable/remove. |
 | `plugin-settings.ts` | Persists declarative per-plugin settings (`$LIFE_STATE_DIR/plugin-data/<id>/settings.json`) and adapts them to Settings wire rows and writes. |
-| `plugin-process.ts` | Out-of-process stdio JSON-RPC 2.0 host with scrubbed `env`, `command[0]` confinement, per-call timeouts, crash backoff, sync-safe `source` cache, `tools.call`, and `actions.propose`. |
-| `loader.ts` | Scans `$LIFE_STATE_DIR/plugins`, skips disabled and pending-approval plugins, enforces path containment and declared capabilities, passes resolved settings, dispatches ESM vs subprocess plugins, registers capabilities, and exports `closePlugins()`. |
+| `plugin-process.ts` | Out-of-process stdio JSON-RPC 2.0 host with scrubbed `env`, `command[0]` confinement, per-call timeouts, crash backoff, sync-safe `source` cache, `tools.call`, `actions.propose`, and `actions.execute`. |
+| `loader.ts` | Scans `$LIFE_STATE_DIR/plugins`, skips disabled and pending-approval plugins, enforces path containment and declared capabilities, passes resolved settings, dispatches ESM vs subprocess plugins, registers capabilities, executes approved plugin actions, and exports `closePlugins()`. |
 
 ## CLI
 
@@ -35,7 +36,7 @@ Owner-only lifecycle commands (`plugin` write verbs are in `OWNER_WRITES`, refus
 - `realpathSync` + `pathInside` block `../` traversal, absolute/drive-relative escapes, and symlink escapes for both `entry` and path-qualified `command[0]` (bare executable names resolve via `PATH`).
 - Plugins awaiting phone approval (`pendingApproval` in `state.json`) stay fail-closed and are skipped by `loadPlugins()` until the owner taps `Allow` on the approval card (settled via `settlePluginApproval`) or approves via `--yes`.
 - Out-of-process plugins receive only `MODEL_ENV` + declared `permissions.secrets` (never undeclared host env vars), plus `LIFE_PLUGIN_ID` and `LIFE_PLUGIN_DATA_DIR` (`$LIFE_STATE_DIR/plugin-data/<id>`, omitted when `permissions.dataDir === false`).
-- Built-in backends (`money`), built-in sources, and built-in MCP tools cannot be overwritten; plugin payment payloads are parsed through `Payment`/`PaymentsSync`, plugin source events are parsed through `SourceEvent` with `event.source === plugin.id` enforced at the boundary, and both plugin MCP `tools` and card-gated `actions` (`actions.propose`, validated by `PluginActionProposalSchema`) are strictly read-only, namespaced `<plugin_id>_<name>`, and data-wrapped (`asDataOf`).
+- Built-in backends (`money`), built-in sources, and built-in MCP tools cannot be overwritten; plugin payment payloads are parsed through `Payment`/`PaymentsSync`, plugin source events are parsed through `SourceEvent` with `event.source === plugin.id` enforced at the boundary, and both plugin MCP `tools` and card-gated `actions` (`actions.propose`, validated by `PluginActionProposalSchema`) are strictly read-only, namespaced `<plugin_id>_<name>`, and data-wrapped (`asDataOf`). Executable proposals mint a single-use server token (`pp_…`) bound via `submit_request_for_owner` (`onSilence: null`, no draft/sendNow/privileged marks) into `<pluginsDir>/pending-actions.json` and run `actions.execute` strictly once (deleted before execution, never retried) only when the owner taps `allow` over the connector.
 - Life never fetches plugins over the network.
 
 ## Reference example

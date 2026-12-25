@@ -1,6 +1,7 @@
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
+import { clock } from "../../../core/clock";
 import { reportToDeveloper } from "../../../core/developer-reporting";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone, Refused } from "../../../core/refused";
@@ -14,6 +15,11 @@ import { readRequestRules } from "../../../memory/owner-requests/requests-for-ow
 import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
+import {
+  consumePluginActionProposal,
+  PLUGIN_ACTION_PROPOSAL_ID_RE,
+  registerPendingPluginAction,
+} from "../../../plugins/plugin-actions";
 import { isoDateTime } from "../../../records/fields";
 import { agentPageOf } from "../../life-thread/agent-page";
 import { readLifeConversation } from "../../life-thread/life-thread";
@@ -58,6 +64,13 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       .describe(
         "An agent only, after receiving a `recentOwnerMail` warning on a mail draft: pass `true` once you checked those sent messages and confirmed this draft is still needed."
       ),
+    pluginActionProposalId: z
+      .string()
+      .regex(PLUGIN_ACTION_PROPOSAL_ID_RE)
+      .optional()
+      .describe(
+        "Server-minted proposal token (`pp_…`) from a plugin action's propose tool: binds this card's `allow` option to execute that plugin action strictly once on owner tap."
+      ),
     push: OwnerRequestSubmission.shape.push.describe(
       "Your call on telling him, required of an agent: `now` (push at once), `good_moment` (when his moment allows), `none` (no push: it waits quietly in Life). His settings and moment still decide (`ask/push`). Left out by the main session or his app: `now` when due within 12 h, else `none`."
     ),
@@ -79,8 +92,22 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     typed: TypedPart.optional(),
   }),
   name: "submit_request_for_owner",
-  run: async ({ acknowledgeRecentMail, said, sendNow, ...request }, caller) => {
+  run: async (
+    {
+      acknowledgeRecentMail,
+      pluginActionProposalId,
+      said,
+      sendNow,
+      ...request
+    },
+    caller
+  ) => {
     if (sendNow) {
+      if (pluginActionProposalId !== undefined) {
+        throw notDone(
+          "plugin action cards cannot use sendNow; submit the card for owner approval."
+        );
+      }
       if (!caller.sendOnHisAsk) {
         throw notDone(
           "only the main session sends at once, on his ask: ask the card and let him Send."
@@ -91,7 +118,43 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     if (caller.can.word === "his") {
       caller.hisWords(said);
     }
-    return await caller.submitRequestForOwner(request, acknowledgeRecentMail);
+    if (pluginActionProposalId === undefined) {
+      return await caller.submitRequestForOwner(request, acknowledgeRecentMail);
+    }
+    const options = request.options ?? [];
+    if (
+      request.onSilence !== null ||
+      !options.some((o) => o.id === "allow") ||
+      request.draft !== undefined ||
+      request.keep !== undefined ||
+      request.withdraw !== undefined ||
+      request.typed !== undefined ||
+      options.some(
+        (o) =>
+          o.outgoing === true ||
+          o.runsAdmin === true ||
+          o.signsIn === true ||
+          o.adds === true
+      )
+    ) {
+      throw notDone(
+        "plugin action cards require onSilence: null, an `allow` option, no draft/keep/withdraw/typed, and no outgoing/runsAdmin/signsIn/adds option marks."
+      );
+    }
+    const consumed = consumePluginActionProposal(pluginActionProposalId);
+    const submitted = await caller.submitRequestForOwner(
+      request,
+      acknowledgeRecentMail
+    );
+    if (typeof submitted.id === "string" && submitted.id.length > 0) {
+      registerPendingPluginAction(submitted.id, {
+        actionName: consumed.actionName,
+        payload: consumed.payload,
+        pluginId: consumed.pluginId,
+        requestedAt: clock().toISOString(),
+      });
+    }
+    return submitted;
   },
   says: [
     "Ask the owner, as a card in his app, what only he can decide or do: a choice, an exact draft to approve, a payment, computer access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens before he picks it. If it matters only once something happens (he is home), wait for that first (fallback `until`): his words alone hold no card. Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`, an agent's `push`; returns `shown`. Rules:",
@@ -299,28 +362,36 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     run: ({ edit, rate, ref, revise, stopRevise, undo, ...a }, call) => {
       // A card typed on his phone (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
       const stored = readAll().get(ref);
-      if (stored && isOwnerComposedMessage(stored) && !call.isHisPhone) {
+      if (
+        stored &&
+        isOwnerComposedMessage(stored) &&
+        call.isHisPhone !== true
+      ) {
         throw new Refused("not_done", TYPED_ANSWER_REFUSAL);
       }
-      if (edit || revise || stopRevise) {
+      if (
+        edit !== undefined ||
+        (revise !== undefined && revise.length > 0) ||
+        stopRevise === true
+      ) {
         // His edit or change comes alone: never silently beside a pick, an undo or a mark.
         if (
           [edit, revise, stopRevise].filter(Boolean).length > 1 ||
           a.options.length > 0 ||
-          a.ownerVerified ||
-          a.note ||
-          a.person ||
-          a.name ||
-          a.until ||
-          undo ||
+          a.ownerVerified === true ||
+          (a.note !== undefined && a.note.length > 0) ||
+          (a.person !== undefined && a.person.length > 0) ||
+          (a.name !== undefined && a.name.length > 0) ||
+          (a.until !== undefined && a.until.length > 0) ||
+          undo === true ||
           rate !== undefined
         ) {
           throw notDone("`edit`, `revise` or `stopRevise` comes alone.");
         }
-        if (stopRevise) {
+        if (stopRevise === true) {
           return stopRevision(ref);
         }
-        return revise
+        return revise !== undefined && revise.length > 0
           ? reviseDraftWithVersion(ref, revise, a.cardVersion)
           : editDraftWithVersion(
               ref,
@@ -328,13 +399,13 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
               a.cardVersion
             );
       }
-      if (undo || rate !== undefined) {
+      if (undo === true || rate !== undefined) {
         return afterAnswer(ref, { rate, undo });
       }
       reportToDeveloper(LIFE_STATE_DIR, {
         event: "feature_used",
         feature: "card_answered",
-        callerKind: call.isHisPhone ? "phone" : "connector",
+        callerKind: call.isHisPhone === true ? "phone" : "connector",
       });
       return answerWithResult(ref, a, call);
     },

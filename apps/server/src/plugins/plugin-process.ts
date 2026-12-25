@@ -436,6 +436,11 @@ function buildSubprocessActions(
   const metas = z.array(PluginToolMetaSchema).max(20).parse(rawActions);
   return metas.map((meta) => ({
     description: meta.description,
+    execute: async (payload) =>
+      parsePluginToolAnswer(
+        meta.name,
+        await proc.call("actions.execute", { name: meta.name, payload })
+      ),
     ...(meta.input === undefined ? {} : { input: meta.input }),
     name: meta.name,
     propose: async (args) =>

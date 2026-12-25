@@ -66,8 +66,8 @@ function resolveGh(): string {
   );
 }
 
-function ghApi(endpoint: string): unknown {
-  const proc = Bun.spawnSync([resolveGh(), "api", endpoint], {
+function ghApi(endpoint: string, extraArgs: readonly string[] = []): unknown {
+  const proc = Bun.spawnSync([resolveGh(), "api", endpoint, ...extraArgs], {
     stderr: "pipe",
     stdout: "pipe",
     timeout: GH_TIMEOUT_MS,
@@ -291,9 +291,41 @@ function handleActionsPropose(params: unknown) {
     return {
       confirmLabel: "Post comment",
       details: body.slice(0, 2000),
+      payload: { body, issueNumber, repo },
       summary: `Comment on ${target}`,
       title: `Comment on ${target}`.slice(0, 120),
     };
+  }
+
+  throw Object.assign(new Error(`Unknown action "${params.name}"`), {
+    rpcCode: -32_601,
+  });
+}
+
+function handleActionsExecute(params: unknown) {
+  if (!isRecord(params) || typeof params.name !== "string") {
+    throw new Error("actions.execute requires an action name");
+  }
+  const payload = isRecord(params.payload) ? params.payload : {};
+
+  if (params.name === "comment_issue") {
+    const repo = assertRepo(payload.repo);
+    const { issueNumber } = payload;
+    if (
+      typeof issueNumber !== "number" ||
+      !Number.isInteger(issueNumber) ||
+      issueNumber < 1
+    ) {
+      throw new Error("issueNumber must be a positive integer");
+    }
+    const body = typeof payload.body === "string" ? payload.body.trim() : "";
+    if (body.length === 0) {
+      throw new Error("body must be a non-empty string");
+    }
+    return ghApi(`repos/${repo}/issues/${issueNumber}/comments`, [
+      "-f",
+      `body=${body}`,
+    ]);
   }
 
   throw Object.assign(new Error(`Unknown action "${params.name}"`), {
@@ -318,6 +350,9 @@ function dispatch(req: RpcRequest): unknown {
     }
     case "actions.propose": {
       return handleActionsPropose(req.params);
+    }
+    case "actions.execute": {
+      return handleActionsExecute(req.params);
     }
     default: {
       throw Object.assign(

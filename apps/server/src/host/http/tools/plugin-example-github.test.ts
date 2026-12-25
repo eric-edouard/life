@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -10,6 +17,12 @@ import { insideDataTagOf } from "../../../core/data-tag";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../../core/paths";
 import { sourceByName } from "../../../memory/units/sources";
 import { closePlugins, loadPlugins } from "../../../plugins/loader";
+import {
+  consumePluginActionProposal,
+  PLUGIN_ACTION_PROPOSAL_ID_RE,
+  registerPendingPluginAction,
+  settlePluginAction,
+} from "../../../plugins/plugin-actions";
 import {
   listPluginSettingRows,
   preparePluginSettingChange,
@@ -29,7 +42,7 @@ function makeTempDir(prefix = "life-plugin-gh-e2e-"): string {
   return dir;
 }
 
-function writeFakeGh(binDir: string): void {
+function writeFakeGh(binDir: string, commentLogPath: string): void {
   const script = `#!/bin/sh
 if [ "$1" != "api" ]; then
   echo "unexpected gh command: $*" >&2
@@ -62,6 +75,15 @@ JSON
     "user": { "login": "octocat" }
   }
 ]
+JSON
+    ;;
+  repos/octocat/hello-world/issues/42/comments)
+    echo "$2 $3 $4" >> ${JSON.stringify(commentLogPath)}
+    cat <<'JSON'
+{
+  "id": 9001,
+  "html_url": "https://github.com/octocat/hello-world/issues/42#issuecomment-9001"
+}
 JSON
     ;;
   *)
@@ -161,7 +183,11 @@ async function callPluginToolJson(
 describe("examples/plugins/github E2E", () => {
   test("installs, configures settings, syncs source, serves MCP tools & card-gated actions, and closes cleanly", async () => {
     const fakeBinDir = makeTempDir("life-fake-gh-");
-    writeFakeGh(fakeBinDir);
+    const commentLogPath = join(
+      makeTempDir("life-fake-gh-log-"),
+      "comments.log"
+    );
+    writeFakeGh(fakeBinDir, commentLogPath);
     process.env.PATH = `${fakeBinDir}:${originalPath ?? ""}`;
 
     const pluginsDir = makeTempDir("life-plugins-dir-");
@@ -268,19 +294,103 @@ describe("examples/plugins/github E2E", () => {
       );
     }
 
-    // 9. github_example_comment_issue returns a <life-data>-wrapped PluginActionProposal card draft without executing writes.
-    expect(
+    // 9. github_example_comment_issue returns a <life-data>-wrapped PluginActionProposal + payload + pp_ proposalId without executing writes.
+    const ProposalResponseSchema = z.object({
+      actionName: z.string(),
+      confirmLabel: z.string(),
+      details: z.string(),
+      payload: z.record(z.string(), z.unknown()),
+      pluginId: z.string(),
+      proposalId: z.string().regex(PLUGIN_ACTION_PROPOSAL_ID_RE),
+      summary: z.string(),
+      title: z.string(),
+    });
+    const proposed = ProposalResponseSchema.parse(
       await callPluginToolJson("github_example_comment_issue", {
         body: "Looks good to ship!",
         issueNumber: 42,
         repo: "octocat/hello-world",
       })
-    ).toEqual({
+    );
+    expect(proposed).toEqual({
+      actionName: "comment_issue",
       confirmLabel: "Post comment",
       details: "Looks good to ship!",
+      payload: {
+        body: "Looks good to ship!",
+        issueNumber: 42,
+        repo: "octocat/hello-world",
+      },
+      pluginId: "github-example",
+      proposalId: proposed.proposalId,
       summary: "Comment on octocat/hello-world#42",
       title: "Comment on octocat/hello-world#42",
     });
+    expect(existsSync(commentLogPath)).toBe(false);
+
+    // 9b. Settling with "deny" never invokes fake gh.
+    const deniedProposal = consumePluginActionProposal(proposed.proposalId);
+    registerPendingPluginAction(
+      "dec_ghdeny000001",
+      {
+        actionName: deniedProposal.actionName,
+        payload: deniedProposal.payload,
+        pluginId: deniedProposal.pluginId,
+        requestedAt: "2026-12-25T12:00:00.000Z",
+      },
+      pluginsDir
+    );
+    expect(
+      await settlePluginAction("dec_ghdeny000001", ["deny"], pluginsDir)
+    ).toEqual({
+      actionName: "comment_issue",
+      executed: false,
+      pluginId: "github-example",
+    });
+    expect(existsSync(commentLogPath)).toBe(false);
+
+    // 9c. Settling with "allow" invokes actions.execute on fake gh strictly once.
+    const proposedAgain = ProposalResponseSchema.parse(
+      await callPluginToolJson("github_example_comment_issue", {
+        body: "Looks good to ship!",
+        issueNumber: 42,
+        repo: "octocat/hello-world",
+      })
+    );
+    const allowedProposal = consumePluginActionProposal(
+      proposedAgain.proposalId
+    );
+    registerPendingPluginAction(
+      "dec_ghallow00001",
+      {
+        actionName: allowedProposal.actionName,
+        payload: allowedProposal.payload,
+        pluginId: allowedProposal.pluginId,
+        requestedAt: "2026-12-25T12:01:00.000Z",
+      },
+      pluginsDir
+    );
+    expect(
+      await settlePluginAction("dec_ghallow00001", ["allow"], pluginsDir)
+    ).toEqual({
+      actionName: "comment_issue",
+      executed: true,
+      pluginId: "github-example",
+      result: {
+        html_url:
+          "https://github.com/octocat/hello-world/issues/42#issuecomment-9001",
+        id: 9001,
+      },
+    });
+    expect(
+      await settlePluginAction("dec_ghallow00001", ["allow"], pluginsDir)
+    ).toBeNull();
+    const commentCalls = readFileSync(commentLogPath, "utf-8")
+      .trim()
+      .split("\n");
+    expect(commentCalls).toEqual([
+      "repos/octocat/hello-world/issues/42/comments -f body=Looks good to ship!",
+    ]);
 
     // 10. closePlugins shuts down the subprocess and unregisters tools/actions.
     closePlugins();
