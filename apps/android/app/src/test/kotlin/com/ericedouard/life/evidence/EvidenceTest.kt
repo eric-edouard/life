@@ -43,6 +43,10 @@ class EvidenceTest {
             reads.words.clear()
             reads.read("obs_000000000001")
             assertTrue(reads.words.isEmpty())
+            // An unreadable record tells the owner to open it on their computer.
+            life.answer = { """{"entries":[]}""" }
+            assertNull(reads.read("obs_000000000002"))
+            assertEquals("This isn’t shown on Android yet. Open it on your computer.", reads.words["obs_000000000002"])
         }
     }
 }

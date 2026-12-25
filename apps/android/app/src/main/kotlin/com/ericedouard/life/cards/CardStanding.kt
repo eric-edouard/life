@@ -329,7 +329,7 @@ fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
             State.WAITING_ON_SOMEONE -> "Waiting on someone"
             State.SETTLED -> "Settled"
             State.OUTDATED -> "No longer needed"
-            State.NEEDS_YOU, State.UNKNOWN -> "Open on your iPhone or Mac"
+            State.NEEDS_YOU, State.UNKNOWN -> "Open on your computer"
         },
     )
 }

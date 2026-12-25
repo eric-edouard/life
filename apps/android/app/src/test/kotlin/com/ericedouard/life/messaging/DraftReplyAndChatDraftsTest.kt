@@ -382,12 +382,20 @@ class DraftReplyAndChatDraftsTest {
         assertNull(mail.whyNotSend(DRAWN_DRAFT_FIELDS, false, false, waDown))
         assertEquals("Your computer is offline", mail.whyNotSend(DRAWN_DRAFT_FIELDS, true, true, waOk))
 
-        // Guessed recipient, redrafting, redoing, and unshown files block Send.
-        assertNotNull(draft(isRecipientGuessed = true).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+        // Guessed recipient, redrafting, redoing, and unshown fields block Send; drawn files allow Send.
+        assertEquals(
+            "Life isn’t sure who this goes to. Say who on your computer, then send.",
+            draft(isRecipientGuessed = true).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk),
+        )
         assertNotNull(draft(wroteSince = RequestForOwner.WroteSince("2026-12-24T12:00:00Z")).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
         assertNotNull(draft(revision = RequestForOwner.Revision("2026-12-24T12:00:00Z", "shorter", RequestForOwner.Revision.State.REDOING)).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
         val withFile = draft(files = listOf(Draft.File("a.pdf", 12)), fields = setOf("channel", "to", "text", "files"))
-        assertEquals("Review and send on iPhone or Mac", withFile.whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+        assertNull(withFile.whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+        val withPhoto = draft(files = listOf(Draft.File("a.png", 12, mime = "image/png")), fields = setOf("channel", "to", "text", "files"))
+        assertNull(withPhoto.whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+        val withUnknown = draft(files = listOf(Draft.File("a.pdf", 12)), fields = setOf("channel", "to", "text", "files", "somethingNew"))
+        assertEquals("Review and send on your computer", withUnknown.whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
+        assertEquals("Review and send on your computer", draft().copy(draft = null).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
     }
 
     @Test fun chatDraftBarStateMayHaveGoneNeverOffersRetryAndHandEditKeepsNotSent() {

@@ -236,7 +236,7 @@ fun ChatPageDraft.whyNotSend(
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
 ): String? {
-    val stored = draft ?: return "Review and send on iPhone or Mac"
+    val stored = draft ?: return "Review and send on your computer"
     if (reviewFiles.isNotEmpty()) {
         val sendOption = options.firstOrNull { it.outgoing }
         if (sendOption != null) {
@@ -251,8 +251,8 @@ fun ChatPageDraft.whyNotSend(
     if (isLifeOutOfReach) return "Your computer is offline"
     if (revision?.state == RequestForOwner.Revision.State.REDOING) return "Life is changing it. Send waits for the new words."
     if (isRedrafting && !isHandEdited) return "They wrote since. Life is redrafting it, and Send waits."
-    if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on iPhone or Mac, then send."
-    if (!stored.isShownWhole(drawnFields)) return "Review and send on iPhone or Mac"
+    if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on your computer, then send."
+    if (!stored.isShownWhole(drawnFields)) return "Review and send on your computer"
     val channel = if (stored.isMail) null else stored.channel
     if (!MessagingReach.canSendDraft(isLifeOutOfReach, sendsFromHere, networks, channel)) {
         if (sendsFromHere == false) return PAIR_AGAIN_TO_SEND

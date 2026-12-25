@@ -48,12 +48,12 @@ import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 
-/** The draft's fields `DraftBlock` draws, verbatim. A draft holding any other that goes out (files, whose pictures are
- * not shown yet, or a field added later) offers no send here (`RequestForOwner.canSend`): add one only with its drawing.
+/** The draft's fields `DraftBlock` (and its photo gallery) draws, verbatim. A draft holding any other that goes out
+ * (a field added later) offers no send here (`RequestForOwner.canSend`): add one only with its drawing.
  * `mentions.sender`, whom the network notifies, is drawn as the name: Life refuses a draft whose name is not theirs
  * (`mentionProblemOf`, `memory/owner-requests/draft-ask.ts`). */
 val DRAWN_DRAFT_FIELDS = setOf(
-    "channel", "to", "from", "cc", "subject", "text", "bubbles", "mentions", "mentions.name", "mentions.sender",
+    "channel", "to", "from", "cc", "subject", "text", "bubbles", "files", "mentions", "mentions.name", "mentions.sender",
     "reaction", "replacesMessage", "quoted", "quoted.sender", "quoted.subject", "quoted.text", "quoted.file",
 )
 
