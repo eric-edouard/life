@@ -1117,6 +1117,42 @@ class IdleUnload(unittest.TestCase):
         self.assertFalse(reaper.is_alive())
         self.assertEqual(models.loaded_names(), set())
 
+    def test_startup_models_runs_subprocess_self_check_and_starts_lazy_when_unloading_enabled(self):
+        calls: list[str] = []
+        created: list[bool] = []
+
+        def fake_models(*, eager: bool):
+            created.append(eager)
+            return "lazy-models"
+
+        got = app.startup_models(
+            idle_seconds=300.0,
+            run_self_check=lambda: calls.append("subprocess"),
+            make_models=fake_models,
+            check_in_process=lambda _m: calls.append("in-process"),
+        )
+        self.assertEqual(got, "lazy-models")
+        self.assertEqual(calls, ["subprocess"])
+        self.assertEqual(created, [False])
+
+    def test_startup_models_keeps_eager_in_process_when_unloading_disabled(self):
+        calls: list[str] = []
+        created: list[bool] = []
+
+        def fake_models(*, eager: bool):
+            created.append(eager)
+            return "eager-models"
+
+        got = app.startup_models(
+            idle_seconds=0.0,
+            run_self_check=lambda: calls.append("subprocess"),
+            make_models=fake_models,
+            check_in_process=lambda _m: calls.append("in-process"),
+        )
+        self.assertEqual(got, "eager-models")
+        self.assertEqual(calls, ["in-process"])
+        self.assertEqual(created, [True])
+
 
 def stop(models):
     """Ends a test's worker thread: not an Exception, so not handed to the future."""

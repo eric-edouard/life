@@ -75,6 +75,7 @@ import queue
 import re
 import select
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -567,6 +568,7 @@ class Models:
             gc.collect()
             if "parakeet" in unloaded and self._runtime == "mlx":
                 _clear_mlx_cache()
+            _trim_process_memory()
         return unloaded
 
     def stay_ready(self):
@@ -602,6 +604,8 @@ class OnnxParakeet:
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = THREADS
         options.inter_op_num_threads = 1
+        # Shrink the CPU arena after each run instead of retaining peak inference buffers.
+        options.add_session_config_entry("session.memory.enable_memory_arena_shrinkage", "cpu:0")
         self.model = onnx_asr.load_model(
             "nemo-parakeet-tdt-0.6b-v3", path, providers=["CPUExecutionProvider"], sess_options=options
         ).with_timestamps()
@@ -1556,6 +1560,43 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
+def _trim_process_memory() -> None:
+    """Ask Windows to trim the working set after models unload; no-op elsewhere."""
+    if sys.platform != "win32":
+        return
+    try:
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.SetProcessWorkingSetSize(
+            kernel32.GetCurrentProcess(), ctypes.c_size_t(-1), ctypes.c_size_t(-1)
+        )
+    except Exception:
+        pass
+
+
+def _run_subprocess_self_check() -> None:
+    kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+    subprocess.run([sys.executable, __file__, "self-check"], check=True, **kwargs)
+
+
+def startup_models(
+    *,
+    idle_seconds: float | None = None,
+    run_self_check=None,
+    make_models=Models,
+    check_in_process=self_check,
+) -> Models:
+    """Runs the startup self-check and returns the server's Models. When idle unloading is enabled,
+    runs self-check in a short-lived child process so the OS reclaims weights and C++/ONNX arenas
+    immediately instead of pinning GBs for IDLE_UNLOAD_SECONDS and retaining fragmented heap."""
+    timeout = IDLE_UNLOAD_SECONDS if idle_seconds is None else idle_seconds
+    if timeout > 0:
+        (run_self_check or _run_subprocess_self_check)()
+        return make_models(eager=False)
+    models = make_models(eager=True)
+    check_in_process(models)
+    return models
+
+
 def main():
     if sys.argv[1:] == ["download"]:
         return download()
@@ -1565,12 +1606,14 @@ def main():
         return verify()
     if sys.argv[1:] == ["check"]:
         sys.exit(check())
+    if sys.argv[1:] == ["self-check"]:
+        self_check(Models())
+        return
     secret = os.environ.get("IDENTITY_SECRET", "")
     if len(secret) < 16:
         sys.exit("IDENTITY_SECRET must be set (16+ characters)")
     Handler.secret = secret.encode()
-    models = Models()
-    self_check(models)
+    models = startup_models()
     print(f"self-check passed ({RUNTIME if TRANSCRIBES else 'recognition only'})", flush=True)
     Handler.models = models
     threading.Thread(target=worker, args=(models,), daemon=True).start()
