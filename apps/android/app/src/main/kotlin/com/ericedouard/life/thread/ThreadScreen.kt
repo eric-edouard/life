@@ -5,12 +5,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
@@ -44,6 +47,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -101,7 +105,21 @@ import kotlinx.coroutines.flow.filterNotNull
 fun ThreadScreen(app: App, padding: PaddingValues) {
     val model = app.thread
     val lines = model.timeline.lines
-    if (lines.isEmpty()) return NothingYet(app, padding)
+    val entryLoadState = threadEntryLoadState(app.entryToShow, lines, model.pagesRead)
+    LaunchedEffect(entryLoadState) {
+        when (entryLoadState) {
+            EntryLoadState.Idle, EntryLoadState.Loading -> return@LaunchedEffect
+            is EntryLoadState.Found -> {
+                app.entryToShow = null
+                model.go(Jump.Target.Row(entryLoadState.rowKey))
+            }
+            EntryLoadState.NotFound -> {
+                app.entryToShow = null
+                app.toasts.say("That’s further back than this phone shows.")
+            }
+        }
+    }
+    if (lines.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
 
     val design = LocalDesign.current
     val focus = LocalFocusManager.current
@@ -157,7 +175,10 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             val currentHasPeopleRow = openPeopleRefs(currentLines.mapNotNull { (it as? Line.Card)?.card }).size >= 2
             val index = when (val to = jump.target) {
                 Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
-                is Jump.Target.Pin -> currentLines.indexOfLast { it.key == to.row }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
+                is Jump.Target.Pin -> {
+                    val pinnedRow = pinRowFor(to.row, to.isAdding, scroll.mode)
+                    currentLines.indexOfLast { it.key == pinnedRow }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
+                }
                 is Jump.Target.Row -> currentLines.indexOfLast { it.key == to.row }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
             }
             if (index < threadHeaderOffset(currentHasPeopleRow)) return@collectLatest
@@ -168,20 +189,11 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             if (jump.target == Jump.Target.Bottom) list.animateScrollBy(list.belowPx.toFloat())
         }
     }
-    LaunchedEffect(app.entryToShow, model.page, model.pagesRead) {
-        val wanted = app.entryToShow ?: return@LaunchedEffect
-        val row = lines.firstOrNull { it is Line.Turn && it.entry.entry == wanted.id }
-        // Not in what the phone kept: only a page Life gave since he asked can say so.
-        if (row == null && model.pagesRead <= wanted.pagesRead) return@LaunchedEffect
-        app.entryToShow = null
-        if (row != null) model.go(Jump.Target.Row(row.key)) else app.toasts.say("That’s further back than this phone shows.")
-    }
-
     val room = remember { mutableIntStateOf(0) }
     val bars = with(LocalDensity.current) { (padding.calculateTopPadding() + padding.calculateBottomPadding() + EDGE * 2).roundToPx() }
     val staleBecause = model.staleBecause
     val gone by app.discards.gone.collectAsStateWithLifecycle()
-    val pinned = scroll.pinned(lines.last().key)
+    val pinned = scroll.pinned(lines.last().key, isAdding = model.isWorking)
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
@@ -311,12 +323,45 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 }
             }
         }
-        if (model.isLoadingEarlier && list.firstVisibleItemIndex == 0) {
+        if (entryLoadState == EntryLoadState.Loading) {
+            Row(
+                Modifier.align(Alignment.TopCenter)
+                    .padding(top = padding.calculateTopPadding() + 12.dp)
+                    .clip(RoundedCornerShape(Brand.panel))
+                    .background(Brand.current.card)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = Brand.current.muted, strokeWidth = 2.dp)
+                QuietNote("Reading what Life sent…")
+            }
+        } else if (model.isLoadingEarlier && list.firstVisibleItemIndex == 0) {
             Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
         AnswerNews(model, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
         ToBottom(list, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp)) { model.go(Jump.Target.Bottom) }
     }
+}
+
+/** State of a notification/link jump waiting for a specific thread entry (`entryToShow`, row A033). */
+internal sealed interface EntryLoadState {
+    data object Idle : EntryLoadState
+    data object Loading : EntryLoadState
+    data class Found(val rowKey: String) : EntryLoadState
+    data object NotFound : EntryLoadState
+}
+
+internal fun threadEntryLoadState(
+    entryToShow: EntryToShow?,
+    lines: List<Line>,
+    pagesRead: Int,
+): EntryLoadState {
+    val wanted = entryToShow ?: return EntryLoadState.Idle
+    val row = lines.firstOrNull { it is Line.Turn && it.entry.entry == wanted.id }
+    if (row != null) return EntryLoadState.Found(row.key)
+    return if (pagesRead > wanted.pagesRead) EntryLoadState.NotFound else EntryLoadState.Loading
 }
 
 /** Number of header items rendered before `lines[0]` (day mark + optional `PeopleRow`). */
@@ -384,12 +429,16 @@ private fun ToBottom(list: LazyListState, modifier: Modifier, go: () -> Unit) {
 
 /** No row to draw: the first read under way or failed, else nothing said yet. */
 @Composable
-private fun NothingYet(app: App, padding: PaddingValues) {
+private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean = false) {
     val problem = app.thread.problem
     Column(
         Modifier.fillMaxSize().padding(padding).padding(20.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         when {
+            isLoadingEntry && problem == null -> {
+                Spinner("Reading what Life sent")
+                QuietNote("Reading what Life sent…")
+            }
             app.thread.page != null -> {
                 Icon(painterResource(R.drawable.ic_mark), contentDescription = null, Modifier.size(48.dp), tint = Brand.current.muted)
                 QuietNote("Ask Life anything")
