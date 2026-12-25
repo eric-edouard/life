@@ -60,6 +60,7 @@ public struct DiagnosticsSummary: Codable, Equatable, Sendable {
     public let phonePaired: Bool?
     public let currentStep: String?
     public let loginItemNeedsApproval: Bool
+    public let supervisorFrozen: Bool
     public let activeFailureIds: [String]
     public let integrations: [DiagnosticsIntegrationSummary]
 
@@ -71,6 +72,7 @@ public struct DiagnosticsSummary: Codable, Equatable, Sendable {
         phonePaired: Bool?,
         currentStep: String?,
         loginItemNeedsApproval: Bool,
+        supervisorFrozen: Bool = false,
         activeFailureIds: [String],
         integrations: [DiagnosticsIntegrationSummary]
     ) {
@@ -83,6 +85,7 @@ public struct DiagnosticsSummary: Codable, Equatable, Sendable {
         self.phonePaired = phonePaired
         self.currentStep = currentStep
         self.loginItemNeedsApproval = loginItemNeedsApproval
+        self.supervisorFrozen = supervisorFrozen
         self.activeFailureIds = activeFailureIds
         self.integrations = integrations
     }

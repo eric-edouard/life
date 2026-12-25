@@ -30,6 +30,7 @@ public enum DiagnosticsExport {
         started: Bool?,
         phonePaired: Bool?,
         loginItemNeedsApproval: Bool,
+        supervisorFrozen: Bool = false,
         failureIds: [String],
         integrations: [Integration],
         currentStep: SetupStep? = nil,
@@ -61,6 +62,7 @@ public enum DiagnosticsExport {
             phonePaired: phonePaired,
             currentStep: currentStep?.rawValue,
             loginItemNeedsApproval: loginItemNeedsApproval,
+            supervisorFrozen: supervisorFrozen,
             activeFailureIds: safeFailures,
             integrations: rows
         )
@@ -136,6 +138,7 @@ extension Supervisor {
             started: info?.started,
             phonePaired: info?.phonePaired,
             loginItemNeedsApproval: loginItemNeedsApproval,
+            supervisorFrozen: isFrozen,
             failureIds: failures.map(\.id),
             integrations: integrations,
             currentStep: currentStep,
