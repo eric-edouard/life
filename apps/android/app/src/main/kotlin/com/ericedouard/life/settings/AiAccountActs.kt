@@ -88,8 +88,8 @@ class AiAccountActs(
     }
 
     /** Turns on OpenRouter (`pi`) after the user confirms the dialog. */
-    fun turnOnOpenRouter(readFrom: String?, onDone: () -> Unit = {}) {
-        actOnId(AiAccountAct.OPEN_ROUTER, AiAccountAct.TurnOn, readFrom, checkedAt = null, onDone = onDone)
+    fun turnOnOpenRouter(readFrom: String?, checkedAt: Instant? = null, onDone: () -> Unit = {}) {
+        actOnId(AiAccountAct.OPEN_ROUTER, AiAccountAct.TurnOn, readFrom, checkedAt = checkedAt, onDone = onDone)
     }
 
     private fun actOnId(
@@ -119,11 +119,12 @@ class AiAccountActs(
                 if (e.isLost) act.unsure else null.also { refusal = e.reason }
             }
             if (current()?.pairingId != api.pairingId) return@launch
-            refusal?.let { refusals[id] = it }
-            doubt?.let { unsures[id] = Unsure(it, now()) }
-            // What stands now shows before another act can go.
+            // Refresh before recording `Unsure.at`, so this automatic refresh keeps the warning visible
+            // until a fresh settings read lands after it (`view.readAt > it.at`).
             settings.refresh()
             if (current()?.pairingId == api.pairingId) {
+                refusal?.let { refusals[id] = it }
+                doubt?.let { unsures[id] = Unsure(it, now()) }
                 busy = null
                 if (isDone) onDone()
             }

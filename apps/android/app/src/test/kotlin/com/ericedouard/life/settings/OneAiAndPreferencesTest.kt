@@ -164,19 +164,49 @@ class OneAiAndPreferencesTest {
         assertNull(seenBody["savedCount"])
         assertNull(seenBody["creditId"])
 
-        // Unsure answer preserves the exact note and blocks duplicate attempts.
+        // Unsure answer preserves the exact note, blocks duplicate attempts, clears after a fresh read, and respects pairing isolation.
+        var changeCalls = 0
+        var clock = java.time.Instant.parse("2026-12-25T00:00:00Z")
         life.answer = { tool ->
-            if (tool == "change_ai_account") """{"result":"unsure"}"""
-            else """{"sections":[],"settings":[]}"""
+            if (tool == "change_ai_account") {
+                changeCalls++
+                """{"result":"unsure"}"""
+            } else {
+                """{"sections":[],"settings":[]}"""
+            }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val settingsModel = SettingsModel(api, scope)
-            val acts = AiAccountActs(api, settingsModel, scope)
-            acts.turnOnOpenRouter(store.held!!.pairingId)
+            val acts = AiAccountActs(api, settingsModel, scope, now = { clock })
+            val pairedId = store.held!!.pairingId
+
+            // Mismatched pairing sends nothing.
+            acts.turnOnOpenRouter("stale-pairing")
+            assertEquals(0, changeCalls)
+
+            acts.turnOnOpenRouter(pairedId)
             withTimeout(2_000) { while (acts.busy != null) delay(5) }
+            assertEquals(1, changeCalls)
             assertNotNull(acts.unsure(AiAccountAct.OPEN_ROUTER))
             assertEquals(AiAccountAct.TurnOn.unsure, acts.unsure(AiAccountAct.OPEN_ROUTER))
+
+            // Second attempt before a fresh read after `unsure.at` is blocked.
+            acts.turnOnOpenRouter(pairedId, checkedAt = clock)
+            withTimeout(2_000) { while (acts.busy != null) delay(5) }
+            assertEquals(1, changeCalls)
+
+            // Fresh read after `unsure.at` clears the block and allows retry.
+            val afterRefresh = clock.plusSeconds(5)
+            assertNull(acts.unsure(AiAccountAct.OPEN_ROUTER, checkedAt = afterRefresh))
+            acts.turnOnOpenRouter(pairedId, checkedAt = afterRefresh)
+            withTimeout(2_000) { while (acts.busy != null) delay(5) }
+            assertEquals(2, changeCalls)
+
+            // Re-pairing clears `unsure` from the old pairing.
+            val other = life.pair()
+            store.held = other
+            assertNull(acts.unsure(AiAccountAct.OPEN_ROUTER))
         } finally {
             scope.cancel()
         }

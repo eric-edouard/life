@@ -34,12 +34,13 @@ data object AiAccountsPage : SettingsPlace {
             if (shares.isEmpty()) Said("Accounts unknown.", isLarge = true)
             shares.forEach { SettingsRow(it.name, it.summary) { app.pages.open(AiAccountPage(it.id)) } }
             if (agentSetting != null && !hasOpenRouterAccount(agentSetting.choices.orEmpty())) {
-                val isBusy = acts.busy == AiAccountAct.OPEN_ROUTER
-                val unsure = acts.unsure(AiAccountAct.OPEN_ROUTER)
+                val isTurningOn = acts.busy == AiAccountAct.OPEN_ROUTER
+                val isBusy = acts.busy != null
+                val unsure = acts.unsure(AiAccountAct.OPEN_ROUTER, view.readAt)
                 SettingsRow(
                     "OpenRouter",
                     when {
-                        isBusy -> "Turning on…"
+                        isTurningOn -> "Turning on…"
                         unsure != null -> unsure
                         else -> "Turn on"
                     },
@@ -47,6 +48,7 @@ data object AiAccountsPage : SettingsPlace {
                 ) {
                     if (!isBusy && unsure == null) askOpenRouter = true
                 }
+                if (unsure != null) TryAgain(app, "Check again")
                 acts.refusal(AiAccountAct.OPEN_ROUTER)?.let { Said(it, isProblem = true) }
                 openRouterNotice?.let { Said(it, isProblem = true) }
             }
@@ -60,7 +62,7 @@ data object AiAccountsPage : SettingsPlace {
                     askOpenRouter = false
                     if (isYes) {
                         openRouterNotice = null
-                        acts.turnOnOpenRouter(agentSetting?.readFrom) {
+                        acts.turnOnOpenRouter(agentSetting?.readFrom, checkedAt = view.readAt) {
                             val updatedChoices = app.store.settingsModel.view?.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
                             if (!hasOpenRouterAccount(updatedChoices)) {
                                 openRouterNotice = "OpenRouter isn’t ready yet. Set it up in Life on your computer."

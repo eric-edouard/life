@@ -137,6 +137,12 @@ private fun AgentChoice(app: App, view: SettingsView) {
     var askOpenRouter by remember { mutableStateOf(false) }
     var openRouterNotice by remember { mutableStateOf<String?>(null) }
 
+    val askLifeSetting = view.setting(SettingsMap.ASK_LIFE_AI)
+    val askLifeCustom = askLifeSetting?.let(model::shown)?.takeIf(askLifeSetting::isKnown)
+        ?.let(AISelection::of)?.words(choices)
+    val scopeCount = countCustomAgentScopes(view.setting("agentService.scopes")?.let(model::shown))
+    val canUndoSwitch = askLifeCustom == null && scopeCount == 0
+
     if (setting == null || shown == null) {
         NotKnown(app)
     } else {
@@ -150,7 +156,8 @@ private fun AgentChoice(app: App, view: SettingsView) {
         val shares = overview?.let { AccountShare.all(it, app.store.spending.now, choices) }.orEmpty()
         val hasOpenRouter = hasOpenRouterAccount(choices)
         val openRouterBusy = acts.busy == AiAccountAct.OPEN_ROUTER
-        val openRouterUnsure = acts.unsure(AiAccountAct.OPEN_ROUTER)
+        val anyAccountBusy = acts.busy != null
+        val openRouterUnsure = acts.unsure(AiAccountAct.OPEN_ROUTER, view.readAt)
 
         if (accounts.isEmpty()) Said("No AI account is signed in on your computer.", isLarge = true)
         OneAiAccountTiles(
@@ -159,10 +166,11 @@ private fun AgentChoice(app: App, view: SettingsView) {
             shares = shares,
             showOpenRouterTurnOn = !hasOpenRouter,
             openRouterBusy = openRouterBusy,
-            enabled = !switch.isBusy && !openRouterBusy,
+            enabled = !switch.isBusy && !anyAccountBusy,
             onPickAccount = { account ->
                 if (account.id != pick.instanceId) {
-                    switch.use(pick.valueForAccount(account.id), account.name, visit)
+                    val accountName = if (account.id == AiAccountAct.OPEN_ROUTER) "OpenRouter" else account.name
+                    switch.use(pick.valueForAccount(account.id), accountName, visit, canUndo = canUndoSwitch)
                 }
             },
             onTurnOnOpenRouter = {
@@ -170,7 +178,10 @@ private fun AgentChoice(app: App, view: SettingsView) {
             },
         )
         SwitchOutcome(switch, visit)
-        openRouterUnsure?.let { Said(it, isProblem = true) }
+        openRouterUnsure?.let {
+            Said(it, isProblem = true)
+            TryAgain(app, "Check again")
+        }
         acts.refusal(AiAccountAct.OPEN_ROUTER)?.let { Said(it, isProblem = true) }
         openRouterNotice?.let { Said(it, isProblem = true) }
 
@@ -184,7 +195,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
                 askOpenRouter = false
                 if (isYes) {
                     openRouterNotice = null
-                    acts.turnOnOpenRouter(setting.readFrom) {
+                    acts.turnOnOpenRouter(setting.readFrom, checkedAt = view.readAt) {
                         val updatedChoices = app.store.settingsModel.view?.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
                         if (!hasOpenRouterAccount(updatedChoices)) {
                             openRouterNotice = "OpenRouter isn’t ready yet. Set it up in Life on your computer."
@@ -195,7 +206,8 @@ private fun AgentChoice(app: App, view: SettingsView) {
         }
 
         if (accounts.isNotEmpty() && pick.instanceId != null) {
-            val menu = AgentMenu.of(choices, shown)
+            val rawMenu = AgentMenu.of(choices, shown)
+            val menu = if (rawMenu.account == null) AgentMenu.of(choices, AISelection.account(pick.instanceId)) else rawMenu
             ModelChoices(menu) { next ->
                 val chosen = next.selected
                     ?: (if (next.model != menu.model) next.model?.let(pick::valueForModel) else null)
@@ -208,10 +220,6 @@ private fun AgentChoice(app: App, view: SettingsView) {
         }
     }
 
-    val askLifeSetting = view.setting(SettingsMap.ASK_LIFE_AI)
-    val askLifeCustom = askLifeSetting?.let(model::shown)?.takeIf(askLifeSetting::isKnown)
-        ?.let(AISelection::of)?.words(choices)
-    val scopeCount = countCustomAgentScopes(view.setting("agentService.scopes")?.let(model::shown))
     SettingsRow(
         app,
         SettingsPath.AiScopes,
@@ -260,7 +268,7 @@ private fun OneAiAccountTiles(
                 rowItems.forEach { (id, name, line) ->
                     val isSelected = id == selectedId && !(showOpenRouterTurnOn && id == AiAccountAct.OPEN_ROUTER)
                     val isRouterTurnOn = showOpenRouterTurnOn && id == AiAccountAct.OPEN_ROUTER
-                    val onClick = if (isRouterTurnOn) onTurnOnOpenRouter else ({
+                    val onClick: () -> Unit = if (isRouterTurnOn) onTurnOnOpenRouter else ({
                         accounts.firstOrNull { it.id == id }?.let(onPickAccount)
                     })
                     OneAiTile(
@@ -346,23 +354,32 @@ internal fun AiScopesRows(app: App, view: SettingsView) {
     val scopesSetting = view.setting("agentService.scopes")
     if (scopesSetting != null) {
         val scopesValue = model.known(scopesSetting)
-        val count = countCustomAgentScopes(scopesValue)
+        val totalCount = scopesValue?.parts?.size ?: 0
+        val customCount = countCustomAgentScopes(scopesValue)
         SettingsHeading(scopesSetting.label)
-        if (count == 0) {
-            Said("Every area and project uses your usual AI.")
-        } else {
-            var askReset by remember { mutableStateOf(false) }
-            PlainRow(if (count == 1) "1 project has its own AI" else "$count projects have their own AI")
-            Pill("Same for every project", primary = false, Modifier.inset.padding(vertical = 4.dp)) { askReset = true }
-            if (askReset) {
-                AreYouSure(
-                    "Same AI for every project?",
-                    "Each area and project goes back to your usual AI, and every AI may see its work.",
-                    "Use default",
-                    isDestructive = true,
-                ) { isYes ->
-                    askReset = false
-                    if (isYes) model.change(scopesSetting, JsonNull, isConfirmed = true)
+        when {
+            scopesValue == null -> Said("Unknown")
+            totalCount == 0 -> Said("Every area and project uses your usual AI.")
+            else -> {
+                var askReset by remember { mutableStateOf(false) }
+                val summary = when {
+                    customCount == 1 -> "1 project has its own AI"
+                    customCount > 1 -> "$customCount projects have their own AI"
+                    totalCount == 1 -> "1 project has its own rules"
+                    else -> "$totalCount projects have their own rules"
+                }
+                PlainRow(summary)
+                Pill("Same for every project", primary = false, Modifier.inset.padding(vertical = 4.dp)) { askReset = true }
+                if (askReset) {
+                    AreYouSure(
+                        "Same AI for every project?",
+                        "Each area and project goes back to your usual AI, and every AI may see its work.",
+                        "Use default",
+                        isDestructive = true,
+                    ) { isYes ->
+                        askReset = false
+                        if (isYes) model.change(scopesSetting, JsonNull)
+                    }
                 }
             }
         }

@@ -22,9 +22,9 @@ class SettingSwitch(private val settings: SettingsModel, private val scope: Coro
 
     fun outcome(visit: Long): Outcome? = last?.takeIf { it.visit == visit && it.pairing == settings.view?.setting(key)?.readFrom }
 
-    fun use(value: JsonElement, name: String, visit: Long) {
+    fun use(value: JsonElement, name: String, visit: Long, canUndo: Boolean = true) {
         val setting = settings.view?.setting(key) ?: return
-        val before = if (setting.isChanged) setting.value else JsonNull
+        val before = if (canUndo) (if (setting.isChanged) setting.value else JsonNull) else null
         write(setting, value, visit) { Outcome(visit, setting.readFrom, "Using $name now.", before) }
     }
 

@@ -63,11 +63,18 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     RemindAgain(app, "When it’s full", SettingsAlert.PendantFull.id)
     listed.firstOrNull { it.key == SettingsMap.PENDANT_LIGHT }?.let { light ->
         val offSetting = view.setting(SettingsMap.PENDANT_LIGHT_OFF)
-        val isOff = offSetting?.let(model::shown)?.isOn == true
-        SettingEditorOf(app, view, light, isNamed = true)
-        if (offSetting != null && shouldShowPendantLightOff(app.store.settings.isDeveloperShown, isOff)) {
+        val offShown = offSetting?.let(model::shown)
+        val isOff = offShown?.isOn == true
+        val canEditOff = offSetting != null && offSetting.notYet == null && offShown != null && offSetting.isKnown(offShown)
+        SettingEditorOf(app, view, light, isNamed = true) { next ->
+            model.change(light, next)
+            if (isOff && offSetting != null && canEditOff) {
+                model.change(offSetting, kotlinx.serialization.json.JsonPrimitive(false))
+            }
+        }
+        if (offSetting != null && canEditOff && shouldShowPendantLightOff(app.store.settings.isDeveloperShown, isOff)) {
             SwitchRow("Off", isOn = isOff) { turnOff ->
-                model.change(offSetting, kotlinx.serialization.json.JsonPrimitive(turnOff), isConfirmed = true)
+                model.change(offSetting, kotlinx.serialization.json.JsonPrimitive(turnOff))
             }
             if (isOff) Said("No light, even while recording. People nearby can’t tell.")
         }
