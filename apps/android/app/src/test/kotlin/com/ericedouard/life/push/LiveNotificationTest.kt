@@ -257,6 +257,8 @@ class LiveNotificationTest {
         val missed = transcribing.copy(waitingOn = HeyLifeWait.MissedWake)
         assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", missed, 2_200L, 2_300L)))
         assertEquals("Missed “Hey Life”. Checking the recording…", controller.current?.title)
+        assertEquals("Missed", controller.current?.shortChip)
+        assertTrue(HeyLifeWait.entries.all { it.compact.length <= 7 })
 
         val answering = ask.copy(phase = HeyLifeState.Phase.Answering(42, "Looking it up"))
         assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", answering, 3_000L, 3_100L)))

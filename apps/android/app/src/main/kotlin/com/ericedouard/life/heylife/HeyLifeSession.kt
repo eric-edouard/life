@@ -16,7 +16,7 @@ enum class HeyLifeEnd(val isFinal: Boolean) {
 }
 
 enum class HeyLifeWait(val title: String, val compact: String) {
-    MissedWake("Missed “Hey Life”. Checking the recording…", "Checking"),
+    MissedWake("Missed “Hey Life”. Checking the recording…", "Missed"),
     Recording("Waiting for the recording…", "Waiting"),
 }
 
