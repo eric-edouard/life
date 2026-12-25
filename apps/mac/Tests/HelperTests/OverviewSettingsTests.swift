@@ -1,8 +1,10 @@
+import AppKit
 import Foundation
 import LifeAppWire
 import LifeSettingsCore
 import LifeSettingsUI
 import LifeWire
+import SwiftUI
 import Testing
 @testable import LifeApp
 
@@ -101,9 +103,84 @@ internal struct OverviewSettingsTests {
         let loaded = try #require(fake.model.settingsStore.view)
         let sections = SettingsFilter.sections(in: loaded, scope: .universal)
         #expect(!sections.isEmpty)
+        #expect(fake.settingsReads == 1)
         let words = drawn.words(in: drawn.view).joined(separator: "\n")
         #expect(words.contains("Settings"))
         #expect(words.contains("Changes apply across Life."))
         #expect(words.contains("Back"))
+    }
+
+    @Test("overview-settings-detail-row-buttons: Info and Edit are separate sibling buttons on detail-row settings")
+    internal func detailRowButtonsAreNotNested() async throws {
+        let json = """
+            {
+              "sections": [{ "id": "general", "title": "General" }],
+              "settings": [{
+                "key": "budget.monthlyUsd",
+                "section": "general",
+                "label": "Monthly budget",
+                "caption": "Caps monthly spend.",
+                "value": 50,
+                "default": 20,
+                "isChanged": true,
+                "control": { "kind": "number" },
+                "rules": [],
+                "info": {
+                  "title": "Monthly budget",
+                  "what": "Caps monthly spend.",
+                  "effect": "Pauses calls at limit.",
+                  "default": "$20"
+                }
+              }]
+            }
+            """
+        let view = try HelperRead.decode(SettingsView.self, from: Data(json.utf8))
+        let setting = try #require(view.settings.first)
+        var changedTo: SettingValue?
+        var openedDetail = false
+
+        RenderedSetupHarness.launchAppOnce
+        let host = NSHostingView(
+            rootView: SharedSettingRow(
+                setting: setting,
+                value: setting.value,
+                failure: nil,
+                isBusy: false,
+                onChange: { changedTo = $0 },
+                onOpenDetail: { openedDetail = true }
+            )
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        )
+        host.sizingOptions = []
+        let window = NSWindow.life(NSSize(width: 560, height: 160), resizable: false)
+        window.contentView = host
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        await RenderedSetupHarness.pump(host)
+
+        func findButton(_ label: String) -> AnyObject? {
+            RenderedSetupHarness.accessibilityTree(of: host).first { element in
+                guard element.accessibilityRole?() == .button else { return false }
+                let title = element.accessibilityTitle?()
+                let desc = element.accessibilityLabel?()
+                return title == label || desc == label
+            }
+        }
+
+        let infoButton = try #require(findButton("Info about \(setting.label)"))
+        let resetButton = try #require(findButton("Reset"))
+        let editButton = try #require(findButton("Edit \(setting.label)"))
+        #expect(infoButton !== editButton)
+        #expect(resetButton !== editButton)
+
+        _ = resetButton.accessibilityPerformPress?()
+        await RenderedSetupHarness.pump(host)
+        #expect(changedTo == .null)
+        #expect(!openedDetail)
+
+        _ = editButton.accessibilityPerformPress?()
+        await RenderedSetupHarness.pump(host)
+        #expect(openedDetail)
     }
 }

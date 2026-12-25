@@ -126,9 +126,9 @@ public struct SharedSettingRow: View {
             }
 
         case .number, .text, .date, .list, .multi, .page, .unknown:
-            Button(action: onOpenDetail) {
-                HStack(alignment: .center, spacing: 12) {
-                    heading()
+            HStack(alignment: .center, spacing: 12) {
+                heading()
+                Button(action: onOpenDetail) {
                     HStack(spacing: 6) {
                         Text(setting.words(value) ?? SettingConfirmation.notSet)
                             .font(.subheadline)
@@ -138,11 +138,16 @@ public struct SharedSettingRow: View {
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(theme.muted)
+                            .accessibilityHidden(true)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(theme.tint, in: RoundedRectangle(cornerRadius: 8))
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("Edit \(setting.label)")
             }
-            .buttonStyle(.plain)
         }
     }
 
@@ -168,6 +173,7 @@ public struct SharedSettingRow: View {
                         Image(systemName: "info.circle")
                             .font(.subheadline)
                             .foregroundStyle(theme.muted)
+                            .accessibilityHidden(true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Info about \(setting.label)")

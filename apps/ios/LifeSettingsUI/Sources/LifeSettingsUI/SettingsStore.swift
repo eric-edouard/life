@@ -34,17 +34,30 @@ public final class SettingsStore {
     private let transport: any SettingsTransport
     private let saves = SettingSaves()
     private var busyCounts: [String: Int] = [:]
+    private var activeLoad: Task<Void, Never>?
 
     public init(transport: any SettingsTransport) {
         self.transport = transport
     }
 
-    /// Initial load (sets `isLoading` while no snapshot is loaded yet).
+    /// Initial load (sets `isLoading` while no snapshot is loaded yet) and deduplicates concurrent callers.
     public func load() async {
-        let showSpinner = view == nil
-        if showSpinner { isLoading = true }
-        defer { if showSpinner { isLoading = false } }
-        await refresh()
+        if let activeLoad {
+            await activeLoad.value
+            return
+        }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            let showSpinner = self.view == nil
+            if showSpinner { self.isLoading = true }
+            defer {
+                if showSpinner { self.isLoading = false }
+                self.activeLoad = nil
+            }
+            await self.refresh()
+        }
+        activeLoad = task
+        await task.value
     }
 
     /// Refreshes `view` from the transport without clearing the current snapshot on failure.

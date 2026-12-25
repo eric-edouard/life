@@ -115,7 +115,7 @@ public struct SharedStructuredSettingEditor: View {
                 if let keys {
                     let available = keys.filter { parts[$0] == nil }
                     if !available.isEmpty {
-                        HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 6) {
                             ForEach(available, id: \.self) { name in
                                 Button("Add \(name)") { put(name, item.emptyValue) }
                                     .buttonStyle(.bordered)

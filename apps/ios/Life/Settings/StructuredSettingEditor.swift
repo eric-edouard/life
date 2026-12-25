@@ -20,7 +20,7 @@ struct StructuredSettingEditor: View {
                     flag: Palette.flag,
                     ok: Palette.ok,
                     tint: Palette.wash,
-                    on: Palette.bg
+                    on: Palette.switchOn
                 ))
     }
 }
