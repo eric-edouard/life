@@ -9,7 +9,9 @@ struct SecurityPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var pending: String?
+    @State private var picks = 0
     @State private var failure: String?
 
     var body: some View {
@@ -19,7 +21,7 @@ struct SecurityPage: View {
             ask: .security
         ) {
             if let view = settingsRead.value {
-                if let setting = view.setting(SettingsMap.heyLifeCheck) {
+                if let setting = view.setting(SettingsMap.heyLifeCheck), isVisibleSetting(setting, view: view) {
                     heyLifeCard(setting)
                 }
                 VStack(spacing: Metrics.Spacing.zero) {
@@ -35,9 +37,13 @@ struct SecurityPage: View {
 
     @ViewBuilder private func heyLifeCard(_ setting: Setting) -> some View {
         let current = pending ?? (setting.isUnavailable ? nil : setting.value.text)
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Metrics.Spacing.s))
+            : AnyLayout(HStackLayout(spacing: Metrics.Spacing.s))
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text("Hey Life listens to").font(.rowTitle).foregroundStyle(Palette.fg)
-            HStack(spacing: Metrics.Spacing.s) {
+            layout {
                 choice(
                     title: "Me saying\n“Hey Life”", litBars: 4, isOn: current == "wake",
                     isDisabled: setting.isUnavailable || life.isOutOfReach
@@ -47,6 +53,7 @@ struct SecurityPage: View {
                     isDisabled: setting.isUnavailable || life.isOutOfReach
                 ) { pick(setting, value: "everything") }
             }
+            .fixedSize(horizontal: false, vertical: !dynamicTypeSize.isAccessibilitySize)
             if setting.isUnavailable {
                 SettingsNoteLine(text: "Unknown right now.")
             }
@@ -66,7 +73,7 @@ struct SecurityPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(isOn ? Palette.bg : Palette.muted)
-            .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, minHeight: Metrics.tapTarget)
             .padding(.horizontal, Metrics.Spacing.s)
             .padding(.vertical, Metrics.Spacing.m)
             .background(isOn ? Palette.fg : Palette.wash, in: .rect(cornerRadius: Metrics.Radius.pill))
@@ -80,9 +87,13 @@ struct SecurityPage: View {
     private func pick(_ setting: Setting, value: String) {
         guard (pending ?? setting.value.text) != value else { return }
         Optional(door).change(setting, to: .string(value)) { confirmed in
+            picks += 1
+            let thisPick = picks
             (pending, failure) = (value, nil)
             Task {
-                failure = await life.changeSetting(setting, to: .string(value), confirmed: confirmed).refusal
+                let refusal = await life.changeSetting(setting, to: .string(value), confirmed: confirmed).refusal
+                guard picks == thisPick else { return }
+                failure = refusal
                 pending = nil
             }
         }

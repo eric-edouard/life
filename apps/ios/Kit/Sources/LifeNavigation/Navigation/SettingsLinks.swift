@@ -40,8 +40,12 @@ public enum SettingsLinks {
         ]
         for area in SettingsArea.allCases {
             pages[area.rawValue] = [.area(area)]
-            pages["\(area.rawValue)/more"] = [.area(area), .more(area)]
-            pages["\(area.rawValue)/defaults"] = [.area(area), .more(area), .defaults(area)]
+            if area == .security {
+                pages["\(area.rawValue)/defaults"] = [.area(area), .defaults(area)]
+            } else {
+                pages["\(area.rawValue)/more"] = [.area(area), .more(area)]
+                pages["\(area.rawValue)/defaults"] = [.area(area), .more(area), .defaults(area)]
+            }
         }
         for part in ProfilePart.allCases {
             pages["privacy/about-you/\(part.rawValue)"] = [

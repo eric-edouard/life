@@ -326,18 +326,21 @@ private struct AutomationPicture: View {
             Text("Buy milk").font(.metaStrong).foregroundStyle(Palette.fg).lineLimit(1)
             HStack(spacing: Metrics.Spacing.xs) {
                 if let parts {
-                    if !parts.startsByItself {
-                        Text("You add it").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
-                    } else if !parts.addsTodosByItself {
+                    if parts.addsTodosByItself {
+                        Text("Life added it").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer(minLength: Metrics.Spacing.xs)
+                        Glyph(.tick, size: 14).foregroundStyle(Palette.fg)
+                    } else if parts.startsByItself {
                         Text("Add it?").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Spacer(minLength: Metrics.Spacing.xs)
                         Text("Add").font(.metaStrong).foregroundStyle(Palette.bg)
                             .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, 3)
                             .background(Palette.fg, in: .capsule)
                     } else {
-                        Text("Life added it").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
-                        Spacer(minLength: Metrics.Spacing.xs)
-                        Glyph(.tick, size: 14).foregroundStyle(Palette.fg)
+                        Text("You add it").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                 } else {
                     Text(" ").font(.meta)

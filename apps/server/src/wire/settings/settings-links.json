@@ -65,7 +65,6 @@
     "privacy/saved-logins",
     "privacy/sources",
     "security",
-    "security/defaults",
-    "security/more"
+    "security/defaults"
   ]
 }
