@@ -36,6 +36,17 @@ test("read_people_and_organizations' page tells only of the parts whose add-on i
   }
 });
 
+test("an outside client is told where the owner's current situation is", async () => {
+  const { tools } = ToolsListReply.parse(
+    (await rpc(await token(), "tools/list", {})).json
+  ).result;
+  const says = tools.find(
+    (t) => t.name === "read_people_and_organizations"
+  )?.description;
+  expect(says).toContain('`name: "me"`');
+  expect(says).toContain("current `situation`");
+});
+
 const ToolsListReply = z.object({
   result: z.object({
     tools: z.array(
