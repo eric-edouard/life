@@ -12,6 +12,8 @@ import os
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceObservers: [any NSObjectProtocol] = []
     private var loginChange: Task<Void, Never>?
+    private var unlockDaemonChange: Task<Void, Never>?
+    private static let unlockDaemonPlist = "com.ericedouard.life.unlock.daemon.plist"
     let supervisor: Supervisor
     let updates = MacUpdates.release()
     /// The window opened before the helper said whether setup is finished: the first answer corrects it.
@@ -76,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Apply launch settings after the first successful read, including a retry.
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
+        supervisor.onUnlockFromPhone = { [weak self] on in self?.applyUnlockDaemonSetting(on) }
         supervisor.onOpenLoginItems = { SMAppService.openSystemSettingsLoginItems() }
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
         let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
@@ -181,6 +184,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 register: { try SMAppService.mainApp.register() },
                 unregister: { try await SMAppService.mainApp.unregister() })
             supervisor.loginItemNeedsApproval = needsApproval
+        }
+    }
+
+    private func applyUnlockDaemonSetting(_ on: Bool) {
+        let previous = unlockDaemonChange
+        unlockDaemonChange = Task {
+            await previous?.value
+            guard (supervisor.info?.unlockFromPhone ?? false) == on else { return }
+            let service = SMAppService.daemon(plistName: Self.unlockDaemonPlist)
+            let needsApproval = await Self.syncLoginItem(
+                enabled: on,
+                status: { service.status },
+                register: { try service.register() },
+                unregister: { try await service.unregister() })
+            supervisor.unlockDaemonNeedsApproval = needsApproval
         }
     }
 

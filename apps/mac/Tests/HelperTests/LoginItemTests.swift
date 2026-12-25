@@ -76,4 +76,29 @@ internal struct LoginItemTests {
             unregister: { unregisteredCount += 1 })
         #expect(!needsOnDevBuild)
     }
+
+    @Test("unlock-daemon-approval-recovery-in-menu-bar")
+    internal func unlockDaemonApprovalSurfacesInMenuBar() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+        defer { supervisor.stop() }
+        var openedLoginItems: Bool = false
+        supervisor.unlockDaemonNeedsApproval = true
+        supervisor.onOpenLoginItems = { openedLoginItems = true }
+        #expect(supervisor.isBroken)
+        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar.made(supervisor))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: 360),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        let openButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Open Login Items", in: hosting))
+        #expect(openButton.accessibilityPerformPress?() == true)
+        #expect(openedLoginItems)
+    }
 }
