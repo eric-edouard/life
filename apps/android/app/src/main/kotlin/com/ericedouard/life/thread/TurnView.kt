@@ -429,7 +429,7 @@ private fun SettledWords(
         entry.ownerReaction?.let { mine ->
             BasicText(mine, style = body(Brand.current.ink))
         }
-        UnderWords {
+        UnderWords(Modifier.padding(top = 8.dp)) {
             if (words.isNotEmpty()) CopyButton(words, "Copy the answer")
             if (entry.entry != null) {
                 IconButton({ app.reply(entry) }) {
@@ -581,17 +581,22 @@ private fun HandedRows(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
-                    .then(work.matter?.let { matter -> Modifier.clickable(onClickLabel = "Open") { open("life:$matter") } } ?: Modifier)
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (left != null) CircularProgressIndicator({ left.done }, Modifier.size(20.dp), color = brand.ai, trackColor = brand.tint, strokeWidth = 3.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BasicText(work.title, style = heading(brand.ink))
-                    BasicText(
-                        if (isUndoing) "Undoing…" else listOfNotNull(standing, left?.words).joinToString(" · "),
-                        style = small(brand.muted),
-                    )
+                Row(
+                    Modifier.weight(1f)
+                        .then(work.matter?.let { matter -> Modifier.clickable(onClickLabel = "Open") { open("life:$matter") } } ?: Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (left != null) CircularProgressIndicator({ left.done }, Modifier.size(20.dp), color = brand.ai, trackColor = brand.tint, strokeWidth = 3.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BasicText(work.title, style = heading(brand.ink))
+                        BasicText(
+                            if (isUndoing) "Undoing…" else listOfNotNull(standing, left?.words).joinToString(" · "),
+                            style = small(brand.muted),
+                        )
+                    }
                 }
                 if (showUndo) {
                     Pill("Undo", primary = false) {

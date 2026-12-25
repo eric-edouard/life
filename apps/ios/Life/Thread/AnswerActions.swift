@@ -42,7 +42,7 @@ struct AnswerWithActions<Answer: View>: View {
     @State private var failedVisuals = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             answer
                 .environment(\.visualActions, VisualActions(entry: entry))
                 .onPreferenceChange(FailedVisuals.self) { failedVisuals = $0 }
@@ -62,7 +62,7 @@ struct VisualWithActions: View {
     @Environment(Toasts.self) private var toasts: Toasts?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             RichVisualView(state: state, camera: camera)
             if let actions, camera.phase != .failed {
                 let isReady = camera.phase == .ready && actions.entry != nil

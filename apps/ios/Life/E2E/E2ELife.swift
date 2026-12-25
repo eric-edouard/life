@@ -922,6 +922,10 @@ import SwiftUI
                 }
                 return ended(reply.text, isError: reply.isError, lines: reply.lines, pace: reply.pace)
             case "ask_life":
+                if arguments["stop"] as? Bool == true, let handed = arguments["handed"] as? [String: Any] {
+                    log(["tool": tool, "handed": handed])
+                    return ended(#"{"done":true,"outcome":"Stopped"}"#)
+                }
                 if let reminder = arguments["reminder"] as? [String: Any] {
                     log(["tool": tool, "reminder": reminder])
                     let path = steps.reversed().compactMap { $0.reads?["read_life_conversation"] }.first
