@@ -845,7 +845,17 @@ test("connectionsOf: bridges still starting up after a restart read as checking,
 
   // Windows WhatsApp sets `linked` alongside `bridge.hasOwnArchive`: warmup must still report `checking`, not broken archive.
   const winSources = SOURCES.map((s) =>
-    s.name === "whatsapp" ? { ...s, linked: () => Promise.resolve(false) } : s
+    s.name === "whatsapp"
+      ? {
+          ...s,
+          linked: {
+            adopt: () => false,
+            append: () => false,
+            askedLogin: () => undefined,
+            isReplaced: () => false,
+          },
+        }
+      : s
   );
   const winWarming = connectionsOf(checks, winSources, true);
   expect(winWarming.checking).toContain("whatsapp");

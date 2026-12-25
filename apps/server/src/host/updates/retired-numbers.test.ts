@@ -14,7 +14,6 @@ import { isAbsolute, join } from "node:path";
 
 import { z } from "zod";
 
-import { PI_FLASH } from "../../core/model-selection";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { readSettings } from "../../core/settings";
 import { convertDailyTodoLimit } from "../../memory/matters/convert-daily-todo-limit";

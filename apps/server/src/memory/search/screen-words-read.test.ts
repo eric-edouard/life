@@ -9,6 +9,7 @@ import {
   keepScreenWords,
   readScreenWordRows,
 } from "../../sources/screen/screen-words";
+import { NO_DELETIONS } from "../corrections/deletions";
 import { deleteFromMemory } from "../delete-from-memory";
 import { CORRECTIONS } from "../store/memory-paths";
 import {
@@ -472,7 +473,7 @@ test("screen-words-semantic: respects search.semanticModel === false", async () 
   setSettings({ search: { semanticModel: false } });
   try {
     const ids = await searchScreenWordsSemantic("battery", {
-      deletions: { cuts: new Map(), refs: new Set() },
+      deletions: NO_DELETIONS,
       limit: 5,
       readRows: readScreenWordRows,
       transformRow: (row) => row,
@@ -500,7 +501,7 @@ test("screen-words-semantic: stores float16 vectors and bounds slow inline passa
     model: "test-f16-v1",
   };
   const firstIds = await searchScreenWordsSemantic("battery", {
-    deletions: { cuts: new Map(), refs: new Set() },
+    deletions: NO_DELETIONS,
     embedder: fastEmbedder,
     limit: 5,
     readRows: readScreenWordRows,
@@ -542,7 +543,7 @@ test("screen-words-semantic: stores float16 vectors and bounds slow inline passa
   };
   const started = Date.now();
   const ids = await searchScreenWordsSemantic("battery", {
-    deletions: { cuts: new Map(), refs: new Set() },
+    deletions: NO_DELETIONS,
     embedder: stalledPassageEmbedder,
     limit: 5,
     passageTimeoutMs: 40,
