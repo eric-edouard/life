@@ -636,13 +636,27 @@ export const clearEndedAssignmentWork = async (
   });
 };
 
-/** Clears every active watch on matter `matterId` now: its worker works it no more. */
-export const clearWatchOf = (matterId: string): void => {
+/** Clears every active watch on matter `matterId` now: its worker works it no more. When `db` is given, keeps watches if another open assignment still works the same canonical Matter. */
+export const clearWatchOf = (
+  matterId: string,
+  db?: AgentService["db"]
+): void => {
   const matter = MatterId.safeParse(matterId);
   if (!matter.success) {
     return;
   }
-  const canonical = readMergedInto()(matter.data);
+  const merged = readMergedInto();
+  const canonical = merged(matter.data);
+  if (db !== undefined) {
+    const others = db
+      .query<{ matter_id: string }, []>(
+        "select distinct matter_id from assignment where closed_at is null and matter_id is not null"
+      )
+      .all();
+    if (others.some((r) => merged(r.matter_id) === canonical)) {
+      return;
+    }
+  }
   const current = readMatterById(canonical);
   const waitIds = Object.keys(current?.waits ?? {}).filter(
     (k) => k !== "default"

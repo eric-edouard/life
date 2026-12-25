@@ -116,3 +116,70 @@ test("finish-assignment-clears-matter-watches: finishing a matter assignment cle
   expect(after?.watch).toBeUndefined();
   expect(after?.waits?.["receipt-check"]).toBeUndefined();
 });
+
+test("finish-assignment-keeps-watch-while-sibling-open: finishing one assignment keeps watches while another open assignment works the same canonical matter", async () => {
+  const canonical = "matter_00000000e74c";
+  const merged = "matter_00000000e74d";
+  const now = clock().toISOString();
+  for (const id of [canonical, merged]) {
+    appendMatterEvent({
+      at: now,
+      by: "owner",
+      goal: "Handle shared booking",
+      kind: "opened",
+      matterId: id,
+      origin: "ask",
+      people: [],
+      primary: { at: now, ref: `msg:gmail|open-${id}` },
+      projects: [],
+    });
+  }
+  appendMatterEvent({
+    at: now,
+    by: "code",
+    into: canonical,
+    kind: "merged_into",
+    matterId: merged,
+  });
+  const agentA = register(agentService, {
+    brief: "Test brief: booking A",
+    folder,
+    matter: canonical,
+    runtime: "claude",
+  });
+  const agentB = register(agentService, {
+    brief: "Test brief: booking B",
+    folder,
+    matter: merged,
+    runtime: "claude",
+  });
+  appendMatterEvent({
+    at: now,
+    by: "code",
+    kind: "watch",
+    matterId: canonical,
+    watch: {
+      ends: false,
+      expects: "Confirmation email",
+      triggers: [{ channels: ["gmail"], from_me: false }],
+    },
+  });
+
+  await agentToolRpcOf(agentService, "mcp", agentA, {
+    method: "tools/call",
+    params: {
+      arguments: { outcome: "Part A done." },
+      name: "finish_assignment",
+    },
+  });
+  expect(watchOf(canonical)).toBeDefined();
+
+  await agentToolRpcOf(agentService, "mcp", agentB, {
+    method: "tools/call",
+    params: {
+      arguments: { outcome: "Part B done." },
+      name: "finish_assignment",
+    },
+  });
+  expect(watchOf(canonical)).toBeUndefined();
+});

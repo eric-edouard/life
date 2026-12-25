@@ -153,7 +153,7 @@ export function workToolsOf(
           });
         });
         if (s.matter_id !== null) {
-          clearWatchOf(s.matter_id);
+          clearWatchOf(s.matter_id, db);
         }
         return "Done.";
       },
