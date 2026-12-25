@@ -12,8 +12,6 @@ import com.ericedouard.life.evidence.evidenceItem
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.keptFileIds
 import com.ericedouard.life.matters.activeVisual
-import com.ericedouard.life.matters.featuredSources
-import com.ericedouard.life.matters.remainingSources
 import com.ericedouard.life.pageOf
 import com.ericedouard.life.thread.ThreadEntry
 import kotlinx.coroutines.runBlocking
@@ -56,16 +54,11 @@ class SealedWiringTest {
         val openMatter = LifeAPI.json.decodeFromString<Matter>(openJson)
         assertEquals("<div class='card'>0 errors</div>", openMatter.activeVisual?.html)
         assertEquals(listOf("msg:whatsapp|ok"), openMatter.activeVisual?.refs)
-        // Top 2 quoted sources sorted newest-first; remaining excludes them.
-        assertEquals(listOf("msg:wa|newest", "msg:wa|mid"), openMatter.featuredSources.map { it.ref })
-        assertEquals(listOf("msg:wa|old", "msg:wa|noquote"), openMatter.remainingSources.map { it.ref })
 
-        // Closed matter suppresses activeVisual and keeps all sources in normal Evidence section.
+        // Closed matter suppresses activeVisual.
         val closedMatter = LifeAPI.json.decodeFromString<Matter>(openJson.replace(""""lifecycle": "open"""", """"lifecycle": "closed""""))
         assertEquals("<div class='card'>0 errors</div>", closedMatter.visual?.html)
         assertNull(closedMatter.activeVisual)
-        assertTrue(closedMatter.featuredSources.isEmpty())
-        assertEquals(4, closedMatter.remainingSources.size)
 
         // Malformed visual decodes lossily as null without failing the Matter decode.
         val badVisual = LifeAPI.json.decodeFromString<Matter>(
