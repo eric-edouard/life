@@ -14,7 +14,19 @@ import { settings, usesLocalSpeech } from "../core/settings";
 import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
 import { integrity, loadTruth } from "../memory/identity/read-truth";
-import { dayRange } from "../memory/time/zone-store";
+import { readObservationsForDays } from "../memory/index/memory-reads";
+import { readOpenMatters } from "../memory/matters/matter-index-reads";
+import { peopleReadsOf } from "../memory/people/people-reads";
+import {
+  nameable,
+  readPeople,
+  readPlacesVisited,
+} from "../memory/people/read-people";
+import { readObservation } from "../memory/reads/changes";
+import { day as readDay } from "../memory/reads/memory-holdings";
+import { dayNow, dayRange } from "../memory/time/zone-store";
+import type { PluginHostReader, PluginMemoryScope } from "../plugins/contract";
+import { registerPluginHostReader } from "../plugins/host-rpc";
 import { closePlugins, loadPlugins } from "../plugins/loader";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
@@ -669,6 +681,117 @@ export async function runCli(
   }
 }
 
+const DAY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const clampLimit = (value: unknown, fallback: number, max: number): number =>
+  typeof value === "number" && Number.isFinite(value)
+    ? Math.min(Math.max(1, Math.floor(value)), max)
+    : fallback;
+
+const pluginHostReader: PluginHostReader = {
+  async read(
+    scope: PluginMemoryScope,
+    query: Record<string, unknown>
+  ): Promise<unknown> {
+    switch (scope) {
+      case "day": {
+        const date =
+          typeof query.date === "string" && DAY_DATE_RE.test(query.date)
+            ? query.date
+            : dayNow();
+        return await readDay(date, {
+          view: query.view === "full" ? "full" : "summary",
+        });
+      }
+      case "matters": {
+        const limit = clampLimit(query.limit, 20, 50);
+        return readOpenMatters()
+          .slice(0, limit)
+          .map((m) => ({
+            goal: m.goal,
+            id: m.id,
+            lastEventAt: m.lastEventAt,
+            lifecycle: m.lifecycle,
+            ...(m.nextStep === undefined ? {} : { nextStep: m.nextStep.kind }),
+            ...(m.openedAt === undefined ? {} : { openedAt: m.openedAt }),
+            ...(m.title === undefined ? {} : { title: m.title }),
+          }));
+      }
+      case "observations": {
+        if (typeof query.id === "string") {
+          return await readObservation(query.id);
+        }
+        const date =
+          typeof query.date === "string" && DAY_DATE_RE.test(query.date)
+            ? query.date
+            : dayNow();
+        const limit = clampLimit(query.limit, 20, 50);
+        const people = await readPeople();
+        const { observations } = await readObservationsForDays(
+          peopleReadsOf(people),
+          { dates: [date] }
+        );
+        return observations.slice(0, limit).map((o) => ({
+          date: o.date,
+          id: o.id,
+          text: o.text,
+          type: o.type,
+          ...(o.when === null ? {} : { when: o.when }),
+        }));
+      }
+      case "people": {
+        const limit = clampLimit(query.limit, 50, 200);
+        const filter =
+          typeof query.name === "string" && query.name.trim().length > 0
+            ? query.name.trim().toLowerCase()
+            : null;
+        const people = await readPeople();
+        return nameable(people)
+          .filter(
+            (p) => filter === null || p.name.toLowerCase().includes(filter)
+          )
+          .slice(0, limit)
+          .map((p) => {
+            const relation = people.relationOf(`person:${p.id}`);
+            return {
+              id: p.id,
+              name: p.name,
+              ...(relation === null ? {} : { relation }),
+            };
+          });
+      }
+      case "places": {
+        const q: Parameters<typeof readPlacesVisited>[0] = {
+          ...(typeof query.at === "string" ? { at: query.at } : {}),
+          ...(typeof query.from === "string" ? { from: query.from } : {}),
+          ...(typeof query.latitude === "number"
+            ? { latitude: query.latitude }
+            : {}),
+          ...(typeof query.longitude === "number"
+            ? { longitude: query.longitude }
+            : {}),
+          ...(typeof query.place === "string" ? { place: query.place } : {}),
+          ...(typeof query.radiusM === "number"
+            ? { radiusM: query.radiusM }
+            : {}),
+          ...(typeof query.to === "string" ? { to: query.to } : {}),
+        };
+        const hasFilter =
+          q.at !== undefined ||
+          q.place !== undefined ||
+          (q.latitude !== undefined && q.longitude !== undefined);
+        return (
+          (await readPlacesVisited(hasFilter ? q : { ...q, at: dayNow() })) ??
+          ""
+        );
+      }
+      default: {
+        return null;
+      }
+    }
+  },
+};
+
 /**
  * Runs the `life` CLI: host's commands and `extra` from the layer above (the agent service's, `agent-service/life-entry.ts`, the one
  * entry: host never imports the agent service).
@@ -678,6 +801,7 @@ export async function main(
 ): Promise<void> {
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
+  registerPluginHostReader(pluginHostReader);
   // Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`): errors are logged and skipped, never fatal.
   await loadPlugins();
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.

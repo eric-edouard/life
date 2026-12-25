@@ -14,12 +14,13 @@ Each plugin lives in its own immediate subdirectory named after its `PluginId`:
 
 | File | What it does |
 | --- | --- |
-| `contract.ts` | `PluginManifest` schema, `PluginSource`, `PluginAction`, `PluginActionProposalSchema` (with 16 KiB `payload` cap), and `LifePlugin` interface. |
+| `contract.ts` | `PluginManifest` schema, `PluginDomainEvent`, `PluginHostReader`, `PluginSource`, `PluginAction`, `PluginActionProposalSchema` (with 16 KiB `payload` cap), and `LifePlugin` interface. |
+| `host-rpc.ts` | Host reader registry (`registerPluginHostReader`) and reverse-RPC dispatcher (`dispatchPluginHostCall`) enforcing `permissions.memoryRead` scopes and a 64 KiB response cap for `host.memoryRead`. |
 | `plugin-actions.ts` | Mints/consumes single-use in-memory `pp_` proposal tokens (30 min TTL, max 100) and manages strictly-once on-disk `pending-actions.json` settlement and plugin-removal purges. |
 | `plugin-state.ts` | Persists `<pluginsDir>/state.json` (`disabled` list and `pendingApproval` map), inspects installed plugins without executing them, settles phone approval answers, and handles local install/enable/disable/remove. |
 | `plugin-settings.ts` | Persists declarative per-plugin settings (`$LIFE_STATE_DIR/plugin-data/<id>/settings.json`) and adapts them to Settings wire rows and writes. |
-| `plugin-process.ts` | Out-of-process stdio JSON-RPC 2.0 host with scrubbed `env`, `command[0]` confinement, per-call timeouts, crash backoff, sync-safe `source` cache, `tools.call`, `actions.propose`, and `actions.execute`. |
-| `loader.ts` | Scans `$LIFE_STATE_DIR/plugins`, skips disabled and pending-approval plugins, enforces path containment and declared capabilities, passes resolved settings, dispatches ESM vs subprocess plugins, registers capabilities, executes approved plugin actions, and exports `closePlugins()`. |
+| `plugin-process.ts` | Out-of-process bidirectional stdio JSON-RPC 2.0 host with scrubbed `env`, `command[0]` confinement, serialized stdin writes, bounded reverse-RPC (`host.memoryRead`, max 4 concurrent), per-call timeouts, crash backoff, sync-safe `source` cache, `tools.call`, `actions.propose`, `actions.execute`, and `events.notify`. |
+| `loader.ts` | Scans `$LIFE_STATE_DIR/plugins`, skips disabled and pending-approval plugins, enforces path containment and declared capabilities, passes resolved settings, dispatches ESM vs subprocess plugins, registers capabilities and event listeners, fans out `notifyPluginEvent()`, executes approved plugin actions, and exports `closePlugins()`. |
 
 ## CLI
 

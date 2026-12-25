@@ -31,6 +31,7 @@ import { readAll } from "../../../memory/owner-requests/submitted-request-state"
 import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { findMessageIn } from "../../../memory/units/message-by-id";
 import { enabledSources } from "../../../memory/units/sources";
+import { notifyPluginEvent } from "../../../plugins/loader";
 import type { Caller } from "../../connector/tool-call";
 import {
   ConnectorDraft,
@@ -127,7 +128,7 @@ export function submitRequestAtConnector(
     }),
     ask: async (ask, isAcknowledged): Promise<Record<string, unknown>> => {
       const files = await withDraftFilesOf(ask.draft, agent);
-      return await askedOrRecentMailWarningOf(
+      const asked = await askedOrRecentMailWarningOf(
         submitOwnerRequest(
           agent ?? OWNER_ASKER,
           files ? { ...ask, draft: files } : ask,
@@ -142,6 +143,18 @@ export function submitRequestAtConnector(
             : undefined
         )
       );
+      if (
+        ask.draft !== undefined &&
+        !("warning" in asked) &&
+        typeof asked.id === "string"
+      ) {
+        void notifyPluginEvent({
+          at: clock().toISOString(),
+          entityId: asked.id,
+          type: "draft.created",
+        });
+      }
+      return asked;
     },
     ...(isHisPhone ? { typed: submitOwnerComposedMessage } : {}),
   })(card, isRecentMailAcknowledged);

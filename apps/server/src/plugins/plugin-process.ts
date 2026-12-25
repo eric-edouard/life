@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { MODEL_ENV } from "../core/cli-env";
 import { clock } from "../core/clock";
+import { log } from "../core/log";
 import { pathInside } from "../core/path-inside";
 import { allowlistEnv, killProcess } from "../core/proc";
 import { isObject } from "../core/settings-schema";
@@ -20,6 +21,7 @@ import type {
   LifePlugin,
   PluginAction,
   PluginManifest,
+  PluginPermissions,
   PluginSource,
   PluginTool,
 } from "./contract";
@@ -31,6 +33,7 @@ import {
   PluginToolMetaSchema,
   parsePluginToolAnswer,
 } from "./contract";
+import { dispatchPluginHostCall, PluginHostRpcError } from "./host-rpc";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -110,6 +113,7 @@ function formatRpcError(error: unknown): string {
 }
 
 const MAX_STDOUT_BUFFER = 16 * 1024 * 1024;
+const MAX_CONCURRENT_HOST_CALLS = 4;
 const DEFAULT_BACKOFF_BASE_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
 
@@ -121,12 +125,15 @@ class PluginProcess implements SubprocessHandle {
   private readonly defaultTimeoutMs: number;
   private readonly env: Record<string, string | undefined>;
   private readonly id: string;
+  private inFlightHostCalls = 0;
   private readonly initParams: unknown;
   private initPromise: Promise<unknown> | null = null;
   private closed = false;
   private nextId = 1;
   private readonly pending = new Map<number, PendingCall>();
+  private readonly permissions: PluginPermissions | undefined;
   private proc: Bun.Subprocess<"pipe", "pipe", "ignore"> | null = null;
+  private writeChain: Promise<void> = Promise.resolve();
 
   constructor(
     id: string,
@@ -134,7 +141,8 @@ class PluginProcess implements SubprocessHandle {
     cwd: string,
     env: Record<string, string | undefined>,
     defaultTimeoutMs: number,
-    initParams: unknown
+    initParams: unknown,
+    permissions: PluginPermissions | undefined
   ) {
     this.id = id;
     this.cmd = cmd;
@@ -142,6 +150,7 @@ class PluginProcess implements SubprocessHandle {
     this.env = env;
     this.defaultTimeoutMs = defaultTimeoutMs;
     this.initParams = initParams;
+    this.permissions = permissions;
   }
 
   private recordCrash(): void {
@@ -178,11 +187,97 @@ class PluginProcess implements SubprocessHandle {
       windowsHide: true,
     });
     this.proc = proc;
+    this.inFlightHostCalls = 0;
     void this.readLoop(proc);
     return proc;
   }
 
-  private handleLine(rawLine: string): void {
+  private writeLine(
+    proc: Bun.Subprocess<"pipe", "pipe", "ignore">,
+    payload: string
+  ): Promise<void> {
+    const run = async (): Promise<void> => {
+      if (this.proc !== proc || this.closed) {
+        return;
+      }
+      await proc.stdin.write(payload);
+      await proc.stdin.flush();
+    };
+    const next = this.writeChain.then(run, run);
+    this.writeChain = next.then(
+      () => undefined,
+      (error: unknown) => {
+        if (!this.closed) {
+          log("plugins.stdin-write-error", {
+            id: this.id,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+    );
+    return next;
+  }
+
+  private async handleHostRequest(
+    proc: Bun.Subprocess<"pipe", "pipe", "ignore">,
+    id: number | string,
+    method: string,
+    params: unknown
+  ): Promise<void> {
+    const reply = (body: Record<string, unknown>): void => {
+      const payload = `${JSON.stringify({ id, jsonrpc: "2.0", ...body })}\n`;
+      void this.writeLine(proc, payload).catch((error: unknown) => {
+        if (!this.closed) {
+          log("plugins.host-reply-error", {
+            id: this.id,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+        }
+      });
+    };
+    if (this.proc !== proc || this.closed) {
+      return;
+    }
+    if (this.inFlightHostCalls >= MAX_CONCURRENT_HOST_CALLS) {
+      reply({
+        error: {
+          code: -32_000,
+          message: "too many concurrent host requests",
+        },
+      });
+      return;
+    }
+    this.inFlightHostCalls += 1;
+    try {
+      const result = await dispatchPluginHostCall(
+        this.id,
+        this.permissions,
+        method,
+        params
+      );
+      reply({ result });
+    } catch (error) {
+      if (error instanceof PluginHostRpcError) {
+        reply({ error: { code: error.code, message: error.message } });
+      } else {
+        reply({
+          error: {
+            code: -32_603,
+            message: error instanceof Error ? error.message : String(error),
+          },
+        });
+      }
+    } finally {
+      if (this.proc === proc) {
+        this.inFlightHostCalls = Math.max(0, this.inFlightHostCalls - 1);
+      }
+    }
+  }
+
+  private handleLine(
+    proc: Bun.Subprocess<"pipe", "pipe", "ignore">,
+    rawLine: string
+  ): void {
     const line = rawLine.trim();
     if (line.length === 0) {
       return;
@@ -193,7 +288,23 @@ class PluginProcess implements SubprocessHandle {
     } catch {
       return;
     }
-    if (!isObject(parsed) || typeof parsed.id !== "number") {
+    if (!isObject(parsed)) {
+      return;
+    }
+    // Check incoming host requests before pending replies to avoid ID collisions.
+    if (
+      typeof parsed.method === "string" &&
+      (typeof parsed.id === "number" || typeof parsed.id === "string")
+    ) {
+      void this.handleHostRequest(
+        proc,
+        parsed.id,
+        parsed.method,
+        parsed.params
+      );
+      return;
+    }
+    if (typeof parsed.id !== "number") {
       return;
     }
     const entry = this.pending.get(parsed.id);
@@ -234,13 +345,13 @@ class PluginProcess implements SubprocessHandle {
         }
         let nl = buffer.indexOf("\n");
         while (nl !== -1) {
-          this.handleLine(buffer.slice(0, nl));
+          this.handleLine(proc, buffer.slice(0, nl));
           buffer = buffer.slice(nl + 1);
           nl = buffer.indexOf("\n");
         }
       }
       if (buffer.trim().length > 0) {
-        this.handleLine(buffer);
+        this.handleLine(proc, buffer);
       }
     } catch {
       // Stream closed or terminated.
@@ -304,19 +415,15 @@ class PluginProcess implements SubprocessHandle {
         timer,
       });
 
-      Promise.resolve(proc.stdin.write(payload))
-        .then(() => proc.stdin.flush())
-        .catch((error: unknown) => {
-          const entry = this.pending.get(id);
-          if (!entry) {
-            return;
-          }
-          this.pending.delete(id);
-          clearTimeout(entry.timer);
-          entry.reject(
-            error instanceof Error ? error : new Error(String(error))
-          );
-        });
+      this.writeLine(proc, payload).catch((error: unknown) => {
+        const entry = this.pending.get(id);
+        if (!entry) {
+          return;
+        }
+        this.pending.delete(id);
+        clearTimeout(entry.timer);
+        entry.reject(error instanceof Error ? error : new Error(String(error)));
+      });
     });
   }
 
@@ -475,7 +582,8 @@ export async function createSubprocessPlugin(
       dataDir: manifest.permissions?.dataDir === false ? null : dataDir,
       id: manifest.id,
       settings,
-    }
+    },
+    manifest.permissions
   );
 
   try {
@@ -528,12 +636,19 @@ export async function createSubprocessPlugin(
         ? undefined
         : buildSubprocessTools(proc, init.tools);
 
+    const onEvent =
+      manifest.events !== undefined && manifest.events.length > 0
+        ? (event: Parameters<NonNullable<LifePlugin["onEvent"]>>[0]) =>
+            proc.call("events.notify", event).then(() => undefined)
+        : undefined;
+
     return {
       handle: proc,
       plugin: {
         ...(actions === undefined ? {} : { actions }),
         id: manifest.id,
         name: init.name,
+        ...(onEvent === undefined ? {} : { onEvent }),
         ...(payments === undefined ? {} : { payments }),
         ...(source === undefined ? {} : { source }),
         ...(tools === undefined ? {} : { tools }),
