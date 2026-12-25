@@ -174,6 +174,8 @@ data class CardPage(val ref: String) : Page {
                             api = app.store::api,
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                             adminRuns = app.store.adminRuns,
+                            draftEdits = app.draftEdits,
+                            onCommitEdit = { app.commitDraftEdit() },
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(

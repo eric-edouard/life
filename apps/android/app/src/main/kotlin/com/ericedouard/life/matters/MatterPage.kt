@@ -160,6 +160,8 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
                     visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                    draftEdits = app.draftEdits,
+                    onCommitEdit = { app.commitDraftEdit() },
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
