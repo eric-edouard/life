@@ -1,9 +1,11 @@
+import LifeThreadState
 import SwiftUI
 import UIKit
 
 /// Holds the thread where he reads while what stands above changes height (older turns drawn, a long answer that takes
 /// its real height): the offset moves by as much in the same layout, so nothing on screen moves and a fling keeps its
-/// speed.
+/// speed. Non-rendered scroll tracking (`screensAbove`, `phase`, `isPlacedByHim`) also lives here so scroll events
+/// never invalidate `ThreadView.body`.
 @MainActor final class ThreadPlace {
     weak var scroll: UIScrollView?
     /// Each drawn turn's frame in the content, as last laid out. A tab or page over the thread leaves them: coming back
@@ -14,13 +16,24 @@ import UIKit
     /// The turn that stands still: the topmost on the screen, so what grows inside it opens downwards.
     private var held: UUID?
     private(set) var top: CGFloat = 0
+    /// Whole screens of turns drawn above the ones he sees.
+    var screensAbove = 0
+    var phase = ScrollPhase.idle
+    /// His finger moved the thread since the last jump: after one, `isPositionedByUser` stays false under his flings.
+    var isPlacedByHim = false
     /// The question last kept in view: again once the keyboard rose for his own words.
     var question = CGRect.zero
 
     /// He is at `top` now, in the content's own space.
     func reads(at top: CGFloat) {
         self.top = top
-        held = frames.filter { $0.value.maxY > top }.min { $0.value.minY < $1.value.minY }?.key
+        var bestID: UUID?
+        var bestMinY = CGFloat.greatestFiniteMagnitude
+        for (id, rect) in frames where rect.maxY > top && rect.minY < bestMinY {
+            bestID = id
+            bestMinY = rect.minY
+        }
+        held = bestID
     }
 
     /// `turn` was laid out at `frame`. `holds`: he reads up the thread; at its bottom the scroll view keeps the bottom,
@@ -41,5 +54,27 @@ import UIKit
     func draws(_ lines: [UUID]) {
         drawn = Set(lines)
         frames = frames.filter { drawn.contains($0.key) }
+    }
+
+    /// Scrolls directly to the real bottom of the underlying `UIScrollView`, cancelling any active deceleration and
+    /// bypassing SwiftUI `ScrollPosition` no-ops when `.bottom` is already stored.
+    @discardableResult
+    func scrollToBottom(animated: Bool) -> Bool {
+        guard let scroll else { return false }
+        let targetY = CGFloat(
+            ThreadScrollBottom.offsetY(
+                contentHeight: Double(scroll.contentSize.height),
+                boundsHeight: Double(scroll.bounds.height),
+                topInset: Double(scroll.adjustedContentInset.top),
+                bottomInset: Double(scroll.adjustedContentInset.bottom)
+            )
+        )
+        if scroll.isDecelerating {
+            scroll.setContentOffset(scroll.contentOffset, animated: false)
+        }
+        if abs(scroll.contentOffset.y - targetY) > 0.5 {
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: targetY), animated: animated)
+        }
+        return true
     }
 }

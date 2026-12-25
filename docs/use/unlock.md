@@ -1,11 +1,11 @@
 # Unlock your computer from your iPhone
 
-Your iPhone keeps your computer's password behind Face ID. One tap unlocks the computer. It works with a Mac only.
+Your iPhone keeps your computer's password behind Touch ID or Face ID. One tap unlocks the computer. It works with a Mac only.
 
 ## Turn it on
 
 1. In Life on your iPhone, open Settings, then Computer, then tap **Unlock**.
-2. Type your computer's password once and tap **Save with Face ID**.
+2. Type your computer's password once and tap **Save with Touch ID** or **Save with Face ID**, depending on your iPhone.
 
 The first unlock shows if the password is right.
 

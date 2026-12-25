@@ -90,6 +90,14 @@
   },
   {
     "locked": "single-line",
+    "stored": "learned-skills.jsonl",
+    "writers": [
+      "memory/observer/change-learned-skill.ts:changeLearnedSkill",
+      "memory/observer/learn-skills-writer.ts:learnSkills"
+    ]
+  },
+  {
+    "locked": "single-line",
     "stored": "ledger.jsonl",
     "writers": [
       "host/acts/change-todo-item.ts:attempt",

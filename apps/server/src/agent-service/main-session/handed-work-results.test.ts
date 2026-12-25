@@ -24,7 +24,10 @@ import { WORK_REPORTED } from "../../events/events";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { LEDGER } from "../../memory/store/memory-paths";
-import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
+import {
+  closeAssignment,
+  endTurnsCutByRestart,
+} from "../agent-turns/recover-agent-turns";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { pollAnswers } from "../owner-requests/answer-poll";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
@@ -335,6 +338,33 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(owedWorkOf(t.agentService.db, workOf(t, alder))).toHaveLength(1);
     await said(t, alder, "finish_assignment", { outcome: "Alder is cheaper." });
     expect(repliesOf(t)).toEqual(["Alder is cheaper."]);
+  });
+
+  // Regression case: closed-matter-notifies-failure (25 Dec 2026): two matters closed, and each told him Life failed.
+  test("a closed matter's work says so in his conversation and notifies nothing", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, t } = c;
+    await asked(c, COMPARE, async (main) => {
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        said: COMPARE,
+      });
+    });
+    await tick(t);
+    await waitFor(t, alder, []);
+    await endTurn(t, alder);
+    await closeAssignment(
+      t.agentService,
+      workOf(t, alder),
+      "its matter is over"
+    );
+    expect(repliesOf(t)).toEqual([
+      "This was closed, so Life stopped working on it.",
+    ]);
+    const reply = stored(t).find((e) => e.follows !== null);
+    expect(
+      readUnsentThreadPushes(t.agentService.db).map((p) => p.entryId)
+    ).not.toContain(reply?.id ?? 0);
   });
 
   test("work handed to a busy agent is said to wait, and starts when its other turn ends", async () => {

@@ -7,8 +7,9 @@ struct DataSharingMap: View {
     /// What Life reads now; when nothing is on, some it could read, grey and without a line.
     let sources: [DataSource]
     let recipients: [DataRecipient]
-    let openSources: () -> Void
-    let open: (DataRecipient) -> Void
+    let openSources: (String) -> Void
+    let open: (DataRecipient, String) -> Void
+    @State private var zoomScope = UUID()
     @Environment(\.dynamicTypeSize) private var size
 
     /// Recipients side by side, then on two rows, before their names no longer fit.
@@ -34,7 +35,10 @@ struct DataSharingMap: View {
         let names = sources.map { $0.isHidden ? "\($0.name) (hidden)" : $0.name }
         let shown = Array(sources.prefix(Self.across))
         let more = sources.count - shown.count
-        return Button(action: openSources) {
+        let source = zoomID(zoomScope, "sources")
+        return Button {
+            openSources(source)
+        } label: {
             HStack(spacing: Metrics.Spacing.zero) {
                 ForEach(shown) {
                     SourceIcon(source: $0, size: Metrics.Settings.mapIcon).frame(maxWidth: .infinity)
@@ -51,7 +55,8 @@ struct DataSharingMap: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Data sources: \(isAnyOn ? names.formatted(.list(type: .and)) : "none on")")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default, openSources)
+        .accessibilityAction(.default) { openSources(source) }
+        .pageZoomSource(source)
     }
 
     /// One line from under each icon, in its colour, all meeting above the computer.
@@ -105,8 +110,9 @@ struct DataSharingMap: View {
     }
 
     private func disc(_ recipient: DataRecipient) -> some View {
-        Button {
-            open(recipient)
+        let source = zoomID(zoomScope, "recipient.\(recipient.id)")
+        return Button {
+            open(recipient, source)
         } label: {
             VStack(spacing: Metrics.Spacing.xs) {
                 ProductTile(
@@ -122,6 +128,7 @@ struct DataSharingMap: View {
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.96))
+        .pageZoomSource(source)
     }
 
     /// The same recipients as rows, when their names no longer fit under the lines.
@@ -131,8 +138,9 @@ struct DataSharingMap: View {
                 SettingsRowButton(
                     title: recipient.name, detail: recipient.gets,
                     tile: ProductTile(
-                        product: recipient.product, name: recipient.name, size: Metrics.tapTarget, isRound: true)
-                ) { open(recipient) }
+                        product: recipient.product, name: recipient.name, size: Metrics.tapTarget, isRound: true),
+                    zooming: { open(recipient, $0) }
+                )
             }
         }
         .padding(.top, Metrics.Spacing.l)

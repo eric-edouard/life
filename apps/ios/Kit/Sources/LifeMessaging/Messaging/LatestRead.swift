@@ -17,10 +17,21 @@ public final class LatestRead {
     /// Each slot's read in flight: a newer read of the slot cancels it.
     private var running: [String: () -> Void] = [:]
     private var count = 0
+    /// Bumped on hidden-visibility resets so in-flight reads started beforehand never apply or recache.
+    private var invalidationEpoch = 0
 
     init(generation: PairingGeneration, now: @escaping @Sendable () -> Date) {
         self.generation = generation
         self.now = now
+    }
+
+    /// Cancels every in-flight read and fences its response so stale data can never repopulate memory or disk.
+    func invalidate() {
+        invalidationEpoch &+= 1
+        let cancels = Array(running.values)
+        running.removeAll()
+        asked.removeAll()
+        for cancel in cancels { cancel() }
     }
 
     /// `fetch`'s answer and when it was asked, or nil when a newer read of `slot` was asked meanwhile (which cancels
@@ -29,6 +40,7 @@ public final class LatestRead {
         _ slot: String, _ fetch: @escaping () async throws -> Value
     ) async -> (Result<Value, MCPError>, asked: Date)? {
         guard !Task.isCancelled else { return nil }
+        let epoch = invalidationEpoch
         count += 1
         let mine = count
         asked[slot] = mine
@@ -41,11 +53,12 @@ public final class LatestRead {
         } onCancel: {
             flight.cancel()
         }
-        if asked[slot] == mine { running[slot] = nil }
+        if epoch == invalidationEpoch, asked[slot] == mine { running[slot] = nil }
+        guard epoch == invalidationEpoch else { return nil }
         guard let answer, asked[slot] == mine || !flight.isCancelled else { return nil }
         let result = answer.mapError(MCPError.of)
         noteRead(result.map { _ in () }, began)
-        guard !Task.isCancelled, asked[slot] == mine else { return nil }
+        guard !Task.isCancelled, epoch == invalidationEpoch, asked[slot] == mine else { return nil }
         return (result, began)
     }
 }

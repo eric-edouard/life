@@ -7,17 +7,23 @@ struct ReadPageRequest: Encodable, Sendable {
     var limit: Int?
     var cursor: String?
     var history: Bool?
+    var includeHidden: Bool?
 }
 
 extension MCPLifeAPI {
     /// Compose all pages of a collection the existing caller reads whole; unchanged costs no model decode or rebuild.
-    func readPages(_ tool: String, field: String, ifNot: String?, history: Bool? = nil) async throws -> String {
+    func readPages(
+        _ tool: String, field: String, ifNot: String?, history: Bool? = nil, includeHidden: Bool? = nil
+    ) async throws -> String {
         var cursor: String?
         var seen: Set<String> = []
         var combined: [String: Any]?
         repeat {
             let text = try await client.call(
-                tool, ReadPageRequest(ifNot: cursor == nil ? ifNot : nil, limit: 100, cursor: cursor, history: history))
+                tool,
+                ReadPageRequest(
+                    ifNot: cursor == nil ? ifNot : nil, limit: 100, cursor: cursor, history: history,
+                    includeHidden: includeHidden))
             guard var page = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
                 throw MCPError.unreadable
             }

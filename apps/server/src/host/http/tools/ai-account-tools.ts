@@ -10,14 +10,20 @@ import { recordOwnerChange } from "../../health/owner-changes";
 import type { ConnectorTool, LifeServer } from "../mcp-tool";
 import { connectorTool } from "../mcp-tool";
 
-// His phone's two acts on one AI account's plan (his yes of 22 Dec 2026, each after "Are you sure?"): use a reset saved
-// on it, or let the embedded T3 read its usage. The agent service runs them (`runAccountAct`), asked once: a spent
+// His phone's three acts on one AI account (each after "Are you sure?"): use a reset saved on it or let the embedded T3
+// read its usage (his yes of 22 Dec 2026), or turn on T3's OpenRouter runtime (his ask of 24 Dec 2026), which runs on
+// the key his computer's Pi already holds, never Life's memory key. The agent service runs them (`runAccountAct`), asked once: a spent
 // reset can't be put back, so an answer that is lost is told as unsure, never as failed.
+
+/** T3's instance that runs on OpenRouter. */
+const OPENROUTER_INSTANCE = "pi";
 
 const Ask = z.object({
   act: z
-    .enum(["use_saved_reset", "allow_usage_access"])
-    .describe("Spend one saved reset, or let Life read this account's usage"),
+    .enum(["use_saved_reset", "allow_usage_access", "turn_on"])
+    .describe(
+      "Spend one saved reset, let Life read this account's usage, or turn this account on"
+    ),
   confirmed: z
     .literal(true)
     .describe(
@@ -53,6 +59,11 @@ export type AIAccountChanged = {
 };
 
 const ACT_WORDS = {
+  turn_on: {
+    done: "turned on an AI account",
+    unsure:
+      "This account may be on now. Check your accounts before trying again.",
+  },
   allow_usage_access: {
     done: "allowed usage access",
     unsure:
@@ -65,8 +76,11 @@ const ACT_WORDS = {
   },
 } as const;
 
-const setupAskOf = ({ act, creditId, instanceId, savedCount }: Ask) =>
-  JSON.stringify(
+const setupAskOf = ({ act, creditId, instanceId, savedCount }: Ask) => {
+  if (act === "turn_on") {
+    return JSON.stringify({ instanceId, op: "enable" });
+  }
+  return JSON.stringify(
     act === "use_saved_reset"
       ? {
           confirmed: true,
@@ -77,6 +91,7 @@ const setupAskOf = ({ act, creditId, instanceId, savedCount }: Ask) =>
         }
       : { confirmed: true, instanceId, op: "allow-usage-access" }
   );
+};
 
 /** His tap on his phone: one act on the one account named, asked once. */
 export const CHANGE_AI_ACCOUNT = connectorTool({
@@ -93,6 +108,10 @@ export const CHANGE_AI_ACCOUNT = connectorTool({
     }
     if (ask.act === "use_saved_reset" && ask.savedCount === undefined) {
       throw notDone("look at your saved resets again, then choose one.");
+    }
+    // Only the one account Life's screen offers to turn on: another is set up on his computer.
+    if (ask.act === "turn_on" && ask.instanceId !== OPENROUTER_INSTANCE) {
+      throw notDone("turn that account on in Life on your computer.");
     }
     const reply = await callProviderSetup(setupAskOf(ask));
     if (reply.kind === "refused") {
@@ -128,7 +147,7 @@ export const CHANGE_AI_ACCOUNT = connectorTool({
       ? { result: "done", usage }
       : { result: "done" };
   },
-  says: "Uses one AI account's saved limit reset, or allows reading its usage, from his phone.",
+  says: "Uses one AI account's saved limit reset, allows reading its usage, or turns on OpenRouter, from his phone.",
   surfaces: ["connector"],
 });
 

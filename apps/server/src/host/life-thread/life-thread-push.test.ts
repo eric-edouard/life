@@ -192,6 +192,27 @@ describe("life-thread pushId lookup", (): void => {
     }
   });
 
+  // Regression case: late-reply-notification-says-nothing (25 Dec 2026): the push for a worker's late reply is named by
+  // the reply's own entry, which the read never found, so it kept "Tap to read the answer."
+  it("the push for a late reply opens that reply, with its words", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const { oldId } = seedHeardAndOldExchanges(db);
+      const reply = db
+        .query<{ id: number }, [number]>(
+          "select id from thread_entry where follows = ?"
+        )
+        .get(oldId)?.id;
+      const page = await readThreadPage(pushIdOf(`thread:${reply}`), true);
+      expect(page.matchedEntryId).toBe(reply ?? -1);
+      expect(page.items).toMatchObject([
+        { answer: "Confirmed late checkout with reception.", follows: oldId },
+      ]);
+    } finally {
+      cleanup();
+    }
+  });
+
   it("the push for a notice of Life's own, answering no words of his, opens that notice", async (): Promise<void> => {
     const { cleanup, db } = await setupThreadPushFixture();
     try {

@@ -45,6 +45,7 @@ struct CatalogGallery: View {
             .scrollContentBackground(.hidden)
             .background(Palette.bg)
             .navigationTitle("Component gallery")
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a component"
             )

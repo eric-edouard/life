@@ -36,6 +36,7 @@ import {
   openWatchesOf,
 } from "../../host/matters/matter-waits";
 import { CHAT_MARKS } from "../../host/messaging/chat-marks";
+import * as ownerState from "../../host/owner-requests/owner-state";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
@@ -47,6 +48,7 @@ import { readIsDirect } from "../../memory/matters/matter-direct";
 import { indexFileOf } from "../../memory/matters/matter-index";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import {
   CORRECTIONS,
@@ -63,6 +65,8 @@ import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { tick } from "../agent-service-cycle";
 import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
+import { checkPendingOwnerRequests } from "../owner-requests/gate";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import type { RunEnd } from "../runtimes/contract";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import {
@@ -355,6 +359,41 @@ describe("a standing ask starts a worker under requests-only", () => {
     expect(admittedOf(s)).toEqual([idOf(1)]);
     expect(await nextPowerOf(s)).toBe("full");
   });
+
+  for (const level of ["asked", "high", "medium"] as const) {
+    it(`A standing request can notify at a good moment under ${level}`, async () => {
+      const s = await requestsOnly();
+      setSettings({ preferences: { minInterruptImpact: level } });
+      direct();
+      seed(write(1));
+      await poll(s);
+      const worker = workerOf(s);
+      if (!worker) throw new Error("Missing standing request worker");
+      spyOn(ownerState, "ownerMomentNow").mockResolvedValue({
+        line: "available",
+      });
+      const card = await submitAgentRequest(s.agentService, worker, {
+        ask: "Pick a day",
+        context: "The call needs a date.",
+        deadline: ahead(48 * HOUR),
+        options: [
+          { id: "tue", label: "Tuesday" },
+          { id: "wed", label: "Wednesday" },
+        ],
+        push: "good_moment",
+        question: "Which day suits you?",
+        recommended: "tue",
+        title: "Schedule the call",
+      });
+      await checkPendingOwnerRequests(s.agentService, clock());
+      expect(readSubmittedRequestById(card.id)?.delivered).toMatchObject({
+        rules: ["good moment"],
+        isHisAsk: true,
+        verdict: "deliver",
+      });
+      expect(card.quiet).toBeUndefined();
+    });
+  }
 
   it("standing-ask-unconfirmed-person: it starts though the matter names only someone Life can't confirm", async () => {
     const s = await requestsOnly();
@@ -698,17 +737,54 @@ describe("what no standing ask covers stays asleep", () => {
     direct();
     advance(MIN);
     seed(write(2));
-    // Her `direct` makes each of her matters listen to her (`openWatchesOf`): that wake is no observer news.
-    const watched = openWatchesOf(
+    // Watch-less `direct` matters synthesize no blind person watch, and a stale `watch` wake is dropped by `isWakeStillActive`.
+    const watchedBefore = openWatchesOf(
       [readMatterById(DIVORCE)].flatMap((m) => m ?? []),
       await readPeople(),
       readIsDirect()
     );
-    expect(watched[0]?.triggers).toContainEqual({
-      from_me: false,
-      person: PARENT,
-    });
+    expect(watchedBefore).toEqual([]);
     const at = clock().toISOString();
+    const staleResult = routeMatterWakes(
+      s.agentService,
+      [
+        {
+          at,
+          eventId: `${DIVORCE}:watch:stale`,
+          matter: DIVORCE,
+          source: {
+            at,
+            channel: "line",
+            chat: "!parent",
+            sender: PARENT,
+            sourceRef: refOf(2),
+          },
+          why: "watch",
+        },
+      ],
+      {
+        isOwnerHolding: () => false,
+        matterFile: MATTER_LOG,
+        matterNow: (id) => id,
+      }
+    );
+    expect(staleResult.queued).toEqual([]);
+    expect(staleResult.unleased).toEqual([]);
+    // Even with an explicit watch, a `watch` wake never qualifies as a standing ask (`why !== "news"`).
+    appendMatterEvent(
+      {
+        at,
+        by: "code",
+        kind: "watch",
+        matterId: DIVORCE,
+        watch: {
+          ends: false,
+          expects: "reply on divorce",
+          triggers: [{ person: PARENT }],
+        },
+      },
+      { file: MATTER_LOG }
+    );
     routeMatterWakes(
       s.agentService,
       [

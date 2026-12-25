@@ -182,6 +182,38 @@ extension View {
     }
 }
 
+/// Rows one under the other, each as wide as the widest needs: a row that fills its width (a quote inside a bubble)
+/// fills theirs, never the whole room available, so a short reply stays a compact chat bubble.
+public struct BubbleHuggingColumn: Layout {
+    public let spacing: CGFloat
+
+    public init(spacing: CGFloat) {
+        self.spacing = spacing
+    }
+
+    private func width(_ room: CGFloat?, _ rows: Subviews) -> CGFloat {
+        rows.map { row in
+            let own = row.sizeThatFits(.unspecified).width
+            return row.sizeThatFits(.init(width: min(own, room ?? own), height: nil)).width
+        }.max() ?? 0
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let width = width(proposal.width, subviews)
+        let heights = subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0)))
+    }
+
+    public func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        var y = bounds.minY
+        let room = ProposedViewSize(width: bounds.width, height: nil)
+        for row in subviews {
+            row.place(at: CGPoint(x: bounds.minX, y: y), proposal: room)
+            y += row.sizeThatFits(room).height + spacing
+        }
+    }
+}
+
 /// What leaves Life for the app that holds a chat or its file ("Open in WhatsApp", "Check in WhatsApp"): `ai` words and
 /// the open mark, one look wherever it shows. Laid out at its words, its 44 pt tap frame reaching past them, so it sits on
 /// the 8 pt rhythm under what it follows.

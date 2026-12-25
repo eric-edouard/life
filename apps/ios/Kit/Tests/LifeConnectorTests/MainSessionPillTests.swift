@@ -1,0 +1,139 @@
+import Foundation
+import LifeThreadState
+import LifeWire
+import Testing
+
+@Suite("Main session pill")
+struct MainSessionPillTests {
+    @Test func forecastAgesWithoutAnotherThreadRead() throws {
+        let read = try ThreadRead.parsed(
+            """
+            {"items":[],"version":"test","mainSession":{"working":false,"compacting":false,
+            "cache":{"state":"likely_warm","completedAt":"2026-12-24T11:58:00.000Z",
+            "forecast":[{"minute":0,"state":"likely_warm"},{"minute":10,"state":"likely_cold"}]}}}
+            """)
+        let cache = try #require(read.mainSession?.cache)
+        let now = try #require(cache.completedAt).addingTimeInterval(600)
+        #expect(
+            MainSessionPillPresentation.formatCache(
+                cache, isWorking: false, isOutOfReach: false, now: now) == "Likely cold, 10m idle")
+    }
+
+    @Test func decodesMainSessionStatusAndUnknownCacheState() throws {
+        let json = """
+            {
+              "items": [],
+              "version": "v1",
+              "mainSession": {
+                "provider": "claudeAgent",
+                "providerName": "Claude",
+                "model": "Opus 4.7",
+                "effort": "High",
+                "compacting": false,
+                "working": false,
+                "context": { "usedTokens": 48000, "maxTokens": 200000, "autoCompactThreshold": 160000 },
+                "cache": {
+                  "state": "warm",
+                  "expiresAt": "2026-12-24T12:10:00.000Z",
+                  "ttlMs": 600000,
+                  "completedAt": "2026-12-24T11:58:00.000Z",
+                  "cachedPercent": 90
+                }
+              }
+            }
+            """
+        let read = try ThreadRead.parsed(json)
+        let session = try #require(read.mainSession)
+        #expect(session.provider == "claudeAgent")
+        #expect(session.providerName == "Claude")
+        #expect(session.model == "Opus 4.7")
+        #expect(session.effort == "High")
+        #expect(session.compacting == false)
+        #expect(session.context?.usedTokens == 48_000)
+        #expect(session.context?.maxTokens == 200_000)
+        #expect(session.cache?.state == .warm)
+        #expect(session.cache?.cachedPercent == 90)
+
+        let unknownJson = """
+            {
+              "items": [],
+              "version": "v2",
+              "mainSession": {
+                "compacting": false,
+                "working": false,
+                "cache": { "state": "future_state" }
+              }
+            }
+            """
+        let unknownRead = try ThreadRead.parsed(unknownJson)
+        #expect(unknownRead.mainSession?.cache?.state == .unknown)
+    }
+
+    @Test func presentationFormatsContextLiveExpiryOfflineAndCompacting() throws {
+        let base = Date(timeIntervalSince1970: 1_798_113_600)  // 2026-12-24T12:00:00Z
+        let expires = base.addingTimeInterval(10 * 60)
+        let completed = base.addingTimeInterval(-2 * 60)
+        let status = MainSessionStatus(
+            provider: "claudeAgent",
+            providerName: "Claude",
+            model: "Opus 4.7",
+            effort: "High",
+            compacting: false,
+            working: false,
+            context: .init(usedTokens: 48_000, maxTokens: 200_000),
+            cache: .init(state: .warm, expiresAt: expires, ttlMs: 600_000, completedAt: completed, cachedPercent: 90)
+        )
+
+        let idle = MainSessionPillPresentation(
+            status: status, settings: nil, isCompacting: false, isWorking: false, isOutOfReach: false, now: base
+        )
+        #expect(idle.modelTitle == "Opus 4.7")
+        #expect(idle.effort == "High")
+        #expect(idle.voiceOverLabel == "Claude, Opus 4.7, High effort")
+        #expect(idle.contextText == "48k / 200k")
+        #expect(idle.context?.fraction == 0.24)
+        #expect(idle.cacheText == "Warm, 10m left")
+
+        // Expiring threshold (<= 5m left for 10m TTL)
+        let expiring = MainSessionPillPresentation(
+            status: status, settings: nil, isCompacting: false, isWorking: false, isOutOfReach: false,
+            now: base.addingTimeInterval(6 * 60)
+        )
+        #expect(expiring.cacheText == "Expiring, 4m left")
+
+        // Expired at expiresAt
+        let expired = MainSessionPillPresentation(
+            status: status, settings: nil, isCompacting: false, isWorking: false, isOutOfReach: false,
+            now: expires
+        )
+        #expect(expired.cacheText == "Expired, 12m idle")
+
+        // Offline suppresses stale warm cache
+        let offline = MainSessionPillPresentation(
+            status: status, settings: nil, isCompacting: false, isWorking: false, isOutOfReach: true, now: base
+        )
+        #expect(offline.cacheText == "Offline")
+
+        // Working suppresses stale warm cache
+        let working = MainSessionPillPresentation(
+            status: status, settings: nil, isCompacting: false, isWorking: true, isOutOfReach: false, now: base
+        )
+        #expect(working.cacheText == "Working")
+
+        // Compacting overrides VoiceOver label
+        let compacting = MainSessionPillPresentation(
+            status: status, settings: nil, isCompacting: true, isWorking: true, isOutOfReach: false, now: base
+        )
+        #expect(compacting.isCompacting == true)
+        #expect(compacting.voiceOverLabel == "Compacting conversation")
+
+        // Missing usage keeps the label but has no invented reading.
+        let unavailable = MainSessionPillPresentation(
+            status: MainSessionStatus(provider: "codex", providerName: "Codex", model: "Synthetic"),
+            settings: nil, isCompacting: false, isWorking: false, isOutOfReach: false, now: base
+        )
+        #expect(unavailable.contextText == "Unknown")
+        #expect(unavailable.context == nil)
+        #expect(unavailable.cacheText == "Unknown")
+    }
+}

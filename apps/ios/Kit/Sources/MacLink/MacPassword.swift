@@ -78,7 +78,10 @@ import Security
     public var canKeep: Bool { hasBiometry() }
 
     /// Whether this phone keeps the password of the computer with this link id: attributes alone, no Face ID.
-    public func isKept(for link: String) -> Bool { links().contains(link) }
+    public func isKept(for link: String) -> Bool { links()?.contains(link) == true }
+
+    /// A blocked metadata read says nothing about whether an already saved password was removed.
+    public func isMissing(for link: String) -> Bool { links()?.contains(link) == false }
 
     /// His tap on Run once. `typed` is what he just typed, nil for the kept one. Face ID comes first every time; `send`
     /// hands the password to the computer once. It is kept only on `accepted`, and a `refused` one is forgotten. When
@@ -114,11 +117,11 @@ import Security
     /// Unpaired, or paired with another computer: every password not named by `link` goes.
     public func sweep(keeping link: String?) {
         sweeps += 1
-        for kept in links() where kept != link { forget(kept) }
+        for kept in links() ?? [] where kept != link { forget(kept) }
     }
 
     /// Whether this phone keeps any: Saved logins shows its one row.
-    public var isKeptAny: Bool { !links().isEmpty }
+    public var isKeptAny: Bool { links()?.isEmpty == false }
 
     /// Replaces what is kept for `link`. False where it couldn't be kept behind Face ID.
     public func keep(_ password: String, for link: String) -> Bool {
@@ -127,9 +130,10 @@ import Security
         return items.add(item) == errSecSuccess
     }
 
-    private func links() -> [String] {
+    private func links() -> [String]? {
         let (status, result) = items.copyMatching(Self.listQuery)
-        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return [] }
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }
         return rows.compactMap { $0[kSecAttrAccount as String] as? String }
     }
 
@@ -175,7 +179,11 @@ import Security
     }
 
     nonisolated static var listQuery: [String: Any] {
-        [
+        // Pairing refresh and status reads run at launch. Only an explicit password read can prompt.
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return [
+            kSecUseAuthenticationContext as String: context,
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
             kSecMatchLimit as String: kSecMatchLimitAll, kSecReturnAttributes as String: true,
         ]

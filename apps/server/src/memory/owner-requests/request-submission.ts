@@ -8,6 +8,7 @@ import { BLOCKS } from "../../wire/answer-blocks";
 import { AnswerIcon } from "../../wire/answer-icon";
 import { MessageDraft, oneLine } from "../asks/draft";
 import { RequestNeed } from "../asks/needs";
+import { ReviewFileInput } from "../asks/review-files";
 
 // What an asker gives for a card (`submitOwnerRequest`, `submit-owner-request.ts`): its shape (`Ask`, strict) and the tool's
 // arguments (`OwnerRequestSubmission`, derived from it, loose where the contract grows). How an agent learns to ask one is
@@ -204,6 +205,8 @@ export const Ask = z
     question: oneLine(120),
     /** The id of the option Life recommends, drawn full width; required of a new card. */
     recommended: z.string().min(1).max(40).optional(),
+    /** Private review files (kept images or PDFs) attached for the owner to inspect before deciding; never sent outward. */
+    reviewFiles: z.array(ReviewFileInput).min(1).max(12).optional(),
     /** The card of yours he asked to change (`requestForOwner.revision_asked`): this one takes its place at once, where it is (`changed`: `edit:words`). */
     revises: z
       .string()

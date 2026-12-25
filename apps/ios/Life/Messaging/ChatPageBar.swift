@@ -5,7 +5,9 @@ import SwiftUI
 /// A chat page's bar: who it is with, leading; each of its networks' own app, trailing, several in one glass.
 struct ChatPageBar: ViewModifier {
     let head: ChatPageHead
+    var zoomFrom: String?
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
+    @Environment(\.pageZoom) private var zoom
     /// The page's width, and where the head's words begin and must end, all as the bar laid them out: on the Duo the
     /// clock and the island share its row, which no width says.
     @State private var width = Self.windowWidth
@@ -90,6 +92,7 @@ struct ChatPageBar: ViewModifier {
             }
             .fillingItsGlass()
             .sharedBackgroundVisibility(head.followsLogo ? .hidden : .automatic)
+            .matchedZoom(zoomFrom, in: zoom)
             if !opens.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     ChatOpenButtons(opens: opens).onGeometryChange(for: Measured.self) { [key] in
@@ -160,5 +163,15 @@ extension ToolbarContent {
     /// Its view reaches the glass's edge, so a face can sit concentric with it (iOS 27); before, the bar's own margins stay.
     @ToolbarContentBuilder fileprivate func fillingItsGlass() -> some ToolbarContent {
         if #available(iOS 27.0, *) { contentMarginsRemoved() } else { self }
+    }
+
+    @ToolbarContentBuilder fileprivate func matchedZoom(_ source: String?, in zoom: Namespace.ID?)
+        -> some ToolbarContent
+    {
+        if let source, let zoom {
+            matchedTransitionSource(id: source, in: zoom)
+        } else {
+            self
+        }
     }
 }

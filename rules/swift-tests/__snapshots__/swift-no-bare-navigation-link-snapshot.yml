@@ -1,0 +1,12 @@
+id: swift-no-bare-navigation-link
+snapshots:
+  "NavigationLink(value: item.id) { Text(\"Open\") }":
+    labels:
+    - source: "NavigationLink(value: item.id) { Text(\"Open\") }"
+      style: primary
+      start: 0
+      end: 47
+    - source: NavigationLink
+      style: secondary
+      start: 0
+      end: 14

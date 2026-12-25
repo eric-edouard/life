@@ -44,16 +44,20 @@ struct SetupRing: View {
 struct SettingsSetupCard: View {
     let setup: SetupProgress
     @Environment(OutsideThreadDoor.self) private var door
+    @State private var zoomScope = UUID()
 
     var body: some View {
+        let ringSource = zoomID(zoomScope, "setupRing")
+        let continueSource = zoomID(zoomScope, "setupContinue")
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             HStack(alignment: .top, spacing: Metrics.Spacing.l) {
                 Button {
-                    door.openSettings(.computerSetup)
+                    door.openSettings(.computerSetup, zoom: .from(ringSource))
                 } label: {
                     SetupRing(setup: setup, size: Metrics.Settings.setupRing, showsCount: true).contentShape(.circle)
                 }
                 .buttonStyle(SpringPressStyle(pressedScale: 0.96))
+                .pageZoomSource(ringSource)
                 .accessibilityLabel("\(setup.words). See all steps")
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     Text("Finish your setup").font(.rowTitle).foregroundStyle(Palette.fg)
@@ -67,9 +71,12 @@ struct SettingsSetupCard: View {
                     home: "Computer setup")
             }
             Button(setup.done == 0 ? "Start" : "Continue") {
-                if let landing = setup.next?.landing { door.open(landing, isRepair: false) }
+                if let landing = setup.next?.landing {
+                    door.open(landing, isRepair: false, zoom: .from(continueSource))
+                }
             }
             .buttonStyle(.pill(.filled, size: .row))
+            .pageZoomSource(continueSource)
             .accessibilityIdentifier(AID.settingsSetupContinue)
         }
         .settingsCard("Finish your setup, \(setup.words)", id: AID.settingsSetup)
@@ -95,7 +102,7 @@ private struct WaitingMark: View {
     private var mark: Glyph.Mark {
         switch alert {
         case .offline: .offline
-        case .leftTyped, .oldUnlock, .outOfReach, .stepStopped, .signedOut: .computer
+        case .leftTyped, .outOfReach, .stepStopped, .signedOut: .computer
         case .memoryAIStopped: .sparkle
         case .accessGone: .lock
         case .backupStopped: .archive
@@ -110,17 +117,19 @@ struct SettingsRestRow: View {
     let setup: SetupProgress?
     @Environment(OutsideThreadDoor.self) private var door
     @AppStorage(SettingsRepairs.key) private var repairs = SettingsRepairs()
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let count = alerts.count + (setup == nil ? 0 : 1)
+        let rowSource = zoomID(zoomScope, "waitingRow")
         if count > 0 {
             Button {
                 if count > 1 {
-                    door.open(.settingsWaiting)
+                    door.open(.settingsWaiting, zoom: .from(rowSource))
                 } else if let alert = alerts.first {
-                    door.fix(alert, in: $repairs)
+                    door.fix(alert, in: $repairs, zoom: .from(rowSource))
                 } else if let landing = setup?.next?.landing {
-                    door.open(landing, isRepair: false)
+                    door.open(landing, isRepair: false, zoom: .from(rowSource))
                 }
             } label: {
                 HStack(spacing: Metrics.Spacing.m) {
@@ -133,6 +142,7 @@ struct SettingsRestRow: View {
                 .frame(minHeight: Metrics.Settings.waiting)
                 .contentShape(.rect)
             }
+            .pageZoomSource(rowSource)
             .buttonStyle(SpringPressStyle(pressedScale: 0.98))
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(AID.settingsWaiting)
@@ -185,7 +195,7 @@ struct SettingsWaitingSheet: View {
                 row(words.title, words.line, id: alert.id) {
                     WaitingMark(alert: alert, size: Metrics.Settings.waitingIcon)
                 } open: {
-                    door.fix(alert, in: $repairs)
+                    door.fix(alert, in: $repairs, zoom: .system)
                 }
             }
             if let setup = needs.setup, let landing = setup.next?.landing {
@@ -196,7 +206,7 @@ struct SettingsWaitingSheet: View {
                 ) {
                     SetupRing(setup: setup, size: Metrics.Settings.waitingIcon)
                 } open: {
-                    door.open(landing, isRepair: false)
+                    door.open(landing, isRepair: false, zoom: .system)
                 }
             }
         }
@@ -248,7 +258,7 @@ struct SetupStepSheet: View {
             if opening.didNotHold, !isDone {
                 Button("Send a problem report") {
                     close()
-                    door.open(.settingsAsk(.problemReport))
+                    door.open(.settingsAsk(.problemReport), zoom: .system)
                 }
                 .buttonStyle(.pill(.quiet))
             }

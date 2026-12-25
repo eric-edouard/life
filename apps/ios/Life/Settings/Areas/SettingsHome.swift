@@ -71,6 +71,7 @@ struct SettingsHome: View {
                         SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
                     }
                 }
+                preferences
             }
         }
         .motion(Motion.standard, value: needs)
@@ -153,7 +154,7 @@ struct SettingsHome: View {
     ) -> some View {
         let id = zoomID(scope, area.rawValue)
         return Button {
-            door.openSettings(.area(area), zoomFrom: id)
+            door.openSettings(.area(area), zoom: .from(id))
         } label: {
             VStack(spacing: Metrics.Spacing.row) {
                 picture().overlay(alignment: .topTrailing) {
@@ -182,24 +183,45 @@ struct SettingsHome: View {
         let id = zoomID(scope, area.rawValue)
         let words = now ?? (isReading ? nil : "Unknown")
         return Button {
-            door.openSettings(.area(area), zoomFrom: id)
+            door.openSettings(.area(area), zoom: .from(id))
         } label: {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                picture().frame(height: Metrics.Settings.tilePicture)
-                Spacer(minLength: Metrics.Spacing.s)
-                Text(area.title).font(.rowTitle).foregroundStyle(Palette.fg)
-                Text(words ?? " ").font(.line).foregroundStyle(Palette.muted)
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, minHeight: Metrics.Settings.tile - Metrics.Spacing.l * 2, alignment: .leading)
-            .padding(Metrics.Spacing.l)
-            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
-            .contentShape(.rect)
+            face(area.title, words, picture: picture)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))
         .pageZoomSource(id)
         .accessibilityLabel([area.title, words, spoken].compactMap(\.self).joined(separator: ", "))
         .accessibilityIdentifier(AID.settingsArea(area.rawValue))
+    }
+
+    /// Preferences, as wide as the grid: what he says and how Life answers.
+    private var preferences: some View {
+        let id = zoomID(scope, "preferences")
+        return Button {
+            door.openSettings(.preferences, zoom: .from(id))
+        } label: {
+            face("Preferences", "Personality and replies") { RepliesPicture() }
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .pageZoomSource(id)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(AID.settingsPreferences)
+    }
+
+    /// A card of Settings home: its picture, what it is and how it stands.
+    private func face<Picture: View>(
+        _ title: String, _ words: String?, @ViewBuilder picture: () -> Picture
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            picture().frame(height: Metrics.Settings.tilePicture)
+            Spacer(minLength: Metrics.Spacing.s)
+            Text(title).font(.rowTitle).foregroundStyle(Palette.fg)
+            Text(words ?? " ").font(.line).foregroundStyle(Palette.muted)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, minHeight: Metrics.Settings.tile - Metrics.Spacing.l * 2, alignment: .leading)
+        .padding(Metrics.Spacing.l)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
+        .contentShape(.rect)
     }
 
     private func automationTitle(_ view: SettingsView?) -> String? {

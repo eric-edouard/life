@@ -400,7 +400,7 @@ public final class OwnerVoiceCandidateBatcher {
 public enum OwnerVoiceRecovery {
     /// Refusal line shown on voice-refused spoken entries (`Palette.fg` in both light and dark modes).
     public static let refusalMessage =
-        "Voice not recognized. Say “Hey Life” to try again."
+        "Life didn’t recognize your voice. Say “Hey Life” to try again."
 
     /// Action button label shared across voice-refused entries and Pendant "Maybe you" rows.
     public static let actionLabel = "That was me"

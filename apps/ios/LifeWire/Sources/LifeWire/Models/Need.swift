@@ -35,8 +35,10 @@ extension RequestForOwner {
         /// An event's place and its popup reminders, in minutes before it starts.
         let place: String?
         let reminders: [Int]?
-        /// An app's name, or who a call reaches.
+        /// An app's name, a place's name, or who a call reaches.
         let name: String?
+        /// A place's street address, as written somewhere (`place`).
+        let address: String?
         /// Set false only when a text need should not carry the copy button (default: copyable).
         let copy: Bool?
         /// What the person a call reaches is to him ("Notary").
@@ -87,6 +89,7 @@ extension RequestForOwner {
             label = try? c.decodeIfPresent(String.self, forKey: .label)
             text = try? c.decodeIfPresent(String.self, forKey: .text)
             name = try? c.decodeIfPresent(String.self, forKey: .name)
+            address = try? c.decodeIfPresent(String.self, forKey: .address)
             role = try? c.decodeIfPresent(String.self, forKey: .role)
             place = try? c.decodeIfPresent(String.self, forKey: .place)
             reminders = try? c.decodeIfPresent([Int].self, forKey: .reminders)
@@ -113,7 +116,8 @@ extension RequestForOwner {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, role, place,
+            case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, address,
+                role, place,
                 reminders, copy,
                 payload, source, account, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps,
                 commandLine,
@@ -253,6 +257,25 @@ extension RequestForOwner {
         public var codeNeed: (text: String, label: String?, canCopy: Bool)? {
             guard kind == .text, let trimmed = text?.wordsOrNil else { return nil }
             return (trimmed, label?.wordsOrNil, copy != false)
+        }
+
+        /// A place need projected into the shared `LifeBlock.Place` model for `PlaceAnswer` / `PlaceBlock`.
+        public var placeBlock: LifeBlock.Place? {
+            guard kind == .place, let placeName = name?.wordsOrNil ?? line.wordsOrNil else { return nil }
+            return LifeBlock.Place(address: address?.wordsOrNil ?? "", name: placeName)
+        }
+
+        /// Explicit HTTPS place links supplied by the server, rejecting non-HTTPS schemes.
+        public var httpsGoogleMapsURL: URL? {
+            googleMapsUrl?.scheme?.lowercased() == "https" ? googleMapsUrl : nil
+        }
+
+        public var httpsAppleMapsURL: URL? {
+            appleMapsUrl?.scheme?.lowercased() == "https" ? appleMapsUrl : nil
+        }
+
+        public var httpsBoltURL: URL? {
+            boltUrl?.scheme?.lowercased() == "https" ? boltUrl : nil
         }
 
         /// A reminder's lead as he reads it: "30 min before", "2 h before", "1 day before".

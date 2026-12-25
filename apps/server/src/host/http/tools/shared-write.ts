@@ -10,7 +10,7 @@ import type { Caller } from "../../connector/tool-call";
 import type { ChatMarksBy } from "../../messaging/chat-marks";
 import type { FaceIdCaller } from "../../owner-requests/face-id-check";
 import type { ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
-import type { Card } from "./submit-request-for-owner";
+import type { OwnerRequestCard } from "./submit-request-for-owner";
 import { submitRequestAtConnector } from "./submit-request-for-owner";
 
 // A shared write: one of the writes both the connector and the agent tool server offer (`correct_memory`, `save_owner_words_to_memory`…), one
@@ -49,12 +49,12 @@ export interface WriteCaller extends Caller {
   ) => boolean;
   submitFaceIdRequest: FaceIdCaller["submitFaceIdRequest"];
   submitRequestForOwner: (
-    ask: Card,
+    ask: OwnerRequestCard,
     isRecentMailAcknowledged?: boolean
   ) => Promise<Record<string, unknown>>;
   /** The main session's alone (`agentToolCallerOf`): asks its card and sends it at once on his words of this turn (`sendCardOnHisAsk`); absent for every other caller. */
   sendOnHisAsk?: (
-    ask: Card,
+    ask: OwnerRequestCard,
     said: string | undefined
   ) => Promise<Record<string, unknown>>;
 }

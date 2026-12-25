@@ -8,6 +8,16 @@ import SwiftUI
 import Translation
 import UIKit
 
+/// Only the visible conversation can claim the room normally used by the tabs.
+enum ChatInteraction: PreferenceKey {
+    enum Value { case idle, typing, reviewing }
+    static let defaultValue = Value.idle
+
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        if value == .idle { value = nextValue() }
+    }
+}
+
 /// What a chat page opens on: a chat or a person's chats merged, the name its row showed (the head's until the page is
 /// read), and the message to open around (a search hit, a link); nil: the newest.
 struct ChatPagePresentation: Hashable {
@@ -33,6 +43,7 @@ struct ChatPage: View {
     @Environment(PartyBook.self) private var parties
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageID) private var pageID
+    @Environment(\.isTopLayer) private var isTopLayer
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
     /// The foot is in view above the field, as the geometry has it.
@@ -52,18 +63,17 @@ struct ChatPage: View {
     @State private var review: TranslationReview?
     /// The message just jumped to (a search hit, a quote), tinted a moment so he sees where he landed.
     @State private var flashed: MessageRef?
-    /// How the page moves now.
-    @State private var phase = ScrollPhase.idle
-    /// He scrolled since the page opened: before that no earlier page is read.
-    @State private var hasScrolled = false
-    /// Within a screen of the oldest message held: the page before it is due.
-    @State private var isNearTop = false
     /// More than a screen above the foot.
     @State private var isFarUp = false
-    /// Keeps what he reads where it is as an earlier page goes in over it.
+    /// Keeps what he reads where it is as an earlier page goes in over it, and holds non-rendered scroll tracking.
     @State private var place = ScrollPlace()
     /// One-shot reveal for send-request arrival, cancelled immediately on manual scroll.
     @State private var draftReveal: ChatDraftReveal
+
+    private struct LayoutMetrics: Equatable {
+        let bottomInset: CGFloat
+        let contentHeight: CGFloat
+    }
 
     init(presentation: ChatPagePresentation) {
         self.presentation = presentation
@@ -84,21 +94,29 @@ struct ChatPage: View {
             .background(Palette.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .toolbar(.hidden, for: .tabBar)
+            .stationaryNavigationBar()
             .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
             .modifier(FollowsDraftReply(target: presentation.target))
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
             // Under the bar, or the composer would lose its own.
             .accessibilityIdentifier(AID.chatPage)
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                ChatComposer(target: presentation.target, review: $review)
+                VStack(spacing: Metrics.Spacing.zero) {
+                    ChatComposer(target: presentation.target, review: $review)
+                    CompactTabsSlot()
+                }
+                .padding(.top, Metrics.Spacing.l)
             }
             // Over the composer too, or it would cover the menu's foot.
             .overlay { lifted }
             .overlay {
                 if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
             }
-            .coordinateSpace(.named(Self.space))
+            .transformPreference(ChatInteraction.self) {
+                [isTopLayer, isReviewing = focus != nil || review != nil] value in
+                if !isTopLayer { value = .idle } else if isReviewing { value = .reviewing }
+            }
+            .background { UIViewRefAnchor { [place] in place.pageView = $0 } }
             .task {
                 // Back from another tab, or from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
@@ -173,6 +191,9 @@ struct ChatPage: View {
         let dividers = page.unreadDividers
         let pauses = page.pauses
         let side = Metrics.Spacing.l
+        let now = life.now()
+        let calendar = Calendar.autoupdatingCurrent
+        let today = calendar.startOfDay(for: now)
         // What he is sending stands under it and says its own.
         let last = page.shown.last?.message.id
         let newest = messaging.sends(presentation.target).outgoing.isEmpty ? last : nil
@@ -186,47 +207,14 @@ struct ChatPage: View {
             VStack(spacing: Metrics.Spacing.zero) {
                 if page.hasEarlier { reading(page.isReadingEarlier) }
                 if page.holdsStart, let first = days.first?.items.first {
-                    CallLine(text: chat.startLine(since: first.message.at, calendar: .autoupdatingCurrent))
+                    CallLine(text: chat.startLine(since: first.message.at, calendar: calendar))
                         .padding(.vertical, Metrics.Spacing.l).padding(.horizontal, side)
                 }
                 ForEach(days) { day in
                     ForEach(day.items) { item in
-                        let arrives = page.arrivals.contains(item.id)
-                        let line: AnyTransition = arrives || item.id == last ? Self.lineArrival : .identity
-                        if item.id == day.items.first?.id || pauses.contains(item.id) {
-                            DateSeparator(
-                                day: chatDayOf(day.day, now: life.now(), calendar: .autoupdatingCurrent),
-                                time: chatTimeOf(item.message.at, calendar: .autoupdatingCurrent)
-                            )
-                            .appears(line, reduced: .identity)
-                        }
-                        if dividers.contains(item.id) {
-                            UnreadDivider().padding(.horizontal, side).appears(line, reduced: .identity)
-                        }
-                        MessageRow(
-                            page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:in:),
-                            focus: { lift($0) }, isFocused: focus?.id == item.id,
-                            isNewest: item.id == newest, isHighlighted: flashed == item.id
-                        )
-                        .padding(.horizontal, side)
-                        .id(item.id)
-                        .onGeometryChange(for: CGRect.self) {
-                            $0.frame(in: .named(ScrollPlace.content))
-                        } action: { [place] frame in
-                            place.frames[item.id] = frame
-                            if phase == .idle, !page.isAtNewest, !isHeadedToFoot, focus == nil,
-                                place.readingAnchor?.id == item.id
-                            {
-                                place.restoreAnchorIfNeeded(validIDs: shownIDs)
-                            }
-                        }
-                        // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
-                        .onScrollVisibilityChange(threshold: 0.5) { isShown in
-                            Task { await page.shows(item.id, isShown) }
-                        }
-                        .modifier(PlaysInSight())
-                        // Outermost, or the row would only fade in.
-                        .appears(arrives ? Self.arrival : .identity, reduced: .identity)
+                        messageItemView(
+                            item: item, day: day, chat: chat, dividers: dividers, pauses: pauses,
+                            last: last, newest: newest, side: side, now: now, today: today, calendar: calendar)
                     }
                 }
                 if page.hasLater { reading(page.isReadingLater) }
@@ -267,14 +255,14 @@ struct ChatPage: View {
             if isAtNewest { place.clearAnchors() }
         }
         .onScrollPhaseChange { _, phase in
-            self.phase = phase
+            place.phase = phase
             if Self.isHis(phase) {
                 isHeadedToFoot = false
                 draftReveal.noteUserScroll()
             }
             // VoiceOver scrolls with no finger.
             if phase == .interacting || (phase != .idle && UIAccessibility.isVoiceOverRunning) {
-                hasScrolled = true
+                place.hasScrolled = true
                 draftReveal.noteUserScroll()
             }
             if phase == .idle { settle() }
@@ -283,7 +271,7 @@ struct ChatPage: View {
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y <= geometry.containerSize.height - geometry.contentInsets.top
         } action: { _, isNear in
-            isNearTop = isNear
+            place.isNearTop = isNear
             readEarlierIfDue()
         }
         // Opened at the newest; then the edge he is at stays still.
@@ -305,20 +293,19 @@ struct ChatPage: View {
         }
         // At the newest the foot sits right over the field. Above the newest, keyboard, media, and incoming layout
         // shifts keep the anchored visible message stationary instead of moving to the foot.
-        .onScrollGeometryChange(for: [CGFloat].self) { geometry in
-            [
-                geometry.contentInsets.bottom.rounded(),
-                geometry.contentSize.height.rounded(),
-                Self.belowSight(geometry).rounded(),
-            ]
+        .onScrollGeometryChange(for: LayoutMetrics.self) { geometry in
+            LayoutMetrics(
+                bottomInset: geometry.contentInsets.bottom.rounded(),
+                contentHeight: geometry.contentSize.height.rounded()
+            )
         } action: { _, now in
-            if phase == .idle,
+            if place.phase == .idle,
                 ChatScrollAnchor.shouldFollowBottom(
-                    isAtNewest: page.isAtNewest, isUserScrolling: Self.isHis(phase),
+                    isAtNewest: page.isAtNewest, isUserScrolling: Self.isHis(place.phase),
                     isHeadedToFoot: isHeadedToFoot, isFocusedOnMessage: focus != nil)
             {
-                place.moveToFoot(over: now[0])
-            } else if !page.isAtNewest, phase == .idle, !isHeadedToFoot, focus == nil {
+                place.moveToFoot(over: now.bottomInset)
+            } else if !page.isAtNewest, place.phase == .idle, !isHeadedToFoot, focus == nil {
                 place.restoreAnchorIfNeeded(validIDs: shownIDs)
             }
             revealDraftIfNeeded()
@@ -330,12 +317,68 @@ struct ChatPage: View {
         .id(page.replacements)
         .onChange(of: page.replacements) {
             position = ScrollPosition(idType: MessageRef.self)
-            hasScrolled = false
+            place.hasScrolled = false
             place.frames = [:]
             place.clearAnchors()
         }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
+    }
+
+    /// One message row with its date/unread dividers, geometry tracking, and read-on-open hook.
+    @ViewBuilder private func messageItemView(
+        item: ChatDisplayItem, day: ChatDisplayDay, chat: ChatPageChat,
+        dividers: Set<MessageRef>, pauses: Set<MessageRef>,
+        last: MessageRef?, newest: MessageRef?, side: CGFloat,
+        now: Date, today: Date, calendar: Calendar
+    ) -> some View {
+        let arrives = page.arrivals.contains(item.id)
+        let line: AnyTransition = arrives || item.id == last ? Self.lineArrival : .identity
+        if item.id == day.items.first?.id || pauses.contains(item.id) {
+            DateSeparator(
+                day: chatDayOf(day.day, now: now, calendar: calendar),
+                time: chatTimeOf(item.message.at, calendar: calendar)
+            )
+            .appears(line, reduced: .identity)
+        }
+        if dividers.contains(item.id) {
+            UnreadDivider().padding(.horizontal, side).appears(line, reduced: .identity)
+        }
+        let hasAnimatedMedia = item.message.sticker != nil || item.message.files.contains { $0.kind == .gif }
+        UnchangedMessageRow(
+            item: item,
+            chat: chat,
+            isFocused: focus?.id == item.id,
+            isNewest: item.id == newest,
+            isHighlighted: flashed == item.id,
+            today: today
+        ) {
+            MessageRow(
+                page: page, item: item, chat: chat, isGroup: chat.isGroup,
+                pageView: { [place] in place.pageView },
+                jump: jump(to:in:),
+                focus: { lift($0) }, isFocused: focus?.id == item.id,
+                isNewest: item.id == newest, isHighlighted: flashed == item.id
+            )
+        }
+        .equatable()
+        .padding(.horizontal, side)
+        .id(item.id)
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(ScrollPlace.content))
+        } action: { [place] frame in
+            place.laidOut(
+                item.id, at: frame,
+                holds: !page.isAtNewest && !isHeadedToFoot && focus == nil && place.phase != .animating,
+                validIDs: shownIDs)
+        }
+        // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
+        .onScrollVisibilityChange(threshold: 0.5) { isShown in
+            page.noteShown(item.id, isShown)
+        }
+        .modifier(ConditionalPlaysInSight(isActive: hasAnimatedMedia))
+        // Outermost, or the row would only fade in.
+        .appears(arrives ? Self.arrival : .identity, reduced: .identity)
     }
 
     /// Another's message landing at the foot (the owner, 23 Dec 2026).
@@ -370,7 +413,7 @@ struct ChatPage: View {
     /// The foot came into view or left it. Non-user layout shifts never hijack a manual reading position back to bottom.
     private func footMoved(isInView: Bool) {
         isAtFoot = isInView
-        let isUserScrolling = Self.isHis(phase)
+        let isUserScrolling = Self.isHis(place.phase)
         let next = ChatScrollAnchor.nextIsAtNewest(
             current: page.isAtNewest, isAtFoot: isInView, isUserScrolling: isUserScrolling,
             isHeadedToFoot: isHeadedToFoot)
@@ -400,9 +443,12 @@ struct ChatPage: View {
         showsTyping = page.isAtNewest
     }
 
-    /// The page before the oldest held, by the thread's rule: only near the top, once he scrolled, never under his finger.
+    /// The page before the oldest held, by the thread's rule: only near the top, once he scrolled, never under his finger
+    /// and never while an earlier prepend is still waiting for its layout shift.
     private func readEarlierIfDue() {
-        guard isNearTop, hasScrolled, phase != .interacting, page.hasEarlier, !page.isReadingEarlier else { return }
+        guard place.isNearTop, place.hasScrolled, place.phase != .interacting, !place.isWaitingForPrependLayout,
+            page.hasEarlier, !page.isReadingEarlier
+        else { return }
         Task {
             await place.keep {
                 await page.readEarlier()
@@ -418,9 +464,6 @@ struct ChatPage: View {
             MessageFocus(focus) { lift(nil) }.transition(.opacity)
         }
     }
-
-    /// The page's own space: where a message is measured and lifted.
-    nonisolated static let space = "chatPage"
 
     /// Lifts a message on his long press, or puts it back.
     private func lift(_ message: FocusedMessage?) {
@@ -472,8 +515,8 @@ struct ChatPage: View {
             hasDraft: hasDraft,
             showsSends: showsSends,
             isAtFoot: isAtFoot,
-            hasScrolled: hasScrolled,
-            isUserScrolling: Self.isHis(phase),
+            hasScrolled: place.hasScrolled,
+            isUserScrolling: Self.isHis(place.phase),
             isFocusedOnMessage: focus != nil
         ) {
             page.goToFoot()
@@ -508,7 +551,7 @@ struct ChatPage: View {
         if page.messages.contains(where: { $0.id == message }) {
             Task { await land(on: message) }
         } else if let there = page.target.pageAround(in: chat) {
-            door.open(.chatPage(ChatPagePresentation(target: there, around: message)))
+            door.open(.chatPage(ChatPagePresentation(target: there, around: message)), zoom: .system)
         } else {
             Task {
                 await page.open(around: message, isJump: true)
@@ -546,18 +589,42 @@ struct ChatPage: View {
     /// The pictures the page shows: the chat's own or its people's, and each group sender's.
     private var pictureIDs: [String] {
         guard let chat else { return [] }
-        let senders = page.messages.compactMap { message -> String? in
-            if case .one(let id)? = message.sender?.picture { return id }
-            return nil
-        }
-        let shown: [String] =
-            switch chat.picture {
-            case .one(let id)?: [id]
-            case .stack(let ids, _)?: ids
-            case nil: []
-            }
+        let senders = page.messages.compactMap { $0.sender?.picture?.oneID }
+        let shown = chat.face.pictureID.map { [$0] } ?? []
         return Set(shown + (chat.isGroup ? senders : [])).sorted()
     }
 
     typealias Item = ChatDisplayItem
+}
+
+/// Skips re-evaluating `MessageRow.body` for unchanged rows when `ChatPage.body` updates (e.g. jump pill or focus).
+private struct UnchangedMessageRow<Content: View>: View, Equatable {
+    let item: ChatPage.Item
+    let chat: ChatPageChat
+    let isFocused: Bool
+    let isNewest: Bool
+    let isHighlighted: Bool
+    let today: Date
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.item == b.item && a.chat == b.chat && a.isFocused == b.isFocused && a.isNewest == b.isNewest
+            && a.isHighlighted == b.isHighlighted && a.today == b.today
+    }
+}
+
+/// Applies `PlaysInSight` only to rows that contain animated media (stickers or GIFs) so plain text bubbles never
+/// invalidate on scroll visibility changes, and lifted copies in `MessageFocus` keep `\.isInSight == true`.
+private struct ConditionalPlaysInSight: ViewModifier {
+    let isActive: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isActive {
+            content.modifier(PlaysInSight())
+        } else {
+            content
+        }
+    }
 }

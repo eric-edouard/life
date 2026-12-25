@@ -10,6 +10,7 @@ import { cardMoved } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { bubblesOf, cursorAt, latestCursorOf } from "../asks/draft";
+import { readBrokenReviewFile } from "../asks/review-files";
 import { chatKeyOf, handedIds, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
 import type { Freshen, OnStep } from "./draft-send-parts";
@@ -238,6 +239,18 @@ async function sendInTurn(
     ownIds = ownIdsOf(readCards(), d, since);
   } catch (e) {
     return await notSentIfStanding(d, (e as Error).message);
+  }
+  if (d.reviewFiles !== undefined && d.reviewFiles.length > 0) {
+    const required = d.reviewFiles.filter(
+      (f) => f.optionId === undefined || d.answer.options.includes(f.optionId)
+    );
+    const broken = await readBrokenReviewFile(required);
+    if (broken !== undefined) {
+      return await notSentIfStanding(
+        d,
+        `required proof "${broken.name}" is unavailable or changed since this request was prepared`
+      );
+    }
   }
   const begun = await inOwnerRequestsTurn(() => {
     const stored = standingOf(d);

@@ -1,7 +1,7 @@
-# Loading states: one spinner, no fake content, sequenced arrivals [IMPLEMENTING]
+# Loading states: one spinner, no fake content, sequenced arrivals [DONE]
 
 Created: 2026-12-22
-Updated: 2026-12-22
+Updated: 2026-12-24
 Branch: t3/loading-state-ux-audit
 Work-Outcome: On the iPhone app outside Inbox and Settings, no screen draws fake content while it loads; each shows what it already knows, then Life's spinner, then its content in order.
 
@@ -84,9 +84,9 @@ No stored data, server, wire or permission changes. Recovery is a revert.
 
 - [x] Plan passed · L1
 - [x] Built · L2
-- [ ] Proven on both phones · L3
+- [x] Proven on both phones · L3
 - [x] Reviewed and landed · L4 (#4690)
-- [ ] Visual review's points · L5
+- [x] Visual review's points · L5 (#4791, #4768)
 
 ## Amendment 1: the visual review (23 Dec 2026, Opus 5.6, captures only)
 
@@ -96,6 +96,15 @@ Ask, matter, person, dark mode and Reduce Motion passed. To land in one follow-u
 - [x] Written: a draft notification out of reach shows the same notice as every page, with Try again.
 - [x] Written: the landing's head holds the initial, so the name doesn't move when the picture comes.
 - [x] Written: under "Couldn't open", the second line gives a reason (Life ran into a problem, or the connection dropped).
-- [ ] Pull to refresh in Messaging: the big title slides behind the pinned search field. The field should follow the pull; needs a live build.
+- [x] Pull to refresh in Messaging: the big title slid behind the pinned search field. Fixed in #4768; #5151 then made the title small and took the search away.
 
 Left as is: iOS shows Life's last screen for a moment while it switches apps, before it hands over the tap. The date pill of a chat fades as it does on every visit.
+
+## Outcome (24 Dec 2026)
+
+Looked at on simulators with made-up data, on main of that day. iPhone 18 Pro: three pulls to refresh, measured in every frame (the spinner never blinks), a thread whose first read fails, a file still loading, and the pages out of reach. iPhone Duo, folded and unfolded: an ask and a matter, loading then loaded.
+
+- Found and fixed: out of reach, the connection toast covered the top of the page's own notice on an ask, a person and a draft. The notice now starts below it.
+- The two `LS1LoadingStatesTests` had never run and could not pass: their made-up Life took 10 s, the time after which the app rightly says it can't reach the computer. They now hold the answer until the wait is checked, and pass.
+- The slow search's spinner (first point of the amendment) went with Messaging's search in #5151.
+- Not looked at: the Duo in dark mode, large text, or half folded; a refresh that fails.

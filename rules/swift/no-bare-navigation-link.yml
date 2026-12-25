@@ -1,0 +1,17 @@
+id: swift-no-bare-navigation-link
+language: Swift
+severity: error
+message: route through OutsideThreadDoor with zoomFrom instead of bare NavigationLink
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+- '**/ForwardSheet.swift'
+- '**/CatalogGallery.swift'
+rule:
+  kind: call_expression
+  has:
+    kind: simple_identifier
+    regex: ^NavigationLink$

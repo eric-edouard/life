@@ -32,9 +32,10 @@ case "still":
 case "release":
     Hands.letGoOfWhatIsLeftDown()
 case "clipboard-read":
-    if let data = try? JSONEncoder().encode(Clipboard.read()) {
+    do {
+        let data = try JSONEncoder().encode(Clipboard.read())
         FileHandle.standardOutput.write(data)
-    } else {
+    } catch {
         exit(1)
     }
 case "clipboard-write":

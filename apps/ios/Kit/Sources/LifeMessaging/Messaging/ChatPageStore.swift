@@ -147,6 +147,9 @@ public final class ChatPageStore {
     public private(set) var shown: [(message: ChatMessage, look: ChatMessage.Look)] = []
     public private(set) var places: [ChatRuns.Place] = []
     public private(set) var days: [ChatDisplayDay] = []
+    /// The messages that follow an hour or more of quiet the same day: a line over each says when (the owner, 23 Dec 2026:
+    /// no time in the bubbles; as Instagram does). Precomputed in `rebuildDisplay` so scrolling never rescans `days`.
+    public private(set) var pauses: Set<MessageRef> = []
     public private(set) var language: String?
     /// Each held message's place in `messages`: a row's ticks compare places without scanning the page. Observed, so
     /// a row redraws its ticks when a message its receipt names arrives after the receipt.
@@ -172,6 +175,14 @@ public final class ChatPageStore {
             }
         }
         days = grouped
+        var builtPauses: Set<MessageRef> = []
+        for day in grouped {
+            for (prev, next) in zip(day.items, day.items.dropFirst())
+            where next.message.at.timeIntervalSince(prev.message.at) >= 3600 {
+                builtPauses.insert(next.id)
+            }
+        }
+        pauses = builtPauses
         language = ChatLanguage.of(
             theirs: messages.reversed().filter { !$0.fromMe && !$0.text.isEmpty }.prefix(30).map(\.text),
             languages: read.value?.chat.languages)
@@ -270,16 +281,6 @@ public final class ChatPageStore {
     /// Typing indicators expire 15 seconds after the latest update.
     public var typing: [String] { list.typing(inChats: chats) }
 
-    /// The messages that follow an hour or more of quiet the same day: a line over each says when (the owner, 23 Dec 2026:
-    /// no time in the bubbles; as Instagram does).
-    public var pauses: Set<MessageRef> {
-        Set(
-            days.flatMap { day in
-                zip(day.items, day.items.dropFirst())
-                    .filter { $1.message.at.timeIntervalSince($0.message.at) >= 3600 }.map(\.1.id)
-            })
-    }
-
     /// Show the first held incoming message after each chat’s opening read position once caught up; none over a message
     /// he watched land, as other chat apps do.
     public var unreadDividers: Set<MessageRef> {
@@ -357,11 +358,13 @@ public final class ChatPageStore {
             return
         }
         let mine = opening
+        let includeHidden = list.showsHiddenInLife()
         guard
             let (answer, asked) = await reads.answer(
                 slot,
-                { [api, target] in
-                    try await api.readMessagingChatPage(target, before: nil, after: nil, around: around, limit: nil)
+                { [api, target, includeHidden] in
+                    try await api.readMessagingChatPage(
+                        target, before: nil, after: nil, around: around, limit: nil, includeHidden: includeHidden)
                 }), mine == opening
         else { return }
         // A jump whose answer lacks its message found nothing either: never the wrong messages in place of his.
@@ -467,11 +470,13 @@ public final class ChatPageStore {
         let mine = opening
         isReadingEarlier = true
         defer { if mine == opening { isReadingEarlier = false } }
+        let includeHidden = list.showsHiddenInLife()
         guard
             let (answer, _) = await reads.answer(
                 "\(slot) earlier",
-                { [api, target] in
-                    try await api.readMessagingChatPage(target, before: cursor, after: nil, around: nil, limit: nil)
+                { [api, target, includeHidden] in
+                    try await api.readMessagingChatPage(
+                        target, before: cursor, after: nil, around: nil, limit: nil, includeHidden: includeHidden)
                 }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
@@ -485,11 +490,13 @@ public final class ChatPageStore {
         let mine = opening
         isReadingLater = true
         defer { if mine == opening { isReadingLater = false } }
+        let includeHidden = list.showsHiddenInLife()
         guard
             let (answer, _) = await reads.answer(
                 "\(slot) later",
-                { [api, target] in
-                    try await api.readMessagingChatPage(target, before: nil, after: cursor, around: nil, limit: nil)
+                { [api, target, includeHidden] in
+                    try await api.readMessagingChatPage(
+                        target, before: nil, after: cursor, around: nil, limit: nil, includeHidden: includeHidden)
                 }), mine == opening, later == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
@@ -540,10 +547,24 @@ public final class ChatPageStore {
 
     // MARK: Read on open
 
-    /// An offscreen arrival must become visible before the page can advance its read position.
-    public func shows(_ message: MessageRef, _ isShown: Bool) async {
+    @discardableResult
+    private func recordShown(_ message: MessageRef, _ isShown: Bool) -> Bool {
         if isShown { onScreen.insert(message) } else { onScreen.remove(message) }
         if isShown, reactionOutOfSight?.message == message { reactionOutOfSight = nil }
+        return isShown && shown.last?.message.id == message
+    }
+
+    /// Synchronous visibility update for scroll performance: avoids spawning a `Task` per message unless the newest
+    /// message just came into view and may advance read-on-open.
+    public func noteShown(_ message: MessageRef, _ isShown: Bool) {
+        if recordShown(message, isShown) {
+            Task { await advanceIfDue() }
+        }
+    }
+
+    /// An offscreen arrival must become visible before the page can advance its read position.
+    public func shows(_ message: MessageRef, _ isShown: Bool) async {
+        recordShown(message, isShown)
         await advanceIfDue()
     }
 
@@ -624,12 +645,13 @@ public final class ChatPageStore {
         var asked = Set(pages.last?.messages.map(\.id) ?? [])
         while let next = messages.last(where: { $0.translation?.pending == true && !asked.contains($0.id) }) {
             asked.insert(next.id)
+            let includeHidden = list.showsHiddenInLife()
             guard
                 let (answer, _) = await reads.answer(
                     "\(slot) translations",
-                    { [api, target] in
+                    { [api, target, includeHidden] in
                         try await api.readMessagingChatPage(
-                            target, before: nil, after: nil, around: next.id, limit: nil)
+                            target, before: nil, after: nil, around: next.id, limit: nil, includeHidden: includeHidden)
                     }), mine == opening, let page = parsed(answer)
             else { return }
             let fresh = Dictionary(page.messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -649,11 +671,13 @@ public final class ChatPageStore {
         guard isOpening ? around == nil : later == nil else { return }
         let resume = resume
         let mine = opening
+        let includeHidden = list.showsHiddenInLife()
         guard
             let (answer, asked) = await reads.answer(
                 "\(slot) newest",
-                { [api, target] in
-                    try await api.readMessagingChatPage(target, before: nil, after: resume, around: nil, limit: nil)
+                { [api, target, includeHidden] in
+                    try await api.readMessagingChatPage(
+                        target, before: nil, after: resume, around: nil, limit: nil, includeHidden: includeHidden)
                 }), mine == opening, isOpening || later == nil
         else { return }
         if resume != nil, case .failure(let error) = answer, error.isRefusal {

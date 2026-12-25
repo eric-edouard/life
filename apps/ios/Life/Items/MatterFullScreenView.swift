@@ -20,6 +20,7 @@ struct MatterPresentation: Identifiable {
 struct MatterFullScreenView: View {
     let presentation: MatterPresentation
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ThreadRequests.self) private var cards
     @Environment(ReadStore<Matter>.self) private var matters
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -29,6 +30,9 @@ struct MatterFullScreenView: View {
     private var read: ReadState<Matter> { matters[presentation.matterId] }
 
     private var isLoading: Bool { read.isAwaitingFirstValue && !life.isOutOfReach }
+    private var isHiddenInLife: Bool {
+        settingsRead.value?.hiddenInLife?.matterIDs.contains(presentation.matterId) == true
+    }
 
     private var knownTitle: String? { read.value?.row.name ?? presentation.title.flatMap { $0.isEmpty ? nil : $0 } }
 
@@ -112,6 +116,11 @@ struct MatterFullScreenView: View {
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+            if isHiddenInLife {
+                Text("Hidden in Life")
+                    .font(.meta)
+                    .foregroundStyle(Palette.muted)
+            }
         }
         .arrivesAfterLoading(presentation.title == nil ? 1 : nil)
     }
@@ -150,7 +159,7 @@ struct MatterFullScreenView: View {
     }
 
     @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
-        let draftRequest = matter.requestsForOwner.first { $0.draft != nil }
+        let draftRequest = matter.requestsForOwner.first { $0.draft != nil && ($0.reviewFiles ?? []).isEmpty }
 
         // 2. The Goal (native when no visual briefing replaces it)
         if matter.activeVisual == nil,
@@ -248,6 +257,18 @@ struct MatterFullScreenView: View {
         // 7b. How Life handles it: his rules on it and the broader ones reaching it.
         HowLifeHandles(
             title: "How Life handles this matter", subject: matter.instructionSubject, name: matter.row.name)
+
+        SettingsRowButton(
+            title: isHiddenInLife ? "Show in Life" : PhoneCopy.hideInLife,
+            detail: isHiddenInLife
+                ? "Hidden from lists, search, widgets, and alerts"
+                : "Keep out of lists, search, widgets, and alerts"
+        ) {
+            let target = HiddenInLifeTarget.matter(id: matter.row.id, name: matter.row.name)
+            let hidden = isHiddenInLife
+            Task { _ = hidden ? await life.showInLife(target) : await life.hideInLife(target) }
+        }
+        .disabled(life.isOutOfReach)
 
         // 8. Durable Conversation (his words told on this matter — always native)
         if !matter.told.isEmpty {
@@ -353,7 +374,7 @@ struct MatterFullScreenView: View {
                             guard startPairing == cards.pairing else { return }
                             await reread()
                         }
-                    }))
+                    }), zoom: .system)
         }
         .disabled(life.isOutOfReach)
     }

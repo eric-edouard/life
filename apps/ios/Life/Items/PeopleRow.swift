@@ -16,7 +16,7 @@ struct PeopleRow: View {
                 title: PhoneCopy.confirmPeople(open.count),
                 marker: .bullet, face: .mark(.person), accessibilityID: AID.peopleRow
             ) {
-                door?.open(.ask(.people(open)), zoomFrom: zoomID(zoomScope))
+                door?.open(.ask(.people(open)), zoom: .from(zoomID(zoomScope)))
             }
             .pageZoomSource(zoomID(zoomScope))
         }

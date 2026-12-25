@@ -39,9 +39,9 @@ struct ComputerSetupPage: View {
             life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders()
         ).alerts
         if let alert = alerts.first(where: { $0.fix.landing == .computerStep(step.id) }) {
-            door.fix(alert, in: $repairs)
+            door.fix(alert, in: $repairs, zoom: .system)
         } else {
-            door.open(.setupStep(.init(id: step.id, isRepair: step.mark == .stopped)))
+            door.open(.setupStep(.init(id: step.id, isRepair: step.mark == .stopped)), zoom: .system)
         }
     }
 }
@@ -156,7 +156,7 @@ private struct StepLeftRow: View {
         switch step.mark {
         case .stopped: "Fix"
         case .waiting: "Waiting"
-        case .left, .skipped, .done, .unknown: step.step.removesUnlock ? "Remove" : "Set up"
+        case .left, .skipped, .done, .unknown: "Set up"
         }
     }
 }
@@ -248,7 +248,7 @@ struct ComputerStepRow: View {
 
     private func open() {
         if step.signsInHere, let door {
-            door.open(.setupStep(step.signInOpening))
+            door.open(.setupStep(step.signInOpening), zoom: .system)
             return
         }
         (isOpening, failure) = (true, nil)
@@ -269,21 +269,20 @@ private struct ComputerStepLine: View {
 
     var body: some View {
         let needsHim = step.status.needsHim
-        let isRemoval = step.removesUnlock && needsHim
         let now = step.status == .waiting ? "Waiting for your computer" : word ?? "Unknown"
         SettingsFactRow(
             title: step.label,
             // What it is for shows only while it asks for something.
-            detail: [isRemoval ? nil : now, needsHim ? step.caption : nil].compactMap(\.self).joined(separator: "\n"),
+            detail: [now, needsHim ? step.caption : nil].compactMap(\.self).joined(separator: "\n"),
             isFlagged: step.status == .broken
         ) {
             if needsHim || step.canOpen {
                 GlassKey(
-                    title: isOpening ? "Opening" : isRemoval ? "Remove" : needsHim ? "Set up" : "Open",
+                    title: isOpening ? "Opening" : needsHim ? "Set up" : "Open",
                     isDisabled: isOpening || isOutOfReach,
                     action: open
                 )
-                .accessibilityLabel(isRemoval ? step.label : needsHim ? "Set up \(step.label)" : "Open \(step.label)")
+                .accessibilityLabel(needsHim ? "Set up \(step.label)" : "Open \(step.label)")
                 .accessibilityHint(step.signsInHere ? "Signs in on this iPhone" : "Opens on your computer")
                 .accessibilityIdentifier(AID.macStep(step.id))
             }

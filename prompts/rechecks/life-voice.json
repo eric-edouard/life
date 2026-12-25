@@ -1,0 +1,28 @@
+{
+  "codeSha256": "cd2480e55e1cafb00f3a176785c7544421d3e026d7789137dd4c5a08dc03dfb6",
+  "engine": "openrouter",
+  "file": "life-voice.v2.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "outcomes": [
+    {
+      "id": "life-voice-slots-compose",
+      "inputSha256": "fd4549692fb3567acb47fb9b0eb0fafa784193666f319eb67f6e69a7ffc75bf7",
+      "outputSha256": "78cce18653833fd6937c538adc4749c9104a01a043b5d76fa37324f287a75238",
+      "passed": true,
+      "systemSha256": "58c170964398eb228bf26b64cedd067a5e126b9555d6c52d67e85b79e2cd7218"
+    },
+    {
+      "id": "life-voice-standing-contract-kept",
+      "inputSha256": "4123b24e1ea9ae8362a4152fa5c23f785524277dc3567561c640769906bfdf13",
+      "outputSha256": "26c4431337d6545369f24944ef4c4b7beabe6dec7a6f3d2bc317df4a7f8b1148",
+      "passed": true,
+      "systemSha256": "58c170964398eb228bf26b64cedd067a5e126b9555d6c52d67e85b79e2cd7218"
+    }
+  ],
+  "outputs": "prompts/rechecks/life-voice.calls.json",
+  "outputsSha256": "1ad6f06469edd2a9b7be51e938fdb7bba25540a450f79b5353a30da9dbb16af5",
+  "promptSha256": "ef0d3cdc4e5d3c4704b35483604dd9f9016bdc7d1ae054f8fd160f3c5f69d26d",
+  "realCalls": 2,
+  "routes": ["openrouter:DeepInfra"]
+}

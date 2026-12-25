@@ -8,6 +8,7 @@
     "Field",
     "Items",
     "Pendant",
+    "Playback",
     "Root",
     "Settings",
     "Toasts"
@@ -102,6 +103,7 @@
     "Connector",
     "Dictation",
     "Export",
+    "Field",
     "Health",
     "HeyLife",
     "Items",

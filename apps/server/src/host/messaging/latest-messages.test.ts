@@ -194,7 +194,9 @@ function buildFold(
     fileTexts: () => options.fileTexts ?? new Map(),
     filtering,
     handlePictures: {},
+    hidden: { chats: new Set(), matters: new Set(), people: new Set() },
     marks,
+    matters: {},
     messagingOf: (source) => messagingBySource.get(source),
     notify: { people: {}, sources: {} },
     people: {

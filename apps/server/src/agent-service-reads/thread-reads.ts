@@ -549,11 +549,11 @@ export function threadEntryProgressOf(
   }
 }
 
-/** Recent undeleted entry ids (newest first) for matching an opaque thread notification pushId. */
+/** Recent undeleted entry ids (newest first) for matching an opaque thread notification pushId: a late reply (`follows`) has its own push. */
 export const recentThreadEntryIds = (db: Database, limit = 1000) =>
   db
     .query<{ id: number }, [number]>(
-      "select id from thread_entry where deleted_at is null and follows is null order by id desc limit ?"
+      "select id from thread_entry where deleted_at is null order by id desc limit ?"
     )
     .all(limit)
     .map((r) => r.id);

@@ -54,19 +54,21 @@ struct SharedWithPage: View {
         }
         DataKept(words: terms(recipient, view).dataKept)
         if recipient.buildsMemory {
-            SettingsRowButton(title: view.setting("engine")?.label ?? "Memory AI") {
-                door.openSettings(.ai(.memory))
-            }
+            SettingsRowButton(
+                title: view.setting("engine")?.label ?? "Memory AI",
+                zooming: { door.openSettings(.ai(.memory), zoom: .from($0)) }
+            )
         }
         if recipient.kind == .someAgents || recipient.kind == .memoryAndSomeAgents {
             if let scopes = view.setting("agentService.scopes") {
-                SettingsRowButton(title: scopes.label) { door.openSetting(scopes) }
+                SettingsRowButton(title: scopes.label, zooming: { door.openSetting(scopes, zoom: .from($0)) })
             }
-            SettingsRowButton(title: "Agents") { door.openSettings(.agents) }
+            SettingsRowButton(title: "Agents", zooming: { door.openSettings(.agents, zoom: .from($0)) })
         } else if recipient.runsAgents {
-            SettingsRowButton(title: view.setting("agentService.defaultSelection")?.label ?? "Agent AI") {
-                door.openSettings(.ai(.agents))
-            }
+            SettingsRowButton(
+                title: view.setting("agentService.defaultSelection")?.label ?? "Agent AI",
+                zooming: { door.openSettings(.ai(.agents), zoom: .from($0)) }
+            )
         }
     }
 
@@ -80,9 +82,10 @@ struct SharedWithPage: View {
         NotShared(what: "Your messages and notes")
         SettingsAside(text: "Microsoft keeps no recordings. They reach it through OpenRouter, which keeps none either.")
         ForEach(DataRecipient.speechKeys.compactMap(view.setting)) { setting in
-            SettingsRowButton(title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key)) {
-                door.openSetting(setting)
-            }
+            SettingsRowButton(
+                title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key),
+                zooming: { door.openSetting(setting, zoom: .from($0)) }
+            )
         }
     }
 
@@ -102,9 +105,10 @@ struct SharedWithPage: View {
                 "Except for “Hey Life”, notification text goes from your computer to your phone, not through Apple. Notifications also pass through Life’s own relay."
         )
         if let siri {
-            SettingsRowButton(title: siri.label, detail: siri.now, id: AID.settingsRow(siri.key)) {
-                door.openSetting(siri)
-            }
+            SettingsRowButton(
+                title: siri.label, detail: siri.now, id: AID.settingsRow(siri.key),
+                zooming: { door.openSetting(siri, zoom: .from($0)) }
+            )
         }
     }
 }

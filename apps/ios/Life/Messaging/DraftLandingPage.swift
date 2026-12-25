@@ -50,7 +50,6 @@ struct DraftLandingPage: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(presentation.isOnMessaging ? .hidden : .automatic, for: .tabBar)
         .modifier(NamedHead(name: presentation.name))
         .task {
             guard landing == nil else { return }
@@ -91,7 +90,7 @@ struct DraftLandingPage: View {
                     ChatPagePresentation(target: target, name: name, waitingSince: began, revealsDraft: true)))
         case let (.fix(request), _):
             door.closeAll(in: .life, animated: false)
-            door.openFix(of: request)
+            door.openFix(of: request, zoom: .system)
         case let (.card, .draft(pushId, _)):
             door.replace(
                 with: .ask(
@@ -117,7 +116,7 @@ private struct NamedHead: ViewModifier {
         if let name {
             content
                 .chatPageHead(
-                    ChatPageHead(faces: ChatFace.of(nil, name: name, kind: nil).faces, name: name, subline: ""))
+                    ChatPageHead(avatar: ChatFace(name: name), subline: ""))
         } else {
             content
         }

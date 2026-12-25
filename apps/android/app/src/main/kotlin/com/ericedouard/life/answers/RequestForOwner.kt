@@ -84,6 +84,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     @Serializable(with = DraftReader::class) val draft: Draft? = null,
     val head: Head? = null,
     val replaces: String? = null,
+    /** Private review/proof files bound to this request revision for inspection before deciding. */
+    val reviewFiles: List<ReviewFile> = emptyList(),
     val isPlan: Boolean = false,
     val plan: List<PlanStep> = emptyList(),
     val gathered: Gathered? = null,
@@ -229,6 +231,22 @@ enum class AnswerIcon(override val wire: String) : WireWord {
 
     /** A draft card's chat as the card heads it. */
     @Serializable data class Head(val network: String, val name: String)
+
+    /** A private review/proof file bound to this request revision (`RequestForOwner.ReviewFile`). */
+    @Serializable data class ReviewFile(
+        val index: Int = 0,
+        val id: String = "",
+        val name: String = "",
+        val mime: String = "",
+        val size: Long = 0,
+        val sha256: String = "",
+        val label: String? = null,
+        val changed: Boolean? = null,
+        val optionId: String? = null,
+        val available: Boolean? = null,
+    ) {
+        val isAvailable: Boolean get() = available != false
+    }
 
     /** One step of a plan: who does it, its words, when, and where it happens. */
     @Serializable data class PlanStep(val text: String, val by: By, val `when`: String? = null, val channel: String? = null) {

@@ -1,5 +1,6 @@
 import LifeNavigation
 import LifeReadState
+import LifeThreadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -30,6 +31,7 @@ private struct ScopeAccounts {
 
 /// AI by project: who may see each one's work, and who starts it.
 struct AIScopesSheet: View {
+    @State private var zoomScope = UUID()
     let close: () -> Void
     @State private var write = AIScopeWrite()
     @Environment(LifeStore.self) private var life
@@ -40,9 +42,11 @@ struct AIScopesSheet: View {
         let view = settings.value
         let setting = view?.setting(AgentScopes.key)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            Text("Use a different AI for one area or project.").font(.titleLight).foregroundStyle(Palette.muted)
+            Text("Use another AI for Ask Life, an area or a project.").font(.titleLight).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            if let view { AskLifeAI(view: view) }
             if let view, let setting, !setting.isUnavailable {
+                SettingsGroupTitle(title: setting.label, isFirst: true)
                 scopes(setting, in: view)
             } else if setting != nil {
                 Text("Unknown").font(.rowTitle).foregroundStyle(Palette.fg)
@@ -51,7 +55,7 @@ struct AIScopesSheet: View {
             }
         }
         .disabled(life.isOutOfReach)
-        .sheetScroll { SheetHeader(title: setting?.label ?? "AI by project", close: close) }
+        .sheetScroll { SheetHeader(title: "Different AI for one thing", close: close) }
         .fittedSheet()
     }
 
@@ -63,12 +67,14 @@ struct AIScopesSheet: View {
         if !list.isEmpty {
             VStack(spacing: Metrics.Spacing.row) {
                 ForEach(list) { scope in
+                    let scopeSource = zoomID(zoomScope, "scope-\(scope.id)")
                     Button {
-                        door.open(.aiSheet(.scope(scope.id)))
+                        door.open(.aiSheet(.scope(scope.id)), zoom: .from(scopeSource))
                     } label: {
                         AIScopeCard(scope: scope, accounts: accounts)
                     }
                     .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                    .pageZoomSource(scopeSource)
                 }
             }
         }
@@ -81,7 +87,7 @@ struct AIScopesSheet: View {
                         + rest.map { (choice: String?.some($0.id), name: $0.name) },
                     selection: String?.none
                 ) { id in
-                    if let id { door.open(.aiSheet(.scope(id))) }
+                    if let id { door.open(.aiSheet(.scope(id)), zoom: .system) }
                 }
             }
         } else if view.agentScopes == nil {
@@ -98,7 +104,60 @@ struct AIScopesSheet: View {
                     title: "Same AI for every project?",
                     message: "Each area and project goes back to your usual AI, and every AI may see its work.",
                     action: "Use default", isDestructive: true
-                ) { write.send(setting, confirmed: true, life: life) { _ in .null } }))
+                ) { write.send(setting, confirmed: true, life: life) { _ in .null } }), zoom: .system)
+    }
+}
+
+/// Ask Life's own AI, when he wants one unlike the rest.
+private struct AskLifeAI: View {
+    let view: SettingsView
+    @State private var edited: AgentMenu?
+    @State private var isSaving = false
+    @State private var failure: String?
+    @Environment(LifeStore.self) private var life
+    @Environment(LifeThread.self) private var thread: LifeThread?
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        let setting = view.setting(SettingsMap.askLifeAI)
+        let choices = (setting?.choices ?? []).filter { $0.value != .null }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            SettingsGroupTitle(title: "Ask Life", isFirst: true)
+            if let setting, !setting.isUnavailable, !choices.isEmpty {
+                let menu = edited ?? AgentMenu(choices: choices, stored: setting.value)
+                AIChoiceLines(menu: menu, usual: "Same as the rest") { next in (edited, failure) = (next, nil) }
+                    .disabled(isSaving)
+                if let edited {
+                    Button("Save") { save(edited, setting) }
+                        .buttonStyle(.pill(.filled, isBusy: isSaving))
+                        .disabled(life.isOutOfReach || (edited.account != nil && edited.draft == nil))
+                }
+            } else {
+                Text("Unknown").font(.line).foregroundStyle(Palette.muted)
+            }
+            if let note = AgentModelSummary(settings: view, mainSession: thread?.mainSession).askLifeSwitchNote {
+                Text(note.text).font(.line).foregroundStyle(note.isFailed ? Palette.flag : Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            SettingsFailure(text: failure)
+        }
+        .onChange(of: setting?.value) { edited = nil }
+    }
+
+    private func save(_ menu: AgentMenu, _ setting: Setting) {
+        let value = menu.account == nil ? .null : AISelection.forAskLife(menu.draft ?? .null)
+        guard !isSaving else { return }
+        Optional(door).change(setting, to: value) { confirmed in
+            guard !isSaving else { return }
+            (isSaving, failure) = (true, nil)
+            Task {
+                let ended = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                Motion.animate {
+                    (failure, isSaving) = (ended.refusal, false)
+                    if ended == .saved { edited = nil }
+                }
+            }
+        }
     }
 }
 
@@ -330,7 +389,7 @@ struct AIScopeSheet: View {
             .confirm(
                 .init(title: title, message: message, action: "Change") {
                     write.send(setting, confirmed: true, life: life, by: change)
-                }))
+                }), zoom: .system)
     }
 
     private func remove(_ scope: AgentScope, _ setting: Setting) {
@@ -342,7 +401,7 @@ struct AIScopeSheet: View {
                     isDestructive: true
                 ) {
                     write.send(setting, confirmed: true, life: life, done: close) { AgentScopes($0).removing(scope.id) }
-                }))
+                }), zoom: .system)
     }
 }
 

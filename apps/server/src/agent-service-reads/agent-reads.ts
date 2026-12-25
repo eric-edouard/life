@@ -101,6 +101,32 @@ export const agentHasEventId = (
     )
     .get(agentId, eventId) !== null;
 
+/** Whether assignment `assignmentId` itself already has `eventId` recorded in `event`. */
+export const assignmentHasEventId = (
+  db: Database,
+  assignmentId: string,
+  eventId: string
+) =>
+  db
+    .query<{ ok: number }, [string, string]>(
+      "select 1 as ok from event where assignment_id = ? and event_id = ? limit 1"
+    )
+    .get(assignmentId, eventId) !== null;
+
+/** Whether any assignment of canonical matter `canonical` (including merged aliases) already has `eventId` recorded in `event`. */
+export const matterHasEventId = (
+  db: Database,
+  canonical: string,
+  eventId: string,
+  matterNow: (id: string) => string = (id) => id
+): boolean =>
+  db
+    .query<{ matter_id: string }, [string]>(
+      "select distinct s.matter_id from event e join assignment s on s.id = e.assignment_id where e.event_id = ? and s.matter_id is not null"
+    )
+    .all(eventId)
+    .some((r) => matterNow(r.matter_id) === canonical);
+
 /**
  * Whether a turn of assignment `assignment` took in a wake of its matter on the message or turn `ref`, as its watch hears
  * one first: consumed, or handed to the turn still open. A wake only queued proves nothing: it may be refused or hidden.
@@ -172,6 +198,14 @@ export const latestTurnOfAgent = (db: Database, id: string) =>
   db
     .query<TurnRow, [string]>(
       `select * from turn where agent_id = ? and ${AGENT_SERVICE_RUN} order by id desc limit 1`
+    )
+    .get(id) ?? undefined;
+
+/** Assignment `id`'s last turn, open or not. */
+export const latestTurnOfAssignment = (db: Database, id: string) =>
+  db
+    .query<TurnRow, [string]>(
+      `select * from turn where assignment_id = ? and ${AGENT_SERVICE_RUN} order by id desc limit 1`
     )
     .get(id) ?? undefined;
 

@@ -1067,6 +1067,66 @@ func wireEntry(
     #expect(MapsApp.apple.url(for: place)?.host() == "maps.apple.com")
 }
 
+@Test func contactBlockParsesOneOrSeveralAndBuildsSafeDialURLs() throws {
+    #expect(LifeBlock.catalog == 6)
+
+    // Single organization contact
+    let singleText = """
+        Here is the restaurant number.
+
+        ```life:contact
+        {"name":"Harbor Grill","number":"+33 1 42 68 50 00","kind":"organization","ref":"life:organization:harbor_grill"}
+        ```
+        """
+    let singleParts = AnswerPart.parts(of: singleText)
+    #expect(singleParts.count == 2)
+    guard case .block(.contact(let single)) = singleParts[1] else {
+        Issue.record("expected contact block")
+        return
+    }
+    #expect(single.count == 1)
+    #expect(single[0].name == "Harbor Grill")
+    #expect(single[0].kind == .organization)
+    #expect(single[0].ref == "organization:harbor_grill")
+    #expect(single[0].profileURL?.absoluteString == "life:organization:harbor_grill")
+    #expect(single[0].dialURL?.absoluteString == "tel:+33142685000")
+
+    // Two contacts (organization + person) in one block
+    let pairText = """
+        Both options are below.
+
+        ```life:contact
+        {"contacts":[{"name":"Harbor Grill","number":"+33 1 42 68 50 01","kind":"organization"},{"name":"Claire Moreau","number":"06 12 34 56 78","ref":"person:claire_moreau"}]}
+        ```
+        """
+    let pairParts = AnswerPart.parts(of: pairText)
+    #expect(pairParts.count == 2)
+    guard case .block(.contact(let pair)) = pairParts[1] else {
+        Issue.record("expected two contacts")
+        return
+    }
+    #expect(pair.count == 2)
+    #expect(pair[0].kind == .organization)
+    #expect(pair[0].dialURL?.absoluteString == "tel:+33142685001")
+    #expect(pair[1].kind == .person)
+    #expect(pair[1].ref == "person:claire_moreau")
+    #expect(pair[1].dialURL?.absoluteString == "tel:0612345678")
+
+    // Rejects non-dialable numbers, missing numbers, empty lists, and URL-injection characters
+    for bad in [
+        #"{"name":"No Number"}"#,
+        #"{"name":"Bad","number":"unavailable"}"#,
+        #"{"name":"Short","number":"12345"}"#,
+        #"{"name":"Injected","number":"+33142685000;postd=99"}"#,
+        #"{"contacts":[]}"#,
+    ] {
+        #expect(LifeBlock(kind: "contact", json: Data(bad.utf8)) == nil)
+    }
+    #expect(LifeBlock.Contact.dialURL(for: "") == nil)
+    #expect(LifeBlock.Contact.dialURL(for: "123٤5678") == nil)
+    #expect(LifeBlock.Contact.dialURL(for: "tel:+33142685000") == nil)
+}
+
 /// Regression case `settings-replayed-answer-applies`: replay receipts have no acts, but still reread settings.
 @MainActor @Test func settingsReplayedAnswerApplies() async throws {
     let life = FakeLife()

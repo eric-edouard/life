@@ -219,13 +219,12 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
     return s;
   };
   let asked = 0;
-  /** The kind of each push owed on what his thread says of the plumber's work, following `entry`. */
+  /** What his thread says of the plumber's work, following `entry`. */
+  const repliesTo = (entry = plumber.entry) =>
+    threadEntriesAskedIn(db, "", "9999").filter((e) => e.follows === entry);
+  /** The kind of each push owed on those. */
   const threadPushes = (entry = plumber.entry) => {
-    const replies = new Set(
-      threadEntriesAskedIn(db, "", "9999")
-        .filter((e) => e.follows === entry)
-        .map((e) => e.id)
-    );
+    const replies = new Set(repliesTo(entry).map((e) => e.id));
     keepOwedPushes();
     return [...owedPushes]
       .filter(([reply]) => replies.has(reply))
@@ -269,6 +268,7 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
     /** The plumber's work as stored now. */
     row: () => rowOf(plumber.assignment),
     t,
+    replies: repliesTo,
     threadPushes,
     tick,
     /** The plumber's agent calls `tool`, which is not refused. */
@@ -433,6 +433,8 @@ const failsAgain = async (
 /** Every way work ends, or gives up, with no `finish_assignment`. */
 const UNFINISHED: {
   end: (c: Handed) => Promise<void>;
+  /** His thread says it with no notification. */
+  isQuiet?: true;
   name: string;
 }[] = [
   {
@@ -461,6 +463,7 @@ const UNFINISHED: {
         c.plumber.assignment,
         "its matter is done"
       ),
+    isQuiet: true,
     name: "its matter closes",
   },
   {
@@ -499,7 +502,7 @@ const UNFINISHED: {
 ];
 
 interface Ending {
-  by: "card" | "thread";
+  by: "card" | "nothing" | "thread";
   isDirect?: true;
   /** What his thread pushes, when it tells him: an answer unless the work stopped without one. */
   kind?: "thread.failed";
@@ -527,7 +530,7 @@ const whileHeld = async (
 
 /** Each of those ends on a card held, one that already notified him, and one withdrawn before it could. */
 const UNFINISHED_ENDINGS: Ending[] = UNFINISHED.flatMap(
-  ({ end, name }): Ending[] => [
+  ({ end, isQuiet, name }): Ending[] => [
     {
       by: "card",
       name: `${name}, its card held`,
@@ -544,7 +547,7 @@ const UNFINISHED_ENDINGS: Ending[] = UNFINISHED.flatMap(
       },
     },
     {
-      by: "thread",
+      by: isQuiet ? "nothing" : "thread",
       kind: "thread.failed",
       name: `${name}, its card then withdrawn`,
       run: async (c) => {
@@ -664,7 +667,7 @@ test.each(
     }))
   )
 )(
-  "asked-news-told-once: at $level, $name: the $by notifies him, never both",
+  "asked-news-told-once: at $level, $name: $by notifies him, never both",
   async ({ by, isDirect, kind = "thread.answered", level, run }) => {
     const c = await handed(isDirect !== true);
     setLevel(level);
@@ -679,6 +682,7 @@ test.each(
       });
     }
     expect(c.threadPushes()).toEqual(by === "thread" ? [kind] : []);
+    expect(c.replies()).toHaveLength(by === "card" ? 0 : 1);
     expect(cardResultsOf(c.agentService.db)).toEqual([]);
   }
 );

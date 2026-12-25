@@ -169,7 +169,7 @@ private struct TextSizeContent: View {
                 .init(
                     title: "Reset text and spacing?",
                     message: "Puts every text and spacing setting back to its default.",
-                    action: "Use standard", isDestructive: true, act: resetAll)))
+                    action: "Use standard", isDestructive: true, act: resetAll)), zoom: .system)
     }
 
     private func resetAll() {

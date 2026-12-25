@@ -81,6 +81,7 @@ export const shownKindOf = (list: string, kind: string) => `${list}: ${kind}`;
 // What draws a kind, named by the view code that does (never a label or a generic word): a kind with no entry is not
 // drawn, except an item state, whose Swift case has its own name.
 export const drawnAs: Record<string, RegExp> = {
+  "answer block: contact": /\bContactBlock\(/,
   "answer block: items": /\bCardList\(/,
   "answer block: phrase": /\bPhraseBlock\(/,
   "answer block: place": /\bPlaceBlock\(/,
@@ -113,6 +114,7 @@ export const drawnAs: Record<string, RegExp> = {
   "main-session act: setting": /\bPhoneSettings\.apply\(/,
   "main-session line: block": /\bAnswerView\(/,
   "main-session line: block_loading": /\bVisualLoadingCanvas\(/,
+  "main-session line: compacting": /\bisCompacting\b/,
   "main-session line: face_id": /\bInlineFaceIDRow\(/,
   "main-session line: reaction": /\blifeReaction\b/,
   "main-session line: status": /\bstage: live\.stage\b/,

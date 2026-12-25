@@ -1,5 +1,5 @@
 import AppKit
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import IOKit
 import IOKit.pwr_mgt
 import OpenDirectory
@@ -12,7 +12,7 @@ private let returnKey: CGKeyCode = 36
 
 /// macOS' lock screen through Accessibility, as the proof measured it on macOS 27.3
 /// (plan/2026-12-23-unlock-options.md, section 3).
-final class MacLockScreen: LockScreen {
+final class MacLockScreen: LockScreen, Sendable {
     init() {
         // One limit for every Accessibility call here: reads, writes, clears and the walk of the window.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1)

@@ -330,6 +330,105 @@ test("a compaction in the run is told once; an earlier run's is not", () => {
   expect(heard).toEqual(["compacted"]);
 });
 
+test("compaction emits compacting active true while running and false on completion or failure", () => {
+  const events: Array<{ active?: boolean; kind: string }> = [];
+  const follower = runFollowerOf("msg_test", {
+    begun: () => undefined,
+    ended: () => undefined,
+    toolStarted: () => undefined,
+    update: (u) => {
+      events.push(
+        u.kind === "compacting"
+          ? { active: u.active, kind: u.kind }
+          : { kind: u.kind }
+      );
+    },
+    used: () => undefined,
+  });
+  follower.hear({
+    event: {
+      payload: {
+        activeAttemptId: "att_1",
+        id: "run_1",
+        ordinal: 1,
+        startedAt: null,
+        status: "running",
+        threadId: "thr_1",
+        userMessageId: "msg_test",
+      },
+      type: "run.updated",
+    },
+    kind: "event",
+    sequence: 1,
+  });
+  follower.hear({
+    event: {
+      payload: {
+        id: "cmp_1",
+        providerTurnId: "pt_1",
+        runId: "run_1",
+        status: "running",
+        type: "compaction",
+      },
+      type: "turn-item.updated",
+    },
+    kind: "event",
+    sequence: 2,
+  });
+  follower.hear({
+    event: {
+      payload: {
+        id: "cmp_1",
+        providerTurnId: "pt_1",
+        runId: "run_1",
+        status: "completed",
+        type: "compaction",
+      },
+      type: "turn-item.updated",
+    },
+    kind: "event",
+    sequence: 3,
+  });
+  // Second compaction interrupted by run failure still restores compacting to false.
+  follower.hear({
+    event: {
+      payload: {
+        id: "cmp_2",
+        providerTurnId: "pt_1",
+        runId: "run_1",
+        status: "in_progress",
+        type: "compaction",
+      },
+      type: "turn-item.updated",
+    },
+    kind: "event",
+    sequence: 4,
+  });
+  follower.hear({
+    event: {
+      payload: {
+        activeAttemptId: "att_1",
+        id: "run_1",
+        ordinal: 1,
+        startedAt: null,
+        status: "failed",
+        threadId: "thr_1",
+        userMessageId: "msg_test",
+      },
+      type: "run.updated",
+    },
+    kind: "event",
+    sequence: 5,
+  });
+  expect(events).toEqual([
+    { active: true, kind: "compacting" },
+    { active: false, kind: "compacting" },
+    { kind: "compacted" },
+    { active: true, kind: "compacting" },
+    { active: false, kind: "compacting" },
+  ]);
+});
+
 test("a run's todo_list item is its plan; another run's is ignored", () => {
   const plans: unknown[] = [];
   const follower = runFollowerOf("msg_test", {

@@ -9,6 +9,7 @@ import ScreenRules
     /// This only ends a view the host lost: past the host's own limits, up to 15 s for the first picture, then 10 s for
     /// the phone's first word, each noticed within a second (`START_MS`, `hearEveryMs`).
     private static let longestSilence = 30.0
+    private static let clipboardTimeout: Duration = .seconds(1)
 
     private let capture = Capture()
     private var hands = ScreenHand()
@@ -100,7 +101,8 @@ import ScreenRules
         clipboardInFlight = true
         clipboardGen &+= 1
         let gen = clipboardGen
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+        Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: Self.clipboardTimeout) } catch { return }
             guard let self, self.clipboardGen == gen, self.clipboardInFlight else { return }
             self.clipboardGen &+= 1
         }

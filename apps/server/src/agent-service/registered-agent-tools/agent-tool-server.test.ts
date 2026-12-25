@@ -386,11 +386,14 @@ test("the contract: the local worker checks host access; a second Life's has its
   }
   for (const text of [own, second]) {
     expect(text).toContain("The one gate");
-    // No plan card (his yes of 25 Nov 2026): work first, ask only what is his; Life's voice on every card.
+    // No plan card (his yes of 25 Nov 2026): work first, ask only what is his.
+    // Editable Life's voice is delivered once via readInForce (#5416), not duplicated in the worker brief.
     expect(text).toContain("Ask Test only what is Test's");
-    expect(text).toContain("Life's voice: Life's voice, in every answer");
+    expect(text).not.toContain("Life's voice:");
     expect(text).toContain("name the one you act on");
-    expect(text).toContain("never a Monitor");
+    expect(text).toContain(
+      "For follow-up, use `set_assignment_wake_conditions`"
+    );
     expect(text).toContain("When Test writes in your session, answer there");
     expect(text).toContain("a yes in chat is not enough");
     expect(text).toContain("anything needing Test's answer goes on a card");

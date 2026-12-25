@@ -159,12 +159,10 @@ extension OutsideThread: TabbedPage {
     /// An Ask page's id: `ThreadRequests` reads the top one's ask from them (`openRef(onTop:)`).
     var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
 
-    /// A chat page: its composer at the bottom, the tabs hide (in regular width the page hides the system's itself,
-    /// `ChatPage`'s `.toolbar(.hidden, for: .tabBar)`).
+    /// Full-screen previews hide compact tabs and their own system tab bar.
     var hidesTabs: Bool {
         switch self {
-        case .chatPage: true
-        case .draftLanding(let landing): landing.isOnMessaging
+        case .file, .artifact: true
         default: false
         }
     }
@@ -180,7 +178,7 @@ extension OutsideThread: TabbedPage {
     /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
     /// (`ThreadView`). Zero once he said "Later".
     var interviewAsks = 0
-    var settingsPath: [SettingsPath] {
+    var settingsPath: [SettingsStep] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }
     }
@@ -250,7 +248,7 @@ extension OutsideThread: TabbedPage {
     /// Whether the Settings Updates page is currently uncovered in front.
     var isHostUpdatesInFront: Bool {
         if let top = modals.last {
-            return top.what.modalNavigation == .settings && settingsPath.last == .updates
+            return top.what.modalNavigation == .settings && settingsPath.last?.page == .updates
         }
         let path = selectedTab == .life ? lifePath : messagingPath
         guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .settingsPage(.updates) = top.what else {
@@ -264,14 +262,36 @@ extension OutsideThread: TabbedPage {
     }
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
-    func open(_ what: OutsideThread, animated: Bool = true, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
-        animate(animated) { pages.open(what, zoomFrom: zoomFrom, closed: closed) }
+    func open(_ what: OutsideThread, animated: Bool = true, zoom: ZoomOrigin, closed: (() -> Void)? = nil) {
+        animate(animated) { pages.open(what, zoomFrom: zoom.sourceID, closed: closed) }
     }
 
     /// Leave Settings or chat info for a request's page, keeping the current tab and its conversation underneath.
-    func openAsk(_ ask: AskPresentation) {
+    func openAsk(_ ask: AskPresentation, zoom: ZoomOrigin) {
         pages.closeModal(from: 0)
-        open(.ask(ask))
+        open(.ask(ask), zoom: zoom)
+    }
+
+    /// Opens a hidden person's profile from Settings → Privacy → Hidden as its neutral private route.
+    func openHiddenPerson(ref: String, name: String, zoom: ZoomOrigin, closed: (() -> Void)? = nil) {
+        pages.closeModal(from: 0)
+        open(.profile(ProfilePresentation(ref: ref, name: name)), zoom: zoom, closed: closed)
+    }
+
+    /// Opens a hidden chat from Settings → Privacy → Hidden as its neutral private route.
+    func openHiddenChat(ref: ChatRef, name: String, zoom: ZoomOrigin, closed: (() -> Void)? = nil) {
+        pages.closeModal(from: 0)
+        open(.chatPage(ChatPagePresentation(target: .chat(ref), name: name)), zoom: zoom, closed: closed)
+    }
+
+    /// Opens a hidden Matter from Settings → Privacy → Hidden as its neutral private route.
+    func openHiddenMatter(
+        id: String, name: String, pairing: Int, zoom: ZoomOrigin, closed: (() -> Void)? = nil
+    ) {
+        pages.closeModal(from: 0)
+        open(
+            .matter(MatterPresentation(matterId: id, title: name, origin: nil, client: nil, pairing: pairing)),
+            zoom: zoom, closed: closed)
     }
 
     /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.
@@ -289,10 +309,10 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.closeOverlays() }
     }
 
-    /// Selects `tab`, pops its pushed pages if already selected, or reports `.scrollToLatest` at Life's root.
+    /// Selects `tab`, pops its pushed pages if already selected, and does nothing when already at root.
     @discardableResult
     func selectOrReselect(_ tab: AppTab, animated: Bool = true) -> TabReselectAction {
-        var action: TabReselectAction = .none
+        var action: TabReselectAction = .noChange
         animate(animated) { action = pages.selectOrReselect(tab) }
         return action
     }
@@ -307,6 +327,21 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.closeAll() }
     }
 
+    /// Every chat target currently mounted on either tab's stack.
+    var openChatTargets: Set<ChatPageTarget> {
+        Set(shown.compactMap { if case .chatPage(let page) = $0.what { page.target } else { nil } })
+    }
+
+    /// Dismisses hidden pushed pages, modals, and `Settings → Privacy → Hidden` without animation on background reset.
+    @discardableResult
+    func dismissHiddenPages(isHidden: (OutsideThread) -> Bool) -> Bool {
+        var didDismiss = false
+        animate(false) {
+            didDismiss = pages.dismissPages(where: isHidden, popHiddenSettingsPath: { $0 == .privacy(.hidden) })
+        }
+        return didDismiss
+    }
+
     fileprivate func closeModal(from level: Int) { pages.closeModal(from: level) }
 
     private func animate(_ animated: Bool, _ change: () -> Void) {
@@ -314,6 +349,23 @@ extension OutsideThread: TabbedPage {
         transaction.disablesAnimations = !animated
         withTransaction(transaction, change)
     }
+}
+
+/// Where a screen transition originates: either a tapped UI element (`pageZoomSource`) or a non-tapped system event
+/// (push notification, deep link, confirmation, picker, programmatic redirect). Required on `door.open*` so no new
+/// user-tapped screen transition can accidentally omit native zoom.
+enum ZoomOrigin: Hashable, Sendable {
+    case from(String)
+    case system
+
+    var sourceID: String? {
+        switch self {
+        case .from(let id): id
+        case .system: nil
+        }
+    }
+
+    static func of(_ id: String?) -> ZoomOrigin { id.map(ZoomOrigin.from) ?? .system }
 }
 
 extension View {
@@ -324,19 +376,26 @@ extension View {
     }
 }
 
+struct PageTransition: ViewModifier {
+    let source: String?
+    @Environment(\.pageZoom) private var zoom
+
+    func body(content: Content) -> some View {
+        if let source, let zoom {
+            content.navigationTransition(.zoom(sourceID: source, in: zoom))
+        } else {
+            content
+        }
+    }
+}
+
 /// One page pushed over the thread: an Ask, Matter or Profile, on the thread's ground. It keeps what it shows while
 /// the system slides it away, after the door has let it go.
 struct OverlayPage: View {
     let door: OutsideThreadDoor
     let page: OutsideThreadDoor.Shown
-    @Environment(\.pageZoom) private var zoom
-
     var body: some View {
-        if let id = page.zoomFrom, let zoom {
-            content.navigationTransition(.zoom(sourceID: id, in: zoom))
-        } else {
-            content
-        }
+        content.modifier(PageTransition(source: page.zoomFrom))
     }
 
     private var content: some View {
@@ -361,6 +420,7 @@ struct OverlayPage: View {
         .id(page.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg.ignoresSafeArea())
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         .toastsUnderHeader()
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
         .environment(\.pageID, page.id)
@@ -422,7 +482,15 @@ private struct ModalLevel: ViewModifier {
             .fullScreenCover(
                 item: Binding(get: { fullScreen }, set: { if $0 == nil { door.closeModal(from: level) } })
             ) { shown in
-                AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
+                let page = AnyView(
+                    sheetPage(shown.what)
+                        .scrollEdgeEffectStyle(.soft, for: .vertical)
+                        .modifier(Self(level: level + 1)))
+                if let id = shown.zoomFrom, let zoom {
+                    page.navigationTransition(.zoom(sourceID: id, in: zoom))
+                } else {
+                    page
+                }
             }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
                 if case .photos(let picked) = shown.what {
@@ -434,7 +502,10 @@ private struct ModalLevel: ViewModifier {
                     .id(shown.id)
                     .modifier(Self(level: level + 1))
                 } else {
-                    let page = AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
+                    let page = AnyView(
+                        sheetPage(shown.what)
+                            .scrollEdgeEffectStyle(.soft, for: .vertical)
+                            .modifier(Self(level: level + 1)))
                     if let id = shown.zoomFrom, let zoom {
                         page.navigationTransition(.zoom(sourceID: id, in: zoom))
                     } else {
@@ -488,7 +559,7 @@ private struct ModalLevel: ViewModifier {
         case .pendantReplace:
             ReplaceSheet {
                 door.closeModal(from: level)
-                door.open(.pendantPair)
+                door.open(.pendantPair, zoom: .system)
             }
             .sheetStack()
         case .pairOtherOptions:

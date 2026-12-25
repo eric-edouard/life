@@ -373,7 +373,7 @@ class DraftReplyAndChatDraftsTest {
 
     @Test fun whyNotSendRespectsLifeNetworkMailGuessRedraftAndUnshownFields() {
         val waDown = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "disconnected", why = "Phone link off"))
-        val waOk = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "connected"))
+        val waOk = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "ready"))
 
         assertEquals("Your computer is offline", draft().whyNotSend(DRAWN_DRAFT_FIELDS, true, true, waOk))
         assertEquals("Phone link off.", draft().whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waDown))

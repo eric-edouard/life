@@ -40,7 +40,10 @@ struct PicturesBlock: View {
     var body: some View {
         let made = made
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            ForEach(made, id: \.file.id) { MadePicture(ref: $0.ref, file: $0.file, sample: samplePicture) }
+            let allFiles = made.map(\.file)
+            ForEach(made, id: \.file.id) {
+                MadePicture(ref: $0.ref, file: $0.file, siblings: allFiles, sample: samplePicture)
+            }
             if made.count < refs.count { faces }
         }
     }
@@ -53,7 +56,7 @@ struct PicturesBlock: View {
                         Button {
                             door?.open(
                                 .profile(ProfilePresentation(ref: ref, name: party.name)),
-                                zoomFrom: zoomID(zoomScope, ref))
+                                zoom: .from(zoomID(zoomScope, ref)))
                         } label: {
                             VStack(spacing: Metrics.Spacing.xs) {
                                 Face(
@@ -77,6 +80,7 @@ struct PicturesBlock: View {
 private struct MadePicture: View {
     let ref: String
     let file: ThreadFile
+    var siblings: [ThreadFile] = []
     var sample: UIImage?
     @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -110,9 +114,20 @@ private struct MadePicture: View {
         // Read once a pass: the cache may let it go between two reads.
         let image = image
         Button {
-            door?.open(
-                .file(FilePresentation(name: "Picture", source: .ask(file), preview: image)),
-                zoomFrom: zoomID(zoomScope, file.id))
+            let presentation: FilePresentation
+            if siblings.count > 1, let initialIndex = siblings.firstIndex(where: { $0.id == file.id }) {
+                let items = siblings.map { sibling in
+                    FileItem(
+                        name: "Picture",
+                        source: .ask(sibling),
+                        preview: sibling.id == file.id ? image : Thumbnails.image("made-\(sibling.id)")
+                    )
+                }
+                presentation = FilePresentation(items: items, initialIndex: initialIndex)
+            } else {
+                presentation = FilePresentation(name: "Picture", source: .ask(file), preview: image)
+            }
+            door?.open(.file(presentation), zoom: .from(zoomID(zoomScope, file.id)))
         } label: {
             Palette.tint
                 .aspectRatio(tile.width / tile.height, contentMode: .fit)

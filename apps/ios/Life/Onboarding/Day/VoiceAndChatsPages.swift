@@ -118,9 +118,9 @@ struct ChatsPage: View {
         if app.canAddFromPhone == true || app.setup == .unknown
             || (app.canReconnectFromPhone == true && !app.needsFullDiskAccess)
         {
-            door.open(.settings(.reconnectNetwork(network)))
+            door.open(.settings(.reconnectNetwork(network)), zoom: .system)
         } else {
-            door.open(.setupStep(.init(id: app.id, isRepair: false)))
+            door.open(.setupStep(.init(id: app.id, isRepair: false)), zoom: .system)
         }
     }
 }

@@ -1,4 +1,16 @@
 {
+  "contact": {
+    "body": {
+      "contacts": [
+        {
+          "kind": "organization",
+          "name": "Made Up Clinic",
+          "number": "+33 1 42 68 50 00"
+        }
+      ]
+    },
+    "kind": "contact"
+  },
   "items": {
     "body": ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     "kind": "items"

@@ -124,16 +124,82 @@ private func choices() throws -> [Setting.Choice] {
 }
 
 @Test func everyAIUsageSettingOpensItsOwnPage() throws {
-    let keys = [SettingsMap.memoryAI, SettingsMap.agentAI, SettingsMap.spendingLimit, SettingsMap.limits[1]]
+    let keys = [
+        SettingsMap.memoryAI, SettingsMap.agentAI, SettingsMap.askLifeAI, SettingsMap.spendingLimit,
+        SettingsMap.limits[1],
+    ]
     let rows = keys.map { #"{"key":"\#($0)","label":"","section":"ai","value":1,"isChanged":false}"# }
     let text = #"{"sections":[{"id":"ai","title":"AI"}],"settings":[\#(rows.joined(separator: ","))]}"#
     let view = try JSONDecoder.json().decode(SettingsView.self, from: Data(text.utf8))
     #expect(SettingsMap.place(of: keys[0], in: view)?.path == [.area(.aiUsage), .ai(.memory)])
-    #expect(SettingsMap.place(of: keys[1], in: view)?.path == [.area(.aiUsage), .ai(.agents)])
-    #expect(SettingsMap.place(of: keys[2], in: view)?.path == [.area(.aiUsage), .ai(.spendingLimit)])
-    let limit = SettingsMap.place(of: keys[3], in: view)
-    #expect(limit?.path == [.area(.aiUsage), .more(.aiUsage), .ai(.limits)] && limit?.setting == keys[3])
+    #expect(SettingsMap.place(of: keys[1], in: view) == .init(path: [.area(.aiUsage), .ai(.agents)], setting: nil))
+    #expect(SettingsMap.place(of: keys[2], in: view) == .init(path: [.area(.aiUsage), .ai(.agents)], setting: nil))
+    #expect(SettingsMap.place(of: keys[3], in: view)?.path == [.area(.aiUsage), .ai(.spendingLimit)])
+    let limit = SettingsMap.place(of: keys[4], in: view)
+    #expect(limit?.path == [.area(.aiUsage), .more(.aiUsage), .ai(.limits)] && limit?.setting == keys[4])
     #expect(SettingsMap.place(of: "ai", in: view)?.path == [.area(.aiUsage)])
+}
+
+@Test func agentModelSummaryResolvesWhatRunsAndSwitches() throws {
+    let inheritedJson = """
+        {"sections":[{"id":"agents","title":"Agents"}],
+         "settings":[
+           {"key":"agentService.defaultSelection","label":"Agent AI","section":"agents",
+            "value":{"instanceId":"a","model":"big-1","options":[{"id":"effort","value":"high"}]},"isChanged":true},
+           {"key":"agentService.roleSelections","label":"Ask Life AI","section":"agents",
+            "value":null,"isChanged":false}
+         ],
+         "aiOverview":{
+           "at":"2026-12-21T12:00:00Z","memory":{"provider":"OpenRouter"},
+           "askLife":{"effective":"Claude · Big · High","configured":"Same as agents","source":"inherited_agents","instanceId":"a"},
+           "agents":{"effective":"Claude · Big · High","configured":"Chosen by you","instanceId":"a"}
+         }}
+        """
+    let inheritedView = try JSONDecoder.wire.decode(SettingsView.self, from: Data(inheritedJson.utf8))
+    let inherited = AgentModelSummary(settings: inheritedView)
+    #expect(inherited.askLifeResolved == "Claude, Big, High")
+    #expect(inherited.agentsResolved == "Claude, Big, High")
+    #expect(inherited.isAskLifeCustom == false)
+    #expect(inherited.rowSummary == "Claude, Big, High")
+
+    let liveSession = try JSONDecoder.wire.decode(
+        MainSessionStatus.self,
+        from: Data(
+            """
+            {"working":false,"compacting":false,"provider":"claudeAgent","providerName":"Claude",
+             "model":"Opus 4.7","effort":"High",
+             "pendingSwitch":{"status":"pending","target":"ChatGPT · GPT-5","reason":"waiting for next turn"}}
+            """.utf8))
+    let live = AgentModelSummary(settings: inheritedView, mainSession: liveSession)
+    #expect(live.askLifeResolved == "Claude, Opus 4.7, high effort")
+    #expect(
+        live.askLifeSwitchNote
+            == .init(text: "Switching to ChatGPT · GPT-5 on your next message: waiting for next turn", isFailed: false))
+
+    let customJson = """
+        {"sections":[{"id":"agents","title":"Agents"}],
+         "settings":[
+           {"key":"agentService.defaultSelection","label":"Agent AI","section":"agents",
+            "value":{"instanceId":"a","model":"big-1"},"isChanged":true},
+           {"key":"agentService.roleSelections","label":"Ask Life AI","section":"agents",
+            "value":{"main":{"instanceId":"b","model":"other"}},"isChanged":true}
+         ],
+         "aiOverview":{
+           "at":"2026-12-21T12:00:00Z","memory":{"provider":"OpenRouter"},
+           "askLife":{"effective":"ChatGPT · Other","configured":"Chosen by you","source":"custom","instanceId":"b",
+             "switch":{"status":"failed","target":"ChatGPT · Other","reason":"account signed out"}},
+           "agents":{"effective":"Claude · Big","configured":"Chosen by you","instanceId":"a"}
+         }}
+        """
+    let customView = try JSONDecoder.wire.decode(SettingsView.self, from: Data(customJson.utf8))
+    let custom = AgentModelSummary(settings: customView)
+    #expect(custom.isAskLifeCustom == true)
+    #expect(custom.askLifeResolved == "ChatGPT, Other")
+    #expect(custom.agentsResolved == "Claude, Big")
+    #expect(
+        custom.askLifeSwitchNote
+            == .init(text: "Could not switch to ChatGPT · Other: account signed out", isFailed: true))
+    #expect(custom.rowSummary == "Claude, Big. Ask Life: ChatGPT, Other")
 }
 
 @Test func whatAnAccountKeepsIsSaidOnlyWhereLifeKnows() {

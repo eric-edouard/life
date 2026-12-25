@@ -26,7 +26,7 @@ object CardNotification {
 
     fun title(card: RequestForOwner): String {
         val draft = card.draft
-        if (draft == null || draft.isMail || draft.reaction != null || draft.replacesMessage != null) return card.title
+        if (draft == null || draft.isMail || draft.reaction != null || draft.replacesMessage != null || card.reviewFiles.isNotEmpty()) return card.title
         return "Draft for ${DraftDestination.shownName(draft.to, card.isRecipientGuessed)} is ready"
     }
 
@@ -66,13 +66,15 @@ object CardNotification {
     fun isOneTap(option: Option, card: RequestForOwner): Boolean =
         !card.isForTheCard && (!card.multiSelect || option.plainNo) && card.group != RequestForOwnerGroup.VOICE && option.takes == null &&
             !option.outgoing && option.ends == null && !option.showsComputer && !option.adds &&
+            !card.requiresProofReview(option) &&
             (!option.looks || card.doneSeenBy == DoneSeenBy.ACCESS) &&
             !card.isHandOver(option) && !card.createsOrganizationBySheet(option)
 
     /** Sends the draft `body` shows, on the tap alone: one that needs a check of him, or shows less than it sends, waits for the card. */
     private fun sendOption(card: RequestForOwner): Option? = card.options.firstOrNull {
         it.outgoing && it.takes == null && !card.isForTheCard && !it.showsComputer &&
-            !card.multiSelect && card.draft != null && card.draft.replacesMessage == null && card.canSend(DRAWN)
+            !card.multiSelect && card.draft != null && card.draft.replacesMessage == null &&
+            !card.requiresProofReview(it) && card.canSend(DRAWN)
     }
 
     private val RequestForOwner.takesReply get() = takesOwnWords && !isForTheCard

@@ -124,6 +124,8 @@ export interface MatterRow {
 
 /** What the main session is told of a running matter: fields of the gateway's row, so one renamed there fails the compile. */
 export const RunningMatter = z.object({
+  agent: z.string().optional(),
+  goal: z.object({ text: z.string() }).optional(),
   id: z.string(),
   lastStep: z.object({ day: z.string(), text: z.string() }).optional(),
   lastStepAt: z.string().optional(),
@@ -138,7 +140,7 @@ export const RunningMatter = z.object({
   needsYou: z.boolean(),
   nextStep: z.object({ text: z.string().optional() }).optional(),
   status: z.string(),
-} satisfies Partial<Record<keyof MatterRow | "needsYou", z.ZodType>>);
+} satisfies Partial<Record<keyof MatterRow | "needsYou" | "agent", z.ZodType>>);
 export type RunningMatter = z.infer<typeof RunningMatter>;
 
 /** A matter's project as the readers give it: its id, name and status as stored in his directory. */

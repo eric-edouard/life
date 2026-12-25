@@ -758,7 +758,8 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
 }
 
 /// Case `tab-badge-reads-outside-messaging`: with Life selected, page one is read at launch and on foreground, on a
-/// card push, and every 60 s while active; none in the background, none by the badge while Messaging is in front.
+/// card push, and every 60 s while active; none in the background, none by the badge loop while Messaging is in front
+/// (a foreground card push still refreshes the list inline for draft indicators).
 @Test @MainActor func tabBadgeReadsOutsideMessaging() async throws {
     let life = FakeLife()
     life.listed = { _ in try listText(["a"], unreadChats: 4) }
@@ -784,14 +785,24 @@ private let (w1, w2, t1, t2) = ("chat:whatsapp|w1", "chat:whatsapp|w2", "chat:te
 
     store.follow(isActive: true, tab: .life)  // foreground
     try await until { reads() == 4 }
-    // Messaging in front: the poll keeps the list live, the badge loop stops.
+    // Messaging in front: the poll keeps the list live and the 60 s badge loop stops.
     store.follow(isActive: true, tab: .messaging)
     await settle()
+    #expect(clock.held.waiting == 0)
     clock.advance()
-    await store.cardPushed()
     await settle()
     #expect(reads() == 4)
-    #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil, "v1", "v1", "v1"])
+
+    // A foreground card push still refreshes the list inline while Messaging is active (badges + draft indicators).
+    await store.cardPushed()
+    await settle()
+    #expect(reads() == 5)
+    #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil, "v1", "v1", "v1", "v1"])
+
+    store.follow(isActive: false, tab: .messaging)
+    await settle()
+    await store.cardPushed()
+    #expect(reads() == 5)
 }
 
 // MARK: chat.changed

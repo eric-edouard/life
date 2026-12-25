@@ -85,11 +85,71 @@ test("only the lines behind the rule the gate went by are named, and none when t
   ]);
 });
 
-test("a `direct` line that lets a card through is the one named; of two batches, the one it waits for", () => {
-  const direct = line(1, "direct", "person:kit");
-  expect(decidedBy([direct])).toEqual(["interrupt", [direct.id]]);
-  const early = line(2, "batch", "all", ["14:00"]);
-  const late = line(3, "batch", "matter:boat", ["13:00"]);
+test("`direct` lets Life judge when to notify while explicit `interrupt` and `quiet` still decide; of two batches, the one it waits for", () => {
+  const direct = line(2, "direct", "person:kit");
+  // Free moment: normal good_moment judgment, not an `interrupt` decision.
+  expect(decidedBy([direct])).toEqual(["good moment", undefined]);
+  // Original low-urgency `good_moment` during a bad moment waits instead of interrupting.
+  expect(
+    gateVerdictOf({
+      badUntil: now.getTime() + 2 * HOUR,
+      deadline: iso(now.getTime() + 48 * HOUR),
+      now,
+      push: "good_moment",
+      ...effectsOf([direct], now),
+    })
+  ).toEqual({
+    rules: ["bad moment"],
+    until: iso(now.getTime() + 2 * HOUR),
+    verdict: "hold",
+  });
+  // Silent control (`push: "none"`) stays silent even under `direct`.
+  expect(
+    gateVerdictOf({
+      deadline: iso(now.getTime() + 48 * HOUR),
+      now,
+      push: "none",
+      ...effectsOf([direct], now),
+    })
+  ).toEqual({
+    rules: ["no push"],
+    silent: true,
+    verdict: "deliver",
+  });
+  // Genuinely urgent control (`push: "now"` whose deadline precedes the bad moment's end) delivers as urgent.
+  expect(
+    gateVerdictOf({
+      badUntil: now.getTime() + 6 * HOUR,
+      deadline: iso(now.getTime() + 5 * HOUR),
+      now,
+      push: "now",
+      ...effectsOf([direct], now),
+    })
+  ).toEqual({
+    rules: ["urgent"],
+    verdict: "deliver",
+  });
+  // Explicit `interrupt` still delivers immediately in a bad moment and names that explicit line alone.
+  const interrupt = line(3, "interrupt", "person:kit");
+  expect(
+    gateVerdictOf({
+      badUntil: now.getTime() + 2 * HOUR,
+      deadline: iso(now.getTime() + 48 * HOUR),
+      now,
+      push: "good_moment",
+      ...effectsOf([direct, interrupt], now),
+    })
+  ).toEqual({
+    decidedBy: [interrupt.id],
+    rules: ["interrupt"],
+    verdict: "deliver",
+  });
+  // Earlier `quiet` on `all` is not overridden by a later narrower `direct`.
+  const quiet = line(1, "quiet", "all");
+  expect(decidedBy([quiet, direct])).toEqual(["quiet", [quiet.id]]);
+
+  const early = line(4, "batch", "all", ["14:00"]);
+  const late = line(5, "batch", "matter:boat", ["13:00"]);
   const both = [early, late];
   const last = both.toSorted(
     (a, b) =>

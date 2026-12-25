@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -30,7 +31,7 @@ import SwiftUI
 }
 
 /// An admin command card's approval (Vault plan, section 4), under the command it shows. The first time he types the
-/// computer's password, then Face ID, then it is sent; later his tap has Face ID read the one this phone keeps. The field is
+/// computer's password, then biometrics, then it is sent; later his tap has biometrics read the one this phone keeps. The field is
 /// emptied on send, on close and when the app leaves the front. How the command ended comes back on the card.
 struct AdminForm: View {
     let requestForOwner: RequestForOwner
@@ -83,10 +84,12 @@ struct AdminForm: View {
     }
 
     private var note: String {
-        if isKept { return "Used once on \(command.computer). It stays on this phone behind Face ID." }
+        if isKept {
+            return "Used once on \(command.computer). It stays on this phone behind \(PhoneBiometry.current.name)."
+        }
         return life.macPassword.canKeep
-            ? "Used once on \(command.computer), then kept on this phone behind Face ID."
-            : "Used once on \(command.computer). This phone has no Face ID, so it isn’t kept."
+            ? "Used once on \(command.computer), then kept on this phone behind \(PhoneBiometry.current.name)."
+            : "Used once on \(command.computer). Biometrics are unavailable, so it isn’t kept."
     }
 
     private var canRun: Bool { !attempt.isBusy && (isKept || !password.isEmpty) && !life.isOutOfReach && paired != nil }

@@ -154,6 +154,7 @@ describe("swift enum parity", (): void => {
       "answer",
       "block",
       "block_loading",
+      "compacting",
       "done",
       "error",
       "face_id",

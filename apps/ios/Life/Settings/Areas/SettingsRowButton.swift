@@ -11,10 +11,35 @@ struct SettingsRowButton: View {
     var isFlagged = false
     var tile: ProductTile?
     var id: String?
-    let open: () -> Void
+    private let zoomKey: String?
+    private let open: (String?) -> Void
+    @State private var zoomScope = UUID()
+
+    init(
+        title: String, detail: String? = nil, isFlagged: Bool = false, tile: ProductTile? = nil, id: String? = nil,
+        open: @escaping () -> Void
+    ) {
+        (self.title, self.detail, self.isFlagged, self.tile, self.id, self.zoomKey) =
+            (title, detail, isFlagged, tile, id, nil)
+        self.open = { _ in open() }
+    }
+
+    /// A row that opens a pushed page or sheet with native source zoom: registers its own unique `pageZoomSource` and
+    /// passes that source ID to `open`.
+    init(
+        title: String, detail: String? = nil, isFlagged: Bool = false, tile: ProductTile? = nil, id: String? = nil,
+        zooming open: @escaping (_ zoomFrom: String) -> Void
+    ) {
+        (self.title, self.detail, self.isFlagged, self.tile, self.id, self.zoomKey) =
+            (title, detail, isFlagged, tile, id, id ?? title)
+        self.open = { if let source = $0 { open(source) } }
+    }
 
     var body: some View {
-        Button(action: open) {
+        let source = zoomKey.map { zoomID(zoomScope, $0) }
+        Button {
+            open(source)
+        } label: {
             HStack(spacing: Metrics.Spacing.m) {
                 tile
                 SettingsRowWords(title: title, detail: detail, isFlagged: isFlagged)
@@ -27,6 +52,7 @@ struct SettingsRowButton: View {
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
         .identified(id)
+        .pageZoomSource(source)
     }
 }
 

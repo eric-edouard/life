@@ -42,7 +42,10 @@ import { Correction } from "../../records/correction";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { MainSessionAsk } from "../../wire/main-session-wire";
-import { openAgentServiceStore } from "../store/agent-service-writes";
+import {
+  openAgentServiceStore,
+  recordKeptFileOwner,
+} from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { carriedOf } from "./main-session-fresh";
 import { messageOf } from "./main-session-prompt";
@@ -507,4 +510,65 @@ test("the sweep's every-poll read of deleted entries uses its index, never a sca
     .map((r) => r.detail)
     .join("\n");
   expect(plan).toContain("thread_entry_by_deleted");
+});
+
+test("a kept-file card submitted and deleted after a 0-held-reviewFiles sweep purges its bytes on the next sweep", async () => {
+  const bytes = "%PDF-1.4\nmade-up proof\n";
+  const kept = await storeAskFile(bodyOf([bytes]));
+  expect("id" in kept).toBe(true);
+  if (!("id" in kept)) {
+    return;
+  }
+  recordKeptFileOwner(db, kept.id, { agent: "agt_0d0000000001" });
+  // Poll tick runs while no card holds `reviewFiles` yet (`dueAt` is 24h out).
+  expect(sweepAskFiles(db)).toBe(0);
+  expect(existsSync(askFilePathOf(kept.id))).toBe(true);
+  // Card is submitted referencing the kept file without touching ASK_FILES_DIR mtime.
+  const card = "dec_00000000c0f9";
+  const uploadedMs = fs.statSync(askFilePathOf(kept.id)).mtimeMs;
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+    {
+      agent: "agt_0d0000000001",
+      asker: "agent_service",
+      at: new Date(uploadedMs + 500).toISOString(),
+      context: "",
+      deadline: new Date(uploadedMs + DAY).toISOString(),
+      id: card,
+      kind: "asked",
+      links: [],
+      onSilence: null,
+      options: [
+        { id: "approve", label: "Approve" },
+        { id: "no", label: "No" },
+      ],
+      question: "Approve this proof?",
+      reviewFiles: [
+        {
+          id: kept.id,
+          mime: "application/pdf",
+          name: "proof.pdf",
+          sha256: kept.id.slice("file_".length),
+          size: kept.size,
+        },
+      ],
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      title: "Review proof",
+    },
+  ]);
+  // Owner deletes the card shortly after; next sweep must purge the bytes immediately (not wait 24h).
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: new Date(uploadedMs + 1000).toISOString(),
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: [card],
+      said: "delete that card",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  expect(sweepAskFiles(db)).toBe(1);
+  expect(existsSync(askFilePathOf(kept.id))).toBe(false);
 });

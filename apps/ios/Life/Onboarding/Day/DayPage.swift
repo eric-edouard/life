@@ -88,7 +88,9 @@ struct DayPage<Picture: View, Middle: View, Foot: View>: View {
         // What doesn't fit scrolls; the foot stays reachable.
         ViewThatFits(in: .vertical) {
             column(isTall: true)
-            ScrollView { column(isTall: false) }.scrollIndicators(.hidden)
+            ScrollView { column(isTall: false) }
+                .scrollIndicators(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
                     // Outside the column, so it brings the column's own edges.
                     footBar.padding(.horizontal, Metrics.gutter).frame(maxWidth: Metrics.Day.column)

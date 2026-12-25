@@ -148,10 +148,20 @@ export function runFollowerOf(
   const turns = new Map<string, Usage>();
   const live = new Map<string, LiveTurn>();
   const settled = new Set<string>();
+  const compactingItems = new Set<string>();
+  let isCompacting = false;
   let isProviderError = false;
   let providerFailure: RunEnd["providerFailure"];
   let providerResetAt: string | undefined;
   let lastError: string | undefined;
+
+  const syncCompacting = () => {
+    const next = compactingItems.size > 0;
+    if (next !== isCompacting) {
+      isCompacting = next;
+      on.update({ active: next, kind: "compacting" });
+    }
+  };
 
   /** The item whose words were published last: another's start a new paragraph. */
   let lastWords: string | undefined;
@@ -219,7 +229,16 @@ export function runFollowerOf(
       return;
     }
     if (i.type === "compaction") {
-      on.update({ kind: "compacted" });
+      if (stateOf(i.status) === "in_progress") {
+        compactingItems.add(i.id);
+        syncCompacting();
+        return;
+      }
+      compactingItems.delete(i.id);
+      syncCompacting();
+      if (i.status === "completed") {
+        on.update({ kind: "compacted" });
+      }
       return;
     }
     if (i.type === "todo_list") {
@@ -301,6 +320,8 @@ export function runFollowerOf(
     if (isEnded || !IS_RUN_END.has(r.status)) {
       return;
     }
+    compactingItems.clear();
+    syncCompacting();
     isEnded = true;
     const usage = runUsageOf([...turns.values()]);
     const why =
@@ -332,6 +353,8 @@ export function runFollowerOf(
         return;
       }
       if (item.kind === "ended") {
+        compactingItems.clear();
+        syncCompacting();
         isEnded = true;
         on.ended({
           failure: "stream",

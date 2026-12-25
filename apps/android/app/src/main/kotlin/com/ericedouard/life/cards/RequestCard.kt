@@ -61,6 +61,7 @@ import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.ownWordsTitle
+import com.ericedouard.life.answers.requiresProofReview
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
@@ -89,6 +90,7 @@ fun RequestCard(
     signIns: SiteSignIns, refresh: () -> Unit, onSkip: (() -> Unit)? = null,
     onDone: (() -> Unit)? = null, contextContent: (@Composable (String) -> Unit)? = null,
     onSubmitted: (() -> Unit)? = null, visualContent: (@Composable (LifeBlock.Visual) -> Unit)? = null,
+    onToast: ((String) -> Unit)? = null,
     everyone: List<Party> = emptyList(),
     onLoadPeople: (suspend () -> Unit)? = null,
 ) {
@@ -133,8 +135,13 @@ fun RequestCard(
             if (visualContent != null) visualContent(visual) else MarkdownWords(visual.fallback)
         }
         ask.context?.let { ctx -> if (contextContent != null) contextContent(ctx) else MarkdownWords(ctx) }
+        val toastContext = LocalContext.current
+        val tell: (String) -> Unit = onToast ?: { msg -> android.widget.Toast.makeText(toastContext, msg, android.widget.Toast.LENGTH_SHORT).show() }
         // Handing over hands the agent this goal: he sees it before he does.
         card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
+        card?.plan?.takeIf { it.isNotEmpty() }?.let { PlanSentences(it) }
+        card?.takeIf { it.needs.isNotEmpty() }?.let { CardNeedsSection(it, openLink, tell) }
+        card?.computerHandoff?.let { handoff -> ComputerHandoffStatusView(handoff, card.desktopSurface) }
         ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
         card?.needsFoot?.let { Line(CardLine(it)) }
         if (!ask.isAnswerable || card == null) {
@@ -183,6 +190,8 @@ fun RequestCard(
         val overflow = buttons.overflow
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
             card.whyNotSend(DRAWN_DRAFT_FIELDS)?.let { Line(CardLine(it)) }
+        } else if (card.reviewFiles.isNotEmpty() && card.options.any { card.requiresProofReview(it) }) {
+            Line(CardLine("Review attached files on your iPhone or Mac"))
         } else if (!card.multiSelect && card.options.size > oneTap.size + if (signIn == null) 0 else 1) {
             Line(CardLine("More answers on your iPhone or Mac"))
         }

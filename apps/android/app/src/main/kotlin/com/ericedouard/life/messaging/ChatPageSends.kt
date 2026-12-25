@@ -81,7 +81,8 @@ internal fun ChatPageSends(
     onStopAsk: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sends = app.chats.sends(model.target)
+    val activeTarget = model.effectiveTarget
+    val sends = app.chats.sends(activeTarget)
     val slots = draftFootSlots(openDrafts, sends, writing)
     if (sends.outgoing.isEmpty() && slots.isEmpty()) return
     val brand = Brand.current
@@ -91,8 +92,8 @@ internal fun ChatPageSends(
     val sendsFromHere = list?.sendsFromHere
     val networks = list?.networks
     val chat = model.chat
-    val tappedByRef = remember(model.target) { mutableStateMapOf<String, String>() }
-    var revisingRef by remember(model.target) { mutableStateOf<String?>(null) }
+    val tappedByRef = remember(activeTarget) { mutableStateMapOf<String, String>() }
+    var revisingRef by remember(activeTarget) { mutableStateOf<String?>(null) }
 
     Column(
         modifier.fillMaxWidth(),
@@ -222,7 +223,7 @@ internal fun ChatPageSends(
                                     isBusy = isBusy,
                                     isLifeOutOfReach = isLifeOutOfReach,
                                     appName = appName,
-                                    openUrl = appLink?.url,
+                                    openUrl = appLink?.openableUrl,
                                     movedBy = sends.movedBy,
                                     onStop = {
                                         if (draft.revision?.state == RequestForOwner.Revision.State.REDOING) {

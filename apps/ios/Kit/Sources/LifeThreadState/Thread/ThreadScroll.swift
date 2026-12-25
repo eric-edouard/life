@@ -118,3 +118,16 @@ public struct ThreadScrollState: Equatable, Sendable {
         }
     }
 }
+
+/// Computes the exact `UIScrollView` bottom offset for `ThreadView`'s explicit scroll-to-bottom jump so repeated taps
+/// and taps during deceleration land reliably without relying on SwiftUI's `ScrollPosition.scrollTo(edge: .bottom)`.
+public enum ThreadScrollBottom {
+    public static func offsetY(
+        contentHeight: Double,
+        boundsHeight: Double,
+        topInset: Double,
+        bottomInset: Double
+    ) -> Double {
+        max(-topInset, contentHeight - boundsHeight + bottomInset)
+    }
+}

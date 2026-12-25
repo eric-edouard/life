@@ -283,7 +283,7 @@ private let failed = #"{"kind":"error","entry":6,"what":"No AI account."}"#
     #expect(said.standings == [.failed])
     let tapped = try #require(
         ThreadNotification.TappedAnswer(ThreadNotification.answerPrefix + "Friday", on: try request(both)))
-    #expect(tapped.said(.failed)?.title == "Life couldn’t do what you asked")
+    #expect(tapped.said(.failed)?.title == "Life couldn’t finish this")
 }
 
 /// Asked in the chat, then out of reach with an entry already, while the turn failed on the computer: the old row proves

@@ -117,36 +117,26 @@ const compileOneWait = ({
   matter: MatterNow;
   people: People | undefined;
   waitId: string;
-  watch: (MatterWatch & { since: string }) | undefined;
+  watch: MatterWatch & { since: string };
 }): Waiting | undefined => {
-  const triggers = expandWatchTriggersOf(
-    watch?.triggers ?? [],
-    matter.people,
-    isHandledDirectly
-  );
+  const triggers = expandWatchTriggersOf(watch.triggers);
   const matchers = triggers.flatMap((f) => matcherOf(f, people) ?? []);
-  if (matchers.length === 0 && watch?.until === undefined) {
+  if (matchers.length === 0 && watch.until === undefined) {
     return undefined;
   }
   return {
     canCloseByCode:
-      !(isHandledDirectly || hasSiblingWaits) &&
-      watch !== undefined &&
-      isNarrowEndingWatch(watch),
-    ...(watch?.fallbackReason === undefined
+      !(isHandledDirectly || hasSiblingWaits) && isNarrowEndingWatch(watch),
+    ...(watch.fallbackReason === undefined
       ? {}
       : { fallbackReason: watch.fallbackReason }),
     id: matter.id,
     isDirect: isHandledDirectly,
     isMatch: (x) => matchers.some((f) => f(x)),
     isOwnerHeld: matter.control === "owner",
-    since:
-      watch?.effectiveAt ??
-      watch?.since ??
-      matter.openedAt ??
-      matter.lastEventAt,
+    since: watch.effectiveAt ?? watch.since,
     triggers,
-    ...(watch?.until === undefined ? {} : { until: watch.until }),
+    ...(watch.until === undefined ? {} : { until: watch.until }),
     waitId,
     watchKey: watchKeyOf(matter.id, waitId),
   };
@@ -169,24 +159,13 @@ export function openWatchesOf(
     const isHandledDirectly = isDirect(matter.id);
     const active = activeWaitsOfMatter(matter);
     if (active.length === 0) {
-      if (!isHandledDirectly) {
-        return [];
-      }
-      const direct = compileOneWait({
-        hasSiblingWaits: false,
-        isHandledDirectly: true,
-        matter,
-        people,
-        waitId: "default",
-        watch: undefined,
-      });
-      return direct === undefined ? [] : [direct];
+      return [];
     }
     const hasSiblingWaits = active.length > 1;
     return active.flatMap(([waitId, watch]) => {
       const compiled = compileOneWait({
         hasSiblingWaits,
-        isHandledDirectly: isHandledDirectly && waitId === active[0]?.[0],
+        isHandledDirectly,
         matter,
         people,
         waitId,
@@ -438,7 +417,7 @@ export function wakeForMeaningWatchHit(
   people: People | undefined,
   file = MATTER_LOG
 ): MatterWake | undefined {
-  const triggers = expandWatchTriggersOf(watch.triggers, matter.people, false);
+  const triggers = expandWatchTriggersOf(watch.triggers);
   const matched = triggers.some(
     (f) =>
       f.meaning !== undefined &&

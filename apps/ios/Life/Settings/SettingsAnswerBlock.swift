@@ -28,7 +28,7 @@ struct SettingsAnswerBlock: View {
                     if let setting = settings.value?.setting(key) {
                         let id: String = zoomID(scope, key)
                         LiveSettingRow(setting: setting) {
-                            door?.openPage(place, in: settings.value, zoomFrom: id)
+                            door?.openPage(place, in: settings.value, zoom: .from(id))
                         }
                         .pageZoomSource(id)
                     }
@@ -50,9 +50,9 @@ struct SettingsAnswerBlock: View {
         let id: String = zoomID(scope, title)
         return Button {
             if let place {
-                door?.openPage(place, in: settings.value, zoomFrom: id)
+                door?.openPage(place, in: settings.value, zoom: .from(id))
             } else {
-                door?.open(.settings(nil), zoomFrom: id)
+                door?.open(.settings(nil), zoom: .from(id))
             }
         } label: {
             Row(title: title, icon: icon) { RowValue() }.contentShape(.rect)

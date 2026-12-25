@@ -31,7 +31,7 @@ extension ListedSetupStep {
         if let macStep { return .computerStep(macStep) }
         return switch id {
         case "full_disk_access": .computerStep(SettingsAlert.fullDiskAccess)
-        case "ai", "power", "unlock", "reach", "backup", "agents", "google", "transcription", "computer_screen":
+        case "ai", "power", "reach", "backup", "agents", "google", "transcription", "computer_screen":
             .computerStep(id)
         case "how_far_back": .page(.value("backfillFrom"))
         case "health", "notifications", "location": .page(.phone(.permissions))
@@ -50,7 +50,6 @@ extension SettingsAlert {
         switch self {
         // Its card tries again itself; a row of it opens the computer's page.
         case .leftTyped: SettingsFix("Try again", .page(.area(.computer)))
-        case .oldUnlock: SettingsFix("Remove it", .computerStep("unlock"))
         case .offline, .outOfReach: SettingsFix("Try again", .reach)
         case .memoryAIStopped(.usedUp): SettingsFix("Use another AI", .page(.ai(.memory)))
         case .memoryAIStopped(.signedOut): SettingsFix("Sign in again", .computerStep("ai"))

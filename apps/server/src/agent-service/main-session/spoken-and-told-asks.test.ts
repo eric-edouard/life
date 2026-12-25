@@ -76,6 +76,7 @@ import {
   receiveSpokenAndForwardedOwnerAsks,
   TRANSCRIPT_UNAVAILABLE,
   VOICE_NOT_SET_UP,
+  VOICE_UNVERIFIED,
 } from "./spoken-and-told-ask-intake";
 import { readSpokenEvidence } from "./spoken-evidence";
 import {
@@ -368,7 +369,7 @@ test("words heard with low confidence run no turn: they end with a line asking h
   }
 });
 
-test("a marked wake the hearing ended (not his voice, no request, words not written down) runs no turn: its entry holds no words and ends with its line, pushed once", async () => {
+test("a marked wake the hearing ended (not his voice, no request, words not written down) runs no turn: its entry holds no words and ends with its line, and only lost words notify him", async () => {
   const d = agentServiceOf();
   using _heard = heardOwner(true);
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
@@ -409,11 +410,10 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
       });
       expect(d.entryOf(id)?.answered_at).toBeString();
     }
-    expect(pushes.mock.calls.map(([p]) => p.kind)).toEqual([
-      "thread.failed",
-      "thread.failed",
-      "thread.failed",
-      "thread.failed",
+    // Regression case: false-wake-notifies (25 Dec 2026): table talk and a TV each rang as a failure.
+    const lost = d.entryOf(ids[3]?.[1] ?? "")?.id ?? -1;
+    expect(pushes.mock.calls.map(([p]) => p)).toEqual([
+      { kind: "thread.failed", pushId: threadPushIdOf(lost) },
     ]);
     // Each one's Live Activity ends with the same line (hey-life-final-pushed).
     expect(
@@ -510,11 +510,8 @@ test("a silent marked-wake end is final: a later ask on one of its turns never o
     expect(
       readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
     ).not.toContain(lateAskAfter);
-    // Only the two silent marked-wake ends push; neither late re-credit ask opens an entry.
-    expect(pushes.mock.calls.map(([p]) => p.kind)).toEqual([
-      "thread.failed",
-      "thread.failed",
-    ]);
+    // Neither end notifies him, and neither late re-credit ask opens an entry.
+    expect(pushes).not.toHaveBeenCalled();
   } finally {
     pushes.mockRestore();
   }
@@ -1280,7 +1277,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expect(c.ledger()?.instruction?.quote).toBe("");
     await c.run();
     await settle();
-    expect(c.entry()?.error).toContain("verify your voice");
+    expect(c.entry()?.error).toBe(VOICE_UNVERIFIED);
     const ref = c.ledger()?.instruction?.ref ?? "";
     expect(
       readSpokenEvidence(c.s.agentService.db, "c1", [ref]).get(ref)
@@ -1337,6 +1334,8 @@ describe("Hey Life from the voice feed to the phone relay", () => {
         error: VOICE_NOT_SET_UP,
         words: "",
       });
+      // Teaching his voice is his to do, so this one notifies.
+      expect(pushes).toHaveBeenCalledTimes(1);
       expect(d.s.fake.said).toEqual([]);
     } finally {
       pushes.mockRestore();

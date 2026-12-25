@@ -15,6 +15,7 @@ struct HowLifeHandles: View {
     @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let view = instructions.value
@@ -33,9 +34,13 @@ struct HowLifeHandles: View {
             }
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
             if let scope = subject.own.first {
+                let ruleSource = zoomID(zoomScope, "addRule-\(scope)")
                 QuietChip("Add rule", symbol: "plus") {
-                    door?.open(.ownWords(OwnWords(scope: InstructionScope(scope: scope, name: name))))
+                    door?.open(
+                        .ownWords(OwnWords(scope: InstructionScope(scope: scope, name: name))),
+                        zoom: .from(ruleSource))
                 }
+                .pageZoomSource(ruleSource)
                 .disabled(life.isOutOfReach)
             }
         }

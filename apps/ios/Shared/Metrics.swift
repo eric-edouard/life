@@ -311,6 +311,8 @@ public enum Metrics {
         public static let computer: CGFloat = 400
         public static let computerSide: CGFloat = 26
         public static let roundKey: CGFloat = 62
+        /// The column of round keys beside the computer still.
+        public static let roundKeyColumn: CGFloat = 92
         /// A round key's line of what is missing.
         public static let roundKeyNote: CGFloat = 136
         public static let sleepLaptop: CGFloat = 150
@@ -411,10 +413,8 @@ public enum Metrics {
         public static let dragBarInSheet: CGFloat = 52
         public static let dragHandle: CGFloat = 5
         public static let dragHandleInset: CGFloat = 13
-        /// How hard an AI thinks: its mark, a dot, and how far a dot rises or falls.
-        public static let thinkingMark: CGFloat = 60
-        public static let thinkingDot: CGFloat = 9
-        public static let thinkingWave: CGFloat = 7
+        /// An account's mark on the tile that picks it.
+        public static let accountChoiceMark: CGFloat = 40
         /// From a used-up AI to its backup; an AI in a small room; an AI on Accounts and models' tiles; one agent.
         public static let relayLine: CGFloat = 64
         public static let roomMark: CGFloat = 36
@@ -593,6 +593,14 @@ public enum Metrics {
         public static let sentFileMaxMultiplier: CGFloat = 2.5
         /// File glyph size.
         public static let fileGlyph: CGFloat = 20
+    }
+
+    /// Owner-request image cover and three-column gallery.
+    public enum RequestMedia {
+        /// Maximum height for a single cover image.
+        public static let coverMaxHeight: CGFloat = 240
+        /// Aspect ratio (width / height) for a single cover image.
+        public static let coverAspectRatio: CGFloat = 1.6
     }
 
     /// An unknown host's mark on a link card.

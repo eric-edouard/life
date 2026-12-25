@@ -18,6 +18,7 @@ import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isDiscarded
+import com.ericedouard.life.cards.AppointmentPage
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.cardToAnswer
@@ -41,8 +42,10 @@ import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.messaging.CHAT_FILES_DIR
 import com.ericedouard.life.messaging.ChatPage
+import com.ericedouard.life.messaging.ChatRef
 import com.ericedouard.life.messaging.ChatSendDoor
 import com.ericedouard.life.messaging.Chats
+import com.ericedouard.life.messaging.MessageRef
 import com.ericedouard.life.messaging.OwnerComposedMessage
 import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.pairing.Half
@@ -261,6 +264,7 @@ class App(application: Application) : AndroidViewModel(application) {
         chatFilesDir = File(application.cacheDir, CHAT_FILES_DIR),
         cache = store.reads,
         unsureUnsendsFile = File(application.filesDir, "unsure-unsends.json"),
+        unsureForwardsFile = File(application.filesDir, "unsure-forwards.json"),
         sendDoor = object : ChatSendDoor {
             override suspend fun askAndSend(
                 card: OwnerComposedMessage,
@@ -626,9 +630,12 @@ class App(application: Application) : AndroidViewModel(application) {
 fun pageOf(ref: String): Page {
     val kind = LifeRef.of(ref).kind
     val person = People.pageOf(ref)
+    val message = MessageRef.parse(ref)
     return when {
         kind == "requestForOwner" -> CardPage(ref)
-        kind == "chat" -> ChatPage(ChatTarget(chat = ref), name = null)
+        kind == "appointment" -> AppointmentPage(appointmentId = ref)
+        kind == "chat" && ChatRef.parse(ref) != null -> ChatPage(ChatTarget(chat = ref), name = null)
+        kind == "message" && message != null -> ChatPage(message.chatTargetOrEmpty(), name = null, around = message.description)
         person != null -> PersonPage(person)
         Matters.hasPage(ref) -> MatterPage(ref)
         else -> EvidencePage(ref)

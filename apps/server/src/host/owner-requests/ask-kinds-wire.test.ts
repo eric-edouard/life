@@ -305,7 +305,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     await submitOwnerRequest(
       "owner",
       {
-        ask: "Confirm with Face ID",
+        ask: "Confirm in Life",
         context: "Share your passport number\n\nAsked from Ask Life.",
         deadline: new Date(Date.now() + 2 * DAY).toISOString(),
         onSilence: null,
@@ -427,6 +427,10 @@ test("every kind of line the main session streams, and the acts its answer repor
     { kind: "block_loading", type: "visual" },
     { block: BLOCKS.question.example, kind: "block", type: "question" },
     { kind: "reaction", with: "👀" },
+    {
+      active: true,
+      kind: "compacting",
+    },
     {
       cardVersion: "0000000000000001",
       kind: "face_id",

@@ -34,6 +34,7 @@ import {
   selectQueuedEvents,
 } from "./agent-service-read";
 import { isAwaitedResult } from "./handed-work-reads";
+import { moveOn } from "./move-read";
 import {
   isHisCardAnswer,
   isHisOwn,
@@ -316,17 +317,22 @@ export const isStandingAskEvent = (
  */
 export const readStandingAskOf = (
   db: Database,
-  s: Pick<AssignmentRow, "id" | "matter_id">
+  s: Pick<AssignmentRow, "id" | "matter_id">,
+  through?: string
 ): "ended" | "inForce" | undefined => {
   const requested = requestedWorkSince();
   const matterNow = readMergedInto();
   let isEnded = false;
   const rows = db
-    .query<Pick<EventRow, "name" | "payload">, [string, string]>(
-      "select name, payload from event where assignment_id = ? and name = ? order by rowid desc"
+    .query<
+      Pick<EventRow, "name" | "payload" | "received_at">,
+      [string, string]
+    >(
+      "select name, payload, received_at from event where assignment_id = ? and name = ? order by rowid desc"
     )
     .all(s.id, MATTER_WOKE_EVENT);
   for (const e of rows) {
+    if (through !== undefined && e.received_at > through) continue;
     if (isStandingAskEvent(s, e)) {
       return "inForce";
     }
@@ -442,6 +448,61 @@ export const requestedWakeOf = (
       );
     }),
   };
+};
+
+/**
+ * Whether assignment `s` belongs to the active requests-only period (`since`) rather than pre-period suspended work.
+ * Uses the canonical requested-work predicates: current explicit wait, pending owner start, in-period standing reply
+ * ask, standing `direct` ask, committed in-period handover, pending requested wake, or a begun turn on this subject
+ * at or after `since`.
+ */
+export const isRequestedAssignment = (
+  db: Database,
+  s: AssignmentRow,
+  since = requestedWorkSince()
+): boolean => {
+  if (since === undefined) {
+    return true;
+  }
+  if (requestedWaitSince(db, s, since) !== undefined) {
+    return true;
+  }
+  const cutoff = Date.parse(since);
+  if (isPendingOwnerStart(db, s, cutoff)) {
+    return true;
+  }
+  if (
+    !readBoundary(db, s.id) &&
+    Date.parse(s.opened_at) >= cutoff &&
+    isStandingReplyAskOf(s)
+  ) {
+    return true;
+  }
+  if (readStandingAskOf(db, s) !== undefined) {
+    return true;
+  }
+  const m = moveOn(db, s);
+  if (
+    m?.moved_at !== null &&
+    m?.moved_at !== undefined &&
+    m.assignment_id === s.id &&
+    m.to_agent === s.agent_id &&
+    Date.parse(m.asked_at) >= cutoff
+  ) {
+    return true;
+  }
+  const wake = requestedWakeOf(db, s);
+  if (wake.allowClock || wake.events.length > 0) {
+    return true;
+  }
+  const boundary = readBoundary(db, s.id)?.turn ?? 0;
+  return (
+    db
+      .query<{ ok: number }, [string, string | null, string, number]>(
+        "select 1 as ok from turn where assignment_id = ? and matter_id is ? and julianday(started_at) >= julianday(?) and id > ? and begun_at is not null limit 1"
+      )
+      .get(s.id, s.matter_id, since, boundary) !== null
+  );
 };
 
 /** A profile can host several assignments, but its current conversation belongs to just one.

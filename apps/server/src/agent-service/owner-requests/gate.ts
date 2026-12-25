@@ -44,7 +44,7 @@ import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
-import { hisAskOf, settleCardResults } from "./answered-ask";
+import { hisAskOf, isStandingAskCard, settleCardResults } from "./answered-ask";
 import type { TickCards } from "./owner-request-asks";
 import { FOLLOW_UP_CAUSES, tickCardsOf } from "./owner-request-asks";
 
@@ -223,6 +223,7 @@ export async function checkPendingOwnerRequests(
         {
           isFollowUp: followUps.has(d.id),
           readHisAsk: () => hisAskOf(agentService, d),
+          isStandingAsk: () => isStandingAskCard(db, d),
         },
         moment,
         now
@@ -313,6 +314,7 @@ async function gateCard(
   asked: {
     isFollowUp: boolean;
     readHisAsk: () => ReturnType<typeof hisAskOf>;
+    isStandingAsk: () => boolean;
   },
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
@@ -331,7 +333,8 @@ async function gateCard(
   const askedAt = new Date(d.at);
   const replyAt = replyAtOf(d.draft, askedAt);
   const hisAsk = asked.readHisAsk();
-  const isHisAsk = hisAsk === "owed";
+  const isHisAsk =
+    hisAsk === "owed" || (hisAsk === undefined && asked.isStandingAsk());
   // An inline Face ID check he left: its asker waits in the turn, so it pushes as one asked outside Ask Life does.
   const v: GateVerdict = isFaceIdInlineHold(d.delivered)
     ? { rules: ["face id"], verdict: "deliver" }

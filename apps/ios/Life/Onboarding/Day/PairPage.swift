@@ -16,6 +16,7 @@ struct PairPage: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var scanError: String?
+    @State private var zoomScope = UUID()
 
     var body: some View {
         DaySwap(id: part, value: (part: part, offer: life.pairOffer)) { shown in
@@ -71,7 +72,9 @@ struct PairPage: View {
             case .denied: DayButton(title: "Open iPhone Settings") { openAppSettings() }
             case .live: EmptyView()
             }
-            DayQuiet(title: "I don’t see a code") { door.open(.pairOtherOptions) }
+            let otherID = zoomID(zoomScope, "pairOtherOptions")
+            DayQuiet(title: "I don’t see a code") { door.open(.pairOtherOptions, zoom: .from(otherID)) }
+                .pageZoomSource(otherID)
         }
         .motion(Motion.onboardingStep, value: scanner)
     }

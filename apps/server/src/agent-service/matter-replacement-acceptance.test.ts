@@ -707,6 +707,27 @@ const answerAfterPoll = async (
 };
 
 describe("durable matter card edge cases", () => {
+  it("a resumed worker sees its pending approval after context loss, then its actual outcome", async () => {
+    const s = setup();
+    const held = await setupHeldMatterCard(s, "matter_00000000ac29");
+    const resume = () =>
+      resumedRecordOf(s.agentService, {
+        isOwn: false,
+        s: held.row,
+        session: "sess_1",
+        turn: TURN_ONE,
+      });
+    const waiting = await resume();
+    expect(waiting).toContain('<life-data from="pending_cards"');
+    expect(waiting).toContain(held.cardId);
+    await answerAfterPoll(s, held.cardId, ["am"]);
+    const answered = await resume();
+    expect(answered).not.toContain('<life-data from="pending_cards"');
+    expect(answered).toContain('<life-data from="earlier_cards"');
+    expect(answered).toContain(held.cardId);
+    await rm(MATTER_LOG, { force: true });
+  });
+
   it("endAssignment keeps a Matter card whose push is held: it is in the open requests like a delivered one", async () => {
     const s = setup();
     const held = await setupHeldMatterCard(s, "matter_00000000ac22");

@@ -3,6 +3,8 @@ package com.ericedouard.life.messaging
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -43,7 +45,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 
 /** A chat's info, over its page: who it is, and what Life alone keeps about it (the iPhone's `ChatInfoContent`). */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () -> Unit) {
     val brand = Brand.current
@@ -69,8 +71,18 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
                 ChatFace(chat.name, chat.picture, chat.partyKind, chat.networks.take(2), pictures)
                 BasicText(chat.name, style = heading(brand.ink).copy(textAlign = TextAlign.Center))
                 BasicText(chat.subline, style = small(brand.muted).copy(textAlign = TextAlign.Center))
-                chat.openFor(chat.chats.firstOrNull().orEmpty())?.let { open ->
-                    Pill(open.label, primary = false, Modifier.padding(top = 6.dp)) { openLink(open.url) }
+                val openLinks = remember(chat) { chatOpenLinks(chat) }
+                if (openLinks.isNotEmpty()) {
+                    FlowRow(
+                        Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        openLinks.forEach { item ->
+                            val safeUrl = item.open.openableUrl ?: return@forEach
+                            Pill(item.open.label, primary = false) { openLink(safeUrl) }
+                        }
+                    }
                 }
             }
             if (isOn) {
@@ -85,7 +97,7 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
             val receipts = receiptNote(app.chats.sent(model.receipts))
             SettingsHeading(chatInfoHeading(receipts.takeIf { isOn }))
             if (!isOn) Box(Modifier.inset.padding(vertical = 8.dp)) { QuietNote(Chats.OUT_OF_REACH) }
-            val refused = app.chats.notSaved(model.target)
+            val refused = app.chats.notSaved(model.effectiveTarget)
             val network = listNetworks.firstOrNull { it.source == chat.networks.firstOrNull() }?.notify ?: "on"
             val person = chat.personNotify
             Column(Modifier.alpha(if (isOn) 1f else 0.5f)) {

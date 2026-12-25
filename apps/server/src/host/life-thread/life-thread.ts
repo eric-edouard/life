@@ -8,6 +8,8 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
+import { readMainSessionActivity } from "../../agent-service-reads/main-session-activity";
+import { projectMainSessionForWire } from "../../agent-service-reads/main-session-status";
 import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import {
@@ -100,7 +102,16 @@ import {
   receiptOfStored,
   remindersOfActs,
 } from "../../wire/main-session-wire";
+import { driverOfAssignment } from "../agents/agent-work";
 import { turnedOffSetupOf } from "../integrations/integrations";
+import type {
+  HiddenVisibilityNow,
+  RequestVisibilityTarget,
+} from "../messaging/hidden-in-life";
+import {
+  hasAnyHidden,
+  readHiddenSubjectsNow,
+} from "../messaging/hidden-in-life";
 import {
   answerVersionOf,
   isSafePaymentCard,
@@ -367,6 +378,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
     return until === undefined || Date.parse(until) > now.getTime();
   });
   const spoken = spokenAsksOf(rows);
+  const choices = readAgentChoices();
   return rows.map((e) => {
     const source = e.askKey === null ? undefined : spoken.get(e.askKey);
     const error = threadErrorOf(db, e, now);
@@ -433,6 +445,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
         const etaMs = line?.eta
           ? Date.parse(line.eta) - Date.parse(h.handed_at)
           : Number.NaN;
+        const provider = driverOfAssignment(db, h.assignment_id, choices);
         return {
           doing: line?.doing ?? null,
           estimateMs:
@@ -441,6 +454,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
               : estimateOf(db, h.kind),
           kind: h.kind,
           matter: h.matter,
+          ...(provider === null ? {} : { provider }),
           running,
           ...(activity !== "running" && activity !== "assigned"
             ? { activity }
@@ -592,13 +606,30 @@ export const withMatterIcons = <
   };
 };
 
+/** Whether a thread entry references any hidden person, chat or matter via its stored refs or handed work. */
+function isThreadEntryTouchingHidden(
+  e: Pick<ThreadRow, "handed" | "refs">,
+  visibility: HiddenVisibilityNow | undefined
+): boolean {
+  if (visibility === undefined || !hasAnyHidden(visibility.hidden)) {
+    return false;
+  }
+  if (storedRefsOf(e).some((ref) => visibility.isRefHidden(ref))) {
+    return true;
+  }
+  return e.handed.some((h) => visibility.isMatterIdHidden(h.matter));
+}
+
 async function readPushIdConversation(
   pushId: string,
   isHisPhone: boolean | undefined,
   now: Date
 ) {
   // The one wait: what he deleted and the exchange are read after it, together.
-  const looks = await pushedLooks();
+  const [looks, visibility] = await Promise.all([
+    pushedLooks(),
+    readHiddenSubjectsNow(now),
+  ]);
   const gone = deletionsNow().refs;
   const matched = readAgentServiceStore(
     (db) => entryByPushIdOf(db, pushId, now),
@@ -608,9 +639,28 @@ async function readPushIdConversation(
   const found = matched.state === "ok" ? matched.value : null;
   const entryItems = (found?.entries ?? [])
     .filter((e) => !isGoneOf(gone, e))
-    .map((e) =>
-      wireThreadEntryOf(e, looks, isHisPhone, usageCtx, found?.matchedEntryId)
-    );
+    .map((e) => {
+      // Never expose hidden subject names or excerpts in Lock Screen notification previews while keeping the full
+      // private answer readable inside the thread.
+      const redacted = isThreadEntryTouchingHidden(e, visibility)
+        ? {
+            ...e,
+            answer: "Open Life to read.",
+            refs: "[]",
+            reminder: e.reminder
+              ? { ...e.reminder, line: undefined, title: "Private reminder" }
+              : undefined,
+            words: null,
+          }
+        : e;
+      return wireThreadEntryOf(
+        redacted,
+        looks,
+        isHisPhone,
+        usageCtx,
+        found?.matchedEntryId
+      );
+    });
   const version = answerVersionOf(
     JSON.stringify({
       items: entryItems,
@@ -825,6 +875,7 @@ export async function readLifeConversation(
     beforeId?: number;
     before?: string;
     ifNot?: string;
+    includeHidden?: boolean;
     isHisPhone?: boolean;
     pushId?: string;
   } = {}
@@ -842,6 +893,12 @@ export async function readLifeConversation(
     o.isHisPhone === true && o.before === undefined
   );
   const { looks, people, pushLevels } = awaited;
+  const visibility =
+    o.includeHidden === true ? undefined : await readHiddenSubjectsNow(now);
+  const hiddenStamp =
+    o.includeHidden === true ? "include-hidden" : (visibility?.stamp ?? "");
+  const isHiddenCard = (c: RequestVisibilityTarget): boolean =>
+    visibility !== undefined && visibility.isRequestHidden(c);
   const gone = deletionsNow().refs;
   const { entries, isOlder, nextEntryId, openQuestions, deleted } =
     readThreadStorePage(from, to, now, gone, o);
@@ -853,7 +910,7 @@ export async function readLifeConversation(
     all.filter((d) => d.state !== "open").map((d) => d.id)
   );
   const allOpen = awaited.allOpen.filter(
-    (c) => isSafePaymentCard(c) && !settled.has(c.ref)
+    (c) => isSafePaymentCard(c) && !settled.has(c.ref) && !isHiddenCard(c)
   );
   const open = new Map(allOpen.filter(isListedRequest).map((c) => [c.ref, c]));
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
@@ -863,7 +920,15 @@ export async function readLifeConversation(
   const isShown = readDraftShown("lifeThread", now);
   const cards = all.filter(
     (d) =>
-      (open.has(d.id) ? !o.before : d.at >= from) && d.at < to && isShown(d)
+      (open.has(d.id) ? !o.before : d.at >= from) &&
+      d.at < to &&
+      isShown(d) &&
+      !isHiddenCard({
+        draft: d.draft,
+        matter:
+          d.matter !== undefined && d.matter !== "" ? { id: d.matter } : null,
+        subject: d.subject,
+      })
   );
   const runningRead = readAgentServiceStore(
     (db) =>
@@ -880,9 +945,27 @@ export async function readLifeConversation(
   const closedReads =
     closed.length > 0 ? { access: readAccessStatuses(), offers, people } : null;
   const laterUntil = readLaterUntil(now);
-  const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
+  // Keep direct questions from the owner (`words` present) visible privately without unhiding; suppress unsolicited
+  // notices/recaps (`words` absent) that cite hidden subjects.
+  const visibleEntries = entries.filter(
+    (e) =>
+      !isGoneOf(gone, e) &&
+      ((e.words !== null && e.words !== "") ||
+        !isThreadEntryTouchingHidden(e, visibility))
+  );
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);
   const setupTurnedOff = o.before === undefined ? turnedOffSetupOf() : [];
+  const mainSession =
+    o.before === undefined
+      ? (() => {
+          const { isRunning, sessionId } = readMainSessionActivity();
+          return projectMainSessionForWire({
+            isTurnRunning: isRunning,
+            now,
+            sessionId,
+          });
+        })()
+      : undefined;
   const items = buildConversationItems({
     before: o.before,
     cards,
@@ -902,7 +985,15 @@ export async function readLifeConversation(
   // An undated request is placed at `to`, the instant of the read: in the version, no two reads would ever match.
   const version = answerVersionOf(
     JSON.stringify(
-      { items, deleted, openQuestions, promptSuggestion, setupTurnedOff },
+      {
+        hiddenStamp,
+        items,
+        deleted,
+        mainSession,
+        openQuestions,
+        promptSuggestion,
+        setupTurnedOff,
+      },
       (key, value: unknown) => (key === "at" && value === to ? null : value)
     )
   );
@@ -929,6 +1020,7 @@ export async function readLifeConversation(
     items: shownItems,
     // The first page's alone, for every page his phone holds: the entries whose question he can still tap.
     ...(o.before === undefined ? { openQuestions, setupTurnedOff } : {}),
+    ...(mainSession !== undefined ? { mainSession } : {}),
     ...(promptSuggestion ? { promptSuggestion } : {}),
     askJoinGapMs: ASK_JOIN_GAP_MS,
     version,

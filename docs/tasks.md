@@ -34,12 +34,12 @@ When a default runtime is set, a worker waits for its configured runtime, model 
   (`apps/server/src/host/watcher/hear-wake-words.ts`: the two words, no model call), and the agent service hands it to one agent ("Marks", below).
   - A verified owner wake is high confidence. A misheard "hey live" is low confidence. Someone else's turn ends the span, as does a new wake or a pause over 15 seconds.
   - Every turn in a wake or follow-up must be his. Unidentified speech waits up to 40 seconds from arrival. On timeout, an empty low-confidence entry asks him to repeat without starting an agent turn. Later naming cannot reactivate it.
-  - Before the voice server has ever named a turn his (a fresh install whose voice setup was skipped or not ready, `hasHeardOwner`), no wake can pass, so that timeout and a marked wake's `voiceUnknown` end both say instead: "Life hasn't recognized your voice yet, so it can't act on "Hey Life". Teach it in Life's setup on your computer, or in Settings › Pendant › Voice and alerts › Voice recognition on iPhone." The gate is unchanged.
-  - A wake his phone marked ("On it") never vanishes: when the hearing makes no ask of a marked recording, `endSilentMarkedWakes` (`host/watcher/marked-wake-ends.ts`, each poll, wakes from the last hour) records one ask with no words and its reason (`markedWakeEnd`, ref `wake:<job>`, its turns' refs as ids), which the intake ends at once with its line and no turn, pushed as `thread.failed`:
-    - `notYou`: every turn at the wake is a named other person's. "That didn't sound like you, so Life didn't act on it."
-    - `voiceUnknown`: no turn at the wake is his and at least one is a voice the voice server could not identify (a guest saying "Hey Life"). "Life only acts on your voice and couldn't tell this was you."
-    - `noRequest`: his voice at the wake with no ask (a misheard name, a greeting the hearing dropped), or no turns at all. "Life didn't catch a request. Say it again."
-    - `wordsFailed`: the job's `state` is `failed`. "Your words couldn't be written down. Say it again."
+  - Before the voice server has ever named a turn his (a fresh install whose voice setup was skipped or not ready, `hasHeardOwner`), no wake can pass, so that timeout and a marked wake's `voiceUnknown` end both say instead: "Life doesn't know your voice yet. Teach it in Life's setup on your computer, or in Settings › Pendant › Voice and alerts › Voice recognition on iPhone." The gate is unchanged.
+  - A wake his phone marked ("On it") never vanishes: when the hearing makes no ask of a marked recording, `endSilentMarkedWakes` (`host/watcher/marked-wake-ends.ts`, each poll, wakes from the last hour) records one ask with no words and its reason (`markedWakeEnd`, ref `wake:<job>`, its turns' refs as ids), which the intake ends at once with its line and no turn. These are mostly talk or a TV, so they end in his thread and Live Activity with no notification (the owner, 25 Dec 2026); `wordsFailed` and the voice setup line are pushed as `thread.failed`:
+    - `notYou`: every turn at the wake is a named other person's. "That wasn't your voice, so Life did nothing."
+    - `voiceUnknown`: no turn at the wake is his and at least one is a voice the voice server could not identify (a guest saying "Hey Life"). "Life didn’t recognize your voice. Say “Hey Life” to try again."
+    - `noRequest`: his voice at the wake with no ask (a misheard name, a greeting the hearing dropped), or no turns at all. "Life didn't hear “Hey Life”, so it did nothing."
+    - `wordsFailed`: the job's `state` is `failed`. "Your words didn't come through. Say it again."
   - It reads only the job's `state`, `wakeRange` and its turns' speakers, never their words. Unmarked speech stays silent.
   - A late re-credit (the voice server names his voice after the end was recorded) makes a real ask of the same turns, which still runs. If the intake has not shown the end yet, it drops it (`isOvertakenEnd`). If it already showed it, both stay: the end, then the answer.
 - `ask` (`apps/server/src/host/acts/asks.ts`) records it in `memory/ledger.jsonl` (`kind: "ask"`, `target` `AGENT_WORD`), once
@@ -278,7 +278,8 @@ permission. Each tool's description says what it is for, within 600 characters (
   `host/http/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
   `sleep_host` (`sleepHostNow`, `host/platform/never-sleep.ts`: with his "Are you sure?", never sleep lifted and his computer put to
   sleep; his yes of 21 Dec 2026), `change_ai_account` (`host/http/tools/ai-account-tools.ts`: with his "Are you sure?", one
-  saved limit reset used or usage access allowed on one AI account; his yes of 22 Dec 2026), and a typed card, asked through
+  saved limit reset used or usage access allowed on one AI account, his yes of 22 Dec 2026, or T3's OpenRouter runtime
+  turned on, his ask of 24 Dec 2026), and a typed card, asked through
   `submit_request_for_owner`'s `typed` part and answered through `answer_request_for_owner`. `fetch("chat:<source>|<chat>")` (a `life:`
   link in Life's words) opens the chat as agents read it (`read_chat_history`), never a Messaging read.
 - Settings' writes outside the gate, owner's token only (or the main session at its agent tool server on his words): `open_mac_setup_step`

@@ -10,6 +10,7 @@ struct PhoneControls: ViewModifier {
     let scope: String
     /// Life's thread and pushed pages, which have no bar for them off the rail.
     var isRailOnly = false
+    var centerY: Binding<CGFloat?>? = nil
 
     @Environment(\.systemRailEdge) private var rail
     @Environment(\.pageZoom) private var zoom
@@ -27,9 +28,16 @@ struct PhoneControls: ViewModifier {
                         .prefersVerticalRail()
                     if rail != nil { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 }
-                ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing) { SettingsButton(scope: scope) }
-                    .matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)
-                    .prefersVerticalRail()
+                ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing) {
+                    SettingsButton(scope: scope)
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.frame(in: .global).midY
+                        } action: { y in
+                            if rail == nil, y > 0 { centerY?.wrappedValue = y }
+                        }
+                }
+                .matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)
+                .prefersVerticalRail()
             }
         }
     }
@@ -49,7 +57,7 @@ struct PendantButton: View {
 
     var body: some View {
         Button {
-            door.open(.pendant, zoomFrom: Self.zoomID(scope))
+            door.open(.pendant, zoom: .from(Self.zoomID(scope)))
         } label: {
             mark.frame(width: Metrics.Spacing.xl, height: Metrics.Spacing.xl).contentShape(.circle)
         }
@@ -78,7 +86,7 @@ struct SettingsButton: View {
 
     var body: some View {
         Button {
-            door.open(.settings(nil), zoomFrom: Self.zoomID(scope))
+            door.open(.settings(nil), zoom: .from(Self.zoomID(scope)))
         } label: {
             Glyph(.settings, size: 24).foregroundStyle(Palette.fg).contentShape(.circle)
         }

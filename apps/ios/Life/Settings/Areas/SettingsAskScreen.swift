@@ -46,10 +46,12 @@ struct SettingsAskScreen: View {
                 } else {
                     VStack(spacing: Metrics.Spacing.zero) {
                         ForEach(found) { item in
-                            SettingsRowButton(title: item.title, detail: item.detail, id: item.accessibilityID) {
-                                close()
-                                door.openSettings(item, in: settings.value)
-                            }
+                            SettingsRowButton(
+                                title: item.title, detail: item.detail, id: item.accessibilityID,
+                                zooming: {
+                                    close()
+                                    door.openSettings(item, in: settings.value, zoom: .from($0))
+                                })
                         }
                     }
                 }
@@ -83,7 +85,7 @@ struct SettingsAskScreen: View {
 
     private func open(_ path: SettingsPath) {
         close()
-        door.openSettings(path)
+        door.openSettings(path, zoom: .system)
     }
 
     private func send() {

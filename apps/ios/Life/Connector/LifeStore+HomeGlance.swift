@@ -14,6 +14,7 @@ extension LifeStore {
         let at = now()
         let waiting = HomeGlance.waiting(in: read) { item in
             let card = cards.ask(item.ref)?.requestForOwner ?? item.requestForOwner
+            if let card, isCardHiddenInLife(card) { return true }
             let isDiscarded =
                 card.map { isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) } ?? false
             return cards.isQueued(item.ref) || isDiscarded || cards.ask(item.ref)?.isAnswerable == false
@@ -25,8 +26,9 @@ extension LifeStore {
 
     func publishHomeWork() {
         guard let target = pairedTarget, let work = agentWork.value, let readAt = agentWork.loadedAt else { return }
+        let visible = hiddenInLife.visibleRunningWork(in: work)
         homeGlance.publish(for: target, now: now()) {
-            $0.work = .init(readAt: readAt, doing: work.running.map { $0.doing ?? $0.title })
+            $0.work = .init(readAt: readAt, doing: visible.map { $0.doing ?? $0.title })
         }
     }
 

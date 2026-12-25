@@ -2,14 +2,15 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// Who a chat is with, in the bar's own glass: the face concentric with the capsule's edge, then the name; a tap opens
-/// their page (a group's, the chat's info). It is as wide as its name, however short (the owner, 23 Dec 2026); a face or a
-/// read never changes that, and only a name shorter than "typing…" widens while they type.
+/// A direct chat fits its name. A group adds a single line of members or who is typing.
+/// The button opens their profile or the group's chat info.
 struct ChatPageHead: View {
-    let faces: [ChatFace]
-    let name: String
+    let avatar: ChatFace
+    private var name: String { avatar.name }
     /// "Telegram · 7 people": said by VoiceOver, never drawn.
     let subline: String
+    var memberNames: [String] = []
+    private var roster: String { memberNames.filter { !$0.isEmpty }.joined(separator: ", ") }
     var isTyping = false
     /// Who is typing in a group chat (e.g. ["Camille"] -> "Camille is typing…").
     internal var typingNames: [String] = []
@@ -32,19 +33,15 @@ struct ChatPageHead: View {
 
     /// An organization's logo is square: the glass takes its corners, out by the gap between them, in place of the bar's
     /// capsule (the owner, 23 Dec 2026).
-    var followsLogo: Bool { faces.count == 1 && faces[0].kind == .organization }
+    var followsLogo: Bool { avatar.kind == .organization }
     private static let logoCorner = face * Metrics.organizationCorner + inset
 
-    private var typingText: String {
-        guard !typingNames.isEmpty else { return Self.typing }
-        if typingNames.count == 1 { return "\(typingNames[0]) is typing…" }
-        return "\(typingNames.formatted(.list(type: .and))) are typing…"
-    }
+    private var typingText: String { avatar.typingLine(typingNames) ?? Self.typing }
 
     var body: some View {
         Button(action: tap) {
             HStack(spacing: Metrics.Spacing.s) {
-                HeadFace(faces: faces, name: name, size: Self.face)
+                avatar.drawn(size: Self.face)
                 words
                     // The bar proposes the item next to no width: it takes its name's own, up to a cap.
                     .frame(maxWidth: wordsRoom, alignment: .leading)
@@ -67,11 +64,26 @@ struct ChatPageHead: View {
     }
 
     private var spoken: String {
-        [name, isTyping ? typingText : subline].filter { !$0.isEmpty }.joined(separator: ", ")
+        [name, isTyping ? typingText : subline, roster].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// The name, in the middle; it rises to let the typing line in, in the height the capsule always has.
-    private var words: some View {
+    @ViewBuilder private var words: some View {
+        if avatar.isGroup && !roster.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
+                Text(isTyping ? typingText : roster).font(.meta)
+                    .foregroundStyle(isTyping ? Palette.ai : Palette.muted)
+            }
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        } else {
+            singleLine
+        }
+    }
+
+    private var singleLine: some View {
         ZStack(alignment: .leading) {
             Text(name).font(.rowTitle).foregroundStyle(Palette.fg).accessibleLineLimit(1, accessibility: 1)
                 // A long name draws a little smaller before it is cut.
@@ -93,30 +105,5 @@ struct ChatPageHead: View {
             }
         }
         .motion(Motion.standard, value: isTyping)
-    }
-}
-
-/// The head's one disc whoever the chat is with: a face, a group's first two overlapping in it, or the name's initial
-/// until a face is known.
-private struct HeadFace: View {
-    let faces: [ChatFace]
-    let name: String
-    let size: CGFloat
-
-    var body: some View {
-        ZStack {
-            if faces.count > 1 {
-                let small = size * 0.64
-                let step = size - small
-                faces[0].drawn(size: small)
-                    .cutUnder(faces[1].kind, size: small, at: CGSize(width: step, height: step))
-                    .frame(width: size, height: size, alignment: .topLeading)
-                faces[1].drawn(size: small)
-                    .frame(width: size, height: size, alignment: .bottomTrailing)
-            } else {
-                (faces.first ?? ChatFace(name: name, kind: nil)).drawn(size: size)
-            }
-        }
-        .frame(width: size, height: size)
     }
 }

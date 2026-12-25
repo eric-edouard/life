@@ -45,8 +45,8 @@ private struct PendantMoreContent: View {
         } rows: {
             if wearsPendant, capture.hasKnownPendant {
                 SettingsRowButton(
-                    title: "Replace this pendant", detail: "Pair a different pendant", id: "pendant.replace"
-                ) { door.open(.pendantReplace) }
+                    title: "Replace this pendant", detail: "Pair a different pendant", id: "pendant.replace",
+                    zooming: { door.open(.pendantReplace, zoom: .from($0)) })
             }
             NamedPlaceFoot(area: .pendant, drawn: Self.drawn)
             if settings.value == nil { ReadWait(state: settings[""]) }
@@ -57,7 +57,7 @@ private struct PendantMoreContent: View {
         PlaceTile(
             title: "Voice recognition",
             words: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" } ?? "Unknown",
-            act: { door.openSettings(.voiceRecognition) }
+            zooming: { door.openSettings(.voiceRecognition, zoom: .from($0)) }
         ) { PendantPlacePicture(what: .voice(isKnown: knowsVoice == true)) }
         if let view = settings.value {
             speakerNames(SettingsMap.speakerNames.compactMap(view.setting))
@@ -65,7 +65,8 @@ private struct PendantMoreContent: View {
         }
         if wearsPendant {
             PlaceTile(
-                title: LightGuide.title, words: "What each color says", act: { door.openSettings(.lightGuide) }
+                title: LightGuide.title, words: "What each color says",
+                zooming: { door.openSettings(.lightGuide, zoom: .from($0)) }
             ) { PendantPlacePicture(what: .light) }
             .accessibilityIdentifier("pendant.settings.lightGuide")
         }
@@ -85,7 +86,7 @@ private struct PendantMoreContent: View {
             let names = SpeakerNames(held)
             PlaceTile(
                 title: "Speaker names", words: names?.words ?? "Unknown",
-                act: { door.open(.pendantSheet(.speakerNames)) }
+                zooming: { door.open(.pendantSheet(.speakerNames), zoom: .from($0)) }
             ) {
                 PendantPlacePicture(
                     what: .speakers(isNamed: held.first?.value.isOn == true, isGuessed: names == .suggestions))
@@ -101,7 +102,7 @@ private struct PendantMoreContent: View {
             title: setting.label,
             words: setting.isUnavailable
                 ? "Unknown" : count == 0 ? "None yet" : count == 1 ? "1 word" : "\(count) words",
-            act: { door.openSetting(setting) }
+            zooming: { door.openSetting(setting, zoom: .from($0)) }
         ) { SpelledWord(word: words.last.flatMap { Setting.words($0) }) }
         .accessibilityIdentifier(AID.settingsRow(setting.key))
     }
@@ -114,8 +115,9 @@ private struct PendantMoreContent: View {
             PlaceTile(
                 title: "Pendant alerts",
                 words: isUnknown ? "Unknown" : on == 0 ? "Off" : "\(on) of \(held.count) on",
-                act: {
-                    door.open(.settingDetail(SettingDetail(title: "Pendant alerts", keys: held.map(\.key))))
+                zooming: {
+                    door.open(
+                        .settingDetail(SettingDetail(title: "Pendant alerts", keys: held.map(\.key))), zoom: .from($0))
                 }
             ) {
                 PendantPlacePicture(what: .battery(threshold: Double(battery))).overlay {

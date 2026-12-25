@@ -387,3 +387,48 @@ test("case words-scope-follows-merged-matter: an instruction scoped in words to 
     rmSync(MATTER_LOG, { force: true });
   }
 });
+
+test("adopt an existing voice intact, amend each part independently, reset and restore", () => {
+  const scope = "Life personality";
+  const text = "Keep the literal {{owner}} marker in examples.";
+  const old = appendOwnerInstruction({ said, scope: "My tone", text });
+  const adopt = { said, scope, text, replaces: old.id };
+  expect(() => appendOwnerInstruction({ ...adopt, text: "Changed" })).toThrow();
+  const first = appendOwnerInstruction(adopt);
+  expect(() =>
+    appendOwnerInstruction({
+      scope: old.scope,
+      text,
+      said,
+      restore: old.id,
+      replaces: first.id,
+    })
+  ).toThrow("Preferences");
+  expect(() => appendOwnerInstruction(adopt)).toThrow();
+  const format = appendOwnerInstruction({
+    said,
+    scope: "Life reply format",
+    text: "Use short paragraphs.",
+  });
+  for (const step of ["agent", "main"] as const) {
+    expect(readInForce(step).split(text)).toHaveLength(2);
+    expect(readInForce(step).split(format.text)).toHaveLength(2);
+  }
+  expect(() =>
+    appendOwnerInstruction({ ...adopt, replaces: format.id })
+  ).toThrow();
+  const ended = appendOwnerInstruction({
+    ...adopt,
+    replaces: first.id,
+    until: "now",
+  });
+  expect(readInForce()).not.toContain(text);
+  expect(readInForce()).toContain(format.text);
+  const restored = appendOwnerInstruction({
+    ...adopt,
+    replaces: ended.id,
+    restore: first.id,
+  });
+  expect(instructionsNow()).toEqual([format, restored]);
+  expect(readInstructions()[0]).toEqual(old);
+});

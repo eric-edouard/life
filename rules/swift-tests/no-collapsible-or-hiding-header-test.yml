@@ -1,0 +1,6 @@
+id: swift-no-collapsible-or-hiding-header
+valid:
+  - Text("Hi").navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+invalid:
+  - Text("Hi").navigationTitle("Settings").navigationBarTitleDisplayMode(.large)
+  - controller.hidesBarsOnSwipe = true

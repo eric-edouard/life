@@ -33,7 +33,7 @@ Run **every P0 proof twice** with synthetic data. First set `agentService.reques
 
 ### Answer while working
 
-Keep one main session, one dispatcher and [steering](2026-12-17-steered-replies.md) by default. An accepted correction reaches the active turn and any affected outstanding work. The agent judges meaning. Give it a way to publish a checked answer to a particular follow-up immediately, linked to that entry and available on replay. Preserve the shared turn's one final answer. The current [steer prompt](../prompts/main-session-steer.v2.md) already asks for an early answer. Verify what actually reaches the phone.
+Keep one main session, one dispatcher and [steering](2026-12-17-steered-replies.md) by default. An accepted correction reaches the active turn and any affected outstanding work. The agent judges meaning. Give it a way to publish a checked answer to a particular follow-up immediately, linked to that entry and available on replay. Preserve the shared turn's one final answer. The current [steer prompt](../prompts/main-session-steer.v3.md) already asks for an early answer. Verify what actually reaches the phone.
 
 Keep a refused steer visible, separately addressable and stoppable. Deliver it once at the next opportunity. Never retry a possibly accepted request. While a tool blocks the model, distinguish received from actually read. Keep Stop available. Measure refusals and time to the first useful answer before introducing a second answerer.
 

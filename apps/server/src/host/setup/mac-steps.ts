@@ -10,7 +10,6 @@ import { OUTPUTS } from "../../core/outputs";
 import { LIFE_STATE_DIR, TEST } from "../../core/paths";
 import { notifyArgs } from "../../core/platform";
 import { exec } from "../../core/proc";
-import { notDone } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
@@ -38,7 +37,6 @@ import { integrationsNow } from "../integrations/integrations";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readAccessNow } from "../platform/mac-access";
-import { hasUnlockToRemove, readUnlock } from "../platform/unlock-mac";
 import { clearDisplayProbes } from "../settings/display-probes";
 import type { SetupStepFact } from "./shared-setup-facts";
 import { readBackupStep, readReachStep } from "./shared-setup-facts";
@@ -153,7 +151,7 @@ export async function readMacStepStatuses(
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
-  const [integrations, access, backup, power, unlock] = await Promise.all([
+  const [integrations, access, backup, power] = await Promise.all([
     needs(
       (s): boolean => ["ai", "google"].includes(s.id) || s.page === "messaging"
     )
@@ -171,9 +169,6 @@ export async function readMacStepStatuses(
       : ("needed" as const),
     needs((s): boolean => s.id === "power")
       ? hostPlatform.power.read()
-      : undefined,
-    needs((s): boolean => s.id === "unlock") && hostPlatform.unlocksFromPhone
-      ? readUnlock()
       : undefined,
   ]);
   const stateOf = (id: string) =>
@@ -222,10 +217,6 @@ export async function readMacStepStatuses(
           ? "needed"
           : "done";
       }
-      case "unlock": {
-        // The step is the old Unlock's removal alone, listed only while something of it is here (below).
-        return "needed";
-      }
       case "reach": {
         return statusOf(readReachStep());
       }
@@ -243,13 +234,6 @@ export async function readMacStepStatuses(
   return new Map(
     steps
       .filter((step) => {
-        if (step.id === "unlock") {
-          // Also while the alert stands: it may stand on what a removal left, with nothing of ours on the Mac.
-          return (
-            unlock !== undefined &&
-            (unlock.isUnsafe || hasUnlockToRemove(unlock.hasRule))
-          );
-        }
         if (step.page !== "messaging") {
           return true;
         }
@@ -314,9 +298,6 @@ export async function openMacSetupStep(
   const access = step.permission ? await readAccess() : undefined;
   const was = (await readMacStepStatuses([step], now)).get(id);
   if (was === undefined) {
-    if (id === "unlock") {
-      throw notDone("There is no old Unlock on this Mac.");
-    }
     throw new Error(
       "Not done: no computer setup is needed for this network. Check Settings → Phone → Text and messaging → Messaging networks in Life."
     );
