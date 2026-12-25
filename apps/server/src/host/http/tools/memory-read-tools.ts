@@ -645,7 +645,7 @@ export const MEMORY_READ_TOOLS = [
     name: "read_chat_history",
     run: (a, { wordsBudget }) =>
       readChatsPage(a, undefined, undefined, wordsBudget),
-    says: "Read messages in order (WhatsApp, Telegram, LINE, Instagram, iMessage; deleted ones too), back to the archive's start. `who` (a person or handle: their 1:1 chats and what they wrote in groups; or a chat's title) or `chat` (its key): the latest messages, 200 at most, from `from` (without it: all of `who`'s, 7 days of a `chat`); `before` pages back. For one person it opens with their communication style: write drafts in it, as the thread now stands. Read the thread before drafting a reply. By words: `search`.",
+    says: "Read messages in order (WhatsApp, Telegram, LINE, Instagram, iMessage; deleted too). `who` (person, handle or chat title) or `chat` (key): up to 200 latest messages from `from` (default: all of `who`, 7 days of `chat`); `before` pages back. For one person, opens with their communication style: match it and read the thread before drafting a reply. By words: `search`.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
@@ -672,7 +672,7 @@ export const MEMORY_READ_TOOLS = [
       const deepLink = deepLinkOf(id);
       return deepLink ? { ...obs, deepLink } : obs;
     },
-    says: "To check one fact a tool cited (obs_ id): the observation with its evidence (JSON): the observation and its status, source, speaker and quote, who it is about now, corrections, supersessions, the pages citing it, its `deepLink` into the Life app, and how to read the source (`fetch`, `read_chat_history`).",
+    says: "Check a cited fact (`obs_` id) with its evidence (JSON): status, source, speaker, quote, subjects, corrections, supersessions, citing pages, `deepLink`, and how to open the source (`fetch`, `read_chat_history`).",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
@@ -683,7 +683,7 @@ export const MEMORY_READ_TOOLS = [
     isHisOnly: true,
     name: "read_people_and_organization_pictures",
     run: (a) => Promise.resolve(readPeopleAndOrganizationPictures(a.ids)),
-    says: `The pictures people and organizations show (JSON), by the picture ids a party carries (\`picture.id\`, in \`read_matters\`, \`read_matter\`, \`read_pending_owner_requests\`), at most ${MAX_IDS}: \`pictures\` (\`id\`, \`mime\`, \`data\`: a 216 px JPEG as base64) and \`missing\` (ids with no picture now: read the party again).`,
+    says: `Party pictures by \`picture.id\` (JSON, max ${MAX_IDS}): \`pictures\` (\`id\`, \`mime\`, base64 216 px JPEG \`data\`) and \`missing\` (re-read the party).`,
     surfaces: ["connector"],
   }),
   connectorTool({
@@ -696,7 +696,7 @@ export const MEMORY_READ_TOOLS = [
     isHisOnly: true,
     name: "search_phone",
     run: (a) => searchPhone(a),
-    says: "Structured tiered search for the owner's phone (JSON): `tier: fast` searches Life's conversation history; `tier: deep` searches spoken pendant transcripts (excluding hidden sources and deletions).",
+    says: "Phone search (JSON): `tier: fast` searches Life's thread; `tier: deep` searches pendant transcripts (skips hidden and deleted).",
     surfaces: ["connector"],
   }),
 ];
