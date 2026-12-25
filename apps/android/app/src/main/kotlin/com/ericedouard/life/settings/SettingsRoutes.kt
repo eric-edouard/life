@@ -61,6 +61,8 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object History : SettingsPath
     @Serializable data object MessagingNetworks : SettingsPath
     @Serializable data object OwnerVoice : SettingsPath
+    /** Remember the screen: today as marks, a time to forget, the apps he excludes. */
+    @Serializable data object RememberedScreen : SettingsPath
     @Serializable data object SpeechToText : SettingsPath
     @Serializable data object TextAndSpacing : SettingsPath
     @Serializable data object Updates : SettingsPath

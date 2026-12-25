@@ -69,7 +69,7 @@ extension OutsideThreadDoor {
             // A setting drawn per network or per source is changed on that page alone.
             if ChatSignal.allCases.contains(where: { $0.settingKey == key }) || SettingsMap.isInPlace(key)
                 || key == SettingsMap.transcriber
-                || [.computerSleep, .phone(.connection)].contains(place.path.last)
+                || [.computerSleep, .rememberedScreen, .phone(.connection)].contains(place.path.last)
             {
                 for (index, step) in place.path.enumerated() {
                     openSettings(step, zoom: index == 0 ? zoom : .system)

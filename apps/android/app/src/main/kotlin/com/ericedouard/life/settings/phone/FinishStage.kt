@@ -32,19 +32,33 @@ enum class FinishStep(val id: String, val setting: String) {
     }
 }
 
+/** What his screen is for, in the order the Mac asks: its window is about the first one that is on, else the first one of all
+ * (the iPhone's `ScreenUse`). */
+enum class ScreenUse(private val setting: String) {
+    Find(SettingsMap.REMEMBERS_SCREEN), Calls("voice.listensToCalls"), Phone(SettingsMap.SCREEN_ON_PHONE);
+
+    companion object {
+        fun of(view: SettingsView?): ScreenUse = entries.firstOrNull { view?.setting(it.setting)?.value?.isOn == true } ?: Find
+    }
+}
+
 /** The Life window that opens at the computer, in that computer's own words (the iPhone's `FinishWindow`). */
 data class FinishWindow(val title: String, val button: String, val tab: String? = null) {
     companion object {
         /** Null where none opens for `step`. */
-        fun of(step: FinishStep, isRepair: Boolean, system: ComputerSystem): FinishWindow? =
-            if (system == ComputerSystem.Windows) onWindows(step, isRepair) else onMac(step, isRepair)
+        fun of(step: FinishStep, isRepair: Boolean, system: ComputerSystem, use: ScreenUse = ScreenUse.Phone): FinishWindow? =
+            if (system == ComputerSystem.Windows) onWindows(step, isRepair) else onMac(step, isRepair, use)
 
-        private fun onMac(step: FinishStep, isRepair: Boolean): FinishWindow = when (step) {
+        private fun onMac(step: FinishStep, isRepair: Boolean, use: ScreenUse): FinishWindow = when (step) {
             FinishStep.NeverSleep -> FinishWindow("Keep your computer always on?", "Keep it always on")
             FinishStep.Backup ->
                 if (isRepair) FinishWindow("Life already keeps a copy", "Continue")
                 else FinishWindow("Where should Life keep a copy?", "Back up here")
-            FinishStep.Screen -> FinishWindow("Let your computer reach you", "Turn it on")
+            FinishStep.Screen -> when (use) {
+                ScreenUse.Find -> FinishWindow("Find anything you saw", "Turn it on")
+                ScreenUse.Calls -> FinishWindow("Remember your calls", "Turn it on")
+                ScreenUse.Phone -> FinishWindow("Use this Mac from your phone", "Turn it on")
+            }
         }
 
         /** Windows asks for nothing to stay awake or to show its screen: only a backup waits there. */
@@ -71,6 +85,8 @@ data class FinishStage(
     val reason: String? = null,
     val didNotHold: Boolean = false,
     val system: ComputerSystem = ComputerSystem.Unknown,
+    /** What the screen's window there is about. */
+    val use: ScreenUse = ScreenUse.Phone,
 ) {
     enum class State {
         Unknown, Ask, Open, Locked, NoAnswer, Done, LeftOff;
@@ -79,7 +95,7 @@ data class FinishStage(
         val isWaiting: Boolean get() = this == Open || this == Locked || this == NoAnswer
     }
 
-    val window: FinishWindow? get() = FinishWindow.of(step, isRepair, system)
+    val window: FinishWindow? get() = FinishWindow.of(step, isRepair, system, use)
 
     val title: String
         get() = when (state) {
@@ -95,7 +111,7 @@ data class FinishStage(
             State.Unknown, State.Ask -> when (step) {
                 FinishStep.NeverSleep -> "Finish Never sleep"
                 FinishStep.Backup -> if (isRepair) "Fix backup" else "Set up backup"
-                FinishStep.Screen -> "See your computer here"
+                FinishStep.Screen -> if (use == ScreenUse.Phone) "See your computer here" else "Allow Screen Recording"
             }
         }
 
@@ -125,7 +141,9 @@ data class FinishStage(
             FinishStep.Backup ->
                 if (isRepair) reason ?: "Nothing new is copied. A full or unplugged drive stops it."
                 else "If your computer breaks, your memory is still safe."
-            FinishStep.Screen -> "Its screen on this page, to look at and to use."
+            FinishStep.Screen ->
+                if (use == ScreenUse.Phone) "Its screen on this page, to look at and to use."
+                else "Life sees nothing of its screen until you allow it there."
         }
 
     val lines: List<FinishLine>
@@ -205,7 +223,7 @@ data class FinishStage(
             return FinishStage(
                 step = step, state = state, hasAsked = isOpen || hasJustAsked, isRepair = isRepair,
                 reason = if (isRepair) view?.setupStepAt(step.id)?.reason else null,
-                didNotHold = didNotHold, system = system,
+                didNotHold = didNotHold, system = system, use = ScreenUse.of(view),
             )
         }
     }

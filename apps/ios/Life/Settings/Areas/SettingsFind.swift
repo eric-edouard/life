@@ -45,6 +45,9 @@ struct SettingsFind: Identifiable {
             page(SettingsArea.computer.placeTitle, .computer, .connectionAndSetup, ["More"]),
             page("Computer sleep", .computer, .computerSleep, ["Sleep", "Stay awake"]),
             page(
+                "Remember the screen", .computer, .rememberedScreen,
+                ["Computer screen", "Screen history", "Forget", "Exclude an app"]),
+            page(
                 "Computer setup", .computer, .computerSetup, ["Steps on the computer", "macOS permissions"]),
             page("Messaging networks", .phone, .messagingNetworks, ["Sign in", "Reconnect", "Draft notifications"]),
             page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),

@@ -26,6 +26,8 @@ public protocol LifeAPI: Sendable {
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList>
     /// His computer's processor, memory and disk as they are loaded now (`read_system_resource_samples`, `computer`).
     func readComputerLoad() async throws -> VersionedReadResponse<ComputerLoad>
+    /// What Life read on his computer's screen today, titles and times (`read_screen_words_today`): his token's alone.
+    func readScreenWordsToday() async throws -> VersionedReadResponse<ScreenToday>
     /// Hey Life readiness counts and 30-day missed wake turns (`read_hey_life_readiness`), local and deterministic.
     func readHeyLifeReadiness() async throws -> HeyLifeReadiness
     /// The number of the last of a "Hey Life" ask's live lines that is still said to Life, nil when Life can't say
@@ -53,6 +55,9 @@ public protocol LifeAPI: Sendable {
     func applyOwnerInstruction(_ request: InstructionRequest) async throws -> String
     /// His Delete of an instruction (`delete_from_memory` on its id): a preview, then the write on its `confirm`.
     func deleteInstruction(_ id: String, said: String) async throws -> String
+    /// His Forget of what his computer's screen showed between two instants (`delete_from_memory`): a preview, then the
+    /// write on its `confirm`. Nothing left there is done, not a failure: an answer that got lost had forgotten it.
+    func forgetScreen(from: Date, to: Date, said: String) async throws
     /// His Remove of one saved line (`delete_from_memory` on its `msg:told-life|…`): with no `confirm`, or one of a set
     /// that has changed, what would go; with it, removed.
     func removeSavedLine(_ ref: String, said: String, confirm: String?) async throws -> SavedLineAnswer
@@ -336,6 +341,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await VersionedReadResponse.decoded(
             try await client.call("read_system_resource_samples", [String: String]()), parse: ComputerLoad.parsed)
     }
+    public func readScreenWordsToday() async throws -> VersionedReadResponse<ScreenToday> {
+        try await VersionedReadResponse.decoded(
+            try await client.call("read_screen_words_today", [String: String]()), parse: ScreenToday.parsed)
+    }
     public func readHeyLifeReadiness() async throws -> HeyLifeReadiness {
         try HeyLifeReadiness.parsed(try await client.call("read_hey_life_readiness", [String: String]()))
     }
@@ -402,11 +411,24 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("apply_owner_instruction", request)
     }
     public func deleteInstruction(_ id: String, said: String) async throws -> String {
+        try await delete(id, said: said)
+    }
+    public func forgetScreen(from: Date, to: Date, said: String) async throws {
+        do {
+            // A whole day of screen takes longer than one line.
+            _ = try await delete(
+                "screen-words:\(from.formatted(.wire))/\(to.formatted(.wire))", said: said, timeout: 60)
+        } catch MCPError.refused(let why) where why.contains("no screen words") {
+        } catch MCPError.failed(let why) where why.contains("no screen words") {
+        }
+    }
+    /// The preview, then the write on its `confirm`.
+    private func delete(_ ref: String, said: String, timeout: TimeInterval? = nil) async throws -> String {
         struct Preview: Decodable { let confirm: String }
-        var deletion = Deletion(refs: [id], said: said)
-        let preview = try await client.call("delete_from_memory", deletion)
+        var deletion = Deletion(refs: [ref], said: said)
+        let preview = try await client.call("delete_from_memory", deletion, timeout: timeout)
         deletion.confirm = try JSONDecoder.json().decode(Preview.self, from: Data(preview.utf8)).confirm
-        return try await client.call("delete_from_memory", deletion)
+        return try await client.call("delete_from_memory", deletion, timeout: timeout)
     }
     public func removeSavedLine(_ ref: String, said: String, confirm: String?) async throws -> SavedLineAnswer {
         // It takes the cards back, reads the day again and changes the to-do list before it answers.

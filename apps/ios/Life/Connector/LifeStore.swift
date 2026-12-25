@@ -69,6 +69,7 @@ final class LifeStore {
     let settingsStore: ReadStore<SettingsView>
     /// His computer's load, while its page is in front.
     let computerLoadStore: ReadStore<ComputerLoad>
+    let screenTodayStore: ReadStore<ScreenToday>
     var settings: ReadState<SettingsView> {
         get { settingsStore[""] }
         set { settingsStore.replace(newValue) }
@@ -222,6 +223,7 @@ final class LifeStore {
         integrationsStore = ReadStore(generation: parties.generation)
         settingsStore = ReadStore(generation: parties.generation)
         computerLoadStore = ReadStore(generation: parties.generation)
+        screenTodayStore = ReadStore(generation: parties.generation)
         instructionsStore = ReadStore(generation: parties.generation)
         agentsStore = ReadStore(generation: parties.generation)
         agentWorkStore = ReadStore(generation: parties.generation)
@@ -674,6 +676,13 @@ final class LifeStore {
         await read(computerLoadStore) { [api] _ in try await api.readComputerLoad() }
     }
 
+    /// Today on his computer's screen, read again; nil when Life didn't answer.
+    @discardableResult
+    func rereadScreenToday() async -> ScreenToday? {
+        let outcome = await read(screenTodayStore) { [api] _ in try await api.readScreenWordsToday() }
+        return outcome == .succeeded ? screenTodayStore.value : nil
+    }
+
     private static let settingsKey = "read_settings"
 
     func refreshSettings() async { _ = await rereadSettings() }
@@ -937,6 +946,7 @@ final class LifeStore {
         integrationsStore.startOver()
         settingsStore.startOver()
         computerLoadStore.startOver()
+        screenTodayStore.startOver()
         instructionsStore.startOver()
         agentsStore.startOver()
         agentWorkStore.startOver()

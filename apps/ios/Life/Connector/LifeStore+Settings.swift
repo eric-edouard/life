@@ -191,6 +191,18 @@ extension LifeStore {
         await write({ try await $0.deleteInstruction(id, said: said) }) { await self.refreshInstructions() }
     }
 
+    /// His Forget of what his computer's screen showed between two instants, `said` the button's words. False when Life
+    /// didn't say it is gone.
+    func forgetScreen(from: Date, to: Date, said: String) async -> Bool {
+        guard whyOutOfReach == nil else { return false }
+        do {
+            try await api.forgetScreen(from: from, to: to, said: said)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// His tap on a Mac step: it opens on his Mac, and reads `waiting` until it changes.
     func openMacSetupStep(_ step: String) async -> String? {
         await write({ try await $0.openMacSetupStep(step) }) { await self.refreshSettings() }

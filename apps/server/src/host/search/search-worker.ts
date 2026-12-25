@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parentPort } from "node:worker_threads";
 
+import { clock } from "../../core/clock";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
@@ -37,7 +38,7 @@ function screenDiscoveryHint(found: string, screenSection: string): string {
     mkdirSync(dirname(SCREEN_HINT_FILE), { recursive: true });
     writeFileSync(
       SCREEN_HINT_FILE,
-      JSON.stringify({ shownAt: new Date().toISOString() }),
+      JSON.stringify({ shownAt: clock().toISOString() }),
       { encoding: "utf8", flag: "wx" }
     );
   } catch {

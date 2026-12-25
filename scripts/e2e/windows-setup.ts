@@ -446,11 +446,17 @@ try {
   await answer(tab, "Start");
   metrics.userInterventions += 1;
 
-  // 1b. Let your computer reach you: left off, so nothing of this runner's screen or microphone is asked for.
-  await heading(tab, "Let your computer reach you");
-  await settle(tab, "1-computer-screen");
-  await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
-  metrics.userInterventions += 1;
+  // 1b. The computer's screen, one use at a time: left off, so nothing of this runner's screen or microphone is asked for.
+  for (const [use, name] of [
+    ["Find anything you saw", "find"],
+    ["Remember your calls", "calls"],
+    ["Use this PC from your phone", "phone"],
+  ] as const) {
+    await heading(tab, use);
+    await settle(tab, `1-computer-screen-${name}`);
+    await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
+    metrics.userInterventions += 1;
+  }
 
   // 2. You (name + optional email behind disclosure + disclosed default-ON always-on switch)
   await heading(tab, "Is this you?");

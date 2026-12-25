@@ -41,6 +41,29 @@ class PhoneAndComputerPictures : Pictures() {
 
     @Test fun computerSleep() = at("settings-computer-sleep", "Settings, Computer sleep", "When it can sleep, and an example day.", "host.neverSleep", Light, Dark, LargeText) { see("When can it sleep?") }
 
+    @Test fun rememberedScreen() = at(
+        "settings-remembered-screen", "Settings, Remember the screen", "Today as marks, what the last hour would take, and the apps.", "screen.remembersWords", Light, Dark, LargeText,
+        life = { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_screen_words_today" to screenToday())) },
+    ) {
+        see("Forget recent screen")
+        tap("Last hour")
+        see("Tyres for a 28 inch wheel")
+    }
+
+    /** A made-up day that ends now. */
+    private fun screenToday(): String {
+        val seen = listOf(
+            Triple(4, "Safari", "Tyres for a 28 inch wheel"), Triple(9, "Mail", "Invoice from the garage"),
+            Triple(35, "Notes", "Hallway"), Triple(140, "Safari", "Train times to the lake"), Triple(320, "Mail", "Keys for Saturday"),
+        )
+        val now = Instant.now()
+        val marks = seen.joinToString(",") { (ago, app, title) ->
+            """{"app":"$app","appName":"$app","at":"${now.minusSeconds(ago * 60L)}","title":"$title"}"""
+        }
+        val apps = listOf("Safari", "Mail", "Notes").joinToString(",") { """{"app":"$it","excludedAs":null,"name":"$it"}""" }
+        return """{"apps":[$apps,{"app":"Diary","excludedAs":"Diary","name":"Diary"}],"count":${seen.size},"from":"${now.minusSeconds(8 * 3600)}","marks":[$marks]}"""
+    }
+
     @Test fun connection() = at(
         "settings-connection", "Settings, Connection", "Each half works, its address, and what waits to be sent.", "connector", Light, Dark, LargeText, life = ::reached,
     ) { see("Checked just now") }
