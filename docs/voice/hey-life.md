@@ -28,6 +28,9 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   confirmed, clearly non-owner speakers after it are cut while unsure, short or unplaced words stay in marked
   `isPartlyUnconfirmed` so outgoing messages wait for his Send. Under `everything` (and for follow-ups), any unsure or
   short turn refuses the whole send.
+- When the live check misses the greeting, both phones say “Missed ‘Hey Life’. Checking the recording…” immediately.
+  Other unsuccessful checks say “Waiting for the recording…” while the recording can still answer. An upload or a late
+  transcription update cannot overwrite the verdict. Speaking again starts a fresh check.
 - A follow-up is his speech after a wake whose words already went. It names that wake as `wakeStart` and its own start
   as `speechStart`. Life matches a first send by its wake, and a follow-up only by its own start and span, so one never
   passes for the other. A cancelled wake refuses its follow-ups too.

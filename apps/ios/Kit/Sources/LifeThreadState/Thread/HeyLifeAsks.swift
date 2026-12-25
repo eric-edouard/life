@@ -70,8 +70,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
         var isContinuation: Bool
         var uncoveredAfter: Date?
         var needsPreviewRehear: Bool
-        /// The computer's voice check of this speech is in flight.
-        var isChecking = false
+        /// Live verification or its fallback, scoped to this cut.
+        var checkWait: HeyLifeWait?
         /// The computer has this speech's audio, or said it is writing it down.
         var isOnComputer = false
     }
@@ -157,7 +157,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 state.needsPreviewRehear = active.needsPreviewRehear ? true : nil
                 state.speechCutoff = cutoff
                 if active.kind == .transcribing {
-                    state.waitingOn = active.isChecking ? .confirming : active.isOnComputer ? nil : .sending
+                    state.waitingOn = active.checkWait ?? (active.isOnComputer ? nil : .sending)
                 }
                 return state
             }
@@ -237,6 +237,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
                         },
                         isContinuation: state.isContinuation == true, uncoveredAfter: state.previewSince,
                         needsPreviewRehear: state.needsPreviewRehear == true,
+                        checkWait: state.waitingOn == .missedWake || state.waitingOn == .recording
+                            ? state.waitingOn : nil,
                         isOnComputer: state.waitingOn == nil)
                 case .ended(let end):
                     ActiveSpeech(
@@ -313,7 +315,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             last.windowClosed = false
             active.kind = .listening
             active.activeSpeechEnd = nil
-            active.isChecking = false
+            active.checkWait = nil
             last.active = active
             tracked[tracked.count - 1] = last
             rebuildProjected()
@@ -446,7 +448,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 guard last.acceptsContinuation else { return }
                 active.kind = .listening
                 active.activeSpeechEnd = nil
-                (active.isChecking, active.isOnComputer) = (false, false)
+                (active.checkWait, active.isOnComputer) = (nil, false)
                 active.level = clamped
                 active.lastSpeechAt = max(active.lastSpeechAt ?? at, at)
                 last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
@@ -497,9 +499,11 @@ public struct HeyLifeAsks: Equatable, Sendable {
     }
 
     /// The voice check of `ask`'s speech began or ended. Told before `speechEnded`, so no other words show between.
-    public mutating func checking(ask: UUID, _ isChecking: Bool) {
-        guard let index = tracked.firstIndex(where: { $0.id == ask }), tracked[index].active != nil else { return }
-        tracked[index].active?.isChecking = isChecking
+    public mutating func checking(ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) {
+        guard let index = tracked.firstIndex(where: { $0.id == ask }), let active = tracked[index].active,
+            wait == .confirming || (active.kind == .transcribing && active.activeSpeechEnd == speechEnd)
+        else { return }
+        tracked[index].active?.checkWait = wait
         rebuildProjected()
     }
 
@@ -665,6 +669,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             var next = active
             next.preview = nil
             next.activeSpeechEnd = nil
+            next.checkWait = nil
             next.wakeStart = uncoveredWake?.start
             next.startedAt = max(active.startedAt, uncoveredWake?.start ?? coverage.end)
             next.uncoveredAfter = coverage.end
@@ -715,6 +720,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             var next = active
             next.preview = nil
             next.activeSpeechEnd = nil
+            next.checkWait = nil
             next.wakeStart = uncoveredWake?.start
             next.startedAt = max(active.startedAt, uncoveredWake?.start ?? end)
             next.uncoveredAfter = end
@@ -1003,6 +1009,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         active.isContinuation = uncoveredWake == nil
         if let speechEnd = active.activeSpeechEnd, speechEnd <= coveredEnd.addingTimeInterval(tolerance) {
             active.activeSpeechEnd = nil
+            active.checkWait = nil
         }
         ask.active = active
     }

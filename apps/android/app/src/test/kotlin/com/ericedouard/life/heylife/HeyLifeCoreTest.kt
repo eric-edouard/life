@@ -163,6 +163,10 @@ class HeyLifeCoreTest {
         assertNull(session.onVerdict(first.id, HeyLifeVerified(text = null, why = "short_greeting"), "pair-maple"))
         assertEquals(HeyLifeState.Phase.Transcribing, session.state!!.phase)
 
+        assertEquals(HeyLifeWait.Recording, session.state?.waitingOn)
+        assertTrue(session.resumeListening(first.id, 11_000L, 200L, "pair-maple"))
+        assertNull(session.state?.waitingOn)
+
         // Server verdict is trusted authoritatively (no redundant local isPartlyUnconfirmed re-filtering).
         val kept = session.onVerdict(first.id, HeyLifeVerified("Message Cedar", isPartlyUnconfirmed = true), "pair-maple")
         assertEquals("Message Cedar", kept)

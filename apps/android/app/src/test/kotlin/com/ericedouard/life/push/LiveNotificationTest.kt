@@ -3,6 +3,7 @@ package com.ericedouard.life.push
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.heylife.HeyLifeEnd
 import com.ericedouard.life.heylife.HeyLifeState
+import com.ericedouard.life.heylife.HeyLifeWait
 import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.thread.WireEntry
@@ -253,6 +254,9 @@ class LiveNotificationTest {
         val transcribing = ask.copy(phase = HeyLifeState.Phase.Transcribing, words = "Where is my umbrella")
         assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", transcribing, 2_000L, 2_100L)))
         assertEquals("Writing it down", controller.current?.title)
+        val missed = transcribing.copy(waitingOn = HeyLifeWait.MissedWake)
+        assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", missed, 2_200L, 2_300L)))
+        assertEquals("Missed “Hey Life”. Checking the recording…", controller.current?.title)
 
         val answering = ask.copy(phase = HeyLifeState.Phase.Answering(42, "Looking it up"))
         assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", answering, 3_000L, 3_100L)))

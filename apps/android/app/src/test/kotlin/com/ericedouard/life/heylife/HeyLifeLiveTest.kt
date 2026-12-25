@@ -208,6 +208,7 @@ class HeyLifeLiveTest {
             busyCoord.onSpeechFrame(3_000L, isVoice = true, frameMs = 600L)
             delay(80L)
             assertEquals(1, busyCalls)
+            assertEquals(HeyLifeWait.Recording, busyCoord.state.value?.waitingOn)
             assertEquals(HeyLifeState.Phase.Transcribing, busyCoord.state.value?.phase)
             assertFalse(busyCues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.FAILURE) })
         } finally {
@@ -262,7 +263,8 @@ class HeyLifeLiveTest {
             val fallbackCoord = HeyLifeLiveCoordinator(
                 scope = scope,
                 pairingId = { "p1" },
-                audioWindow = { _, _ -> null },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 2_000L, 2_600L) },
+                fetchVerified = { HeyLifeVerified(why = "no_wake") },
                 emitCue = { fallbackCues += it },
                 nowMs = { 1_000L },
                 livePollMs = 60_000L,
@@ -272,6 +274,8 @@ class HeyLifeLiveTest {
             fallbackCoord.onSpeechFrame(2_000L, isVoice = true, frameMs = 600L)
             delay(60L)
             assertEquals(HeyLifeState.Phase.Transcribing, fallbackCoord.state.value?.phase)
+            assertEquals(HeyLifeWait.MissedWake, fallbackCoord.state.value?.waitingOn)
+            assertNull(fallbackCoord.state.value?.sent)
             fallbackCoord.onThreadEntries(
                 listOf(HeyLifeThreadUpdate(wakeStartMs = 2_100L, entry = 99, answer = null, error = "Couldn’t run.", canContinue = true, step = null)),
                 activePairingId = "p1",

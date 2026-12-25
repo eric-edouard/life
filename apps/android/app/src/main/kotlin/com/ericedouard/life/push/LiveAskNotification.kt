@@ -139,9 +139,9 @@ data class LiveNotificationSnapshot(
                 HeyLifeState.Phase.Transcribing -> LiveNotificationSnapshot(
                     pairingId = pairingId,
                     id = ask.id,
-                    title = "Writing it down",
+                    title = ask.waitingOn?.title ?: "Writing it down",
                     body = ask.sent ?: ask.words?.takeIf { it.isNotBlank() } ?: "One moment.",
-                    shortChip = "Hearing",
+                    shortChip = ask.waitingOn?.compact ?: "Hearing",
                     progress = 40,
                     isOngoing = true,
                     isStale = false,

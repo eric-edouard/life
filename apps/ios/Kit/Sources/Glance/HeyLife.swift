@@ -225,6 +225,8 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
 public enum HeyLifeWait: String, Codable, Hashable, Sendable {
     /// The paired computer's voice check of this ask is in flight.
     case confirming
+    case missedWake
+    case recording
     /// No check is in flight, and the pendant's audio has not reached the computer yet.
     case sending
 }
@@ -386,6 +388,8 @@ public struct HeyLifePresentation: Hashable, Sendable {
         case .transcribing:
             let (label, compact) =
                 switch state.waitingOn {
+                case .missedWake: ("Missed “Hey Life”. Checking the recording…", "Checking")
+                case .recording: ("Waiting for the recording…", "Waiting")
                 case .confirming: ("Confirming it’s you…", "Confirming")
                 case .sending: ("Sending it to your computer…", "Sending")
                 case nil: ("Transcribing…", "Transcribing")

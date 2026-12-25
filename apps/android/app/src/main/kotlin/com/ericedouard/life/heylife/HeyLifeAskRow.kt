@@ -47,7 +47,7 @@ fun HeyLifeAskRow(
     val brand = Brand.current
     val label = when (phase) {
         HeyLifeState.Phase.Listening -> "Listening…"
-        HeyLifeState.Phase.Transcribing -> if (state.sent != null) "Sending…" else "Writing it down…"
+        HeyLifeState.Phase.Transcribing -> if (state.sent != null) "Sending…" else state.waitingOn?.title ?: "Writing it down…"
         is HeyLifeState.Phase.Answering -> phase.step?.takeIf { it.isNotBlank() } ?: "Answering…"
         is HeyLifeState.Phase.EntryEnded -> phase.line
         is HeyLifeState.Phase.Ended -> when (phase.reason) {

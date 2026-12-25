@@ -1357,7 +1357,9 @@ public final class LifeThread {
     }
 
     /// The voice check of the ask `ask` began or ended (`HeyLifeAsks.checking`).
-    public func checkingHeyLife(ask: UUID, _ isChecking: Bool) { heyLife.checking(ask: ask, isChecking) }
+    public func checkingHeyLife(ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) {
+        heyLife.checking(ask: ask, wait, speechEnd)
+    }
 
     /// His computer says it is writing the ask's recording down (`HeyLifeAsks.computerTranscribing`).
     public func computerTranscribingHeyLife(ask: UUID) { heyLife.computerTranscribing(ask: ask) }
