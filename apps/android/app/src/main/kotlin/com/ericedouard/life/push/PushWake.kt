@@ -72,6 +72,13 @@ suspend fun Store.tellNews(api: LifeAPI): Result<ThreadPage> {
     return attempt { api.readLifeConversation() }.onSuccess { page ->
         attempt { told.notify(api.pairingId, page) }
         attempt { cardsTold.notify(api.pairingId, page) }
+        val shownEntryId = liveNotifications.current?.id?.removePrefix("entry:")?.toIntOrNull()
+        val liveEntry = page.entries.firstOrNull { !it.isSettled }
+            ?: shownEntryId?.let { id -> page.entries.firstOrNull { it.id == id && it.isSettled } }
+        if (liveEntry != null) {
+            liveNotifications.onPairingChanged(api.pairingId)
+            liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, liveEntry, asked))
+        }
         // What this read did not hold is over. One posted since may be about something newer.
         standIns.take { it.kind.isRead && it.postedAt < asked }
     }
