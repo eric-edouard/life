@@ -372,7 +372,7 @@ private fun SettledWords(
     timeline: ThreadTimeline?,
     timelineIndex: Int,
 ) {
-    val direct = remember(entry.words, entry.answer) { DirectAnswer.of(entry.words, entry.answer) }
+    val direct = remember(entry.peerDirect, entry.words, entry.answer) { DirectAnswer.of(entry.words, entry.answer, entry.peerDirect) }
     if (direct != null) return DirectAnswerRow(livesScene(app), direct, entry.at)
     val context = LocalContext.current
     val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }

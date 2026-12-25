@@ -24,7 +24,7 @@ import {
   closeOpenAssignment,
   markTurnHeard,
 } from "../store/agent-service-writes";
-import { insertToldNowEntry } from "../store/thread-writes";
+import { insertPeerEntry } from "../store/thread-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
 
@@ -63,7 +63,7 @@ export function peerToolsOf(
           trust: p.trust,
         })),
       }),
-      says: "List paired peer Lives, their trust mode (`ask_first` or `direct`), and any owner rule.",
+      says: 'List paired peer Lives, their trust mode ("ask_first" or "direct"), and any owner rule.',
     }),
     registeredAgentTool({
       access: "write",
@@ -88,17 +88,15 @@ export function peerToolsOf(
           remoteId: peer.endpointId,
         });
         if (!res.ok) {
-          return {
-            error: res.error,
-            exchangeId,
-            peer: peer.name,
-            status:
-              res.connectorOff === true
-                ? "connector_off"
-                : res.offline === true
-                  ? "offline"
-                  : "refused",
-          };
+          const status =
+            res.connectorOff === true
+              ? "connector_off"
+              : res.offline === true
+                ? "offline"
+                : "refused";
+          throw notDone(
+            `could not ask ${peer.name}'s Life (${status}): ${res.error}`
+          );
         }
         const activeMain =
           turn === undefined || turn === null
@@ -169,7 +167,7 @@ export function peerToolsOf(
             dir
           );
           const inboundDirect = findInboundExchange(exchangeId, dir);
-          insertToldNowEntry(agentService.db, {
+          insertPeerEntry(agentService.db, {
             answer: [
               `Answered ${peer.name}'s Life directly.`,
               inboundDirect ? `Asked: ${inboundDirect.text}` : "",
@@ -179,6 +177,13 @@ export function peerToolsOf(
               .join("\n\n"),
             at: nowIso,
             key: `peer_direct:${exchangeId}`,
+            kind: "peer_direct",
+            peerDirect: {
+              ...(inboundDirect ? { asked: inboundDirect.text } : {}),
+              peerId,
+              peerName: peer.name,
+              replied: redacted,
+            },
             refs: [],
           });
           markTurnHeard(agentService.db, s, "finished");
@@ -237,7 +242,7 @@ export function peerToolsOf(
         });
         return { cardId: submitted.id, exchangeId, mode: "ask_first" };
       },
-      says: "Answer the peer ask bound to this turn. On `ask_first` (or with `askOwner: true`), proposes the exact reply to the owner as a card.",
+      says: 'Answer the peer ask bound to this turn. On "ask_first" (or with `askOwner: true`), proposes the exact reply to the owner as a card.',
     }),
   ];
 }

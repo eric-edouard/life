@@ -175,13 +175,18 @@ suspend fun LifeAPI.readConnectedLives(peer: String? = null): ConnectedLives {
 /** Changes or adds one (`LifeChange`): Life's answer to it. */
 suspend fun LifeAPI.manageConnectedLife(change: JsonObject): String = call("manage_connected_life", change, isChange = true)
 
+/** Structured wire metadata for an answer Life gave a peer's Life directly (`peer-tools.ts`). */
+@Serializable
+data class PeerDirect(val peerId: String, val peerName: String, val asked: String? = null, val replied: String)
+
 /** The line the thread keeps of an answer Life gave someone's Life by itself. */
-data class DirectAnswer(val name: String, val asked: String?, val replied: String) {
+data class DirectAnswer(val name: String, val asked: String?, val replied: String, val peerId: String? = null) {
     companion object {
         private val LINE = Regex("""Answered ([^\n]+?)'s Life directly\.(?:\n\nAsked: (.*?))?\n\nReplied: (.*)""", RegexOption.DOT_MATCHES_ALL)
 
-        // ponytail: read from the answer's own words (`peer-tools.ts`), since Life sends no mark for it. Read the mark once it does.
-        fun of(words: String, answer: String?): DirectAnswer? {
+        /** Prefers structured `peerDirect` wire metadata; falls back to prose parsing for legacy SQLite rows. */
+        fun of(words: String, answer: String?, peerDirect: PeerDirect? = null): DirectAnswer? {
+            if (peerDirect != null) return DirectAnswer(peerDirect.peerName, peerDirect.asked, peerDirect.replied, peerDirect.peerId)
             if (words.isNotEmpty() || answer == null) return null
             val (name, asked, replied) = LINE.matchEntire(answer)?.destructured ?: return null
             return DirectAnswer(name, asked.ifEmpty { null }, replied)

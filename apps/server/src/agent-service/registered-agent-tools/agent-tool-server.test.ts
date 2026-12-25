@@ -270,7 +270,7 @@ test("a worker's agent tool server marks only its reads read-only, and wraps the
   for (const t of tools) {
     expect([t.name, t.annotations.readOnlyHint]).toEqual([
       t.name,
-      t.name.startsWith("read_"),
+      t.name.startsWith("read_") || t.name.startsWith("list_"),
     ]);
   }
   const asked = await submitRequestForOwner(id, key, planAsk("Test: data?"));

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.settings.lives.PeerDirect
 import com.ericedouard.life.voice.VoiceTurn
 import kotlinx.serialization.Serializable
 
@@ -60,6 +61,8 @@ data class ThreadEntry(
     val reminders: List<Reminder> = emptyList(),
     /** Confirmed writes for this exchange (`MemoryReceipt`, row A080). */
     val memoryReceipt: MemoryReceipt? = null,
+    /** Structured metadata for a direct peer answer (`peer_direct`). */
+    val peerDirect: PeerDirect? = null,
     /** Life's reaction to the owner's bubble (row A079). */
     val lifeReaction: String? = null,
     /** The owner's reaction to Life's answer (row A078). */
@@ -103,7 +106,7 @@ data class ThreadEntry(
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
             action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
-            memoryReceipt = w.memoryReceipt, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
+            memoryReceipt = w.memoryReceipt, peerDirect = w.peerDirect, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
             answersQuestionsOf = AskKey.parseQuestion(w.askKey)?.entry,
         )
     }

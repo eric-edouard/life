@@ -33,6 +33,7 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  *   draw: () => void,
  *   nextStepAfterRestore: () => string,
  *   readApp: () => Promise<void>,
+ *   readScreen?: () => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>
  * }} MoveActionDeps
  */
@@ -135,10 +136,10 @@ export function welcomeMoveHtml(S) {
       : `${primary.name} · encrypted backup found`;
   return `<div class="move-fork" role="group" aria-label="Choose how to start">
     <button type="button" class="opt" data-move-start-fresh>
-      <div class="opt-body"><div class="opt-t">Start a new Life</div><div class="opt-s">Begin from scratch on this PC.</div></div>
+      <span><b>Start a new Life</b><small>Begin from scratch on this PC.</small></span>
     </button>
     <button type="button" class="opt" data-move-open="arrive" data-move-folder="${esc(primary.folder)}">
-      <div class="opt-body"><div class="opt-t">Move your existing Life here</div><div class="opt-s">${esc(sub)}</div></div>
+      <span><b>Move your existing Life here</b><small>${esc(sub)}</small></span>
     </button>
   </div>`;
 }
@@ -185,7 +186,7 @@ export function movePageHtml(S) {
     return `${mark()}<h2 class="q">Move to another computer</h2>
       <p class="lead">Life will save a fresh encrypted backup of your memory, archive and voice recordings, then rest on this PC.</p>
       ${movePictureHtml("leave", pct)}
-      ${busy ? stageListHtml(LEAVE_STAGES, stage) : '<div class="tile"><div class="say">Messages deleted for everyone while Life is resting can’t be kept, so open Life on your new computer soon after.</div></div>'}
+      ${busy ? stageListHtml(LEAVE_STAGES, stage) : '<div class="tile"><div class="say">Messages deleted for everyone while Life is resting can’t be kept, so open Life on your new computer soon after.</div><div class="say">Connected Lives, saved logins and bridges, and your Unlock password stay on this PC. You can set them up again on your new computer.</div></div>'}
       <div class="chips chips-start">
         <button type="button" class="chip" data-move-prepare${busy ? " disabled" : ""}>${busy ? "Saving and resting…" : "Prepare to move"}</button>
       </div>
@@ -214,7 +215,7 @@ export function movePageHtml(S) {
                   ? `Last saved ${saved}`
                   : "Encrypted Life backup";
             return `<button type="button" class="opt${chosen ? " on" : ""}" data-move-pick="${esc(src.folder)}">
-              <div class="opt-body"><div class="opt-t">${esc(src.name)}</div><div class="opt-s">${esc(note)}</div></div>
+              <span><b>${esc(src.name)}</b><small>${esc(note)}</small></span>
             </button>`;
           })
           .join("")}</div>`
@@ -244,8 +245,9 @@ export function movePageHtml(S) {
     ${
       busy
         ? ""
-        : `<label class="field-lbl"><span>Backup folder (or external drive)</span><input type="text" class="field" data-move-folder-input value="${esc(selected)}" placeholder="C:\\Users\\you\\OneDrive"></label>
-           <label class="field-lbl"><span>Recovery key</span><input type="password" class="field" data-move-key-input value="${esc(S.moveKey ?? "")}" placeholder="Paste your backup recovery key" autocomplete="off"></label>
+        : `<div class="field"><label for="move-folder">Backup folder (or external drive)</label><input id="move-folder" type="text" data-move-folder-input value="${esc(selected)}" placeholder="C:\\Users\\you\\OneDrive"></div>
+           <div class="field"><label for="move-key">Recovery key</label><input id="move-key" type="password" data-move-key-input value="${esc(S.moveKey ?? "")}" placeholder="Paste your backup recovery key" autocomplete="off"></div>
+           <div class="priv">Connected Lives, saved logins and bridges, and your Unlock password stay on your old computer. You can set them up again here.</div>
            <div class="chips chips-start">
              <button type="button" class="chip" data-move-restore${canRestore ? "" : " disabled"}>Move Life here</button>
              <button type="button" class="chip quiet" data-move-discover${S.moveBusy === "discovering" ? " disabled" : ""}>${S.moveBusy === "discovering" ? "Checking…" : "Check folders again"}</button>
@@ -283,6 +285,7 @@ export function createMoveActions({
   draw,
   nextStepAfterRestore,
   readApp,
+  readScreen,
   readState,
   S,
 }) {
@@ -430,6 +433,7 @@ export function createMoveActions({
       S.moveKey = "";
       await readApp();
       await readState();
+      await readScreen?.();
       // Hand off to existing onboarding pages after welcome — restored steps are skipped automatically (Pick #3 B).
       const nextStep = nextStepAfterRestore();
       S.moveMode = undefined;

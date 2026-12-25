@@ -28,7 +28,7 @@ import {
   createComputerScreen,
   isScreenStreamActive,
 } from "../connector/computer-screen";
-import { searchFor } from "../search/search-worker";
+import { SCREEN_HINT_FILE, searchFor } from "../search/search-worker";
 import { screenWords } from "./remember-screen";
 
 // `life-screen words` played by a script: what starts it, what stops it, what is kept and what the status says.
@@ -227,9 +227,14 @@ test("screen-words-upgrade: an install from before it is left as it was while of
   try {
     // Off: its first start, a search, a fetch, a deletion and a backup.
     await screenWords({ command: helper(LEAVES) }).tick();
-    expect(
-      await searchFor({ range: {}, seesScreen: true, words: "ferry" })
-    ).not.toContain("screen");
+    const offSearch = await searchFor({
+      range: {},
+      seesScreen: true,
+      words: "ferry",
+    });
+    expect(offSearch).not.toContain("Seen on the owner's screen");
+    expect(offSearch).not.toContain("unavailable");
+    expect(offSearch).toContain('"Remember the screen" is not turned on yet');
     expect(openScreenWords("screen-words:1")).toContain("no screen words");
     await expect(
       deleteFromMemory(
@@ -289,6 +294,12 @@ test("screen-words-upgrade: an install from before it is left as it was while of
     clean();
     rmSync(MATTER_LOG, { force: true });
     rmSync(CORRECTIONS, { force: true });
+    rmSync(SCREEN_HINT_FILE, { force: true });
+    for (const suffix of ["", "-wal", "-shm"]) {
+      rmSync(join(LIFE_STATE_DIR, `screen-words-search.sqlite${suffix}`), {
+        force: true,
+      });
+    }
   }
 }, 30_000);
 

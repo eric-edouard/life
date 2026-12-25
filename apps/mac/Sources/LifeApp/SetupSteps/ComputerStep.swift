@@ -9,8 +9,9 @@ struct ComputerStep: View {
 
     var body: some View {
         let progress = setup.host.progress
+        let hasMoveFork = setup.supervisor.info?.started != true && !setup.moveSources.isEmpty
         SetupPage(
-            setup: setup, answer: setup.computerAnswer, isAnswerOn: !progress.isSaving,
+            setup: setup, answer: hasMoveFork ? nil : setup.computerAnswer, isAnswerOn: !progress.isSaving,
             act: {
                 progress.reached(.computer)
                 setup.begin()
@@ -82,6 +83,7 @@ struct ComputerStep: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .disabled(progress.isSaving)
                             Button {
                                 setup.openMove(mode: .arrive, folder: existing.folder)
                             } label: {

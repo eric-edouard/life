@@ -6,6 +6,7 @@ import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.wireJson
 import java.nio.file.Files
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -264,5 +265,30 @@ class ThreadRequestVolumeAndDismissalTest {
         } finally {
             tmpDir.deleteRecursively()
         }
+    }
+
+    @Test fun guessedNetworkIdentityPartyNeverRendersInline() {
+        val guessedIdentity = wireJson.decodeFromString<RequestForOwner.NetworkIdentity>(
+            """{"network":"whatsapp","shownName":"Cedar","isPartyGuessed":true}""",
+        )
+        assertEquals(true, guessedIdentity.isPartyGuessed)
+
+        // Malformed `isPartyGuessed` fails closed to `true` (matching iOS RequestForOwner.NetworkIdentity).
+        val malformedIdentity = wireJson.decodeFromString<RequestForOwner.NetworkIdentity>(
+            """{"network":"whatsapp","shownName":"Cedar","isPartyGuessed":"yes"}""",
+        )
+        assertEquals(true, malformedIdentity.isPartyGuessed)
+
+        val guessedDraft = askItem(draftCard().copy(networkIdentity = guessedIdentity))
+        assertEquals(ThreadRequestPresentation.Row, ThreadRequestPresentation.evaluate(guessedDraft, guessedDraft.ref))
+
+        val guessedAction = askItem(choiceCard().copy(networkIdentity = guessedIdentity))
+        assertEquals(ThreadRequestPresentation.Row, ThreadRequestPresentation.evaluate(guessedAction, guessedAction.ref))
+
+        val confirmedIdentity = wireJson.decodeFromString<RequestForOwner.NetworkIdentity>(
+            """{"network":"whatsapp","shownName":"Cedar","isPartyGuessed":false}""",
+        )
+        val confirmedDraft = askItem(draftCard().copy(networkIdentity = confirmedIdentity))
+        assertTrue(ThreadRequestPresentation.evaluate(confirmedDraft, confirmedDraft.ref) is ThreadRequestPresentation.InlineDraft)
     }
 }

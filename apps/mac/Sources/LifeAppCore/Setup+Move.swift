@@ -103,6 +103,7 @@ extension Setup {
         }
         await supervisor.refresh()
         await readSettings(refreshVoice: false)
+        await readScreenAccess()
         explicit = nil
         jump(to: .pair)
     }
@@ -141,6 +142,7 @@ extension Setup {
         moveKey = ""
         await supervisor.refresh()
         await readSettings(refreshVoice: false)
+        await readScreenAccess()
         explicit = nil
         moveMode = nil
         if !fullDiskAccess {

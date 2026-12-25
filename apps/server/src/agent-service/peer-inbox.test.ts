@@ -10,6 +10,11 @@ import {
   turnOf,
 } from "../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../agent-service-reads/assignment-power";
+import {
+  threadEntriesAskedIn,
+  toldNowKeys,
+  toldNowSince,
+} from "../agent-service-reads/thread-reads";
 import { PEER_ASK_EVENT } from "../agent-service-reads/wake-policy";
 import { clock } from "../core/clock";
 import { AGENT_SERVICE_ID } from "../core/life-names";
@@ -36,7 +41,11 @@ import { agentToolCapabilitiesOf } from "./registered-agent-tools/registered-age
 import type { AgentService } from "./store/agent-service-writes";
 import { openAgentServiceStore, queue } from "./store/agent-service-writes";
 import { insertAgent } from "./store/agent-session-writes";
-import { insertThreadEntryWithFiles } from "./store/thread-writes";
+import { readUnsentThreadPushes } from "./store/thread-push-queue";
+import {
+  insertThreadEntryWithFiles,
+  insertToldNowEntry,
+} from "./store/thread-writes";
 import { claimTurn } from "./store/turn-writes";
 
 const peerIdOf = (label: string) =>
@@ -283,11 +292,17 @@ describe("peer-inbox & peer-tools", () => {
       expect(drainedFail.cardsDispatched).toBe(0);
       expect(pendingPeerApprovalCards(dir)).toHaveLength(0);
       const failureEntry = svc.db
-        .query<{ answer: string }, [string]>(
-          "select answer from thread_entry where ask_key = ?"
+        .query<{ answer: string; id: number; kind: string | null }, [string]>(
+          "select id, answer, kind from thread_entry where ask_key = ?"
         )
         .get("peer_send_failed:pex_sam_fail");
       expect(failureEntry?.answer).toContain("peer offline");
+      expect(failureEntry?.kind).toBe("peer_send_failed");
+      expect(
+        readUnsentThreadPushes(svc.db).some(
+          (p) => p.entryId === failureEntry?.id && p.kind === "thread.failed"
+        )
+      ).toBe(true);
 
       // 3. `direct` peer: sends redacted reply immediately, marks turn heard, and refuses second call (at-most-once).
       const directAssign = openAssignment(svc, agentId, {
@@ -336,14 +351,25 @@ describe("peer-inbox & peer-tools", () => {
       expect(sent[1]?.frame.text).not.toContain("4111 1111 1111 1111");
       expect(turnOf(svc.db, directTurnId)?.outcome).toBe("finished");
       expect(turnOf(svc.db, directTurnId)?.heard_at).not.toBeNull();
-      // Pick 6a (`log: A`): direct answers appear individually in the owner's Life chat.
+      // Pick 6a (`log: A`): direct answers appear individually in the owner's Life chat with structured metadata,
+      // and never leak into `told_now` (`life-first-message.v5`).
       const directEntry = svc.db
-        .query<{ answer: string }, [string]>(
-          "select answer from thread_entry where ask_key = ?"
+        .query<{ answer: string; id: number; kind: string | null }, [string]>(
+          "select id, answer, kind from thread_entry where ask_key = ?"
         )
         .get("peer_direct:pex_leo_1");
+      expect(directEntry?.kind).toBe("peer_direct");
       expect(directEntry?.answer).toContain("Answered Leo's Life directly.");
       expect(directEntry?.answer).toContain("Free after 7pm!");
+      const wireRow = threadEntriesAskedIn(svc.db, "", "9999").find(
+        (r) => r.id === directEntry?.id
+      );
+      expect(JSON.parse(wireRow?.peerDirect ?? "null")).toMatchObject({
+        peerId: leoId,
+        peerName: "Leo",
+      });
+      expect(toldNowSince(svc.db, "2020-01-01T00:00:00.000Z")).toEqual([]);
+      expect(toldNowKeys(svc.db).size).toBe(0);
       // Pick 6c (`acts: A`): approval card carries Send answer, Don't share, and Later,
       // and real submitOwnerRequest persists a valid askAgainAt so iOS and Android show the Later button.
       const cardOptions = submittedCards[0]?.card.options;
@@ -452,20 +478,44 @@ describe("peer-inbox & peer-tools", () => {
             answer: string;
             ask_key: string | null;
             follows: number | null;
+            id: number;
             kind: string | null;
           },
           []
         >(
-          "select answer, ask_key, follows, kind from thread_entry where answer is not null order by id asc"
+          "select id, answer, ask_key, follows, kind from thread_entry where answer is not null order by id asc"
         )
         .all();
       expect(rows).toHaveLength(2);
       expect(rows[0]?.follows).toBe(entryId);
       expect(rows[0]?.answer).toContain("Yes, free after 7pm.");
       expect(rows[1]?.follows).toBeNull();
-      expect(rows[1]?.kind).toBe("told_now");
+      expect(rows[1]?.kind).toBe("peer_reply");
       expect(rows[1]?.ask_key).toBe("peer_reply:pex_worker");
       expect(rows[1]?.answer).toContain("In our shared Drive folder.");
+
+      // Both inbound peer replies queue thread pushes.
+      const pushes = readUnsentThreadPushes(svc.db);
+      expect(
+        pushes.some(
+          (p) => p.entryId === rows[0]?.id && p.kind === "thread.answered"
+        )
+      ).toBe(true);
+      expect(
+        pushes.some(
+          (p) => p.entryId === rows[1]?.id && p.kind === "thread.answered"
+        )
+      ).toBe(true);
+
+      // Untrusted peer entries (including any legacy `kind = 'told_now'` rows with `peer_*` keys) never enter `toldNowSince` or `toldNowKeys`.
+      insertToldNowEntry(svc.db, {
+        answer: "Legacy untrusted peer reply",
+        at: "2026-12-25T10:02:00.000Z",
+        key: "peer_reply:pex_legacy",
+        refs: [],
+      });
+      expect(toldNowSince(svc.db, "2020-01-01T00:00:00.000Z")).toEqual([]);
+      expect(toldNowKeys(svc.db).size).toBe(0);
       expect(readPeerExchanges(dir).length).toBeGreaterThanOrEqual(2);
     } finally {
       db.close();

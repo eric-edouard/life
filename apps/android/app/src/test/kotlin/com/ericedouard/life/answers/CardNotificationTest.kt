@@ -153,6 +153,14 @@ class CardNotificationTest {
             more = ""","confirm":[{"ref":"person:kit","cardVersion":"1","group":"guessed person","title":"t","question":"q","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}],"networkIdentity":{"network":"whatsapp","handle":"+1000","party":{"ref":"person:kit","name":"Kit","kind":"person"}}""",
         )
         assertNull(CardNotification.concernedParty(guessed))
+        val guessedIdentity = drafted(
+            more = ""","networkIdentity":{"network":"whatsapp","handle":"+1000","isPartyGuessed":true,"party":{"ref":"person:kit","name":"Kit","kind":"person"}}""",
+        )
+        assertNull(CardNotification.concernedParty(guessedIdentity))
+        val malformedGuessedIdentity = drafted(
+            more = ""","networkIdentity":{"network":"whatsapp","handle":"+1000","isPartyGuessed":"false","party":{"ref":"person:kit","name":"Kit","kind":"person"}}""",
+        )
+        assertNull(CardNotification.concernedParty(malformedGuessedIdentity))
         val calendarCard = card(options = """[{"id":"add","label":"Add","adds":true}]""")
         assertEquals("Add blocks busy time with popup reminders. No guests or email.", CardNotification.needsFoot(calendarCard))
         val paymentCard = card(more = """"doneSeenBy":"payment"""")

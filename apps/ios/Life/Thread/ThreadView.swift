@@ -1025,7 +1025,8 @@ private struct EntryView: View {
         // A ring he answered or stopped, or one set again, folds into its row, its words with it.
         let isFolded = entry.reminder.map { [.done, .later, .stopped, .set].contains($0.state) } == true
         let items = isFolded ? [] : answerItems(live: live)
-        let direct = live == nil ? DirectAnswer(words: entry.words, answer: entry.answer) : nil
+        let direct =
+            live == nil ? DirectAnswer(peerDirect: entry.peerDirect, words: entry.words, answer: entry.answer) : nil
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if live == nil, let receipt = entry.memoryReceipt, !receipt.isEmpty {
                 WriteReceiptRow(receipt: receipt)

@@ -1446,19 +1446,24 @@ inBrowser(
     await capture(page, "screen-forget");
 
     // No answer: said, and tried again. Then they are gone.
+    let forgetFails = true;
     host.run = (args, _input, onLine) => {
       if (args[1] === "forget") {
-        return Promise.resolve({ code: 1 });
+        if (forgetFails) {
+          return Promise.resolve({ code: 1 });
+        }
+        host.today = dayOf(DAY.slice(3));
+        return Promise.resolve({ code: 0 });
       }
       onLine(JSON.stringify(host.today));
       return Promise.resolve({ code: 0 });
     };
     await page.getByRole("button", { name: "Forget 3 windows" }).click();
     await page.getByText("can’t tell if they’re gone").waitFor();
-    host.run = undefined;
-    host.today = dayOf(DAY.slice(3));
+    forgetFails = false;
     await page.getByRole("button", { name: "Try again" }).click();
     await page.getByText("✓ Forgotten").waitFor();
+    host.run = undefined;
     const minutes = Number(
       host.ran.findLast((args) => args[1] === "forget")?.at(2)
     );

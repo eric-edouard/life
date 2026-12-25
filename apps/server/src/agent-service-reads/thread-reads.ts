@@ -68,10 +68,12 @@ const threadPageSql = (selection: string): string => `with page as (
   )
   select page.id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wakeStart, wakeSentAt,
     speech.value as wakeSpeechStart,
+    peer_direct.value as peerDirect,
     case when answered_at is not null and follows is null and first_id < page.id and coalesce(answer, '') = '' and error is null then first_id end as replyEntry
   from page
   left join roots using (turn_id)
   left join cursor speech on speech.name = 'thread_speech_start:' || page.id
+  left join cursor peer_direct on peer_direct.name = 'peer_direct:' || page.id
   order by page.id`;
 
 /** The cards an entry's acts name. */
@@ -88,6 +90,8 @@ export interface ThreadEntryRow {
   error: string | null;
   follows: number | null;
   id: number;
+  /** Structured metadata for a `peer_direct` entry (`PeerDirectMeta` as JSON), if stored. */
+  peerDirect: string | null;
   reactions: string;
   refs: string;
   replyEntry: number | null;
@@ -469,17 +473,25 @@ export const toldNowKeys = (db: Database) =>
   new Set(
     db
       .query<{ key: string }, []>(
-        "select ask_key as key from thread_entry where kind = 'told_now'"
+        "select ask_key as key from thread_entry where kind = 'told_now' and ask_key like 'told:%'"
       )
       .all()
       .flatMap((r) => r.key.slice("told:".length).split("+"))
   );
 
-/** What Life told him now since `since`, oldest first (`kind` `told_now`). */
+/** What Life told him now since `since`, oldest first (`kind` `told_now`; excludes any legacy `peer_*` rows). */
 export const toldNowSince = (db: Database, since: string) =>
   db
     .query<{ at: string; id: number; refs: string; said: string }, [string]>(
-      "select id, asked_at as at, answer as said, refs from thread_entry where kind = 'told_now' and deleted_at is null and asked_at >= ? order by asked_at, id"
+      "select id, asked_at as at, answer as said, refs from thread_entry where kind = 'told_now' and (ask_key is null or ask_key not like 'peer_%') and deleted_at is null and asked_at >= ? order by asked_at, id"
+    )
+    .all(since);
+
+/** Worker late-reply / recurring updates (`insertLateReplyEntry` with an active worker turn) since `since`, oldest first. */
+export const workerUpdatesSince = (db: Database, since: string) =>
+  db
+    .query<{ at: string; id: number; refs: string; said: string }, [string]>(
+      "select id, asked_at as at, answer as said, refs from thread_entry where follows is not null and turn_id is not null and answer is not null and deleted_at is null and asked_at >= ? order by asked_at, id"
     )
     .all(since);
 

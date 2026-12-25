@@ -30,6 +30,8 @@ export interface UnsentThreadPush {
   entryId: number;
   kind: "thread.answered" | "thread.failed";
   nextAt: string;
+  /** Unsolicited worker update (`report_work_result({ update: true })`): obeys `Only what I ask` and `badUntil`. */
+  unsolicited?: true;
   /** The instant its news is too late: never sent from then on. */
   until?: string;
 }
@@ -124,12 +126,21 @@ export const oweThreadPush = (
   kind: UnsentThreadPush["kind"],
   entryId: number,
   now: Date,
-  until?: string
+  until?: string,
+  unsolicited?: true
 ): void => {
   const at = now.toISOString();
   saveUnsentThreadPushes(db, [
     ...readUnsentThreadPushes(db).filter((item) => item.entryId !== entryId),
-    { at, attempts: 0, entryId, kind, nextAt: at, until },
+    {
+      at,
+      attempts: 0,
+      entryId,
+      kind,
+      nextAt: at,
+      ...(unsolicited === true ? { unsolicited: true as const } : {}),
+      until,
+    },
   ]);
 };
 

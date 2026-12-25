@@ -37,7 +37,7 @@ private struct TabPagerKeyboardRoom: ViewModifier {
     }
 
     private var hidesKeyboardRoom: Bool {
-        door.isSearchInFront || (door.selectedTab == .messaging && door.messagingPath.isEmpty)
+        !door.modals.isEmpty || door.isSearchInFront || (door.selectedTab == .messaging && door.messagingPath.isEmpty)
     }
 
     func body(content: Content) -> some View {
@@ -329,9 +329,12 @@ private final class EdgeYieldRecognizer: UIGestureRecognizer, UIGestureRecognize
             return
         }
 
-        // Open row swipe actions or active text selection: claim so the pager pan fails, while
+        // Outer-edge drag, open row swipe actions, or active text selection: claim so the pager pan fails, while
         // `cancelsTouchesInView = false` + simultaneous recognition let the inner control handle it.
-        if yieldsToChild {
+        let width = scroll.bounds.width
+        let atOuterEdge =
+            (scroll.contentOffset.x <= 0 && dx > 0) || (width > 0 && scroll.contentOffset.x >= width && dx < 0)
+        if yieldsToChild || atOuterEdge {
             state = .began
             return
         }

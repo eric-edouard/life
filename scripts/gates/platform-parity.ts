@@ -1,9 +1,10 @@
 // Deterministic platform-parity tripwire: fails when a branch edits only one side of a platform pair
-// (iOS <-> Android, or Mac <-> Windows) unless a commit on the branch carries `Parity-exempt: <reason>`.
+// (iOS <-> Android, Watch <-> Wear, or Mac <-> Windows) unless a commit on the branch carries
+// `Parity-exempt(<pair>): <reason>` (or `Parity-exempt: <reason>` when only one pair is one-sided).
 import { execSyncResult } from "../shared/script-cli";
 
 const DOC_FILE = /(?:^|\/)(?:AGENTS|CLAUDE|README)\.md$/u;
-const EXEMPT_TRAILER = /^Parity-exempt:\s*\S.*$/imu;
+const EXEMPT_TRAILER = /^Parity-exempt(?:\(([a-z-]+)\))?:\s*\S.*$/gimu;
 
 const MAC_PATH =
   /^(?:apps\/mac\/|apps\/server\/src\/host\/(?:platform\/(?:.*-mac\.|mac-)|setup\/mac-|updates\/mac-|status\/mac\.ts$))/u;
@@ -25,16 +26,32 @@ interface PlatformPair {
 const PAIRS: readonly PlatformPair[] = [
   {
     a: {
-      hint: "apps/ios/",
+      hint: "apps/ios/ (excluding Watch/)",
       label: "iOS",
-      match: (file) => file.startsWith("apps/ios/"),
+      match: (file) =>
+        file.startsWith("apps/ios/") && !file.startsWith("apps/ios/Watch/"),
     },
     b: {
-      hint: "apps/android/",
+      hint: "apps/android/ (excluding wear/)",
       label: "Android",
-      match: (file) => file.startsWith("apps/android/"),
+      match: (file) =>
+        file.startsWith("apps/android/") &&
+        !file.startsWith("apps/android/wear/"),
     },
     name: "phone",
+  },
+  {
+    a: {
+      hint: "apps/ios/Watch/",
+      label: "watchOS",
+      match: (file) => file.startsWith("apps/ios/Watch/"),
+    },
+    b: {
+      hint: "apps/android/wear/",
+      label: "Wear OS",
+      match: (file) => file.startsWith("apps/android/wear/"),
+    },
+    name: "watch",
   },
   {
     a: {
@@ -56,16 +73,32 @@ const previewOf = (files: readonly string[]): string => {
   return files.length > 3 ? `${shown} (+${files.length - 3} more)` : shown;
 };
 
+const exemptionsOf = (commitMessages: string) => {
+  const scoped = new Set<string>();
+  let hasUnscoped = false;
+  for (const match of commitMessages.matchAll(EXEMPT_TRAILER)) {
+    const scope = match[1]?.toLowerCase();
+    if (scope !== undefined && scope.length > 0) {
+      scoped.add(scope);
+    } else {
+      hasUnscoped = true;
+    }
+  }
+  return { hasUnscoped, scoped };
+};
+
 /** Returns one actionable message per one-sided platform pair in `changed`. Pure. */
 export const platformParityIssuesOf = (
   changed: readonly string[],
   commitMessages: string
 ): string[] => {
-  if (EXEMPT_TRAILER.test(commitMessages)) {
-    return [];
-  }
   const codeFiles = changed.filter((file) => !DOC_FILE.test(file));
-  const issues: string[] = [];
+  const oneSided: {
+    pair: PlatformPair;
+    touched: PlatformSide;
+    touchedFiles: string[];
+    missing: PlatformSide;
+  }[] = [];
   for (const pair of PAIRS) {
     const aFiles = codeFiles.filter(pair.a.match);
     const bFiles = codeFiles.filter(pair.b.match);
@@ -74,11 +107,22 @@ export const platformParityIssuesOf = (
     }
     const [touched, touchedFiles, missing] =
       aFiles.length > 0 ? [pair.a, aFiles, pair.b] : [pair.b, bFiles, pair.a];
-    issues.push(
-      `platform parity (${pair.name}): changed ${touched.label} (${previewOf(touchedFiles)}) without touching ${missing.label} (${missing.hint}). Port the change to ${missing.label}, or add a \`Parity-exempt: <reason>\` trailer to a commit message on this branch if it is genuinely ${touched.label}-only.`
-    );
+    oneSided.push({ missing, pair, touched, touchedFiles });
   }
-  return issues;
+  const { scoped, hasUnscoped } = exemptionsOf(commitMessages);
+  const allowUnscoped = hasUnscoped && oneSided.length === 1;
+  return oneSided.flatMap(({ pair, touched, touchedFiles, missing }) => {
+    if (scoped.has(pair.name) || allowUnscoped) {
+      return [];
+    }
+    const trailer =
+      oneSided.length > 1
+        ? `Parity-exempt(${pair.name}): <reason>`
+        : `Parity-exempt: <reason> (or Parity-exempt(${pair.name}): <reason>)`;
+    return [
+      `platform parity (${pair.name}): changed ${touched.label} (${previewOf(touchedFiles)}) without touching ${missing.label} (${missing.hint}). Port the change to ${missing.label}, or add a \`${trailer}\` trailer to a commit message on this branch if it is genuinely ${touched.label}-only.`,
+    ];
+  });
 };
 
 const gitOut = (args: string[]): string => {

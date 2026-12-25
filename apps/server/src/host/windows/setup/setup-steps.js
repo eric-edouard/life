@@ -304,13 +304,24 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
   return null;
 };
 
+/** @param {unknown} rawState */
+const computerAnswerOf = (rawState) => {
+  const { app, moveSources } =
+    /** @type {{ app?: { started?: boolean } | null, moveSources?: unknown[] }} */ (
+      rawState
+    );
+  return app?.started !== true && (moveSources?.length ?? 0) > 0
+    ? null
+    : "Start";
+};
+
 const STEP_ANSWERS = {
   address: ({ S }) =>
     addressAnswerOf(/** @type {Parameters<typeof addressAnswerOf>[0]} */ (S)),
   agents: () => (AGENTS.signIn ? null : "Done"),
   ai: aiStepAnswerOf,
   backup: ({ S }) => backupAnswerOf(S),
-  computer: () => "Start",
+  computer: ({ S }) => computerAnswerOf(S),
   done: ({ S }) => (S.app?.phonePaired === true ? "Done" : "Close for now"),
   far: farAnswerOf,
   langs: ({ S }) => langsAnswerOf(S),

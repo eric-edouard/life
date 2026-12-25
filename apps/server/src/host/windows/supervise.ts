@@ -315,6 +315,7 @@ export function startupSetupOpenerOf(deps: {
     },
     onReconcile: async (answer: {
       backupKeyUnsaved?: boolean;
+      moveParked?: boolean;
       phonePaired: boolean;
       started: boolean;
     }): Promise<InitialSetupOutcome> => {
@@ -323,6 +324,7 @@ export function startupSetupOpenerOf(deps: {
       }
       return await apply({
         isBackupKeyUnsaved: answer.backupKeyUnsaved === true,
+        moveParked: answer.moveParked === true,
         needsSpeechRecheck: false,
         phonePaired: answer.phonePaired,
         started: answer.started,
@@ -405,6 +407,7 @@ export function trayStepOf(
   const page = {
     "agent-accounts": "agents",
     "messaging-sign-in": "messaging",
+    "move-life": "move",
     "pair-an-app": "pair",
     "teach-your-voice": "voice",
   } as const;
@@ -419,7 +422,11 @@ export function lifeUrlOf(
 ): string {
   try {
     const state = readState();
-    if (state.started && !state.isBackupKeyUnsaved) {
+    if (
+      state.started &&
+      !state.isBackupKeyUnsaved &&
+      state.moveParked !== true
+    ) {
       return url.replace("/#", "/overview#");
     }
   } catch {
@@ -789,16 +796,18 @@ export async function superviseCommand(): Promise<number> {
     const base: TrayMenu = { broken: menu.broken, rows: menu.rows };
     lastMenu = base;
     const update = readUpdate();
+    const { moveParked, phonePaired, started } = supervisor.latestAnswer();
     const message: TrayMenu = {
       ...withFailures(base, [
         ...supervisor.failures(),
         ...(isMenuUnread ? [CONNECTIONS_UNREAD] : []),
         ...recordings.failures(),
       ]),
+      ...(moveParked === true && { moveParked: true }),
       ...(recordings.isRunning() && { recordingsRunning: true }),
+      ...(started && { started: true }),
       ...(update === undefined ? {} : { update }),
     };
-    const { phonePaired, started } = supervisor.latestAnswer();
     void trayWriter.send(
       `${trayMessageOf(message, diagnostics.summary({ phonePaired, started }))}\n`
     );

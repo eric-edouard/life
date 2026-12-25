@@ -263,6 +263,12 @@
       "lacks": ["view"],
       "reason": "the Kit reads the streamed words and blocks, not an answer line; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
+    },
+    {
+      "kind": "option flag: computerFocus",
+      "lacks": ["fixture"],
+      "reason": "no server test writes a wire fixture with computerFocus yet; iOS decodes it in RequestForOwner.Option and draws it via ComputerScreenFocus in ComputerScreenPage",
+      "issue": 5742
     }
   ]
 }

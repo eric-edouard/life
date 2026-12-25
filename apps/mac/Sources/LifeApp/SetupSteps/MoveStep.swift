@@ -113,6 +113,9 @@ struct MoveStep: View {
                             Sentence(
                                 "Messages deleted for everyone while Life is resting can’t be kept, so open Life on your new computer soon after."
                             )
+                            Sentence(
+                                "Connected Lives, saved logins and bridges, and your Unlock password stay on this Mac. You can set them up again on your new computer."
+                            )
                         }
                     }
                 }
@@ -153,6 +156,9 @@ struct MoveStep: View {
                 }
                 Part(at: 3) { sourcesSection }
                 Part(at: 4) { unlockSection }
+                PrivacyLine(
+                    "Connected Lives, saved logins and bridges, and your Unlock password stay on your old computer. You can set them up again here."
+                )
                 if setup.moveErrorCode == "active_elsewhere" {
                     Tile {
                         Sentence(

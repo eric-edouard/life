@@ -969,3 +969,12 @@ test("check-windows-update.ps1 preserves full real-UI consent proof and captures
   expect(checkNewApply).toBeGreaterThan(waitUpdaterExit);
   expect(splitApply).toBeGreaterThan(checkNewApply);
 });
+
+test("windows-tray-move-life: move-life click maps to move step and tray.ps1 mirrors Mac Move Life menu labels", () => {
+  expect(clickOf('{"click":"move-life"}')).toBe("move-life");
+  expect(trayStepOf("move-life")).toBe("move");
+  const ps1 = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  expect(ps1).toContain("Move to another computer");
+  expect(ps1).toContain("Life is ready to move");
+  expect(ps1).toContain('Click "move-life"');
+});
