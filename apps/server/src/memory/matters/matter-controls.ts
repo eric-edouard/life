@@ -392,5 +392,6 @@ export const matterOpsOf = (
 ): InstructionMatterOps => ({
   dismiss: (id, by) =>
     recordMatterControl(id, { by, kind: "dismiss" }, { file })?.now,
+  readMatter: (id) => readMatterById(id, deletionsNow(), file),
   readOpen: () => readOpenMatters(deletionsNow(), file).filter(isOpenMatter),
 });

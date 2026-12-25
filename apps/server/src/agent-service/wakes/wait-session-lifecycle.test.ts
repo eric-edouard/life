@@ -6,9 +6,11 @@ import { join } from "node:path";
 import {
   agentOf,
   openTurn,
+  queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { takeOwned } from "../../core/lock";
+import { MESSAGE_RECEIVED } from "../../events/events";
 import { flagsOf } from "../../host/agents/agents-now";
 import { lookForMatterWaits } from "../../host/matters/matter-waits";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
@@ -23,14 +25,17 @@ import {
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import { resumeAgent, stopAgent } from "../store/agent-session-writes";
 import {
   advance,
   ahead,
+  asgOf,
   flush,
   on,
   seeding,
   setup,
 } from "../test-support/test-agent-service";
+import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { routeMatterWakes } from "./arrival-route";
 import { wakeDue } from "./wake-due";
 
@@ -230,4 +235,48 @@ test("W20: finish_assignment ends the agent and withdraws its open request", asy
   advance(DAY);
   await wakeDue(agentService);
   expect(turns(id)).toHaveLength(2);
+});
+
+// Regression (#2552): resuming a stopped agent replays missed messages since `stopped_at` (bounded, once)
+// that were skipped while the shared `MESSAGE_RECEIVED` cursor advanced for other active agents.
+test("stopped-agent-resume-catches-up-messages: a resumed agent receives messages matching its wait that arrived while stopped", async () => {
+  const t = setup();
+  const stoppedId = await t.waiting(DAY);
+  const activeId = await t.waiting(DAY);
+  const stoppedAsg = asgOf(t.agentService, stoppedId);
+  const readPeople = readPeopleOnce();
+
+  // Baseline poll establishes the shared MESSAGE_RECEIVED cursor.
+  await pollMessages(t.agentService, readPeople);
+  advance(MIN);
+
+  // Stop the first agent; the second stays active.
+  stopAgent(t.agentService.db, stoppedId, clock().toISOString());
+  advance(MIN);
+
+  // A message matching the stopped agent's wait arrives while it is stopped; the active agent's poll advances the shared cursor.
+  const missedId = t.write("Test Ana");
+  await pollMessages(t.agentService, readPeople);
+  expect(
+    queuedEvents(t.agentService.db, stoppedAsg).map((e) => e.event_id)
+  ).toEqual([]);
+
+  // Resume the stopped agent: the next poll replays missed messages since stopped_at once.
+  advance(MIN);
+  resumeAgent(t.agentService.db, stoppedId, "resumed");
+  await pollMessages(t.agentService, readPeople);
+  expect(
+    queuedEvents(t.agentService.db, stoppedAsg)
+      .filter((e) => e.name === MESSAGE_RECEIVED)
+      .map((e) => e.event_id)
+  ).toEqual([missedId]);
+
+  // A subsequent poll does not re-queue or duplicate the replayed message.
+  await pollMessages(t.agentService, readPeople);
+  expect(
+    queuedEvents(t.agentService.db, stoppedAsg)
+      .filter((e) => e.name === MESSAGE_RECEIVED)
+      .map((e) => e.event_id)
+  ).toEqual([missedId]);
+  expect(agentOf(t.agentService.db, activeId)?.status).toBe("active");
 });

@@ -860,3 +860,50 @@ it("only the owner's phone can amend situational skills, without changing instru
   expect(safeView.isError).toBe(false);
   expect(SkillsView.parse(JSON.parse(safeView.text)).skills).toBeUndefined();
 });
+
+// Regression (#2553): apply_owner_instruction surfaces standing narrower restraints when a broader grant is applied.
+it("apply_owner_instruction returns standingRestraints when a broader grant cannot lift narrower refusals", async () => {
+  const bearer = await his();
+  const narrow = await call(bearer, "apply_owner_instruction", {
+    about: "person:test-ana",
+    effect: "no-drafts",
+    said: "No drafts for Ana",
+    scope: "person:test-ana",
+    text: "No drafts for Ana",
+  });
+  expect(narrow.isError).toBe(false);
+  const narrowId = Added.parse(parseJson(narrow.text)).line.id;
+
+  const broad = await call(bearer, "apply_owner_instruction", {
+    about: "all",
+    effect: "drafts",
+    said: "Write drafts for everything",
+    scope: "all",
+    text: "Write drafts for everything",
+  });
+  expect(broad.isError).toBe(false);
+  const body = z
+    .object({
+      line: Line,
+      standingRestraints: z
+        .array(
+          z.object({
+            about: z.string(),
+            effect: z.string(),
+            id: z.string(),
+            text: z.string(),
+          })
+        )
+        .optional(),
+    })
+    .loose()
+    .parse(parseJson(broad.text));
+  expect(body.standingRestraints).toEqual([
+    expect.objectContaining({
+      about: "person:test-ana",
+      effect: "no-drafts",
+      id: narrowId,
+      text: "No drafts for Ana",
+    }),
+  ]);
+});

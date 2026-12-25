@@ -431,3 +431,198 @@ test("voice preferences never evaluate or close matters, while normal controls a
       ?.ending
   ).toBe("dropped");
 });
+
+// Regression (#2553): applying a broader grant surfaces narrower standing restraints that `decidingOf` keeps in force.
+test("broader grant surfaces standing narrower restraints without lifting them", async () => {
+  const { file } = openMatterIn("Garage roof");
+  const ops = {
+    ...matterOpsOf(undefined, file),
+    match: () => Promise.resolve([]),
+  };
+  const ana = appendOwnerInstruction({
+    about: "person:ana",
+    effect: "private",
+    said: "Keep Ana private",
+    scope: "person:ana",
+    text: "Keep Ana private",
+  });
+  const bo = appendOwnerInstruction({
+    about: "person:bo",
+    effect: "private",
+    said: "Keep Bo private",
+    scope: "person:bo",
+    text: "Keep Bo private",
+  });
+  // A lifted narrower restraint (superseded by a newer grant on the same person) must NOT be surfaced.
+  const liftedOld = appendOwnerInstruction({
+    about: "person:sam",
+    effect: "private",
+    said: "Keep Sam private",
+    scope: "person:sam",
+    text: "Keep Sam private",
+  });
+  appendOwnerInstruction({
+    about: "person:sam",
+    effect: "offer",
+    replaces: liftedOld.id,
+    said: "Show Sam again",
+    scope: "person:sam",
+    text: "Show Sam again",
+  });
+
+  const broad = await applyInstruction(
+    {
+      about: "project:garage",
+      effect: "offer",
+      said: "Show garage project matters",
+      scope: "project:garage",
+      text: "Show garage project matters",
+    },
+    ops
+  );
+  expect(
+    broad.standingRestraints?.map((r) => [r.id, r.about, r.effect])
+  ).toEqual([
+    [ana.id, "person:ana", "private"],
+    [bo.id, "person:bo", "private"],
+  ]);
+
+  // Applying a refusal itself (or a grant with no standing narrower restraints) omits standingRestraints.
+  const quiet = await applyInstruction(
+    {
+      about: "all",
+      effect: "quiet",
+      said: "Quiet on everything",
+      scope: "all",
+      text: "Quiet on everything",
+    },
+    ops
+  );
+  expect(quiet.standingRestraints).toBeUndefined();
+});
+
+// Regression (#2553): a `matter:` refusal on an unrelated matter is NOT surfaced for a non-`all` grant.
+test("unrelated matter refusal is not surfaced for a scoped grant, while a matching matter refusal is", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-apply-instruction-matters-"));
+  dirs.push(dir);
+  const file = join(dir, "matter-log.jsonl");
+  const garageMatterId = "matter_000000002551";
+  const kitchenMatterId = "matter_000000002552";
+  seedMatterEvents(
+    [
+      {
+        at: "2026-12-01T09:00:00Z",
+        goal: "Repair garage door",
+        id: garageMatterId,
+        impact: "low",
+        matterKey: "garage-door",
+        people: ["person:ana"],
+        primary: {
+          at: "2026-12-01T08:00:00Z",
+          channel: "whatsapp",
+          ref: "msg:whatsapp|m1",
+        },
+        projects: ["garage"],
+        steps: [{ kind: "to_do", ref: "obs_000000000001" }],
+        title: "Garage door",
+      },
+      {
+        at: "2026-12-01T09:00:00Z",
+        goal: "Paint kitchen wall",
+        id: kitchenMatterId,
+        impact: "low",
+        matterKey: "kitchen-wall",
+        people: ["person:bo"],
+        primary: {
+          at: "2026-12-01T08:00:00Z",
+          channel: "mail",
+          ref: "msg:mail|m2",
+        },
+        projects: ["kitchen"],
+        steps: [{ kind: "to_do", ref: "obs_000000000002" }],
+        title: "Kitchen wall",
+      },
+    ],
+    file
+  );
+  const ops = {
+    ...matterOpsOf(undefined, file),
+    match: () => Promise.resolve([]),
+  };
+
+  const garageRefusal = appendOwnerInstruction({
+    about: `matter:${garageMatterId}`,
+    effect: "private",
+    said: "Keep garage door private",
+    scope: `matter:${garageMatterId}`,
+    text: "Keep garage door private",
+  });
+  const kitchenRefusal = appendOwnerInstruction({
+    about: `matter:${kitchenMatterId}`,
+    effect: "private",
+    said: "Keep kitchen wall private",
+    scope: `matter:${kitchenMatterId}`,
+    text: "Keep kitchen wall private",
+  });
+
+  // Grant on `project:garage` surfaces only the garage matter refusal, not the unrelated kitchen matter refusal.
+  const projectGrant = await applyInstruction(
+    {
+      about: "project:garage",
+      effect: "offer",
+      said: "Show garage project matters",
+      scope: "project:garage",
+      text: "Show garage project matters",
+    },
+    ops
+  );
+  expect(projectGrant.standingRestraints?.map((r) => r.id)).toEqual([
+    garageRefusal.id,
+  ]);
+
+  // Grant on `person:bo` surfaces only the kitchen matter refusal (involves person:bo).
+  const personGrant = await applyInstruction(
+    {
+      about: "person:bo",
+      effect: "offer",
+      said: "Show Bo matters",
+      scope: "person:bo",
+      text: "Show Bo matters",
+    },
+    ops
+  );
+  expect(personGrant.standingRestraints?.map((r) => r.id)).toEqual([
+    kitchenRefusal.id,
+  ]);
+
+  // Grant on `channel:whatsapp` surfaces only the garage matter refusal (primary.channel is whatsapp).
+  const channelGrant = await applyInstruction(
+    {
+      about: "channel:whatsapp",
+      effect: "offer",
+      said: "Show WhatsApp matters",
+      scope: "channel:whatsapp",
+      text: "Show WhatsApp matters",
+    },
+    ops
+  );
+  expect(channelGrant.standingRestraints?.map((r) => r.id)).toEqual([
+    garageRefusal.id,
+  ]);
+
+  // Grant on `all` surfaces both matter refusals.
+  const allGrant = await applyInstruction(
+    {
+      about: "all",
+      effect: "offer",
+      said: "Show everything",
+      scope: "all",
+      text: "Show everything",
+    },
+    ops
+  );
+  expect(allGrant.standingRestraints?.map((r) => r.id)).toEqual([
+    garageRefusal.id,
+    kitchenRefusal.id,
+  ]);
+});

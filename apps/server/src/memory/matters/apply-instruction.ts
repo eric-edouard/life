@@ -6,6 +6,7 @@ import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { notDone } from "../../core/refused";
+import type { MatterNow } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
 import {
@@ -19,6 +20,7 @@ import {
   predecessorsOf,
   readInstructions,
   readOnMattersNow,
+  standingRestraintsOf,
   withInstructionLock,
 } from "./instructions";
 import { applyRuleToOpenMatters } from "./rule-matches";
@@ -196,8 +198,14 @@ const revisedControlOf: RevisedControl = (
   };
 };
 
-/** What an instruction does to matters: a rule's (`RuleMatterOps`). */
-export type InstructionMatterOps = Parameters<typeof applyRuleToOpenMatters>[1];
+/** What an instruction does to matters: a rule's (`RuleMatterOps`), plus an optional matter lookup for standing restraints. */
+export type InstructionMatterOps = Parameters<
+  typeof applyRuleToOpenMatters
+>[1] & {
+  readMatter?: (
+    id: string
+  ) => Pick<MatterNow, "people" | "primary" | "projects"> | null | undefined;
+};
 
 /**
  * Keeps his instruction `r` (`appendOwnerInstruction`), then, while it holds, applies it: words with no code effect go
@@ -210,11 +218,21 @@ export async function applyInstruction(
   apply: InstructionMatterOps
 ) {
   const line = appendOwnerInstruction(r);
-  if (!isLiveOf(line, new Set(), clock())) {
+  const now = clock();
+  if (!isLiveOf(line, new Set(), now)) {
     return { closed: [], line };
   }
+  const standingRestraints = standingRestraintsOf(
+    line,
+    instructionsNow(now),
+    apply.readMatter
+  );
   const closed = await applyRuleToOpenMatters(line, apply, true);
-  return { closed, line };
+  return {
+    closed,
+    line,
+    ...(standingRestraints.length > 0 ? { standingRestraints } : {}),
+  };
 }
 
 /** Validate and append against one snapshot. Omitting the end preserves it on edits. */

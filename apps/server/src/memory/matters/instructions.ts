@@ -9,13 +9,14 @@ import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
+import type { MatterNow } from "../../records/matter-event";
 import { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { MEMORY } from "../store/memory-paths";
 import { interruptionLevelLine } from "./interruption-level";
-import { readMergedInto } from "./matter-index-reads";
+import { readMatterById, readMergedInto } from "./matter-index-reads";
 
 // What he wants of Life, in his words (an instruction: "draft for anyone whose number ends in 3", "keep it short"),
 // held until he ends or replaces it. Its scope is words too, applied by the model that reads it
@@ -501,6 +502,127 @@ export function effectOf(
   return deciding.length === 0
     ? undefined
     : !deciding.some((i) => i.effect.kind === refusal);
+}
+
+/** The grant and refusal pairs `effectOf` reads, grant first. */
+export const EFFECT_PAIRS: readonly (readonly [Effect, Effect])[] = [
+  ["interrupt", "quiet"],
+  ["drafts", "no-drafts"],
+  ["offer", "private"],
+  ["high-impact", "low-impact"],
+  ["direct", "no-direct"],
+  ["send-on-ask", "ask-before-send"],
+];
+
+/** A narrower, more restrained instruction still standing that a broader grant cannot lift (`standingRestraintsOf`). */
+export interface StandingRestraint {
+  about: string;
+  at: string;
+  effect: Effect;
+  id: string;
+  scope: string;
+  text: string;
+  until?: string;
+}
+
+const subjectOfAbout = (about: string): InstructionSubject => {
+  const colon = about.indexOf(":");
+  const kind = colon === -1 ? about : about.slice(0, colon);
+  const id = colon === -1 ? "" : about.slice(colon + 1);
+  switch (kind) {
+    case "person":
+      return { people: [id] };
+    case "project":
+      return { projects: [id] };
+    case "matter":
+      return { matter: id };
+    case "channel":
+      return { channels: [id] };
+    default:
+      return {};
+  }
+};
+
+const matterBelongsToAbout = (
+  matter: Pick<MatterNow, "people" | "primary" | "projects">,
+  about: string
+): boolean =>
+  subjectsOf({
+    channels: matter.primary.channel ? [matter.primary.channel] : [],
+    people: matter.people,
+    projects: matter.projects,
+  }).has(about);
+
+/**
+ * When `line` is a live grant on a broader scope, returns the strictly narrower, still-standing refusal lines in
+ * `live` that `decidingOf` keeps in force despite `line`. For a `matter:` refusal under a non-`all` grant, only
+ * includes it when that matter actually belongs to `line.effect.about`. Pure given `matterOf`.
+ */
+export function standingRestraintsOf(
+  line: OwnerInstruction,
+  live: readonly OwnerInstruction[],
+  matterOf: (
+    id: string
+  ) => Pick<MatterNow, "people" | "primary" | "projects"> | null | undefined = (
+    id
+  ) => readMatterById(id)
+): StandingRestraint[] {
+  const effect = line.effect;
+  if (!effect) {
+    return [];
+  }
+  const broad = narrowness(effect.about);
+  if (broad === 0) {
+    return [];
+  }
+  const pair = EFFECT_PAIRS.find(([grant]) => grant === effect.kind);
+  if (!pair) {
+    return [];
+  }
+  const restraintPairs =
+    effect.kind === "direct"
+      ? EFFECT_PAIRS.filter(
+          ([grant]) => grant === "direct" || DIRECT_MEANS.has(grant)
+        )
+      : [pair];
+  return live.flatMap((other): StandingRestraint[] => {
+    if (other.id === line.id || !other.effect) {
+      return [];
+    }
+    const matchedPair = restraintPairs.find(
+      ([, refusal]) => refusal === other.effect?.kind
+    );
+    if (!matchedPair || narrowness(other.effect.about) >= broad) {
+      return [];
+    }
+    if (other.effect.about.startsWith(MATTER_SCOPE) && effect.about !== "all") {
+      const matter = matterOf(other.effect.about.slice(MATTER_SCOPE.length));
+      if (!(matter && matterBelongsToAbout(matter, effect.about))) {
+        return [];
+      }
+    }
+    const onOther = instructionsOn(live, subjectOfAbout(other.effect.about));
+    const [grant, refusal] = matchedPair;
+    if (
+      !decidingBetween(onOther, grant, refusal).some(
+        (x) => x.id === other.id
+      ) ||
+      effectOf(onOther, grant, refusal) !== false
+    ) {
+      return [];
+    }
+    return [
+      {
+        about: other.effect.about,
+        at: other.at,
+        effect: other.effect.kind,
+        id: other.id,
+        scope: other.scope,
+        text: other.text,
+        ...(other.until !== undefined ? { until: other.until } : {}),
+      },
+    ];
+  });
 }
 
 /**

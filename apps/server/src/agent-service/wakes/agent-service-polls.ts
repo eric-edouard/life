@@ -7,7 +7,7 @@ import {
 import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { listeningAssignments } from "../../agent-service-reads/requested-work";
-import { clock, iso } from "../../core/clock";
+import { clock, DAY, iso } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -23,7 +23,7 @@ import {
 } from "../../events/ended-calls";
 import { isOnOrAfter } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
-import type { ListenedSource } from "../../events/events";
+import type { ListenedSource, MessagePayload } from "../../events/events";
 import {
   CALL_ENDED,
   isWaitable,
@@ -41,6 +41,7 @@ import { readySources } from "../../memory/units/sources";
 import { WATCH } from "../../voice-server/voice-store";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
+import { readResumeReplays } from "../store/agent-session-writes";
 import type { ReadPeople } from "./event-queue";
 import { agentWakesOf, holdersOf, routeOf } from "./event-queue";
 
@@ -122,6 +123,119 @@ const messageSourcesForWaits = (
   return apps.map((s) => sourceForWait(s, start));
 };
 
+/** Maximum lookback when replaying messages missed while a resumed agent was stopped (bounded like calls). */
+const RESUME_REPLAY_MAX_AGE = 7 * DAY;
+const MAX_RESUME_REPLAY_PAGES = 20;
+
+/**
+ * Replays missed messages since `stopped_at` (bounded to `RESUME_REPLAY_MAX_AGE`) once for each resumed agent,
+ * so messages lost to the shared `MESSAGE_RECEIVED` cursor while stopped still reach its active wait filters.
+ */
+async function replayResumedAgentsMessages(
+  agentService: AgentService,
+  readPeopleNow: ReadPeople,
+  assignments: AssignmentRow[]
+) {
+  const { db, sources } = agentService;
+  const pending = readResumeReplays(db);
+  if (pending.length === 0) {
+    return;
+  }
+  const people = await readPeopleNow();
+  const minAllowedMs = clock().getTime() - RESUME_REPLAY_MAX_AGE;
+  for (const { agentId, cursorName, stoppedAt } of pending) {
+    const agentAssignments = assignments.filter((a) => a.agent_id === agentId);
+    const stoppedMs = Date.parse(stoppedAt);
+    const boundedSinceMs = Number.isFinite(stoppedMs)
+      ? Math.max(stoppedMs, minAllowedMs)
+      : minAllowedMs;
+    const matchers = agentAssignments.flatMap((a) =>
+      filtersOf(a).flatMap((f) => {
+        const isMatch = matcherOf(f, people);
+        if (!isMatch) {
+          return [];
+        }
+        const since = new Date(
+          Math.max(boundedSinceMs, Date.parse(a.opened_at))
+        ).toISOString();
+        return [{ id: a.id, isMatch, since }];
+      })
+    );
+    if (matchers.length === 0) {
+      saveCursor(db, cursorName, null);
+      continue;
+    }
+    const fallbackSince = new Date(boundedSinceMs).toISOString();
+    const waitSources = messageSourcesForWaits(sources, agentAssignments);
+    const items: {
+      fromMe: boolean;
+      ids: Set<string>;
+      m: MessagePayload;
+      sendId?: string;
+    }[] = [];
+    let replayCursor: string | null = null;
+    for (let page = 0; page < MAX_RESUME_REPLAY_PAGES; page += 1) {
+      const read: Awaited<
+        ReturnType<typeof readMessageEvents<(typeof items)[number]>>
+      > = await readMessageEvents(
+        replayCursor,
+        MAX_PAGE,
+        people,
+        (m, e) => {
+          const ids = new Set(
+            matchers
+              .filter(
+                (x) =>
+                  isOnOrAfter(m, x.since) &&
+                  x.isMatch(messageMatchableOf(m, e, people))
+              )
+              .map((x) => x.id)
+          );
+          return ids.size > 0
+            ? { fromMe: e.fromMe, ids, m, sendId: e.sendId }
+            : null;
+        },
+        waitSources,
+        fallbackSince
+      );
+      items.push(...read.items);
+      replayCursor = read.cursor;
+      if (!read.hasMore) {
+        break;
+      }
+    }
+    const ownSent = items.some((x) => x.fromMe)
+      ? sentByAssignmentOf(db, agentAssignments)
+      : new Set<string>();
+    const sendIdByMessage = new Map(
+      items.flatMap((x) => (x.sendId ? [[x.m.id, x.sendId]] : []))
+    );
+    const isOwnSend = (assignment: string, mId: string) => {
+      const sendId = sendIdByMessage.get(mId);
+      return (
+        ownSent.has(`${assignment}\0${mId}`) ||
+        (sendId !== undefined && ownSent.has(`${assignment}\0${sendId}`))
+      );
+    };
+    const wakes = routeOf(
+      items
+        .flatMap(({ ids, m }) =>
+          [...ids].map((assignment) => ({
+            assignment,
+            eventId: m.id,
+            payload: m as unknown,
+          }))
+        )
+        .filter((w) => !isOwnSend(w.assignment, w.eventId)),
+      holdersOf(db, agentAssignments)
+    );
+    db.transaction(() => {
+      queue(db, MESSAGE_RECEIVED, wakes);
+      saveCursor(db, cursorName, null);
+    })();
+  }
+}
+
 /**
  * Reads the new messages once and queues each for one open assignment of each agent whose wait hears it (`filtersOf`:
  * its wait's filters only; a leased matter's watch reaches its worker as a facts-only `matter.woke`, `pollMatterWakes`)
@@ -136,11 +250,15 @@ export async function pollMessages(
   const { db, sources } = agentService;
   const assignments = listeningAssignments(db);
   if (assignments.length === 0) {
+    for (const { cursorName } of readResumeReplays(db)) {
+      saveCursor(db, cursorName, null);
+    }
     if (requestedWorkSince() === undefined) {
       saveCursor(db, MESSAGE_RECEIVED, null);
     }
     return true;
   }
+  await replayResumedAgentsMessages(agentService, readPeopleNow, assignments);
   lap("assignments", assignments.length);
   const people = await readPeopleNow();
   lap("people");
