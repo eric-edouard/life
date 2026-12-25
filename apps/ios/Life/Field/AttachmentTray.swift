@@ -22,6 +22,9 @@ struct AttachmentTray: View {
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
+        // Explicit finite height so animated insertion inside `.safeAreaBar(edge: .bottom)` never lets the horizontal
+        // `ScrollView` expand or collapse the composer bar.
+        .frame(height: Metrics.attachTile + Metrics.Spacing.m)
     }
 
     private func remove(_ attachment: AskAttachment) -> some View {
