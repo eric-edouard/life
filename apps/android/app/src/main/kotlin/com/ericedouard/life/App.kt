@@ -72,6 +72,7 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.push.LiveNotificationSnapshot
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.LookChanges
@@ -545,6 +546,17 @@ class App(application: Application) : AndroidViewModel(application) {
             snapshotFlow { store.agents.work to store.agents.workPairingId }.collect { (work, workPairingId) ->
                 val w = work ?: return@collect
                 val originPairingId = workPairingId ?: return@collect
+                val activeLive = store.liveNotifications.current
+                val hasActiveAsk = activeLive != null && activeLive.isOngoing && !activeLive.id.startsWith("agents:")
+                val nowMs = System.currentTimeMillis()
+                if (!hasActiveAsk && store.pairing.load()?.pairingId == originPairingId) {
+                    val agentSnap = LiveNotificationSnapshot.fromAgentWork(originPairingId, w, nowMs, nowMs)
+                    if (agentSnap != null) {
+                        store.liveNotifications.publish(agentSnap)
+                    } else if (activeLive?.id?.startsWith("agents:") == true) {
+                        store.liveNotifications.clearIfShowing(originPairingId, activeLive.id)
+                    }
+                }
                 if (!shouldPublishHomeGlance(hidden.showsHiddenInLife)) return@collect
                 withContext(Dispatchers.IO) {
                     val current = store.pairing.load()?.takeIf { it.pairingId == originPairingId } ?: return@withContext
