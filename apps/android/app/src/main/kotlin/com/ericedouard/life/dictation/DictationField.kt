@@ -1,0 +1,253 @@
+package com.ericedouard.life.dictation
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.ericedouard.life.R
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.small
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Reusable microphone button for Ask Life's composer (A067, `#5208`, `#5340`).
+ * - Asks `RECORD_AUDIO` ONLY on the first mic tap (zero settings/consent page).
+ * - Uses [DictationPress]: tap starts/stops, hold talks while down and stops on release, system cancel drops/stops.
+ * - Zero slide-to-send (`#5340`).
+ */
+@Composable
+fun DictationMicKey(
+    dictation: Dictation,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val state by dictation.state.collectAsState()
+    val press = remember(dictation) { DictationPress() }
+
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        dictation.start() // Records Problem.Refused cleanly when denied.
+    }
+
+    fun apply(act: DictationPress.Act?) {
+        when (act) {
+            DictationPress.Act.Start -> {
+                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    askPermission.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    dictation.start()
+                }
+            }
+            DictationPress.Act.Stop -> {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                dictation.stop()
+            }
+            DictationPress.Act.Cancel -> dictation.cancel()
+            null -> Unit
+        }
+    }
+
+    val isActive = state.phase == Dictation.Phase.Starting || state.phase == Dictation.Phase.Listening
+    val isWriting = state.phase == Dictation.Phase.Writing
+    val brand = Brand.current
+    FilledIconButton(
+        onClick = {
+            if (!isWriting) apply(if (isActive) DictationPress.Act.Stop else DictationPress.Act.Start)
+        },
+        enabled = !isWriting,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = if (isActive) brand.ink else brand.card,
+            contentColor = if (isActive) brand.page else brand.ink,
+        ),
+        modifier = modifier
+            .padding(vertical = 2.dp)
+            .semantics { contentDescription = if (isActive) "Stop dictation" else "Dictate" }
+            .then(
+                if (isWriting) Modifier else Modifier.pointerInput(dictation) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val at = SystemClock.elapsedRealtime() / 1000.0
+                        val running = dictation.state.value.phase.let {
+                            it == Dictation.Phase.Starting || it == Dictation.Phase.Listening
+                        }
+                        apply(press.press(at, isRunning = running))
+                        val holdJob = scope.launch {
+                            delay((DictationPress.HOLD_AFTER_SECONDS * 1000).toLong())
+                            press.held(at)
+                        }
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pointer = event.changes.firstOrNull { it.id == down.id }
+                                if (pointer == null || !pointer.pressed) {
+                                    pointer?.consume()
+                                    holdJob.cancel()
+                                    apply(press.release(SystemClock.elapsedRealtime() / 1000.0))
+                                    break
+                                }
+                                if (pointer.isConsumed) {
+                                    holdJob.cancel()
+                                    apply(press.takenAway())
+                                    break
+                                }
+                            }
+                        } catch (_: Throwable) {
+                            holdJob.cancel()
+                            apply(press.takenAway())
+                        }
+                    }
+                },
+            ),
+    ) {
+        Icon(painterResource(if (isActive) R.drawable.ic_stop else R.drawable.ic_mic), contentDescription = null)
+    }
+}
+
+/** Listening meter, elapsed timer, Cancel, and problem/retry strip above the composer field (A068, A073). */
+@Composable
+fun DictationStatusBar(
+    dictation: Dictation,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val state by dictation.state.collectAsState()
+    val brand = Brand.current
+    var startedAt by remember(state.phase == Dictation.Phase.Listening) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var elapsedSec by remember(state.phase == Dictation.Phase.Listening) { mutableLongStateOf(0L) }
+
+    LaunchedEffect(state.phase) {
+        if (state.phase != Dictation.Phase.Listening) return@LaunchedEffect
+        startedAt = SystemClock.elapsedRealtime()
+        while (true) {
+            elapsedSec = (SystemClock.elapsedRealtime() - startedAt) / 1000L
+            delay(500L)
+        }
+    }
+
+    when {
+        state.phase == Dictation.Phase.Listening || state.phase == Dictation.Phase.Starting -> {
+            Row(
+                modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(Modifier.weight(1f), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                    val bars = state.levels.takeLast(16).ifEmpty { List(8) { 0.08 } }
+                    for (level in bars) {
+                        Box(
+                            Modifier
+                                .width(3.dp)
+                                .height((4 + level * 18).dp)
+                                .clip(CircleShape)
+                                .background(brand.ink),
+                        )
+                    }
+                }
+                BasicText("%d:%02d".format(elapsedSec / 60, elapsedSec % 60), style = small(brand.muted))
+                Pill("Cancel", primary = false) { dictation.cancel() }
+            }
+        }
+        state.phase == Dictation.Phase.Writing -> {
+            Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                QuietNote("Writing…")
+            }
+        }
+        state.problem != null -> {
+            val problem = state.problem!!
+            Column(
+                modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                BasicText(problem.line, style = small(brand.muted))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    problem.fixLabel?.let { label ->
+                        Pill(label, primary = false) {
+                            dictation.fix {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}"),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    if (problem.hasSavedAudio) {
+                        Pill("Discard", primary = false) { dictation.cancel() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Inserts newly landed words at the draft's caret, confirms recovery deletion, and triggers auto-send only when allowed. */
+internal fun consumeDictationLanded(
+    dictation: Dictation,
+    landed: Dictation.Landed,
+    draft: TextFieldState,
+    onAutoSend: () -> Unit,
+) {
+    if (!dictation.claimLanded(landed)) return
+    val current = draft.text.toString()
+    val sel = draft.selection
+    val caret = DictatedText.Caret(current, sel.start, sel.end)
+    DictatedText.inserting(landed.words, into = current, caret = caret)?.let { inserted ->
+        draft.edit {
+            replace(0, length, inserted.text)
+            selection = TextRange(inserted.caretOffset.coerceIn(0, length))
+        }
+    }
+    dictation.confirmLanded(landed.recoveryId)
+    if (dictation.shouldSend(landed, Dictation.Target.Composer)) onAutoSend()
+}

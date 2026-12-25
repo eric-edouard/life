@@ -31,6 +31,10 @@ import com.ericedouard.life.thread.answerReminderResult
 import com.ericedouard.life.thread.askLife
 import com.ericedouard.life.cards.setAppointmentKept
 import com.ericedouard.life.thread.ringing
+import com.ericedouard.life.dictation.ComposerUpload
+import com.ericedouard.life.dictation.DictationAPI
+import com.ericedouard.life.dictation.DictationCapture
+import com.ericedouard.life.dictation.DictationRecoveryStore
 import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
@@ -102,6 +106,8 @@ import com.ericedouard.life.thread.SystemRingAlarmScheduler
 import com.ericedouard.life.thread.Told
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.pendant.attempt
+import com.ericedouard.life.unlock.UnlockStore
+import com.ericedouard.life.unlock.asUnlockTransport
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
@@ -156,6 +162,8 @@ class Store(private val context: Context) {
         syncVoicePairingId()
         fixes.clear()
         playbackOrNull?.forget()
+        dictationRecovery.clearAll()
+        scope.launch { resetComposerUpload() }
         clearClipCache()
         runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
@@ -197,10 +205,16 @@ class Store(private val context: Context) {
     }
 
     val settingsModel by lazy {
-        SettingsModel(::api, scope) { view ->
-            settings.follow(view)
-            pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
-        }
+        SettingsModel(
+            api = ::api,
+            scope = scope,
+            follow = { view ->
+                settings.follow(view)
+                pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
+            },
+            beforeRead = { unlockStore.beginRead() },
+            afterRead = { view, token -> unlockStore.read(view, token as? UnlockStore.ReadToken) },
+        )
     }
     val instructions by lazy { InstructionsModel(::api, scope) }
     val automation by lazy { AutomationModel(settingsModel, scope) }
@@ -287,7 +301,7 @@ class Store(private val context: Context) {
         scope.launch { reminderRinger.forget() }
         signIns.forget()
         adminRuns.forget()
-        macPassword.sweep(keeping = pairedMacLink())
+        unlockStore.paired(pairedMacLink())
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
@@ -297,6 +311,8 @@ class Store(private val context: Context) {
         HomeWidget.refresh(context)
         settings.forgetReminders()
         playbackOrNull?.forget()
+        dictationRecovery.clearAll()
+        scope.launch { resetComposerUpload() }
         clearClipCache()
         runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
@@ -361,14 +377,40 @@ class Store(private val context: Context) {
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
 
+    /** Crash-safe dictation PCM recovery journal (`no_backup.xml` excluded), wiped on unpair. */
+    val dictationRecovery by lazy { DictationRecoveryStore(File(context.filesDir, "dictation-recovery")) }
+
+    /** Captures 16 kHz mono Int16 PCM once, reserves a dictation quiet range, and encodes to Ogg Opus. */
+    val dictationCapture by lazy {
+        DictationCapture(context, dictationRecovery, quietOutbox, ::currentVoicePairingId, scope = scope)
+    }
+
+    @Volatile private var uploaderPair: Pair<String, ComposerUpload>? = null
+
+    /** Incremental `POST /dictation/composer` uploader bound to the current voice pairing. */
+    fun composerUpload(): ComposerUpload? {
+        val active = pairing.pairing ?: return null
+        val key = voicePairingId(active)
+        uploaderPair?.takeIf { it.first == key }?.let { return it.second }
+        return ComposerUpload(DictationAPI(active, macLink.client(active.macLink))).also {
+            uploaderPair = key to it
+        }
+    }
+
+    suspend fun resetComposerUpload() {
+        val old = uploaderPair?.second
+        uploaderPair = null
+        old?.reset()
+    }
+
     /** The app's one shared audio player, keyed on the **voice server** pairing identity (not Life's connector pairing). */
     val playback by lazy {
         PlaybackStore(
             backend = MediaPlayerBackend(context),
             routes = AndroidAudioRouteMonitor(context),
-            quietWriter = { id, span, expectedPairing ->
+            quietWriter = { id, span, expectedPairing, source ->
                 val active = pairing.pairing?.takeIf { voicePairingId(it) == expectedPairing } ?: return@PlaybackStore false
-                QuietRangesAPI(active, macLink.client(active.macLink)).putForOutbox(id, span)
+                QuietRangesAPI(active, macLink.client(active.macLink)).putForOutbox(id, span, source)
             },
             pairingId = { pairing.pairing?.let(::voicePairingId) },
             scope = scope,
@@ -427,7 +469,7 @@ class Store(private val context: Context) {
     /** Android's prompt that it is him, over `MainActivity`. */
     val ownerPrompt = OwnerPrompt()
 
-    /** His answers, for as long as the app lives. Unlocking his computer from this phone is not built: it never passes. */
+    /** His answers, for as long as the app lives. */
     val answers by lazy {
         Answers(
             call = { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
@@ -435,7 +477,7 @@ class Store(private val context: Context) {
             pairing = { pairing.load()?.pairingId },
             scope = scope,
             check = ownerPrompt,
-            unlock = { HostUnlock.Outcome.Cancelled },
+            unlock = HostUnlock { unlockHost() },
             submitTyped = { card, pairingId -> LifeAPI(client, pairingId).submitTypedMessage(card) },
         )
     }
@@ -468,17 +510,39 @@ class Store(private val context: Context) {
         )
     }
 
+    /** Computer unlock state machine sharing `macPassword` over the Mac link (C3). */
+    val unlockStore by lazy {
+        UnlockStore(
+            passwords = macPassword,
+            prefs = prefs,
+            scope = scope,
+            biometry = { PhoneBiometry.current(context) },
+            stayAwake = { SignInWorker.start(context) },
+        )
+    }
+
+    /** One try at unlocking his computer (from Settings > Computer or a card's `unlocksHost` option). */
+    suspend fun unlockHost(): HostUnlock.Outcome {
+        if (settingsModel.view == null) settingsModel.refresh()
+        return unlockStore.run(
+            api = api()?.asUnlockTransport(),
+            isOutOfReach = answers.isOutOfReach.value,
+            state = unlockStore.state(settingsModel.view),
+            onUnlocked = { settingsModel.refresh() },
+        )
+    }
+
     /** Hardware-backed sealed backup recovery keys (survive unpairing so a dead computer's backup still opens). */
     val backupKeys by lazy { BackupKeys(prefs, KeystoreSeal("backup-key")) }
 
-    // After `pushToken`, `ownerPrompt` and `macPassword`: it runs at once.
+    // After `pushToken`, `ownerPrompt`, `macPassword` and `unlockStore`: it runs at once.
     init {
         syncVoicePairingId()
-        if (Half.Life !in pairing.status.value.unread) macPassword.sweep(keeping = pairedMacLink())
+        if (Half.Life !in pairing.status.value.unread) unlockStore.paired(pairedMacLink())
         scope.launch {
             pairing.status.collect { status ->
                 syncVoicePairingId()
-                if (Half.Life !in status.unread) macPassword.sweep(keeping = pairedMacLink())
+                if (Half.Life !in status.unread) unlockStore.paired(pairedMacLink())
                 settlePushToken()
             }
         }
@@ -492,6 +556,7 @@ class Store(private val context: Context) {
             scope = scope,
             passwords = macPassword,
             stayAwake = { SignInWorker.start(context) },
+            onRefused = { unlockStore.adminRefused() },
         )
     }
 
