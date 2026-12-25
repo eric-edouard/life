@@ -109,6 +109,19 @@ class AnswerPartTest {
         )
     }
 
+    @Test fun aLinksBlockReadsWebLinksAndDropsUnsafeSchemes() {
+        val single = block("links", """{"title":"Release check","line":"Summary","url":"https://github.com/example/repo/pull/42"}""")
+        val parts = AnswerPart.of(single)
+        assertEquals(
+            listOf(Block(LifeBlock.Links(listOf(LifeBlock.Links.Entry("https://github.com/example/repo/pull/42", title = "Release check", line = "Summary"))))),
+            parts,
+        )
+        assertEquals("Release check: https://github.com/example/repo/pull/42", AnswerPart.plainText(parts))
+        for (bad in listOf("""{"url":"javascript:alert(1)"}""", """{"url":"life:matter_0a1b2c3d4e5f"}""", """{"links":[]}""")) {
+            assertEquals(bad, emptyList<Any>(), AnswerPart.of(block("links", bad)))
+        }
+    }
+
     @Test fun aVisualIsWholeAndWithinItsSizesOrIsDropped() {
         val good = """{"html":"<div class=\"card\">Hi</div>","fallback":"Hi","title":"Card","refs":["life:matter_aaaaaaaaaaaa"]}"""
         val visual = LifeBlock.Visual("<div class=\"card\">Hi</div>", "Hi", "Card", listOf("matter_aaaaaaaaaaaa"))

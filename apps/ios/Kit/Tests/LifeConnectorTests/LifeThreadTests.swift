@@ -48,6 +48,26 @@ import Wire
         ).isEmpty)
 }
 
+@Test func aLinksBlockReadsWebLinksAndDropsUnsafeSchemes() throws {
+    let single = """
+        ```life:links
+        {"title":"Release check","line":"Summary","url":"https://github.com/example/repo/pull/42"}
+        ```
+        """
+    let expectedURL = try #require(URL(string: "https://github.com/example/repo/pull/42"))
+    #expect(
+        AnswerPart.parts(of: single) == [
+            .block(.links([.init(url: expectedURL, title: "Release check", line: "Summary")]))
+        ])
+    for bad in [
+        #"{"url":"javascript:alert(1)"}"#,
+        #"{"url":"life:matter_0a1b2c3d4e5f"}"#,
+        #"{"links":[]}"#,
+    ] {
+        #expect(AnswerPart.parts(of: "```life:links\n\(bad)\n```").isEmpty)
+    }
+}
+
 @Test func aFailedAskSaysItsReasonInPlainWords() {
     var entry = ThreadEntry(id: UUID(), at: Date(), words: "Hi", key: "", phase: .failed)
     #expect(entry.failure == "I couldn’t answer that.")
@@ -1041,7 +1061,7 @@ func wireEntry(
 }
 
 @Test func contactBlockParsesOneOrSeveralAndBuildsSafeDialURLs() throws {
-    #expect(LifeBlock.catalog == 6)
+    #expect(LifeBlock.catalog == 7)
 
     // Single organization contact
     let singleText = """

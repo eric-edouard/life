@@ -31,6 +31,8 @@ struct NotificationAnswerView: View {
         switch block {
         case .contact(let contacts):
             ContactBlock(contacts: contacts, onCall: { openURL($0) })
+        case .links(let links):
+            rows(links.map { ($0.title ?? $0.url.host() ?? $0.url.absoluteString, $0.line) })
         case .place(let place):
             // Apple Maps, or its web page: always there, whatever the phone has.
             if let url = MapsApp.apple.url(for: place) {

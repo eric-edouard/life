@@ -225,11 +225,19 @@ public struct MarkdownView: View {
             case .words(let words, let gap):
                 SelectableText(text: words).padding(.top, gap)
             case .code(let code, let gap):
-                SelectableText(text: code)
-                    .padding(Metrics.Spacing.m)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
-                    .padding(.top, gap)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    SelectableText(text: code)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !isLive {
+                        HStack {
+                            Spacer(minLength: Metrics.Spacing.zero)
+                            CopyButton(text: code.string, label: GlanceCopy.copy)
+                        }
+                    }
+                }
+                .padding(Metrics.Spacing.m)
+                .card(Palette.card, radius: Metrics.Radius.control)
+                .padding(.top, gap)
             case .quote(let words, let block, let gap):
                 quoteView(words, block: block).padding(.top, gap)
             case .alone(let block, let gap): alone(block).padding(.top, gap)

@@ -15,6 +15,9 @@ sealed interface LifeBlock {
     data class Contact(val contacts: List<Entry>) : LifeBlock {
         data class Entry(val name: String, val number: String, val isOrganization: Boolean = false, val ref: String? = null)
     }
+    data class Links(val links: List<Entry>) : LifeBlock {
+        data class Entry(val url: String, val title: String? = null, val keyFact: String? = null, val line: String? = null)
+    }
     data class Place(val name: String, val address: String) : LifeBlock
     /** What Life asks him: one question, or up to four at once. */
     data class Question(val asked: List<Asked>) : LifeBlock {
@@ -66,6 +69,7 @@ sealed interface LifeBlock {
             return when (kind) {
                 "contact" -> contacts(o)?.let(::Contact)
                 "items" -> refs(body)?.ifEmpty { null }?.let(::Items)
+                "links" -> links(o)?.let(::Links)
                 "pictures" -> refs(body)?.ifEmpty { null }?.let(::Pictures)
                 "settings" -> Settings(keys = strings(o["keys"]))
                 "place" -> Place(string("name") ?: return null, string("address") ?: return null)
@@ -116,6 +120,25 @@ sealed interface LifeBlock {
             val list = (o["contacts"] as? JsonArray)?.let { items ->
                 items.mapNotNull { (it as? JsonObject)?.let(::entry) }.takeIf { it.size == items.size }
             } ?: listOfNotNull(entry(o))
+            return list.takeIf { it.size in 1..8 }
+        }
+
+        private fun links(o: JsonObject): List<Links.Entry>? {
+            fun entry(item: JsonObject): Links.Entry? {
+                val url = item["url"].words()?.trim()?.takeIf { it.isNotEmpty() && it.length <= 2000 } ?: return null
+                val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+                val scheme = uri.scheme?.lowercase() ?: return null
+                if ((scheme != "https" && scheme != "http") || uri.host.isNullOrBlank()) return null
+                fun opt(key: String, max: Int) = item[key].words()?.trim()?.takeIf { it.isNotEmpty() && it.length <= max }
+                return Links.Entry(url, opt("title", 120), opt("keyFact", 80), opt("line", 200))
+            }
+            val list = if ("links" in o) {
+                (o["links"] as? JsonArray)?.let { items ->
+                    items.mapNotNull { (it as? JsonObject)?.let(::entry) }.takeIf { it.size == items.size }
+                } ?: return null
+            } else {
+                listOfNotNull(entry(o))
+            }
             return list.takeIf { it.size in 1..8 }
         }
     }
@@ -173,6 +196,7 @@ sealed interface AnswerPart {
                 is Block -> when (val block = part.block) {
                     is LifeBlock.Visual -> Markdown.plainText(block.fallback)
                     is LifeBlock.Contact -> block.contacts.joinToString("\n") { "${it.name}: ${it.number}" }
+                    is LifeBlock.Links -> block.links.joinToString("\n") { l -> l.title?.let { "$it: ${l.url}" } ?: l.url }
                     else -> null
                 }
             }
