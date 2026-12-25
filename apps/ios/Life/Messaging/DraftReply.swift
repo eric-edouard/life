@@ -99,15 +99,13 @@ import SwiftUI
         guard let chat = target.chatRef ?? page.messages.last?.chat else { return }
         let screen = DraftReplyAsk.screen(for: chat)
         page.goToFoot()
-        guard let entry, let question, let number = entry.entry else {
+        guard let entry, let question else {
             // An answer as a pick is: Life never takes it as his ask to send at once.
             sends.asked(life.thread.ask(words, screen: screen, key: LifeThread.tapKey()), inPlace: true)
             return
         }
         let before = Set(life.thread.entries.map(\.id))
         guard life.thread.answerQuestion(question.id, in: entry, with: words, screen: screen) else { return }
-        // One of several Life asked: what he picked goes now, alone.
-        life.thread.sendQuestionPicks(of: number, screen: screen)
         sends.asked(life.thread.entries.last { !before.contains($0.id) }?.id, inPlace: true)
     }
 

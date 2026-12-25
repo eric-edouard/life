@@ -91,8 +91,8 @@ struct ThreadItemRow<Detail: View>: View {
                 // Past the default text sizes both wrap whole, so no words are cut.
                 Text(title).font(isOpen ? .header : .rowTitle).multilineTextAlignment(.leading)
                     .lineLimit(isOpen || isLargeText ? nil : 2)
-                // The line under it stays one line, ending "…".
-                lineView.lineLimit(isLargeText ? nil : 1)
+                // Queued/waiting handed rows can carry a readable reason and check time (up to 2 lines); other subtitles stay on 1 line.
+                lineView.lineLimit(isLargeText ? nil : (state == .queued ? 2 : 1))
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -117,7 +117,7 @@ struct ThreadItemRow<Detail: View>: View {
                 Text(outcome).font(.line).foregroundStyle(Palette.muted)
             }
         case .queued:
-            HStack(spacing: Metrics.Spacing.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
                 Glyph(.clock, size: 13).accessibilityHidden(true)
                 Text(line ?? UICopy.queued)
             }.font(.line).foregroundStyle(Palette.muted)

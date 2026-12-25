@@ -58,12 +58,23 @@ class LifeWireTest {
     /** Work handed over says what it is, and where it stands. */
     @Test fun readsWorkHandedOver() {
         val handed = LifeAPI.parseThread(fixture("read_life_conversation_handed.json")).entries.single().handed
-        assertEquals(listOf("Researching it" to "Under way", "Reply" to "Assigned"), handed.map { it.title to it.standing })
+        assertEquals(listOf("Researching it" to "Under way", "Reply" to "Starting soon"), handed.map { it.title to it.standing })
         val matters = listOf("waiting_on_someone" to "Waiting on someone", "closed" to "Matter closed", "stuck" to "Needs attention", "new_word" to "New word")
         for ((status, words) in matters) assertEquals(words, Handed(matterStatus = status).standing)
         assertNull(Handed(activity = "reported", matterStatus = "moving").standing)
         assertEquals("Agent run failed", Handed(activity = "failed").standing)
         assertEquals("Calling the shop", Handed(kind = "booking", running = true, doing = "Calling the shop").title)
+        val now = Instant.parse("2026-12-25T15:45:00Z")
+        val utc = java.time.ZoneId.of("UTC")
+        val waiting = Handed(
+            kind = "other", running = false, subject = "Watching for the fix to go live",
+            waitReason = "Waiting for the build", waitUntil = Instant.parse("2026-12-25T16:30:00Z"),
+        )
+        assertEquals("Watching for the fix to go live", waiting.title)
+        assertTrue(waiting.standing(now, utc)!!.contains("Waiting for the build"))
+        assertTrue(waiting.standing(now, utc)!!.startsWith("Next check "))
+        assertEquals("Follow-up", Handed(kind = "other", running = false).title)
+        assertEquals("Starting soon", Handed(kind = "other", running = false).standing(now, utc))
     }
 
     @Test fun readsADraftCard() {

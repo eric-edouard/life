@@ -441,6 +441,68 @@ it("handed work runs only during a begun turn, and shows its agent's quiet line:
   });
 });
 
+it("handed work carries a readable title and explicit wait details even without a Matter", async () => {
+  entry("Yes, tell me", []);
+  const at = new Date(Date.now() - 60_000).toISOString();
+  const waitUntil = new Date(Date.now() + 3_600_000).toISOString();
+  db.run(
+    "insert into handed_work (ask, entry_id, assignment_id, kind, handed_at) values ('ask_w', 1, 'asg_p', 'other', ?)",
+    [at]
+  );
+  db.run(
+    "update assignment set wait_reason = 'Waiting for the build to land', wait_until = ?, wait_is_default = 0 where id = 'asg_p'",
+    [waitUntil]
+  );
+  db.run(
+    "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values ('agt_p', 'asg_p', 'answer', ?, ?, ?, 'waited')",
+    [at, at, new Date().toISOString()]
+  );
+  db.run(
+    "insert into quiet_line (assignment_id, doing, eta, at, rev) values ('asg_p', 'Watching for the fix to go live', null, ?, 'r_watch')",
+    [at]
+  );
+  const HandedPage = z.object({
+    items: z.array(
+      z.object({
+        handed: z.array(
+          z.object({
+            doing: z.string().nullable(),
+            running: z.boolean(),
+            title: z.string().optional(),
+            waitReason: z.string().optional(),
+            waitUntil: z.string().optional(),
+          })
+        ),
+      })
+    ),
+  });
+  const readHanded = async () =>
+    HandedPage.parse(await readLifeConversation()).items[0]?.handed[0];
+  expect(await readHanded()).toMatchObject({
+    doing: null,
+    running: false,
+    title: "Watching for the fix to go live",
+    waitReason: "Waiting for the build to land",
+    waitUntil,
+  });
+  // Explicit agent name takes priority over the quiet line.
+  db.run("update agent set name = 'Release watcher' where id = 'agt_p'");
+  expect(await readHanded()).toMatchObject({ title: "Release watcher" });
+  // Internal defaults ("first turn" or wait_is_default = 1) never leak as wait details.
+  db.run(
+    "update assignment set wait_reason = 'first turn', wait_is_default = 0 where id = 'asg_p'"
+  );
+  const firstTurn = await readHanded();
+  expect(firstTurn?.waitReason).toBeUndefined();
+  expect(firstTurn?.waitUntil).toBeUndefined();
+  db.run(
+    "update assignment set wait_reason = 'default wait: idle', wait_is_default = 1 where id = 'asg_p'"
+  );
+  const defaultWait = await readHanded();
+  expect(defaultWait?.waitReason).toBeUndefined();
+  expect(defaultWait?.waitUntil).toBeUndefined();
+});
+
 it("an entry his deletion names is hidden at read, before the agent service blanks it", async () => {
   entry("Where is the spare key?", []);
   appendJsonl(CORRECTIONS, Correction, [

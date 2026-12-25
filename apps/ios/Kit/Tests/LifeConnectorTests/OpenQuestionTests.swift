@@ -96,76 +96,125 @@ private let screen = MainSessionScreen(tab: "thread")
     #expect(states(other).isEmpty)
 }
 
-@MainActor @Test func severalAnswersGoAsOneReplyAfterTheLast() async throws {
+@MainActor @Test func eachAnswerSendsImmediatelyWhileOtherQuestionsStayOpenAndClearsStaleSuggestion() async throws {
     let life = FakeLife()
-    let thread = try threadWithAQuestion(life, asks: severalAsked)
+    let release = AsyncStream.makeStream(of: Void.self)
+    life.asked = { _ in
+        var iterator = release.stream.makeAsyncIterator()
+        _ = await iterator.next()
+        return #"{"kind":"reply","entry":6,"text":"On it.","refs":[],"acts":[]}"#
+    }
+    let thread = LifeThread(api: life)
+    thread.adopt([try record(4, words: "Move", answer: severalAsked)])
+    thread.setOpenQuestions([4])
+    thread.setPromptSuggestion(.init(entry: 4, text: "Small van, Friday, and tape"))
+    #expect(thread.offeredPromptSuggestion == "Small van, Friday, and tape")
+
     let asked = thread.entries[0]
     #expect(thread.questions(in: asked).first?.question.answers.map(\.answer) == ["Small", "Large"])
+    // Answering one question sends immediately even though two questions remain open.
     #expect(thread.answerQuestion(0, in: asked, with: "Small", screen: screen))
-    #expect(thread.answerQuestion(2, in: asked, with: "Tape, Boxes", screen: screen))
-    #expect(states(thread) == [.answered("Small"), .open, .answered("Tape, Boxes")])
-    #expect(life.askedRequests.withLock { $0.isEmpty } && thread.entries.count == 2)
-    // His own words on two lines stay one answer.
+    #expect(thread.isWorking)
+    #expect(thread.offeredPromptSuggestion == nil)
+    #expect(states(thread) == [.answered("Small"), .open, .open])
+    let vanReply = try #require(thread.entries.last)
+    #expect(vanReply.words == "Van: Small" && vanReply.phase == .sending)
+    #expect(thread.questions(in: asked)[0].delivery == .working(vanReply.id))
+    let timelineWhileOpen = thread.timeline(calendar: .current, hiding: [])
+    #expect(timelineWhileOpen.hasReplyDirectlyBelow(turnAt: 0, workingID: vanReply.id))
+    #expect(timelineWhileOpen.questionTurnAbove(replyAt: 1)?.entry.entry == 4)
+    try await until { life.askedRequests.withLock { $0.count } == 1 }
+
+    // Answering a second question while the first is still running sends immediately and adds no duplicate bubble.
     #expect(thread.answerQuestion(1, in: asked, with: "Friday\nafter lunch", screen: screen))
-    try await until { thread.entries.last?.phase == .answered }
+    #expect(states(thread) == [.answered("Small"), .answered("Friday after lunch"), .open])
+    let dayReply = try #require(thread.entries.last)
+    #expect(dayReply.words == "Day: Friday after lunch")
+    #expect(dayReply.key == "00000000-0001-4000-8000-000000000004")
+    let timelineTwoInFlight = thread.timeline(calendar: .current, hiding: [])
     #expect(
-        life.askedRequests.withLock { $0.map(\.words) } == ["Van: Small\nDay: Friday after lunch\nBoxes: Tape, Boxes"])
-    #expect(states(thread) == [.answered("Small"), .answered("Friday after lunch"), .answered("Tape, Boxes")])
+        timelineTwoInFlight.lines.compactMap {
+            if case .turn(let turn, _, _, _) = $0 { turn.hasQuestion } else { nil }
+        } == [true, false, false])
+
+    release.continuation.yield()
+    release.continuation.yield()
+    try await until { thread.entries.filter { $0.answersQuestionsOf == 4 }.allSatisfy { $0.phase == .answered } }
+    #expect(
+        life.askedRequests.withLock { $0.map(\.words) } == ["Van: Small", "Day: Friday after lunch"])
+    #expect(thread.questions(in: asked).prefix(2).map(\.delivery) == [.settled, .settled])
 }
 
-@MainActor @Test func replacingADictatedQuestionAnswerAndStartOverKeepExactInputProvenance() async throws {
+@MainActor @Test func replacingADictatedQuestionAnswerKeepsExactInputProvenance() async throws {
     let life = FakeLife()
     let thread = try threadWithAQuestion(life, asks: severalAsked)
     let asked = thread.entries[0]
     #expect(thread.answerQuestion(0, in: asked, with: "Small", screen: screen, input: .dictated))
+    try await until { life.askedRequests.withLock { $0.count } == 1 }
+    #expect(life.askedRequests.withLock { $0.last?.input } == .dictated)
     thread.reopenQuestion(0, in: asked)
     #expect(thread.answerQuestion(0, in: asked, with: "Large", screen: screen, input: .typed))
-    #expect(thread.answerQuestion(1, in: asked, with: "Friday", screen: screen, input: .typed))
-    #expect(thread.answerQuestion(2, in: asked, with: "Tape", screen: screen, input: .typed))
-    try await until { life.askedRequests.withLock { $0.count } == 1 }
+    try await until { life.askedRequests.withLock { $0.count } == 2 }
     #expect(life.askedRequests.withLock { $0.last?.input } == .typed)
-
-    // startOver clears uncommitted dictated provenance.
-    let life2 = FakeLife()
-    let thread2 = try threadWithAQuestion(life2, asks: severalAsked)
-    #expect(thread2.answerQuestion(0, in: thread2.entries[0], with: "Small", screen: screen, input: .dictated))
-    thread2.startOver()
-    let fresh = try threadWithAQuestion(life2, asks: severalAsked)
-    let fAsked = fresh.entries[0]
-    #expect(fresh.answerQuestion(0, in: fAsked, with: "Small", screen: screen, input: .typed))
-    #expect(fresh.answerQuestion(1, in: fAsked, with: "Friday", screen: screen, input: .typed))
-    #expect(fresh.answerQuestion(2, in: fAsked, with: "Tape", screen: screen, input: .typed))
-    try await until { life2.askedRequests.withLock { $0.count } == 1 }
-    #expect(life2.askedRequests.withLock { $0.last?.input } == .typed)
 }
 
-@MainActor @Test func answersNotSentYetGoBeforeWhatHeSaysNextAndWhenHeLeaves() async throws {
+@MainActor @Test func offlineAndFailedQuestionRepliesReportAccurateDeliveryState() async throws {
     let life = FakeLife()
-    let thread = try threadWithAQuestion(life, asks: severalAsked)
+    life.asked = { _ in throw MCPError.offline }
+    let thread = LifeThread(api: life)
+    thread.adopt([try record(4, words: "Move", answer: severalAsked)])
+    thread.setOpenQuestions([4])
+    #expect(thread.answerQuestion(0, in: thread.entries[0], with: "Small", screen: screen))
+    try await until { thread.entries.last?.phase == .waiting }
+    #expect(thread.questions(in: thread.entries[0])[0].delivery == .waiting)
+    #expect(thread.offeredPromptSuggestion == nil)
+
+    // A failed reply reports `.failed` instead of `.settled`, and reopening + picking the same option resends it.
+    life.asked = { _ in #"{"kind":"error","entry":6,"what":"Couldn't answer"}"# }
     #expect(thread.answerQuestion(1, in: thread.entries[0], with: "Friday", screen: screen))
-    thread.ask("And call Sam", screen: screen)
-    #expect(thread.entries.suffix(2).map(\.words) == ["Day: Friday", "And call Sam"])
-    // The others still wait.
-    #expect(states(thread) == [.open, .answered("Friday"), .open])
-    #expect(thread.answerQuestion(0, in: thread.entries[0], with: "Large", screen: screen))
-    thread.sendQuestionPicks(screen: screen)
-    #expect(thread.entries.last?.words == "Van: Large")
-    #expect(thread.entries.last?.key == "00000000-0001-4000-8000-000000000004")
-    // Nothing left to send.
-    thread.sendQuestionPicks(screen: screen)
-    #expect(thread.entries.count == 5)
+    try await until { thread.entries.last?.phase == .failed }
+    #expect(thread.questions(in: thread.entries[0])[1].delivery == .failed)
+    life.asked = { _ in #"{"kind":"reply","entry":7,"text":"Booked.","refs":[],"acts":[]}"# }
+    thread.reopenQuestion(1, in: thread.entries[0])
+    #expect(thread.answerQuestion(1, in: thread.entries[0], with: "Friday", screen: screen))
+    try await until { thread.entries.last?.phase == .answered }
+    #expect(thread.questions(in: thread.entries[0])[1].delivery == .settled)
 }
 
-@MainActor @Test func answersNotSentYetAreKeptOverARelaunch() async throws {
-    let directory = FileManager.default.temporaryDirectory.appending(path: "questions-\(UUID())")
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let cache = ReadCache(directory: directory)
-    let thread = try threadWithAQuestion(FakeLife(), asks: severalAsked, cache: cache)
-    #expect(thread.answerQuestion(0, in: thread.entries[0], with: "Small", screen: screen))
-    await thread.savesWritten()
-    let relaunched = LifeThread(api: FakeLife(), cache: cache)
-    relaunched.setOpenQuestions([4])
-    #expect(states(relaunched) == [.answered("Small"), .open, .open])
+@MainActor @Test func steeredQuestionReplyFollowsSharedTurnThroughWorkingAndFailure() async throws {
+    let life = FakeLife()
+    let releaseFirst = AsyncStream.makeStream(of: String.self)
+    life.asked = { progress in
+        let words = life.askedRequests.withLock { $0.last?.words }
+        if words == "Van: Small" {
+            progress(Data(#"{"kind":"thinking","entry":5}"#.utf8))
+            var iterator = releaseFirst.stream.makeAsyncIterator()
+            return await iterator.next() ?? #"{"kind":"reply","entry":5,"text":"Done.","refs":[],"acts":[]}"#
+        }
+        // Steered reply finishes immediately with empty text and points to root entry 5.
+        progress(Data(#"{"kind":"thinking","entry":6,"replyEntry":5}"#.utf8))
+        return #"{"kind":"reply","entry":6,"text":"","refs":[],"acts":[]}"#
+    }
+    let thread = LifeThread(api: life)
+    thread.adopt([try record(4, words: "Move", answer: severalAsked)])
+    thread.setOpenQuestions([4])
+    let asked = thread.entries[0]
+
+    #expect(thread.answerQuestion(0, in: asked, with: "Small", screen: screen))
+    try await until { thread.entries.last?.entry == 5 }
+    let first = try #require(thread.entries.first { $0.entry == 5 })
+
+    // Second answer steers into entry 5: its own reply finishes empty, but delivery stays `.working(first.id)`.
+    #expect(thread.answerQuestion(1, in: asked, with: "Friday", screen: screen))
+    try await until { thread.entries.contains { $0.entry == 6 && $0.phase == .answered && $0.replyEntry == 5 } }
+    #expect(thread.questions(in: asked)[0].delivery == .working(first.id))
+    #expect(thread.questions(in: asked)[1].delivery == .working(first.id))
+
+    // If the shared root turn fails, the steered answer also reflects `.failed` (never falsely `.settled`).
+    releaseFirst.continuation.yield(#"{"kind":"error","entry":5,"what":"Couldn't finish"}"#)
+    try await until { thread.entries.first { $0.entry == 5 }?.phase == .failed }
+    #expect(thread.questions(in: asked)[0].delivery == .failed)
+    #expect(thread.questions(in: asked)[1].delivery == .failed)
 }
 
 @MainActor @Test func aChangedAnswerIsANewReplyToTheSameEntry() async throws {
@@ -175,8 +224,8 @@ private let screen = MainSessionScreen(tab: "thread")
     #expect(thread.answerQuestion(0, in: asked, with: "Friday", screen: screen))
     thread.reopenQuestion(0, in: asked)
     #expect(states(thread) == [.open] && thread.questions(in: asked).first?.picked == "Friday")
-    // Opened and left as it was: nothing more goes.
-    thread.sendQuestionPicks(screen: screen)
+    // Opened and left as it was: closing reopened questions sends nothing more.
+    thread.closeReopenedQuestions()
     #expect(states(thread) == [.answered("Friday")] && thread.entries.count == 3)
     thread.reopenQuestion(0, in: asked)
     #expect(thread.answerQuestion(0, in: asked, with: "Saturday", screen: screen))
@@ -196,19 +245,8 @@ private let screen = MainSessionScreen(tab: "thread")
     thread.reopenQuestion(0, in: asked)
     #expect(thread.answerQuestion(0, in: asked, with: "Friday", screen: screen))
     #expect(states(thread) == [.answered("Friday")] && thread.entries.count == 3)
-    #expect(thread.sendQuestionPicks(screen: screen).isEmpty && thread.entries.count == 3)
-
-    // One of several, changed and changed back before it went.
-    let several = try threadWithAQuestion(life, asks: severalAsked)
-    let entry = several.entries[0]
-    #expect(several.answerQuestion(1, in: entry, with: "Friday", screen: screen))
-    #expect(several.sendQuestionPicks(screen: screen).count == 1)
-    for words in ["Saturday", "Friday"] {
-        several.reopenQuestion(1, in: entry)
-        #expect(several.answerQuestion(1, in: entry, with: words, screen: screen))
-    }
-    #expect(several.sendQuestionPicks(screen: screen).isEmpty)
-    #expect(states(several) == [.open, .answered("Friday"), .open])
+    thread.closeReopenedQuestions()
+    #expect(thread.entries.count == 3)
 }
 
 @MainActor @Test func aReplyNumberLifeAlreadyTookMovesOnUntilOneIsFree() async throws {

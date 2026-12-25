@@ -10,6 +10,7 @@ import com.ericedouard.life.answers.orNull
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.voice.VoiceTurn
 import java.time.Instant
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -239,32 +240,38 @@ data class Handed(
     val running: Boolean = false,
     /** What its agent says it does now. */
     val doing: String? = null,
+    /** Server-projected plain title (matter title, agent name, quiet line, or owner's words). */
+    @SerialName("title") val subject: String? = null,
     /** The matter it works on: the page its row opens. */
     val matter: String? = null,
     val matterStatus: String? = null,
     val activity: String? = null,
+    /** Readable wait reason when paused with an explicit wait. */
+    val waitReason: String? = null,
+    /** Next scheduled check instant for an explicit wait. */
+    val waitUntil: WireInstant? = null,
     val since: WireInstant? = null,
     /** How long Life thinks it takes in all. */
     val estimateMs: Long? = null,
 ) {
-    /** What is being done: its agent's words, else its kind's, never his ask again. */
+    /** What is being done: its matter/agent title or live step, else its kind's, never his ask again. */
     val title: String
-        get() = if (!running) when (kind) {
+        get() = if (!running) subject?.trim()?.ifEmpty { null } ?: doing?.trim()?.ifEmpty { null } ?: when (kind) {
             "booking" -> "Booking"
             "lookup" -> "Lookup"
             "research" -> "Research"
             "reply" -> "Reply"
             "redraft" -> "Redraft"
             "project" -> "Project"
-            else -> "Agent task"
-        } else doing?.trim()?.ifEmpty { null } ?: when (kind) {
+            else -> "Follow-up"
+        } else doing?.trim()?.ifEmpty { null } ?: subject?.trim()?.ifEmpty { null } ?: when (kind) {
             "booking" -> "Booking it"
             "lookup" -> "Looking it up"
             "research" -> "Researching it"
             "reply" -> "Writing the reply"
             "redraft" -> "Redrafting the message"
             "project" -> "Working on the project"
-            else -> "An agent is on it"
+            else -> "Working on it"
         }
 
     /** How far along it is and what is left, by Life's estimate: never done before Life says so, never under a minute. */
@@ -280,19 +287,50 @@ data class Handed(
 
     /** Where it stands, in a few words; null: its outcome came as a reply of its own, and it has no row. */
     val standing: String?
-        get() = when {
-            running -> "Under way"
-            activity == "reported" -> null
-            activity == "failed" -> "Agent run failed"
-            else -> when (val status = matterStatus?.trim()?.ifEmpty { null }) {
-                null -> if (activity == "unknown") "Outcome unknown" else "Assigned"
-                "waiting_on_someone" -> "Waiting on someone"
-                "done", "closed", "settled" -> "Matter closed"
-                "closing" -> "Wrapping up"
-                "stuck" -> "Needs attention"
-                "moving" -> "Assigned"
-                "dormant" -> "Quiet"
-                else -> status.replace('_', ' ').replaceFirstChar(Char::uppercase)
+        get() = standing(Instant.now(), java.time.ZoneId.systemDefault())
+
+    fun standing(now: Instant, zone: java.time.ZoneId): String? {
+        if (running) return "Under way"
+        if (activity == "reported") return null
+        if (activity == "failed") return "Agent run failed"
+        val status = matterStatus?.trim()?.ifEmpty { null }
+        if (status in setOf("done", "closed", "settled")) return "Matter closed"
+        if (status == "stuck") return "Needs attention"
+        waitLine(now, zone)?.let { return it }
+        return when (status) {
+            null -> if (activity == "unknown") "Outcome unknown" else "Starting soon"
+            "waiting_on_someone" -> "Waiting on someone"
+            "closing" -> "Wrapping up"
+            "moving" -> "Starting soon"
+            "dormant" -> "Quiet"
+            else -> status.replace('_', ' ').replaceFirstChar(Char::uppercase)
+        }
+    }
+
+    private fun waitLine(now: Instant, zone: java.time.ZoneId): String? {
+        val rawReason = waitReason?.trim()?.ifEmpty { null }
+        val reason = rawReason?.takeUnless { it == title }
+        val check = waitUntil?.takeIf { it.isAfter(now) }?.let { nextCheckText(it, now, zone) }
+        return when {
+            check != null && reason != null -> "$check · $reason"
+            check != null -> check
+            reason != null -> reason
+            rawReason != null -> "Waiting"
+            else -> null
+        }
+    }
+
+    private fun nextCheckText(until: Instant, now: Instant, zone: java.time.ZoneId): String {
+        val target = until.atZone(zone)
+        val today = now.atZone(zone).toLocalDate()
+        val time = target.format(java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT))
+        return when (target.toLocalDate()) {
+            today -> "Next check $time"
+            today.plusDays(1) -> "Next check tomorrow $time"
+            else -> {
+                val day = target.format(java.time.format.DateTimeFormatter.ofPattern("EEE"))
+                "Next check $day $time"
             }
         }
+    }
 }
