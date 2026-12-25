@@ -224,20 +224,45 @@ class Store(private val context: Context) {
             permission = ringScheduler,
             store = reminderRingerStore,
             markTold = { pairingId, reminder -> told.markRingTold(pairingId, reminder) },
+            onInexactFallbackOnce = { refreshExactAlarmState() },
+            onPromptExactAlarm = { refreshExactAlarmState() },
         )
     }
 
+    private val _exactAlarmsAllowed by lazy { MutableStateFlow(ringScheduler.canScheduleExact()) }
+    /** Reactive `SCHEDULE_EXACT_ALARM` state refreshed on resume, environment broadcasts, and sync fallbacks. */
+    val exactAlarmsAllowed: StateFlow<Boolean> get() = _exactAlarmsAllowed.asStateFlow()
+
+    fun refreshExactAlarmState(): Boolean =
+        ringScheduler.canScheduleExact().also { _exactAlarmsAllowed.value = it }
+
     /** Posts a locally sounded reminder notification after `onRingFired` already marked it told. */
-    fun postLocalRing(ring: LocalRing) {
+    fun postLocalRing(ring: LocalRing, note: String? = null) {
+        val body = listOfNotNull(ring.body.ifBlank { null }, note).joinToString("\n")
         notices.post(
             Told.News(
                 tag = Told.tagOf(ring.reminderId),
-                text = ring.body,
+                text = body,
                 title = ring.title,
                 reminder = ring.toReminder(),
+                isAlarm = ring.isAlarm,
             ),
             alerts = true,
         )
+    }
+
+    /** After first unlock (`ACTION_USER_UNLOCKED`), sounds any kept ring whose fire time passed while locked. */
+    fun postLockedBootRingsIfDue(pairingId: String, now: java.time.Instant = java.time.Instant.now(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) {
+        val creds = pairing.load()?.takeIf { it.pairingId == pairingId } ?: return
+        val ringPairing = com.ericedouard.life.thread.RingPairing(creds.pairingId, creds.endpoint.origin, creds.endpoint.clientId)
+        for (planned in reminderRingerStore.plan) {
+            val local = LocalRing.of(planned, ringPairing, now, zone) ?: continue
+            val oneShot = local.oneShotInstant(zone) ?: continue
+            if (reminderRingerStore.held[local.identifier]?.isSounding == true) continue
+            if (!oneShot.isAfter(now) && reminderRinger.onRingFired(local, pairingId, now, zone)) {
+                postLocalRing(local, note = ReminderRinger.LOCKED_BOOT_NOTICE)
+            }
+        }
     }
 
     /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
