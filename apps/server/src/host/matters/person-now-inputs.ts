@@ -5,8 +5,10 @@ import { errorOf } from "../../core/log-line";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { OWNER } from "../../memory/identity/read-truth";
-import { withoutHiddenEpisodes } from "../../memory/index/hidden-source-reads";
-import { readEpisodesByIds } from "../../memory/index/memory-reads";
+import {
+  readEpisodesByIds,
+  withoutHiddenEpisodes,
+} from "../../memory/index/memory-reads";
 import { standingInstructionsFor } from "../../memory/matters/instructions";
 import type {
   CitesStand,

@@ -6,7 +6,7 @@ import { readAssignmentPower } from "../../agent-service-reads/assignment-power"
 import { notDone } from "../../core/refused";
 import type { SiteAct } from "../../host/site-sign-in/signed-in-page";
 import { callSignedInSite } from "../../host/site-sign-in/signed-in-site-call";
-import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
+import { isSignedInBy } from "../../memory/owner-requests/requests-for-owner";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { assignmentRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";

@@ -6,11 +6,13 @@ import { readsOnce } from "../../memory/lookups/find-refs";
 import { readChatsPage } from "../../memory/lookups/words";
 import { OwnerInstruction } from "../../memory/matters/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
-import { applyRuleToOpenMatters } from "../../memory/matters/rule-matches";
+import { applyRuleToOpenMatters } from "../../memory/matters/matter-direct";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
-import { ownerRequestsText } from "../../memory/owner-requests/owner-request-text";
-import { OwnerAnswerInput } from "../../memory/owner-requests/owner-request-version";
+import {
+  OwnerAnswerInput,
+  ownerRequestsText,
+} from "../../memory/owner-requests/defer-owner-request";
 import { TYPED_ANSWER_REFUSAL } from "../../memory/owner-requests/request-submission";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";

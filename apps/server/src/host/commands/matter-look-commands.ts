@@ -7,7 +7,7 @@ import {
   readGateMatters,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
-import { isOwedByHim } from "../../memory/matters/matter-due";
+import { isOwedByHim } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import {
   readMatterById,

@@ -7,7 +7,7 @@ import { SIGN_IN_FILES } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
-import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
+import { isSignedInBy } from "../../memory/owner-requests/requests-for-owner";
 import {
   isHiddenByDeletion,
   readAll,

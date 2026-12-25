@@ -396,3 +396,28 @@ export interface HeldRead {
   read: () => readonly AgentHold[] | null;
   stamp: string;
 }
+
+export { backfillOpenAskVisuals } from "./ask-visual-backfill";
+export { wroteSince } from "./draft-send";
+export { actUndoRefusalOf, unsendDraft, unsendLineOf } from "./draft-unsend";
+export { draftVisibilityOf, isShownTo } from "./draft-visibility";
+export type { BrokenSetup, SignIn } from "./fix-owner-requests";
+export { fixesNow } from "./fix-owner-requests";
+export { readCardActs } from "./owner-request-actions";
+export type { AddEventByHisWord } from "./owner-request-add";
+export { OWNER_REQUEST_RULES, RECIPIENT_RULE } from "./owner-request-pages";
+export { askedOrRecentMailWarningOf } from "./owner-request-preview";
+export type { CardActRow } from "./owner-request-store";
+export {
+  readDeliveredLinesSince,
+  readSubmittedRequestEventsSinceSeq,
+} from "./owner-request-store";
+export { slipRefOf } from "./payment-slip";
+export { SEND_FILES_DIR, sweepSendFiles } from "./send-files";
+export { isSignedInBy } from "./sign-in-refusals";
+export {
+  lapsedAtOf,
+  lapsedBetween,
+  settledAtOf,
+  settledBetween,
+} from "./submitted-request-windows";

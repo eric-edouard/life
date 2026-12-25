@@ -44,16 +44,18 @@ class UnlockStore(
     sealed interface Phase {
         data object Idle : Phase
         data object Looking : Phase
+        data object Confirming : Phase
         data class Sending(val isSlow: Boolean = false) : Phase
         data object Unlocked : Phase
 
-        val isBusy: Boolean get() = this is Looking || this is Sending
+        val isBusy: Boolean get() = this is Looking || this is Confirming || this is Sending
         val isSending: Boolean get() = this is Sending
 
         val caption: String?
             get() = when (this) {
                 Idle -> null
-                Looking -> "Checking it’s you…"
+                Looking -> "Waking your computer…"
+                Confirming -> "Checking it’s you…"
                 is Sending -> if (isSlow) "Still unlocking…" else "Unlocking…"
                 Unlocked -> "Unlocked"
             }
@@ -283,7 +285,10 @@ class UnlockStore(
         val end = try {
             UnlockTry.run(
                 api = api,
-                password = { passwords.kept(activeLink, "Unlock your computer") },
+                password = {
+                    if (pairingRevision == runPairing) setPhase(Phase.Confirming)
+                    passwords.kept(activeLink, "Unlock your computer")
+                },
                 sending = {
                     if (pairingRevision == runPairing) {
                         setPhase(Phase.Sending(isSlow = false))

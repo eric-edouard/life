@@ -31,7 +31,7 @@ import {
   requestInstructionsOf,
   withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
-import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";
+import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DELIVERED_NOTE_MAX } from "../../memory/owner-requests/submitted-request-events";
 import { CARD_FOLD } from "../../memory/owner-requests/submitted-request-state";

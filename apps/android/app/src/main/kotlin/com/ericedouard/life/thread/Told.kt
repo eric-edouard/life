@@ -114,7 +114,7 @@ object ThreadNotification {
         return work.title
     }
 
-    internal fun clipped(text: String, limit: Int): String {
+    fun clipped(text: String, limit: Int): String {
         val trimmed = text.trim()
         if (trimmed.length <= limit) return trimmed
         return trimmed.take((limit - 1).coerceAtLeast(1)).trimEnd() + "…"

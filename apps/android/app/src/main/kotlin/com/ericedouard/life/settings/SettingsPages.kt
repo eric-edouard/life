@@ -22,6 +22,7 @@ import com.ericedouard.life.settings.privacy.ConnectedAppsRows
 import com.ericedouard.life.settings.phone.ConnectionAndSetupPage
 import com.ericedouard.life.settings.phone.ConnectionContent
 import com.ericedouard.life.settings.phone.DiagnosticsContent
+import com.ericedouard.life.settings.phone.HeyLifeContent
 import com.ericedouard.life.settings.privacy.DataSharing
 import com.ericedouard.life.settings.privacy.DataSourcesRows
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
@@ -54,7 +55,6 @@ import com.ericedouard.life.settings.privacy.sourcesLine
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.PhoneBackup
-        SettingsPath.OwnerVoice -> false
         else -> true
     }
 
@@ -95,6 +95,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         SpeechToTextRows(app, it)
     }
+    SettingsPath.OwnerVoice -> HeyLifeContent(app)
     SettingsPath.VoiceRecognition ->
         SettingsFrame(app, "Voice recognition", "Does Life know your voice?", SettingsAsk.of(SettingsArea.Pendant)) { VoiceRecognitionRows(app, it) }
     SettingsPath.ComputerSleep -> SettingsFrame(app, "Computer sleep", "When can it sleep?", SettingsAsk.of(SettingsArea.Computer)) { SleepRows(app, it) }
