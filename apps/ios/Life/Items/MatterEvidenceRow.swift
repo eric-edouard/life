@@ -65,8 +65,8 @@ struct MatterEvidenceRow: View {
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
-                            Text(source.ref)
-                                .font(.codeInline)
+                            Text(source.channel?.capitalized ?? "Source")
+                                .font(.body15)
                                 .foregroundStyle(Palette.fg)
                         }
                         HStack(spacing: Metrics.Spacing.compact) {

@@ -643,6 +643,39 @@ struct CardFullScreenView: View {
                 )
                 .appears()
             }
+
+            if let matter = ask.matterLink(keptRequest: keptRequest, fallbackName: GlanceCopy.matter) {
+                let source = zoomID(zoomScope, "matter-\(matter.id)")
+                Button {
+                    door?.open(
+                        .matter(
+                            MatterPresentation(
+                                matterId: matter.id, title: matter.name,
+                                origin: life.pairedOrigin?.absoluteString,
+                                client: life.pairedClientID,
+                                pairing: cards.pairing)),
+                        zoom: .from(source))
+                } label: {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        Text(matter.name)
+                            .font(.body15)
+                            .foregroundStyle(Palette.muted)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Glyph(.fold, size: 14)
+                            .rotationEffect(.degrees(90))
+                            .foregroundStyle(Palette.muted)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: Metrics.tapTarget)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open matter \(matter.name)")
+                .pageZoomSource(source)
+                .padding(.top, Metrics.Spacing.s)
+            }
         }
         .motion(Motion.standard, value: ask.state)
         .motion(Motion.standard, value: action.isRunning)

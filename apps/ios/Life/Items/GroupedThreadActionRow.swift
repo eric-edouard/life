@@ -10,6 +10,7 @@ struct GroupedThreadActionRow: View {
     let card: RequestForOwner
     let info: ThreadRequestPresentation.InlineAction
     var plannedMode: ThreadRequestVolume.Mode = .compact
+    var isOnTheirMatter = false
     var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
@@ -32,7 +33,7 @@ struct GroupedThreadActionRow: View {
         }
         if let question = info.question, !question.isEmpty { return question }
         if let context = info.context, !context.isEmpty { return context }
-        return card.shownMatter?.name
+        return isOnTheirMatter ? nil : card.shownMatter?.name
     }
 
     private var face: ItemFace {
@@ -91,6 +92,7 @@ struct GroupedThreadActionRow: View {
                     tapped: $tapped,
                     isConfirmingUndo: $isConfirmingUndo,
                     inProgress: $inProgress,
+                    isOnTheirMatter: isOnTheirMatter,
                     requestButtonID: showsCompactHeader ? nil : AID.askRow(ask.ref),
                     onDismiss: showsCompactHeader ? nil : onDismiss
                 )

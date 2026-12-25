@@ -26,14 +26,18 @@ struct CardList: View {
     @Environment(\.isInThread) private var isInThread
     @Environment(\.threadRequestSpace) private var requestSpace
 
+    private func ask(for ref: String) -> RequestThreadItem? {
+        isOnTheirMatter ? cards.askOnAMatter(ref) : cards.ask(ref)
+    }
+
     private func threadVolume(for resolved: [CardRow]) -> [String: ThreadRequestVolume.Entry] {
-        guard isInThread, !isOnTheirMatter else { return [:] }
+        guard isInThread || isOnTheirMatter else { return [:] }
         var items: [ThreadRequestVolume.Item] = []
         var otherRows = 0
         for row in resolved {
             switch row {
             case .ask(let ref):
-                guard let ask = cards.ask(ref) else { continue }
+                guard let ask = ask(for: ref) else { continue }
                 let isDiscarded: Bool =
                     ask.requestForOwner.map {
                         life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options)
@@ -50,12 +54,17 @@ struct CardList: View {
                 otherRows += 1
             }
         }
-        let entries = ThreadRequestVolume.plan(
-            items: items,
-            otherRowsCount: otherRows,
-            isIndependentRun: false,
-            space: requestSpace
-        )
+        let entries: [ThreadRequestVolume.Entry] =
+            if isOnTheirMatter {
+                ThreadRequestVolume.planForMatter(items: items)
+            } else {
+                ThreadRequestVolume.plan(
+                    items: items,
+                    otherRowsCount: otherRows,
+                    isIndependentRun: false,
+                    space: requestSpace
+                )
+            }
         return Dictionary(entries.map { ($0.ref, $0) }) { first, _ in first }
     }
 
@@ -89,24 +98,50 @@ struct CardList: View {
         }
     }
 
+    private func deadlineDay(for row: CardRow) -> PersonNow.Top.Day? {
+        guard case .ask(let ref) = row, let deadline = ask(for: ref)?.requestForOwner?.deadline else { return nil }
+        return PersonNow.Top.Day(date: deadline)
+    }
+
     @ViewBuilder private func rowViews(
         _ resolved: [CardRow],
         volumeByRef: [String: ThreadRequestVolume.Entry]
     ) -> some View {
-        ForEach(resolved, id: \.self) { row in
-            switch row {
-            case .voices: VoicesRow().appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
-            case .people(let refs): PeopleRow(refs: refs).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
-            case .ask(let ref):
-                // A matter page's rows include its own checks, which the thread's read never lists.
-                if let ask = isOnTheirMatter ? cards.askOnAMatter(ref) : cards.ask(ref) {
-                    askRowView(ask, volume: volumeByRef[ask.ref])
-                        .appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
+        if isOnTheirMatter {
+            let days = resolved.map(deadlineDay(for:))
+            let hasAnyDay = days.contains { $0 != nil }
+            LabelledRows(count: resolved.count, hasLabels: hasAnyDay, alignment: .topLeading) { n in
+                if let day = days[n] {
+                    DayNumeral(day: day, isProminent: true)
+                } else {
+                    Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                 }
-            case .matter(let id):
-                if let matter = matters[id].value?.row {
-                    MatterLinkRow(matter: matter).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
-                }
+            } words: { n in
+                rowView(resolved[n], volumeByRef: volumeByRef)
+            }
+        } else {
+            ForEach(resolved, id: \.self) { row in
+                rowView(row, volumeByRef: volumeByRef)
+            }
+        }
+    }
+
+    @ViewBuilder private func rowView(
+        _ row: CardRow,
+        volumeByRef: [String: ThreadRequestVolume.Entry]
+    ) -> some View {
+        switch row {
+        case .voices: VoicesRow().appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
+        case .people(let refs): PeopleRow(refs: refs).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
+        case .ask(let ref):
+            // A matter page's rows include its own checks, which the thread's read never lists.
+            if let ask = ask(for: ref) {
+                askRowView(ask, volume: volumeByRef[ask.ref])
+                    .appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
+            }
+        case .matter(let id):
+            if let matter = matters[id].value?.row {
+                MatterLinkRow(matter: matter).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
             }
         }
     }
@@ -115,12 +150,13 @@ struct CardList: View {
         _ ask: RequestThreadItem,
         volume: ThreadRequestVolume.Entry?
     ) -> some View {
-        if isInThread, !isOnTheirMatter, let card = ask.requestForOwner, let volume {
+        if (isInThread || isOnTheirMatter), let card = ask.requestForOwner, let volume {
             switch volume.presentation {
             case .inlineDraft(let info):
                 GroupedThreadDraftRow(ask: ask, card: card, info: info, plannedMode: volume.mode)
             case .inlineAction(let info):
-                GroupedThreadActionRow(ask: ask, card: card, info: info, plannedMode: volume.mode)
+                GroupedThreadActionRow(
+                    ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter)
             case .row:
                 ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
             }

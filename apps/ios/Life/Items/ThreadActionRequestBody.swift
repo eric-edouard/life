@@ -20,6 +20,7 @@ struct ThreadActionRequestBody: View {
     @Binding var tapped: String?
     @Binding var isConfirmingUndo: Bool
     @Binding var inProgress: AskInProgressState
+    var isOnTheirMatter = false
     var requestButtonID: String?
     var onDismiss: (() -> Void)?
 
@@ -48,7 +49,7 @@ struct ThreadActionRequestBody: View {
         if let deadline = card.deadline {
             return "Due \(deadline.relativeDay(now: life.now())) · \(PhoneCopy.viewRequest)"
         }
-        if let matterName = card.shownMatter?.name, !matterName.isEmpty {
+        if !isOnTheirMatter, let matterName = card.shownMatter?.name, !matterName.isEmpty {
             return "\(matterName) · \(PhoneCopy.viewRequest)"
         }
         return PhoneCopy.viewRequest
