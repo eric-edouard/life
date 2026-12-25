@@ -2,7 +2,7 @@
   "AgentWork": ["Connector", "Items", "Root"],
   "Blocks": ["Items", "People", "Playback", "Thread"],
   "ComputerScreen": ["Connector", "Root", "Settings", "Toasts"],
-  "Connection": ["Connector", "Onboarding", "Settings", "Sync"],
+  "Connection": ["Connector", "Settings", "Sync"],
   "Connector": [
     "Connection",
     "Field",

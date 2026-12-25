@@ -23,36 +23,11 @@ import { readBridged, readEndedBridgedCalls } from "./bridged-reads";
 
 // Bridged network portal lookups and source descriptor (`bridgedSource`); archive copying lives in `bridged-copy.ts`.
 
-/** The bridge's portals by the network's own id (`portalsOf`), and with their ghosts (`portalOf`). */
-export const BRIDGE_PORTAL_IGID_SHAPE: StoreShape = {
-  portal: ["metadata", "mxid", "other_user_id"],
-};
+/** The bridge's portals with their ghosts (`portalOf`). */
 export const BRIDGE_PORTAL_FACTS_SHAPE: StoreShape = {
   ghost: ["id", "identifiers", "bridge_id"],
   portal: ["mxid", "id", "other_user_id", "bridge_id"],
 };
-
-/**
- * The bridge's chats by the network's own id for them (Instagram's `igid`): each one's room and, for a one-to-one,
- * the other person's id as the bridge writes it. None when the bridge was never added on this Mac.
- */
-export function portalsOf(bridge: string, bridges = BRIDGES) {
-  return new Map(
-    withBridgeDb(
-      bridge,
-      (db) =>
-        db
-          .query<{ igid: string; other: string | null; room: string }, []>(
-            `select cast(json_extract(metadata, '$.igid') as text) as igid, mxid as room, other_user_id as other from portal
-            where mxid is not null and json_extract(metadata, '$.igid') is not null`
-          )
-          .all()
-          .map((p) => [p.igid, { other: p.other, room: p.room }] as const),
-      BRIDGE_PORTAL_IGID_SHAPE,
-      bridges
-    )
-  );
-}
 
 type Portals = Map<string, NonNullable<ChatOpenFacts["portal"]>>;
 /** Each bridge's portals as last read well, and its database's stamp then. */

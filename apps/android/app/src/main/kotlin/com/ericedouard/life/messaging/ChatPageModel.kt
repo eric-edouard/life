@@ -22,7 +22,13 @@ import java.time.Instant
  * hole; closed, only its newest page does, in memory, for the next time. A change reads the newest page whole and folds
  * it in, so an edit or a deletion there is never missed. Used from the main thread.
  */
-class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, private val onClose: (ChatTarget) -> Unit = {}) {
+class ChatPageModel(
+    private val api: () -> LifeAPI?,
+    val target: ChatTarget,
+    private val showsHiddenInLife: () -> Boolean = { false },
+    private val hiddenEpoch: () -> Long = { 0L },
+    private val onClose: (ChatTarget) -> Unit = {},
+) {
     /** Oldest message first, and the cursor of what comes before it. */
     private data class Held(val messages: List<ChatMessage>, val earlier: String?)
 
@@ -176,7 +182,10 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
             return false
         }
         val saved = taps.saved()
-        val (page, why) = read { readChatPage(queryTarget, around = around) } ?: return !isOpen
+        val includeHidden = showsHiddenInLife()
+        val epoch = hiddenEpoch()
+        val (page, why) = read { readChatPage(queryTarget, around = around, includeHidden = includeHidden) } ?: return !isOpen
+        if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return !isOpen
         problem = why
         if (page == null) return false
         wanted = null
@@ -220,7 +229,10 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         try {
             reading.withLock {
                 val cursor = pages.firstOrNull()?.earlier ?: return
-                val (page) = read { readChatPage(effectiveTarget, before = cursor) } ?: return
+                val includeHidden = showsHiddenInLife()
+                val epoch = hiddenEpoch()
+                val (page) = read { readChatPage(effectiveTarget, before = cursor, includeHidden = includeHidden) } ?: return
+                if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 isEarlierMissing = page == null
                 if (page == null) return
                 pages = listOf(Held(new(page), page.earlier)) + pages
@@ -238,7 +250,10 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         try {
             reading.withLock {
                 val cursor = later ?: return
-                val (page) = read { readChatPage(effectiveTarget, after = cursor) } ?: return
+                val includeHidden = showsHiddenInLife()
+                val epoch = hiddenEpoch()
+                val (page) = read { readChatPage(effectiveTarget, after = cursor, includeHidden = includeHidden) } ?: return
+                if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 isLaterMissing = page == null
                 if (page == null) return
                 pages += Held(new(page), page.earlier)

@@ -21,8 +21,10 @@ suspend fun LifeAPI.readPerson(ref: String): PersonNow? {
 }
 
 /** The owner's directory of everyone with a page (`read_people_and_organizations`). */
-suspend fun LifeAPI.readPeople(): List<Party> {
-    val text = call("read_people_and_organizations", buildJsonObject {})
+suspend fun LifeAPI.readPeople(includeHidden: Boolean = false): List<Party> {
+    val text = call("read_people_and_organizations", buildJsonObject {
+        if (includeHidden) put("includeHidden", true)
+    })
     return withContext(Dispatchers.Default) { failingAsLifeError { decodePeopleList(text) } }
 }
 

@@ -17,6 +17,15 @@ public enum NetworkReconnectReply: Decodable, Equatable, Sendable, ParsedRead {
         let network: String?
     }
 
+    /// Canonical sign-in reply for `BridgeSignInMachine`.
+    public var bridgeReply: BridgeSignInReply {
+        switch self {
+        case .done: .done
+        case .step(let step): .step(step)
+        case .waiting: .waiting
+        }
+    }
+
     /// Decodes the tagged union wire reply.
     public init(from decoder: any Decoder) throws {
         let wire: WireReply = try WireReply(from: decoder)

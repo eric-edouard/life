@@ -9,8 +9,14 @@ import { clock, DAY } from "../../core/clock";
 import { HOME, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
-import type { ModelCall, Provider, Quota, Tier, Tokens } from "../model-call";
-import { AI_VALUE, imageBlock, leftMs } from "../model-call";
+import type {
+  ModelCall,
+  Provider,
+  Quota,
+  Tier,
+  Tokens,
+} from "../contract/model-call";
+import { AI_VALUE, imageBlock, leftMs } from "../contract/model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
 
 const QUOTA_LINE =

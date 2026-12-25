@@ -53,6 +53,8 @@ class ThreadModel(
     private val now: () -> Instant = Instant::now,
     private val pause: suspend (Long) -> Unit = { delay(it) },
     private val onSettingChanged: suspend (pairingId: String) -> Boolean = { true },
+    private val showsHiddenInLife: () -> Boolean = { false },
+    private val hiddenEpoch: () -> Long = { 0L },
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
     private val appliedSettings = AppliedSettingTracker(records)
@@ -235,6 +237,22 @@ class ThreadModel(
         flushed = null; lostAsks = 0; newestText = null; isRestored = false; lastPresence = null
     }
 
+    /** Clears revealed/hidden in-memory history and optionally disk caches while keeping unsent asks safe. */
+    fun clearRevealedHistory(clearDisk: Boolean = true) {
+        page = null
+        history = History()
+        rows = emptyMap()
+        suggestion = null
+        newestText = null
+        cursor = null
+        headCursor = null
+        unbroken = emptySet()
+        hasScrolledBack = false
+        cursorTurn++
+        if (clearDisk) reads?.clear()
+        isRestored = false
+    }
+
     /** What the ask `entry`, not sent yet, waits for: Life itself, or only for Life to take the words before it. */
     fun waitsFor(entry: ThreadEntry): String {
         val isBehind = asks.takeWhile { it.id != entry.id }.any { it.phase == Phase.Sending && streams[it.id]?.isTaken != true }
@@ -249,10 +267,12 @@ class ThreadModel(
         restore(api)
         val turn = ++readTurn
         val readStarted = answers.beginRead()
+        val includeHidden = showsHiddenInLife()
+        val epoch = hiddenEpoch()
         try {
-            val text = api.readLifeConversationText()
+            val text = api.readLifeConversationText(includeHidden = includeHidden)
             val newest = withContext(Dispatchers.Default) { LifeAPI.parseThread(text) }
-            if (!holds(api)) return true
+            if (!holds(api) || epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return true
             pagesRead++
             problem = null
             failuresInARow = 0
@@ -270,9 +290,11 @@ class ThreadModel(
                 suggestion = newest.suggestion
                 seedCursor(newest)
                 adopt(newest)
-                withContext(Dispatchers.IO) { reads?.write(api.pairingId, KEPT, text) }
-                file?.write(api.pairingId) { history }
-                if (!holds(api)) return true
+                if (!includeHidden && !showsHiddenInLife() && epoch == hiddenEpoch()) {
+                    withContext(Dispatchers.IO) { reads?.write(api.pairingId, KEPT, text) }
+                    file?.write(api.pairingId) { history }
+                }
+                if (!holds(api) || epoch != hiddenEpoch()) return true
             }
             read(api.pairingId, newest)
             sendWaiting(api)
@@ -466,8 +488,12 @@ class ThreadModel(
             repeat(EMPTY_PAGES) {
                 val from = cursor ?: return
                 val turn = cursorTurn
-                val older = withContext(Dispatchers.Default) { LifeAPI.parseThread(api.readLifeConversationText(from)) }
-                if (!holds(api) || turn != cursorTurn || cursor != from) return
+                val includeHidden = showsHiddenInLife()
+                val epoch = hiddenEpoch()
+                val older = withContext(Dispatchers.Default) {
+                    LifeAPI.parseThread(api.readLifeConversationText(from, includeHidden = includeHidden))
+                }
+                if (!holds(api) || turn != cursorTurn || cursor != from || epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 val known = history.entries.map { it.id }.toSet()
                 val read = History(older.entries).forgetting(history).entries
                 val ids = read.map { it.id }.toSet()
@@ -475,7 +501,9 @@ class ThreadModel(
                 history = history.copy(entries = history.entries.filter { it.id !in ids } + read).sorted()
                 cursor = older.earlier
                 hasScrolledBack = true
-                file?.write(api.pairingId) { history }
+                if (!includeHidden && !showsHiddenInLife() && epoch == hiddenEpoch()) {
+                    file?.write(api.pairingId) { history }
+                }
                 if (read.any { it.follows == null && it.id !in known }) return
             }
         } catch (_: LifeError) {

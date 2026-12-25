@@ -43,6 +43,8 @@ data class SettingsView(
     val setupSteps: List<ListedSetupStep>? = null,
     /** Null: Life couldn't say, or this app couldn't read it. */
     val profile: Profile? = null,
+    /** Reversible Hide in Life summary (`Settings > Privacy > Hidden`, #5468); null from older hosts or narrowed reads. */
+    val hiddenInLife: HiddenInLife? = null,
     /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
     val readAt: Instant? = null,
 ) {
@@ -133,11 +135,12 @@ data class SettingsView(
                 ?.mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<ListedSetupStep>(it) } }
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
+            val hiddenInLife = part("hiddenInLife")?.let { reading { LifeAPI.json.decodeFromJsonElement<HiddenInLife>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile,
+                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
             )
         }
 

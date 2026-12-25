@@ -526,6 +526,10 @@
         "patterns": ["apps/voice-server/src/backup/**"]
       },
       {
+        "name": "voice-wake",
+        "patterns": ["apps/voice-server/src/wake/**"]
+      },
+      {
         "name": "voice-reads",
         "patterns": ["apps/voice-server/src/reads/**"]
       },
@@ -4238,6 +4242,7 @@
           "voice-store",
           "voice-thin-phone",
           "voice-transcribe",
+          "voice-wake",
           "voice-wiring",
           "voice-workers"
         ]
@@ -4281,6 +4286,7 @@
           "voice-store",
           "voice-thin-phone",
           "voice-transcribe",
+          "voice-wake",
           "voice-workers"
         ]
       },
@@ -4432,6 +4438,17 @@
         ]
       },
       {
+        "from": "voice-wake",
+        "allow": [
+          "core-clock",
+          "core-io",
+          "voice-db",
+          "voice-shared",
+          "voice-store",
+          "voice-transcribe"
+        ]
+      },
+      {
         "from": "voice-reads",
         "allow": [
           "core-pure",
@@ -4447,7 +4464,8 @@
           "voice-shared",
           "voice-speakers",
           "voice-store",
-          "voice-transcribe"
+          "voice-transcribe",
+          "voice-wake"
         ]
       },
       {
@@ -4472,6 +4490,7 @@
           "voice-thin-phone",
           "voice-transcribe",
           "voice-voices",
+          "voice-wake",
           "voice-wiring"
         ]
       },

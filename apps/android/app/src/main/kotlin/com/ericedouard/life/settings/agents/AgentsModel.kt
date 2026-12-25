@@ -19,7 +19,13 @@ import com.ericedouard.life.settings.SettingsModel
  * until Life's own read shows it done, failed, or nothing of it (`watch`). All of it belongs to one pairing. Used from the
  * main thread.
  */
-class AgentsModel(private val api: () -> LifeAPI?, private val scope: CoroutineScope, private val every: Duration = 1.5.seconds) {
+class AgentsModel(
+    private val api: () -> LifeAPI?,
+    private val scope: CoroutineScope,
+    private val every: Duration = 1.5.seconds,
+    private val showsHiddenInLife: () -> Boolean = { false },
+    private val hiddenEpoch: () -> Long = { 0L },
+) {
     var view by mutableStateOf<RegisteredAgents?>(null)
         private set
     var work by mutableStateOf<AgentWork?>(null)
@@ -116,15 +122,22 @@ class AgentsModel(private val api: () -> LifeAPI?, private val scope: CoroutineS
 
     suspend fun refreshWork() {
         val api = current() ?: return
+        val includeHidden = showsHiddenInLife()
+        val epoch = hiddenEpoch()
         try {
-            val read = api.readAgentWork()
-            if (holds(api)) {
+            val read = api.readAgentWork(includeHidden = includeHidden)
+            if (holds(api) && epoch == hiddenEpoch() && includeHidden == showsHiddenInLife()) {
                 workPairingId = api.pairingId
                 work = read
             }
         } catch (_: LifeError) {
             // Each then says only whether it is active.
         }
+    }
+
+    fun forgetWork() {
+        work = null
+        workPairingId = null
     }
 
     /** What `read` says of each change on its way. */

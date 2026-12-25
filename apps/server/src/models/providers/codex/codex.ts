@@ -16,8 +16,8 @@ import type {
   ProviderCheck,
   Quota,
   Tier,
-} from "../../model-call";
-import { AI_VALUE, failureOf, leftMs } from "../../model-call";
+} from "../../contract/model-call";
+import { AI_VALUE, failureOf, leftMs } from "../../contract/model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "../cli-engines";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import {

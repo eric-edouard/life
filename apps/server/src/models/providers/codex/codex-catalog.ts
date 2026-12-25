@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { parseJsonWith } from "../../../core/json";
 import { exec } from "../../../core/proc";
-import { failureOf } from "../../model-call";
+import { failureOf } from "../../contract/model-call";
 
 const MISSING_BINARY_RE = /ENOENT|Executable not found|No such file/iu;
 const LIMIT_MS = 5000;

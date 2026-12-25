@@ -65,6 +65,7 @@ import com.ericedouard.life.answers.signInPINRef
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.hiddenInLifeAction
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.READING_WIDTH
@@ -182,6 +183,10 @@ internal fun ChatListScreen(
                             ChatMarksMenu(
                                 row, isMuted, canMark, receiptNote(app.chats.sent(row.receipts)), isMenuOpen, { isMenuOpen = false },
                                 openLink = openLink,
+                                hiddenAction = row.hiddenInLifeAction(app.hiddenInLife),
+                                onToggleHidden = { action ->
+                                    if (action.isHidden) app.showInLife(action.target) else app.hideInLife(action.target)
+                                },
                                 mark = mark,
                             )
                         }

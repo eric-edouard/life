@@ -195,7 +195,9 @@ class Store(private val context: Context) {
     val automation by lazy { AutomationModel(settingsModel, scope) }
     val networks by lazy { NetworksModel(::api, scope) }
     val chatFilters by lazy { ChatFiltersModel(::api, scope) }
-    val agents by lazy { AgentsModel(::api, scope) }
+    @Volatile var showsHiddenInLife: () -> Boolean = { false }
+    @Volatile var hiddenEpoch: () -> Long = { 0L }
+    val agents by lazy { AgentsModel(::api, scope, showsHiddenInLife = { showsHiddenInLife() }, hiddenEpoch = { hiddenEpoch() }) }
     val spending by lazy { SpendingModel(::api) }
     val agentSwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.AGENT_AI) }
     val aiAccounts by lazy { AiAccountActs(::api, settingsModel, scope) }
@@ -305,7 +307,7 @@ class Store(private val context: Context) {
         ).also { clipAudioOrNull = it }
     }
 
-    private fun clearClipCache() {
+    internal fun clearClipCache() {
         clipAudioOrNull?.clear() ?: runCatching { File(context.cacheDir, CLIPS_DIR).deleteRecursively() }
     }
 
