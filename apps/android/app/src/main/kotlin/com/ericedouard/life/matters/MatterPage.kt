@@ -12,11 +12,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -34,8 +36,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -49,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.NetworkName
+import com.ericedouard.life.answers.Party
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
@@ -73,6 +79,9 @@ import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DatedRow
+import com.ericedouard.life.ui.Face
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
+import com.ericedouard.life.ui.NetworkMarkIcon
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietLinkRow
 import com.ericedouard.life.ui.QuietNote
@@ -175,7 +184,7 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                 confirm?.let { how ->
                     val isDropped = how == DROPPED
                     AreYouSure(
-                        if (isDropped) "Drop “${matter.name}”?" else "Close “${matter.name}”?",
+                        if (isDropped) "Drop “${matter.name}”?" else "Mark “${matter.name}” as done?",
                         if (isDropped) "Every open step ends as won’t be done, and its to-do items leave your list." else "Every open step ends as done, and its to-do items are ticked.",
                         if (isDropped) "Drop it" else "Mark done",
                         isDestructive = true,
@@ -259,51 +268,21 @@ private fun MatterMenu(
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             if (!matter.isClosed) {
-                DropdownMenuItem(
-                    text = { Text("Mark as done") },
-                    enabled = canAct,
-                    onClick = {
-                        expanded = false
-                        onConfirm(DONE)
-                    },
-                )
+                DropdownMenuItem({ Text("Mark as done") }, { expanded = false; onConfirm(DONE) }, enabled = canAct)
                 val isHis = matter.control == "owner"
-                DropdownMenuItem(
-                    text = { Text(if (isHis) "Let Life handle it" else "I’ll handle it") },
-                    enabled = canAct,
-                    onClick = {
-                        expanded = false
-                        app.matters.hold(matter.id, !isHis)
-                    },
-                )
+                DropdownMenuItem({ Text(if (isHis) "Let Life handle it" else "I’ll handle it") }, { expanded = false; app.matters.hold(matter.id, !isHis) }, enabled = canAct)
             }
+            DropdownMenuItem({ Text("Instructions") }, { expanded = false; app.pages.open(MatterInstructionsPage(matter.id, matter.name)) }, enabled = !isOutOfReach)
             DropdownMenuItem(
-                text = { Text("Instructions") },
-                enabled = !isOutOfReach,
-                onClick = {
-                    expanded = false
-                    app.pages.open(MatterInstructionsPage(matter.id, matter.name))
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(if (isHidden) "Show in Life" else "Hide in Life") },
-                enabled = !isOutOfReach,
-                onClick = {
+                { Text(if (isHidden) "Show in Life" else "Hide in Life") },
+                {
                     expanded = false
                     val target = HiddenInLifeTarget.Matter(matter.id, matter.name)
                     if (isHidden) app.showInLife(target) else app.hideInLife(target)
                 },
+                enabled = !isOutOfReach,
             )
-            if (!matter.isClosed) {
-                DropdownMenuItem(
-                    text = { Text("Drop") },
-                    enabled = canAct,
-                    onClick = {
-                        expanded = false
-                        onConfirm(DROPPED)
-                    },
-                )
-            }
+            if (!matter.isClosed) DropdownMenuItem({ Text("Drop") }, { expanded = false; onConfirm(DROPPED) }, enabled = canAct)
         }
     }
 }
@@ -329,22 +308,28 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                     val isOpen = request.ref == activeOpenRef
                     val day = requestDeadlineDay(card.card?.deadline, zone)
                     val title = card.title ?: request.title ?: request.question ?: request.ref
-                    val spoken = listOfNotNull(day?.spoken, title).joinToString(". ")
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val spoken = listOfNotNull(day?.let { "Due ${it.spokenDate}" }, title).joinToString(". ")
+                    val draftChannel = card.draft?.channel
+                    val personParty = if (draftChannel == null) card.card?.networkIdentity?.party else null
+                    val needsTypedOption = card.card?.options?.any { it.takes == RequestForOwner.Option.Takes.NOTE } == true
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         DatedRow(
                             day = day,
                             hasDayColumn = hasDays,
                             emphasizedDay = true,
                             spokenDescription = spoken,
                             trailing = {
-                                BasicText(
-                                    if (isOpen) "⌃" else "⌄",
-                                    Modifier.padding(top = 2.dp),
-                                    style = TextStyle(fontFamily = Brand.sans, fontSize = 15.sp, color = brand.muted),
-                                )
+                                Box(Modifier.size(MIN_TOUCH_TARGET_DP.dp), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_chevron_down),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp).rotate(if (isOpen) 180f else 0f),
+                                        tint = brand.muted,
+                                    )
+                                }
                             },
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
                                 .clickable(
                                     role = Role.Button,
                                     onClickLabel = if (isOpen) "Fold" else "Expand",
@@ -353,33 +338,34 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                                     openRef = if (isOpen) null else request.ref
                                 },
                         ) {
-                            RowWords(title, titleColor = brand.ai)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (draftChannel != null) {
+                                    NetworkMarkIcon(draftChannel, size = 16.dp)
+                                } else if (personParty != null) {
+                                    Face(personParty.name, personParty.kind == Party.Kind.ORGANIZATION, app.chats.pictures[personParty.picture?.id], 18.dp)
+                                }
+                                RowWords(title, titleColor = brand.ink)
+                            }
                         }
                         if (isOpen) {
                             RequestCard(
-                                card,
-                                app.store.answers,
+                                card, app.store.answers,
                                 cardNow = { app.thread.page.cardToAnswer(request.ref) },
                                 check = { app.check(request.ref) },
                                 discard = { option -> card.card?.let { app.discard(option, it) } },
-                                signIns = app.store.signIns,
-                                refresh = app::refresh,
-                                everyone = app.people.directory.orEmpty(),
-                                onLoadPeople = { app.people.loadDirectory() },
+                                signIns = app.store.signIns, refresh = app::refresh,
+                                everyone = app.people.directory.orEmpty(), onLoadPeople = { app.people.loadDirectory() },
                                 contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                                 visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                                 api = app.store::api,
                                 onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                                 adminRuns = app.store.adminRuns,
                                 onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
-                                onSignInNetwork = { net ->
-                                    app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
-                                },
-                                draftEdits = app.draftEdits,
-                                onCommitEdit = { app.commitDraftEdit() },
+                                onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
+                                draftEdits = app.draftEdits, onCommitEdit = { app.commitDraftEdit() },
                                 dictationHost = app.dictationHost,
-                                showHeader = false,
-                                framed = false,
+                                showHeader = false, framed = false,
+                                showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
                             )
                         }
                     }
@@ -391,13 +377,20 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                         emphasizedDay = true,
                         spokenDescription = title,
                         trailing = {
-                            BasicText("›", style = TextStyle(fontFamily = Brand.sans, fontSize = 16.sp, color = brand.muted))
+                            Box(Modifier.size(MIN_TOUCH_TARGET_DP.dp), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painterResource(R.drawable.ic_chevron_right),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = brand.muted,
+                                )
+                            }
                         },
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
                             .clickable(role = Role.Button) { app.pages.open(CardPage(request.ref)) },
                     ) {
-                        RowWords(title, titleColor = brand.ai)
+                        RowWords(title, titleColor = brand.ink)
                     }
                 }
             }

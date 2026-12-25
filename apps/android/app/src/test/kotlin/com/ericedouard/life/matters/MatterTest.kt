@@ -203,6 +203,18 @@ class MatterTest {
         // History includes newAsks immediately, newest first.
         val history = told.historyEntries(asks, clock24, now)
         assertTrue(history.first() is MatterHistoryEntry.AskEntry)
+
+        // History quotes name channels properly ("WhatsApp", "Gmail") with time only, never raw ISO dates.
+        val withSources = made(
+            """
+            "sources":[
+              {"at":"2026-12-24T13:30:00Z","ref":"msg:wa|1","channel":"whatsapp","quote":"Lift is yours"},
+              {"at":"2026-12-24T09:15:00Z","ref":"msg:gm|1","channel":"gmail","quote":"Confirmed"}
+            ]
+            """.trimIndent(),
+        )
+        val sourceEntries = withSources.historyEntries(emptyList(), clock24, now).filterIsInstance<MatterHistoryEntry.SourceEntry>()
+        assertEquals(listOf("WhatsApp · 13:30", "Gmail · 09:15"), sourceEntries.map { it.about })
     }
 
     /** Life records it with no words: no empty bubble, and it goes on showing by its files. */

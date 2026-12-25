@@ -124,7 +124,7 @@ private fun HistoryRow(
                 spokenDescription = listOfNotNull(entry.day?.spoken, title).joinToString(". "),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    RowWords(title)
+                    RowWords(title, entry.time)
                     if (closed.proof != "owner" && closed.refs.isNotEmpty()) {
                         var showProof by rememberSaveable(closed.at.epochSecond) { mutableStateOf(false) }
                         Pill(if (showProof) "Hide what proved it" else "What proved it", primary = false) { showProof = !showProof }
@@ -174,7 +174,7 @@ private fun HistoryRow(
                 spokenDescription = spoken,
                 modifier = if (isDone) Modifier.semantics { stateDescription = "Done" } else Modifier,
             ) {
-                RowWords(step.text, sub, titleColor = if (isDone) brand.muted else brand.ink)
+                RowWords(step.text, sub, titleColor = brand.ink)
             }
         }
         is MatterHistoryEntry.SourceEntry -> {
@@ -292,7 +292,7 @@ private fun HistorySource(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 source.quote?.trim()?.ifEmpty { null }?.let {
-                    BasicText(it, style = TextStyle(fontFamily = Brand.sans, fontSize = 15.sp, lineHeight = 21.sp, color = brand.ink))
+                    BasicText("“$it”", style = TextStyle(fontFamily = Brand.sans, fontSize = 15.sp, lineHeight = 21.sp, color = brand.ink))
                 } ?: BasicText("Open what Life read", style = body(brand.ink))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (channelIcon != null) {

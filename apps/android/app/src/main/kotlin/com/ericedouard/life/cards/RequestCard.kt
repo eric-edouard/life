@@ -115,6 +115,8 @@ fun RequestCard(
     dictationHost: DictationHost? = null,
     showHeader: Boolean = true,
     framed: Boolean = true,
+    showDeadlineLine: Boolean = true,
+    showOwnWordsField: Boolean = true,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -161,7 +163,7 @@ fun RequestCard(
     ) {
         if (showHeader) BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
         ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
-        card?.deadlineLine(clock)?.let { Line(CardLine(it)) }
+        if (showDeadlineLine) card?.deadlineLine(clock)?.let { Line(CardLine(it)) }
         card?.cardWords?.forEach { word ->
             when (word) {
                 is CardWord.Sentence -> MarkdownWords(word.words)
@@ -544,7 +546,7 @@ fun RequestCard(
             }
         }
         // Own words: never offered on a sign-in card (`card.takesOwnWords` enforces `!isSignIn`).
-        if (card.takesOwnWords) {
+        if (showOwnWordsField && card.takesOwnWords) {
             val isRunning = state?.isRunning == true
             val canSendWords = !isRunning && ownWords.trim().isNotEmpty()
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

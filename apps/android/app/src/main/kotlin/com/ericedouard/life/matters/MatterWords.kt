@@ -1,6 +1,7 @@
 package com.ericedouard.life.matters
 
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.ui.RowDay
@@ -109,8 +110,9 @@ val Matter.Step.said: String? get() = quote.trim().takeIf { it.isNotEmpty() && i
 /** Step metadata besides its day (which stands on the left). */
 val Matter.Step.detail: String? get() = listOfNotNull(with?.name, `when`).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
 
-fun Matter.Source.about(clock: HisClock, now: Instant): String =
-    listOfNotNull(channel?.replaceFirstChar(Char::uppercase), clock.nearMoment(at, now)).joinToString(" · ")
+/** Source metadata in History: proper network name ("WhatsApp", "Gmail") + time only (day is on the left). */
+fun Matter.Source.about(clock: HisClock): String =
+    listOfNotNull(channel?.let(NetworkName::of), clock.time(at)).joinToString(" · ")
 
 /** One row in a matter's unified newest-first History list. */
 sealed interface MatterHistoryEntry {
@@ -118,7 +120,7 @@ sealed interface MatterHistoryEntry {
     val date: LocalDate?
     val day: RowDay?
 
-    data class ClosedEntry(val closed: Matter.Closed, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
+    data class ClosedEntry(val closed: Matter.Closed, val time: String, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
     data class WatchEntry(val watch: Matter.Watch, val detail: String?, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
     data class WorkerEntry(val name: String, val stands: String, val link: String?, override val sortAt: Instant) : MatterHistoryEntry {
         override val date: LocalDate? = null
@@ -134,7 +136,7 @@ sealed interface MatterHistoryEntry {
 fun Matter.historyEntries(asks: List<ThreadEntry>, clock: HisClock, now: Instant): List<MatterHistoryEntry> = buildList {
     closed?.let { c ->
         val d = c.at.atZone(clock.zone).toLocalDate()
-        add(MatterHistoryEntry.ClosedEntry(c, c.at, d, rowDayOf(d)))
+        add(MatterHistoryEntry.ClosedEntry(c, clock.time(c.at), c.at, d, rowDayOf(d)))
     }
     watch?.let { w ->
         val at = w.until ?: now
@@ -162,7 +164,7 @@ fun Matter.historyEntries(asks: List<ThreadEntry>, clock: HisClock, now: Instant
     }
     sources.forEach { src ->
         val d = src.at.atZone(clock.zone).toLocalDate()
-        add(MatterHistoryEntry.SourceEntry(src, src.about(clock, now), src.at, d, rowDayOf(d)))
+        add(MatterHistoryEntry.SourceEntry(src, src.about(clock), src.at, d, rowDayOf(d)))
     }
 }.sortedByDescending { it.sortAt }
 
