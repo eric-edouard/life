@@ -281,11 +281,12 @@ The small capability folders (`payments/`, `todo-list/`, `personal/`) keep their
 contracts and dependency zones. `agent-service-reads/` stays separate from `agent-service/store/`: host reads it without importing
 the dispatcher or writable store. `tools/` keeps the entrypoints people and agents run; `scripts/` keeps their implementation, gates and dev scripts.
 
-Connectors are built in, not loaded. Every source and to-do backend ships inside Life, behind its contract, and an
-install turns on the ones it wants in its settings (`sources`, `todoList`). That is what packaging Life for others
-needs. A runtime plugin loader would let outside code run inside Life with all of the owner's data, and freeze the
-contracts for code Life can't change, so it waits until someone outside Life wants to write a connector (decided
-4 Nov 2026). Until then a new connector is one reader file and its descriptor in `SOURCES`.
+Built-in connectors ship inside Life behind their contracts (`SOURCES`, `todo-list/`, `payments/`), and an install
+turns on the ones it wants in its settings. Beyond built-ins, owners can also install local plugins under
+`$LIFE_STATE_DIR/plugins` (`apps/server/src/plugins/`, [Plugins guide](use/plugins.md)). Plugins run out-of-process
+over stdio JSON-RPC 2.0 (with scrubbed env, per-call timeouts, crash backoff, and phone approval cards on
+install/enable) and plug into `payments`, `source` (+ async `sync()`), read-only MCP `tools`, and read-only card-gated
+`actions.propose` without touching Life's core memory or write allowlists.
 
 The repo around it is a Bun workspace:
 
@@ -299,6 +300,7 @@ The repo around it is a Bun workspace:
 | `apps/voice-server`, `apps/voice-identity` | The pendant pipeline’s server and optional speech service ([pipeline rules](../apps/voice-server/AGENTS.md)) |
 | `packages/` | `voice-db/`: Voice’s database schema, migrations and connection (`@voice/db`) |
 | `fixtures/` | Shared made-up wire, audio and phone fixtures |
+| `examples/` | Runnable example plugins ([`examples/plugins/github/`](../examples/plugins/github/README.md)) showing the stdio JSON-RPC 2.0 plugin contract end-to-end |
 | `apps/push-relay` | The push relay on Fly (`life-push`): holds the app's APNs key and Google's sending key, and forwards an install's ids-only pushes to Apple, an Android phone's to Google (`fcm-request.ts`); its wire is `apps/push-relay/WIRE.md`. Also the home of the `Push` schema (`push.ts`) and the APNs request (`apns-request.ts`) that Life and the voice server import as `@life/push-relay/push` and `@life/push-relay/apns-request`, the only two it exports (`scripts/gates/relay-wire.test.ts`). Self-contained: it imports nothing outside its folder (deploy steps in `fly.toml`) |
 | `apps/web-relay` | The web relay on Fly: each install's web address (`<name>.hostedbyme.app`), routed by SNI to the Mac over iroh, TLS unopened; HTTP-01 challenges on port 80; sign-up proved by iPhone App Attest or Android hardware-backed Key Attestation; a CAA record per name naming the Mac's own ACME account. What it holds open (sign-up connections, visitors, writes, challenge asks) is counted per key and in all by one `slotsOf`, the idlest closed first at the total; its wire's shapes are `wire.ts`, its only export, which the Mac's `web-address.ts` reads. Self-contained: it imports nothing of the server (deploy steps in `fly.toml`, rollback `tools/relay-rollback.sh`) |
 | `apps/whatsapp-link` | The Windows WhatsApp linked device (Go, built into the Windows package): one supervised helper that links, syncs and unlinks his WhatsApp account and hands each message to the archive over stdin/stdout; no content logs, no history download ([its README](../apps/whatsapp-link/README.md)) |

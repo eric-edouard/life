@@ -13,6 +13,7 @@ Use Life:
 - [Messaging on your iPhone](use/messaging.md): what a message's menu does, and where it falls short.
 - [Set up bridges](use/bridges.md): LINE, Instagram, Messenger, LinkedIn and Telegram.
 - [Your agents](use/agent.md): agents Life starts and wakes for you.
+- [Plugins](use/plugins.md): extend Life with local stdio JSON-RPC plugins (sources, payments, read-only MCP tools, card-gated actions).
 - [Settings with no screen yet](use/settings.md): the email report, code, older months, add-ons, past AI chats.
 - [Back up and restore](use/backup.md), [move to a new computer](use/move.md),
   [use your own Google client](use/google.md).
