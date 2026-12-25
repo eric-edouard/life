@@ -459,7 +459,7 @@ internal struct OverviewActionTests {
 private final class Count {
     var value = 0
     @Test("overview-screen-today: one level under the switch, he forgets the last hour and excludes an app")
-    internal func forgetsAndExcludes() async throws {
+    func forgetsAndExcludes() async throws {
         let fake = try FakeOverview("all-good")
         fake.replies["computer-screen today"] = (0, try FakeOverview.screenToday(now: .now), "")
         await fake.model.read()

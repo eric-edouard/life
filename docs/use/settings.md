@@ -47,12 +47,21 @@ bun life settings set deviceNames '{"ED032E56-…":"iPhone Duo","33DF71A7-…":"
 
 ## What was on your screen
 
-Turn on **Remembers your screen** under **Settings → Privacy → Data sources** and Life keeps the words of the window you are using, never
+Turn on **Remember the screen** under **Settings → Computer** and Life keeps the words of the window you are using, never
 pictures, so you can ask "where did I read about the lease?". A Mac needs Screen Recording for Life in System
-Settings. A Windows PC asks for nothing, but reads in one language: the first of your Windows languages that has text recognition installed.
-Life reads nothing while a password field is in use. On Windows it has to ask the app you are in, so an app that gets that wrong is still read. Apps running as administrator are never read. Add an app under **Apps left out** and Life never reads its windows; do that for a browser you use privately,
-since Life can't tell a private window. To delete, ask Life: "forget what was on my screen this morning", or "everything
-from Mail". Turning it off stops it at once and keeps what is there.
+Settings. A Windows PC asks for nothing, but reads in one language: the first of your Windows languages that has text
+recognition installed. If yours is missing, Life offers to add it.
+
+Tap **Remember the screen** to see today: each window is a mark on your day.
+
+- **To forget:** pick a time under **Forget recent screen**, check the windows listed, then tap **Forget**. For anything
+  older, ask Life: "forget what was on my screen this morning", or "everything from Mail".
+- **To exclude an app:** tap it. Tap it again to have Life read it again. **Other app** takes any name.
+
+Life never reads password managers or private windows it can recognize, and reads nothing while a password field is in
+use. Safari's private windows can slip through: exclude Safari to be sure. On Windows, Life has to ask the app you are in
+about password fields, so an app that gets that wrong is still read. Apps running as administrator are never read.
+Turning the switch off stops it at once and keeps what is there.
 
 ## Older months
 

@@ -1505,13 +1505,13 @@
   },
   {
     "key": "screen.remembersWords",
-    "label": "Remembers your screen",
+    "label": "Remember the screen",
     "caption": "Keeps the words on your computer's screen, never pictures",
     "section": "host",
     "default": false,
     "rules": ["leaves"],
     "info": {
-      "title": "Remembers your screen",
+      "title": "Remember the screen",
       "what": "Remembers the words in the window you are using, so you can ask Life what you saw, where and when.",
       "effect": "When on, Life reads the front window each time it changes, keeps its new words with the time, the app and the window's name, and throws the picture away at once. It looks at nothing while your Mac is locked, asleep, on Low Power Mode or left alone, while a password field is in use, or in the password manager apps Life knows. The words stay on your Mac. Only the AI you chose reads them, and only to answer you.",
       "default": "Off. Until you turn it on, Life looks at nothing.",
