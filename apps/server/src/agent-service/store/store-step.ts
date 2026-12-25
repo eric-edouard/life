@@ -17,7 +17,7 @@ import {
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState, isPathInAppState } from "../../core/platform";
 import { backUpDb, openReadOnly, openWritable } from "../../core/sqlite";
-import { RETIRED_RUNTIMES } from "../contracts/contract";
+const RETIRED_RUNTIMES = ["claude", "pi"] as const;
 import {
   checkpointToRollbackJournal,
   openAgentServiceStore,

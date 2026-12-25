@@ -88,18 +88,15 @@ class ReceiptsAndReactionsTest {
         )
     }
 
-    /** A080 — Legacy `{changes, words}` receipt format decodes and re-encodes cleanly. */
-    @Test fun memoryReceiptDecodesLegacyFormatAndRoundTrips() {
-        val old = wireJson.decodeFromString<MemoryReceipt>("""{"words":["No ice"],"changes":["Updated your instructions"]}""")
-        assertEquals(listOf("Updated your instructions", "No ice"), old.rows.map { it.title })
-        assertEquals(
-            listOf(null, MemoryReceipt.Destination.SavedWords("No ice", ref = null)),
-            old.rows.map { it.destination },
+    /** A080 — `MemoryReceipt` round-trips its `rows` format cleanly. */
+    @Test fun memoryReceiptRoundTripsRows() {
+        val receipt = MemoryReceipt(
+            listOf(
+                MemoryReceipt.Row(what = "Updated your instructions"),
+                MemoryReceipt.Row(what = "Saved to memory", savedWords = "No ice"),
+            ),
         )
-        assertEquals(old, wireJson.decodeFromString<MemoryReceipt>(wireJson.encodeToString(old)))
-
-        val older = wireJson.decodeFromString<MemoryReceipt>("""{"words":["No ice"]}""")
-        assertEquals(listOf("Saved to memory"), older.rows.map { it.detail })
+        assertEquals(receipt, wireJson.decodeFromString<MemoryReceipt>(wireJson.encodeToString(receipt)))
     }
 
     /** A080 — `InstructionsView.inForce(forId)` follows `restoreTarget` chain and returns null for ended/deleted. */

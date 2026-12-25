@@ -193,31 +193,6 @@ public struct DirectAnswer: Equatable, Sendable {
         self.asked = wire.asked
         self.replied = wire.replied
     }
-
-    /// Prefers structured `peerDirect` metadata when present; falls back to prose parsing for legacy SQLite rows.
-    public init?(peerDirect: ThreadWireEntry.PeerDirect?, words: String?, answer: String?) {
-        if let peerDirect {
-            self.init(peerDirect)
-            return
-        }
-        self.init(words: words, answer: answer)
-    }
-
-    /// Fallback parser for legacy `peer_direct` rows written before structured metadata was stored.
-    public init?(words: String?, answer: String?) {
-        let replyMark = "\n\nReplied: ", askMark = "\n\nAsked: "
-        guard words?.isEmpty != false, let answer, answer.hasPrefix("Answered "),
-            let headEnd = answer.range(of: "'s Life directly."),
-            let reply = answer.range(of: replyMark, range: headEnd.upperBound..<answer.endIndex)
-        else { return nil }
-        let middle = answer[headEnd.upperBound..<reply.lowerBound]
-        guard middle.isEmpty || middle.hasPrefix(askMark) else { return nil }
-        peerId = nil
-        name = String(answer[..<headEnd.lowerBound].dropFirst("Answered ".count))
-        asked = middle.isEmpty ? nil : String(middle.dropFirst(askMark.count))
-        replied = String(answer[reply.upperBound...])
-        guard !name.isEmpty, !name.contains("\n") else { return nil }
-    }
 }
 
 extension PeopleList {

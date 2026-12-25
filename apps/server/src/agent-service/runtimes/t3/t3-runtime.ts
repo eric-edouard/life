@@ -66,8 +66,8 @@ import { readT3Usage } from "./t3-usage";
 import { T3ProviderThread, T3Run, t3RowsOf } from "./t3-wire";
 
 // The one runtime for every instance T3 lists: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
-// one executor of an agent's turn. T3 runs the agent on its own provider instances (native homes: his instruction
-// files, skills and MCP servers, as his own sessions see them; never his own hooks or plugins, T3 patch 0006); Life gives it its rules, its message and its
+// one executor of an agent's turn. T3 runs the agent on its own provider instances with `personalConfig: false`
+// (fresh context with only what Life gives it; never his own settings, skills, hooks or plugins, T3 patch 0006); Life gives it its rules, its message and its
 // tools, and holds what is Life's: the per-turn tool authority (host-armed MCP doors, T3 patch 0015), the send guard (T3's tool hooks
 // for every driver, `send-guard-env.ts`) and the in-turn spending stop (`spending-in-turn.ts`). A turn runs only on the
 // selection its agent names (`Agent.selection`), checked against T3's catalog of instances with every host hook

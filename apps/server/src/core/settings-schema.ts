@@ -139,16 +139,12 @@ export const Settings = z
       .strict()
       .optional(),
     /**
-     * The connector (/mcp), its sign-in (Life's own issuer, `oauth.ts`) and the Mac link: on unless `off` is true (legacy `false` reads as `{off:true}`). Absent, its
-     * origin is this Mac's loopback (`connector`, `host/http/http.ts`).
+     * The connector (/mcp), its sign-in (Life's own issuer, `oauth.ts`) and the Mac link: on unless `off` is true. Absent, its
+     * origin is this computer's loopback (`connector`, `host/http/http.ts`).
      */
     connector: z
-      .preprocess(
-        (value) => (value === false ? { off: true } : value),
-        z
-          .object({ off: z.boolean().optional(), origin: z.url().optional() })
-          .strict()
-      )
+      .object({ off: z.boolean().optional(), origin: z.url().optional() })
+      .strict()
       .optional(),
     /**
      * The Mac writes a description of each photo taken from this local day on (`host/watcher/describe-photos.ts`); a local
@@ -473,16 +469,9 @@ export const Settings = z
         /**
          * His explicit transcription mode (`voice.transcriber`): `local` (on this computer only), `hybrid` (six local
          * languages locally, identified other-language turns via Microsoft MAI on OpenRouter/Azure ZDR on a capable Mac),
-         * or `mai` (whole recordings via MAI on OpenRouter/Azure ZDR, explicit cloud-only choice). Legacy `scribe` and
-         * `speech` values normalize to undefined on read without rewriting stored data and grant no cloud access.
+         * or `mai` (whole recordings via MAI on OpenRouter/Azure ZDR, explicit cloud-only choice).
          */
-        transcriber: z
-          .preprocess(
-            (value) =>
-              value === "scribe" || value === "speech" ? undefined : value,
-            VoiceTranscriber.optional()
-          )
-          .optional(),
+        transcriber: VoiceTranscriber.optional(),
         url: z.url().optional(),
       })
       .strict()

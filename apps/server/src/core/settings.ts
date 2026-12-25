@@ -189,6 +189,29 @@ function dropPhoneDictation(raw: unknown) {
   return true;
 }
 
+/** One-time conversion of legacy `connector: false` to `{ off: true }`. */
+function convertConnectorFalse(raw: unknown) {
+  if (!isObject(raw) || raw.connector !== false) {
+    return false;
+  }
+  raw.connector = { off: true };
+  return true;
+}
+
+/** One-time drop of retired `voice.transcriber` values (`"scribe"` / `"speech"`). */
+function dropRetiredVoiceTranscriber(raw: unknown) {
+  if (
+    !(isObject(raw) && isObject(raw.voice)) ||
+    (raw.voice.transcriber !== "scribe" && raw.voice.transcriber !== "speech")
+  ) {
+    return false;
+  }
+  const { transcriber: _, ...kept } = raw.voice;
+  if (Object.keys(kept).length > 0) raw.voice = kept;
+  else delete raw.voice;
+  return true;
+}
+
 const convertSettings = (raw: unknown) =>
   // Each runs, whatever the others changed.
   [
@@ -197,6 +220,8 @@ const convertSettings = (raw: unknown) =>
     dropRetiredNumbers,
     convertEverything,
     dropPhoneDictation,
+    convertConnectorFalse,
+    dropRetiredVoiceTranscriber,
   ]
     .map((convert) => convert(raw))
     .includes(true);
