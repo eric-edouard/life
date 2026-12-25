@@ -46,6 +46,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.ClipListenController
+import com.ericedouard.life.voice.OwnerVoiceClipsPage
 import com.ericedouard.life.voice.OwnerVoiceStatus
 import com.ericedouard.life.voice.VoiceClip
 import kotlinx.coroutines.launch
@@ -314,8 +315,18 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
     }
     if (clips == null) {
         if (voice.problem == null) Said("Looking for clips…")
+    } else if (clips.isEmpty()) {
+        Said("No clips to check.")
     } else {
-        if (clips.isEmpty()) Said("No clips to check.")
+        app.store.currentVoicePairingId()?.let { voicePairingId ->
+            Pill(
+                if (clips.size == 1) "Review 1 clip" else "Review ${clips.size} clips",
+                primary = true,
+                Modifier.inset.padding(vertical = 4.dp),
+            ) {
+                app.pages.open(OwnerVoiceClipsPage(clips, status?.exemplars ?: 0, voicePairingId))
+            }
+        }
         Clips(app, clips)
     }
     view.setting(SettingsMap.HEY_LIFE)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
