@@ -45,10 +45,12 @@ import com.ericedouard.life.settings.agents.AISelection
 import com.ericedouard.life.settings.agents.AgentMenu
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.AnyNumber
+import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.Default
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.ModelChoices
+import com.ericedouard.life.settings.OneAIPick
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.RemindAgain
 import com.ericedouard.life.settings.Said
@@ -64,6 +66,7 @@ import com.ericedouard.life.settings.SettingsFrame
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPlace
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SettingsView
@@ -72,9 +75,13 @@ import com.ericedouard.life.settings.StepRow
 import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.amount
+import com.ericedouard.life.settings.countCustomAgentScopes
+import com.ericedouard.life.settings.differentAiSummary
+import com.ericedouard.life.settings.hasOpenRouterAccount
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.privacy.listed
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.parts
 import com.ericedouard.life.settings.settingNumber
 import com.ericedouard.life.settings.text
 

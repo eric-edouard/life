@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
+import * as macLink from "../connector/mac-link";
+import type { createUnlockSession } from "../connector/unlock-session";
 import type { Admitted } from "./auth";
-import * as macLink from "./mac-link";
 import { SEALED_BYTES, unlockRoutes } from "./unlock-routes";
-import type { createUnlockSession } from "./unlock-session";
 
 const overLink = spyOn(macLink, "isOverMacLink");
 beforeEach(() => overLink.mockReturnValue(true));

@@ -13,10 +13,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,11 +28,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PairPendantPage
+import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.settings.ListedSetupStep
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.SettingLine
@@ -41,7 +47,6 @@ import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.SettingsRow
-import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.privacy.listed
 import com.ericedouard.life.shell.PageFrame
@@ -60,7 +65,6 @@ import com.ericedouard.life.voice.VoiceSampleMode
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * Unified Hey Life page (Order V6 — rows C28, C33, C35, C70, C87, C88, C159):
@@ -71,48 +75,64 @@ import kotlinx.coroutines.launch
 internal fun HeyLifeContent(app: App) {
     val brand = Brand.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val model = app.store.settingsModel
     val view = model.view
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
+    val chosenPendant by app.store.pendant.chosen.collectAsStateWithLifecycle()
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
-    val hasPendant = app.store.pendant.recorder != null
+    val lifeStatus by app.store.pairing.status.collectAsStateWithLifecycle()
+    val lifePairingId = lifeStatus.life
+    val hasPendant = chosenPendant != null
     val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
 
-    var readiness by remember { mutableStateOf<HeyLifeReadiness?>(null) }
-    var latestTurns by remember { mutableStateOf<LatestTurns?>(null) }
-    var isReading by remember { mutableStateOf(true) }
+    var readiness by remember(activeVoicePairingId, lifePairingId) { mutableStateOf<HeyLifeReadiness?>(null) }
+    var latestTurns by remember(activeVoicePairingId, lifePairingId) { mutableStateOf<LatestTurns?>(null) }
+    var isReading by remember(activeVoicePairingId, lifePairingId) { mutableStateOf(true) }
+    var refreshNonce by remember(activeVoicePairingId, lifePairingId) { mutableIntStateOf(0) }
 
-    suspend fun refreshAll() {
-        app.voice.readStatus()
-        model.refreshIntegrations()
-        readiness = try {
-            app.store.api()?.readHeyLifeReadiness()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        latestTurns = try {
-            app.store.latestTurns()?.latest()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        isReading = false
-    }
+    LaunchedEffect(lifecycleOwner, activeVoicePairingId, lifePairingId, refreshNonce) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val expectedVoice = activeVoicePairingId
+            val expectedLife = app.store.pairing.load()?.pairingId
+            fun samePairing(): Boolean =
+                app.store.currentVoicePairingId() == expectedVoice && app.store.pairing.load()?.pairingId == expectedLife
 
-    WhileInFront {
-        refreshAll()
-        while (true) {
-            delay(2_000L)
-            latestTurns = try {
-                app.store.latestTurns()?.latest()
+            isReading = true
+            model.refresh()
+            app.voice.readStatus()
+            model.refreshIntegrations()
+            val nextReadiness = try {
+                app.store.api()?.takeIf { it.pairingId == expectedLife }?.readHeyLifeReadiness()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
+            }
+            val nextTurns = try {
+                app.store.latestTurnsFor(expectedVoice)?.latest()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (!samePairing()) return@repeatOnLifecycle
+            readiness = nextReadiness
+            latestTurns = nextTurns
+            isReading = false
+
+            while (true) {
+                delay(2_000L)
+                val polled = try {
+                    app.store.latestTurnsFor(expectedVoice)?.latest()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (!samePairing()) return@repeatOnLifecycle
+                latestTurns = polled
             }
         }
     }
@@ -122,12 +142,21 @@ internal fun HeyLifeContent(app: App) {
         OwnerVoiceStatus.State.Needed, OwnerVoiceStatus.State.Retry -> HeyLifeSetup.Voice.Unknown
         else -> null
     }
-    val speechStep = view?.macStep("transcription")
-    val needsWords = speechStep != null && (speechStep.needsHim || speechStep.status == MacStep.Status.Waiting)
+    val needsWords = if (view?.setupSteps != null) {
+        view.setupStep("transcription")?.state in setOf(
+            ListedSetupStep.State.Needed,
+            ListedSetupStep.State.Waiting,
+            ListedSetupStep.State.Broken,
+        )
+    } else {
+        val speechStep = view?.macStep("transcription")
+        speechStep != null && (speechStep.needsHim || speechStep.status == MacStep.Status.Waiting)
+    }
     val heyLifeSetting = view?.setting(SettingsMap.HEY_LIFE)
     val isHeyLifeOn = heyLifeSetting?.let(model::shown)?.isOn
     val isComputerAway = app.isLifeReached == false
-    val isPendantAway = hasPendant && !pendant.link.isUp && pendant.omi.copiedAt == null
+    val betweenSyncs = hasPendant && pendant.link == PendantLink.Resting
+    val isPendantAway = hasPendant && !pendant.link.isUp && pendant.link != PendantLink.Resting
     val isAiSignedOut = HeyLifeSetup.isAiSignedOut(model.integrations?.firstOrNull { it.id == "ai" })
     val setup = HeyLifeSetup(
         needsWords = needsWords,
@@ -147,7 +176,7 @@ internal fun HeyLifeContent(app: App) {
         isPaired = activeVoicePairingId != null,
         isComputerAway = isComputerAway,
         nowMillis = System.currentTimeMillis(),
-        betweenSyncs = hasPendant && !pendant.link.isUp && pendant.omi.copiedAt != null,
+        betweenSyncs = betweenSyncs,
         formatTime = { ms -> timeFormat.format(Date(ms)) },
     )
 
@@ -170,7 +199,7 @@ internal fun HeyLifeContent(app: App) {
                     Pill(label, primary = step.needsHim, Modifier.fillMaxWidth()) {
                         when (step) {
                             HeyLifeSetup.Step.Words -> app.pages.open(SettingsPathPage(SettingsPath.SpeechToText))
-                            HeyLifeSetup.Step.ComputerAway, HeyLifeSetup.Step.Unread -> scope.launch { refreshAll() }
+                            HeyLifeSetup.Step.ComputerAway, HeyLifeSetup.Step.Unread -> refreshNonce += 1
                             HeyLifeSetup.Step.Voice, HeyLifeSetup.Step.MoreVoice ->
                                 app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
                             HeyLifeSetup.Step.NeedsPendant -> app.pages.open(PairPendantPage)

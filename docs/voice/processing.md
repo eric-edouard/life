@@ -26,8 +26,9 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    newest quiet ranges, and the cursor moves back for the fragments the server withdrew. A pull that fails doesn't
    hold uploads back: they go with the quiet ranges the cache has, then the run stops. In the foreground it is then
    long-polled.
-5. **Uploads** (`Uploader`). Speech fragments first: the kept speech of whole pages from the cursor on, rendered to
-   Ogg Opus 16 kHz and put once (`PUT /sources/{id}/speech/{firstPage}`). The server joins them into blocks and
+5. **Uploads** (`Uploader`). Speech fragments first: the kept speech of whole pages from the cursor on, remuxed
+   directly as Ogg Opus 16 kHz from contiguous packet-aligned Pendant Opus frames (falling back to PCM re-encode only
+   for mid-packet cuts, gaps or bad frames) and put once (`PUT /sources/{id}/speech/{firstPage}`). The server joins them into blocks and
    decides when a block closes (`cutter.ts`). Where a fragment ends (`SpeechFragment.next`), within 90 s of speech:
    at the last pause, a page's end outside kept audio with speech after it or heard-through past it, so speech still
    going on waits and seams fall in silence; with no pause and a minute waiting, inside the latest second the
@@ -68,10 +69,14 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    already at the speech service: it takes one extra local slot (`drainPool`) and goes with
    `X-Priority: interactive`, so the background block yields to it between model steps, on the same loaded
    models. Dictation still goes first: the wake's block yields to `/dictate` the same way. A wake's job that was not sent after all (MAI or the speech service busy) goes again after 5 s the first time; any other requeue waits a minute. A press's words stay on local transcription.
-   The transcription mode and its permissions stay the same. The local speaker check uses the
-   speech helper's interactive queue, and it starts beside the MAI send, not after it: the clean turns the local
-   words draw are embedded as soon as local speech answers, and the stored transcript reuses each embedding whose range
-   it wants exactly (the same range gives the same vector), embedding only ranges MAI's words moved. An unmarked job
+   The transcription mode and its permissions stay the same. The local speaker check starts beside the MAI send, not
+   after it (at interactive priority for wakes, and at ordinary priority for any hybrid block sending turns to MAI): the
+   clean turns the local words draw are embedded as soon as local speech answers, and the stored transcript reuses each
+   embedding whose range it wants exactly (the same range gives the same vector), embedding only ranges MAI's words
+   moved. Once local speech answers, the worker also releases its local speech slot before waiting on MAI so a hybrid
+   backlog overlaps the next block's local transcription with the previous block's cloud wait. In `local` mode,
+   `/transcribe` skips VoxLingua107 (`X-Languages: 0`), and on Apple Silicon (MLX) when memory isn't short, Parakeet
+   (GPU) runs alongside Nemotron and VoxLingua (CPU). An unmarked job
    in the same source and conversation whose capture starts within Life's join gap (15 s) of a marked job's speech end
    shares that interactive scheduling priority (behind a marked wake and dictation, ahead of ordinary work), including
    when it completes before the marked job. Scheduling carries no identity authority. Later clean samples in the same

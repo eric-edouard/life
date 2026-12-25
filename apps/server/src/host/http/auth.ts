@@ -7,11 +7,11 @@ import { jwtVerify } from "jose";
 
 import { log } from "../../core/log";
 import { connector, text } from "../connector/connector-http";
+import { SCOPE } from "../connector/oauth";
 
 // The owner's sign-in, for the connector (/mcp, a Bearer token): Life's own issuer
-// (`oauth.ts`) issues the tokens for Life's resource; this checks them.
+// (`../connector/oauth.ts`) issues the tokens for Life's resource; this checks them.
 
-export const SCOPE = "life:read";
 export const SCOPES = [SCOPE, "offline_access"];
 
 const refused = (refusal: "forbidden" | "invalid", why: string) => ({

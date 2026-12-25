@@ -2569,7 +2569,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/http/mac-link.test.ts": {
+  "apps/server/src/host/connector/mac-link.test.ts": {
     "require-await": {
       "count": 2
     },
@@ -2580,7 +2580,7 @@
       "count": 6
     }
   },
-  "apps/server/src/host/http/mac-link.ts": {
+  "apps/server/src/host/connector/mac-link.ts": {
     "life/no-silent-catch": {
       "count": 6
     },
@@ -2822,12 +2822,12 @@
       "count": 1
     }
   },
-  "apps/server/src/host/http/oauth-lock.test.ts": {
+  "apps/server/src/host/connector/oauth-lock.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
   },
-  "apps/server/src/host/http/oauth.test.ts": {
+  "apps/server/src/host/connector/oauth.test.ts": {
     "require-await": {
       "count": 1
     },
@@ -2850,7 +2850,7 @@
       "count": 1
     }
   },
-  "apps/server/src/host/http/oauth.ts": {
+  "apps/server/src/host/connector/oauth.ts": {
     "typescript/no-base-to-string": {
       "count": 1
     },

@@ -45,8 +45,10 @@ import com.ericedouard.life.onboarding.PermissionRefusals
 import com.ericedouard.life.onboarding.SetupStore
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
+import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
+import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.pendant.PendantRecordingTile
 import com.ericedouard.life.pendant.PendantTileState
@@ -81,9 +83,17 @@ import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.isOn
+import com.ericedouard.life.settings.phone.AndroidDeviceSignals
+import com.ericedouard.life.settings.phone.CRASH_OUTBOX_DIR
+import com.ericedouard.life.settings.phone.CrashAndErrorReporter
+import com.ericedouard.life.settings.phone.CrashOutbox
+import com.ericedouard.life.settings.phone.DiagnosticConsent
+import com.ericedouard.life.settings.phone.HeartbeatSchedule
 import com.ericedouard.life.settings.phone.LatestTurnsAPI
 import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
+import com.ericedouard.life.settings.phone.VoiceReportAPI
 import com.ericedouard.life.settings.privacy.BackupKeys
 import com.ericedouard.life.settings.ai.SpendingModel
 import com.ericedouard.life.share.SharedInbox
@@ -110,6 +120,8 @@ import com.ericedouard.life.pendant.attempt
 import com.ericedouard.life.unlock.UnlockStore
 import com.ericedouard.life.unlock.asUnlockTransport
 import com.ericedouard.life.update.HostUpdates
+import com.ericedouard.life.watch.DataLayerWatchTransport
+import com.ericedouard.life.watch.WatchRelay
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
 import com.ericedouard.life.voice.FileQuietRangeOutbox
@@ -133,9 +145,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
+import java.time.ZoneId
 
 /**
  * What the phone keeps besides the outbox, in app-private preferences (the app opts out of backup): one part per
@@ -176,6 +193,7 @@ class Store(private val context: Context) {
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
+        clearReports()
         runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
         clearWakeDetector()
@@ -190,6 +208,9 @@ class Store(private val context: Context) {
     val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }.resetWith {
         clear()
         HomeWidget.refresh(context)
+    }
+    val watchRelay: WatchRelay by lazy {
+        WatchRelay(prefs, DataLayerWatchTransport(context), scope, currentPairingId = { pairing.load()?.pairingId })
     }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }.resetWith { dropOthers() }
     val dismissedAppearances = com.ericedouard.life.thread.DismissedAppearancesStore(File(context.filesDir, "dismissed-appearances")) {
@@ -217,6 +238,13 @@ class Store(private val context: Context) {
                 PendantTileState.of(chosen != null, pendant.kind, status, isSyncOn)
             }.distinctUntilChanged().collect { PendantRecordingTile.requestUpdate(context) }
         }
+        // Register eagerly so unpairing still pushes a `cleared = true` wipe even if `watchRelay` was never lazily touched.
+        registerReset { watchRelay.clear() }
+        scope.launch(Dispatchers.Default) {
+            combine(pendant.status, pendant.chosen, pendant.syncOn, settings.phone) { status, chosen, isSyncOn, phone ->
+                WatchRelay.recordingForContext(context, status, chosen != null, isSyncOn, phone)
+            }.distinctUntilChanged().collect { watchRelay.updateRecording(it) }
+        }
     }
 
     val settingsModel by lazy {
@@ -225,7 +253,11 @@ class Store(private val context: Context) {
             scope = scope,
             follow = { view ->
                 settings.follow(view)
+                val diagnosticsOn = view.setting("reporting.diagnostics")?.value?.isOn == true
+                val analyticsOn = view.setting("reporting.analytics")?.value?.isOn == true
+                diagnosticConsent.update(isDiagnosticsOn = diagnosticsOn, isAnalyticsOn = analyticsOn)
                 pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
+                if (diagnosticsOn || analyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
             },
             beforeRead = { unlockStore.beginRead() },
             afterRead = { view, token -> unlockStore.read(view, token as? UnlockStore.ReadToken) },
@@ -305,6 +337,82 @@ class Store(private val context: Context) {
         }
     }
 
+    /** Bounded crash/error outbox cleared on unpair/re-pair or when `reporting.diagnostics` turns OFF. */
+    val crashOutbox by lazy { CrashOutbox(File(context.noBackupFilesDir, CRASH_OUTBOX_DIR)) }
+
+    /** Persisted `reporting.diagnostics` / `reporting.analytics` consent boundary for O3 reporting. */
+    val diagnosticConsent by lazy { DiagnosticConsent(prefs, crashOutbox) }
+
+    private val reportJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private fun clearReports() {
+        diagnosticConsent.clear()
+        prefs.edit { remove(HEARTBEAT_SCHEDULE_KEY) }
+    }
+
+    /** Voice-server reporting API under the active voice pairing; null when unpaired. */
+    fun voiceReports(): VoiceReportAPI? = pairing.pairing?.let { VoiceReportAPI(it, macLink.client(it.macLink)) }
+
+    /** Collects post-consent historical exits and flushes pending reports gated on current consent. */
+    suspend fun flushReports() = withContext(Dispatchers.IO) {
+        val reportsApi = voiceReports() ?: return@withContext
+        val diagOn = diagnosticConsent.isDiagnosticsOn
+        val analyticsOn = diagnosticConsent.isAnalyticsOn
+        val sinceMs = diagnosticConsent.diagnosticsSinceMs
+        if (diagOn && sinceMs > 0L) {
+            val newest = CrashAndErrorReporter.collectHistoricalExits(
+                context = context,
+                outbox = crashOutbox,
+                lastSeenTimestampMs = diagnosticConsent.lastExitTimestampMs,
+                isAllowed = true,
+                consentSinceMs = sinceMs,
+            )
+            if (newest > diagnosticConsent.lastExitTimestampMs) {
+                diagnosticConsent.lastExitTimestampMs = newest
+            }
+        }
+        CrashAndErrorReporter.flush(
+            outbox = crashOutbox,
+            isDiagnosticsAllowed = diagOn,
+            isEventsAllowed = analyticsOn,
+            diagnosticsConsentSinceMs = sinceMs,
+        ) { path, bodyJson -> reportsApi.postRaw(path, bodyJson) }
+    }
+
+    /** Sends a capture-health heartbeat when due (every 6 h, zone change, or notable link/storage/write transitions). */
+    suspend fun maybeSendHeartbeat() = withContext(Dispatchers.IO) {
+        val reportsApi = voiceReports() ?: return@withContext
+        val nowMs = System.currentTimeMillis()
+        val zoneId = ZoneId.systemDefault().id
+        val status = pendant.status.value
+        val freeBytes = runCatching { context.filesDir.usableSpace }.getOrNull()
+        val current = prefs.getString(HEARTBEAT_SCHEDULE_KEY, null)
+            ?.let { runCatching { reportJson.decodeFromString<HeartbeatSchedule>(it) }.getOrNull() }
+            ?: HeartbeatSchedule()
+        val recState = if (status.link.isUp) "recording" else "unknown"
+        val decision = current.evaluate(
+            connected = status.link.isUp || status.link == PendantLink.Resting,
+            recordingState = recState,
+            writeFailure = status.failure == CopyFailure.CantSave,
+            storageLow = (freeBytes ?: Long.MAX_VALUE) < HeartbeatSchedule.PHONE_LOW_BYTES,
+            nowMillis = nowMs,
+            zoneId = zoneId,
+        ) ?: return@withContext
+        val upload = AndroidDeviceSignals.buildHeartbeat(
+            reason = decision.reason,
+            status = status,
+            phone = AndroidDeviceSignals.phoneOf(context, freeBytes),
+            focus = AndroidDeviceSignals.focusOf(context),
+            onCall = AndroidDeviceSignals.onCallOf(context),
+            nowMillis = nowMs,
+            zoneId = zoneId,
+        )
+        val code = reportsApi.postHeartbeat(upload)
+        if (code in 200..299) {
+            prefs.edit { putString(HEARTBEAT_SCHEDULE_KEY, reportJson.encodeToString(decision.next)) }
+        }
+    }
+
     /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
     private fun left() {
         onReset.forEach { it() }
@@ -312,6 +420,7 @@ class Store(private val context: Context) {
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
+        clearReports()
         runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
         clearWakeDetector()
@@ -342,6 +451,12 @@ class Store(private val context: Context) {
 
     /** Latest transcribed passages (`GET /turns/latest`), under the pairing held now. */
     fun latestTurns(): LatestTurnsAPI? = pairing.pairing?.let { LatestTurnsAPI(it, macLink.client(it.macLink)) }
+
+    /** Latest turns API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
+    fun latestTurnsFor(expectedPairingId: String?): LatestTurnsAPI? =
+        expectedPairingId?.let { expected ->
+            pairing.pairing?.takeIf { voicePairingId(it) == expected }?.let { LatestTurnsAPI(it, macLink.client(it.macLink)) }
+        }
 
     /** Cited recording lookups (`/turns/clip`, `/conversations/{id}`, `/transcripts/{id}/audio`), under the active voice pairing. */
     fun recordings(): RecordingsAPI? = pairing.pairing?.let { RecordingsAPI(it, macLink.client(it.macLink)) }
@@ -617,6 +732,7 @@ class Store(private val context: Context) {
 
     companion object {
         const val CLIPS_DIR = "clips"
+        private const val HEARTBEAT_SCHEDULE_KEY = "heartbeatSchedule"
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {

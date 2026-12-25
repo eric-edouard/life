@@ -53,6 +53,11 @@ import com.ericedouard.life.answers.DraftEdit
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.UnsureSend
+import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.dictation.DictationMicKey
+import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.applyLandedText
+import com.ericedouard.life.dictation.bindFieldDictation
 import com.ericedouard.life.answers.canHandEdit
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
@@ -317,6 +322,8 @@ internal fun ChatPageSends(
                                         tappedByRef.remove(ref)
                                         app.commitDraftEdit { app.store.scope.launch { model.refresh() } }
                                     },
+                                    dictationHost = app.dictationHost,
+                                    dictationTarget = "draft-edit:$ref:${activeEdit.bubble}",
                                 )
                             }
                             val draftGallery = remember(ref, shownDraft.files) {
@@ -390,6 +397,8 @@ internal fun ChatPageSends(
                                 ReviseInlineBar(
                                     edits = draft.edits,
                                     enabled = !isBusy && !isLifeOutOfReach,
+                                    dictationHost = app.dictationHost,
+                                    dictationTarget = "draft-revise:$ref",
                                     onCancel = { revisingRef = null },
                                     onSubmit = { words ->
                                         revisingRef = null
@@ -551,15 +560,23 @@ private fun DraftControlRow(
 private fun ReviseInlineBar(
     edits: List<String>,
     enabled: Boolean,
+    dictationHost: DictationHost? = null,
+    dictationTarget: String? = null,
     onCancel: () -> Unit,
     onSubmit: (String) -> Unit,
 ) {
     val brand = Brand.current
     var words by remember { mutableStateOf("") }
+    val isOwnerActive = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
+        applyLandedText(dictation, landed, target, words, onApply = { words = it })
+    }
     Column(
         Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(16.dp)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (dictationHost != null && isOwnerActive) {
+            DictationStatusBar(dictationHost.dictation)
+        }
         if (edits.isNotEmpty()) {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
@@ -584,14 +601,17 @@ private fun ReviseInlineBar(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            IconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
+            if (dictationHost != null && isOwnerActive) {
+                DictationMicKey(dictationHost.dictation)
+            }
+            IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel", modifier = Modifier.size(16.dp), tint = brand.muted)
             }
             val canGo = enabled && words.isNotBlank()
             IconButton(
                 onClick = { if (canGo) onSubmit(words) },
                 enabled = canGo,
-                modifier = Modifier.size(34.dp).clip(CircleShape).background(if (canGo) brand.ink else brand.tint),
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(if (canGo) brand.ink else brand.tint),
             ) {
                 Icon(
                     painterResource(R.drawable.ic_sparkle),

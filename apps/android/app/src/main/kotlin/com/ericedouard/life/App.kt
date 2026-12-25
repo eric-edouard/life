@@ -72,7 +72,10 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.settings.phone.AndroidDeviceSignals
+import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.LookChanges
+import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
@@ -82,6 +85,7 @@ import com.ericedouard.life.settings.HiddenRevealController
 import com.ericedouard.life.settings.PrivacyPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathPage
+import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.shouldPublishHomeGlance
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.phone.PhoneSettings
@@ -116,6 +120,7 @@ import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
 import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
+import com.ericedouard.life.watch.WatchSnapshotBuilder
 import com.ericedouard.life.voice.OwnerVoice
 import com.ericedouard.life.voice.RecordVoicePage
 import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
@@ -235,6 +240,12 @@ class App(application: Application) : AndroidViewModel(application) {
         isDone = { it.isDone(this) },
         loadCursor = { store.setup.cursor },
         saveCursor = { store.setup.cursor = it },
+        reportProgress = { report ->
+            val sharingOn = store.settingsModel.view?.setting("reporting.analytics")?.value?.isOn == true
+            if (sharingOn) {
+                store.scope.launch { PhoneProgressReporter.send(store.api(), report, isSharingEnabled = true) }
+            }
+        },
     ).resetWith { resetWalk() }
 
     /** Setup fills the screen; chat sign-in (`ReconnectNetwork`) and voice teaching (`RecordVoicePage`) punch through. */
@@ -483,6 +494,15 @@ class App(application: Application) : AndroidViewModel(application) {
         store.showsHiddenInLife = { hidden.showsHiddenInLife }
         store.hiddenEpoch = { hidden.epoch }
         store.faceBitmap = faceBitmap
+        CrashAndErrorReporter.installUncaughtHandler(
+            outbox = store.crashOutbox,
+            build = AndroidDeviceSignals.currentBuild(),
+            isAllowed = { store.diagnosticConsent.isDiagnosticsOn },
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            store.flushReports()
+            store.maybeSendHeartbeat()
+        }
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Release hidden page view tokens as soon as those pages leave either tab's stack (#5468).
         viewModelScope.launch {
@@ -530,6 +550,7 @@ class App(application: Application) : AndroidViewModel(application) {
                     val current = store.pairing.load()?.takeIf { it.pairingId == originPairingId } ?: return@withContext
                     if (!shouldPublishHomeGlance(hidden.showsHiddenInLife)) return@withContext
                     val nextWork = HomeGlance.workOf(w, System.currentTimeMillis())
+                    store.watchRelay.updateWork(originPairingId, nextWork.readAt, nextWork.doing, hidden.showsHiddenInLife)
                     if (store.homeGlance.update(originPairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(work = nextWork) }) {
                         HomeWidget.refresh(getApplication())
                     }
@@ -643,6 +664,7 @@ class App(application: Application) : AndroidViewModel(application) {
             store.clipAudio.clear()
             runCatching { File(getApplication<Application>().cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
             store.homeGlance.clear()
+            store.watchRelay.clear()
             HomeWidget.refresh(getApplication())
         }
     }
@@ -669,6 +691,11 @@ class App(application: Application) : AndroidViewModel(application) {
         val cards = HomeGlance.cardsOf(page, readAt, current.endpoint.origin, current.endpoint.clientId) { ask ->
             HomeGlance.isLocallyHandled(ask, ask.isDiscarded(gone), queuedRefs, answerStates)
         }
+        WatchSnapshotBuilder.cardsOf(page, readAt, hidden.showsHiddenInLife) { ask ->
+            HomeGlance.isLocallyHandled(ask, ask.isDiscarded(gone), queuedRefs, answerStates)
+        }?.let { (at, count, items) ->
+            store.watchRelay.updateCards(pairingId, at, count, items, hidden.showsHiddenInLife)
+        }
         if (store.homeGlance.update(pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(cards = cards) }) {
             HomeWidget.refresh(getApplication())
         }
@@ -684,6 +711,7 @@ class App(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 if (store.pairing.load()?.pairingId != current.pairingId) return@withContext
                 val event = HomeGlance.NextEvent(readAt = asked, event = HomeGlance.eventOf(read.event))
+                store.watchRelay.updateEvent(current.pairingId, asked, WatchSnapshotBuilder.eventOf(event.event), hidden.showsHiddenInLife)
                 if (store.homeGlance.update(current.pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(nextEvent = event) }) {
                     HomeWidget.refresh(getApplication())
                 }
@@ -892,6 +920,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             store.reads.clear()
             store.homeGlance.clear()
+            store.watchRelay.clearContent()
             HomeWidget.refresh(getApplication())
             if (clearDetails) store.clearClipCache()
         }

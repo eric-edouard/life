@@ -348,11 +348,17 @@ private fun ForwardPreviewContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_back), contentDescription = "Back", tint = brand.ink)
             }
             NetworkMark(network, Modifier.size(24.dp))
-            BasicText("Forward to $chatName", style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(
+                "Forward to $chatName",
+                Modifier.weight(1f),
+                style = heading(brand.ink),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
         if (lastLine != null) {

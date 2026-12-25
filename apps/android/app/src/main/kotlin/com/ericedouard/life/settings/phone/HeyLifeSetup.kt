@@ -67,22 +67,3 @@ data class HeyLifeSetup(
         }
     }
 }
-
-/** Compares readiness wake counts before and after a live "Hey Life" try (row C70). */
-enum class HeyLifeVoiceCheck {
-    Himself,
-    NotSure,
-    ;
-
-    companion object {
-        fun of(before: HeyLifeReadiness?, now: HeyLifeReadiness?): HeyLifeVoiceCheck? {
-            val b = before?.wakes ?: return null
-            val n = now?.wakes ?: return null
-            return when {
-                n.verified > b.verified -> Himself
-                n.refusedForVoice > b.refusedForVoice -> NotSure
-                else -> null
-            }
-        }
-    }
-}

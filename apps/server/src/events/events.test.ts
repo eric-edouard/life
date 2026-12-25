@@ -192,7 +192,7 @@ test("an app not on, an unknown person or an unknown event is refused", async ()
       { arguments: {}, cursor, name: "no.such.event" },
       sources
     )
-  ).rejects.toMatchObject({ code: -32_023 });
+  ).rejects.toMatchObject({ kind: "not_found", name: "EventPollError" });
 });
 
 test("a retired chat source (GitHub) gets nothing new, so no wait names it; a live chat app can", () => {
@@ -221,7 +221,8 @@ test("a bad or overlong `text_matches`, or a window running backwards, is the cl
       { after, before: after },
     ].map((args) =>
       expect(at(args, cursor, sources)).rejects.toMatchObject({
-        code: -32_602,
+        kind: "invalid_params",
+        name: "EventPollError",
       })
     )
   );

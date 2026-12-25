@@ -348,6 +348,8 @@ export function fakeSpeechService() {
     heard: Heard;
     /** Each block's `X-Priority`. */
     priorities: string[];
+    /** Whether each `/transcribe` block asked for VoxLingua107 language scoring (`X-Languages` not `"0"`). */
+    languages: boolean[];
     rangePriorities: string[];
     ranges: [number, number][][];
     /** The calls to load its models (`/warm`), answered as `/transcribe` is. */
@@ -369,6 +371,7 @@ export function fakeSpeechService() {
     heard: { durationSeconds: 0, models: {}, turns: [], words: [] },
     meanwhile: () => undefined,
     priorities: [],
+    languages: [],
     rangePriorities: [],
     ranges: [],
     warms: 0,
@@ -394,6 +397,7 @@ export function fakeSpeechService() {
       if (new URL(req.url).pathname === "/transcribe") {
         fake.blocks += 1;
         fake.priorities.push(req.headers.get("X-Priority") ?? "ordinary");
+        fake.languages.push(req.headers.get("X-Languages") !== "0");
         await fake.meanwhile();
         if (fake.cutOff) {
           return new Response(JSON.stringify(fake.heard).slice(0, 20), {

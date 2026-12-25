@@ -6,7 +6,6 @@ import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.settings.phone.HeyLifeReadiness
 import com.ericedouard.life.settings.phone.HeyLifeSetup
-import com.ericedouard.life.settings.phone.HeyLifeVoiceCheck
 import com.ericedouard.life.settings.phone.LatestTurns
 import com.ericedouard.life.settings.phone.SoundJourney
 import org.junit.Assert.assertEquals
@@ -19,7 +18,9 @@ import org.junit.Test
 class HeyLifePageAndJourneyTest {
     private val readyReadiness = HeyLifeReadiness(
         observedAt = "2026-12-25T00:00:00Z",
+        missedWakeTurns = emptyList(),
         wakes = HeyLifeReadiness.Wakes(verified = 2, refusedForVoice = 0, windowDays = 7),
+        provider = HeyLifeReadiness.Provider(),
         voiceServerReachable = true,
     )
 
@@ -108,14 +109,34 @@ class HeyLifePageAndJourneyTest {
         assertFalse(HeyLifeSetup.isAiSignedOut(null))
     }
 
-    @Test fun heyLifeVoiceCheckComparesWakeCounts() {
-        val before = readyReadiness.copy(wakes = HeyLifeReadiness.Wakes(verified = 1, refusedForVoice = 1))
-        val verifiedUp = readyReadiness.copy(wakes = HeyLifeReadiness.Wakes(verified = 2, refusedForVoice = 1))
-        val refusedUp = readyReadiness.copy(wakes = HeyLifeReadiness.Wakes(verified = 1, refusedForVoice = 2))
-        assertEquals(HeyLifeVoiceCheck.Himself, HeyLifeVoiceCheck.of(before, verifiedUp))
-        assertEquals(HeyLifeVoiceCheck.NotSure, HeyLifeVoiceCheck.of(before, refusedUp))
-        assertNull(HeyLifeVoiceCheck.of(before, before))
-        assertNull(HeyLifeVoiceCheck.of(null, verifiedUp))
+    @Test fun heyLifeReadinessRejectsEmptyObjectAndHandlesNullBlocker() {
+        val rejected = runCatching { HeyLifeReadiness.decode("{}") }.exceptionOrNull()
+        assertTrue("Empty readiness JSON must fail strict decode", rejected is IllegalArgumentException)
+
+        val decoded = LatestTurns.decode("""{"passages":[],"wordless":{"blockedBy":null}}""")
+        assertNull(decoded.wordless.blockedBy)
+
+        val passingPhoneDust = SoundJourney.compute(
+            status = PendantStatus(link = PendantLink.Held, queued = 3L, recordMillis = 1_000L),
+            hasPendant = true,
+            wordless = LatestTurns.Wordless(),
+            isPaired = true,
+            isComputerAway = false,
+            nowMillis = 10_000L,
+        )
+        assertEquals(SoundJourney.Holding.Nothing, passingPhoneDust.holding(SoundJourney.Place.Phone))
+        assertEquals(SoundJourney.Standing.CaughtUp, passingPhoneDust.standing)
+
+        val unknownPhoneDuration = SoundJourney.compute(
+            status = PendantStatus(link = PendantLink.Held, queued = 3L, recordMillis = 0L),
+            hasPendant = true,
+            wordless = LatestTurns.Wordless(),
+            isPaired = true,
+            isComputerAway = false,
+            nowMillis = 10_000L,
+        )
+        assertEquals(SoundJourney.Holding.Some(null), unknownPhoneDuration.holding(SoundJourney.Place.Phone))
+        assertEquals(SoundJourney.Standing.LeavingPhone, unknownPhoneDuration.standing)
     }
 
     @Test fun pausedPendantIsAChoiceNeverAWarning() {
@@ -335,7 +356,6 @@ class HeyLifePageAndJourneyTest {
             SoundJourney.Standing.WaitingForSync,
             SoundJourney.Standing.BetweenSyncs,
             SoundJourney.Standing.UploadFailed,
-            SoundJourney.Standing.PreparingUpload,
             SoundJourney.Standing.Checking,
         ).map { it.words }
 

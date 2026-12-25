@@ -17,10 +17,10 @@ import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { saidKeySaved } from "../backups/backup";
+import * as macLink from "../connector/mac-link";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import type { Admitted } from "./auth";
 import { backupRoutes } from "./backup-routes";
-import * as macLink from "./mac-link";
 
 const PHONE = { phone: true };
 const START = "/backup/start";

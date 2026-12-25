@@ -4,10 +4,10 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { HEADERS, text } from "../connector/connector-http";
+import { isOverMacLink } from "../connector/mac-link";
 import type { PhoneSignIn } from "../setup/phone-sign-in";
 import { createPhoneSignIn } from "../setup/phone-sign-in";
 import type { Admitted } from "./auth";
-import { isOverMacLink } from "./mac-link";
 import { isHisPhone, signInJsonOf, signInRefusalOf } from "./sign-in-routes";
 
 // The computer's own AI and Google sign-ins finished on his phone (his "Yes, to all" of 23 Dec 2026, power 5):

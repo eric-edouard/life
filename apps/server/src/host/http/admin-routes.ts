@@ -5,8 +5,8 @@ import { z } from "zod";
 import type { AdminOptions } from "../acts/admin-by-his-word";
 import { runAdminByHisWord } from "../acts/admin-by-his-word";
 import { HEADERS, text } from "../connector/connector-http";
+import { isOverMacLink } from "../connector/mac-link";
 import type { Admitted } from "./auth";
-import { isOverMacLink } from "./mac-link";
 import {
   isHisPhone,
   signInBodyLimit,

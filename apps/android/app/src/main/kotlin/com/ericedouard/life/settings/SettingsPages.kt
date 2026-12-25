@@ -12,6 +12,7 @@ import com.ericedouard.life.settings.agents.AgentsContent
 import com.ericedouard.life.settings.agents.AgentsRow
 import com.ericedouard.life.settings.ai.AiAccountsPage
 import com.ericedouard.life.settings.ai.AiChoiceContent
+import com.ericedouard.life.settings.ai.AiScopesRows
 import com.ericedouard.life.settings.ai.AiUsageArea
 import com.ericedouard.life.settings.networks.ChatFiltersContent
 import com.ericedouard.life.settings.networks.ChatFiltersRow
@@ -20,6 +21,7 @@ import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.privacy.ConnectedAppsRows
 import com.ericedouard.life.settings.phone.ConnectionAndSetupPage
 import com.ericedouard.life.settings.phone.ConnectionContent
+import com.ericedouard.life.settings.phone.DiagnosticsContent
 import com.ericedouard.life.settings.phone.HeyLifeContent
 import com.ericedouard.life.settings.privacy.DataSharing
 import com.ericedouard.life.settings.privacy.DataSourcesRows
@@ -52,7 +54,7 @@ import com.ericedouard.life.settings.privacy.sourcesLine
 /** Whether this app draws the page: until it does, no row and no search leads there. */
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
-        is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
+        is SettingsPath.Phone -> page != PhonePage.PhoneBackup
         else -> true
     }
 
@@ -110,6 +112,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Updates -> UpdatesPage(app)
     SettingsPath.Vault -> SavedLoginsPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
+    SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
     SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
@@ -203,6 +206,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary())
+        SettingsRow(app, SettingsPath.Phone(PhonePage.Diagnostics), "Diagnostics", "Checks and report")
         MessagingNetworksRow(app)
         ChatFiltersRow(app)
     }

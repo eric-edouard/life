@@ -15,6 +15,7 @@
     "answers",
     "blocks",
     "connector",
+    "dictation",
     "evidence",
     "files",
     "pairing",
@@ -41,6 +42,7 @@
   "dictation": ["connector", "ui", "voice"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
   "files": ["answers", "connector", "settings", "shell", "toasts", "ui"],
+  "heylife": ["connector"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
   "location": ["maclink", "onboarding", "pendant", "ui"],
   "matters": [
@@ -61,6 +63,7 @@
     "answers",
     "cards",
     "connector",
+    "dictation",
     "files",
     "people",
     "settings",
@@ -163,7 +166,8 @@
     "unlock",
     "update",
     "voice",
-    "wake"
+    "wake",
+    "watch"
   ],
   "screen": ["connector", "settings", "shell", "signin", "ui"],
   "sealedpage": ["blocks", "connector", "shell", "ui"],
@@ -172,6 +176,7 @@
     "cards",
     "connection",
     "connector",
+    "dictation",
     "location",
     "maclink",
     "matters",
@@ -237,5 +242,6 @@
     "toasts",
     "ui"
   ],
-  "wake": ["connector"]
+  "wake": ["connector"],
+  "watch": ["answers", "home", "pendant", "push", "settings", "thread"]
 }

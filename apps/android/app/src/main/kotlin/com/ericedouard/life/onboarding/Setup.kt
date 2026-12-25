@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
+import com.ericedouard.life.settings.phone.PhoneReport
 
 /** One thing the phone asks for at setup. A feature adds its own: a class in its package, listed in `App.setup`. */
 interface SetupStep {
@@ -53,6 +54,8 @@ class Setup(
     private val isDone: (SetupStep) -> Boolean,
     private val loadCursor: () -> SetupWalkCursor = { SetupWalkCursor() },
     private val saveCursor: (SetupWalkCursor) -> Unit = {},
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val reportProgress: (PhoneReport) -> Unit = {},
 ) {
     private var kept by mutableStateOf(load())
     var record: SetupRecord
@@ -73,6 +76,18 @@ class Setup(
         }
 
     private var done by mutableStateOf(emptySet<String>())
+    private var stepStartedAtMs: Long? = null
+
+    private fun elapsedSeconds(): Double {
+        val start = stepStartedAtMs ?: return 0.0
+        return ((nowMillis() - start).coerceAtLeast(0L)) / 1000.0
+    }
+
+    private fun emitStep(outcome: String, stepId: String) {
+        val seconds = if (outcome == "shown") 0.0 else elapsedSeconds()
+        if (outcome == "shown") stepStartedAtMs = nowMillis()
+        PhoneReport.step(outcome, stepId, seconds)?.let(reportProgress)
+    }
 
     /** The steps the open flow asks, in order. */
     var asked by mutableStateOf(emptyList<SetupStep>())
@@ -145,11 +160,14 @@ class Setup(
 
     /** Remembers where the Day walk stands so leaving resumes there. */
     fun stands(page: SetupPage?) {
+        val changed = walkCursor.page != page?.id
         walkCursor = walkCursor.copy(page = page?.id)
+        if (changed && page != null) emitStep("shown", page.id)
     }
 
     /** Defers a Day walk page for later; it stays available on the finale. */
     fun leavePage(page: SetupPage) {
+        emitStep("skipped", page.id)
         val updated = walkCursor.laterPages.filter { it != page.id } + page.id
         walkCursor = walkCursor.copy(laterPages = updated)
     }
@@ -158,13 +176,16 @@ class Setup(
     fun resetWalk() {
         isPutOff = false
         isInterviewAsked = false
+        stepStartedAtMs = null
         resetDayUi()
         walkCursor = SetupWalkCursor()
     }
 
     /** Marks the Day walk complete and closes setup. */
     fun completeFlow() {
+        emitStep("done", "all_set")
         isPutOff = false
+        stepStartedAtMs = null
         resetDayUi()
         walkCursor = SetupWalkCursor()
         record = record.copy(isOpen = false, hasCompletedFlow = true)
@@ -196,16 +217,21 @@ class Setup(
         val next = asked.getOrNull(if (step == null) 0 else asked.indexOf(step) + 1)
         if (step == null || next == null) stages.clear()
         stages += next?.let(SetupStage::Asking) ?: SetupStage.AllSet
+        emitStep("shown", next?.id ?: "all_set")
     }
 
     /** On from `step`; late or twice (a tap during the move), it does nothing. */
     fun goOn(step: SetupStep) {
-        if (stages.lastOrNull() == SetupStage.Asking(step)) show(step)
+        if (stages.lastOrNull() == SetupStage.Asking(step)) {
+            emitStep("done", step.id)
+            show(step)
+        }
     }
 
     /** "Not now" on `step`. */
     fun leave(step: SetupStep) {
         if (stages.lastOrNull() != SetupStage.Asking(step)) return
+        emitStep("skipped", step.id)
         record = record.left(step.id)
         show(step)
     }

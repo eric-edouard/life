@@ -73,7 +73,6 @@ data class SoundJourney(
         data object WaitingForSync : Standing
         data object BetweenSyncs : Standing
         data object UploadFailed : Standing
-        data object PreparingUpload : Standing
         data object Checking : Standing
 
         /** Owner action required; a paused pendant is a choice, never a warning. */
@@ -94,7 +93,6 @@ data class SoundJourney(
                 ComputerAway -> "Computer offline. Uploads paused."
                 NotPaired -> "No computer connected"
                 BetweenSyncs -> "Syncs automatically while open"
-                PreparingUpload -> "Preparing upload"
                 UploadFailed -> "Upload failed. Retrying."
                 WaitingForSync -> "Waiting for next sync"
                 PendantAway -> "Waiting for pendant"
@@ -150,7 +148,7 @@ data class SoundJourney(
             val phoneMillis = if (status.queued > 0L && status.recordMillis > 0L) status.queued * status.recordMillis else 0L
             val phone: Holding = when {
                 phoneMillis > PASSING_MILLIS -> Holding.Some(phoneMillis)
-                status.queued > 0L -> Holding.Some(null)
+                status.queued > 0L && status.recordMillis <= 0L -> Holding.Some(null)
                 else -> Holding.Nothing
             }
 
@@ -181,7 +179,6 @@ data class SoundJourney(
                 phone is Holding.Some -> Standing.LeavingPhone
                 computer is Holding.Some -> Standing.GettingWords
                 isPaused -> Standing.Paused
-                betweenSyncs && phone == Holding.Unknown -> Standing.PreparingUpload
                 hasPendant && pendant == Holding.Unknown && !betweenSyncs -> Standing.PendantAway
                 phone == Holding.Unknown || computer == Holding.Unknown -> Standing.Checking
                 gaveUpMillis > PASSING_MILLIS -> Standing.GaveUp(gaveUpMillis)

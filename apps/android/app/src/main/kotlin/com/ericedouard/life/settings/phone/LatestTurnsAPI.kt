@@ -213,11 +213,11 @@ class LatestTurnsAPI(private val pairing: Pairing, http: OkHttpClient) {
 /** Local Hey Life readiness and 7-day wake counts (`read_hey_life_readiness`, row C87/C159). */
 @Serializable
 data class HeyLifeReadiness(
-    val observedAt: String = "",
-    val missedWakeTurns: List<MissedWakeTurn> = emptyList(),
-    val wakes: Wakes = Wakes(),
-    val provider: Provider = Provider(),
-    val voiceServerReachable: Boolean = false,
+    val observedAt: String,
+    val missedWakeTurns: List<MissedWakeTurn>,
+    val wakes: Wakes,
+    val provider: Provider,
+    val voiceServerReachable: Boolean,
 ) {
     @Serializable
     data class MissedWakeTurn(
@@ -234,17 +234,21 @@ data class HeyLifeReadiness(
 
     @Serializable
     data class Wakes(
-        val verified: Int = 0,
-        val refusedForVoice: Int = 0,
+        val verified: Int,
+        val refusedForVoice: Int,
         val windowDays: Int = 7,
     )
+
+    companion object {
+        fun decode(text: String): HeyLifeReadiness = LifeAPI.json.decodeFromString(text)
+    }
 }
 
 /** Reads `read_hey_life_readiness` from the paired Life host (IDs, counts, and times only — never words). */
 suspend fun LifeAPI.readHeyLifeReadiness(): HeyLifeReadiness {
     val text = call("read_hey_life_readiness")
     return try {
-        LifeAPI.json.decodeFromString(text)
+        HeyLifeReadiness.decode(text)
     } catch (_: IllegalArgumentException) {
         throw LifeError.Failed("This phone can’t read Hey Life status.")
     }

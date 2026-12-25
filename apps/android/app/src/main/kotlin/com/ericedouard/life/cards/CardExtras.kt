@@ -314,8 +314,8 @@ internal fun RatingRow(
                 }
                 Box(
                     Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable(enabled = picked == null, role = Role.Button) { onPick(mark) }
                         .semantics { contentDescription = word },
                     contentAlignment = Alignment.Center,
@@ -325,7 +325,7 @@ internal fun RatingRow(
             }
         }
         if (picked == null) {
-            IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(
                     painterResource(R.drawable.ic_close),
                     contentDescription = "Close",
@@ -431,6 +431,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         },
                         draftEdits = app.draftEdits,
                         onCommitEdit = { app.commitDraftEdit() },
+                        dictationHost = app.dictationHost,
                     )
                 } else {
                     QuietNote("All done here.")

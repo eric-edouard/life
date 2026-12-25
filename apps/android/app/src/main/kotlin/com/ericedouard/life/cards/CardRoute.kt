@@ -189,6 +189,7 @@ data class CardPage(val ref: String) : Page {
                             },
                             draftEdits = app.draftEdits,
                             onCommitEdit = { app.commitDraftEdit() },
+                            dictationHost = app.dictationHost,
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(

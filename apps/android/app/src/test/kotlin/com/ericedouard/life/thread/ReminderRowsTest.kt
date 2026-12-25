@@ -2,8 +2,6 @@ package com.ericedouard.life.thread
 
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.clock24
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ReminderAnswer
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.serialization.json.Json

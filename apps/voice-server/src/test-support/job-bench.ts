@@ -57,6 +57,7 @@ export function jobBench() {
     speech.blocks = 0;
     speech.busy = false;
     speech.failing = false;
+    speech.languages.length = 0;
     speech.meanwhile = () => undefined;
   });
 
@@ -129,7 +130,7 @@ export function jobBench() {
     const [app, a] = args;
     const fragment = await keep(...args);
     if (typeof fragment === "string") {
-      throw new Error(fragment);
+      throw new TypeError(fragment);
     }
     if (fragment.jobId) {
       return fragment.jobId;

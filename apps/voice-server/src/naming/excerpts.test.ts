@@ -587,14 +587,17 @@ test("a wake's voices embedded ahead of its transcript are kept as the sequentia
   expect(aheadEvents()).toEqual([{ embedded: 0, job: wake, reused: 3 }]);
 });
 
-test("only the latest wake's early embeddings are kept: one that never completes leaves nothing behind", async () => {
+test("early embeddings are bounded so abandoned jobs leave nothing behind, and non-wake hybrid jobs use ordinary priority", async () => {
   const failed = job(conversation);
-  await sampler.ahead(failed, predictedOf(conversation));
-  const wake = job(conversation);
-  await sampler.ahead(wake, predictedOf(conversation));
-  expect(speech.ranges).toHaveLength(2);
+  await sampler.ahead(failed, predictedOf(conversation), false);
+  expect(speech.rangePriorities.at(-1)).toBe("ordinary");
+  for (let i = 0; i < 8; i += 1) {
+    await sampler.ahead(job(conversation), predictedOf(conversation), true);
+  }
+  expect(speech.ranges).toHaveLength(9);
+  // The oldest abandoned entry was evicted once the 8-entry cap was exceeded.
   expect(await sampler.job(failed, true)).toBe(3);
-  expect(speech.ranges).toHaveLength(3);
+  expect(speech.ranges).toHaveLength(10);
 });
 
 const aheadEvents = () =>
