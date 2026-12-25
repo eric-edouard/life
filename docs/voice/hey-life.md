@@ -23,8 +23,11 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - `HeyLifeVoice` alone decides what is speech, for the end, the listening again after it and the log. A loud room neither
   holds a request open nor opens it again; anyone's voice does, a television's too. The meter still moves with the sound.
   When Silero can't load, loudness decides and the phone logs `hey_life.voice_failed`.
-- A wrong send is worse than a refusal: with any doubt about whose words they are, the phone sends nothing and the
-  recording decides.
+- A bystander alone never triggers Life: with no "Hey Life" confirmed in his voice, the phone sends nothing and the
+  recording decides. Under `voice.heyLifeCheck` = `wake` (the default, 25 Dec 2026), once his voice on "Hey Life" is
+  confirmed, clearly non-owner speakers after it are cut while unsure, short or unplaced words stay in marked
+  `isPartlyUnconfirmed` so outgoing messages wait for his Send. Under `everything` (and for follow-ups), any unsure or
+  short turn refuses the whole send.
 - A follow-up is his speech after a wake whose words already went. It names that wake as `wakeStart` and its own start
   as `speechStart`. Life matches a first send by its wake, and a follow-up only by its own start and span, so one never
   passes for the other. A cancelled wake refuses its follow-ups too.
@@ -46,9 +49,11 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   words were corrected.
 - Nothing said after a close is Life's: no follow-up, no live words, nothing from the recording. That includes a condition
   or a "don't" said right after it, which stays in the recording only. A new "Hey Life" opens its own ask.
-- So a message a closed request asks to send waits on its card for his Send, or for a new "Hey Life, send it". One that
-  ended on quiet sends at once, and anything that isn't a message to someone goes at once either way. Code decides, from
-  the mark on that ask (`isRequestClosed`): his phone's (`ask_life` `closed`), or the recording's.
+- So a message a closed request asks to send waits on its card for his Send, or for a new "Hey Life, send it". So does
+  a message asked by a partly unconfirmed request (`isPartlyUnconfirmed`). One that ended on quiet with all kept words
+  confirmed his sends at once, and anything that isn't a message to someone goes at once either way. Code decides, from
+  the marks on that ask (`isRequestClosed`, `requestSendHoldOf`): his phone's (`ask_life` `closed`,
+  `isPartlyUnconfirmed`), or the recording's.
 - A recording keeps one close for all its "Hey Life", so any close in it holds every ask heard only from it: one tap each.
   An ask his phone sent goes by its own mark and its own wake.
 - When it can't tell, the message waits: the ask can't be found, Life's voice store can't be read, or `said` quotes words
@@ -57,18 +62,23 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   message on its card too: that tap sends his words to Life, not the message.
 - `closed` travels with the speech end: the phone's ask, the marked job, `hey_life_ask`, the feed, Life's voice store. Test
   that mark, never `windowClosed`: that one is also true when the listening time runs out.
-- Sound lost inside a request refuses the send by itself. A live page is placed where its first packet plays, as the
+- Sound lost inside a request refuses the send by itself once real losses above single-packet jitter add up to more
+  than 200 ms across the request (in both modes). Before the wake, pre-roll is cut only at a gap over 200 ms (or a
+  pendant restart), so small gaps no longer clip "Hey". A live page is placed where its first packet plays, as the
   timeline places it, never where the page opened: a recording's first page often opens a second before its audio. Between
   pages whose indexes follow each other, the pendant's uptime says whether sound is missing (`lostMillis`), since a clock
   set moves only their stamps. A missing index is measured by both, and a restart refuses (`pendant_restarted`).
 - An accepted wake loads the voice check's models at once, on the paired computer, while he still talks
   (`warmVerifiedHeyLife`; `hey_life.warmed` says how long it took): idle ones would else load inside the 12 s his phone waits.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.
-- The request starts at the first greeting with Life's own name ("ey Life" counts). "Hey Life" said again is part of it.
-  One rule, `core/wake-words.ts`.
-- The voice check judges every word from the first greeting anyone said, or from 1 s into the audio (which opens 2 s before
-  the end of the page that fired). A word not surely his or surely someone else's refuses the whole request. So do his own
-  words before his greeting: they followed one the transcript wrote some other way ("Hi Life, don't call yet").
+- The request starts at the first greeting with Life's own name ("ey Life" counts) whose voice is his (`core/wake-words.ts`,
+  `anchoredWakesOf`). "Hey Life" said again is part of it.
+- Under `voice.heyLifeCheck` = `wake` (default), the greeting's voice is the longest clean >=1.5 s stretch of its own
+  turn (`cleanClipRange`), or a later turn of the same speaker label (never an earlier turn). After it, clearly non-owner
+  speakers are cut (one sample a speaker), while unsure, short or unplaced words stay in and set `isPartlyUnconfirmed`.
+  Under `everything` (and for follow-ups), the voice check judges every word from the first greeting anyone said, or
+  from 1 s into the audio: a word not surely his or surely someone else's refuses the whole request, and so do his own
+  words before his greeting.
 - An ask listens 120 s at most from its first wake's start, on the phone and on the voice server.
 - Each wake ends once: the phone logs `hey_life.ended` with why (`bun run events hey_life.ended`), instants and codes only.
   `hey_life.turn_end` says where and when his speech ended, by what (`quiet`, `pages_stopped`, `over` for a close, `limit`

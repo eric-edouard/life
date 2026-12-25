@@ -228,6 +228,7 @@ test("switches: AI off, a run waits and goes once AI is back on; transcription b
     ai: false,
     engine: "claude",
     heyLife: false,
+    heyLifeCheck: "wake",
     heyLifeTranscriber: "local",
     openAppAfterMinutes: 15,
     transcriber: "local",

@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
@@ -66,16 +67,16 @@ private sealed interface LoadedRecording {
  */
 @Composable
 fun RecordingPlayer(recording: RecordingRef, app: App, modifier: Modifier = Modifier) {
-    val activePairing = app.store.pairing.pairing
-    val pairingKey = activePairing?.let(app.store::voicePairingId)
-    var loaded by remember(recording, pairingKey) { mutableStateOf<LoadedRecording>(LoadedRecording.Loading) }
+    val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+    var loaded by remember(recording, activeVoicePairingId) { mutableStateOf<LoadedRecording>(LoadedRecording.Loading) }
 
-    LaunchedEffect(recording, pairingKey) {
-        if (activePairing == null || pairingKey == null) {
+    LaunchedEffect(recording, activeVoicePairingId) {
+        val pairingKey = activeVoicePairingId
+        if (pairingKey == null) {
             loaded = LoadedRecording.Nothing
             return@LaunchedEffect
         }
-        val api = app.store.recordings() ?: run {
+        val api = app.store.recordingsFor(pairingKey) ?: run {
             loaded = LoadedRecording.Nothing
             return@LaunchedEffect
         }
@@ -104,8 +105,7 @@ fun RecordingPlayer(recording: RecordingRef, app: App, modifier: Modifier = Modi
         } catch (_: LifeError) {
             LoadedRecording.Nothing
         }
-        val nowKey = app.store.pairing.pairing?.let(app.store::voicePairingId)
-        if (nowKey == pairingKey) loaded = next
+        if (app.store.currentVoicePairingId() == pairingKey) loaded = next
     }
 
     when (val current = loaded) {
@@ -114,7 +114,8 @@ fun RecordingPlayer(recording: RecordingRef, app: App, modifier: Modifier = Modi
             source = current.source,
             playback = app.store.playback,
             clips = app.store.clipAudio,
-            pairingId = { app.store.pairing.pairing?.let(app.store::voicePairingId) },
+            pairingId = app.store::currentVoicePairingId,
+            coordinator = app.store.recordingPlay,
             modifier = modifier.padding(bottom = 12.dp),
         )
         is LoadedRecording.Conversation -> ConversationPlayer(
@@ -122,7 +123,7 @@ fun RecordingPlayer(recording: RecordingRef, app: App, modifier: Modifier = Modi
             spans = current.spans,
             playback = app.store.playback,
             clips = app.store.clipAudio,
-            pairingId = { app.store.pairing.pairing?.let(app.store::voicePairingId) },
+            pairingId = app.store::currentVoicePairingId,
             modifier = modifier.padding(bottom = 12.dp),
         )
     }

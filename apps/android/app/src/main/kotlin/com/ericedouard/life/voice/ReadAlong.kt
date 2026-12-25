@@ -68,6 +68,7 @@ fun ReadAlong(
     unlitColor: Color = Brand.current.muted,
     waiting: String? = null,
     anotherMoment: (() -> Unit)? = null,
+    coordinator: RecordingPlayCoordinator = remember(playback, clips) { RecordingPlayCoordinator(playback, clips, pairingId) },
 ) {
     val brand = Brand.current
     val scope = rememberCoroutineScope()
@@ -77,10 +78,10 @@ fun ReadAlong(
     val isPlaying = isCurrent && playback.isPlaying
     val activeSpeed = if (isCurrent) playback.rate else playback.preferredSpeed
 
-    val coordinator = remember(playback, clips) { RecordingPlayCoordinator(playback, clips, pairingId) }
     var isFetching by remember(id) { mutableStateOf(false) }
     var showSpinner by remember(id) { mutableStateOf(false) }
     var failed by remember(id) { mutableStateOf(false) }
+    var latestAttempt by remember(id) { mutableStateOf(0L) }
     var isAlive by remember(id) { mutableStateOf(true) }
 
     LaunchedEffect(isFetching) {
@@ -108,10 +109,11 @@ fun ReadAlong(
             return
         }
         val attempt = coordinator.claim()
+        latestAttempt = attempt
         if (isCurrent) {
             scope.launch {
                 val ok = coordinator.playClip(source, atSeconds, attempt, expectedPairing) { isAlive }
-                if (!ok && isAlive && coordinator.isCurrent(attempt, expectedPairing)) failed = true
+                if (!ok && isAlive && attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) failed = true
             }
             return
         }
@@ -120,10 +122,8 @@ fun ReadAlong(
         scope.launch {
             val played = coordinator.playClip(source, atSeconds, attempt, expectedPairing) { isAlive }
             if (!isAlive) return@launch
-            if (coordinator.isCurrent(attempt, expectedPairing)) {
-                isFetching = false
-                if (!played) failed = true
-            }
+            if (attempt == latestAttempt) isFetching = false
+            if (!played && attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) failed = true
         }
     }
 

@@ -8,6 +8,7 @@ import com.ericedouard.life.answers.WireWordReader
 import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.orNull
 import com.ericedouard.life.answers.wireJson
+import com.ericedouard.life.voice.VoiceTurn
 import java.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -110,8 +111,8 @@ data class WireEntry(
     /** The last step Life took on an ask still running. */
     @Serializable data class Progress(val verb: String, val what: String, val at: WireInstant? = null)
 
-    /** Said to the pendant: the whole capture is in `words`, its opening here when Life knows it. */
-    @Serializable data class Spoken(val opening: String? = null)
+    /** Said to the pendant: the whole capture is in `words`, its opening and optional voice-refusal turn ref here. */
+    @Serializable data class Spoken(val opening: String? = null, val turn: VoiceTurn? = null)
 }
 
 /** One ring of a reminder he asked for (`reminderRingsByEntry`, `agent-service-reads/reminder-reads.ts`). */

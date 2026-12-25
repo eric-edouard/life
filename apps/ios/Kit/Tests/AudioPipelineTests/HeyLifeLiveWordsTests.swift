@@ -674,17 +674,17 @@ private func page(
     let hearings = Hearings()
     let ask = UUID()
 
-    // 1. Packet gap reports exact gap duration.
+    // 1. Packet gap reports exact gap duration once real loss passes 200 ms.
     live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
     page(live, at: 1.0, pageIndex: 500)
-    page(live, at: 2.08, pageIndex: 501)  // 80 ms gap between pages
+    page(live, at: 2.22, pageIndex: 501)  // 220 ms gap between pages
     let gapReasons = Mutex<[String]>([])
     let gapResult = await live.verifiedWords(
         ask: ask, within: .seconds(5),
         onSkip: { reason in gapReasons.withLock { $0.append(reason) } },
         verify: Verdicts("never").verify)
     #expect(gapResult == nil)
-    #expect(gapReasons.withLock { $0 } == ["packet_gap_80ms"])
+    #expect(gapReasons.withLock { $0 } == ["packet_gap_220ms"])
 
     // 2. Deadline timeout reports exactly one "timeout" reason without racing.
     let live2 = HeyLifeLiveWords(every: .seconds(60))
@@ -747,17 +747,33 @@ private func page(
             verify: Verdicts("Hey Life, call the bank").verify)
         return (verified, why.withLock { $0 })
     }
-    // Lost before the wake: what is left starts after the last gap, contiguous pre-roll kept.
-    let cut = await verify([(-0.5, 5), (-0.375, 5), (-0.125, 100)])
+    // Lost over 200 ms before the wake: what is left starts after the last gap, contiguous pre-roll kept.
+    let cut = await verify([(-0.5, 5), (-0.125, 100)])  // 275 ms gap before the wake
     #expect(cut.0?.audioStart == wakeAt.addingTimeInterval(-0.125))
     #expect(cut.0?.audioEnd == wakeAt.addingTimeInterval(1.875))
-    // The first packet back starts within one packet of the wake.
+    // An 83 ms gap before the wake no longer clips "Hey": the whole pre-roll stays.
+    let smallBefore = await verify([(-0.5, 5), (-0.317, 100)])
+    #expect(smallBefore.0?.audioStart == wakeAt.addingTimeInterval(-0.5))
+    // The first packet back starts within one packet of the wake after a >200 ms pre-roll gap.
     #expect(await verify([(-0.5, 10), (0.02, 100)]).0?.audioStart == wakeAt.addingTimeInterval(0.02))
     // No gap: the whole pre-roll stays.
     #expect(await verify([(-0.5, 125)]).0?.audioStart == wakeAt.addingTimeInterval(-0.5))
-    // Lost over the wake itself, or after it: his words may be missing.
+    // Lost over the wake itself, or after it: up to 200 ms passes, over 200 ms refuses.
     #expect(await verify([(-0.5, 10), (0.1, 100)]).1 == "packet_gap_400ms")
-    #expect(await verify([(-0.5, 5), (-0.1, 55), (1.2, 50)]).1 == "packet_gap_200ms")
+    #expect(await verify([(-0.5, 5), (-0.1, 55), (1.083, 50)]).0 != nil)  // 83 ms gap passes
+    #expect(await verify([(-0.5, 5), (-0.1, 55), (1.2, 50)]).0 != nil)  // 200 ms gap passes
+    #expect(await verify([(-0.5, 5), (-0.1, 55), (1.22, 50)]).1 == "packet_gap_220ms")  // 220 ms gap refuses
+    // Four 180 ms gaps add up past 200 ms and refuse.
+    #expect(
+        await verify([(-0.5, 50), (0.68, 25), (1.36, 25), (2.04, 25), (2.72, 25)]).1 == "packet_gap_360ms")
+    // Normal single-packet jitter (<= 20 ms) is not summed into the 200 ms loss budget.
+    var jittery: [(from: TimeInterval, count: Int)] = []
+    var cursor = -0.5
+    for _ in 0..<15 {
+        jittery.append((cursor, 10))
+        cursor += 0.22  // 200 ms of packets + 20 ms jitter (15 * 20 ms = 300 ms if mistakenly summed)
+    }
+    #expect(await verify(jittery).0 != nil)
 }
 
 // MARK: Checked up to where his speech ended

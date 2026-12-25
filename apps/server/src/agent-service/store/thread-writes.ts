@@ -46,6 +46,13 @@ export const markRequestClosed = (db: Database, id: number) =>
     "1",
   ]);
 
+/** Marks his request in `thread_entry` `id` as partly unconfirmed: some kept words after his greeting were not confirmed as his voice, so its message waits for his Send. */
+export const markPartlyUnconfirmed = (db: Database, id: number) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    `thread_partly_unconfirmed:${id}`,
+    "1",
+  ]);
+
 const FROM_NOTIFICATION = "thread_from_notification:";
 
 /** Marks his ask in `thread_entry` `id` as tapped in a notification: every ending of it owes his phone a push. */
@@ -55,14 +62,19 @@ export const markFromNotification = (db: Database, id: number) =>
     "1",
   ]);
 
-/** What `isRequestClosed` reads of `thread_entry` `id`: its closed mark, wake and ask key. */
+/** What `isRequestClosed` and `requestSendHoldOf` read of `thread_entry` `id`: its closed and unconfirmed marks, wake and ask key. */
 export const requestCloseOf = (db: Database, id: number) =>
   db
     .query<
-      { askKey: string | null; isMarked: number; wakeStart: string | null },
+      {
+        askKey: string | null;
+        isMarked: number;
+        isPartlyUnconfirmed: number;
+        wakeStart: string | null;
+      },
       [number]
     >(
-      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id where id = ?"
+      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked, unconfirmed.name is not null as isPartlyUnconfirmed from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id left join cursor unconfirmed on unconfirmed.name = 'thread_partly_unconfirmed:' || thread_entry.id where id = ?"
     )
     .get(id);
 
@@ -78,6 +90,7 @@ export function insertThreadEntryWithFiles(
     /** His tap on a "Hey Life" bubble's Send: its wake's start, optional captured audio start, and when he tapped (his phone's clock). */
     wake?: {
       isClosed?: boolean;
+      isPartlyUnconfirmed?: boolean;
       sentAt: string;
       speechStart?: string;
       start: string;
@@ -104,6 +117,9 @@ export function insertThreadEntryWithFiles(
   }
   if (e.wake?.isClosed === true) {
     markRequestClosed(db, id);
+  }
+  if (e.wake?.isPartlyUnconfirmed === true) {
+    markPartlyUnconfirmed(db, id);
   }
   if (e.isFromNotification === true) {
     markFromNotification(db, id);

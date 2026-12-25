@@ -465,7 +465,7 @@ class RecordingsTest {
             assertFalse(withTimeout(2_000) { taskA.await() })
             assertEquals(srcB.playbackID, rig.playback.playingID)
 
-            // Re-pairing mid-download prevents playing stale clip.
+            // Re-pairing mid-download prevents playing stale clip and clears caller isFetching without setting failed.
             val gateC = CompletableDeferred<Unit>()
             val repairClips = ClipAudio(dir, pairingIdOf, { rig.activePairing }) { _, _ ->
                 gateC.await()
@@ -473,13 +473,82 @@ class RecordingsTest {
             }
             val repairCoordinator = RecordingPlayCoordinator(rig.playback, repairClips) { rig.activePairing?.let(pairingIdOf) }
             val attemptC = repairCoordinator.claim()
-            val taskC = async { repairCoordinator.playClip(srcA, 0.0, attemptC, pairingIdOf(pairingA)) }
+            var isFetchingC = true
+            var failedC = false
+            val taskC = async {
+                val played = repairCoordinator.playClip(srcA, 0.0, attemptC, pairingIdOf(pairingA))
+                isFetchingC = false
+                if (!played && repairCoordinator.isCurrent(attemptC, pairingIdOf(pairingA))) failedC = true
+                played
+            }
             yield()
             rig.activePairing = pairingB
             rig.playback.forget()
             gateC.complete(Unit)
             assertFalse(withTimeout(2_000) { taskC.await() })
+            assertFalse("isFetching must clear when pairing changes mid-download", isFetchingC)
+            assertFalse("failed must stay false when pairing changes mid-download", failedC)
             assertNull(rig.playback.playingID)
+        } finally {
+            rig.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun crossRowRapidTapSharesCoordinatorAndNeverSticksOrHijacks() = runBlocking {
+        val dir = tempDir("clips-cross-row")
+        val rig = TestPlayerRig(pairingA)
+        try {
+            val gateRowA = CompletableDeferred<Unit>()
+            val gateRowB = CompletableDeferred<Unit>()
+            val clips = ClipAudio(dir, pairingIdOf, { rig.activePairing }) { _, id ->
+                if (id == job) gateRowA.await() else gateRowB.await()
+                byteArrayOf(4, 5, 6)
+            }
+            // One shared coordinator across two distinct callers (e.g. ReadAlong + MatterEvidenceRow).
+            val shared = RecordingPlayCoordinator(rig.playback, clips) { rig.activePairing?.let(pairingIdOf) }
+            val srcA = ReadAlongSource(ReadAlongSource.Audio.Clip(job, 0.0, 3.0), "Row A")
+            val srcB = ReadAlongSource(ReadAlongSource.Audio.Clip(otherJob, 0.0, 3.0), "Row B")
+
+            val rowALatest = shared.claim()
+            var rowAFetching = true
+            var rowAFailed = false
+            val rowATask = async {
+                val played = shared.playClip(srcA, 0.0, rowALatest, pairingIdOf(pairingA))
+                rowAFetching = false
+                if (!played && shared.isCurrent(rowALatest, pairingIdOf(pairingA))) rowAFailed = true
+                played
+            }
+            yield()
+
+            val rowBLatest = shared.claim()
+            var rowBFetching = true
+            var rowBFailed = false
+            val rowBTask = async {
+                val played = shared.playClip(srcB, 0.0, rowBLatest, pairingIdOf(pairingA))
+                rowBFetching = false
+                if (!played && shared.isCurrent(rowBLatest, pairingIdOf(pairingA))) rowBFailed = true
+                played
+            }
+            yield()
+
+            // Row B finishes first and plays.
+            gateRowB.complete(Unit)
+            assertTrue(withTimeout(2_000) { rowBTask.await() })
+            assertFalse(rowBFetching)
+            assertFalse(rowBFailed)
+            assertEquals(srcB.playbackID, rig.playback.playingID)
+
+            // Row A finishes late: must NOT steal playback, must clear isFetching, and must NOT show failed.
+            gateRowA.complete(Unit)
+            assertFalse(withTimeout(2_000) { rowATask.await() })
+            assertFalse("row A isFetching must clear after being superseded", rowAFetching)
+            assertFalse("row A failed must stay false after being superseded", rowAFailed)
+            assertEquals(srcB.playbackID, rig.playback.playingID)
+
+            // Also verify PlaybackStore.playBytes positional/named call still works cleanly after begin() reorder.
+            assertTrue(rig.playback.playBytes("voice-note-pos", byteArrayOf(1, 2, 3)))
+            assertEquals("voice-note-pos", rig.playback.playingID)
         } finally {
             rig.close()
             dir.deleteRecursively()

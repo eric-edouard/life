@@ -312,15 +312,15 @@ private fun Source(app: App, source: Matter.Source, about: String, onClick: () -
         }
     }
     val playback = app.store.playback
-    val clips = app.store.clipAudio
-    val pairingId = { app.store.pairing.pairing?.let(app.store::voicePairingId) }
-    val coordinator = remember(playback, clips) { RecordingPlayCoordinator(playback, clips, pairingId) }
+    val pairingId = app.store::currentVoicePairingId
+    val coordinator = app.store.recordingPlay
     val playId = clipSource?.playbackID
     val isCurrent = playId != null && playback.playingID == playId
     val isPlaying = isCurrent && playback.isPlaying
     var isFetching by remember(playId) { mutableStateOf(false) }
     var showSpinner by remember(playId) { mutableStateOf(false) }
     var failed by remember(playId) { mutableStateOf(false) }
+    var latestAttempt by remember(playId) { mutableStateOf(0L) }
     var isAlive by remember(playId) { mutableStateOf(true) }
 
     LaunchedEffect(isFetching) {
@@ -371,15 +371,14 @@ private fun Source(app: App, source: Matter.Source, about: String, onClick: () -
                                 failed = true
                             } else {
                                 val attempt = coordinator.claim()
+                                latestAttempt = attempt
                                 isFetching = true
                                 failed = false
                                 scope.launch {
                                     val played = coordinator.playClip(clipSource, 0.0, attempt, expectedPairing) { isAlive }
                                     if (!isAlive) return@launch
-                                    if (coordinator.isCurrent(attempt, expectedPairing)) {
-                                        isFetching = false
-                                        if (!played) failed = true
-                                    }
+                                    if (attempt == latestAttempt) isFetching = false
+                                    if (!played && attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) failed = true
                                 }
                             }
                         }

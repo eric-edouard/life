@@ -164,7 +164,7 @@ class PlaybackStore(
         bytes: ByteArray,
         applyPreferredSpeed: Boolean = false,
         onEnd: (() -> Unit)? = null,
-    ): Boolean = begin(id, applyPreferredSpeed, onEnd) { activeRate, done ->
+    ): Boolean = begin(id = id, applyPreferredSpeed = applyPreferredSpeed, onEnd = onEnd) { activeRate, done ->
         backend.loadBytes(bytes, activeRate, done)
     }
 
@@ -179,8 +179,8 @@ class PlaybackStore(
     ): Boolean = begin(
         id = id,
         applyPreferredSpeed = applyPreferredSpeed,
-        spanEnd = lengthSeconds?.let { startSeconds + maxOf(0.0, it) },
         onEnd = onEnd,
+        spanEnd = lengthSeconds?.let { startSeconds + maxOf(0.0, it) },
     ) { activeRate, done ->
         backend.loadFile(file, startSeconds, lengthSeconds, activeRate, done).also {
             if (it) {
@@ -193,8 +193,8 @@ class PlaybackStore(
     private suspend fun begin(
         id: String,
         applyPreferredSpeed: Boolean,
-        spanEnd: Double? = null,
         onEnd: (() -> Unit)?,
+        spanEnd: Double? = null,
         load: (Float, () -> Unit) -> Boolean,
     ): Boolean {
         val currentPairing = pairingId()

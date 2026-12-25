@@ -372,6 +372,7 @@ class App(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 store.reads.dropOthers()
                 store.files.dropOthers()
+                store.clipAudio.clearOthers(store.currentVoicePairingId())
                 // What the app's end cut as it was copied, left open, or kept for a chat page.
                 for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR)) File(application.cacheDir, cut).deleteRecursively()
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }

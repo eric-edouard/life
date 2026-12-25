@@ -50,6 +50,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var speechStart: Date?
     /// That request ended for good because he turned to something else: Life leaves its message card for his Send.
     public var closed: Bool?
+    /// Some kept words after his confirmed "Hey Life" greeting were not in a turn confirmed as his voice: Life leaves its message card for his Send.
+    public var isPartlyUnconfirmed: Bool?
     /// Interrupted while Life worked on it: Continue takes it up, and its words are never sent again.
     public var isInterrupted: Bool { phase == .failed && code == .interrupted && entry != nil }
     /// Interrupted during an active provider block with no alternative: never raw-retried as a fresh ask.
@@ -1493,6 +1495,7 @@ public final class LifeThread {
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false,
         input: MainSessionRequest.Input? = nil, matter: String? = nil,
         continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil, closed: Bool = false,
+        isPartlyUnconfirmed: Bool = false,
         at: Date? = nil, key: String? = nil, tapped: ThreadNotification.TappedAnswer? = nil
     ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1505,7 +1508,8 @@ public final class LifeThread {
             files: files.isEmpty ? nil : files,
             key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil,
             input: wakeStart == nil && !tap ? input : nil, matter: matter, continues: continues,
-            wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil, screen: screen,
+            wakeStart: wakeStart, speechStart: speechStart, closed: closed ? true : nil,
+            isPartlyUnconfirmed: isPartlyUnconfirmed ? true : nil, screen: screen,
             answersQuestionsOf: answered, tapped: tapped)
         promptSuggestion = nil
         if wakeStart == nil { askedKey = entry.key }
@@ -1544,7 +1548,8 @@ public final class LifeThread {
     /// (`speechStart = audioStart`, the wake at the latest; `wroteAt = audioEnd`, defaulting to wake/speechEnd). Hearing stays armed through
     /// `joinsUntil` so follow-up speech opens a continuation without resubmitting or double-acting on this ask.
     @discardableResult public func sendHeyLifeWords(
-        _ words: String, ask id: UUID, speechEnd: Date, audioStart: Date? = nil, audioEnd: Date? = nil
+        _ words: String, ask id: UUID, speechEnd: Date, audioStart: Date? = nil, audioEnd: Date? = nil,
+        isPartlyUnconfirmed: Bool = false
     ) -> UUID? {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let shown = heyLife.shown, shown.id == id, !words.isEmpty else {
@@ -1574,7 +1579,7 @@ public final class LifeThread {
         else { return nil }
         return ask(
             words, screen: MainSessionScreen(), wakeStart: wake, speechStart: min(start, wake),
-            closed: heyLife.isClosed(ask: id), at: end, key: key)
+            closed: heyLife.isClosed(ask: id), isPartlyUnconfirmed: isPartlyUnconfirmed, at: end, key: key)
     }
 
     /// Called synchronously when the owner cancels an active "Hey Life" wake so the app can abort in-flight verification.
@@ -2138,6 +2143,7 @@ public final class LifeThread {
                     input: e.input, wroteAt: e.at,
                     phoneChanges: sent, matter: e.matter, continues: e.continues, wakeStart: e.wakeStart,
                     speechStart: e.speechStart, closed: e.closed == true,
+                    isPartlyUnconfirmed: e.isPartlyUnconfirmed == true,
                     fromNotification: e.isFromNotification),
                 answerKey: e.key
             ) { feed.yield($0) }

@@ -10,8 +10,6 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -30,7 +28,7 @@ class ClipAudio(
     private val activePairing: () -> Pairing?,
     private val fetchAudio: suspend (Pairing, String) -> ByteArray,
 ) {
-    private val mutex = Mutex()
+    private val ioLock = Any()
 
     /**
      * Returns the cached audio file for `jobId` under `expectedPairing` (fetching if missing), or `null` when unpaired,
@@ -43,8 +41,10 @@ class ClipAudio(
         if (!isStillActive(expectedId)) return null
 
         val target = fileFor(expectedId, job)
-        if (target.isFile && target.length() > 0L) {
-            return if (isStillActive(expectedId)) target else null
+        synchronized(ioLock) {
+            if (target.isFile && target.length() > 0L) {
+                return if (isStillActive(expectedId)) target else null
+            }
         }
 
         val bytes = try {
@@ -57,25 +57,34 @@ class ClipAudio(
         if (bytes.isEmpty() || !isStillActive(expectedId)) return null
 
         return withContext(Dispatchers.IO) {
-            mutex.withLock {
-                if (!isStillActive(expectedId)) return@withLock null
-                writeAtomically(target, bytes)
+            synchronized(ioLock) {
+                if (!isStillActive(expectedId)) return@synchronized null
+                val written = writeAtomically(target, bytes) ?: return@synchronized null
+                if (!isStillActive(expectedId)) {
+                    runCatching { written.delete() }
+                    return@synchronized null
+                }
+                written
             }
         }
     }
 
-    /** Deletes all cached voice clips (e.g. on unpair or pairing change). */
+    /** Deletes all cached voice clips (e.g. on unpair, pairing change, or hidden source). */
     fun clear() {
-        runCatching { folder.deleteRecursively() }
+        synchronized(ioLock) {
+            runCatching { folder.deleteRecursively() }
+        }
     }
 
     /** Deletes cached clips belonging to any pairing other than `activePairingId`. */
     fun clearOthers(activePairingId: String?) {
-        val keep = activePairingId?.let(::pairingHash)
-        val children = folder.listFiles() ?: return
-        for (child in children) {
-            if (keep == null || child.name != keep) {
-                runCatching { child.deleteRecursively() }
+        synchronized(ioLock) {
+            val keep = activePairingId?.let(::pairingHash)
+            val children = folder.listFiles() ?: return
+            for (child in children) {
+                if (keep == null || child.name != keep) {
+                    runCatching { child.deleteRecursively() }
+                }
             }
         }
     }

@@ -46,8 +46,10 @@ class RecordingPlayCoordinator(
             playback.seek(targetStart)
             return if (playback.isPlaying) true else playback.resume()
         }
+        val holder = playback.playingID
         val file = clips.file(clip.jobId) ?: return false
         if (!isAlive() || !isCurrent(attempt, expectedPairing)) return false
+        if (playback.playingID != null && playback.playingID != holder) return false
         val remaining = if (clip.to > clip.from) maxOf(0.0, clip.to - targetStart) else null
         val played = playback.playFile(
             id = id,
