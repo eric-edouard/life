@@ -42,6 +42,11 @@ data class AskRequest(
     val phoneChanges: List<PhoneChange>? = null,
     val stop: Boolean? = null,
     val opened: Boolean? = null,
+    /** Spoken Hey Life wake identity and closure metadata (`main-session-wire.ts`). */
+    val wakeStart: WireInstant? = null,
+    val speechStart: WireInstant? = null,
+    val closed: Boolean? = null,
+    val isPartlyUnconfirmed: Boolean? = null,
     /** His Done or Later on one ring of a reminder, alone. */
     val reminder: ReminderAnswer? = null,
     /** This phone's reminder ringing sync (`PhoneRinging`, `reminder-ringing.ts`), alone. */

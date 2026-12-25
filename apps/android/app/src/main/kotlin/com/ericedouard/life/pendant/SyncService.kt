@@ -147,6 +147,7 @@ class SyncService : Service() {
             address, store.pendant, store.outbox, store.pendantAlerts,
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, rest = awake::release, upload = { UploadWorker.start(this, now = it) },
             pressed = { press, isPaused -> pressed(store, press, isPaused) }, phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
+            onLivePage = { page -> store.onLivePendantPage(page) },
         ).serve(limitless, settled)
     }
 

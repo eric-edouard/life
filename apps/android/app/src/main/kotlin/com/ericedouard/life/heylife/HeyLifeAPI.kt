@@ -12,6 +12,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,8 +29,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 enum class HeyLifeCheckMode(val wire: String) {
     WAKE("wake"),
     EVERYTHING("everything");
-
-    @Serializable private data class ServerApiError(val error: String? = null, val message: String? = null)
 
     companion object {
         fun of(raw: String?): HeyLifeCheckMode =
@@ -61,7 +65,8 @@ class HeyLifeServerError(val status: Int, val code: String?, message: String) : 
 
 /** Voice-server spoken-ask transport matching `ServerClient+Dictation.swift` (routes under `/dictation/hey-life`). */
 class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
-    private val http = http.newBuilder().callTimeout(30, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val previewHttp = http.newBuilder().callTimeout(30, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val verifyHttp = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
 
     /** Previews the pendant's Ogg Opus audio between `from` and `to` (`POST /dictation/hey-life`). */
     suspend fun words(
@@ -69,17 +74,18 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
         from: Instant,
         to: Instant,
         isContinuation: Boolean = false,
-    ): HeyLifeWords = decode(sendOgg(ogg, from, to, verified = false, isContinuation = isContinuation))
+    ): HeyLifeWords = decode(sendOgg(previewHttp, ogg, from, to, verified = false, isContinuation = isContinuation))
 
-    /** Verifies owner voice and words (`POST /dictation/hey-life/verified?partlyUnconfirmed=1`). */
+    /** Verifies owner voice and words (`POST /dictation/hey-life/verified?partlyUnconfirmed=1`, single 12 s attempt). */
     suspend fun verifiedWords(
         ogg: ByteArray,
         from: Instant,
         to: Instant,
         isContinuation: Boolean = false,
-    ): HeyLifeVerified = decode(sendOgg(ogg, from, to, verified = true, isContinuation = isContinuation))
+    ): HeyLifeVerified = decode(sendOgg(verifyHttp, ogg, from, to, verified = true, isContinuation = isContinuation))
 
     private suspend fun sendOgg(
+        client: OkHttpClient,
         ogg: ByteArray,
         from: Instant,
         to: Instant,
@@ -106,7 +112,7 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
             .build()
         try {
             runInterruptible {
-                http.newCall(request).execute().use { response ->
+                client.newCall(request).execute().use { response ->
                     val text = response.body.string()
                     if (response.code == 401) throw LifeError.UnknownPhone
                     if (!response.isSuccessful) {
@@ -135,7 +141,19 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
     @Serializable private data class ServerApiError(val error: String? = null, val message: String? = null)
 
     companion object {
+        /** Asks the paired computer which line is the last still meant for Life (`read_hey_life_request_end`). */
+        suspend fun readRequestEnd(api: LifeAPI, lines: List<String>): Int? {
+            if (lines.isEmpty()) return null
+            return runCatching {
+                val args = buildJsonObject { putJsonArray("lines") { lines.forEach(::add) } }
+                val raw = api.call("read_hey_life_request_end", args, silenceSeconds = 5)
+                val obj = LifeAPI.json.decodeFromString<JsonObject>(raw)
+                (obj["last"] as? JsonPrimitive)?.intOrNull
+            }.getOrNull()
+        }
+
         const val MOST_BYTES = 1_048_576
+        const val VERIFY_TIMEOUT_MS = 12_000L
         const val SERVER_STOPPED_MESSAGE = "You stopped this."
         private const val UNREADABLE = "This phone can’t read your computer’s answer."
         private const val EMPTY_AUDIO = "Nothing was heard."

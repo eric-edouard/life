@@ -48,6 +48,10 @@ class DictationCapture(
     private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
+    /** True while the phone microphone is actively capturing dictation audio. */
+    @Volatile var isRecording: Boolean = false
+        private set
+
     fun isPermissionRefused(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
 
@@ -115,6 +119,7 @@ class DictationCapture(
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 throw DictationStartException(DictationStartFailure.Busy)
             }
+            isRecording = true
             reader.start()
             if (pairing != null && scope != null) {
                 renewJob = scope.launch {
@@ -137,6 +142,7 @@ class DictationCapture(
                 }
             }
         } catch (e: Throwable) {
+            isRecording = false
             running.set(false)
             renewJob?.cancel()
             runCatching { fileOut.close() }
@@ -158,6 +164,7 @@ class DictationCapture(
                 withContext(Dispatchers.IO) {
                     // Stop -> join reader -> release so the reader thread never calls read() on a released AudioRecord.
                     running.set(false)
+                    isRecording = false
                     renewJob?.cancel()
                     runCatching { record.stop() }
                     runCatching { reader.join(1_500L) }

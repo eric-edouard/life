@@ -188,6 +188,24 @@ class LimitlessPage(val raw: ByteArray) {
     val openedAt: Long? = flash?.number(1)
     val uptime: Long? = flash?.number(2)
 
+    /** One decoded protobuf audio chunk on this page with its epoch start time and 20 ms Opus packets. */
+    data class AudioChunk(val startMs: Long, val opusPackets: List<ByteArray>)
+
+    /** Extracts timestamped 20 ms Opus packet chunks for live wake detection and Hey Life previews. */
+    fun audioChunks(): List<AudioChunk> {
+        val base = openedAt ?: return emptyList()
+        return runCatching {
+            flash?.allBytes(3).orEmpty().mapNotNull { rawChunk ->
+                val chunk = ProtoMessage(rawChunk)
+                val offset = maxOf(chunk.number(1) ?: 0L, 0L)
+                val packets = chunk.message(2)?.let { msg ->
+                    msg.allBytes(4).takeIf { it.isNotEmpty() } ?: msg.allBytes(5)
+                }.orEmpty().filter { it.isNotEmpty() }
+                if (packets.isEmpty()) null else AudioChunk(base + offset, packets)
+            }
+        }.getOrDefault(emptyList())
+    }
+
     /** The audio on it: each chunk of sound is one 20 ms packet. */
     val audioMillis: Long = runCatching {
         flash?.allBytes(3)?.sumOf { chunk ->

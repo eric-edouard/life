@@ -82,6 +82,7 @@ import com.ericedouard.life.cards.PeopleWalkPage
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.cards.openPeopleRefs
 import com.ericedouard.life.cards.rowLongPressLaterEffect
+import com.ericedouard.life.heylife.HeyLifeAskRow
 import java.time.Instant
 import java.time.LocalDate
 import com.ericedouard.life.shell.OnMore
@@ -448,12 +449,34 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
         AnswerNews(model, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
-        if (agentWork != null && agentWork.running.isNotEmpty()) {
-            AgentWorkPill(
-                agentWork,
-                onOpen = { app.pages.open(AgentWorkPage) },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
-            )
+        val heyLifeState by app.store.heyLife.state.collectAsStateWithLifecycle()
+        val heyLifeStop by app.store.heyLife.stopState.collectAsStateWithLifecycle()
+        val bottomOverlay = when {
+            heyLifeState?.showsBanner == true -> 1
+            agentWork != null && agentWork.running.isNotEmpty() -> 2
+            else -> 0
+        }
+        when (bottomOverlay) {
+            1 -> heyLifeState?.let { active ->
+                HeyLifeAskRow(
+                    state = active,
+                    stopState = heyLifeStop,
+                    onCancel = { app.store.heyLife.cancelAsk() },
+                    onStop = { askId -> app.store.heyLife.stopAsk(askId) },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .widthIn(max = READING_WIDTH)
+                        .padding(horizontal = gutter)
+                        .padding(bottom = padding.calculateBottomPadding() + 8.dp),
+                )
+            }
+            2 -> agentWork?.let { work ->
+                AgentWorkPill(
+                    work,
+                    onOpen = { app.pages.open(AgentWorkPage) },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
+                )
+            }
         }
         ToBottom(list, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp)) { model.go(Jump.Target.Bottom) }
     }
