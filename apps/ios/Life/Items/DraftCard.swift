@@ -101,7 +101,12 @@ struct DraftCard: View {
     private func content(_ draft: RequestForOwner.Draft) -> some View {
         let state = barState
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            draftView(draft, state: state)
+            // On its page the chat rests on its foot, and its answers ride on its bubbles' edge.
+            if context == .chat {
+                draftView(draft, state: state).glidesToItsHeight()
+            } else {
+                draftView(draft, state: state)
+            }
             if isQueued, context != .card {
                 // The card page draws its own (`AskActionsSection`). Once the flush is sending it, Cancel goes (it could
                 // only race the send), as on the card page.

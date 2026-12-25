@@ -25,9 +25,10 @@ struct DraftBubble<Content: View>: View {
         let shape = look.bubble(isMine: true, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun)
         ZStack(alignment: .topLeading) {
             if let step {
-                StepShimmer(words: step, colour: look.accent).appears(Motion.fade)
+                StepShimmer(words: step, colour: look.accent).appears(Motion.replaces)
             } else {
-                content.beingRewritten(isChanging).appears(Motion.fade)
+                content.beingRewritten(isChanging).appears(
+                    .asymmetric(insertion: Motion.fade, removal: .opacity.animation(Motion.leave)))
             }
         }
         .foregroundStyle(look.ink(isSolid ? .sent : .washed))
