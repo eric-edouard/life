@@ -150,7 +150,12 @@ internal fun ChatPageSends(
                 }
                 when (val phase = one.phase) {
                     ChatSends.Phase.Held, ChatSends.Phase.Going -> BasicText("Sending…", style = small(brand.muted))
-                    ChatSends.Phase.Sent -> BasicText("Sent", style = small(brand.muted))
+                    ChatSends.Phase.Sent -> {
+                        androidx.compose.runtime.LaunchedEffect(one.id) {
+                            app.store.uiFailures.clear("chat_send")
+                        }
+                        BasicText("Sent", style = small(brand.muted))
+                    }
                     is ChatSends.Phase.Ended -> {
                         val channelNetworks = app.chats.networksForReach(activeTarget, one.card.draft.channel).orEmpty()
                         val canSendOnChannel = MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, channelNetworks, one.card.draft.channel)

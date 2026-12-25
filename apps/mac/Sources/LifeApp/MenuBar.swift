@@ -108,6 +108,9 @@ struct MenuBar: View {
                 UiFailureReporter.shared.record("host_start", action: "shown") { _ = await Helper.run($0) }
             }
         }
+        .onChange(of: supervisor.failures.isEmpty) { _, isEmpty in
+            if isEmpty { UiFailureReporter.shared.clear("host_start") }
+        }
         if isLoadingIntegrations && supervisor.failures.isEmpty {
             HStack(spacing: Brand.Spacing.row) {
                 Spinner()
@@ -116,6 +119,9 @@ struct MenuBar: View {
                     .foregroundStyle(Brand.muted)
             }
             .menuRow()
+            .onAppear {
+                UiFailureReporter.shared.clear("host_start")
+            }
         } else if rows.count > 5 {
             ScrollView {
                 integrationRowsList

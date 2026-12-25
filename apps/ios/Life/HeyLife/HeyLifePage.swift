@@ -162,6 +162,10 @@ private struct HeyLifeStages: View {
             // A sheet over the page closed, its sign-in perhaps done.
             .onChange(of: door.shown.count) { was, now in if now < was { flow.readSignIn() } }
             .haptic(.success, trigger: shown) { _, now in isWon(now) }
+            .onChange(of: isWon(shown)) { _, won in if won { life.clearUiFailure("hey_life") } }
+            .onChange(of: shown) { _, now in
+                if case .stage(.ready) = now { life.clearUiFailure("hey_life") }
+            }
     }
 
     private func isWon(_ shown: HeyLifeShown) -> Bool {

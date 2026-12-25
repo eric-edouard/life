@@ -1129,13 +1129,20 @@ private struct EntryView: View {
                 }
             } else {
                 if entry.answer != nil {
-                    if let reminder = entry.reminder, isFolded || reminder.state == .waiting {
-                        ReminderRows(reminders: [reminder], thread: thread, isAlone: true)
+                    Group {
+                        if let reminder = entry.reminder, isFolded || reminder.state == .waiting {
+                            ReminderRows(reminders: [reminder], thread: thread, isAlone: true)
+                        }
+                        if let reminders = entry.reminders, !reminders.isEmpty {
+                            ReminderRows(reminders: reminders, thread: thread, isLatest: isLatest)
+                        }
+                        if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) {
+                            ReactionMark(reaction: mine)
+                        }
                     }
-                    if let reminders = entry.reminders, !reminders.isEmpty {
-                        ReminderRows(reminders: reminders, thread: thread, isLatest: isLatest)
+                    .onChange(of: isLatestAsk, initial: true) { _, latest in
+                        if latest { life.clearUiFailure("ask_life") }
                     }
-                    if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     let isCalmDismissal =
                         entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
