@@ -19,14 +19,14 @@ import {
   ROOT_SESSIONS_ENV,
 } from "../../../core/agent-acts";
 import { embeddedT3Dir } from "../../../core/platform";
-import type { Agent } from "../contract";
-import { SEND_FACTS_ENV } from "../send-guard";
+import type { Agent } from "../../contracts/contract";
 import { guardToolHooksOf } from "../send-guard-env";
 import {
   issueTurnCredential,
   verifyTurnCredential,
 } from "../session-tool-credentials";
 import { inTurnSpendingStop } from "../spending-in-turn";
+import { SEND_FACTS_ENV } from "../tool-guard";
 import type { T3Client } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
 import { t3RuntimesOf, toolDoorsOf } from "./t3-runtime";

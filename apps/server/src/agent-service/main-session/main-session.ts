@@ -42,9 +42,9 @@ import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
 import { standingAgentOf, standingPlaceOf } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
+import type { Runtime } from "../contracts/contract";
+import { PrePromptCancelled } from "../contracts/contract";
 import { movedLinesOf } from "../moves/moved-lines";
-import type { Runtime } from "../runtimes/contract";
-import { PrePromptCancelled } from "../runtimes/contract";
 import {
   NO_AGENT_CHOICE,
   programLabelOf,

@@ -106,6 +106,7 @@ fun RequestCard(
     api: () -> LifeAPI? = { null },
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
+    onOpenComputerScreen: (() -> Unit)? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
     draftEdits: DraftEditStore? = null,
@@ -326,13 +327,14 @@ fun RequestCard(
         val oneTap = card.oneTapOptions(failedReviewFileIDs, activeLoadedReviewIDs)
         val signIn = card.signInHere
         val admin = card.adminHere.takeIf { adminRuns != null }
+        val showComputer = card.showsComputerOption.takeIf { onOpenComputerScreen != null }
         val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
         val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
             .let { all -> draft?.inOrder?.filter { it in all } ?: all }
         val buttons = card.splitButtons(offered, draft)
         val mainOptions = buttons.main
         val overflow = buttons.overflow
-        val handledForms = (if (signIn != null) 1 else 0) + (if (admin != null) 1 else 0)
+        val handledForms = (if (signIn != null) 1 else 0) + (if (admin != null) 1 else 0) + (if (showComputer != null) 1 else 0)
         val hasUnavailableProof = card.options.any { card.unavailableProofReason(it.id, failedReviewFileIDs) != null }
         val hasLoadingProof = !hasUnavailableProof && card.options.any { card.isProofBlocked(it, failedReviewFileIDs, activeLoadedReviewIDs) }
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, activeLoadedReviewIDs)) {
@@ -344,7 +346,7 @@ fun RequestCard(
         } else if (!hasUnavailableProof && !card.multiSelect && card.options.size > oneTap.size + handledForms) {
             Line(CardLine("More answers on your iPhone or Mac"))
         }
-        if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
+        if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val tap = { option: Option ->
             if (!(isHoldingSend && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
                 tappedId = option.id
@@ -410,6 +412,14 @@ fun RequestCard(
                 isOutOfReach = isOutOfReach,
                 isPick = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null && signIn == null,
                 refresh = refresh,
+            )
+        }
+        if (showComputer != null && onOpenComputerScreen != null && !isOutOfReach) {
+            Pill(
+                text = showComputer.label,
+                primary = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null && signIn == null && admin == null,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenComputerScreen,
             )
         }
         if (card.multiSelect) {

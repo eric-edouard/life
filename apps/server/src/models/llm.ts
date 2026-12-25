@@ -98,7 +98,7 @@ export function llmFor(
   let resolvedTier = tier;
   if (
     !isTierPinned &&
-    (engine === "claude" || engine === "codex") &&
+    p.hasSubscriptionTier === true &&
     tier !== "judge" &&
     tier !== "instant"
   ) {
@@ -117,12 +117,6 @@ export function llmFor(
     }
   );
 }
-
-/** The T3 instances whose provider Life can also call by itself, and the engine that does. */
-const ENGINE_OF_INSTANCE = new Map<string, Engine>([
-  ["claudeAgent", "claude"],
-  ["codex", "codex"],
-]);
 
 /**
  * The main session's own model for a single call outside it, so what he reads at once (a chat's translation) is as good as
@@ -161,6 +155,31 @@ export const PROVIDERS: Record<Engine, Provider> = {
   codex,
   openrouter,
 };
+
+/** The T3 instances whose provider Life can also call by itself, and the engine that does. */
+const ENGINE_OF_INSTANCE = new Map<string, Engine>(
+  Engine.options.flatMap((engine) => {
+    const id = PROVIDERS[engine].setupInstanceId;
+    return id !== undefined ? [[id, engine] as const] : [];
+  })
+);
+
+/** The model provider corresponding to a T3 setup instance id, if any. */
+export const providerBySetupInstance = (
+  instanceId: string | undefined
+): (Provider & { setupInstanceId: "claudeAgent" | "codex" }) | undefined =>
+  instanceId === undefined
+    ? undefined
+    : Object.values(PROVIDERS).find(
+        (p): p is Provider & { setupInstanceId: "claudeAgent" | "codex" } =>
+          p.setupInstanceId === instanceId
+      );
+
+/** Whether all required API keys for `engine` are configured (without making any network call). */
+export const hasRequiredKeys = (engine: Engine) =>
+  PROVIDERS[engine].keys
+    .filter((k) => k.optional !== true)
+    .every((k) => readRouterKey(k.name) !== undefined);
 
 // Detect changes of login directory or credential file without reading credentials. Only fresh probes admit work.
 export function readMemoryLoginStamp(engine: Engine) {

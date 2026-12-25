@@ -30,7 +30,7 @@ import {
   visualOf,
 } from "../../wire/answer-blocks";
 import type { MainSessionLine } from "../../wire/main-session-wire";
-import type { Update } from "../runtimes/contract";
+import type { Update } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { holdThreadEntryRefs } from "../store/thread-writes";
 

@@ -23,8 +23,8 @@ import {
 import type { TurnOutcome } from "../../records/registered-agent";
 import type { PrePromptRefusal } from "../../wire/main-session-wire";
 import { clearEndedAssignmentWork } from "../assignments/assignment-writes";
-import type { Run, RunEnd } from "../runtimes/contract";
-import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
+import type { Run, RunEnd } from "../contracts/contract";
+import { PrePromptCancelled, SessionLive } from "../contracts/contract";
 import { runtimeFor } from "../runtimes/runtime-for";
 import {
   activeTurnCredentialOf,

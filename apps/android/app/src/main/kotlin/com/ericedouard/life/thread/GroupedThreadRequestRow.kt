@@ -33,6 +33,7 @@ import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardRowMenu
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
+import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
@@ -200,6 +201,7 @@ internal fun GroupedThreadRequestRow(
                     api = app.store::api,
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
+                    onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
                     onLocalActivityChanged = { active -> hasLocalState = active },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy) {
