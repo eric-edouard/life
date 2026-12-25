@@ -50,6 +50,7 @@ import { buildImessageAutomationCommand } from "./commands/imessage-automation-c
 import { IMPORT_OPTIONS, importCommand } from "./commands/import-command";
 import { buildInstructionsCommand } from "./commands/instructions-command";
 import { buildMemoryCommand } from "./commands/memory-command";
+import { buildMoveCommand } from "./commands/move-command";
 import { buildPeerCommand } from "./commands/peer-command";
 import { buildSettingsCommand } from "./commands/settings-command";
 import { buildSignInCommand } from "./commands/sign-in-command";
@@ -291,6 +292,7 @@ export function buildProgram(
     buildImessageAutomationCommand,
     buildInstructionsCommand,
     buildMemoryCommand,
+    buildMoveCommand,
     buildPairCommand,
     buildPeerCommand,
     buildSettingsCommand,

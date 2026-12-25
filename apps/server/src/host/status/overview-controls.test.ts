@@ -405,7 +405,10 @@ test("overview-windows-controls: calls and the screen's words are offered on bot
 test("overview-screen-words: its line says what it read today, or the one thing it needs", () => {
   const said = (own: Partial<ControlsRead>) => {
     const control = computerControlsOf(
-      read({ settings: { ...BEFORE, screen: { remembersWords: true } }, ...own })
+      read({
+        settings: { ...BEFORE, screen: { remembersWords: true } },
+        ...own,
+      })
     ).find((c) => c.id === "screen-words");
     return [control?.detail, control?.fix?.words];
   };

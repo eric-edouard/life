@@ -188,7 +188,6 @@ export function sourceControlOf(
 
 // ── this computer ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-
 function switchOf({
   asks,
   confirm = null,
@@ -416,7 +415,8 @@ const screenAppControlOf = (now: Settings, entry: string): Control =>
     id: `screen-app:${entry}`,
     label: entry,
     look: "pills",
-    now: now.screen?.excludedApps?.includes(entry) === true ? "excluded" : "read",
+    now:
+      now.screen?.excludedApps?.includes(entry) === true ? "excluded" : "read",
   });
 
 // ── AI usage ──────────────────────────────────────────────────────────────────────────────────────────────────────────

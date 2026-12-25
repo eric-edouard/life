@@ -36,6 +36,8 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   init: true,
   instructions: ["add", "replace", "end", "delete", "convert-v2"],
   memory: ["answer-request-for-owner", "correct", "delete"],
+  // Moving, parking, resuming or restoring a Life instance belongs to the owner alone.
+  move: ["prepare", "resume", "restore"],
   // Pairing, including listing grants, belongs to the owner; registered agents use their existing door.
   pair: true,
   // Peer pairing, trust widening, pause/resume and unpairing belong to the owner alone.

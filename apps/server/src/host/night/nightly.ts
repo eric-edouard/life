@@ -60,6 +60,7 @@ import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
 import { backup, backupLine } from "../backups/backup";
+import { isMoveParked } from "../backups/move-lease";
 import { healBridges } from "../bridges/bridges";
 import type { Card } from "../health/card";
 import { supervisedJob } from "../health/job-status";
@@ -547,5 +548,8 @@ const nightJob = supervisedJob({
   run: runNightly,
 });
 export async function nightly(...args: Parameters<typeof runNightly>) {
+  if (isMoveParked()) {
+    return { failed: 0 };
+  }
   return (await nightJob.perform(...args)) ?? { failed: 0 };
 }
