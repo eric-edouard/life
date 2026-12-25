@@ -29,6 +29,15 @@ import UIKit
 
     var isWaitingForPrependLayout: Bool { pendingPrepend != nil }
 
+    /// O(1) visibility check (>= 50% of the message's height inside the visible viewport) using cached layout frames.
+    func isVisible(_ id: MessageRef) -> Bool {
+        guard let scroll, let frame = frames[id], frame.height > 0 else { return false }
+        let top = scroll.contentOffset.y + scroll.adjustedContentInset.top
+        let bottom = scroll.contentOffset.y + scroll.bounds.height - scroll.adjustedContentInset.bottom
+        let overlap = min(frame.maxY, bottom) - max(frame.minY, top)
+        return overlap >= frame.height * 0.5
+    }
+
     private var visibleTop: Double? {
         guard let scroll else { return nil }
         return Double(scroll.contentOffset.y + scroll.adjustedContentInset.top)
