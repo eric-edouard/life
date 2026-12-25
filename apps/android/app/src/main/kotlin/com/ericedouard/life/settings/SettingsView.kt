@@ -31,6 +31,7 @@ data class SettingsView(
     val connectorAddress: String? = null,
     val hostPower: HostPower? = null,
     val aiOverview: AiOverview? = null,
+    val openRouterModels: List<OpenRouterCatalogModel> = emptyList(),
     /** Screen lock and still capability on his computer (macOS and Windows). */
     val hostScreen: HostScreen? = null,
     /** Null on a Windows computer. */
@@ -134,6 +135,9 @@ data class SettingsView(
             val macSteps = rows("macSteps").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<MacStep>(it) } }
             val automation = part("automation")?.let { reading { LifeAPI.json.decodeFromJsonElement<Automation>(it) } }
             val aiOverview = part("aiOverview")?.let { reading { LifeAPI.json.decodeFromJsonElement<AiOverview>(it) } }
+            val openRouterModels = rows("openRouterModels").mapNotNull {
+                reading { LifeAPI.json.decodeFromJsonElement<OpenRouterCatalogModel>(it) }
+            }
             val profile = part("profile")?.let { reading { LifeAPI.json.decodeFromJsonElement<Profile>(it) } }
             val setupSteps = part("setupSteps")?.let { steps -> reading { steps.jsonArray } }
                 ?.mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<ListedSetupStep>(it) } }
@@ -145,7 +149,7 @@ data class SettingsView(
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostPower, aiOverview, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
+                hostPower, aiOverview, openRouterModels, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
             )
         }
 
@@ -154,6 +158,21 @@ data class SettingsView(
         private val NOT_LISTED = setOf(PhoneSettings.MESSAGING_ROWS, "phone.siri", PhoneSettings.NO_PENDANT)
     }
 }
+
+/** One zero-retention model in OpenRouter's live catalog, ready for the model picker. */
+@Serializable data class OpenRouterCatalogModel(
+    val contextLength: Int,
+    val hostCount: Int,
+    val hosts: List<String> = emptyList(),
+    val id: String,
+    val inputPerM: Double,
+    val isRecommended: Boolean = false,
+    val maker: String,
+    val name: String,
+    val outputPerM: Double,
+    val priceMultiple: Double? = null,
+    val tier: String = "unrated",
+)
 
 /** An app paired with his Life; `agent` when it is an agent's pairing. */
 @Serializable data class PairedApp(val client: String, val name: String, val agent: String? = null, val isPhone: Boolean = false)

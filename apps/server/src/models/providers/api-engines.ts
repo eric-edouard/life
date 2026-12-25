@@ -232,10 +232,10 @@ const openRouterRouteFor = (
   tier: Tier,
   cfg: Settings["openrouter"] = settings().openrouter
 ): string => {
-  if (tier === "judge" || !cfg?.speed) {
+  if (tier === "judge" || (!cfg?.speed && !cfg?.model)) {
     return OPENROUTER_MODELS[tier];
   }
-  const model = DEFAULT_OPENROUTER_MODEL;
+  const model = cfg.model ?? DEFAULT_OPENROUTER_MODEL;
   const speed: OpenRouterSpeed = cfg.speed ?? "balanced";
   const effort = routesOf(OPENROUTER_MODELS[tier], "openrouter")[0]?.effort;
   const resolved = openRouterHostsOf(model, speed, false);

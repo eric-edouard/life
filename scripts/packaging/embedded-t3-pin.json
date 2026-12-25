@@ -102,8 +102,8 @@
     },
     {
       "file": "0016-host-instructed-threads.patch",
-      "purpose": "A thread with host instructions (patch 0003) hears its current ones on a live Claude query too, where the hook held the text the query opened with, and again with the first prompt after a compaction, which may drop text given with a prompt. Such text goes in parts of at most 9,000 bytes, one hook each: Claude Code cuts a hook's context over 10,000 characters to a preview and a file's path. T3 adds only its delegation rules to such a thread on Claude and Codex: the host says the rest, and Life refuses the other tools they describe. Remove with 0003.",
-      "sha256": "943a062b4273668fa3486ea141146c028d91160162fa7a2dc8ba7575d6be31b3"
+      "purpose": "A thread with host instructions (patch 0003) hears its current ones on a live Claude query too, where the hook held the text the query opened with, and again with the first prompt after a compaction, which may drop text given with a prompt. Such text goes in parts of at most 9,000 bytes, one hook each: Claude Code cuts a hook's context over 10,000 characters to a preview and a file's path. T3 adds only its delegation rules to such a thread on Claude, Codex and Pi: the host says the rest, and Life refuses the other tools they describe. Remove with 0003.",
+      "sha256": "fa4887020b2d3ac0c0c7045e2ed1bfe8bd282ed029d1194485707efe006b5c65"
     },
     {
       "file": "0017-longer-idle-by-thread.patch",

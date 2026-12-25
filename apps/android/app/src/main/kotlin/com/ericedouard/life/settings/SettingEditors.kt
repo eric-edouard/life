@@ -58,6 +58,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.agents.AISelection
 import com.ericedouard.life.settings.agents.AgentMenu
+import com.ericedouard.life.settings.ai.OpenRouterModelPickerDialog
+import com.ericedouard.life.settings.ai.OpenRouterPickerJob
 import com.ericedouard.life.settings.ai.stepped
 import com.ericedouard.life.settings.ai.typedNumber
 
@@ -176,21 +178,48 @@ private fun AgentChoices(model: SettingsModel, setting: Setting, choices: List<S
             }
         }
     }
-    ModelChoices(menu) { draft = it }
+    ModelChoices(menu, openRouterModels = view.openRouterModels) { draft = it }
     val picked = draft?.draft?.let { if (setting.key == SettingsMap.ASK_LIFE_AI) AISelection.forAskLife(it) else it } ?: return
     if (picked != shown) Save { model.change(setting, picked) }
 }
 
 /** The model of `menu`'s account and how hard it thinks. What he leaves open stays the account's own. */
 @Composable
-internal fun ModelChoices(menu: AgentMenu, edit: (AgentMenu) -> Unit) {
+internal fun ModelChoices(
+    menu: AgentMenu,
+    openRouterModels: List<OpenRouterCatalogModel> = emptyList(),
+    edit: (AgentMenu) -> Unit,
+) {
     val account = menu.account ?: return
-    SettingsHeading("Model")
-    Column(Modifier.selectableGroup()) {
-        ChoiceRow("Default model", menu.model == null) { edit(menu.chooseDefaultModel(account)) }
-        menu.models.forEach { ChoiceRow(it.model, it.modelId == menu.model) { edit(menu.chooseModel(it.modelId)) } }
-        // One he chose and the account no longer offers.
-        menu.model?.takeIf { held -> menu.models.none { it.modelId == held } }?.let { ChoiceRow(it, isPicked = true) {} }
+    if (account == "pi" && openRouterModels.isNotEmpty()) {
+        var picking by remember { mutableStateOf(false) }
+        val stripped = menu.model?.removePrefix("openrouter/")
+        val currentName = openRouterModels.firstOrNull { it.id == stripped }?.name
+            ?: menu.models.firstOrNull { it.modelId == menu.model }?.model
+            ?: openRouterModels.firstOrNull { it.isRecommended }?.name
+            ?: "Default model"
+        SettingsRow("Model", currentName) { picking = true }
+        if (picking) {
+            OpenRouterModelPickerDialog(
+                models = openRouterModels,
+                currentId = stripped,
+                job = OpenRouterPickerJob.Agents,
+                onPick = { picked ->
+                    val candidate = "openrouter/${picked.id}"
+                    val resolved = menu.models.firstOrNull { it.modelId == candidate || it.modelId == picked.id }?.modelId ?: candidate
+                    edit(menu.chooseModel(resolved))
+                },
+                onDismiss = { picking = false },
+            )
+        }
+    } else {
+        SettingsHeading("Model")
+        Column(Modifier.selectableGroup()) {
+            ChoiceRow("Default model", menu.model == null) { edit(menu.chooseDefaultModel(account)) }
+            menu.models.forEach { ChoiceRow(it.model, it.modelId == menu.model) { edit(menu.chooseModel(it.modelId)) } }
+            // One he chose and the account no longer offers.
+            menu.model?.takeIf { held -> menu.models.none { it.modelId == held } }?.let { ChoiceRow(it, isPicked = true) {} }
+        }
     }
     val model = menu.model ?: return
     val efforts = menu.efforts.filter { it.agent?.effort != null }

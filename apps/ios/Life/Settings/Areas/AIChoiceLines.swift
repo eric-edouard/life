@@ -1,3 +1,5 @@
+import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -13,10 +15,16 @@ struct AIChoiceLines: View {
     var only: [String]?
     let edit: (AgentMenu) -> Void
 
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @State private var isPickingOpenRouter = false
+
     private typealias Names = [(choice: String?, name: String)]
     private typealias Efforts = [(choice: SettingValue?, name: String)]
 
     var body: some View {
+        let openRouterModels = settings.value?.openRouterModels ?? []
+        let useOpenRouterPicker =
+            menu.account == AIAccountChangeRequest.openRouter && !openRouterModels.isEmpty
         VStack(spacing: Metrics.Spacing.s) {
             if showsAccounts {
                 line("AI") {
@@ -27,8 +35,23 @@ struct AIChoiceLines: View {
             }
             if let account = menu.account {
                 line("Model") {
-                    RowMenu(title: "Model", choices: models, selection: menu.model) { id in
-                        change { if let id { $0.chooseModel(id) } else { $0.chooseDefaultModel(of: account) } }
+                    if useOpenRouterPicker {
+                        Button {
+                            isPickingOpenRouter = true
+                        } label: {
+                            HStack(spacing: Metrics.Spacing.xs) {
+                                Text(openRouterModelName(in: openRouterModels))
+                                    .font(.line).foregroundStyle(Palette.muted).lineLimit(1)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
+                            }
+                            .frame(minHeight: Metrics.tapTarget)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        RowMenu(title: "Model", choices: models, selection: menu.model) { id in
+                            change { if let id { $0.chooseModel(id) } else { $0.chooseDefaultModel(of: account) } }
+                        }
                     }
                 }
                 if let model = menu.model, !efforts.isEmpty {
@@ -40,6 +63,36 @@ struct AIChoiceLines: View {
                 }
             }
         }
+        .sheet(isPresented: $isPickingOpenRouter) {
+            OpenRouterModelPickerSheet(
+                models: openRouterModels,
+                currentId: strippedOpenRouterId(menu.model),
+                job: .agents,
+                onPick: { picked in
+                    let candidate = "openrouter/\(picked.id)"
+                    let resolved =
+                        menu.models.first { $0.modelId == candidate || $0.modelId == picked.id }?.modelId
+                        ?? candidate
+                    change { $0.chooseModel(resolved) }
+                },
+                close: { isPickingOpenRouter = false }
+            )
+        }
+    }
+
+    private func strippedOpenRouterId(_ modelId: String?) -> String? {
+        guard let modelId else { return nil }
+        return modelId.hasPrefix("openrouter/") ? String(modelId.dropFirst("openrouter/".count)) : modelId
+    }
+
+    private func openRouterModelName(in catalog: [OpenRouterCatalogModel]) -> String {
+        if let id = strippedOpenRouterId(menu.model), let match = catalog.first(where: { $0.id == id }) {
+            return match.name
+        }
+        if let model = menu.models.first(where: { $0.modelId == menu.model }) {
+            return model.model
+        }
+        return catalog.first(where: \.isRecommended)?.name ?? "Default model"
     }
 
     private var accounts: Names {

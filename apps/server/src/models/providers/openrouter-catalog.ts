@@ -467,12 +467,12 @@ const hostLineOf = (resolved: ResolvedOpenRouterHosts | undefined): string => {
   return `${hosts} · ${fmtUsd(resolved.inputPerM)} in / ${fmtUsd(resolved.outputPerM)} out per 1M`;
 };
 
-/** Live zero-retention host caption for the single Flash model. */
+/** Live zero-retention host caption for the active OpenRouter model. */
 const openRouterSettingOverlay = (
   currentSpeed: OpenRouterSpeed,
-  catalog: OpenRouterCatalogSnapshot | undefined
+  catalog: OpenRouterCatalogSnapshot | undefined,
+  activeModel: string = FLASH_MODEL
 ) => {
-  const activeModel = FLASH_MODEL;
   const resolved = openRouterHostsOf(activeModel, currentSpeed, false, catalog);
   const fastResolved = openRouterHostsOf(
     activeModel,
@@ -493,14 +493,171 @@ const openRouterSettingOverlay = (
   };
 };
 
+/** Intelligence tier surfaced in the model picker (Opus 5.6 spec). */
+type OpenRouterModelTier = "tested" | "strong" | "good" | "light" | "unrated";
+
+interface OpenRouterCatalogModel {
+  contextLength: number;
+  hostCount: number;
+  hosts: string[];
+  id: string;
+  inputPerM: number;
+  isRecommended: boolean;
+  maker: string;
+  name: string;
+  outputPerM: number;
+  priceMultiple: number | null;
+  tier: OpenRouterModelTier;
+}
+
+const MAKER_LABELS: Record<string, string> = {
+  anthropic: "Anthropic",
+  cohere: "Cohere",
+  deepseek: "DeepSeek",
+  google: "Google",
+  "meta-llama": "Meta",
+  minimax: "MiniMax",
+  mistralai: "Mistral",
+  moonshotai: "Moonshot AI",
+  nvidia: "NVIDIA",
+  openai: "OpenAI",
+  perplexity: "Perplexity",
+  qwen: "Qwen",
+  "x-ai": "xAI",
+  "z-ai": "Z.ai",
+};
+
+const makerLabelOf = (id: string): string => {
+  const slug = id.split("/")[0]?.toLowerCase() ?? "";
+  if (MAKER_LABELS[slug] !== undefined) return MAKER_LABELS[slug];
+  return slug
+    .split("-")
+    .map((part) => (part ? `${part[0]?.toUpperCase()}${part.slice(1)}` : ""))
+    .join(" ");
+};
+
+const cleanModelNameOf = (name: string): string => {
+  const colon = name.indexOf(": ");
+  return colon > 0 && colon < 28 ? name.slice(colon + 2) : name;
+};
+
+const STRONG_MODEL_PATTERNS = [
+  /^anthropic\/claude-(?:opus|sonnet)/iu,
+  /^openai\/gpt-5(?:\.\d+)?(?:$|-(?!mini|nano))/iu,
+  /^google\/gemini-(?:[3-9]|2\.5)-(?:pro|hydrogen|ultra)/iu,
+  /^moonshotai\/kimi-k(?:3|2\.5)/iu,
+  /^deepseek\/deepseek-(?:v4(?:\.\d+)?-pro|r[1-9]|v3\.\d+)/iu,
+  /^qwen\/qwen3-(?:max|235b|coder-plus)/iu,
+  /^x-ai\/grok-(?:[4-9]|3(?!-mini))/iu,
+  /^z-ai\/glm-(?:[5-9]|4\.7)/iu,
+];
+
+const GOOD_MODEL_PATTERNS = [
+  /^anthropic\/claude-haiku/iu,
+  /^openai\/gpt-5(?:\.\d+)?-mini/iu,
+  /^google\/gemini-(?:[3-9]|2\.5)-flash/iu,
+  /^deepseek\/deepseek-v4/iu,
+  /^qwen\/qwen3-(?:32b|30b|coder)/iu,
+  /^mistralai\/mistral-(?:large|medium)/iu,
+  /^minimax\/minimax-m/iu,
+];
+
+const LIGHT_MODEL_PATTERNS = [/(?:nano|lite|8b|7b|4b|3b|1b|small|micro)/iu];
+
+const tierOfModel = (id: string): OpenRouterModelTier => {
+  if (id === FLASH_MODEL) return "tested";
+  if (STRONG_MODEL_PATTERNS.some((p) => p.test(id))) return "strong";
+  if (GOOD_MODEL_PATTERNS.some((p) => p.test(id))) return "good";
+  if (LIGHT_MODEL_PATTERNS.some((p) => p.test(id))) return "light";
+  return "unrated";
+};
+
+const TIER_RANK: Record<OpenRouterModelTier, number> = {
+  tested: 0,
+  strong: 1,
+  good: 2,
+  light: 3,
+  unrated: 4,
+};
+
+/** Fallback baseline blended $/1M for Flash when the live catalog is offline. */
+const FALLBACK_FLASH_BLENDED_PER_M = 0.225;
+
+/**
+ * Structured zero-retention model list for Settings pickers (iOS, Android, Mac, Windows).
+ * Excludes Anthropic/OpenAI hosts; falls back to the recommended DeepSeek Flash entry when offline.
+ */
+const openRouterCatalogList = (
+  catalog: OpenRouterCatalogSnapshot | undefined
+): OpenRouterCatalogModel[] => {
+  if (!catalog || catalog.models.length === 0) {
+    return [
+      {
+        contextLength: 1_048_576,
+        hostCount: STATIC_FLASH_CHEAP_HOSTS.length,
+        hosts: [...STATIC_FLASH_CHEAP_HOSTS],
+        id: FLASH_MODEL,
+        inputPerM: 0.14,
+        isRecommended: true,
+        maker: "DeepSeek",
+        name: "DeepSeek V4.1 Flash",
+        outputPerM: 0.48,
+        priceMultiple: 1,
+        tier: "tested",
+      },
+    ];
+  }
+  const flashEntry = catalog.models.find((m) => m.id === FLASH_MODEL);
+  const flashBlended =
+    flashEntry !== undefined
+      ? Math.max(blendedPerM(flashEntry), 0.001)
+      : FALLBACK_FLASH_BLENDED_PER_M;
+
+  return catalog.models
+    .map((m): OpenRouterCatalogModel => {
+      const hosts = [...(catalog.zdrByModel.get(m.id) ?? [])].toSorted();
+      const blended = blendedPerM(m);
+      const multiple =
+        m.id === FLASH_MODEL
+          ? 1
+          : blended > 0
+            ? Math.round((blended / flashBlended) * 10) / 10
+            : null;
+      return {
+        contextLength: m.contextLength,
+        hostCount: hosts.length,
+        hosts,
+        id: m.id,
+        inputPerM: m.inputPerM,
+        isRecommended: m.id === FLASH_MODEL,
+        maker: makerLabelOf(m.id),
+        name: cleanModelNameOf(m.name),
+        outputPerM: m.outputPerM,
+        priceMultiple: multiple,
+        tier: tierOfModel(m.id),
+      };
+    })
+    .toSorted((a, b) => {
+      const tierDiff = TIER_RANK[a.tier] - TIER_RANK[b.tier];
+      if (tierDiff !== 0) return tierDiff;
+      return (
+        (a.priceMultiple ?? Number.MAX_SAFE_INTEGER) -
+        (b.priceMultiple ?? Number.MAX_SAFE_INTEGER)
+      );
+    });
+};
+
 export type {
+  OpenRouterCatalogModel,
   OpenRouterCatalogSnapshot,
   OpenRouterEndpointEntry,
   OpenRouterModelEntry,
+  OpenRouterModelTier,
   ResolvedOpenRouterHosts,
 };
 export {
   ensureModelEndpoints,
+  openRouterCatalogList,
   openRouterHostsOf,
   openRouterSettingOverlay,
   readOpenRouterCatalog,

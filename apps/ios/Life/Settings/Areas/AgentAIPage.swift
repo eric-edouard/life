@@ -74,7 +74,9 @@ struct AgentAIPage: View {
             AISwitchResult(change: change)
             SettingsFailure(text: openRouterFailure)
         }
-        if !accounts.isEmpty, pick.instanceId != nil { model(pick, value: value, choices: choices) }
+        if !accounts.isEmpty, pick.instanceId != nil {
+            model(pick, value: value, choices: choices, in: view)
+        }
     }
 
     private func confirmOpenRouter() {
@@ -83,7 +85,7 @@ struct AgentAIPage: View {
                 .init(
                     title: "Turn on OpenRouter?",
                     message:
-                        "Agents you move there send your words to OpenRouter, with the key your computer already has.",
+                        "Ask Life and your agents will use OpenRouter. You pay by use. No company keeps your words.",
                     action: "Turn on"
                 ) { Task { await turnOnOpenRouter() } }), zoom: .system)
     }
@@ -105,15 +107,26 @@ struct AgentAIPage: View {
     }
 
     /// The real model and thinking effort, each saved as he picks it.
-    private func model(_ pick: OneAIPick, value: SettingValue, choices: [Setting.Choice]) -> some View {
+    private func model(_ pick: OneAIPick, value: SettingValue, choices: [Setting.Choice], in view: SettingsView)
+        -> some View
+    {
         let menu = AgentMenu(choices: choices, stored: value)
-        return AIChoiceLines(menu: menu, showsAccounts: false) { next in
-            let chosen =
-                next.selected
-                ?? (next.model == menu.model ? nil : next.model.flatMap { pick.value(model: $0) })
-                ?? next.draft
-            if let chosen {
-                use(chosen, named: AISelection(chosen)?.words(in: choices, withAccount: false) ?? "it")
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            AIChoiceLines(menu: menu, showsAccounts: false) { next in
+                let chosen =
+                    next.selected
+                    ?? (next.model == menu.model ? nil : next.model.flatMap { pick.value(model: $0) })
+                    ?? next.draft
+                if let chosen {
+                    use(chosen, named: AISelection(chosen)?.words(in: choices, withAccount: false) ?? "it")
+                }
+            }
+            if pick.instanceId == AIAccountChangeRequest.openRouter,
+                let speed = view.setting(SettingsMap.openRouterSpeed)
+            {
+                SettingsRowButton(
+                    title: speed.label, detail: speed.now, id: AID.settingsRow(speed.key),
+                    zooming: { door.openSetting(speed, zoom: .from($0)) })
             }
         }
         .disabled(change.isBusy || life.isOutOfReach)

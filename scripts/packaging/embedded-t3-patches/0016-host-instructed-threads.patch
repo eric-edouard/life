@@ -377,3 +377,26 @@ index 2c1b894..a063111 100644
    `### Visuals and preview
  
  - Answer data with a trend or comparison with a chart and show any visual asked for here: pass an HTML file or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot file or text reply doesn't show it. Never start a server for it. Local images: absolute paths, unresized. Page tools write only on user request. Never use them to show results. An image to post, send or use elsewhere: a \`.png\` file path, never \`html_render\`.
+diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/provider-pi/src/server/mcpExtensionSource.ts
+index 39c8166..3165260 100644
+--- a/packages/provider-pi/src/server/mcpExtensionSource.ts
++++ b/packages/provider-pi/src/server/mcpExtensionSource.ts
+@@ -125,6 +125,7 @@ const BROWSER_TOOLS_ENV = ${JSON.stringify(T3_MCP_BROWSER_TOOLS_ENV)};
+ const BROWSER_INSTRUCTIONS = ${JSON.stringify(T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim())};
+ const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim())};
+ const DELEGATE_ONLY_INSTRUCTIONS = ${JSON.stringify(t3CodeOrchestrationSections(false).join("\n\n"))};
++const HOST_DELEGATION_ONLY_INSTRUCTIONS = ${JSON.stringify(t3CodeOrchestrationSections(false, { delegationOnly: true }).join("\n\n"))};
+ const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
+ const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
+ const HOST_INSTRUCTIONS_COMMAND = ${JSON.stringify(PI_T3_HOST_INSTRUCTIONS_COMMAND)};
+@@ -989,8 +990,8 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
+   // Keep guidance in the system prompt so leading slash commands still expand.
+   pi.on("before_agent_start", (event, ctx) => {
+     reconcileDiscovery(ctx);
+-    const orchestration = pi.getActiveTools().includes("subagent") ? ORCHESTRATION_INSTRUCTIONS : DELEGATE_ONLY_INSTRUCTIONS;
+-    const instructions = orchestration + "\\n\\n" + PULL_REQUEST_LINKING_INSTRUCTIONS + (env(BROWSER_TOOLS_ENV) === "1" ? "\\n\\n" + BROWSER_INSTRUCTIONS : "");
++    const orchestration = hostInstructions !== undefined ? HOST_DELEGATION_ONLY_INSTRUCTIONS : (pi.getActiveTools().includes("subagent") ? ORCHESTRATION_INSTRUCTIONS : DELEGATE_ONLY_INSTRUCTIONS);
++    const instructions = hostInstructions !== undefined ? orchestration : (orchestration + "\\n\\n" + PULL_REQUEST_LINKING_INSTRUCTIONS + (env(BROWSER_TOOLS_ENV) === "1" ? "\\n\\n" + BROWSER_INSTRUCTIONS : ""));
+     const sections = event.systemPromptOptions?.sections;
+     if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
+       // A full prompt override bypasses Pi's later section rendering.

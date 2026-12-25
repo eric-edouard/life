@@ -32,20 +32,34 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
         _ overview: AIAccountsOverview, spending: ModelSpending?, choices: [Setting.Choice] = []
     ) -> [AccountShare] {
         let memory = overview.memory
-        let router = memory.provider == "OpenRouter" ? spending?.openRouter : nil
+        let isMemoryOpenRouter = memory.provider == "OpenRouter" || memory.engine == "openrouter"
+        let router = isMemoryOpenRouter ? spending?.openRouter : nil
+        let spentThisMonth =
+            router?.totalMonthly?.amount ?? router?.memoryAndVoice.meteredUsageCost.amount ?? 0
         // A credit's bar is what is left of what is left and spent this month together.
         let credit = router?.creditLeft.flatMap { left -> Double? in
             guard left.amount > 0 else { return 0 }
-            return left.amount / (left.amount + (router?.memoryAndVoice.meteredUsageCost.amount ?? 0))
+            return left.amount / (left.amount + spentThisMonth)
         }
+        let openRouterIds: Set<String> = Set(
+            (overview.accounts ?? [])
+                .filter { $0.instanceId == "pi" || $0.driver == "pi" }
+                .map(\.instanceId)
+                + ["pi"]
+        )
+        let mergedAgentJobs: [Job] =
+            isMemoryOpenRouter
+            ? users(of: overview).filter { $0.account.map(openRouterIds.contains) == true }.map(\.job)
+            : []
         var shares = [
             AccountShare(
-                id: memoryID, name: memory.provider, jobs: [.memory],
+                id: memoryID, name: memory.provider, jobs: [.memory] + mergedAgentJobs,
                 left: memory.usage.map { room(usedPercent: $0.usedPercent) } ?? credit, credit: router?.creditLeft,
                 resetsAt: memory.usage?.resetsAt, window: nil, needsAccess: false)
         ]
         for user in users(of: overview) {
             guard let id = user.account, !shares.contains(where: { $0.id == id }) else { continue }
+            if isMemoryOpenRouter, openRouterIds.contains(id) { continue }
             shares.append(of(id, in: overview, choices: choices, named: user.effective))
         }
         return shares
@@ -56,7 +70,12 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
         _ overview: AIAccountsOverview, spending: ModelSpending?, choices: [Setting.Choice] = []
     ) -> [AccountShare] {
         let used = of(overview, spending: spending, choices: choices)
-        let rest = (overview.accounts ?? []).filter { account in !used.contains { $0.id == account.instanceId } }
+        let mergedOpenRouter = used.first { $0.id == memoryID }?.jobs.count ?? 0 > 1
+        let rest = (overview.accounts ?? []).filter { account in
+            if used.contains(where: { $0.id == account.instanceId }) { return false }
+            if mergedOpenRouter, account.instanceId == "pi" || account.driver == "pi" { return false }
+            return true
+        }
         return used + rest.map { of($0.instanceId, in: overview, choices: choices, named: $0.label) }
     }
 

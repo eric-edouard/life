@@ -98,6 +98,8 @@ public enum SettingsMap {
     public static let askLifeAI = "agentService.roleSelections"
     public static let memoryAI = "engine"
     public static let memoryEffort = "memoryTier"
+    public static let openRouterModel = "openrouter.model"
+    public static let openRouterSpeed = "openrouter.speed"
     public static let spendingLimit = "budget.monthlyUsd"
     public static let accountDefaults = "agentService.instanceDefaults"
     public static let limits = [
@@ -200,7 +202,7 @@ public enum SettingsMap {
     private static let developer: [Group] = [
         Group(
             title: "Agents and AI",
-            entries: ["agentService.claudeLogin", "openrouter.speed", "agentService.backgroundCompaction"].map(
+            entries: ["agentService.claudeLogin", "agentService.backgroundCompaction"].map(
                 Entry.one)
         ),
         Group(

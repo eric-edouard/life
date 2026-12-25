@@ -154,19 +154,39 @@ data class AccountShare(
          * which tell a model's id from its name. */
         fun of(overview: AiOverview, spending: ModelSpending?, choices: List<Setting.Choice>): List<AccountShare> {
             val memory = overview.memory
-            val router = spending?.openRouter.takeIf { memory.provider == "OpenRouter" }
+            val isMemoryOpenRouter = memory.provider == "OpenRouter" || memory.engine == "openrouter"
+            val router = spending?.openRouter.takeIf { isMemoryOpenRouter }
+            val spentThisMonth = router?.totalMonthly?.amount ?: router?.memoryAndVoice?.meteredUsageCost?.amount ?: 0.0
             // A credit's bar is what is left of what is left and spent this month together.
-            val credit = router?.let { used -> used.creditLeft?.amount?.let { if (it > 0) it / (it + used.memoryAndVoice.meteredUsageCost.amount) else 0.0 } }
+            val credit = router?.creditLeft?.amount?.let { if (it > 0) it / (it + spentThisMonth) else 0.0 }
+            val openRouterIds = overview.accounts.orEmpty()
+                .filter { it.instanceId == "pi" || it.driver == "pi" }
+                .map { it.instanceId }
+                .toSet() + "pi"
+            val mergedAgentJobs = if (isMemoryOpenRouter) {
+                overview.users.filter { it.second.instanceId in openRouterIds }.map { it.first }
+            } else emptyList()
             val own = AccountShare(
-                MEMORY, memory.provider, listOf(Job.Memory), memory.usage?.usedPercent?.let(::room) ?: credit, router?.creditLeft, memory.usage?.resetsAt,
+                MEMORY, memory.provider, listOf(Job.Memory) + mergedAgentJobs,
+                memory.usage?.usedPercent?.let(::room) ?: credit, router?.creditLeft, memory.usage?.resetsAt,
             )
-            return listOf(own) + overview.users.mapNotNull { (_, user) -> user.instanceId?.let { of(it, overview, choices, user.effective) } }.distinctBy { it.id }
+            val rest = overview.users
+                .mapNotNull { (_, user) ->
+                    val id = user.instanceId ?: return@mapNotNull null
+                    if (isMemoryOpenRouter && id in openRouterIds) null else of(id, overview, choices, user.effective)
+                }
+                .distinctBy { it.id }
+            return listOf(own) + rest
         }
 
         /** Every account Life can tell of: those it runs on, then the signed-in ones it doesn't. */
         fun all(overview: AiOverview, spending: ModelSpending?, choices: List<Setting.Choice>): List<AccountShare> {
             val used = of(overview, spending, choices)
-            return used + overview.accounts.orEmpty().filter { account -> used.none { it.id == account.instanceId } }.map { of(it.instanceId, overview, choices, it.label) }
+            val mergedOpenRouter = (used.firstOrNull { it.id == MEMORY }?.jobs?.size ?: 0) > 1
+            return used + overview.accounts.orEmpty().filter { account ->
+                used.none { it.id == account.instanceId } &&
+                    !(mergedOpenRouter && (account.instanceId == "pi" || account.driver == "pi"))
+            }.map { of(it.instanceId, overview, choices, it.label) }
         }
 
         private fun of(id: String, overview: AiOverview, choices: List<Setting.Choice>, named: String): AccountShare {

@@ -291,9 +291,13 @@ export const Settings = z
      * its run key (`host/windows/supervise.ts`). On unless `false`.
      */
     openAtLogin: z.boolean().optional(),
-    /** OpenRouter host-routing preferences for memory and interactive `pi` sessions; absent uses defaults. */
+    /** OpenRouter model and host-routing preferences for memory and interactive `pi` sessions; absent uses defaults. */
     openrouter: z
       .object({
+        model: z
+          .string()
+          .regex(/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/iu)
+          .optional(),
         speed: OpenRouterSpeed.optional(),
       })
       .strict()

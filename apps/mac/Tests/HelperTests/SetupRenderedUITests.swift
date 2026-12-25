@@ -895,7 +895,7 @@ internal struct SetupRenderedUITests {
         #expect(deepSeekButton.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
         let disclosureText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(disclosureText.contains("DeepSeek covers memory only"))
+        #expect(disclosureText.contains("OpenRouter runs everything, pay as you go"))
         #expect(disclosureText.contains("Continue with DeepSeek"))
         #expect(!ranInitOrOpenRouter)
         // A second tap on the DeepSeek card while disclosure is pending must not bypass confirmation.

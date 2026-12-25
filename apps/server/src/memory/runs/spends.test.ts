@@ -169,6 +169,17 @@ test("a turn that reported its billed dollars is metered; one that did not is pr
     basis: "estimatedListPriceCost",
     hasCompleteCostData: false,
   });
+  expect(
+    spendOfTurn({
+      ...turn,
+      model: "openrouter/deepseek/deepseek-v4.1-flash-1214",
+    })
+  ).toMatchObject({
+    basis: "meteredUsageCost",
+    hasCompleteCostData: true,
+    provider: "openrouter",
+    usd: 0.004,
+  });
 });
 
 test("a call made in a processing run's step is the night's; any other the daytime's", () => {
