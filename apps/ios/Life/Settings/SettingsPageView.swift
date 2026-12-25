@@ -45,6 +45,7 @@ struct SettingsPageView: View {
         case .area(.interruptions): InterruptionsPage()
         case .area(.automation): AutomationPage()
         case .area(.privacy): PrivacyPage()
+        case .area(.security): SecurityPage()
         case .area(.computer): ComputerPage()
         case .area(.pendant): PendantPage()
         case .area(.phone): PhoneAreaPage()
@@ -114,7 +115,8 @@ extension SettingsPath {
             .speechToText:
             .pendant
         case .phone, .textAndSpacing: .phone
-        case .privacy, .profile, .vault, .goalEdit, .addLanguage: .privacy
+        case .privacy(.connectedApps), .vault: .security
+        case .privacy, .profile, .goalEdit, .addLanguage: .privacy
         case .computerSleep, .computerSetup, .connectionAndSetup, .connectionDetails, .updates, .developer: .computer
         case .agents, .agent: .automation
         case .preferences, .preference, .learnedSkill: .preferences

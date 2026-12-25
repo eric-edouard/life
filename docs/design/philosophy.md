@@ -538,6 +538,10 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 25 Dec 2026
+
+- **Security split from Privacy, and Automation's tile shows one real small task:** Settings splits Security (who can use Life and what opens with his face: Hey Life voice check, Unlock from iPhone, Saved logins, Connected apps) out of Privacy (data sharing, sources, About you, Hidden, People and services, Privacy policy) so both sit cleanly in the six-tile home grid beside Preferences. The Automation tile draws one real small task ("Buy milk") showing what is left for him to do at the current level (You add it / Add it? + Add / Life added it ✓) rather than abstract bars (owner, 25 Dec 2026). <!-- open: visual refinements in Settings home and Security page; no standalone gate pick yet -->
+
 ### 23 Dec 2026
 
 - **Settings left, Pendant right, small titles, no search for now:** off the Duo's side bar, every tab has Settings at the top left and the Pendant at the top right. Messaging's search is gone until one search covers every screen; its filters are round glass. Titles stay small: the large one, folding over the filters, made the list tremble (owner, 23 Dec 2026: "let's nuke the search for now", "liquid glass", "make them round as well"). <!-- picks: settings-left-pendant-right -->

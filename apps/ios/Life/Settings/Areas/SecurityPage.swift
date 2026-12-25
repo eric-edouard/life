@@ -1,0 +1,135 @@
+import LifeNavigation
+import LifeReadState
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// Security: who can use Life, and what opens with his face.
+struct SecurityPage: View {
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(OutsideThreadDoor.self) private var door
+    @State private var pending: String?
+    @State private var failure: String?
+
+    var body: some View {
+        SettingsPageScaffold(
+            title: SettingsArea.security.title,
+            question: "Who can use Life, and what opens with your face.",
+            ask: .security
+        ) {
+            if let view = settingsRead.value {
+                if let setting = view.setting(SettingsMap.heyLifeCheck) {
+                    heyLifeCard(setting)
+                }
+                VStack(spacing: Metrics.Spacing.zero) {
+                    rows(view)
+                }
+                .padding(.top, Metrics.Spacing.l)
+            } else {
+                ReadWait(state: settingsRead[""])
+            }
+        }
+        .task { await life.refreshSettings() }
+    }
+
+    @ViewBuilder private func heyLifeCard(_ setting: Setting) -> some View {
+        let current = pending ?? (setting.isUnavailable ? nil : setting.value.text)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Text("Hey Life listens to").font(.rowTitle).foregroundStyle(Palette.fg)
+            HStack(spacing: Metrics.Spacing.s) {
+                choice(
+                    title: "Me saying\n“Hey Life”", litBars: 4, isOn: current == "wake",
+                    isDisabled: setting.isUnavailable || life.isOutOfReach
+                ) { pick(setting, value: "wake") }
+                choice(
+                    title: "Only my voice,\nevery word", litBars: 12, isOn: current == "everything",
+                    isDisabled: setting.isUnavailable || life.isOutOfReach
+                ) { pick(setting, value: "everything") }
+            }
+            if setting.isUnavailable {
+                SettingsNoteLine(text: "Unknown right now.")
+            }
+            SettingsFailure(text: failure)
+        }
+        .padding(Metrics.Spacing.l)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
+    }
+
+    private func choice(
+        title: String, litBars: Int, isOn: Bool, isDisabled: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: Metrics.Spacing.s) {
+                VoiceBars(lit: litBars)
+                Text(title).font(isOn ? .lineStrong : .line).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(isOn ? Palette.bg : Palette.muted)
+            .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+            .padding(.horizontal, Metrics.Spacing.s)
+            .padding(.vertical, Metrics.Spacing.m)
+            .background(isOn ? Palette.fg : Palette.wash, in: .rect(cornerRadius: Metrics.Radius.pill))
+            .contentShape(.rect)
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .disabled(isDisabled)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func pick(_ setting: Setting, value: String) {
+        guard (pending ?? setting.value.text) != value else { return }
+        Optional(door).change(setting, to: .string(value)) { confirmed in
+            (pending, failure) = (value, nil)
+            Task {
+                failure = await life.changeSetting(setting, to: .string(value), confirmed: confirmed).refusal
+                pending = nil
+            }
+        }
+    }
+
+    @ViewBuilder private func rows(_ view: SettingsView) -> some View {
+        let unlockState = life.unlock.state(view)
+        let unlockDetail = unlockState.isReady ? "On, with \(PhoneBiometry.current.name)" : unlockState.summary
+        SettingsRowButton(
+            title: "Unlock from iPhone", detail: unlockDetail,
+            mark: PhoneBiometry.current.sensor == .touch ? .touchID : .faceID,
+            id: AID.settingsRow(SettingsMap.unlockFromPhone),
+            zooming: { door.open(.computerUnlock, zoom: .from($0)) }
+        )
+        let logins = life.savedLogins.list().count + (life.isMacPasswordKept ? 1 : 0)
+        SettingsRowButton(
+            title: "Saved logins",
+            detail: logins == 0 ? "None yet" : logins == 1 ? "1 on this iPhone" : "\(logins) on this iPhone",
+            mark: .key, id: AID.vault,
+            zooming: { door.openSettings(.vault, zoom: .from($0)) }
+        )
+        let apps = ConnectedAppsPage.grouped(view.pairedApps).count
+        SettingsRowButton(
+            title: "Connected apps",
+            detail: apps == 0 ? "None" : apps == 1 ? "1 app can reach Life" : "\(apps) apps can reach Life",
+            mark: .apps, id: AID.settingsSection("privacy.connectedApps"),
+            zooming: { door.openSettings(.privacy(.connectedApps), zoom: .from($0)) }
+        )
+        ChangedByYouRow(area: .security)
+    }
+}
+
+/// Twelve vertical bars: the first `lit` at full ink, the rest quiet, showing wake-only vs every-word check.
+private struct VoiceBars: View {
+    let lit: Int
+    private static let heights: [CGFloat] = [10, 18, 24, 14, 20, 9, 16, 22, 12, 17, 8, 13]
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(Self.heights.enumerated()), id: \.offset) { index, height in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(.primary)
+                    .opacity(index < lit ? 1 : 0.22)
+                    .frame(width: 3, height: height)
+            }
+        }
+        .frame(height: 26)
+        .accessibilityHidden(true)
+    }
+}

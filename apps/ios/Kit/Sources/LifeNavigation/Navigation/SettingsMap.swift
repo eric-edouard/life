@@ -1,9 +1,9 @@
 import Foundation
 import LifeWire
 
-/// One of Settings' seven areas: what the first screen draws, each with its page.
+/// One of Settings' eight areas: what the first screen draws, each with its page.
 public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
-    case pendant, phone, computer, interruptions, automation, privacy
+    case pendant, phone, computer, interruptions, automation, privacy, security
     case aiUsage = "ai-usage"
 
     public var title: String {
@@ -15,6 +15,7 @@ public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
         case .automation: "Automation"
         case .aiUsage: "AI usage"
         case .privacy: "Privacy"
+        case .security: "Security"
         }
     }
 }
@@ -76,6 +77,7 @@ public enum SettingsMap {
     public static let light = "phone.pendantLight"
     public static let lightOff = "phone.pendantLightOff"
     public static let heyLife = "voice.heyLife"
+    public static let heyLifeCheck = "voice.heyLifeCheck"
     /// Where recordings are transcribed: the one choice of the Speech to text page.
     public static let transcriber = "voice.transcriber"
     /// The other settings of that page, in its order.
@@ -150,9 +152,6 @@ public enum SettingsMap {
                 title: "",
                 entries: [unlockFromPhone, screenOnPhone, "voice.listensToCalls", "openAtLogin"].map(Entry.one))
         ],
-        .privacy: [
-            Group(title: "", entries: [.one("voice.heyLifeCheck")])
-        ],
     ]
 
     /// Computer's settings that sit on a page or a sheet of its own, with the pages under it.
@@ -214,6 +213,7 @@ public enum SettingsMap {
     private static let homes: [String: Home] = {
         var homes: [String: Home] = [
             interruptionLevel: .page(.interruptions),
+            heyLifeCheck: .page(.security),
             // His default on card alerts, written as an instruction: about when Life notifies him.
             "instruction.loudness": .more(.interruptions),
         ]
@@ -288,7 +288,7 @@ public enum SettingsMap {
 
     /// Whether a setting is changed on its page alone, never in a sheet of its own.
     public static func isInPlace(_ key: String) -> Bool {
-        key == interruptionLevel || privacyInPlace[key] != nil
+        key == interruptionLevel || key == heyLifeCheck || privacyInPlace[key] != nil
     }
 
     /// Where a link or a search result opens: the pages under the first screen, and the setting to open over them.

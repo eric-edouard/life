@@ -65,13 +65,16 @@ struct SettingsHome: View {
                     tile(.aiUsage, accounts.flatMap(AccountShare.line), isReading: !hasReadAccounts) {
                         UsagePicture(accounts: accounts ?? [])
                     }
+                    preferences
                     tile(
                         .privacy, sharing(view), isReading: isReading || agentsRead[""].isAwaitingFirstValue
                     ) {
                         SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
                     }
+                    tile(.security, "Voice, face, logins", isReading: false) {
+                        SecurityPicture()
+                    }
                 }
-                preferences
             }
         }
         .motion(Motion.standard, value: needs)
@@ -193,13 +196,13 @@ struct SettingsHome: View {
         .accessibilityIdentifier(AID.settingsArea(area.rawValue))
     }
 
-    /// Preferences, as wide as the grid: what he says and how Life answers.
+    /// Preferences, in the grid: how Life replies.
     private var preferences: some View {
         let id = zoomID(scope, "preferences")
         return Button {
             door.openSettings(.preferences, zoom: .from(id))
         } label: {
-            face("Preferences", "Personality and replies") { RepliesPicture() }
+            face("Preferences", "How Life replies") { RepliesPicture() }
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))
         .pageZoomSource(id)
@@ -314,22 +317,52 @@ private struct InterruptionsPicture: View {
     }
 }
 
-/// Who does what of the three example tasks.
+/// One real small task, and what is left for him to do (the owner, 25 Dec 2026).
 private struct AutomationPicture: View {
     let parts: AutomationParts?
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.m) {
-            if let parts {
-                ForEach(parts.examples) { ShareBar(share: $0.share, height: Metrics.Settings.tileBar) }
-            } else {
-                ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: Metrics.Settings.tileBar / 2, style: .continuous)
-                        .fill(Palette.line).frame(height: Metrics.Settings.tileBar)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            Text("Buy milk").font(.metaStrong).foregroundStyle(Palette.fg).lineLimit(1)
+            HStack(spacing: Metrics.Spacing.xs) {
+                if let parts {
+                    if !parts.startsByItself {
+                        Text("You add it").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                    } else if !parts.addsTodosByItself {
+                        Text("Add it?").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                        Spacer(minLength: Metrics.Spacing.xs)
+                        Text("Add").font(.metaStrong).foregroundStyle(Palette.bg)
+                            .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, 3)
+                            .background(Palette.fg, in: .capsule)
+                    } else {
+                        Text("Life added it").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                        Spacer(minLength: Metrics.Spacing.xs)
+                        Glyph(.tick, size: 14).foregroundStyle(Palette.fg)
+                    }
+                } else {
+                    Text(" ").font(.meta)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.s)
+        .background(Palette.wash, in: .rect(cornerRadius: Metrics.Radius.block))
         .frame(maxHeight: .infinity)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Security's three marks: voice, face, logins.
+private struct SecurityPicture: View {
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.l) {
+            Glyph(.wave, size: 24)
+            Glyph(PhoneBiometry.current.sensor == .touch ? .touchID : .faceID, size: 24)
+            Glyph(.key, size: 24)
+        }
+        .foregroundStyle(Palette.fg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityHidden(true)
     }
 }
