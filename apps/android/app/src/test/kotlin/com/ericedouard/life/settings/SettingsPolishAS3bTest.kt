@@ -7,7 +7,6 @@ import java.io.File
 import java.time.Instant
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,7 +14,7 @@ import org.junit.Test
 
 /** Pure JVM unit tests for A-S3b (#5416/#5462 Preferences & LearnedSkill, #5409 ComputerLoad actions, #5504 Security/Privacy split & Automation task). */
 class SettingsPolishAS3bTest {
-    @Test fun preferenceSaveResetAndBatchFiltering() {
+    @Test fun preferenceSaveAndReset() {
         val custom = InstructionsView.Preference(
             key = "personality",
             title = "Personality",
@@ -24,17 +23,7 @@ class SettingsPolishAS3bTest {
             current = "Be playful and concise.",
             line = "inst-1",
         )
-        val nonResettable = InstructionsView.Preference(
-            key = "custom-note",
-            title = "Other",
-            scope = "tone:other",
-            defaultText = "Default",
-            current = "Custom",
-            line = "inst-2",
-        )
         assertTrue(custom.isCustomized)
-        assertTrue(custom.isResettableInBatch)
-        assertFalse(nonResettable.isResettableInBatch)
 
         // Blank or unchanged returns null.
         assertNull(custom.saveRequest("   "))
@@ -51,9 +40,7 @@ class SettingsPolishAS3bTest {
         assertEquals("Be direct.", update.text)
         assertEquals("inst-1", update.replaces)
 
-        // View reports only resettable customized preferences.
-        val view = InstructionsView(groups = emptyList(), preferences = listOf(custom, nonResettable))
-        assertEquals(listOf(custom), view.resettableCustomizedPreferences)
+        val view = InstructionsView(groups = emptyList(), preferences = listOf(custom))
         assertEquals(custom, view.preference("personality"))
     }
 
@@ -88,7 +75,7 @@ class SettingsPolishAS3bTest {
                   "text": "Text",
                   "reason": "Test",
                   "refs": [],
-                  "status": "unknown"
+                  "status": "paused"
                 }
               ]
             }
@@ -138,7 +125,7 @@ class SettingsPolishAS3bTest {
         val view = SettingsView(
             sections = listOf(SettingsView.Section("pendant", "Pendant")),
             settings = listOf(
-                Setting(key = SettingsMap.HEY_LIFE_CHECK, given = "Whose voice counts", section = "pendant", value = JsonPrimitive("wake")),
+                Setting(key = SettingsMap.HEY_LIFE_CHECK, given = "Whose voice counts", section = "pendant", value = JsonPrimitive("wake"), isChanged = false),
             ),
         )
         assertEquals(SettingsMap.Home.Page(SettingsArea.Security), SettingsMap.home(SettingsMap.HEY_LIFE_CHECK, "pendant"))

@@ -199,7 +199,11 @@ private fun ComputerLoadRow(app: App) {
     var load by remember { mutableStateOf<ComputerLoad?>(null) }
     WhileInFront {
         while (true) {
-            load = runCatching { app.store.api()?.readComputerLoad() }.getOrNull() ?: load
+            load = try {
+                app.store.api()?.readComputerLoad()
+            } catch (_: LifeError) {
+                null
+            } ?: load
             delay(60_000L)
         }
     }

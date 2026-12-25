@@ -43,7 +43,7 @@ data class SettingsFind(
             page("Saved logins", SettingsArea.Security, SettingsPath.Vault, "Vault", "1Password", "Logins", "Passwords"),
             page("About you", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.AboutYou), "Profile", "Goals", "Languages", "You"),
             page("Connected apps", SettingsArea.Security, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Paired apps", "Connect an app", "Pairing code"),
-            page("Security", SettingsArea.Security, SettingsPath.Area(SettingsArea.Security), "Hey Life voice check", "Logins", "Connected apps"),
+            page("Security", SettingsArea.Security, SettingsPath.Area(SettingsArea.Security), "Hey Life", "Voice", "Face ID", "Unlock", "Logins"),
             page("Data sharing", SettingsArea.Privacy, SettingsPath.Area(SettingsArea.Privacy), "Who sees what?", "Other services"),
             SettingsFind("Developer", "For building and testing Life", path = SettingsPath.Developer, also = listOf("Developer tools")),
         )

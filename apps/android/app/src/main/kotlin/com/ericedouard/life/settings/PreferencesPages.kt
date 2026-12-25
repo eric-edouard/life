@@ -78,18 +78,19 @@ internal fun PreferenceDetailContent(app: App, key: String) {
         }
         val field = rememberTextFieldState(pref.current)
         var failure by remember(pref.key, pref.line) { mutableStateOf<String?>(null) }
-        val isBusy = model.busy == "pref:${pref.key}"
+        val isThisBusy = model.busy == "pref:${pref.key}"
+        val isMutatingDisabled = isOutOfReach || model.busy != null
         val trimmed = field.text.trim().toString()
-        val canSave = !isOutOfReach && !isBusy && trimmed.isNotEmpty() && trimmed != pref.current
+        val canSave = !isMutatingDisabled && trimmed.isNotEmpty() && trimmed != pref.current
         if (isOutOfReach) Said("Last known, from before the connection was lost.")
         SettingField(field, "How should Life write?", isOneLine = false)
-        Pill(if (isBusy) "Saving…" else "Save changes", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
+        Pill(if (isThisBusy) "Saving…" else "Save changes", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
             if (!canSave) return@Pill
             val request = pref.saveRequest(trimmed) ?: return@Pill
             failure = null
             model.change("pref:${pref.key}", InstructionChange.Apply(request)) { why -> failure = why }
         }
-        if (pref.isCustomized && !isOutOfReach && !isBusy) {
+        if (pref.isCustomized && !isMutatingDisabled) {
             Pill("Reset to default", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
                 val request = pref.resetRequest() ?: return@Pill
                 failure = null
@@ -120,22 +121,26 @@ internal fun LearnedSkillContent(app: App, id: String) {
             else QuietNote("Reading…")
             return@SettingsFrame
         }
-        var isEditing by remember(skill.id) { mutableStateOf(false) }
+        var editingBase by remember(skill.id) { mutableStateOf<InstructionsView.LearnedSkill?>(null) }
         var undo by remember(skill.id) { mutableStateOf<Pair<String, String>?>(null) }
         var failure by remember(skill.id) { mutableStateOf<String?>(null) }
-        val isBusy = model.busy == "skill:${skill.id}"
-        val isMutatingDisabled = isOutOfReach || isBusy
+        val isThisBusy = model.busy == "skill:${skill.id}"
+        val isMutatingDisabled = isOutOfReach || model.busy != null
 
-        fun applySkillChange(kind: InstructionsView.SkillChangeKind, newText: String? = null) {
+        fun applySkillChange(
+            kind: InstructionsView.SkillChangeKind,
+            newText: String? = null,
+            target: InstructionsView.LearnedSkill = skill,
+        ) {
             if (isMutatingDisabled) return
-            val request = skill.request(kind, newText) ?: return
+            val request = target.request(kind, newText) ?: return
             failure = null
-            model.change("skill:${skill.id}", InstructionChange.Apply(request)) { why ->
+            model.change("skill:${target.id}", InstructionChange.Apply(request)) { why ->
                 failure = why
                 if (why != null) return@change
-                isEditing = false
+                editingBase = null
                 undo = if (kind == InstructionsView.SkillChangeKind.Edited && newText != null) {
-                    model.view?.skill(skill.id)?.takeIf { it.text == newText && it.at != skill.at }?.let { it.at to skill.text }
+                    model.view?.skill(target.id)?.takeIf { it.text == newText && it.at != target.at }?.let { it.at to target.text }
                 } else {
                     null
                 }
@@ -143,17 +148,18 @@ internal fun LearnedSkillContent(app: App, id: String) {
         }
 
         if (isOutOfReach) Said("Last known, from before the connection was lost.")
-        if (isEditing) {
-            val draft = rememberTextFieldState(skill.text)
+        val base = editingBase
+        if (base != null) {
+            val draft = rememberTextFieldState(base.text)
             val words = draft.text.trim().toString()
-            val canSave = !isMutatingDisabled && words.isNotEmpty() && words != skill.text && words.length <= MAX_SKILL_TEXT_LENGTH
+            val canSave = !isMutatingDisabled && words.isNotEmpty() && words != base.text && words.length <= MAX_SKILL_TEXT_LENGTH
             SettingField(draft, "How should Life handle this?", isOneLine = false)
-            Pill(if (isBusy) "Saving…" else "Save changes", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
-                if (canSave) applySkillChange(InstructionsView.SkillChangeKind.Edited, words)
+            Pill(if (isThisBusy) "Saving…" else "Save changes", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
+                if (canSave) applySkillChange(InstructionsView.SkillChangeKind.Edited, words, target = base)
             }
             Pill("Cancel", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
-                if (!isBusy) {
-                    isEditing = false
+                if (model.busy == null) {
+                    editingBase = null
                     failure = null
                 }
             }
@@ -165,14 +171,18 @@ internal fun LearnedSkillContent(app: App, id: String) {
                 InstructionsView.LearnedSkillStatus.Active,
                 InstructionsView.LearnedSkillStatus.Disabled,
                 -> {
-                    SwitchRow("Use this skill", isOn = skill.status == InstructionsView.LearnedSkillStatus.Active) { isOn ->
+                    SwitchRow(
+                        "Use this skill",
+                        isOn = skill.status == InstructionsView.LearnedSkillStatus.Active,
+                        isEnabled = !isMutatingDisabled,
+                    ) { isOn ->
                         applySkillChange(
                             if (isOn) InstructionsView.SkillChangeKind.Enabled else InstructionsView.SkillChangeKind.Disabled,
                         )
                     }
                     Pill("Edit", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
                         if (!isMutatingDisabled) {
-                            isEditing = true
+                            editingBase = skill
                             failure = null
                         }
                     }
@@ -208,7 +218,7 @@ internal fun SecurityArea(app: App) {
         "Who can use Life, and what opens with your device.",
         SettingsAsk.of(SettingsArea.Security),
     ) { view ->
-        view.setting(SettingsMap.HEY_LIFE_CHECK)?.takeIf { view.setting(it.key) != null }?.let { setting ->
+        view.listed.firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
             SettingEditorOf(app, view, setting, isNamed = true)
         }
         SettingsRow(app, SettingsPath.Vault, "Saved logins", "On this phone, and 1Password")

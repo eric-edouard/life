@@ -31,7 +31,6 @@ import kotlinx.serialization.Serializable
         val line: String? = null,
     ) {
         val isCustomized: Boolean get() = line != null
-        val isResettableInBatch: Boolean get() = key in RESETTABLE_KEYS
 
         /** `apply_owner_instruction` for an edited preference; null when blank or unchanged. */
         fun saveRequest(rawText: String): InstructionRequest? {
@@ -44,13 +43,6 @@ import kotlinx.serialization.Serializable
         /** Ends the active override on Life's clock (`until: now`), restoring `defaultText`. */
         fun resetRequest(): InstructionRequest? =
             line?.let { InstructionRequest(scope = scope, text = current, said = current, until = InstructionRequest.NOW, replaces = it) }
-
-        /** Copies earlier wording as a new revision replacing the active line if present. */
-        fun restoreRequest(priorText: String): InstructionRequest? = saveRequest(priorText)
-
-        companion object {
-            val RESETTABLE_KEYS = setOf("personality", "format")
-        }
     }
 
     @Serializable enum class LearnedSkillStatus {
@@ -104,10 +96,6 @@ import kotlinx.serialization.Serializable
     fun preference(key: String): Preference? = preferences.firstOrNull { it.key == key }
 
     fun skill(id: String): LearnedSkill? = skills.firstOrNull { it.id == id }
-
-    /** Only customized `personality` and `format` preferences eligible for Reset all preferences. */
-    val resettableCustomizedPreferences: List<Preference>
-        get() = preferences.filter { it.isResettableInBatch && it.isCustomized }
 
     /** Active instructions excluding `preferenceScopes`. */
     val genericLines: List<Instruction>
