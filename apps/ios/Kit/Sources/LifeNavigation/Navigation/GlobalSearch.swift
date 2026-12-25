@@ -91,21 +91,9 @@ public enum GlobalSearch {
         let appA = (a.appName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let appB = (b.appName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard appA == appB else { return false }
-        guard let dateA = parseWireInstant(a.at), let dateB = parseWireInstant(b.at) else {
+        guard let dateA = Date(wire: a.at), let dateB = Date(wire: b.at) else {
             return !a.at.isEmpty && a.at == b.at
         }
         return abs(dateA.timeIntervalSince(dateB)) <= screenStintWindowSeconds
-    }
-
-    private static func parseWireInstant(_ text: String) -> Date? {
-        do {
-            return try Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text)
-        } catch {
-            do {
-                return try Date.ISO8601FormatStyle().parse(text)
-            } catch {
-                return nil
-            }
-        }
     }
 }
