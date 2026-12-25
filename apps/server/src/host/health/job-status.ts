@@ -66,6 +66,7 @@ const NAMED_JOB_TIMEOUTS = {
   // Up to 10 minutes a person, two at a time: the first pass draws everyone.
   "watch.person-portrait": 3 * HOUR,
   "watch.pictures": undefined,
+  "watch.plugin-sources": undefined,
   "watch.poll": POLL_GRACE_MINUTES * MIN,
   "watch.process-logs": undefined,
   "watch.requests_for_owner": undefined,

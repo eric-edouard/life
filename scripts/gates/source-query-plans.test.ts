@@ -148,6 +148,7 @@ const READ_PATHS: Record<
   stints: "no: the screen read, planned as `read`",
   store: "no: the copier's app store, its reads in the copier tests",
   storeAbsent: "no: a local file's ENOENT check",
+  sync: "no: plugin source refresh over JSON-RPC, never a SQLite store",
   zoneSamples: "plan",
 };
 const METHODS = (Object.keys(READ_PATHS) as (keyof typeof READ_PATHS)[])
