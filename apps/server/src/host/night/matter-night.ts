@@ -112,8 +112,12 @@ export const runNightlyMatterSweep = async (now: Date) => {
         (ids) => {
           const skipped = new Set<string>();
           for (const j of junkSources) {
-            for (const id of j.readSkipped(ids)) {
-              skipped.add(id);
+            try {
+              for (const id of j.readSkipped(ids)) {
+                skipped.add(id);
+              }
+            } catch (e) {
+              log("run.error", { ...errorOf(e), step: "matter.junked" });
             }
           }
           return skipped;
