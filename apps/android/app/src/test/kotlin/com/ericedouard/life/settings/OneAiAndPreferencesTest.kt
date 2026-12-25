@@ -231,7 +231,9 @@ class OneAiAndPreferencesTest {
         assertTrue(SettingsPath.AiScopes.isBuilt)
 
         val settingsPagesSrc = File("src/main/kotlin/com/ericedouard/life/settings/SettingsPages.kt").readText()
-        assertTrue(settingsPagesSrc.contains("SwitchRow(\"Developer mode\""))
+        val preferencesPagesSrc = File("src/main/kotlin/com/ericedouard/life/settings/PreferencesPages.kt").readText()
+        assertTrue(preferencesPagesSrc.contains("SwitchRow(\"Developer mode\""))
+        assertFalse(settingsPagesSrc.contains("SwitchRow(\"Developer mode\""))
         assertFalse(settingsPagesSrc.contains("SwitchRow(\"Show Developer\""))
 
         val oneAiSrc = File("src/main/kotlin/com/ericedouard/life/settings/OneAIPick.kt").readText()

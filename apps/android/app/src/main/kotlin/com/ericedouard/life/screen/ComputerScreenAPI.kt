@@ -9,6 +9,7 @@ import okio.BufferedSource
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -207,7 +208,7 @@ object ComputerScreen {
             /** Words with modifiers held: a shortcut only when lowercased length is 1 UTF-16 unit, else null. */
             fun shortcut(text: String, modifiers: List<Modifier>): Input? {
                 if (modifiers.isEmpty()) return null
-                val lowered = text.lowercase()
+                val lowered = text.lowercase(Locale.ROOT)
                 return if (lowered.length == 1) key(lowered, modifiers) else null
             }
         }

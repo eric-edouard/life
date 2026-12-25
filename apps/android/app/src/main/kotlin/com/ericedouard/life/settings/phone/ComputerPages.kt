@@ -1,9 +1,8 @@
 package com.ericedouard.life.settings.phone
 
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +17,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,24 +32,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlin.math.roundToInt
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connection.ConnectionRows
@@ -55,14 +68,19 @@ import com.ericedouard.life.screen.ComputerScreen
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.screen.readComputerStill
 import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.unlock.ComputerUnlockControls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -179,37 +197,47 @@ data class ComputerState(
     }
 }
 
-/** His computer: how it is, live JPEG still thumbnail, putting it to sleep, then its settings. */
+/** His computer: how it is, live JPEG still thumbnail, unlocking and putting it to sleep, then its settings. */
 @Composable
 internal fun ComputerArea(app: App) {
     val state = app.computerState
-    val pairingId = app.store.api()?.pairingId
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
+    val pairingId = remember(pairingStatus) { app.store.api()?.pairingId }
     var still by remember(pairingId) { mutableStateOf<ImageBitmap?>(null) }
-    var foregroundTick by remember { mutableStateOf(0) }
 
     val canShowStill = state.power == ComputerState.Power.Awake && state.isLocked != true && app.isLifeReached == true
-    WhileInFront { foregroundTick++ }
-    LaunchedEffect(canShowStill, pairingId, foregroundTick) {
+    LaunchedEffect(canShowStill, pairingId, lifecycleOwner) {
         if (!canShowStill || pairingId == null) {
             still = null
             return@LaunchedEffect
         }
-        val api = app.store.api()?.takeIf { it.pairingId == pairingId } ?: return@LaunchedEffect
-        val fetched = try {
-            when (val answer = api.readComputerStill()) {
-                is ComputerScreen.Still.Picture -> withContext(Dispatchers.IO) {
-                    BitmapFactory.decodeByteArray(answer.bytes, 0, answer.bytes.size)?.asImageBitmap()
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                val api = app.store.api()?.takeIf { it.pairingId == pairingId } ?: return@repeatOnLifecycle
+                val fetched = try {
+                    when (val answer = api.readComputerStill()) {
+                        is ComputerScreen.Still.Picture -> withContext(Dispatchers.IO) {
+                            BitmapFactory.decodeByteArray(answer.bytes, 0, answer.bytes.size)?.asImageBitmap()
+                        }
+                        is ComputerScreen.Still.Nothing -> null
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: LifeError) {
+                    null
                 }
-                is ComputerScreen.Still.Nothing -> null
+                if (app.store.api()?.pairingId == pairingId) still = fetched
+                awaitCancellation()
+            } finally {
+                still = null
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: LifeError) {
-            null
         }
-        if (app.store.api()?.pairingId == pairingId) still = fetched
     }
 
+    DisposableEffect(app) {
+        onDispose { app.store.unlockStore.dismiss() }
+    }
     SettingsFrame(app, SettingsArea.Computer.title, state.line(app.isLifeReached), SettingsAsk.of(SettingsArea.Computer)) { view ->
         LaptopPicture(
             state = state,
@@ -218,17 +246,93 @@ internal fun ComputerArea(app: App) {
                 { app.pages.open(ComputerScreenPage) }
             } else null,
         )
+        ComputerUnlockControls(app, state)
         when (state.power) {
             ComputerState.Power.Awake -> {
                 Pill("See my computer", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
                     app.pages.open(ComputerScreenPage)
                 }
                 SleepNow(app)
+                ComputerLoadRow(app)
             }
             ComputerState.Power.Asleep -> Said("Wake it at the computer.")
             ComputerState.Power.Unknown -> if (app.isLifeReached == false) Said("This phone can’t reach your computer.")
         }
         AreaRows(app, view, SettingsArea.Computer)
+    }
+}
+
+/**
+ * Compact CPU / Memory / Disk row (`ComputerLoadParts.swift`, `#5409`).
+ * Orange/red memory and disk offer Ask Life actions that open in the Life thread; nothing runs cleanup directly.
+ */
+@Composable
+private fun ComputerLoadRow(app: App) {
+    val brand = Brand.current
+    var load by remember { mutableStateOf<ComputerLoad?>(null) }
+    WhileInFront {
+        while (true) {
+            load = try {
+                app.store.api()?.readComputerLoad()
+            } catch (_: LifeError) {
+                null
+            } ?: load
+            delay(60_000L)
+        }
+    }
+    val current = load ?: return
+    Row(
+        Modifier.inset.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ComputerLoad.Kind.entries.forEach { kind ->
+            val part = current[kind]
+            val alarm = part?.level == ComputerLoad.Level.Orange || part?.level == ComputerLoad.Level.Red
+            val tone = if (alarm) brand.flag else brand.muted
+            val actions = kind.askActions(part)
+            var menuOpen by remember(kind) { mutableStateOf(false) }
+            Column(
+                Modifier.weight(1f).background(brand.card, RoundedCornerShape(Brand.block)).padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BasicText(
+                    part?.let { "${it.percent}%" } ?: " ",
+                    style = heading(if (alarm) brand.flag else brand.ink),
+                    modifier = Modifier.semantics { contentDescription = kind.spoken(part) },
+                )
+                BasicText(kind.label, style = small(brand.ink))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(kind.words(part), style = small(tone))
+                    if (actions.isNotEmpty()) {
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_sparkle),
+                                    contentDescription = "Ask Life about ${kind.label.lowercase()}",
+                                    tint = tone,
+                                )
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                actions.forEach { action ->
+                                    DropdownMenuItem(
+                                        text = { Text(action.title) },
+                                        onClick = {
+                                            menuOpen = false
+                                            if (app.thread.ask(action.prompt, AskedFrom(open = "settings/computer", tab = "settings")) != null) {
+                                                app.thread.go(Jump.Target.Bottom)
+                                                app.pages.closeAll(Tab.Life)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -300,7 +404,25 @@ internal fun LaptopPicture(
                     drawCircle(brand.muted.copy(alpha = 0.45f), 5f * unit, Offset(100f * unit, 56f * unit))
                     return@Canvas
                 }
-                if (still == null) {
+                if (still != null && state.isLocked != true) {
+                    // Aspect-fit inside the laptop glass bezel (x: 25..175 of 200, y: 7..105 of 132) on black.
+                    val bx = 25f * unit
+                    val by = 7f * unit
+                    val bw = 150f * unit
+                    val bh = 98f * unit
+                    val bezel = Path().apply {
+                        addRoundRect(RoundRect(bx, by, bx + bw, by + bh, CornerRadius(5f * unit)))
+                    }
+                    clipPath(bezel) {
+                        drawRect(Color.Black, Offset(bx, by), Size(bw, bh))
+                        val scale = minOf(bw / still.width.toFloat(), bh / still.height.toFloat())
+                        val dw = (still.width * scale).roundToInt().coerceAtLeast(1)
+                        val dh = (still.height * scale).roundToInt().coerceAtLeast(1)
+                        val dx = (bx + (bw - dw) / 2f).roundToInt()
+                        val dy = (by + (bh - dh) / 2f).roundToInt()
+                        drawImage(image = still, dstOffset = IntOffset(dx, dy), dstSize = IntSize(dw, dh))
+                    }
+                } else {
                     if (state.isLocked == true) {
                         bar(84f, 53f, 32f, 26f, 6f, brand.ink)
                         drawArc(
@@ -323,22 +445,6 @@ internal fun LaptopPicture(
                         val inner = (20f * clamped / 100f).coerceAtLeast(2f)
                         bar(143f, 16f, inner, 7f, 1.5f, fill)
                     }
-                }
-            }
-            if (still != null && state.power == ComputerState.Power.Awake && state.isLocked != true) {
-                // Placed inside the laptop glass bezel (x: 25..175 of 200, y: 7..105 of 132).
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(start = 30.dp, end = 30.dp, top = 8.dp, bottom = 32.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                ) {
-                    Image(
-                        bitmap = still,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
                 }
             }
         }

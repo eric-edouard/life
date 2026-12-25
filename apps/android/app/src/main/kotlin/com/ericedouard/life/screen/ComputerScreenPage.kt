@@ -465,12 +465,7 @@ private fun InteractiveScreenSurface(
 
                                     if (!isDragging && !isPanning) {
                                         if (movedFromStart > slop) {
-                                            if (viewport.isZoomed) {
-                                                isPanning = true
-                                            } else {
-                                                // Short unzoomed drag does not start an unintended mouse drag; wait for long press.
-                                                isPanning = true
-                                            }
+                                            isPanning = true
                                         } else if (screen.canControl && now - startTime >= longPressMs) {
                                             isDragging = true
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -589,6 +584,7 @@ private class ScreenInputView(
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or
             EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
             EditorInfo.IME_ACTION_NONE
         return object : BaseInputConnection(this, false) {
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
@@ -598,8 +594,7 @@ private class ScreenInputView(
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                val count = beforeLength.coerceAtLeast(1)
-                repeat(count) { onKey("delete") }
+                if (beforeLength > 0) repeat(beforeLength.coerceAtMost(ComputerScreenView.MOST_INPUTS)) { onKey("delete") }
                 return true
             }
 
@@ -647,7 +642,6 @@ private class ScreenInputView(
 
     private fun namedKeyOf(keyCode: Int): String? = when (keyCode) {
         KeyEvent.KEYCODE_DEL -> "delete"
-        KeyEvent.KEYCODE_FORWARD_DEL -> "forwardDelete"
         KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "return"
         KeyEvent.KEYCODE_TAB -> "tab"
         KeyEvent.KEYCODE_ESCAPE -> "escape"

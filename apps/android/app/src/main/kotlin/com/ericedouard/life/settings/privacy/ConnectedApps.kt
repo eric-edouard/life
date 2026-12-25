@@ -108,7 +108,7 @@ internal fun ConnectedAppsRows(app: App, view: SettingsView) {
 
 /** One app: what it can reach, and the way to end each of its pairings. */
 data class ConnectedAppPage(val name: String) : SettingsPlace {
-    @Composable override fun Content(app: App) = SettingsFrame(app, name, ask = SettingsAsk.of(SettingsArea.Privacy)) { view ->
+    @Composable override fun Content(app: App) = SettingsFrame(app, name, ask = SettingsAsk.of(SettingsArea.Security)) { view ->
         val paired = app.store.pairedApps
         val pairings = view.pairedApps.filter { it.name == name }
         Said(
@@ -138,7 +138,7 @@ data class ConnectedAppPage(val name: String) : SettingsPlace {
 
 data object ConnectAppPage : SettingsPlace {
     @Composable override fun Content(app: App) =
-        SettingsFrame(app, "Connect an app", ask = SettingsAsk.of(SettingsArea.Privacy)) { AssistantAddress(app, it) }
+        SettingsFrame(app, "Connect an app", ask = SettingsAsk.of(SettingsArea.Security)) { AssistantAddress(app, it) }
 }
 
 /** Where an assistant adds Life, and the code that lets it in, once. */

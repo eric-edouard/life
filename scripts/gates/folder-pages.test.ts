@@ -26,8 +26,24 @@ const PAGES: { dir: string; isOrdered?: true; order?: string[] }[] = [
   { dir: "apps/voice-server/src/", isOrdered: true },
   { dir: "apps/ios/Life/" },
 ];
-/** Folders of an ordered page that no zone holds: nothing checks what they import. */
+/** Folders under a zoned tree that intentionally have no Fallow zone. */
 const NO_ZONE = ["apps/server/src/test-data/"];
+/**
+ * Trees whose subfolders must be zoned in `.fallowrc.json`:
+ * - `"explicit"`: each subfolder must have its own zone pattern (prevents silent fallback into a catch-all zone).
+ * - `"covered"`: each subfolder must be matched by at least one zone pattern (catches unzoned folders when a tree splits).
+ */
+const ZONED_TREES: { dir: string; mode: "explicit" | "covered" }[] = [
+  { dir: "apps/voice-server/src/", mode: "explicit" },
+  { dir: SERVER, mode: "explicit" },
+  { dir: `${SERVER}memory/`, mode: "explicit" },
+  { dir: `${SERVER}host/`, mode: "explicit" },
+  { dir: `${SERVER}agent-service/`, mode: "explicit" },
+  { dir: `${SERVER}sources/`, mode: "covered" },
+  { dir: `${SERVER}models/`, mode: "covered" },
+];
+const UNZONED_FIX_HINT =
+  "has no Fallow zone in .fallowrc.json — add it to scripts/gen/fallowrc.ts and run `bun scripts/gen/fallowrc.ts`";
 /** Pictures, no code. */
 const PICTURES = /\.(?:icon|xcassets)$/u;
 const ROW = /^\| `(?<name>[^`]+)`/gmu;
@@ -54,6 +70,34 @@ const zonesOf = (zones: Zone[], path: string): Zone[] => {
     ? whole
     : zones.filter(([, patterns]) => patterns.some((p) => p.startsWith(path)));
 };
+
+/** Whether any Fallow zone covers files inside `path` (either explicitly or via a parent glob). */
+const isCoveredByZone = (zones: Zone[], path: string): boolean => {
+  if (zonesOf(zones, path).length > 0) {
+    return true;
+  }
+  const probe = `${path}__probe__.ts`;
+  return zones.some(([, patterns]) =>
+    patterns.some((pattern) => new Bun.Glob(pattern).match(probe))
+  );
+};
+
+/** Each subfolder of `dir` that lacks a Fallow zone under `mode`, with a self-teaching fix hint. Pure. */
+const unzonedFoldersOf = (
+  dir: string,
+  folders: string[],
+  zones: Zone[],
+  mode: "explicit" | "covered"
+): string[] =>
+  folders
+    .map((folder) => `${dir}${folder}/`)
+    .filter((path) => !NO_ZONE.includes(path))
+    .filter((path) =>
+      mode === "explicit"
+        ? zonesOf(zones, path).length === 0
+        : !isCoveredByZone(zones, path)
+    )
+    .map((path) => `${path} ${UNZONED_FIX_HINT}`);
 
 /** What is wrong with the page of `dir`, `text`. */
 const problemsOf = (
@@ -131,7 +175,12 @@ for (const page of PAGES) {
 }
 
 /** The maps of the whole repo. */
-const MAPS = ["README.md", "docs/README.md", "docs/architecture.md"];
+const MAPS = [
+  "README.md",
+  "docs/README.md",
+  "docs/architecture.md",
+  "docs/helpers.md",
+];
 const POINTER = /\s(?:href|src|srcset)="(?<to>[^"]*)"/gu;
 const HEADING = /<h[1-6][^>]*>(?<title>[\s\S]*?)<\/h[1-6]>/gu;
 const TABLE_ROW = /^\| `(?<folder>[\w-]+\/)`.*$/gmu;
@@ -263,6 +312,47 @@ test("a map's ordinary Markdown is no dead pointer", () => {
 
 test("a folder with no zone is listed only while it has none", () => {
   expect(NO_ZONE.filter((path) => zonesOf(ZONES, path).length > 0)).toEqual([]);
+});
+
+test("every subfolder of voice-server/src and server/src zoned trees has a Fallow zone", () => {
+  const unzoned = ZONED_TREES.flatMap(({ dir, mode }) =>
+    unzonedFoldersOf(dir, foldersOf(dir), ZONES, mode)
+  );
+  expect(unzoned).toEqual([]);
+});
+
+test("a new unzoned subfolder is refused with instructions to update scripts/gen/fallowrc.ts", () => {
+  const zones: Zone[] = [
+    ["voice-shared", ["apps/voice-server/src/shared/**"], []],
+    ["agent-service", ["apps/server/src/agent-service/**"], []],
+    ["sources", ["apps/server/src/sources/**"], []],
+  ];
+  expect(
+    unzonedFoldersOf(
+      "apps/voice-server/src/",
+      ["shared", "rogue"],
+      zones,
+      "explicit"
+    )
+  ).toEqual([`apps/voice-server/src/rogue/ ${UNZONED_FIX_HINT}`]);
+  // Even under a catch-all zone like `agent-service/**`, explicit mode catches a new unzoned subfolder.
+  expect(
+    unzonedFoldersOf(
+      "apps/server/src/agent-service/",
+      ["rogue"],
+      zones,
+      "explicit"
+    )
+  ).toEqual([`apps/server/src/agent-service/rogue/ ${UNZONED_FIX_HINT}`]);
+  expect(
+    unzonedFoldersOf("apps/server/src/sources/", ["shared"], zones, "covered")
+  ).toEqual([]);
+  expect(
+    unzonedFoldersOf("apps/server/src/models/", ["rogue"], zones, "covered")
+  ).toEqual([`apps/server/src/models/rogue/ ${UNZONED_FIX_HINT}`]);
+  expect(
+    unzonedFoldersOf("apps/server/src/", ["test-data"], zones, "explicit")
+  ).toEqual([]);
 });
 
 test("a page that lost a folder, made one up, or put one after what imports it is refused", () => {

@@ -18,6 +18,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.DraftEditStore
+import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.MatterHoldLease
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
@@ -39,6 +40,12 @@ import com.ericedouard.life.matters.holdMatter
 import com.ericedouard.life.settings.openComputerSetup
 import com.ericedouard.life.settings.readDesignCatalog
 import com.ericedouard.life.thread.ThreadPage
+import com.ericedouard.life.dictation.Dictation
+import com.ericedouard.life.dictation.DictationCapture
+import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.dictation.DictationHostFailure
+import com.ericedouard.life.dictation.MediaCodecOpusEncoder
+import com.ericedouard.life.dictation.OnDeviceSpeech
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
@@ -110,6 +117,8 @@ import com.ericedouard.life.ui.Design
 import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.voice.OwnerVoice
+import com.ericedouard.life.voice.RecordVoicePage
+import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -222,11 +231,11 @@ class App(application: Application) : AndroidViewModel(application) {
         saveCursor = { store.setup.cursor = it },
     )
 
-    /** Setup fills the screen; only chat sign-in (`ReconnectNetwork`) punches through while setup is open. */
+    /** Setup fills the screen; chat sign-in (`ReconnectNetwork`) and voice teaching (`RecordVoicePage`) punch through. */
     fun isInSetup(pairedWith: PairingStatus): Boolean {
         val top = pages.top.page
-        val isChatSignIn = top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork
-        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !isChatSignIn
+        val allowsOverSetup = (top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork) || top is RecordVoicePage
+        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !allowsOverSetup
     }
 
     private val fields = FieldWords(store.askRecords)
@@ -257,6 +266,50 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** The thread's field is asked to take the keyboard, until it did. */
     var wantsField by mutableStateOf(false)
+
+    /** App-wide dictation engine keeping capture alive across `Matter -> Thread` (`#5342`). */
+    val dictationHost: DictationHost by lazy {
+        val engine = Dictation(
+            scope = viewModelScope,
+            begin = { ended ->
+                store.composerUpload()?.begin()
+                val target = dictationHost.dictation.recoveryTarget ?: "thread"
+                store.dictationCapture.begin(target, ended)
+            },
+            transcribe = { audio ->
+                val pcm = if (DictationCapture.isOggAudio(audio)) {
+                    dictationHost.dictation.state.value.activeRecoveryId?.let { id ->
+                        runCatching { store.dictationRecovery.loadPcm(id) }.getOrNull()
+                    }
+                } else {
+                    audio
+                }
+                val local = pcm?.takeIf { it.isNotEmpty() }?.let {
+                    runCatching { OnDeviceSpeech.transcribePcm(getApplication(), it) }.getOrNull()
+                }
+                if (local != null && !local.isUnsure) return@Dictation local
+                val upload = store.composerUpload() ?: run {
+                    if (local != null) return@Dictation local
+                    throw DictationHostFailure(LifeError.NotPaired)
+                }
+                val ogg = if (DictationCapture.isOggAudio(audio)) audio else MediaCodecOpusEncoder.encode(audio)
+                try {
+                    val words = upload.words(ogg, isPreview = false)
+                    Dictation.Written(words.text, isUnsure = words.isUnsure, isFromHost = true)
+                } catch (e: Throwable) {
+                    if (local != null) return@Dictation local
+                    throw DictationHostFailure(e)
+                }
+            },
+            isPermissionRefused = { store.dictationCapture.isPermissionRefused() },
+            listenAhead = { ogg ->
+                store.composerUpload()?.words(ogg, isPreview = true)
+            },
+            recoveryStore = store.dictationRecovery,
+            onCancel = { store.scope.launch { store.resetComposerUpload() } },
+        ).apply { configure(Dictation.Target.Composer, suspending = false) }
+        DictationHost(engine, store.scope) { store.resetComposerUpload() }
+    }
 
     /** True while a Settings wording editor holds half-typed changes so shares and `talk` links wait. */
     var hasUnsavedWordingEdit by mutableStateOf(false)
@@ -520,8 +573,8 @@ class App(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 store.clipAudio.clearOthers(store.currentVoicePairingId())
-                // What the app's end cut as it was copied, left open, or kept for a chat page.
-                for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR)) File(application.cacheDir, cut).deleteRecursively()
+                // What the app's end cut as it was copied, left open, kept for a chat page, or recorded as a voice sample.
+                for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR, VOICE_SAMPLE_DIR)) File(application.cacheDir, cut).deleteRecursively()
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }
             }?.let(Design::of)?.let { design = it }
         }
@@ -580,6 +633,7 @@ class App(application: Application) : AndroidViewModel(application) {
         matters.forget()
         entryToShow = null
         hasUnsavedWordingEdit = false
+        dictationHost.onPairingChanged()
         homeEventReadAt = 0L
         lastHomeThreadRead.value = null
         design = Design.builtIn
@@ -597,6 +651,7 @@ class App(application: Application) : AndroidViewModel(application) {
             store.files.dropOthers()
             store.dismissedAppearances.clear()
             store.clipAudio.clear()
+            runCatching { File(getApplication<Application>().cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
             store.homeGlance.clear()
             HomeWidget.refresh(getApplication())
         }
@@ -865,14 +920,14 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     /** A pairing link he scanned: offered on its page, opened again if he left it meanwhile. False: it is no link of Life's. */
-    fun offerPairing(link: String): Boolean = offer(link, pages::open)
+    fun offerPairing(link: String, autoStartIfFirst: Boolean = false): Boolean = offer(link, pages::open, autoStartIfFirst)
 
-    private fun offer(link: String, open: (Page) -> Unit): Boolean {
+    private fun offer(link: String, open: (Page) -> Unit, autoStartIfFirst: Boolean = false): Boolean {
         if (pairing.isUnderWay) {
             toasts.say("Still pairing. Open that link again once it’s done.")
             return true
         }
-        val isOffered = pairing.offer(link)
+        val isOffered = pairing.offer(link, autoStartIfFirst)
         // The pairing page would be behind setup: said where he is.
         if (!isOffered && isInSetup(store.pairing.status.value)) toasts.say(pairing.problem.orEmpty()) else open(PairPage)
         return isOffered
@@ -902,6 +957,14 @@ class App(application: Application) : AndroidViewModel(application) {
             is LinkAction.Screen -> open(action.screen)
             LinkAction.Pair, LinkAction.Ignore -> {}
         }
+    }
+
+    /** One explicit tap to unlock his computer over the Mac link (C3). */
+    suspend fun unlockHost(): HostUnlock.Outcome = store.unlockHost()
+
+    /** Starts an unlock on `store.scope` so closing the screen mid-unlock never drops `LeftTyped` or `Wrong`. */
+    fun launchUnlockHost() {
+        store.scope.launch { store.unlockHost() }
     }
 
     /** A `life:` ref tapped in Life's words, or linked. */

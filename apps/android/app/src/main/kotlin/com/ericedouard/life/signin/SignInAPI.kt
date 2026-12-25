@@ -6,8 +6,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.phoneOnly
+import com.ericedouard.life.connector.readable
 
 /** What the site showed after a step, and why, in Life's words with no secret in them (`SiteSignIn.Answer`). */
 @Serializable
@@ -76,21 +76,6 @@ suspend fun LifeAPI.connectOnePassword(token: String): OnePassword =
     readable(phoneOnly("/vault/1password/connect", buildJsonObject { put("token", token) }, OP_SECONDS, isSecret = true))
 
 suspend fun LifeAPI.disconnectOnePassword(): OnePassword = readable(phoneOnly("/vault/1password/disconnect", JsonObject(emptyMap()), OP_SECONDS))
-
-/** The text of a route his phone alone may call. `isSecret`: over the Mac link only. */
-internal suspend fun LifeAPI.phoneOnly(path: String, body: JsonObject?, seconds: Long, isSecret: Boolean = false): String {
-    val reply = exchange(path, body?.toString(), seconds, isSecret)
-    return when (reply.code) {
-        200 -> reply.text
-        401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, reply.code, hasGone = false)
-        403 -> throw LifeError.Failed("Your computer allows this from a phone paired by scanning its code. Pair this one again that way.", reply.code)
-        400, 409, 413 -> throw LifeError.Failed(reply.text.ifBlank { "Life refused it." }, reply.code)
-        else -> throw LifeError.Failed("Life answered ${reply.code}.", reply.code)
-    }
-}
-
-internal inline fun <reified T> readable(text: String): T =
-    runCatching { LifeAPI.json.decodeFromString<T>(text) }.getOrNull() ?: throw LifeError.Failed("Life's answer is not readable.")
 
 /** His computer opens a clean browser and waits on the site. */
 private const val SITE_SECONDS = 120L
