@@ -59,6 +59,7 @@ struct AskActionsSection: View {
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var isSend: Bool { requestForOwner?.options.first { $0.id == tapped }?.outgoing == true }
     /// His tap acts once outside Life (sends, adds an event): a failure that may have done it is never
@@ -157,28 +158,65 @@ struct AskActionsSection: View {
         return inProgress.ticked ?? Set([requestForOwner.recommended].compactMap(\.self).filter(rows.contains))
     }
 
-    /// A multi-select card's options, each ticked or not by his tap, one to a line, before Done.
+    /// A multi-select card's options, matching Level 1 `QuestionsBlock` checkboxes and surface.
     @ViewBuilder private func toggles(_ requestForOwner: RequestForOwner, look: AskLook) -> some View {
         let on = ticked(requestForOwner)
         let isLocked = !ask.isAnswerable || action.isRunning || isConfirmed
-        VStack(spacing: Metrics.Spacing.s) {
+        let now = life.now()
+        VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+            if !isLocked {
+                Text(ChoiceCheckbox.pickHint).font(.meta).foregroundStyle(Palette.muted)
+            }
             ForEach(look.answers.filter { $0.plainNo != true }, id: \.id) { option in
-                let isOn = on.contains(option.id)
-                Button {
-                    inProgress.ticked = isOn ? on.subtracting([option.id]) : on.union([option.id])
-                } label: {
-                    HStack(spacing: Metrics.Spacing.s) {
-                        Text(look.label(option)).frame(maxWidth: .infinity, alignment: .leading)
-                        Glyph(.tick, size: 14).foregroundStyle(Palette.ok).opacity(isOn ? 1 : 0)
-                            .accessibilityHidden(true)
-                    }
+                toggleRow(
+                    option,
+                    label: look.label(option),
+                    effect: requestForOwner.effect(for: option, now: now),
+                    isOn: on.contains(option.id),
+                    isLocked: isLocked
+                ) {
+                    inProgress.ticked = on.contains(option.id) ? on.subtracting([option.id]) : on.union([option.id])
                 }
-                .buttonStyle(.pill(.quiet, size: .row))
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-                .accessibilityIdentifier(AID.askAnswer(ask.ref, option.id))
-                .disabled(isLocked)
             }
         }
+    }
+
+    private func toggleRow(
+        _ option: RequestForOwner.Option,
+        label: String,
+        effect: String?,
+        isOn: Bool,
+        isLocked: Bool,
+        toggle: @escaping () -> Void
+    ) -> some View {
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.m))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Metrics.Spacing.m))
+        return Button(action: toggle) {
+            layout {
+                ChoiceCheckbox(isOn: isOn)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text(label).font(.rowTitle).foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let effect, !effect.isEmpty {
+                        Text(effect).font(.body15).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(isOn ? Palette.glass : Palette.wash)
+            .contentShape(.rect)
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: Metrics.Question.pressed))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityHint("Checkbox")
+        .accessibilityIdentifier(AID.askAnswer(ask.ref, option.id))
+        .disabled(isLocked)
     }
 
     /// An option's words on its pill: once his tap on it failed, what became of it.
@@ -207,7 +245,9 @@ struct AskActionsSection: View {
             requestForOwner.isMultiSelect
             ? [
                 AnswerPills.Answer(
-                    id: AppPillID.donePicks, label: GlanceCopy.done,
+                    id: AppPillID.donePicks,
+                    label: ChoiceCheckbox.confirmLabel(count: tickedIDs.count),
+                    icon: tickedIDs.isEmpty ? nil : .tick,
                     accessibilityDisabledReason: donePicksProofReason)
             ] : []
         let signInNetwork = ask.isAnswerable && door != nil ? requestForOwner.phoneSignInNetwork : nil
@@ -323,6 +363,7 @@ struct AskActionsSection: View {
                 + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
             recommended: signInNetwork != nil && allowRecommendation
                 ? AppPillID.signInHere : hasGuess ? AppPillID.guess : pick,
+            confirm: requestForOwner.isMultiSelect ? AppPillID.donePicks : nil,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
             hasLater: !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,

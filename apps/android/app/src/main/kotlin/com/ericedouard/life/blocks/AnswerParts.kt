@@ -4,10 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -32,15 +30,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.people.PicturesBlock
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.ChoiceCheckbox
+import com.ericedouard.life.ui.ConfirmPill
 import com.ericedouard.life.ui.CopyButton
+import com.ericedouard.life.ui.PICK_ONE_OR_MORE
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -167,7 +165,7 @@ private fun SingleChoiceCard(answer: LifeBlock.Question.Answer, isRecommended: B
     }
 }
 
-/** Multi-choice question with square checkboxes and an explicit sage green Confirm button. */
+/** Multi-choice question with shared square checkboxes and sage green Confirm pill. */
 @Composable
 private fun MultiChoiceQuestion(
     asked: LifeBlock.Question.Asked,
@@ -177,10 +175,9 @@ private fun MultiChoiceQuestion(
     val brand = Brand.current
     var picked by rememberSaveable(asked.toString()) { mutableStateOf(emptyList<String>()) }
     val ticked = picked.toSet()
-    BasicText("Pick one or more", style = small(brand.muted))
+    BasicText(PICK_ONE_OR_MORE, style = small(brand.muted))
     for (answer in ordered) {
         val isOn = answer.answer in ticked
-        val boxShape = RoundedCornerShape(6.dp)
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block))
                 .background(if (isOn) brand.tint else brand.card)
@@ -192,13 +189,7 @@ private fun MultiChoiceQuestion(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            Box(
-                Modifier.padding(top = 1.dp).size(22.dp).clip(boxShape)
-                    .then(if (isOn) Modifier.background(brand.ink) else Modifier.border(2.dp, brand.muted, boxShape)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isOn) Icon(painterResource(R.drawable.ic_tick), contentDescription = null, tint = brand.page, modifier = Modifier.size(14.dp))
-            }
+            ChoiceCheckbox(isOn = isOn, modifier = Modifier.padding(top = 1.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText(answer.answer, Modifier.weight(1f, fill = false), style = heading(brand.ink))
@@ -212,20 +203,7 @@ private fun MultiChoiceQuestion(
         if (ticked.isEmpty()) {
             Pill("None of these", primary = false) { say("None of these") }
         } else {
-            val label = if (ticked.size == 1) "Confirm" else "Confirm (${ticked.size})"
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).background(brand.ok)
-                    .clickable(role = Role.Button) { say(asked.words(ticked)) }
-                    .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(R.drawable.ic_tick), contentDescription = null, tint = brand.page, modifier = Modifier.size(16.dp))
-                BasicText(
-                    label,
-                    style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = brand.page),
-                )
-            }
+            ConfirmPill(count = ticked.size) { say(asked.words(ticked)) }
         }
     }
 }
