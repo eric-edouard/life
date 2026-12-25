@@ -148,7 +148,9 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                     read?.let { loaded ->
                         val top = if (opensOnText) null else loaded.top
                         val portrait = portraits.showing(loaded.portrait)
-                        Known(app, loaded, top, portrait)
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Known(app, loaded, top, portrait)
+                        }
                     }
                 }
                 val subjectRef = read?.party?.ref ?: ref

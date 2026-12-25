@@ -171,6 +171,27 @@ class PeopleTest {
                 revealedRestart.seedCached("person:test-ana")
                 assertNull(revealedRestart["person:test-ana"])
 
+                // Unknown hidden-in-life state fails closed for both writes and reads.
+                showsHidden = false
+                val unknownHidden = People(
+                    api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                    cache = cache,
+                    isHiddenKnown = { false },
+                )
+                assertNull(unknownHidden.read("person:unknown-hidden"))
+                assertNull(cache.read(pairingId, People.cacheKey("person:unknown-hidden")))
+                unknownHidden.seedCached("person:test-ana")
+                assertNull(unknownHidden["person:test-ana"])
+
+                // Canonical party.ref hidden check also blocks persistence even when queried by alias ref.
+                val aliasHidden = People(
+                    api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                    cache = cache,
+                    isPersonHidden = { it == "person:test-ana" },
+                )
+                assertNull(aliasHidden.read("person:alias-ana"))
+                assertNull(cache.read(pairingId, People.cacheKey("person:alias-ana")))
+
                 // forget() clears people memory + disk entries while keeping unrelated cache files.
                 restarted.forget()
                 assertNull(restarted["person:test-ana"])

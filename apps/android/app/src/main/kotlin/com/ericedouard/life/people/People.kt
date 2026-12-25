@@ -9,6 +9,8 @@ import com.ericedouard.life.answers.Party
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The people and organizations whose page he opened or an answer shows, plus per-pairing disk cache for non-hidden
@@ -20,6 +22,7 @@ class People(
     private val showsHiddenInLife: () -> Boolean = { false },
     private val hiddenEpoch: () -> Long = { 0L },
     private val isPersonHidden: (String) -> Boolean = { false },
+    private val isHiddenKnown: () -> Boolean = { true },
 ) {
     /** Null: Life answered in words, it has no page of theirs. */
     private val pages = mutableStateMapOf<String, PersonNow?>()
@@ -35,10 +38,11 @@ class People(
 
     /** Seeds `pages[ref]` synchronously from disk cache when allowed by privacy invariants. */
     fun seedCached(ref: String) {
-        if (ref in pages || isPersonHidden(ref) || showsHiddenInLife() || cache == null) return
+        if (ref in pages || !isHiddenKnown() || isPersonHidden(ref) || showsHiddenInLife() || cache == null) return
         val pairingId = api()?.pairingId ?: return
         val text = cache.read(pairingId, cacheKey(ref)) ?: return
         val page = runCatching { personNow(text) }.getOrNull() ?: return
+        if (isPersonHidden(page.party.ref)) return
         pages[ref] = page
     }
 
@@ -50,7 +54,7 @@ class People(
         val includeHidden = showsHiddenInLife()
         return try {
             val loaded = api.readPersonReach(ref)
-            if (loaded != null && api()?.pairingId == api.pairingId && epoch == hiddenEpoch() && includeHidden == showsHiddenInLife()) {
+            if (loaded != null && ref !in pages && api()?.pairingId == api.pairingId && epoch == hiddenEpoch() && includeHidden == showsHiddenInLife()) {
                 reachPages[ref] = loaded.reach
             }
             null
@@ -71,8 +75,19 @@ class People(
                 pages[ref] = page
                 if (page != null) {
                     reachPages.remove(ref)
-                    if (cache != null && !includeHidden && !showsHiddenInLife() && !isPersonHidden(ref)) {
-                        cache.write(api.pairingId, cacheKey(ref), raw)
+                    val canPersist = cache != null &&
+                        isHiddenKnown() &&
+                        !includeHidden &&
+                        !showsHiddenInLife() &&
+                        !isPersonHidden(ref) &&
+                        !isPersonHidden(page.party.ref)
+                    if (canPersist) {
+                        val key = cacheKey(ref)
+                        withContext(Dispatchers.IO) {
+                            if (api()?.pairingId == api.pairingId && epoch == hiddenEpoch() && isHiddenKnown() && !showsHiddenInLife() && !isPersonHidden(ref) && !isPersonHidden(page.party.ref)) {
+                                cache.write(api.pairingId, key, raw)
+                            }
+                        }
                     }
                 }
             }

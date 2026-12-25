@@ -90,5 +90,9 @@ class StreamingMarkdownTest {
         val linkBlocks = streamingBlocks("Open [doc](life:msg:abc")
         val linkRun = (linkBlocks.single() as MarkdownBlock.Words).words.first { it.text == "doc" }
         assertEquals("life:streaming", linkRun.link)
+
+        val webLinkBlocks = streamingBlocks("Open [site](https://example.org/part")
+        val webLinkRun = (webLinkBlocks.single() as MarkdownBlock.Words).words.first { it.text == "site" }
+        assertEquals("https://streaming.invalid", webLinkRun.link)
     }
 }

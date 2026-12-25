@@ -89,6 +89,8 @@ private class LiveMarkdownThrottle(private val scope: CoroutineScope) {
     fun cancel() {
         pending?.cancel()
         pending = null
+        throttled = ""
+        lastFlushNanos = null
     }
 }
 
@@ -97,6 +99,16 @@ private class LiveMarkdownThrottle(private val scope: CoroutineScope) {
 @Composable
 fun MarkdownWords(words: String, isAnswer: Boolean = false, isLive: Boolean = false) {
     val look = if (isAnswer) answerLook() else contextLook()
+    if (!isLive) {
+        val blocks = remember(words) { Markdown.blocks(words) }
+        SelectionContainer { Blocks(blocks, look, opensLinks = true) }
+        return
+    }
+    LiveMarkdownWords(words, look)
+}
+
+@Composable
+private fun LiveMarkdownWords(words: String, look: WordsLook) {
     val scope = rememberCoroutineScope()
     val throttle = remember(scope) { LiveMarkdownThrottle(scope) }
     val settledCache = remember {
@@ -105,27 +117,20 @@ fun MarkdownWords(words: String, isAnswer: Boolean = false, isLive: Boolean = fa
                 size > SETTLED_CACHE_LIMIT
         }
     }
-    LaunchedEffect(words, isLive) {
-        if (isLive) throttle.submit(words) else throttle.cancel()
-    }
+    LaunchedEffect(words) { throttle.submit(words) }
     DisposableEffect(throttle) { onDispose { throttle.cancel() } }
 
-    if (isLive) {
-        val source = throttle.throttled.ifEmpty { words }
-        val blocks = remember(source) {
-            val (settled, active) = splitStreamingBlocks(source)
-            buildList {
-                for (chunk in settled) {
-                    addAll(settledCache.getOrPut(chunk) { Markdown.blocks(chunk) })
-                }
-                if (active.isNotEmpty()) addAll(streamingBlocks(active))
+    val source = throttle.throttled.ifEmpty { words }
+    val blocks = remember(source) {
+        val (settled, active) = splitStreamingBlocks(source)
+        buildList {
+            for (chunk in settled) {
+                addAll(settledCache.getOrPut(chunk) { Markdown.blocks(chunk) })
             }
+            if (active.isNotEmpty()) addAll(streamingBlocks(active))
         }
-        Blocks(blocks, look, opensLinks = false)
-    } else {
-        val blocks = remember(words) { settledCache[words] ?: Markdown.blocks(words) }
-        SelectionContainer { Blocks(blocks, look, opensLinks = true) }
     }
+    Blocks(blocks, look, opensLinks = false)
 }
 
 /** A record's words exactly as written, with Copy under them (issue #4654): no Markdown is read in what someone else wrote. Their
@@ -326,6 +331,7 @@ private fun styled(runs: List<Inline>, base: TextStyle, strong: SpanStyle, look:
                 val whole = runs.drop(at).takeWhile { it.link == address && it.goesTo == first.goesTo }
                 fun addLink() {
                     whole.forEach(::add)
+                    if (!opensLinks && address == "https://streaming.invalid") return
                     first.goesTo?.let { withStyle(SpanStyle(color = brand.muted, textDecoration = TextDecoration.None)) { append(" ($it)") } }
                 }
                 if (opensLinks) withLink(LinkAnnotation.Clickable(address, TextLinkStyles(linked)) { open(address) }) { addLink() }

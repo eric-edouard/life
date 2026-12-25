@@ -441,7 +441,8 @@ class App(application: Application) : AndroidViewModel(application) {
         showsHiddenInLife = { hidden.showsHiddenInLife },
         hiddenEpoch = { hidden.epoch },
         isPersonHidden = { hiddenInLife?.personRefs?.contains(it) == true },
-    ).resetWith { forget() }
+        isHiddenKnown = { hiddenInLife != null },
+    ).resetWith { forget(clearDisk = false) }
     val matters = Matters(store::api, viewModelScope).resetWith { forget() }
     val chats = Chats(
         store::api,
