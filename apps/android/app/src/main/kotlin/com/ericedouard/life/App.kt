@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.answers.ActionState
@@ -18,6 +19,8 @@ import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isDiscarded
+import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.cards.AppointmentPage
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
@@ -25,6 +28,7 @@ import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
@@ -55,6 +59,8 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.sealedpage.ArtifactPreviewPage
+import com.ericedouard.life.sealedpage.ArtifactRef
 import com.ericedouard.life.settings.LookChanges
 import com.ericedouard.life.settings.NetworkSignIn
 import com.ericedouard.life.settings.PairPage
@@ -230,10 +236,13 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Words he typed on a notification of the thread, once: sent as if typed there. Without its pairing they wait in the field, never lost. */
     private fun replied(reply: Reply) {
+        // Drop a stale pairing's notification reply without placing its words into the new pairing's field.
+        val isIts = store.pairing.load()?.pairingId == reply.pairingId
+        store.replyStore.clear()
+        if (!isIts) return
         setup.makeWay()
         pages.closeAll(Tab.Life)
-        val isIts = store.pairing.load()?.pairingId == reply.pairingId
-        if (!isIts || thread.ask(reply.words, reply.context) == null) write(reply.words)
+        if (thread.ask(reply.words, reply.context, key = reply.key) == null) write(reply.words)
     }
 
     /** The words of `field` are Life's or on disk as an ask: gone from it at once, there too, so no crash brings them back. */
@@ -316,8 +325,13 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
+    private val faceBitmap: (com.ericedouard.life.answers.Party) -> android.graphics.Bitmap? = { party ->
+        party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() }
+    }
+
     init {
         store.showInFront = showInFront
+        store.faceBitmap = faceBitmap
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
@@ -339,7 +353,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             snapshotFlow { thread.pagesRead }.drop(1).collect {
                 tray.goAgain()
-                tray.keepSent(thread.entries.flatMap { it.files }.map { it.id }.toSet())
+                tray.keepSent(keptFileIds(thread.entries))
             }
         }
         viewModelScope.launch { store.savedLogins.offerOn(toasts, viewModelScope) }
@@ -394,6 +408,7 @@ class App(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         // Another one may have taken its place.
         if (store.showInFront === showInFront) store.showInFront = null
+        if (store.faceBitmap === faceBitmap) store.faceBitmap = null
     }
 
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
@@ -429,7 +444,7 @@ class App(application: Application) : AndroidViewModel(application) {
         discards.clear()
         fields.clear()
         tray.open()
-        evidence.words.clear()
+        evidence.forget()
         com.ericedouard.life.messaging.clearCopiedPhotos(getApplication<Application>().cacheDir)
         chats.forget()
         people.forget()
@@ -639,6 +654,18 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 }
 
+/** File IDs shown in `entries`: both sent attachments and A086 made pictures referenced in `LifeBlock.Pictures`. */
+internal fun keptFileIds(entries: List<ThreadEntry>): Set<String> = buildSet {
+    for (entry in entries) {
+        for (file in entry.files) add(file.id)
+        val answer = entry.answer ?: continue
+        for (part in AnswerPart.of(answer)) {
+            val pics = (part as? AnswerPart.Block)?.block as? LifeBlock.Pictures ?: continue
+            for (ref in pics.refs) ThreadFile.madePicture(ref)?.id?.let(::add)
+        }
+    }
+}
+
 /** The page a `life:` ref opens. A kind with a page of its own is one more case here; any other is read in Life's words. */
 fun pageOf(ref: String): Page {
     val kind = LifeRef.of(ref).kind
@@ -651,6 +678,7 @@ fun pageOf(ref: String): Page {
         kind == "message" && message != null -> ChatPage(message.chatTargetOrEmpty(), name = null, around = message.description)
         person != null -> PersonPage(person)
         Matters.hasPage(ref) -> MatterPage(ref)
+        ArtifactRef.parse(ref) != null -> ArtifactPreviewPage(ArtifactRef.parse(ref)!!)
         else -> EvidencePage(ref)
     }
 }
