@@ -360,13 +360,17 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
 });
 
-// His instructions come in one way (`applyInstruction`), so a mode or a `suppress` reaches the open matters from any
-// door: the connector's and the main session's `apply_owner_instruction` (one definition) and `bun life instructions`.
+// His instructions come in one way (`applyInstruction`, re-exported through `matter-direct`), so a mode or a `suppress`
+// reaches the open matters from any door: the connector's and the main session's `apply_owner_instruction` (one
+// definition) and `bun life instructions`.
 test("case instruction-out-reaches-open-matters-from-every-door: appendOwnerInstruction stays inside applyInstruction, which every door calls", () => {
   expect(importers(["appendOwnerInstruction"], "apply-instruction")).toEqual(
     []
   );
   expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
+    "apps/server/src/memory/matters/matter-direct.ts",
+  ]);
+  expect(importers(["applyInstruction"], "matter-direct")).toEqual([
     "apps/server/src/host/commands/instructions-command.ts",
     "apps/server/src/host/http/tools/instruction-tools.ts",
   ]);
