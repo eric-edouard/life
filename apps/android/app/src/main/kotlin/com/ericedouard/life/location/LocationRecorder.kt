@@ -8,7 +8,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import android.location.Location
 import android.location.LocationManager
 import android.location.LocationRequest
@@ -41,6 +46,27 @@ fun Context.mayLocate() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LO
 fun Context.mayAlwaysLocate() =
     mayLocate() && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+/** Persisted in-app one-tap off toggle for location fixes; defaults ON when OS permission is granted and resets on unpair. */
+class LocationSwitch(private val prefs: SharedPreferences) {
+    private val _enabled = MutableStateFlow(prefs.getBoolean(KEY, true))
+    val isEnabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    fun set(enabled: Boolean, onOff: () -> Unit = {}) {
+        prefs.edit { putBoolean(KEY, enabled) }
+        _enabled.value = enabled
+        if (!enabled) onOff()
+    }
+
+    fun reset() {
+        prefs.edit { remove(KEY) }
+        _enabled.value = true
+    }
+
+    companion object {
+        const val KEY = "locationEnabled"
+    }
+}
+
 /** Notes where the phone is, sparingly, as the iPhone's `LocationRecorder`: one fix every five minutes while the service runs with
  * Android's leave to locate (`isAllowed`), this phone has its pendant and its computer, and the pendant isn't known paused. Each
  * is sent to that computer and kept until it is there (`FixStore`). The computer finds the stays in them itself
@@ -57,7 +83,7 @@ class LocationRecorder(
 
     suspend fun run() {
         while (true) {
-            val isLocating = isAllowed() && store.pendant.recorder != null
+            val isLocating = isAllowed() && store.pendant.recorder != null && store.locationSwitch.isEnabled.value
             awake.acquire(AWAKE_MILLIS)
             val computer = store.pairing.pairing
             // Wi-Fi and cells first; the satellites only when those can't tell.
@@ -75,7 +101,8 @@ class LocationRecorder(
     }
 
     /** Whether a fix for `computer` is still one to take and keep. */
-    private fun isWanted(computer: Pairing) = store.pendant.isSyncOn && store.pendant.recorder != null && context.mayLocate() &&
+    private fun isWanted(computer: Pairing) = store.pendant.isSyncOn && store.pendant.recorder != null &&
+        store.locationSwitch.isEnabled.value && context.mayLocate() &&
         !store.pendantAlerts.saysPaused && store.pairing.pairing?.isSameComputer(computer) == true
 
     /** One try, `TRY_MILLIS` at most; null when location is off, or the fix is too vague. */

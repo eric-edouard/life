@@ -92,7 +92,7 @@ class UnlockStore(
     private var isSwitchConfirmed = false
     private var settleJob: Job? = null
 
-    private fun setPhase(next: Phase) {
+    private fun updatePhase(next: Phase) {
         phase = next
         _busy.value = next.isBusy
     }
@@ -108,7 +108,7 @@ class UnlockStore(
         isSwitchConfirmed = false
         settleJob?.cancel()
         settleJob = null
-        setPhase(Phase.Idle)
+        updatePhase(Phase.Idle)
         trouble = null
         gate = null
         passwords.sweep(keeping = next)
@@ -278,7 +278,7 @@ class UnlockStore(
         settleJob = null
         trouble = null
         gate = null
-        setPhase(Phase.Looking)
+        updatePhase(Phase.Looking)
         stayAwake()
 
         var slowJob: Job? = null
@@ -286,16 +286,16 @@ class UnlockStore(
             UnlockTry.run(
                 api = api,
                 password = {
-                    if (pairingRevision == runPairing) setPhase(Phase.Confirming)
+                    if (pairingRevision == runPairing) updatePhase(Phase.Confirming)
                     passwords.kept(activeLink, "Unlock your computer")
                 },
                 sending = {
                     if (pairingRevision == runPairing) {
-                        setPhase(Phase.Sending(isSlow = false))
+                        updatePhase(Phase.Sending(isSlow = false))
                         slowJob = scope.launch {
                             delay(slowAfterMillis)
                             if (pairingRevision == runPairing && phase is Phase.Sending) {
-                                setPhase(Phase.Sending(isSlow = true))
+                                updatePhase(Phase.Sending(isSlow = true))
                             }
                         }
                     }
@@ -303,7 +303,7 @@ class UnlockStore(
             )
         } catch (e: CancellationException) {
             slowJob?.cancel()
-            if (pairingRevision == runPairing) setPhase(Phase.Idle)
+            if (pairingRevision == runPairing) updatePhase(Phase.Idle)
             throw e
         } finally {
             slowJob?.cancel()
@@ -313,7 +313,7 @@ class UnlockStore(
 
         return when (end) {
             UnlockTry.End.Cancelled -> {
-                setPhase(Phase.Idle)
+                updatePhase(Phase.Idle)
                 HostUnlock.Outcome.Cancelled
             }
             UnlockTry.End.BiometryChanged -> {
@@ -321,7 +321,7 @@ class UnlockStore(
                 isSwitchConfirmed = false
                 updateMemory(memory.forgot(UnlockMemory.Again.BiometryChanged))
                 trouble = UnlockTrouble.BiometryChanged
-                setPhase(Phase.Idle)
+                updatePhase(Phase.Idle)
                 feel(false)
                 HostUnlock.Outcome.Failed(UnlockTrouble.BiometryChanged.title(currentBiometry))
             }
@@ -349,30 +349,30 @@ class UnlockStore(
             UnlockResult.Shows.Unlocked -> {
                 trouble = null
                 gate = null
-                setPhase(Phase.Unlocked)
+                updatePhase(Phase.Unlocked)
                 feel(true)
                 scheduleIdle(runPairing, unlockedForMillis)
                 onUnlocked()
                 HostUnlock.Outcome.Unlocked()
             }
             UnlockResult.Shows.StillUnlocking -> {
-                setPhase(Phase.Sending(isSlow = true))
+                updatePhase(Phase.Sending(isSlow = true))
                 scheduleIdle(runPairing, busyForMillis)
                 HostUnlock.Outcome.Failed("Still unlocking your computer. Try again in a moment.")
             }
             UnlockResult.Shows.AllowTyping -> {
-                setPhase(Phase.Idle)
+                updatePhase(Phase.Idle)
                 gate = Gate.AllowTyping
                 feel(false)
                 HostUnlock.Outcome.Failed("Allow Life to type on your computer in Settings.")
             }
             UnlockResult.Shows.Off -> {
-                setPhase(Phase.Idle)
+                updatePhase(Phase.Idle)
                 trouble = null
                 HostUnlock.Outcome.Failed("Unlock from phone is turned off.")
             }
             is UnlockResult.Shows.Trouble -> {
-                setPhase(Phase.Idle)
+                updatePhase(Phase.Idle)
                 trouble = shows.trouble
                 feel(false)
                 HostUnlock.Outcome.Failed(shows.trouble.title(currentBiometry))
@@ -385,7 +385,7 @@ class UnlockStore(
         settleJob = scope.launch {
             delay(afterMillis)
             if (pairingRevision == runPairing && (phase == Phase.Unlocked || phase == Phase.Sending(isSlow = true))) {
-                setPhase(Phase.Idle)
+                updatePhase(Phase.Idle)
             }
         }
     }
