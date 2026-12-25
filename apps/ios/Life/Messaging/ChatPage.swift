@@ -549,8 +549,7 @@ struct ChatPage: View {
         if page.messages.contains(where: { $0.id == message }) {
             Task { await land(on: message) }
         } else if let there = page.target.pageAround(in: chat) {
-            door.open(
-                .chatPage(ChatPagePresentation(target: there, around: message)), on: door.selectedTab,
+            door.open(.chatPage(ChatPagePresentation(target: there, around: message)), on: door.selectedTab,
                 zoom: .system)
         } else {
             Task {
@@ -563,12 +562,12 @@ struct ChatPage: View {
     /// To `message`, centred, once its page has drawn (a scroll asked before the list exists lands nowhere), then a
     /// wash on it once the scroll has settled, held 1.5 s and faded (a cross-fade, so the same under Reduce Motion).
     private func land(on message: MessageRef) async {
-        do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+        try? await Task.sleep(for: .milliseconds(80))
         isHeadedToFoot = false
         place.clearAnchors()
         page.isAtNewest = false  // a jump leaves the foot; near it, the page says so once it rests
         Motion.animate(Motion.standard) { position.scrollTo(id: message, anchor: .center) }
-        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+        try? await Task.sleep(for: .milliseconds(300))
         Motion.animate(Motion.standard) { flashed = message }
         do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
         Motion.animate(Motion.standard) { if flashed == message { flashed = nil } }

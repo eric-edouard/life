@@ -1,6 +1,7 @@
 import LifeNavigation
 import LifeUI
 import SwiftUI
+import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
 /// Life and Messaging genuinely side by side in a native horizontal paging scroll (the owner, 25 Dec 2026):

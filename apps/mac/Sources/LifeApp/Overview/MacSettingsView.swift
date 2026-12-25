@@ -214,6 +214,7 @@ struct MacSettingsView: View {
                 Text(title)
                     .font(Brand.sans(Brand.TextSize.line, isSelected ? Brand.Weight.semibold : Brand.Weight.regular))
                     .foregroundStyle(isSelected ? Brand.fg : Brand.muted)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
                 if let badge {
                     Text("\(badge)")

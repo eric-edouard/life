@@ -42,11 +42,13 @@ internal final class LifeReachability {
     deinit {}
 
     internal var isPaired: Bool { pairedOrigin != nil }
+    /// The active pairing's read target (`origin` + optional `clientID`), with no generation.
+    internal var pairedTarget: PairingTarget? {
+        pairedOrigin.map { PairingTarget(origin: $0, clientID: pairedClientID) }
+    }
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
     internal var pairedLife: PairedLife? {
-        pairedOrigin.map {
-            PairedLife(target: PairingTarget(origin: $0, clientID: pairedClientID), generation: generation.current)
-        }
+        pairedTarget.map { PairedLife(target: $0, generation: generation.current) }
     }
     /// Whether the phone has a network path at all; back, the reads are made again.
     internal var hasPath: Bool { path.network != .none }
