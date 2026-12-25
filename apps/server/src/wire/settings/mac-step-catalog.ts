@@ -93,17 +93,16 @@ export const SETUP_CATALOG = {
       name: "ChatGPT (Codex)",
     },
     {
-      fig: "$5 to $20",
-      figSmall: "a month, by use",
+      fig: "pay as you go",
       id: "openrouter",
-      line: "Recommended for low-cost memory. Ask Life needs a separate agent account. OpenRouter bills separately and sends your words only to providers running DeepSeek Flash with zero data retention.",
-      name: "DeepSeek Flash",
+      line: "Runs everything, no plan needed. No company keeps your words. Uses zero data retention hosts outside Anthropic and OpenAI.",
+      name: "OpenRouter",
     },
     {
       fig: "",
       id: "both",
-      line: "Use DeepSeek via OpenRouter for memory and sign in to Claude for agents.",
-      name: "Claude and DeepSeek",
+      line: "Use OpenRouter for memory and sign in to Claude for agents.",
+      name: "Claude and OpenRouter",
     },
   ],
   automationActs: AUTOMATION_ACTS.map((id) => ({

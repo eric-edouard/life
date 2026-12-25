@@ -181,15 +181,31 @@ async function readOpenRouterSpending(
   turns: ReturnType<typeof turnsEndedIn>,
   today: string | undefined
 ) {
+  // Tasks a turn delegated ran on accounts of their own.
+  const onIt = turns
+    .filter(
+      (t) =>
+        t.model?.startsWith("openrouter/") === true ||
+        t.model?.includes(":openrouter/") === true
+    )
+    .map((t) => ({ ...t, delegated_usd: null }));
+  // Billed OpenRouter Pi turns are already counted in `agents`; exclude them from `memoryAndVoice` so they are never double-counted.
+  const agentBilledByDay = new Map<string, number>();
+  for (const t of onIt) {
+    if (typeof t.cost_usd === "number") {
+      const day = t.ended_at.slice(0, 10);
+      agentBilledByDay.set(day, (agentBilledByDay.get(day) ?? 0) + t.cost_usd);
+    }
+  }
   const rows = held.flatMap(({ byProvider, day }) =>
     byProvider
       .filter((p) => p.provider === "openrouter")
-      .map((p) => ({ ...p, day }))
+      .map((p) => ({
+        ...p,
+        billedUsd: Math.max(0, p.billedUsd - (agentBilledByDay.get(day) ?? 0)),
+        day,
+      }))
   );
-  // Tasks a turn delegated ran on accounts of their own.
-  const onIt = turns
-    .filter((t) => t.model?.includes(":openrouter/") === true)
-    .map((t) => ({ ...t, delegated_usd: null }));
   const engine = readEngine();
   const usesOpenRouter =
     engine === "openrouter" || rows.length > 0 || onIt.length > 0;

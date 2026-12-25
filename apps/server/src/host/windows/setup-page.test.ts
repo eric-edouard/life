@@ -1549,7 +1549,7 @@ test.skipIf(!browser)(
       const flash = page.locator('[data-ai="openrouter"]');
       expect(await flash.isVisible()).toBe(true);
       expect(await flash.textContent()).toContain(
-        "Recommended for low-cost memory"
+        "Runs everything, no plan needed"
       );
       expect(await flash.textContent()).toContain(
         "providers running DeepSeek Flash with zero data retention"
