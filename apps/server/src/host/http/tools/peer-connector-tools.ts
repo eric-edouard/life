@@ -47,14 +47,19 @@ export const READ_CONNECTED_LIVES = connectorTool({
     const filteredPeers = allPeers.filter((p) => {
       if (args.peer !== undefined) {
         const q = args.peer.toLowerCase();
-        return (
+        const matchesPeer =
           p.endpointId === args.peer ||
           p.name.toLowerCase() === q ||
-          p.personRef?.toLowerCase() === q
-        );
+          p.personRef?.toLowerCase() === q;
+        if (!matchesPeer) {
+          return false;
+        }
       }
-      if (args.personRef !== undefined) {
-        return p.personRef?.toLowerCase() === args.personRef.toLowerCase();
+      if (
+        args.personRef !== undefined &&
+        p.personRef?.toLowerCase() !== args.personRef.toLowerCase()
+      ) {
+        return false;
       }
       return true;
     });
@@ -120,6 +125,9 @@ const logConnectedLifeTap = (ref: string, what: string) => {
 async function handleInvite(args: ManageArgs) {
   if (args.name === undefined || args.name === "") {
     throw notDone("creating an invite needs your display name (`name`).");
+  }
+  if (off("connector") !== undefined) {
+    throw notDone("connector is off; turn it on before connecting a Life.");
   }
   const { mac } = await macLinkAddress();
   const { code, expires } = createPeerInvite({

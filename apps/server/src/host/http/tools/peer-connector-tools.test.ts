@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { McpServer } from "@modelcontextprotocol/server";
 
+import { writeJson } from "../../../core/files";
 import { SECRET_DIRS } from "../../../core/secret";
+import { SETTINGS } from "../../../core/settings";
 import {
   appendPeerExchange,
   recordPairedPeer,
@@ -100,6 +102,46 @@ describe("Connected Lives connector tools", () => {
       exchanges: [{ exchangeId: "pex_2" }],
       peers: [{ name: "Sam" }],
     });
+
+    const mismatchedBoth = await READ_CONNECTED_LIVES.run(
+      { peer: "Sam", personRef: "people/leo.md" },
+      phoneCaller
+    );
+    expect(mismatchedBoth).toMatchObject({ exchanges: [], peers: [] });
+  });
+
+  test("manage_connected_life refuses invalid join tokens and connector-off invite/join", async () => {
+    await expect(
+      MANAGE_CONNECTED_LIFE.run(
+        { action: "join", name: "Maya", token: "not-a-valid-token" },
+        phoneCaller
+      )
+    ).rejects.toThrow("invite code is not valid");
+
+    const prevSettings = existsSync(SETTINGS)
+      ? readFileSync(SETTINGS, "utf-8")
+      : null;
+    writeJson(SETTINGS, { connector: { off: true } });
+    try {
+      await expect(
+        MANAGE_CONNECTED_LIFE.run(
+          { action: "invite", name: "Maya" },
+          phoneCaller
+        )
+      ).rejects.toThrow("connector is off");
+      await expect(
+        MANAGE_CONNECTED_LIFE.run(
+          { action: "join", name: "Maya", token: "anything" },
+          phoneCaller
+        )
+      ).rejects.toThrow("connector is off");
+    } finally {
+      if (prevSettings === null) {
+        rmSync(SETTINGS, { force: true });
+      } else {
+        writeFileSync(SETTINGS, prevSettings);
+      }
+    }
   });
 
   test("manage_connected_life refuses non-phone callers and enforces confirmed disconnect", async () => {
