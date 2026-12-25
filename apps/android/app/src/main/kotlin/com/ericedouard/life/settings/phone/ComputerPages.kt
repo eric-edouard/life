@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,6 +48,9 @@ import com.ericedouard.life.settings.sleepHost
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
@@ -174,11 +184,86 @@ internal fun ComputerArea(app: App) {
                     app.pages.open(ComputerScreenPage)
                 }
                 SleepNow(app)
+                ComputerLoadRow(app)
             }
             ComputerState.Power.Asleep -> Said("Wake it at the computer.")
             ComputerState.Power.Unknown -> if (app.isLifeReached == false) Said("This phone can’t reach your computer.")
         }
         AreaRows(app, view, SettingsArea.Computer)
+    }
+}
+
+/**
+ * Compact CPU / Memory / Disk row (`ComputerLoadParts.swift`, `#5409`).
+ * Orange/red memory and disk offer Ask Life actions that open in the Life thread; nothing runs cleanup directly.
+ */
+@Composable
+private fun ComputerLoadRow(app: App) {
+    val brand = Brand.current
+    var load by remember { mutableStateOf<ComputerLoad?>(null) }
+    WhileInFront {
+        while (true) {
+            load = try {
+                app.store.api()?.readComputerLoad()
+            } catch (_: LifeError) {
+                null
+            } ?: load
+            delay(60_000L)
+        }
+    }
+    val current = load ?: return
+    Row(
+        Modifier.inset.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        ComputerLoad.Kind.entries.forEach { kind ->
+            val part = current[kind]
+            val alarm = part?.level == ComputerLoad.Level.Orange || part?.level == ComputerLoad.Level.Red
+            val tone = if (alarm) brand.flag else brand.muted
+            val actions = kind.askActions(part)
+            var menuOpen by remember(kind) { mutableStateOf(false) }
+            Column(
+                Modifier.weight(1f).background(brand.card, RoundedCornerShape(Brand.block)).padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BasicText(
+                    part?.let { "${it.percent}%" } ?: " ",
+                    style = heading(if (alarm) brand.flag else brand.ink),
+                    modifier = Modifier.semantics { contentDescription = kind.spoken(part) },
+                )
+                BasicText(kind.label, style = small(brand.ink))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(kind.words(part), style = small(tone))
+                    if (actions.isNotEmpty()) {
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_sparkle),
+                                    contentDescription = "Ask Life about ${kind.label.lowercase()}",
+                                    tint = tone,
+                                )
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                actions.forEach { action ->
+                                    DropdownMenuItem(
+                                        text = { Text(action.title) },
+                                        onClick = {
+                                            menuOpen = false
+                                            if (app.thread.ask(action.prompt, AskedFrom(open = "settings/computer", tab = "settings")) != null) {
+                                                app.thread.go(Jump.Target.Bottom)
+                                                app.pages.closeAll(Tab.Life)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

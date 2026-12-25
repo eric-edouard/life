@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.WireInstant
 import java.time.Instant
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** Life's answer to `read_instructions`: how he told Life to behave, in force now by scope, then what he replaced or
@@ -15,6 +16,8 @@ import kotlinx.serialization.Serializable
     val defaults: List<InstructionDefault> = emptyList(),
     /** Structured response preferences (`personality`, `format`), filtered out of generic instructions (#5416). */
     val preferences: List<Preference> = emptyList(),
+    /** Learned skills from scoped feedback (`#5462`), decoded with unknown-status tolerance. */
+    val skills: List<LearnedSkill> = emptyList(),
 ) {
     @Serializable data class Group(val lines: List<Instruction> = emptyList())
 
@@ -26,12 +29,73 @@ import kotlinx.serialization.Serializable
         val defaultText: String = "",
         val current: String = "",
         val line: String? = null,
+    ) {
+        val isCustomized: Boolean get() = line != null
+
+        /** `apply_owner_instruction` for an edited preference; null when blank or unchanged. */
+        fun saveRequest(rawText: String): InstructionRequest? {
+            val trimmed = rawText.trim()
+            if (trimmed.isEmpty() || trimmed == current) return null
+            if (trimmed == defaultText) return resetRequest()
+            return InstructionRequest(scope = scope, text = trimmed, said = trimmed, replaces = line)
+        }
+
+        /** Ends the active override on Life's clock (`until: now`), restoring `defaultText`. */
+        fun resetRequest(): InstructionRequest? =
+            line?.let { InstructionRequest(scope = scope, text = current, said = current, until = InstructionRequest.NOW, replaces = it) }
+    }
+
+    @Serializable enum class LearnedSkillStatus {
+        @SerialName("active") Active,
+        @SerialName("disabled") Disabled,
+        @SerialName("removed") Removed,
+        @SerialName("unknown") Unknown,
+    }
+
+    @Serializable enum class SkillChangeKind {
+        @SerialName("disabled") Disabled,
+        @SerialName("edited") Edited,
+        @SerialName("enabled") Enabled,
+        @SerialName("removed") Removed,
+    }
+
+    @Serializable data class SkillChange(
+        val id: String,
+        val revision: String,
+        val kind: SkillChangeKind,
+        val text: String? = null,
     )
+
+    @Serializable data class LearnedSkill(
+        val id: String,
+        val at: String,
+        val description: String,
+        val text: String,
+        val reason: String,
+        val refs: List<String> = emptyList(),
+        val status: LearnedSkillStatus = LearnedSkillStatus.Unknown,
+    ) {
+        /** `apply_owner_instruction` payload for toggling, editing, removing, or restoring a learned skill. */
+        fun request(kind: SkillChangeKind, newText: String? = null): InstructionRequest? {
+            if (status == LearnedSkillStatus.Unknown) return null
+            if (status == LearnedSkillStatus.Removed && kind != SkillChangeKind.Enabled) return null
+            return InstructionRequest(
+                scope = id,
+                text = description,
+                said = description,
+                skillChange = SkillChange(id = id, revision = at, kind = kind, text = newText),
+            )
+        }
+    }
 
     val inForce: List<Instruction> get() = groups.flatMap { it.lines }
 
     /** Exact server scopes owned by structured Preferences so they aren't edited twice (#5416). */
     val preferenceScopes: Set<String> get() = preferences.mapTo(mutableSetOf()) { it.scope }
+
+    fun preference(key: String): Preference? = preferences.firstOrNull { it.key == key }
+
+    fun skill(id: String): LearnedSkill? = skills.firstOrNull { it.id == id }
 
     /** Active instructions excluding `preferenceScopes`. */
     val genericLines: List<Instruction>
@@ -166,6 +230,7 @@ private val EXCEPTIONS = setOf("alert", "batch", "interrupt", "later", "quiet")
     val until: String? = null,
     val replaces: String? = null,
     val restore: String? = null,
+    val skillChange: InstructionsView.SkillChange? = null,
 ) {
     companion object {
         const val NOW = "now"
