@@ -9,7 +9,7 @@ import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
-const CATALOG = 6;
+const CATALOG = 7;
 
 /** A phone number's allowed characters; dialable when it holds 7 to 15 digits. */
 const PHONE_NUMBER = /^\+?[\d\s().-]+$/;
@@ -121,6 +121,41 @@ const contactShapeOf = (body: unknown): unknown => {
   return body;
 };
 
+const isWebUrl = (raw: string): boolean => {
+  try {
+    const parsed = new URL(raw);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      parsed.hostname.length > 0
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** One web link card: safe http(s) URL, optional title, standout keyFact, and short line. */
+const LinkItem = z
+  .object({
+    keyFact: z.string().trim().min(1).max(80).optional(),
+    line: z.string().trim().min(1).max(200).optional(),
+    title: z.string().trim().min(1).max(120).optional(),
+    url: z.string().trim().min(1).max(2000).refine(isWebUrl, {
+      message: "a link `url` must be an http or https URL",
+    }),
+  })
+  .strict();
+
+/** Single link object `{url, ...}` normalizes to `{links: [...]}` so one or several share one shape. */
+const linksShapeOf = (body: unknown): unknown => {
+  if (!isRecord(body) || body.links !== undefined) {
+    return body;
+  }
+  if (body.url !== undefined) {
+    return { links: [body] };
+  }
+  return body;
+};
+
 /**
  * The two spellings of a question that say exactly one thing, read into the shape the phone draws before the checks: a
  * plain question with its `name`, `question` or `several` beside `answers` is one of `questions`, and a bare string among
@@ -189,25 +224,24 @@ export const BLOCKS = {
       "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_pending_owner_requests` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref), a matter, or `life:voices` (folds all waiting voices into one tappable row that opens the voice naming flow directly; never list voice refs one by one); an ask his Later holds, a closed card, a unit or a message is never drawn. Or the reminders he asks for, each `life:` and its id, a second block past 8. Each row shows its title, question and date: never list them again in words",
     since: 1,
   },
-  /** Words for someone in front of him, in their language (`lang`), with his own (`mine`). */
-  phrase: {
-    body: z
-      .object({
-        lang: z.string().min(2).max(20),
-        mine: z.string().trim().min(1).max(400),
-        text: z.string().trim().min(1).max(280),
-        to: z.string().trim().min(1).max(80).optional(),
-      })
-      .strict(),
+  /** One or several web links drawn as tappable LinkCards (threads, reports, PRs, bookings, pages). */
+  links: {
+    body: z.preprocess(
+      linksShapeOf,
+      z
+        .object({
+          links: z.array(LinkItem).min(1).max(8),
+        })
+        .strict()
+    ),
     example: {
-      lang: "th",
-      mine: "Thank you",
-      text: "ขอบคุณ",
-      to: "the driver",
+      line: "Review summary and deployment notes",
+      title: "Release check",
+      url: "https://github.com/example/repo/pull/42",
     },
     guide:
-      "words for him to say to someone: `lang`, `text` in that language, `mine` in his, optional `to`",
-    since: 1,
+      "one or several web links to surface as tappable cards (agent threads, published reports, PRs, bookings, pages) instead of bare URLs: `{url, title?, keyFact?, line?}` or `{links: [...]}` (1 to 8), `url` an `http`/`https` URL; optional `title`, `keyFact` (one standout fact like a time or price), `line` (one short line)",
+    since: 7,
   },
   /** Photos Life holds, as file refs. */
   pictures: {
@@ -307,26 +341,17 @@ export const BLOCKS = {
   },
   /**
    * Life's settings, drawn by the phone (`keys`: only those, each a setting's key or a page the phone holds itself,
-   * `PHONE_PAGES`; none: a row to Settings); `offer`, one setting offered at the moment it
-   * helps, drawn as a single switch: `key` the setting, `label` the question ("Keep Sam quiet until Monday?"), sent as
-   * his words on a tap.
+   * `PHONE_PAGES`; none: a row to Settings).
    */
   settings: {
     body: z
       .object({
         keys: z.array(z.enum(SETTINGS_BLOCK_KEYS)).max(20).optional(),
-        offer: z
-          .object({
-            key: z.string().min(1).max(60),
-            label: z.string().trim().min(1).max(80),
-          })
-          .strict()
-          .optional(),
       })
       .strict(),
     example: { keys: ["phone.appearance", "connection"] },
     guide:
-      "Life's settings: optional `keys`: settings' keys as `read_settings` lists them, or a page of his phone (`permissions`, `connection`, `diagnostics`, `phone-backup`, `pair`); optional `offer`, `{key, label}`: one setting offered as a switch at the moment it helps, like \"Keep Sam quiet until Monday?\"",
+      "Life's settings: optional `keys`: settings' keys as `read_settings` lists them, or a page of his phone (`permissions`, `connection`, `diagnostics`, `phone-backup`, `pair`)",
     since: 1,
   },
   /**
@@ -369,43 +394,6 @@ export const BLOCKS = {
     guide:
       'a bespoke interactive HTML/CSS/SVG/local-JS visual when layout, charts, comparisons, diffs or breakdowns beat prose (never wrap a short plain answer): `html` (inner fragment only, no `<html>`/`<head>`/`<body>`, <=64 KB UTF-8; host injects Life\'s light/dark CSS tokens `--bg`, `--fg`, `--card`, `--tile`, `--muted`, `--flag`, `--ai`, `--ok`, `--tint`, `--block-radius` and helpers `.card`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.pill`, `.quote`; phone-first 340-390pt, zero horizontal scroll, >=44pt touch targets, zero borders/shadows, tabular numbers, no em-dashes, zero external URLs or CDN scripts), `fallback` (concise plain summary <=1 KB UTF-8 shown if WebKit is unavailable), optional `title`, optional `refs` (up to 20 `life:<ref>` read-only refs that `<a href="life:...">` links inside `html` may open on a tap)',
     since: 5,
-  },
-  /**
-   * People he may mean, drawn as faces he taps; a tap sends `<name> (<line>)` as his words, and the same person is
-   * named once.
-   */
-  which_person: {
-    body: z
-      .object({
-        people: z
-          .array(
-            z
-              .object({
-                line: z.string().trim().min(1).max(80),
-                name: z.string().trim().min(1).max(80),
-              })
-              .strict()
-          )
-          .min(2)
-          .max(4)
-          .refine(
-            (p) =>
-              new Set(p.map((x) => `${x.name} (${x.line})`)).size === p.length,
-            {
-              message: "each person once",
-            }
-          ),
-      })
-      .strict(),
-    example: {
-      people: [
-        { line: "Google contact", name: "Kit Moreau" },
-        { line: "your sister", name: "Kit Laurent" },
-      ],
-    },
-    guide:
-      '`people`, 2 to 4, each `name` and `line`: who they are or where Life knows them from, like "Google contact" or "your sister"; drawn as faces he taps, the name and its line sent as his words, `<name> (<line>)`; the question itself in your words just before it',
-    since: 2,
   },
 } as const;
 export type BlockKind = keyof typeof BLOCKS;

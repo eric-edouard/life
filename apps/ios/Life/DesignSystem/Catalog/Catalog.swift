@@ -156,6 +156,30 @@ struct CatalogView: View {
                     }
                 }
             },
+            Sample("ChoiceCheckbox") {
+                section("Multi-select checkbox and confirm pills (Level 1 + Level 2)") {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        ChoiceCheckbox(isOn: false)
+                        ChoiceCheckbox(isOn: true)
+                    }
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Button {
+                        } label: {
+                            HStack(spacing: Metrics.Spacing.xs) {
+                                Glyph(.tick, size: 15)
+                                Text(ChoiceCheckbox.confirmLabel(count: 1))
+                            }
+                        }.buttonStyle(.pill(.done, size: .compact, isCompactWidth: true))
+                        Button {
+                        } label: {
+                            HStack(spacing: Metrics.Spacing.xs) {
+                                Glyph(.tick, size: 15)
+                                Text(ChoiceCheckbox.confirmLabel(count: 2))
+                            }
+                        }.buttonStyle(.pill(.done, size: .compact, isCompactWidth: true))
+                    }
+                }
+            },
             Sample("QuietChip", route: ("blocks", 1)) {
                 section("Chips") {
                     HStack {
@@ -425,8 +449,17 @@ struct CatalogView: View {
                     ),
                 ])
             },
-            Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
-                PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
+            Sample("LinksBlock", model: .links) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    if let pr = URL(string: "https://github.com/example/repo/pull/42") {
+                        LinkCard(url: pr, line: "Review summary and deployment notes", title: "Release check")
+                            .allowsHitTesting(false)
+                    }
+                    if let report = URL(string: "https://example.test/report") {
+                        LinkCard(url: report, line: "Published report and summary", title: "Weekly audit")
+                            .allowsHitTesting(false)
+                    }
+                }
             },
             Sample("PlaceBlock", route: ("asks", 8), model: .place) {
                 // Through an answer's maps chips: every maps app, as the gallery counts them, then this phone's.
@@ -434,7 +467,6 @@ struct CatalogView: View {
                 PlaceAnswer(place: place)
                 PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
             },
-            Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
             Sample("RichVisualView", model: .visual) {
                 RichVisualView(
                     visual: LifeBlock.Visual(

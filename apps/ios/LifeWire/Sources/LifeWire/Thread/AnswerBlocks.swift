@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 6), the source of truth: change that file first, then this.
+// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 7), the source of truth: change that file first, then this.
 
 /// One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON
 /// (`wire/answer-blocks.ts`, the one catalog). The server requests every block before the phone sees it; this reads the
@@ -38,10 +38,17 @@ public enum LifeBlock: Equatable, Sendable {
             return URL(string: "tel:\(hasPlus ? "+" : "")\(digits)")
         }
     }
-    public struct Phrase: Equatable, Sendable, Identifiable {
-        public var id: String { text }
-        public let lang, mine, text: String
-        public let to: String?
+    /// One web link card: safe http(s) URL with optional title, keyFact and short line.
+    public struct WebLink: Equatable, Sendable, Identifiable {
+        public var id: String { "\(url.absoluteString)|\(title ?? "")" }
+        public let url: URL
+        public let title: String?
+        public let keyFact: String?
+        public let line: String?
+
+        public init(url: URL, title: String? = nil, keyFact: String? = nil, line: String? = nil) {
+            (self.url, self.title, self.keyFact, self.line) = (url, title, keyFact, line)
+        }
     }
     public struct Place: Equatable, Sendable {
         public let address, name: String
@@ -97,10 +104,6 @@ public enum LifeBlock: Equatable, Sendable {
     public struct SettledQuestion: Equatable, Sendable {
         public let entry: Int
         public let name, how: String?
-    }
-    /// One setting offered where it helps: `key` the setting, `label` the question, sent as his words on a tap.
-    public struct Offer: Equatable, Sendable {
-        public let key, label: String
     }
     public struct Visual: Equatable, Sendable {
         public static let maxHTMLBytes = 64_000
@@ -181,17 +184,15 @@ public enum LifeBlock: Equatable, Sendable {
     }
     case contact([Contact])
     case items([String])
-    case phrase(Phrase)
+    case links([WebLink])
     case pictures([String])
     case place(Place)
     case questions([Question])
-    case settings(keys: [String]?, offer: Offer?)
+    case settings(keys: [String]?)
     case visual(Visual)
-    /// Several people a name could be, drawn as face tiles; a tap sends the tile's words, `<name> (<line>)`, as his words.
-    case whichPerson([Party])
 
     /// The version of Life's blocks this phone draws, sent with every ask.
-    public static let catalog = 6
+    public static let catalog = 7
 
     public init?(kind: String, json: Data) {
         guard let body = try? JSONSerialization.jsonObject(with: json, options: .fragmentsAllowed) else { return nil }
@@ -207,24 +208,18 @@ public enum LifeBlock: Equatable, Sendable {
             guard let contacts = Self.contacts(o) else { return nil }
             self = .contact(contacts)
         case "items": self = .items(refs(body))
+        case "links":
+            guard let links = Self.links(o) else { return nil }
+            self = .links(links)
         case "pictures": self = .pictures(strings(body) ?? [])
         case "settings":
-            let offer = (o["offer"] as? [String: Any]).flatMap { o in
-                (o["key"] as? String).flatMap { key in (o["label"] as? String).map { Offer(key: key, label: $0) } }
-            }
-            self = .settings(keys: strings(o["keys"]), offer: offer)
+            self = .settings(keys: strings(o["keys"]))
         case "place":
             guard let name = string("name"), let address = string("address") else { return nil }
             self = .place(Place(address: address, name: name))
-        case "phrase":
-            guard let lang = string("lang"), let mine = string("mine"), let text = string("text") else { return nil }
-            self = .phrase(Phrase(lang: lang, mine: mine, text: text, to: string("to")))
         case "question":
             guard let questions = Self.questions(o) else { return nil }
             self = .questions(questions)
-        case "which_person":
-            guard let people = Self.people(o["people"]) else { return nil }
-            self = .whichPerson(people)
         case "visual":
             guard let rawHTML = string("html")?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !rawHTML.isEmpty,
@@ -290,6 +285,41 @@ public enum LifeBlock: Equatable, Sendable {
         return parsed.count == items.count ? parsed : nil
     }
 
+    /// A `links` body's web links (1 to 8): accepts `{links: [...]}` or a single `{url, ...}`, strictly http(s).
+    private static func links(_ body: [String: Any]) -> [WebLink]? {
+        let items: [[String: Any]]
+        if let list = body["links"] as? [[String: Any]] {
+            items = list
+        } else if body["links"] == nil, body["url"] != nil {
+            items = [body]
+        } else {
+            return nil
+        }
+        guard !items.isEmpty, items.count <= 8 else { return nil }
+        let parsed = items.compactMap { item -> WebLink? in
+            guard
+                let rawURL = (item["url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !rawURL.isEmpty, rawURL.count <= 2000,
+                let url = URL(string: rawURL),
+                let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                let host = url.host(), !host.isEmpty
+            else { return nil }
+            func opt(_ key: String, max: Int) -> String? {
+                guard let value = (item[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    !value.isEmpty, value.count <= max
+                else { return nil }
+                return value
+            }
+            return WebLink(
+                url: url,
+                title: opt("title", max: 120),
+                keyFact: opt("keyFact", max: 80),
+                line: opt("line", max: 200)
+            )
+        }
+        return parsed.count == items.count ? parsed : nil
+    }
+
     /// A `question` body's questions; nil when it asks none (it only settles older ones) or one does not read whole.
     private static func questions(_ body: [String: Any]) -> [Question]? {
         if let answers = (body["answers"] as? [Any])?.compactMap({ $0 as? String }), Set(answers).count >= 2 {
@@ -326,26 +356,6 @@ public enum LifeBlock: Equatable, Sendable {
             }
         }
     }
-
-    /// A `which_person` body's people: each a `Party` with an `unknown:` ref, two at least. A tile may name someone Life
-    /// does not hold (a contact), so its ref is `unknown:` plus its words, `<name> (<line>)` (`whichPersonWords`). Nil
-    /// when any of them is missing, so a block that does not read whole is dropped; a name twice is the server's to
-    /// refuse.
-    private static func people(_ value: Any?) -> [Party]? {
-        guard let tiles = value as? [[String: Any]] else { return nil }
-        let people = tiles.compactMap { tile -> Party? in
-            guard let name = tile["name"] as? String, !name.isEmpty,
-                let line = tile["line"] as? String, !line.isEmpty
-            else { return nil }
-            return Party(
-                ref: "unknown:\(name) (\(line))", name: name, kind: .person, line: line, picture: nil)
-        }
-        guard people.count == tiles.count, people.count >= 2 else { return nil }
-        return people
-    }
-
-    /// What a `which_person` tile's tap sends as his words: `<name> (<line>)`, its ref without the `unknown:`.
-    public static func whichPersonWords(of party: Party) -> String { "\(party.name) (\(party.line ?? ""))" }
 }
 
 extension ThreadFile {

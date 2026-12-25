@@ -602,27 +602,8 @@ import XCTest
     }
 }
 
-/// H1: a phrase to show someone fills its turn when tapped, the field faded; a tap on it brings the field back.
+/// M2c live replacement retry over the Pendant sheet.
 @MainActor final class H1PhraseFillsItsTurnTests: FlowTest {
-    func testPhraseFillsItsTurn() {
-        launch("H1")
-        askLife()
-        let phrase = app.staticTexts["Um bilhete para a cidade velha, por favor."]
-        appears(phrase, "the phrase")
-        phrase.tap()
-        let pendant = app.buttons["Pendant, not recording"]
-        vanishes(pendant, "the top controls, faded")
-        app.buttons["Um bilhete para a cidade velha, por favor."].tap()
-        appears(pendant, "the top controls again")
-        // The Pendant opens through the door, the one sheet over the thread.
-        pendant.tap()
-        appears(element("pendant.sheet"), "the Pendant sheet")
-        // Replace opens over the Pendant: the door's next level.
-        tap("pendant.settings.section")
-        tap("pendant.replace")
-        appears(app.staticTexts["Replace"], "the Replace sheet over the Pendant")
-    }
-
     /// M2c live replacement retry: Replace this pendant -> confirm -> Found -> Not paired -> Try again retains the same
     /// device (without rescanning) and reaches Paired cleanly (never spinning indefinitely).
     func testReplacementRetryRetainsDeviceAndRecovers() {

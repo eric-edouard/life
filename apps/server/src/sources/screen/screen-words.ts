@@ -1,5 +1,4 @@
 import { DAY } from "../../core/clock";
-import { redact, SECRET_LINE, SECRET_LINE_REMOVED } from "../../core/redact";
 import { withReadOnlyDb } from "../../core/sqlite";
 import type { ScreenWords } from "../archive/archive-store";
 import {
@@ -79,52 +78,103 @@ export const appsLeftOut = (his: readonly string[] = []) => [
   ...his,
 ];
 
+/** Known browsers (bundle id, Windows executable, or app name) where private/incognito titles are skipped. */
+const BROWSER_APPS = [
+  "com.apple.safari",
+  "com.google.chrome",
+  "org.mozilla.firefox",
+  "com.brave.browser",
+  "com.microsoft.edgemac",
+  "company.thebrowser.browser",
+  "company.thebrowser.dia",
+  "com.vivaldi.vivaldi",
+  "com.operasoftware.opera",
+  "org.chromium.chromium",
+  "com.duckduckgo.macos.browser",
+  "ai.perplexity.comet",
+  "chrome.exe",
+  "msedge.exe",
+  "firefox.exe",
+  "brave.exe",
+  "opera.exe",
+  "vivaldi.exe",
+  "arc.exe",
+  "waterfox.exe",
+  "librewolf.exe",
+  "safari",
+  "google chrome",
+  "chrome",
+  "firefox",
+  "microsoft edge",
+  "brave browser",
+  "arc",
+  "vivaldi",
+  "opera",
+  "duckduckgo",
+];
+
+/**
+ * Localized Chromium/Firefox/Safari private-browsing window title markers (specific phrases, never bare "private").
+ * Note: macOS Safari drops "Private Browsing" from kCGWindowName after navigating off its start page.
+ */
+const PRIVATE_TITLE_MARKERS = [
+  "incognito",
+  "inprivate",
+  "private browsing",
+  "private window",
+  "private mode",
+  "- private",
+  "(private)",
+  "brave private",
+  "navigation privée",
+  "navigation privee",
+  "inkognito",
+  "privater modus",
+  "privates fenster",
+  "incógnito",
+  "navegación privada",
+  "navegacion privada",
+  "navegação privada",
+  "navegacao privada",
+  "anônima",
+  "anonima",
+  "navigazione anonima",
+  "無痕",
+  "无痕",
+  "隐私浏览",
+  "隱私瀏覽",
+  "シークレット",
+  "プライベート",
+  "시크릿",
+  "사생활 보호",
+  "ไม่ระบุตัวตน",
+];
+
+const isPrivateBrowserWindow = (look: ScreenLook) => {
+  const app = look.app.toLowerCase();
+  const name = look.appName.toLowerCase();
+  const isBrowser = BROWSER_APPS.some(
+    (b) => app === b || app.startsWith(`${b}.`) || name === b
+  );
+  if (!isBrowser) {
+    return false;
+  }
+  const title = look.title.toLowerCase();
+  return PRIVATE_TITLE_MARKERS.some((marker) => title.includes(marker));
+};
+
 const isLeftOut = (look: ScreenLook, leftOut: readonly string[]) => {
   const app = look.app.toLowerCase();
   const name = look.appName.toLowerCase();
   return (
     app === "" ||
     LIFES_PAGE.test(look.title) ||
+    isPrivateBrowserWindow(look) ||
     leftOut
       .map((x) => x.toLowerCase())
       .some((x) => app === x || app.startsWith(`${x}.`) || name === x)
   );
 };
-
-const KEY_NAMES = "(?:secret|access|private) key";
-/** `redact`'s own words for a secret, and more. */
-const NAMES_SECRET = new RegExp(
-  `${SECRET_LINE.source}|\\b(?:${KEY_NAMES}\\b|secret["'“”‘’]?\\s*[=:])`,
-  "i"
-);
-/** A line that ends on a secret's name: its value is the line below. */
-const SECRET_LABEL = new RegExp(
-  `(?:${SECRET_LINE.source.replace(/\.\*\$$/, "")}|\\b(?:${KEY_NAMES}|secret))\\W*$`,
-  "i"
-);
-const AWS_KEY = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/;
-/** A key block's own first and last line: `redact` takes the block whole by them. */
-const KEY_BLOCK_EDGE = /-----(?:BEGIN|END) /;
-const ONE_WORD = /^\s*\S+\s*$/;
-
-/**
- * `text` without what looks like a secret. More than `redact` alone, which unit text is hashed after: a screen shows
- * settings files and forms, so a name joined by `_` (`DB_PASSWORD=`), an AWS key id, and one word under a secret's label go too.
- */
-function withoutSecrets(text: string) {
-  let isUnderLabel = false;
-  const lines = text.split("\n").map((line) => {
-    const words = line.replaceAll("_", " ");
-    const isSecret =
-      !KEY_BLOCK_EDGE.test(line) &&
-      (NAMES_SECRET.test(words) ||
-        AWS_KEY.test(line) ||
-        (isUnderLabel && ONE_WORD.test(line)));
-    isUnderLabel = SECRET_LABEL.test(words);
-    return isSecret ? SECRET_LINE_REMOVED : line;
-  });
-  return redact(lines.join("\n"));
-}
 
 /** A line as the same line read again: its letters and digits alone, since a second reading moves spaces and marks. */
 const keyOf = (line: string) =>
@@ -157,7 +207,8 @@ function newIn(
 /**
  * Keeps what `look` adds to what its app showed in the last day; whether it kept anything. A screen seen twice is kept
  * once, a changed one by its new lines alone, and one seen again the day after is kept again: when it was seen is what he
- * looks for. What looks like a secret goes before it is stored.
+ * looks for. Lines are kept verbatim on the owner's own device (password managers, secure input, and private browser
+ * windows are still skipped; owner ruling of 25 Dec 2026).
  *
  * shortcut: a number that changes alone (a price, a score) is kept only once words beside it change; compare digits too if
  * he misses one.
@@ -174,8 +225,8 @@ export function keepScreenWords(
     return false;
   }
   const seen = {
-    lines: withoutSecrets(look.lines.join("\n")).split("\n"),
-    title: withoutSecrets(look.title).replaceAll(/\s+/g, " ").trim(),
+    lines: look.lines,
+    title: look.title.replaceAll(/\s+/g, " ").trim(),
   };
   return withScreenWordsArchive(dir, (a) => {
     const since = new Date(now.getTime() - DAY).toISOString();
@@ -196,31 +247,69 @@ export function keepScreenWords(
 
 export type ScreenWordRow = ScreenWords & { id: number };
 
-/** The rows between two instants (`to` left out), newest first, until `visit` says stop. */
+/** The rows between two instants (`to` left out), newest first (or ascending after `afterId`, or by `id`/`ids`), until `visit` says stop. */
 export function readScreenWordRows(
   {
+    afterId,
     dir = ARCHIVE,
     from = "",
     id,
+    ids,
     to = "9999",
-  }: { dir?: string; from?: string; id?: number; to?: string },
+  }: {
+    afterId?: number;
+    dir?: string;
+    from?: string;
+    id?: number;
+    ids?: readonly number[];
+    to?: string;
+  },
   visit: (row: ScreenWordRow) => "stop" | undefined
 ) {
   withReadOnlyDb(
     archiveDb("screen", dir),
     (db) => {
-      const rows =
-        id === undefined
-          ? db
-              .query<ScreenWordRow, [string, string]>(
-                "select id, at, app, appName, title, words from screen_words where at >= ? and at < ? order by at desc, id desc"
-              )
-              .iterate(from, to)
-          : db
-              .query<ScreenWordRow, [number]>(
-                "select id, at, app, appName, title, words from screen_words where id = ?"
-              )
-              .iterate(id);
+      if (ids !== undefined) {
+        if (ids.length === 0) {
+          return;
+        }
+        const placeholders = ids.map(() => "?").join(", ");
+        const byId = new Map(
+          db
+            .query<ScreenWordRow, number[]>(
+              `select id, at, app, appName, title, words from screen_words where id in (${placeholders})`
+            )
+            .all(...ids)
+            .map((row) => [row.id, row])
+        );
+        for (const wanted of ids) {
+          const row = byId.get(wanted);
+          if (row && visit(row) === "stop") {
+            break;
+          }
+        }
+        return;
+      }
+      let rows: IterableIterator<ScreenWordRow>;
+      if (id !== undefined) {
+        rows = db
+          .query<ScreenWordRow, [number]>(
+            "select id, at, app, appName, title, words from screen_words where id = ?"
+          )
+          .iterate(id);
+      } else if (afterId !== undefined) {
+        rows = db
+          .query<ScreenWordRow, [number]>(
+            "select id, at, app, appName, title, words from screen_words where id > ? order by id asc"
+          )
+          .iterate(afterId);
+      } else {
+        rows = db
+          .query<ScreenWordRow, [string, string]>(
+            "select id, at, app, appName, title, words from screen_words where at >= ? and at < ? order by at desc, id desc"
+          )
+          .iterate(from, to);
+      }
       for (const row of rows) {
         if (visit(row) === "stop") {
           break;

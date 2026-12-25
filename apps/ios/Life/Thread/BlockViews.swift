@@ -13,9 +13,3 @@ struct BlockActions {
 func copy(_ lines: [String], title: String = GlanceCopy.copy) -> some View {
     Button(title) { UIPasteboard.general.string = lines.joined(separator: "\n") }
 }
-
-/// A phrase is shown to someone: `RootView` fades the field and its top controls.
-struct PhraseShown: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
-}

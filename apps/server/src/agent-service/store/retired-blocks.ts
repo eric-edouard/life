@@ -2,11 +2,13 @@ import type { Database } from "bun:sqlite";
 
 import { z } from "zod";
 
-// The one-time change of stored answers holding a block retired on 23 Dec 2026 (`table`, `document`, `timeline`): each
-// becomes the Markdown that says the same, every word, number and link kept. The step in `store-step.ts` runs it.
+// The one-time change of stored answers holding retired blocks (`table`, `document`, `timeline` on 23 Dec 2026;
+// `phrase`, `which_person`, and `settings.offer` on 25 Dec 2026): each becomes the Markdown (or plain `settings`) that
+// says the same, every word, number and link kept. The steps in `store-step.ts` run them.
 
 /** A retired block as a checked answer stores it: its fences on their own lines around its JSON. */
-const RETIRED_FENCE = /^```life:(document|table|timeline)\n([\s\S]*?)\n```$/gmu;
+const RETIRED_FENCE =
+  /^```life:(document|phrase|settings|table|timeline|which_person)\n([\s\S]*?)\n```$/gmu;
 
 const Cell = z.union([z.string(), z.number()]);
 const Table = z.object({
@@ -110,17 +112,67 @@ const timelineWords = (json: unknown): string =>
     })
     .join("\n");
 
+const Phrase = z.object({
+  lang: z.string(),
+  mine: z.string(),
+  text: z.string(),
+  to: z.string().optional(),
+});
+const WhichPerson = z.object({
+  people: z.array(z.object({ line: z.string(), name: z.string() })).min(1),
+});
+const SettingsWithOffer = z.object({
+  keys: z.array(z.string()).optional(),
+  offer: z.object({ key: z.string(), label: z.string() }),
+});
+
+const phraseWords = (json: unknown): string => {
+  const { mine, text, to } = Phrase.parse(json);
+  const head =
+    to === undefined
+      ? `**${plain(text)}**`
+      : `**${plain(text)}** (${plain(to)})`;
+  return `${head}\n\n*${plain(mine)}*`;
+};
+
+const whichPersonWords = (json: unknown): string =>
+  WhichPerson.parse(json)
+    .people.map(({ line, name }) => `- **${plain(name)}** (${plain(line)})`)
+    .join("\n");
+
 const WORDS: Record<string, (json: unknown) => string> = {
   document: documentWords,
+  phrase: phraseWords,
   table: tableWords,
   timeline: timelineWords,
+  which_person: whichPersonWords,
+};
+
+const parseJson = (json: string): unknown => {
+  try {
+    return JSON.parse(json) as unknown;
+  } catch {
+    return null;
+  }
 };
 
 /** `answer` with each retired block as Markdown, everything else byte for byte; one that can't be read stays as plain code. */
 export const withoutRetiredBlocks = (answer: string): string => {
   const converted = answer.replaceAll(
     RETIRED_FENCE,
-    (_, kind: string, json: string) => {
+    (full, kind: string, json: string) => {
+      if (kind === "settings") {
+        const parsed = SettingsWithOffer.safeParse(parseJson(json));
+        if (!parsed.success) {
+          return full;
+        }
+        const { keys, offer } = parsed.data;
+        const kept =
+          keys === undefined
+            ? ""
+            : `\`\`\`life:settings\n${JSON.stringify({ keys })}\n\`\`\`\n\n`;
+        return `\n${kept}${plain(offer.label)}\n`;
+      }
       try {
         return `\n${WORDS[kind]?.(JSON.parse(json))}\n`;
       } catch {

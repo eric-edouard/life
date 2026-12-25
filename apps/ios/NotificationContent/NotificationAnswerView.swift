@@ -31,25 +31,15 @@ struct NotificationAnswerView: View {
         switch block {
         case .contact(let contacts):
             ContactBlock(contacts: contacts, onCall: { openURL($0) })
+        case .links(let links):
+            rows(links.map { ($0.title ?? $0.url.host() ?? $0.url.absoluteString, $0.line) })
         case .place(let place):
             // Apple Maps, or its web page: always there, whatever the phone has.
             if let url = MapsApp.apple.url(for: place) {
                 Link(destination: url) { PlaceBlock(linking: place.name, address: place.address) }
                     .accessibilityHint("Opens Apple Maps")
             }
-        case .phrase(let phrase):
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(phrase.text).font(.header).environment(\.locale, Locale(identifier: phrase.lang))
-                Text(phrase.mine).font(.line).foregroundStyle(Palette.muted)
-            }
-            .foregroundStyle(Palette.fg)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(Metrics.Spacing.l)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card(Palette.tile)
         case .visual(let visual): MarkdownView(text: visual.fallback, isAnswer: true)
-        case .whichPerson(let people):
-            rows(people.map { ($0.name, $0.line) })
         case .questions(let questions):
             ForEach(Array(questions.enumerated()), id: \.offset) { _, question in
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {

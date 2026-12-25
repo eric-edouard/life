@@ -135,50 +135,81 @@ test("an items block of bare refs, as read_pending_owner_requests gives them, is
   });
 });
 
-test("a which_person block of 2 to 4 faces is drawn on a phone of catalog 2, and dropped on one of catalog 1", () => {
-  const json =
-    '{"people":[{"name":"Ana Rivera","line":"Google contact"},{"name":"Ana Costa","line":"your sister"}]}';
-  expect(parseBlock({ json, kind: "which_person" }, 2)).toEqual({
-    body: {
-      people: [
-        { line: "Google contact", name: "Ana Rivera" },
-        { line: "your sister", name: "Ana Costa" },
+test("retired phrase, which_person and settings.offer blocks are rejected", () => {
+  expect(
+    parseBlock({
+      json: '{"lang":"th","mine":"Thanks","text":"ขอบคุณ"}',
+      kind: "phrase",
+    })
+  ).toEqual({ error: "kind" });
+  expect(
+    parseBlock({
+      json: '{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa","line":"Sister"}]}',
+      kind: "which_person",
+    })
+  ).toEqual({ error: "kind" });
+  expect(
+    parseBlock({
+      json: '{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}',
+      kind: "settings",
+    })
+  ).toEqual({ error: "shape" });
+});
+
+describe("links block", () => {
+  const LINKS_CATALOG = 7;
+
+  test("normalizes single and multiple web links on catalog 7, drops on catalog 6, and rejects unsafe schemes", () => {
+    const single = JSON.stringify({
+      keyFact: "Open",
+      line: "Review summary",
+      title: "Release check",
+      url: "https://github.com/example/repo/pull/42",
+    });
+    expect(parseBlock({ json: single, kind: "links" }, LINKS_CATALOG)).toEqual({
+      body: {
+        links: [
+          {
+            keyFact: "Open",
+            line: "Review summary",
+            title: "Release check",
+            url: "https://github.com/example/repo/pull/42",
+          },
+        ],
+      },
+      kind: "links",
+    });
+    expect(parseBlock({ json: single, kind: "links" }, 6)).toEqual({
+      error: "kind",
+    });
+    const multiple = JSON.stringify({
+      links: [
+        { title: "Thread", url: "https://app.t3.codes/thread/1" },
+        { url: "https://example.test/report" },
       ],
-    },
-    kind: "which_person",
+    });
+    expect(
+      parseBlock({ json: multiple, kind: "links" }, LINKS_CATALOG)
+    ).toEqual({
+      body: {
+        links: [
+          { title: "Thread", url: "https://app.t3.codes/thread/1" },
+          { url: "https://example.test/report" },
+        ],
+      },
+      kind: "links",
+    });
+    for (const bad of [
+      '{"url":"javascript:alert(1)"}',
+      '{"url":"life:matter_0a1b2c3d4e5f"}',
+      '{"url":"not a url"}',
+      '{"links":[]}',
+    ]) {
+      expect(parseBlock({ json: bad, kind: "links" }, LINKS_CATALOG)).toEqual({
+        error: "shape",
+      });
+    }
   });
-  expect(parseBlock({ json, kind: "which_person" }, 1)).toEqual({
-    error: "kind",
-  });
-  // One face asks nothing, and a face's own fields are all it takes.
-  expect(
-    parseBlock(
-      {
-        json: '{"people":[{"name":"Ana","line":"Google contact"}]}',
-        kind: "which_person",
-      },
-      2
-    )
-  ).toEqual({ error: "shape" });
-  expect(
-    parseBlock(
-      {
-        json: '{"people":[{"name":"Ana","line":"one"},{"name":"Bo","line":"two","ref":"life:person:1"}]}',
-        kind: "which_person",
-      },
-      2
-    )
-  ).toEqual({ error: "shape" });
-  // The same person twice asks nothing: each person once.
-  expect(
-    parseBlock(
-      {
-        json: '{"people":[{"name":"Ana","line":"one"},{"name":"Ana","line":"one"}]}',
-        kind: "which_person",
-      },
-      2
-    )
-  ).toEqual({ error: "shape" });
 });
 
 describe("contact block", () => {

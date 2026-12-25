@@ -32,6 +32,7 @@ struct MessagingTab: View {
                 .toolbarTitleDisplayMode(.inline)
                 .stationaryNavigationBar()
                 .modifier(PhoneControls(scope: "messaging", centerY: settingsCenterY))
+                .compactSearchZoomSource(scope: "messaging")
                 .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom(under: AppTab.messaging.rawValue) }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                     let destination = OverlayPage(door: door, page: page)

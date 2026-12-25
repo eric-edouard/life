@@ -1491,27 +1491,6 @@
         ]
       },
       {
-        "id": "B-block-phrase",
-        "input": {
-          "scenario": "Say thank you in Thai to the driver",
-          "question": "Return the best answer block as JSON {\"kind\":string,\"lang\":string,\"text\":string,\"mine\":string}. Use the two-letter language code."
-        },
-        "checks": [
-          {
-            "path": "kind",
-            "equals": "phrase"
-          },
-          {
-            "path": "lang",
-            "equals": "th"
-          },
-          {
-            "path": "text",
-            "includes": "ขอบคุณ"
-          }
-        ]
-      },
-      {
         "id": "progress-open-question",
         "input": {
           "scenario": "Did I promise the deck by Friday or just say I would try? A long search has verified my Tuesday message: I will try to get it to you by Friday. Later replies still need checking.",

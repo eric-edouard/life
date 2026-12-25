@@ -40,16 +40,8 @@
         }
       ]
     },
-    "answer block: phrase": {
-      "component": "PhraseBlock",
-      "states": [
-        {
-          "name": "A phrase",
-          "scene": [
-            "[data-try=\"shop\"]"
-          ]
-        }
-      ]
+    "answer block: links": {
+      "component": "LinkCard"
     },
     "answer block: pictures": {},
     "answer block: place": {
@@ -88,25 +80,6 @@
             "[data-v4=\"setall\"]"
           ],
           "part": ".bt.wide"
-        },
-        {
-          "name": "Life offers one",
-          "scene": [
-            "[data-v4=\"setoffer\"]"
-          ],
-          "part": ".bt.wide"
-        }
-      ]
-    },
-    "answer block: which_person": {
-      "component": "WhichPersonBlock",
-      "states": [
-        {
-          "name": "Which person",
-          "scene": [
-            "[data-try=\"person\"]"
-          ],
-          "planned": "next"
         }
       ]
     },

@@ -38,39 +38,33 @@ import Wire
         ])
 }
 
-@Test func aWhichPersonBlockDrawsItsPeopleOrIsDropped() {
-    let text = """
-        Which one?
-        ```life:which_person
-        {"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa","line":"Phone"}]}
+@Test func retiredPhraseAndWhichPersonBlocksAreDropped() {
+    #expect(
+        AnswerPart.parts(of: "```life:phrase\n{\"lang\":\"th\",\"mine\":\"Thanks\",\"text\":\"ขอบคุณ\"}\n```").isEmpty)
+    #expect(
+        AnswerPart.parts(
+            of:
+                "```life:which_person\n{\"people\":[{\"name\":\"Ana Rivera\",\"line\":\"Google\"},{\"name\":\"Ana Costa\",\"line\":\"Phone\"}]}\n```"
+        ).isEmpty)
+}
+
+@Test func aLinksBlockReadsWebLinksAndDropsUnsafeSchemes() throws {
+    let single = """
+        ```life:links
+        {"title":"Release check","line":"Summary","url":"https://github.com/example/repo/pull/42"}
         ```
         """
+    let expectedURL = try #require(URL(string: "https://github.com/example/repo/pull/42"))
     #expect(
-        AnswerPart.parts(of: text) == [
-            .markdown("Which one?"),
-            .block(
-                .whichPerson([
-                    .init(
-                        ref: "unknown:Ana Rivera (Google)", name: "Ana Rivera", kind: .person, line: "Google",
-                        picture: nil),
-                    .init(
-                        ref: "unknown:Ana Costa (Phone)", name: "Ana Costa", kind: .person, line: "Phone",
-                        picture: nil),
-                ])),
+        AnswerPart.parts(of: single) == [
+            .block(.links([.init(url: expectedURL, title: "Release check", line: "Summary")]))
         ])
-    // His tap's words: the name and its line.
-    if case .block(.whichPerson(let people)) = AnswerPart.parts(of: text)[1] {
-        #expect(LifeBlock.whichPersonWords(of: people[0]) == "Ana Rivera (Google)")
-    }
-    // One person alone, a person with no line, and a body that is not people at all: dropped, never drawn. A name twice
-    // is not dropped here: the server refuses it.
-    for body in [
-        #"{"people":[{"name":"Ana Rivera","line":"Google"}]}"#,
-        #"{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa"}]}"#,
-        #"{"people":[]}"#,
-        #"{"people":["Ana Rivera"]}"#,
+    for bad in [
+        #"{"url":"javascript:alert(1)"}"#,
+        #"{"url":"life:matter_0a1b2c3d4e5f"}"#,
+        #"{"links":[]}"#,
     ] {
-        #expect(AnswerPart.parts(of: "```life:which_person\n\(body)\n```") == [])
+        #expect(AnswerPart.parts(of: "```life:links\n\(bad)\n```").isEmpty)
     }
 }
 
@@ -923,8 +917,7 @@ func wireEntry(
     life.asked = { progress in
         for line in [
             #"{"kind":"words","text":"Here are your choices."}"#,
-            #"{"kind":"block","type":"phrase","block":{"lang":"en","mine":"Hi","text":"Hello"}}"#,
-            #"{"kind":"block","type":"which_person","block":{"people":[{"name":"Amy Example","line":"One"},{"name":"Bob Example","line":"Two"}]}}"#,
+            #"{"kind":"block","type":"place","block":{"name":"Made Up Clinic","address":"1 Made Up Road"}}"#,
             #"{"kind":"block","type":"items","block":["card/sample"]}"#,
         ] {
             progress(Data(line.utf8))
@@ -940,7 +933,7 @@ func wireEntry(
     let thread = LifeThread(api: life)
     thread.ask("Help", screen: MainSessionScreen())
     let id = try #require(thread.entries.first?.id)
-    try await until { thread.live[id]?.words.count == 4 }
+    try await until { thread.live[id]?.words.count == 3 }
     #expect(thread.live[id]?.words.filter { !$0.isEmpty } == ["Here are your choices."])
     // Regression thread-row-redraws-alone (#2354): words, blocks and steps change the ask's own live answer, never
     // `live` itself (one row redraws, not all).
@@ -1068,7 +1061,7 @@ func wireEntry(
 }
 
 @Test func contactBlockParsesOneOrSeveralAndBuildsSafeDialURLs() throws {
-    #expect(LifeBlock.catalog == 6)
+    #expect(LifeBlock.catalog == 7)
 
     // Single organization contact
     let singleText = """

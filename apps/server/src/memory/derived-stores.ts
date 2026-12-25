@@ -1,5 +1,6 @@
 import { MATTER_INDEX } from "./matters/matter-index";
 import { CHAT_SEARCH } from "./search/chat-search-index";
+import { SCREEN_WORDS_SEARCH } from "./search/screen-words-index";
 import {
   EXCHANGE_COUNTS,
   INDEX,
@@ -105,6 +106,16 @@ export const DERIVED_STORES: readonly DerivedStore[] = [
     name: "chat-search",
     paths: sqlite(CHAT_SEARCH),
     rebuild: { nextRead: "chat-sync's next passes, in slices" },
+  },
+  {
+    deterministic: true,
+    from: "archive/screen.sqlite",
+    name: "screen-words-search",
+    paths: sqlite(SCREEN_WORDS_SEARCH),
+    rebuild: {
+      nextRead:
+        "the next screen-words search, indexing incrementally from archive/screen.sqlite",
+    },
   },
   {
     deterministic: false,

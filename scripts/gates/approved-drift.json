@@ -852,10 +852,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
   },
   {
-    "after": ["sha256:4c15a2a78e11e695"],
+    "after": ["sha256:d173f841b6e0b7c7"],
     "before": ["sha256:f14a43cb10d6d08d"],
-    "key": "prompt:prompts/setup-interview.v3.md",
-    "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
+    "key": "prompt:prompts/setup-interview.v4.md",
+    "ruling": "Owner approved nuking which_person on 25 Dec 2026 (\"yes to all full send\"); setup-interview.v4 uses question instead."
   },
   {
     "after": ["sha256:46b57c6e1673f803"],
@@ -1783,10 +1783,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:446e9a98578bd214"],
+    "after": ["sha256:99061ed03a5ec128"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v38.md",
-    "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026."
+    "key": "prompt:prompts/main-session.v40.md",
+    "ruling": "Owner approved nuking phrase and which_person on 25 Dec 2026 (\"yes to all full send\"); main-session.v40 drops those block instructions."
   },
   {
     "after": null,
@@ -2013,10 +2013,10 @@
     "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the list answer carries his chat filters and why each caught chat is out, in place of archiveKinds, and `filter` lists what one keeps out. Owner, 23 Dec 2026, 06:13 UTC, thread \"Chat UI overhaul\" (63233384): \"when people react to our messages, how is that surfaced? only on the chat list row, like XXX? Uh, reacted this emoji to your message?\" (#4882): the help names the row's new `reaction`."
   },
   {
-    "after": ["6"],
+    "after": ["7"],
     "before": ["2"],
     "key": "const:CATALOG",
-    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so. Then Owner's verdict on #3299, quoted by the thread that asked for the rework, 17 Dec 2026: \"it doesn't look like a timeline at all... should be a line with dots, and agents can configure between each segment, normal dashed, etc ... dot color: default, failure, waiting, success etc.. we gotta rework this properly\"; the timeline block's states change and its stretches arrive, so the catalog's version rises to 4. Owner locked decisions in plan/2026-12-21-generative-ui.md on 2026-12-21 (PR #4496): added visual answer block and bumped CATALOG from 4 to 5. Owner approved V6 quick contact block in plan/2026-12-24-life-improvements-v2.md on 2026-12-24: added contact answer block and bumped CATALOG from 5 to 6."
+    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so. Then Owner's verdict on #3299, quoted by the thread that asked for the rework, 17 Dec 2026: \"it doesn't look like a timeline at all... should be a line with dots, and agents can configure between each segment, normal dashed, etc ... dot color: default, failure, waiting, success etc.. we gotta rework this properly\"; the timeline block's states change and its stretches arrive, so the catalog's version rises to 4. Owner locked decisions in plan/2026-12-21-generative-ui.md on 2026-12-21 (PR #4496): added visual answer block and bumped CATALOG from 4 to 5. Owner approved V6 quick contact block in plan/2026-12-24-life-improvements-v2.md on 2026-12-24: added contact answer block and bumped CATALOG from 5 to 6. Owner approved life:links block in the 25 Dec 2026 gallery audit (\"yes to all full send\"), bumping CATALOG from 6 to 7."
   },
   {
     "after": ["[\"alert\",\"sensitive\"]"],
@@ -3705,10 +3705,10 @@
     "ruling": "Owner, 24 Dec 2026, asked \"cut GitHub\" or \"keep it\" about the send guard's GitHub block: \"cut\"."
   },
   {
-    "after": ["30", "4"],
+    "after": ["31", "4"],
     "before": ["3"],
     "key": "const:STORE_VERSION",
-    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4 to replay the feed with its new columns; 30 is the agent service store's own constant of the same name, stepped by #5331."
+    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31 to migrate stored answers to Markdown."
   },
   {
     "after": ["\"memory-extract.v12\""],

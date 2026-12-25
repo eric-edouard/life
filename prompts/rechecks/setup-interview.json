@@ -1,27 +1,28 @@
 {
-  "codeSha256": "66cbbcec06ff18c410b74650890dbb825eed9f4332046a9c824ffaefdbfe65d3",
-  "engine": "claude",
-  "file": "setup-interview.v3.md",
+  "codeSha256": "1a5101cf9749d73f6a9e202be2b2510b7d8e9f3d87047a9f4a759e386cc01715",
+  "engine": "openrouter",
+  "file": "setup-interview.v4.md",
   "mode": "live",
-  "model": "haiku",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "setup-interview-slots-compose",
       "inputSha256": "5124534c07fa253dc7943449c4194131a8c4b337d27ab77989f92f07bad69e7b",
       "outputSha256": "d1eff6da8efc66338519d769da3d68bd2c920655c804f9b0e27d118aa020e96a",
       "passed": true,
-      "systemSha256": "82b7b69662959004f8fb1aec0851a3e2e53f895adb537c6ef705e249d090d544"
+      "systemSha256": "a0edcd2e39d234f5118c47619e45473c786e3f163a1b63104c225f4e8013ec70"
     },
     {
       "id": "setup-interview-standing-contract-kept",
       "inputSha256": "9f60108521960a7352f4a7a72561014a46e53117592cb1eb04ee20a6dc997f0d",
       "outputSha256": "56b770810f6713d5702d0903f7792b0d79a83ce2ec4350585676c0087b1a9ff6",
       "passed": true,
-      "systemSha256": "82b7b69662959004f8fb1aec0851a3e2e53f895adb537c6ef705e249d090d544"
+      "systemSha256": "a0edcd2e39d234f5118c47619e45473c786e3f163a1b63104c225f4e8013ec70"
     }
   ],
   "outputs": "prompts/rechecks/setup-interview.calls.json",
-  "outputsSha256": "42aab21bd587ed0651f72c94a063c8a3962c908e54b56c3db250ee23ad7b7c05",
-  "promptSha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090",
-  "realCalls": 2
+  "outputsSha256": "140438fff718c3bc439bb2529a8c7ba797e23a642f9c3f19156010d69cce3ac9",
+  "promptSha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8",
+  "realCalls": 2,
+  "routes": ["openrouter:DeepInfra"]
 }

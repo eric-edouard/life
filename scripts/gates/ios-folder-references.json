@@ -1,6 +1,6 @@
 {
   "AgentWork": ["Connector", "Items", "Root"],
-  "Blocks": ["Items", "People", "Playback", "Thread"],
+  "Blocks": ["Items", "Thread"],
   "ComputerScreen": ["Connector", "Root", "Settings", "Toasts"],
   "Connection": ["Connector", "Settings", "Sync"],
   "Connector": [
@@ -77,15 +77,7 @@
   "People": ["Root"],
   "Playback": ["Sync"],
   "Profile": ["Blocks", "Connector", "Items", "Root", "Settings", "Thread"],
-  "Search": [
-    "Connector",
-    "Dictation",
-    "Field",
-    "Messaging",
-    "Profile",
-    "Root",
-    "Settings"
-  ],
+  "Search": ["Connector", "Field", "Messaging", "Profile", "Root", "Settings"],
   "Root": [
     "AgentWork",
     "ComputerScreen",
