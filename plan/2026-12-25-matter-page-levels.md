@@ -201,8 +201,8 @@ pieces. Read by one person, not scored. What it taught:
 
 - [x] Independent plan review, findings folded in · P01
 - [x] His yes on the look and the new prompt (25 Dec) · P02
-- [ ] Server: `matterBriefing`, prompt measured, old drawing pass deleted · P03
-- [ ] iPhone and Android pages, request row, History · P04
+- [x] Server: `matterBriefing`, prompt measured, old drawing pass deleted · P03
+- [x] iPhone and Android pages, request row, History · P04
 - [ ] Reviewed on real screens, landed, seen live on his phone · P05
 
 P03 and P04 land in one PR.

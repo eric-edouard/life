@@ -307,7 +307,7 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                 } else if (card != null) {
                     val isOpen = request.ref == activeOpenRef
                     val day = requestDeadlineDay(card.card?.deadline, zone)
-                    val title = card.title ?: request.title ?: request.question ?: request.ref
+                    val title = card.title ?: request.title ?: request.question ?: "Request"
                     val spoken = listOfNotNull(day?.let { "Due ${it.spokenDate}" }, title).joinToString(". ")
                     val draftChannel = card.draft?.channel
                     val personParty = if (draftChannel == null) card.card?.networkIdentity?.party else null
@@ -370,7 +370,7 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                         }
                     }
                 } else {
-                    val title = request.title ?: request.question ?: request.ref
+                    val title = request.title ?: request.question ?: "Request"
                     DatedRow(
                         day = null,
                         hasDayColumn = hasDays,
