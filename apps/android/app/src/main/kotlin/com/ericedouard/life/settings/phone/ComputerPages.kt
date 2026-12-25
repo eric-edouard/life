@@ -76,6 +76,7 @@ import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.unlock.ComputerUnlockControls
 import kotlinx.coroutines.CancellationException
@@ -297,57 +298,64 @@ private fun ComputerLoadRow(app: App) {
         }
     }
     val current = load ?: return
-    Row(
-        Modifier.inset.fillMaxWidth().padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        ComputerLoad.Kind.entries.forEach { kind ->
-            val part = current[kind]
-            val alarm = part?.level == ComputerLoad.Level.Orange || part?.level == ComputerLoad.Level.Red
-            val tone = if (alarm) brand.flag else brand.muted
-            val actions = kind.askActions(part)
-            var menuOpen by remember(kind) { mutableStateOf(false) }
-            Column(
-                Modifier.weight(1f).background(brand.card, RoundedCornerShape(Brand.block)).padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                BasicText(
-                    part?.let { "${it.percent}%" } ?: " ",
-                    style = heading(if (alarm) brand.flag else brand.ink),
-                    modifier = Modifier.semantics { contentDescription = kind.spoken(part) },
-                )
-                BasicText(kind.label, style = small(brand.ink))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    BasicText(kind.words(part), style = small(tone))
-                    if (actions.isNotEmpty()) {
-                        Box {
-                            IconButton(onClick = { menuOpen = true }) {
-                                Icon(
-                                    painterResource(R.drawable.ic_sparkle),
-                                    contentDescription = "Ask Life about ${kind.label.lowercase()}",
-                                    tint = tone,
+    val renderCard: @Composable (ComputerLoad.Kind, Modifier) -> Unit = { kind, cardModifier ->
+        val part = current[kind]
+        val alarm = part?.level == ComputerLoad.Level.Orange || part?.level == ComputerLoad.Level.Red
+        val tone = if (alarm) brand.flag else brand.muted
+        val actions = kind.askActions(part)
+        var menuOpen by remember(kind) { mutableStateOf(false) }
+        Column(
+            cardModifier.background(brand.card, RoundedCornerShape(Brand.block)).padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BasicText(
+                part?.let { "${it.percent}%" } ?: " ",
+                style = heading(if (alarm) brand.flag else brand.ink),
+                modifier = Modifier.semantics { contentDescription = kind.spoken(part) },
+            )
+            BasicText(kind.label, style = small(brand.ink))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                BasicText(kind.words(part), style = small(tone))
+                if (actions.isNotEmpty()) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_sparkle),
+                                contentDescription = "Ask Life about ${kind.label.lowercase()}",
+                                tint = tone,
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            actions.forEach { action ->
+                                DropdownMenuItem(
+                                    text = { Text(action.title) },
+                                    onClick = {
+                                        menuOpen = false
+                                        if (app.thread.ask(action.prompt, AskedFrom(open = "settings/computer", tab = "settings")) != null) {
+                                            app.thread.go(Jump.Target.Bottom)
+                                            app.pages.closeAll(Tab.Life)
+                                        }
+                                    },
                                 )
-                            }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                actions.forEach { action ->
-                                    DropdownMenuItem(
-                                        text = { Text(action.title) },
-                                        onClick = {
-                                            menuOpen = false
-                                            if (app.thread.ask(action.prompt, AskedFrom(open = "settings/computer", tab = "settings")) != null) {
-                                                app.thread.go(Jump.Target.Bottom)
-                                                app.pages.closeAll(Tab.Life)
-                                            }
-                                        },
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+    if (isLargeText) {
+        Column(Modifier.inset.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ComputerLoad.Kind.entries.forEach { kind -> renderCard(kind, Modifier.fillMaxWidth()) }
+        }
+    } else {
+        Row(
+            Modifier.inset.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            ComputerLoad.Kind.entries.forEach { kind -> renderCard(kind, Modifier.weight(1f)) }
         }
     }
 }

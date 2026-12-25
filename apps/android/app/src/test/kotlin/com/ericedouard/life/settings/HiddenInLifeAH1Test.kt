@@ -5,6 +5,7 @@ import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.messaging.ChatListModel
 import com.ericedouard.life.messaging.ChatListShape
 import com.ericedouard.life.messaging.ChatMarksChange
@@ -23,7 +24,11 @@ import java.io.File
 import java.nio.file.Files
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -259,6 +264,43 @@ class HiddenInLifeAH1Test {
             }
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    /** In-flight `Matters.read(id)` finishing after `hiddenEpoch` bumps must not write a revealed matter back. */
+    @Test fun staleMatterReadIsDroppedAfterHiddenEpochChanges() = runBlocking {
+        FakeLife().use { life ->
+            val store = FakeLife.Memory(life.pair())
+            val client = MCPClient(store)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val controller = HiddenRevealController()
+            val matters = Matters(
+                api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                scope = scope,
+                hiddenEpoch = { controller.epoch },
+            )
+            try {
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                life.answer = {
+                    entered.complete(Unit)
+                    runBlocking { release.await() }
+                    """{"id":"matter_birch","title":"Secret Birch Matter","lifecycle":"open","control":"life"}"""
+                }
+
+                controller.setRevealing(true)
+                val inFlight = async { matters.read("matter_birch") }
+                entered.await()
+
+                controller.resetForBackground()
+                matters.forget()
+                release.complete(Unit)
+                inFlight.await()
+
+                assertNull("Stale matter read must not repopulate Matters.pages", matters["matter_birch"])
+            } finally {
+                scope.cancel()
+            }
         }
     }
 }

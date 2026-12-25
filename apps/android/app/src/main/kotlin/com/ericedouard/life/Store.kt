@@ -1115,6 +1115,12 @@ class Store(private val context: Context) {
         )
     }
 
+    /** Cancels delivered card and thread answer notifications (used after hiding an item in Life, #5468). */
+    fun clearDeliveredNotifications() {
+        cardNotices.clear()
+        notices.clearAnswers()
+    }
+
     /** Single ongoing live notification (C124–C131, A037), eager and cleared on unpair/re-pair. */
     val liveNotifications = LiveNotificationController(
         sink = AndroidLiveNotificationSink(context),
