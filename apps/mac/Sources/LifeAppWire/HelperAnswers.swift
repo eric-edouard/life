@@ -38,6 +38,8 @@ public struct Info: Decodable, Sendable {
     public let gatewayFingerprint: String?
     /// Whether a ChatGPT or Claude export is being imported now, whoever started it: an update waits for its end.
     public let importRunning: Bool?
+    /// Whether this computer is parked for migration (`move-parked.json`).
+    public let moveParked: Bool?
     /// Whether Sparkle looks for updates (the `updateChecks` setting), applied whenever it changes.
     public let updateChecks: Bool
     /// What setup draws: its pages, lists and words (`SETUP_CATALOG`).
@@ -51,6 +53,32 @@ public struct Info: Decodable, Sendable {
     public let fullDiskAccess: Bool?
     /// Server-verified transcription setup readiness (`transcriptionStepStatus`: `"done"` or `"needed"`).
     public let transcriptionStatus: String?
+}
+
+/// Non-PII ownership lease read beside a Life `restic/` backup repository (`active-host.json`).
+public struct MoveLease: Decodable, Equatable, Sendable {
+    public let hostId: String
+    public let platform: String
+    public let state: String
+    public let updatedAt: String
+    public let parkedAt: String?
+}
+
+/// One discovered Life backup repository (`life move discover`).
+public struct MoveSource: Decodable, Equatable, Identifiable, Sendable {
+    public var id: String { repository }
+    public let activeHost: MoveLease?
+    public let folder: String
+    public let hasConfig: Bool
+    public let name: String
+    public let repository: String
+}
+
+/// JSON reply from `life move prepare|resume|restore`.
+public struct MoveCommandReply: Decodable, Sendable {
+    public let ok: Bool
+    public let code: String?
+    public let error: String?
 }
 
 /// What this computer is (`life computer`, `apps/server/src/host/platform/computer.ts`): its line for setup's first step, whether

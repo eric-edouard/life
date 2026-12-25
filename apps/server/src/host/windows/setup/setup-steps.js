@@ -3,16 +3,17 @@
 import pageNow from "../page-clock.js";
 import { addressAnswerOf, addressHtml } from "./setup-address.js";
 import {
-  CANCELLED,
   AGENTS,
   agentsPage,
   aiReadinessOf,
   aiReadinessTileOf,
+  CANCELLED,
   codexControls,
   esc,
   mark,
   whyLine,
 } from "./setup-agents.js";
+import { movePageHtml, welcomeMoveHtml } from "./setup-move.js";
 
 export const E164 = /^\+\d{6,15}$/;
 export const cleanPhone = (raw) =>
@@ -754,9 +755,18 @@ export function createStepsUI(ctx) {
       const reportErr = S.saveWhy
         ? `<div class="why-row">${whyLine(S.saveWhy)}<button type="button" class="chip sm" data-retry-report>Try again</button></div>`
         : "";
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div><label class="priv"><input type="checkbox" data-setup-report${reportChecked ? " checked" : ""}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>${reportErr}`;
+      const moveState = /** @type {import("./setup-move.js").MoveUiState} */ (
+        /** @type {unknown} */ (S)
+      );
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${welcomeMoveHtml(moveState)}<label class="priv"><input type="checkbox" data-setup-report${reportChecked ? " checked" : ""}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>${reportErr}`;
     },
     computer_screen: () => /** @type {() => string} */ (computerScreenPage)(),
+    move: () =>
+      movePageHtml(
+        /** @type {import("./setup-move.js").MoveUiState} */ (
+          /** @type {unknown} */ (S)
+        )
+      ),
     far() {
       if (!hasEnabledSources()) {
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">No sources connected yet. Life starts from today, and you can add sources any time.</p>`;
@@ -1117,7 +1127,7 @@ export function createStepsUI(ctx) {
         featuredStep === "address"
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
-      const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
+      const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-open-step="move">Move to another computer</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
       return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="chips chips-start"><a class="chip" href="/overview">Show Life</a>${pairNowAction}</div><div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {

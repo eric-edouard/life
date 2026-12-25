@@ -64,6 +64,52 @@ struct ComputerStep: View {
                     }
                 }
             }
+            if setup.supervisor.info?.started != true {
+                if let existing = setup.moveSources.first {
+                    Part(at: 4) {
+                        HStack(spacing: Brand.Spacing.s) {
+                            Button {
+                                progress.reached(.computer)
+                                setup.begin()
+                            } label: {
+                                Tile {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("Start a new Life")
+                                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                                        Sentence("Begin from scratch on this Mac.")
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            Button {
+                                setup.openMove(mode: .arrive, folder: existing.folder)
+                            } label: {
+                                Tile {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("Move your existing Life here")
+                                            .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                                        Sentence("\(existing.name) · encrypted backup found")
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                } else {
+                    Part(at: 4) {
+                        QuietChip(words: "I already have a Life") {
+                            setup.openMove(mode: .arrive)
+                        }
+                    }
+                }
+            }
+        }
+        .task {
+            if setup.supervisor.info?.started != true, !setup.moveSourcesLoaded {
+                await setup.discoverMoveSources()
+            }
         }
     }
 

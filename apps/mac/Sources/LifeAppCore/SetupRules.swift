@@ -15,6 +15,7 @@ public enum SetupStep: String, Sendable {
     case far
     case power
     case backup
+    case move
     case pair
     case address
     case agents
@@ -48,7 +49,7 @@ public enum SetupStep: String, Sendable {
         reached: SetupStep, firstRun: [SetupStep], explicit: SetupStep? = nil, live: [SetupStep]
     ) -> SetupStep {
         if firstRun.contains(.fullDiskAccess), live.contains(.fullDiskAccess),
-            reached != .computer, explicit != .computer
+            reached != .computer, reached != .move, explicit != .computer, explicit != .move
         {
             return .fullDiskAccess
         }

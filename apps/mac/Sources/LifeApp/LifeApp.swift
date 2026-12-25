@@ -122,9 +122,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if needsSetup { showSetup() } else { OverviewWindow.show(supervisor: supervisor) }
     }
 
-    /// Unfinished setup, at the recovery key an earlier run left unsaved when there is one.
+    /// Unfinished setup, at Move when parked, or the recovery key an earlier run left unsaved.
     private func showSetup() {
-        SetupWindow.show(supervisor: supervisor, step: supervisor.info.flatMap { Setup.unsavedKeyPage($0) }?.rawValue)
+        let step = supervisor.info.flatMap { info -> SetupStep? in
+            if info.moveParked == true { return .move }
+            return Setup.unsavedKeyPage(info)
+        }
+        SetupWindow.show(supervisor: supervisor, step: step?.rawValue)
     }
 
     /// The helper's first answer: an installation set up before the map existed is known as such, and a window opened on a

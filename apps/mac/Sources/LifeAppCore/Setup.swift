@@ -44,7 +44,8 @@ public final class Setup {
     /// An ordinary reopen only resumes unfinished onboarding, or shows a backup key he hasn't saved. Explicit setup links
     /// remain available afterward.
     public static func needsSetup(_ info: Info, in defaults: UserDefaults = .standard) -> Bool {
-        !info.started || info.backupKeyUnsaved == true || !(info.phonePaired || defaults.bool(forKey: reachedEnd))
+        !info.started || info.moveParked == true || info.backupKeyUnsaved == true
+            || !(info.phonePaired || defaults.bool(forKey: reachedEnd))
     }
 
     /// Backup, while his key was made and not saved: what a launch opens before anything else.
@@ -52,10 +53,12 @@ public final class Setup {
         info.started && info.backupKeyUnsaved == true ? .backup : nil
     }
 
-    /// Where "Set up Life…" opens setup (Windows' `startupPageOf`): a key still to save, pairing while no phone is
-    /// paired, else where he was (nil), which is the first page again once nothing is left.
+    /// Where "Set up Life…" opens setup (Windows' `startupPageOf`): a parked move, a key still to save, pairing while
+    /// no phone is paired, else where he was (nil), which is the first page again once nothing is left.
     public static func startPage(_ info: Info?) -> SetupStep? {
-        guard let info, info.started else { return nil }
+        guard let info else { return nil }
+        if info.moveParked == true { return .move }
+        guard info.started else { return nil }
         return unsavedKeyPage(info) ?? (info.phonePaired ? nil : .pair)
     }
 
@@ -184,6 +187,16 @@ public final class Setup {
     public internal(set) var checkingFolders = false
     public internal(set) var checkedFolders = false
     public internal(set) var startingBackup = false
+    // Move Life between computers (`Setup+Move.swift`).
+    public internal(set) var moveSources: [MoveSource] = []
+    public internal(set) var moveSourcesLoaded = false
+    public var moveMode: MoveMode?
+    public var moveFolder = ""
+    public var moveKey = ""
+    public internal(set) var moveBusy: MoveBusyState?
+    public internal(set) var moveStage = 0
+    public internal(set) var moveError: String?
+    public internal(set) var moveErrorCode: String?
     // Step 9: pairing.
     public internal(set) var qr: CGImage?
     public internal(set) var pairingCode = ""
@@ -328,8 +341,9 @@ public final class Setup {
             if target == .voice, let info = supervisor.info, let key = Self.unsavedKeyPage(info) {
                 (target, afterKey) = (key, .voice)
             }
+            if target == .move { moveMode = nil }
             if supervisor.info?.started != true {
-                if !fullDiskAccess, let target, target != .computer {
+                if !fullDiskAccess, let target, target != .computer, target != .move {
                     closingState = nil
                     explicit = nil
                     inSourceFlow = false
@@ -676,7 +690,7 @@ public final class Setup {
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil
-        case .address, .power, .agents, .voice: return true
+        case .address, .power, .agents, .move, .voice: return true
         case .computer, .langs, .sources, .messaging, .pair: return false
         }
     }

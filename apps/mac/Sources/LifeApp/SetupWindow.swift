@@ -66,7 +66,12 @@ enum SetupWindow {
             setup = Setup(
                 supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), gateway: gateway, pageID: step)
             setup.onEnd = { ended($0, supervisor: supervisor) }
-            setup.onBackupKey = { if !isOpen { showUnsavedKey(supervisor: supervisor) } }
+            setup.onBackupKey = {
+                if let key = setup.backupKey {
+                    Keychain.saveSyncedBackupKey(key, place: setup.folder?.name ?? "Backup")
+                }
+                if !isOpen { showUnsavedKey(supervisor: supervisor) }
+            }
             self.setup = setup
             if step == nil { setup.openPage(nil) }
         }

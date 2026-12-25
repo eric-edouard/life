@@ -60,6 +60,7 @@ import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
 import setupComputerScreenJs from "./setup/setup-computer-screen.js" with { type: "file" };
 import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupMessagingJs from "./setup/setup-messaging.js" with { type: "file" };
+import setupMoveJs from "./setup/setup-move.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
@@ -146,6 +147,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
   },
   "/setup-messaging.js": {
     file: setupMessagingJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-move.js": {
+    file: setupMoveJs,
     type: "text/javascript; charset=utf-8",
   },
   "/setup-voice.js": {
@@ -337,6 +342,37 @@ const isSetupLanguagesCommand = (
   }
 };
 
+const isMoveCommand = (rest: readonly string[]): boolean => {
+  const [verb = "", arg = "", flag1 = "", flag2 = ""] = rest;
+  if (
+    rest.length === 1 &&
+    (verb === "discover" ||
+      verb === "status" ||
+      verb === "prepare" ||
+      verb === "resume")
+  ) {
+    return true;
+  }
+  if (
+    verb === "discover" &&
+    rest.length === 2 &&
+    arg.length > 0 &&
+    !arg.startsWith("-")
+  ) {
+    return true;
+  }
+  if (
+    verb === "restore" &&
+    arg.length > 0 &&
+    !arg.startsWith("-") &&
+    flag1 === "--key-stdin" &&
+    (rest.length === 3 || (rest.length === 4 && flag2 === "--takeover"))
+  ) {
+    return true;
+  }
+  return false;
+};
+
 /**
  * Whether `args` is one of setup's commands, matched exactly: the page runs these and nothing else (`POST /run` refuses
  * the rest). One function, so the list has one home and one test.
@@ -348,6 +384,9 @@ export function isSetupCommand(
   const [command = "", ...rest] = args;
   if (command === "web-address") {
     return isWebAddressCommand(rest);
+  }
+  if (command === "move") {
+    return isMoveCommand(rest);
   }
   if (
     WHOLE_COMMANDS.has(args.join(" ")) ||
@@ -451,6 +490,7 @@ const LIMITS_MS = new Map([
 const isReadOnlyCommand = (args: readonly string[]): boolean =>
   READ_ONLY_COMMANDS.has(args.join(" ")) ||
   (isVoiceStepCommand(args) && args[1] !== "owner-confirm") ||
+  (args[0] === "move" && (args[1] === "discover" || args[1] === "status")) ||
   (args[0] === "web-address" && (args[1] === "status" || args[1] === "check"));
 
 /** The last run of each command that finishes without the page, by its first word: a second one waits for it, so a

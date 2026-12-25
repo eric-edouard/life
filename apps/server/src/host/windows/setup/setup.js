@@ -15,6 +15,7 @@ import {
 import { createComputerScreen } from "./setup-computer-screen.js";
 import { createSetupHandlers } from "./setup-handlers.js";
 import { messagingStep } from "./setup-messaging.js";
+import { createMoveActions } from "./setup-move.js";
 import {
   json,
   READ_TIMEOUT_MS,
@@ -120,6 +121,7 @@ import {
  * @property {Record<string, boolean>} langs
  * @property {string} link
  * @property {string} markSvg
+ * @property {boolean} [moveSourcesLoaded]
  * @property {string} name
  * @property {boolean} needsAI
  * @property {boolean} keepsAI
@@ -421,6 +423,14 @@ const messaging = messagingStep({
     question: whatsappQuestion(whatsapp.view),
   }),
 });
+const move = createMoveActions({
+  command,
+  draw,
+  nextStepAfterRestore: () => live().find((id) => id !== "computer") ?? "pair",
+  readApp,
+  readState,
+  S,
+});
 const STEPS_UI = createStepsUI({
   ...stepContext,
   computerScreenPage: computerScreen.page,
@@ -448,6 +458,14 @@ function enterDrawnStep(step) {
     void readAgents(true).then(draw);
   } else if (step === "backup") {
     void actions.readBackupCheck().then(draw);
+  } else if (step === "computer") {
+    if (S.app?.started !== true && S.moveSourcesLoaded !== true) {
+      void move.discover(undefined, { silent: true });
+    }
+  } else if (step === "move") {
+    if (S.app?.started !== true && S.moveSourcesLoaded !== true) {
+      void move.discover();
+    }
   } else if (step === "computer_screen") {
     void computerScreen.enter();
   } else if (step === "done") {
@@ -893,6 +911,7 @@ const handlers = createSetupHandlers({
     agentTaps += 1;
   },
   busy,
+  move,
   closePage,
   codex,
   command,
@@ -1122,8 +1141,12 @@ async function start() {
       await readAgents(true);
     }
   }
-  // A finished install (the tray's "Set up Life…") opens on the closing screen; "Pair an app…" names its step.
-  if (
+  // Parked computer always opens on the resting Move screen; otherwise a finished install opens on the closing screen.
+  if (S.app?.moveParked === true) {
+    S.done = false;
+    S.explicitStep = "move";
+    S.current = "move";
+  } else if (
     !pairing &&
     !accounts &&
     (sessionStorage.getItem("explicitStep") ?? "") === "" &&

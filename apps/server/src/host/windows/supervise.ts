@@ -25,6 +25,7 @@ import {
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
 import { isBackupKeyUnsaved } from "../backups/backup";
+import { isMoveParked } from "../backups/move-lease";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { readRestartAsked } from "../platform/bridge-restart";
@@ -201,6 +202,8 @@ export function quitOf(steps: QuitSteps) {
 export interface StartupSetupState {
   /** His backup's key was made and he hasn't said he saved it. */
   isBackupKeyUnsaved: boolean;
+  /** This PC is parked for migration (`move-parked.json`). */
+  moveParked?: boolean;
   needsSpeechRecheck: boolean;
   phonePaired: boolean;
   started: boolean;
@@ -210,6 +213,9 @@ export interface StartupSetupState {
 export function startupPageOf(
   state: StartupSetupState
 ): { open: false } | { open: true; step: string | undefined } {
+  if (state.moveParked === true) {
+    return { open: true, step: "move" };
+  }
   if (state.started && state.isBackupKeyUnsaved) {
     return { open: true, step: "backup" };
   }
@@ -232,6 +238,7 @@ export function readStartupSetupState(): StartupSetupState {
     speechToRecheck() !== undefined;
   return {
     isBackupKeyUnsaved: isBackupKeyUnsaved(),
+    moveParked: isMoveParked(),
     needsSpeechRecheck,
     phonePaired,
     started,
