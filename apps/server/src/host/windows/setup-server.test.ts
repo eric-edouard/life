@@ -950,3 +950,27 @@ test("a /run command is reported by its fixed name, its outcome and seconds, nev
   });
   expect(JSON.stringify(reported)).not.toContain("avery");
 });
+
+test("setup serves overview-settings.js as JavaScript with strict CSP and guards /status/settings", async () => {
+  const script = await fetch(at("/overview-settings.js"));
+  expect(script.status).toBe(200);
+  expect(script.headers.get("content-type")).toContain("text/javascript");
+  expect(script.headers.get("content-security-policy")).toContain(
+    "script-src 'self'"
+  );
+  expect((await script.text()).length).toBeGreaterThan(0);
+
+  expect((await fetch(at("/status/settings"))).status).toBe(401);
+  expect(
+    (
+      await fetch(at("/status/settings"), {
+        body: JSON.stringify({ changes: [] }),
+        headers: {
+          authorization: `Bearer ${key}`,
+          origin: "https://example.com",
+        },
+        method: "POST",
+      })
+    ).status
+  ).toBe(403);
+});
