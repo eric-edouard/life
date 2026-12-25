@@ -26,7 +26,9 @@ How Life works:
 - [Architecture](architecture.md): the pipeline, the stack, voice and Life, why memory stays local, and
   [what is locked](architecture.md#the-locks).
 - The code's folders, one page each: [the server](../apps/server/src/README.md), which links to its parts,
-  [the voice server](../apps/voice-server/src/README.md) and [the iPhone app](../apps/ios/Life/README.md).
+  [the voice server](../apps/voice-server/src/README.md), [the iPhone app](../apps/ios/Life/README.md), and
+  [the Android app](../apps/android/README.md) ([its rules](../apps/android/AGENTS.md)).
+- Specs and blueprints: [OpenSpec](../openspec/README.md) and [the floorplan](../floorplan/README.md).
 - [What the app shows, and when](product.md).
 - [Sources](sources.md): what each source reads and how.
 - [Voice](voice/README.md): the pendant, the phone and the voice server.
@@ -42,8 +44,8 @@ How it looks: [the brand](brand.md), and [the archive of designs](design/README.
 Later: [the backlog](backlog.md) of parked ideas, and [rethinking the memory](rethinking-memory.md) when a stronger model
 comes out.
 
-Plans: a new one goes in [`plan/`](../plan), named by its day. [`docs/plans/`](plans) holds older plans and the studies
-behind some of them. A dated plan stays as it was written, so trust the pages above over it.
+Plans: active plans live in [`plan/`](../plan), named by date. [`docs/plans/`](plans) is legacy/archived (historical
+plans and studies, kept in place). A dated plan stays as it was written, so trust the live docs above over it.
 
 Develop: start with [how code moves](workflow.md), from a worktree to his devices and production. The commands are
 in [Contributing](../CONTRIBUTING.md#what-you-can-run) and [the checks](health/gates.md), the rules in [AGENTS.md](../AGENTS.md); also
