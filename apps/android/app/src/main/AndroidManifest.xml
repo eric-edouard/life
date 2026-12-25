@@ -9,6 +9,8 @@
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Voice sample recording (V2): requested only when the owner taps Start to teach Life their voice. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Exact alarms for self-ringing reminders (T3a): falls back to inexact when denied, never reported held. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Optional full-screen intent for real alarm reminders (T3b): gracefully falls back to a loud notification if denied. -->
