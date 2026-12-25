@@ -7,6 +7,7 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { projectMatterLog } from "../../test-data/test-matters";
 import { on, setup } from "../test-support/test-agent-service";
 import {
+  clearWatchOf,
   endAssignment,
   register,
   setAssignmentWakeConditions,
@@ -85,7 +86,13 @@ it("agent-service-matter-watch-clears: a time-only wait is preserved, cancel cle
 
   await setAssignmentWakeConditions(service, on(service, id), messageWait);
   expect(watchOf(matterId)).toBeDefined();
+  // While an open assignment still works the matter, clearWatchOf(matterId, db) keeps the watch.
+  clearWatchOf(matterId, service.db);
+  expect(watchOf(matterId)).toBeDefined();
   await endAssignment(service, on(service, id), "done");
   // Ending a session releases compute without wiping the Matter's durable watch.
   expect(watchOf(matterId)).toBeDefined();
+  // Once no open assignment works the matter, clearWatchOf(matterId, db) clears it.
+  clearWatchOf(matterId, service.db);
+  expect(watchOf(matterId)).toBeUndefined();
 });
