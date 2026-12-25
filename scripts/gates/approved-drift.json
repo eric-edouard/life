@@ -930,10 +930,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:55e5075c79dd9bed"],
+    "after": ["sha256:4815f341a92c7693"],
     "before": ["sha256:795d205f717952e9"],
     "key": "tool:read_observation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
   },
   {
     "after": ["sha256:d099d472f4936117"],
@@ -942,10 +942,12 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:3314b0ce7cf957f9"],
+    "after": [
+      "Party pictures by `picture.id` (JSON, max ${MAX_IDS}): `pictures` (`id`, `mime`, base64 216 px JPEG `data`) and `missing` (re-read the party)."
+    ],
     "before": ["sha256:8f12bb54e0d29b1f"],
     "key": "tool:read_people_and_organization_pictures",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
   },
   {
     "after": ["sha256:e63bdaf69f0a95fa"],
@@ -2802,10 +2804,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:b661770eda7f4855"],
+    "after": ["sha256:9daa2cf553e1e72a"],
     "before": ["sha256:3f6f56b8c84ff706"],
     "key": "tool:read_chat_history",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md) and #5321 (plan/2026-12-24-one-chat-shared-context.md): description wording aligned with communication-style-read (\"as the thread now stands\", \"the latest messages, 200 at most\"); no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md) and #5321 (plan/2026-12-24-one-chat-shared-context.md): description wording aligned with communication-style-read (\"as the thread now stands\", \"the latest messages, 200 at most\"); short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
   },
   {
     "after": ["sha256:8795e44ac534fa3c"],
