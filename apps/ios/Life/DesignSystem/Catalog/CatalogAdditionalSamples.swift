@@ -219,24 +219,6 @@ extension CatalogView {
                 }
             },
             Sample("MatterSectionHeading") { MatterSectionHeading("Ending") },
-            Sample("MatterBreadcrumbLink") { MatterBreadcrumbLink(title: "Watch repair") {} },
-            Sample("MatterControlBar") {
-                MatterControlBar(
-                    matterId: "matter_demo",
-                    mover: .life,
-                    detail: "Life prepares, you decide",
-                    canChangeResponsibility: true,
-                    isBusy: false,
-                    isDisabled: false,
-                    failureReason: nil
-                ) {}
-            },
-            Sample("MatterWaitStrip") {
-                MatterWaitStrip(
-                    expects: "Confirmation of quote and pickup day.",
-                    detail: "From the shop · Life looks again Tomorrow 09:00"
-                )
-            },
             Sample("MatterProof") {
                 if let closed = try? JSONDecoder.wire.decode(
                     Matter.Closed.self,
@@ -246,27 +228,6 @@ extension CatalogView {
                 {
                     MatterProof(closed: closed)
                 }
-            },
-            Sample("MatterCodingStrip") {
-                if let agent = try? JSONDecoder.wire.decode(
-                    RegisteredAgent.self,
-                    from: Data(
-                        #"{"id":"agt_c1","title":"Export button fix","status":"running","runtime":"pi","notes":"Added regression test.","wakesOn":[],"amber":[]}"#
-                            .utf8))
-                {
-                    MatterCodingStrip(
-                        agent: agent, work: .init(agent: agent.id, lease: .running, lastResult: nil),
-                        isOwnerHolding: false, openLink: nil)
-                }
-            },
-            Sample("MatterConversationList") {
-                MatterConversationList(
-                    entries: [
-                        Matter.Told(
-                            at: Date(), words: "Keep the original crystal if still sealed.", kind: "redraft")
-                    ],
-                    formatTime: { _ in "Today 09:12" }
-                )
             },
             Sample("MatterStepRow") {
                 if let step = try? JSONDecoder.wire.decode(

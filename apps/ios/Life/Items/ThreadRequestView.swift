@@ -103,12 +103,13 @@ struct ThreadRequestDismissButton: View {
 /// Shared collapsible header row for compact inline drafts and actions, with optional visible per-item dismiss.
 struct ThreadRequestCompactHeader<MenuContent: View>: View {
     let ref: String
-    let face: ItemFace
+    let face: ItemFace?
     let faceSize: CGFloat
     let heading: String
     let subtitle: String?
     let isExpanded: Bool
     let isToggleDisabled: Bool
+    var isOnTheirMatter = false
     let onToggle: () -> Void
     let onDismiss: (() -> Void)?
     @ViewBuilder let menu: () -> MenuContent
@@ -117,12 +118,14 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
         HStack(alignment: .center, spacing: Metrics.Spacing.s) {
             Button(action: onToggle) {
                 HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                    ItemDisc(face: face, bare: faceSize)
-                        .frame(width: faceSize + 2)
+                    if let face {
+                        ItemDisc(face: face, bare: faceSize)
+                            .frame(width: faceSize + 2)
+                    }
                     VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                         Text(heading)
-                            .font(.threadBody)
-                            .foregroundStyle(Palette.ai)
+                            .font(isOnTheirMatter ? .rowTitle : .threadBody)
+                            .foregroundStyle(isOnTheirMatter ? Palette.fg : Palette.ai)
                             .accessibleLineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                         if let subtitle, !subtitle.isEmpty {

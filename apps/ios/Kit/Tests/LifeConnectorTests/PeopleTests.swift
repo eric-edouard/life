@@ -221,11 +221,3 @@ private func latestPage(_ texts: [String], from day: Int, before: String?) -> St
         PersonNow.self, #"{"ref":"person:a","name":"A","kind":"organization","domains":["a.example"]}"#)
     #expect(whole.membersLeftOut == 0 && whole.domainsLeftOut == 0 && !whole.isOpenCut)
 }
-
-@Test func aMattersPageCarriesLifesReadingAsOneMarkdownText() throws {
-    let matter = try decoded(Matter.self, wireText("life/read_matter.json"))
-    #expect(
-        SituationPart.markdown(of: matter.situation).hasPrefix("Getting the watch repaired at the shop.\n\n- 12 Oct"))
-    // A matter the night has not read yet has none.
-    #expect(try decoded(Matter.self, wireText("life/read_matter_found.json")).situation.isEmpty)
-}
