@@ -758,9 +758,62 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 6))
         #expect(world.checks == 1)
 
-        // Dictation opens before 1.2 s confirms -> never adopts speculative verdict.
+        // Dictation opens before 1.2 s confirms -> blocks both adoption and fresh verification.
         world.isDictating = true
         await world.page(at: 1.6, .init(repeating: silent, count: 8))
         #expect(world.sent.isEmpty)
+        #expect(world.checks == 1)
+    }
+
+    @Test func speculativeTimerAdoptsOnSilenceWatchdogWithZeroExtraServerCalls() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.wake()
+        // 1.0 s loud, then firmware VAD stops sending BLE pages.
+        await world.page(at: 0, .init(repeating: loud, count: 10))
+        #expect(world.checks == 0)
+
+        // Advance virtual clock 0.6 s -> speculative timer fires while still .listening.
+        await world.advance(0.6)
+        #expect(world.asks.shown?.phase == .listening)
+        #expect(world.checks == 1)
+        #expect(world.sent.isEmpty)
+
+        // Advance past silenceWatchdog (1.2 s quiet + 1.8 s cadence margin) -> adopts speculative result without re-checking.
+        await world.advance(2.6)
+        #expect(world.sent == ["Hey Life, call the bank"])
+        #expect(world.checks == 1)
+    }
+
+    @Test func resumingSpeechAfterAdoptionCancelsInFlightSpeculativeVerify() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.holdsCheck = true
+        world.wake()
+        // Start speculative verify at 0.6 s quiet (held on server).
+        await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 6))
+        #expect(world.checks == 1)
+
+        // Full 1.2 s quiet adopts the still-in-flight speculative task -> .transcribing.
+        await world.page(at: 1.6, .init(repeating: silent, count: 8))
+        #expect(world.asks.shown?.phase == .transcribing)
+        #expect(world.checks == 1)
+
+        // User resumes speaking while adopted speculative task is still in flight -> cancels it and never sends.
+        await world.page(at: 2.4, .init(repeating: loud, count: 4))
+        #expect(world.asks.shown?.phase == .listening)
+        await world.release()
+        #expect(world.sent.isEmpty)
+    }
+
+    @Test func outOfOrderPageBeforeLastLoudNeverCrashesSpeculativeVerify() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.wake(at: 5)
+        await world.page(at: 5, .init(repeating: loud, count: 10))
+        // Late out-of-order page ending before wake.start / lastLoud must not trap Range construction.
+        await world.page(at: 1, .init(repeating: silent, count: 10))
+        #expect(world.checks == 0)
+        #expect(world.asks.shown?.phase == .listening)
     }
 }

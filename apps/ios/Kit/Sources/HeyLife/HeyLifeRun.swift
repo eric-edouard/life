@@ -390,6 +390,7 @@ public final class HeyLifeRun {
             cancelSpeculative()
         }
         let quietSoFar = pageEnd.timeIntervalSince(lastLoud)
+        guard quietSoFar >= 0 else { return }
         let fullThrough = lastLoud.addingTimeInterval(Self.speechPadding)
         if quietSoFar >= Self.speculativeQuiet {
             startSpeculative(
@@ -419,6 +420,7 @@ public final class HeyLifeRun {
         ask: UUID, wake: HeyLifeState.Wake, speechEnd: Date, through: Date, isContinuation: Bool,
         runner: @escaping VerifiedWords
     ) {
+        guard through > wake.start else { return }
         let span = wake.start..<through
         guard !needs.isQuiet(span) else { return }
         speculativeTimer?.cancel()
@@ -496,11 +498,11 @@ public final class HeyLifeRun {
         let fullThrough = request == nil ? end.addingTimeInterval(Self.speechPadding) : end
         let candidate = speculativeCheck
         speculativeCheck = nil
+        let isHeld = needs.isDictating() || (fullThrough > wake.start && needs.isQuiet(wake.start..<fullThrough))
         let adopted: SpeculativeCheck?
-        if let candidate, request == nil,
+        if !isHeld, let candidate, request == nil,
             candidate.ask == ask, candidate.wake == wake, candidate.speechEnd == end,
             candidate.isContinuation == isContinuation,
-            !needs.isDictating(), !needs.isQuiet(wake.start..<fullThrough),
             candidate.through >= fullThrough || !candidate.sawAudioPastThrough || !candidate.sawSoftEnergyPastThrough
         {
             adopted = candidate
@@ -512,23 +514,28 @@ public final class HeyLifeRun {
         needs.speechEnded(wake.start, end, request)
         verifyingTask = Task {
             let wait: HeyLifeWait?
-            if let adopted {
-                let result = await adopted.task.value
-                // If the speculative task itself was cancelled or missed quiet/dictation checks, fall back to a fresh check.
-                if !Task.isCancelled,
-                    !needs.isDictating(),
-                    !needs.isQuiet(wake.start..<fullThrough),
-                    result.verified != nil || result.why != nil
+            if isHeld {
+                wait = nil
+            } else if let adopted {
+                let result = await withTaskCancellationHandler {
+                    await adopted.task.value
+                } onCancel: {
+                    adopted.task.cancel()
+                }
+                if Task.isCancelled {
+                    wait = nil
+                } else if needs.isDictating()
+                    || (fullThrough > wake.start && needs.isQuiet(wake.start..<fullThrough))
                 {
+                    wait = nil
+                } else if result.verified != nil || result.why != nil {
                     wait = finishVerifiedWords(
                         ask: ask, speechEnd: end, verified: result.verified, why: result.why,
                         localSkip: result.localSkip, isPartlyUnconfirmed: result.isPartlyUnconfirmed,
                         timingFields: result.timingFields)
-                } else if !Task.isCancelled {
+                } else {
                     wait = await sendVerifiedWords(
                         ask: ask, speechEnd: end, through: fullThrough, isContinuation: isContinuation)
-                } else {
-                    wait = nil
                 }
             } else {
                 wait = await sendVerifiedWords(

@@ -803,6 +803,70 @@ class HeyLifeLiveTest {
             quietNow = true
             delay(80L)
             assertTrue("quiet range before full quiet must block adoption and sending", quietSent.isEmpty())
+
+            // 5. Continuous non-voice frames trigger speculative verify at 1.0 s (SPEECH_PADDING_MS) and adopt at 1.2 s.
+            var contCalls = 0
+            val contSent = mutableListOf<HeyLifeVerifiedSend>()
+            val contCoord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, through -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, through ?: 2_600L) },
+                fetchVerified = {
+                    contCalls++
+                    HeyLifeVerified(text = "Continuous verified")
+                },
+                sendVerified = { s, _ -> contSent += s; HeyLifeSendOutcome.Accepted },
+                nowMs = { 1_600L },
+                livePollMs = 60_000L,
+                quietEndMs = 60_000L,
+                speculativeQuietMs = 60_000L,
+            )
+            contCoord.onWake(1_000L, 1_300L)
+            contCoord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            // At 0.6 s silence (< 1.0 s SPEECH_PADDING_MS), continuous path does NOT speculate yet.
+            contCoord.onSpeechFrame(2_100L, isVoice = false, frameMs = 100L)
+            delay(20L)
+            assertEquals(0, contCalls)
+            // At 1.0 s silence (frameEnd 2600 - lastVoice 1600 == 1000), continuous path launches speculative verify.
+            contCoord.onSpeechFrame(2_500L, isVoice = false, frameMs = 100L)
+            delay(20L)
+            assertEquals(1, contCalls)
+            assertEquals(HeyLifeState.Phase.Listening, contCoord.state.value?.phase)
+            // At 1.2 s silence, cutAndVerify adopts the completed speculative result with zero extra calls.
+            contCoord.onSpeechFrame(2_700L, isVoice = false, frameMs = 100L)
+            delay(20L)
+            assertEquals(1, contCalls)
+            assertEquals(listOf("Continuous verified"), contSent.map { it.text })
+
+            // 6. Resuming speech AFTER speculative adoption propagates cancellation to the in-flight server call.
+            val adoptedGate = CompletableDeferred<HeyLifeVerified>()
+            var adoptedCancelled = false
+            val adoptedSent = mutableListOf<HeyLifeVerifiedSend>()
+            val adoptedCoord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, through -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, through ?: 2_600L) },
+                fetchVerified = {
+                    try {
+                        adoptedGate.await()
+                    } finally {
+                        adoptedCancelled = true
+                    }
+                },
+                sendVerified = { s, _ -> adoptedSent += s; HeyLifeSendOutcome.Accepted },
+                nowMs = { 1_600L },
+                livePollMs = 60_000L,
+                quietEndMs = 120L,
+                speculativeQuietMs = 50L,
+            )
+            adoptedCoord.onWake(1_000L, 1_300L)
+            adoptedCoord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(150L)
+            assertEquals(HeyLifeState.Phase.Transcribing, adoptedCoord.state.value?.phase)
+            adoptedCoord.onSpeechFrame(2_000L, isVoice = true, frameMs = 200L)
+            delay(20L)
+            assertTrue("cancelling verifyJob after adoption must cancel in-flight speculative job", adoptedCancelled)
+            assertTrue(adoptedSent.isEmpty())
         } finally {
             scope.cancel()
         }

@@ -180,11 +180,15 @@ class HeyLifeLiveCoordinator(
         val askId: String,
         val lastVoiceMs: Long,
         val isContinuation: Boolean,
-        val snapToMs: Long,
         val coveredFullPadding: Boolean,
-        var sawNewAudioBeforePadding: Boolean = false,
+        val nonVoiceFramesAfterStart: MutableList<Pair<Long, Long>> = mutableListOf(),
         val job: Deferred<SpeculativeOutcome?>,
-    )
+    ) {
+        fun sawNewAudioBeforePadding(snapToMs: Long): Boolean =
+            nonVoiceFramesAfterStart.any { (startMs, endMs) ->
+                endMs > snapToMs && startMs < lastVoiceMs + SPEECH_PADDING_MS
+            }
+    }
 
     private var verifyJob: Job? = null
     private var speculativeTimerJob: Job? = null
@@ -244,12 +248,9 @@ class HeyLifeLiveCoordinator(
             cancelSpeculative()
         } else {
             val spec = speculativeVerify
-            val lastVoice = session.lastVoiceMs
             val frameEndMs = frameStartMs + frameMs.coerceAtLeast(0L)
-            if (spec != null && lastVoice != null && !spec.coveredFullPadding &&
-                frameEndMs > spec.snapToMs && frameStartMs < lastVoice + SPEECH_PADDING_MS
-            ) {
-                spec.sawNewAudioBeforePadding = true
+            if (spec != null && !spec.coveredFullPadding) {
+                spec.nonVoiceFramesAfterStart += frameStartMs to frameEndMs
             }
         }
         val ended = session.onSpeechFrame(frameStartMs, isVoice, frameMs)
@@ -456,12 +457,14 @@ class HeyLifeLiveCoordinator(
         if (current.id != askId || current.phase != HeyLifeState.Phase.Listening || current.isClosed) return
         if (pairingId() != activePairing || isDictating()) return
         val startAfter = if (current.isContinuation) continuationStartMs else null
-        val snap = audioWindow(startAfter, throughMs) ?: return
-        if (snap.ogg.isEmpty() || isQuiet(snap.fromMs, snap.toMs)) return
+        val isContinuation = current.isContinuation
         speculativeTimerJob?.cancel()
         speculativeTimerJob = null
         speculativeVerify?.job?.cancel()
         val deferred = scope.async {
+            if (pairingId() != activePairing || isDictating()) return@async null
+            val snap = audioWindow(startAfter, throughMs) ?: return@async null
+            if (snap.ogg.isEmpty() || isQuiet(snap.fromMs, snap.toMs)) return@async null
             try {
                 SpeculativeOutcome(snap = snap, verdict = withTimeoutOrNull(verifyTimeoutMs) { fetchVerified(snap) })
             } catch (e: CancellationException) {
@@ -475,8 +478,7 @@ class HeyLifeLiveCoordinator(
         speculativeVerify = SpeculativeVerify(
             askId = askId,
             lastVoiceMs = lastVoiceMs,
-            isContinuation = current.isContinuation,
-            snapToMs = snap.toMs,
+            isContinuation = isContinuation,
             coveredFullPadding = coveredFullPadding,
             job = deferred,
         )
@@ -643,8 +645,7 @@ class HeyLifeLiveCoordinator(
             candidate.askId == askId &&
             candidate.isContinuation == isContinuation &&
             candidate.lastVoiceMs == session.lastVoiceMs &&
-            !isDictating() &&
-            (candidate.coveredFullPadding || !candidate.sawNewAudioBeforePadding)
+            !isDictating()
         if (!canAdopt) {
             candidate?.job?.cancel()
         }
@@ -668,12 +669,31 @@ class HeyLifeLiveCoordinator(
         }
         verifyJob?.cancel()
         verifyJob = scope.launch {
+            if (isDictating()) {
+                candidate?.job?.cancel()
+                return@launch
+            }
             val snap: HeyLifeAudioWindow
             val result: HeyLifeVerified?
-            val adoptedOutcome = if (canAdopt) candidate?.job?.await() else null
-            if (adoptedOutcome != null && !isDictating() &&
-                !isQuiet(adoptedOutcome.snap.fromMs, maxOf(adoptedOutcome.snap.toMs, windowEndMs ?: adoptedOutcome.snap.toMs))
-            ) {
+            val adoptedOutcome = if (canAdopt && candidate != null) {
+                try {
+                    candidate.job.await()
+                } catch (e: CancellationException) {
+                    candidate.job.cancel()
+                    throw e
+                }
+            } else {
+                null
+            }
+            val adoptedUsable = adoptedOutcome != null &&
+                candidate != null &&
+                (candidate.coveredFullPadding || !candidate.sawNewAudioBeforePadding(adoptedOutcome.snap.toMs))
+            if (adoptedUsable && adoptedOutcome != null) {
+                if (isDictating() ||
+                    isQuiet(adoptedOutcome.snap.fromMs, maxOf(adoptedOutcome.snap.toMs, windowEndMs ?: adoptedOutcome.snap.toMs))
+                ) {
+                    return@launch
+                }
                 snap = adoptedOutcome.snap
                 val err = adoptedOutcome.serverError
                 if (err != null) {
@@ -697,10 +717,11 @@ class HeyLifeLiveCoordinator(
                     result = adoptedOutcome.verdict
                 }
             } else {
+                if (isDictating()) return@launch
                 val startAfter = if (isContinuation) continuationStartMs else null
                 val fresh = audioWindow(startAfter, windowEndMs) ?: return@launch
                 if (fresh.ogg.isEmpty()) return@launch
-                if (isQuiet(fresh.fromMs, fresh.toMs)) return@launch
+                if (isQuiet(fresh.fromMs, maxOf(fresh.toMs, windowEndMs ?: fresh.toMs))) return@launch
                 snap = fresh
                 result = try {
                     withTimeoutOrNull(verifyTimeoutMs) { fetchVerified(snap) }
