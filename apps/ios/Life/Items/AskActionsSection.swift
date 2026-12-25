@@ -403,7 +403,8 @@ struct AskActionsSection: View {
                 }
                 // See my computer opens its screen and answers nothing: the card is still here when he is back.
                 if requestForOwner.options.contains(where: { $0.id == id && $0.showsComputer == true }) {
-                    door?.open(.computerScreen, zoom: .system)
+                    door?.open(
+                        .computerScreen(ComputerScreenPresentation(card: requestForOwner, option: id)), zoom: .system)
                     return
                 }
                 // A sign-in card's Sign in opens its form: only the site, signed in, answers it.

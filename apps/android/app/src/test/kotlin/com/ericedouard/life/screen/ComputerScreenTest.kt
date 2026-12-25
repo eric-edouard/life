@@ -1,5 +1,19 @@
 package com.ericedouard.life.screen
 
+import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.AnswerResult
+import com.ericedouard.life.answers.CallError
+import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestForOwner.Option.ComputerFocus
+import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.card
+import com.ericedouard.life.answers.decoded
+import com.ericedouard.life.answers.failed
+import com.ericedouard.life.answers.succeeded
+import com.ericedouard.life.cards.computerLaunch
+import com.ericedouard.life.cards.directComputerLaunch
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
@@ -391,5 +405,144 @@ class ComputerScreenTest {
         assertTrue(pageSource.contains("FLAG_KEEP_SCREEN_ON"))
         assertTrue(pageSource.contains("OutOfRecents()"))
         assertTrue(pageSource.contains("Lifecycle.Event.ON_STOP"))
+    }
+
+    /** A phone upright, his computer's wide screen across it. */
+    private val phoneW = 400f
+    private val phoneH = 800f
+    private fun framed(focus: ComputerFocus, w: Float = phoneW, h: Float = 250f, viewportH: Float = phoneH) =
+        ComputerScreenFocus.computeTransform(focus, w, h, phoneW, viewportH)
+
+    @Test fun theCardsPartFillsTheViewCentredUpToTwelveTimes() {
+        // Off centre: the middle of the view is the middle of the part.
+        val view = framed(ComputerFocus(0.5, 0.25, 0.1, 0.2))
+        assertEquals(10f, view.scale, 0.01f)
+        val (x, y) = view.toNormalized(phoneW / 2, phoneH / 2, phoneW, phoneH, 1600, 1000)
+        assertEquals(0.55, x, 0.001)
+        assertEquals(0.35, y, 0.001)
+
+        assertEquals(12f, ScreenViewport.MAX_SCALE)
+        assertEquals(12f, framed(ComputerFocus(0.5, 0.5, 0.001, 0.001)).scale)
+        assertEquals(1f, framed(ComputerFocus(0.0, 0.0, 1.0, 1.0)).scale)
+    }
+
+    @Test fun aPartInACornerNeverShowsPastTheScreensEdge() {
+        val corner = framed(ComputerFocus(0.0, 0.0, 0.1, 0.1))
+        assertEquals((400f * corner.scale - phoneW) / 2, corner.panX, 0.01f)
+        assertEquals((250f * corner.scale - phoneH) / 2, corner.panY, 0.01f)
+        assertEquals(corner, corner.clamped(phoneW, phoneH, 1600, 1000))
+        val far = framed(ComputerFocus(0.9, 0.9, 0.1, 0.1))
+        assertEquals(-corner.panX, far.panX, 0.01f)
+        assertEquals(-corner.panY, far.panY, 0.01f)
+    }
+
+    @Test fun aSizeNotKnownYetOrAPartOffTheScreenShowsItWhole() {
+        val focus = ComputerFocus(0.4, 0.4, 0.2, 0.2)
+        assertEquals(ScreenViewport(), framed(focus, w = 0f))
+        assertEquals(ScreenViewport(), framed(focus, h = 0f))
+        assertEquals(ScreenViewport(), framed(focus, viewportH = -4f))
+        assertEquals(ScreenViewport(), framed(ComputerFocus(0.9, 0.0, 0.2, 0.2)))
+        assertEquals(ScreenViewport(), framed(ComputerFocus(0.0, 0.0, 0.0, 0.2)))
+    }
+
+    @Test fun refocusComesOnceHeMovedAndEndsWithTheDisplay() {
+        val focus = ComputerFocus(0.4, 0.4, 0.2, 0.2)
+        val framing = ScreenFraming(focus)
+        framing.shown(screen(display = 1))
+        assertFalse(framing.canRefocus)
+        framing.moved = ScreenViewport(2f)
+        assertTrue(framing.canRefocus)
+        framing.refocus()
+        assertFalse(framing.canRefocus)
+        // The same display again (a new token) keeps both.
+        framing.moved = ScreenViewport(2f)
+        framing.shown(screen(display = 1))
+        assertTrue(framing.canRefocus)
+
+        framing.shown(screen(display = 2))
+        assertNull(framing.focus)
+        assertNull(framing.moved)
+        framing.shown(screen(display = 1))
+        framing.moved = ScreenViewport(2f)
+        assertFalse("Gone for the session", framing.canRefocus)
+
+        val onPhone = ScreenFraming(focus)
+        onPhone.shown(screen(display = 1))
+        onPhone.shown(screen(display = 1, isPhoneScreen = true))
+        assertNull(onPhone.focus)
+    }
+
+    private val see = """{"id":"see","label":"See my computer","showsComputer":true,"computerFocus":{"x":0.4,"y":0.4,"width":0.2,"height":0.2}}"""
+    private val done = """{"id":"done","label":"It’s done"}"""
+    private fun open(card: RequestForOwner, state: RequestThreadItem.State = RequestThreadItem.State.NEEDS_YOU) =
+        RequestThreadItem(card.ref, state = state, card = card)
+    private fun direct(card: RequestForOwner) = open(card).directComputerLaunch(isOutOfReach = false)
+
+    @Test fun aCardThatOnlyAsksToLookAndConfirmOpensTheScreenItself() {
+        val card = card("[$see,$done]", title = "Solve the check")
+        val launch = ComputerScreenLaunch("dec_1", card.cardVersion, "Solve the check", "done", ComputerFocus(0.4, 0.4, 0.2, 0.2))
+        assertEquals(launch, direct(card))
+        // His no stays on the card, one tap away, and is never Done.
+        assertEquals("done", direct(card("""[$see,$done,{"id":"no","label":"Not now","plainNo":true}]"""))?.doneOptionId)
+
+        assertNull(open(card).directComputerLaunch(isOutOfReach = true))
+        assertNull(open(card, RequestThreadItem.State.SETTLED).directComputerLaunch(isOutOfReach = false))
+        assertNull(RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU).directComputerLaunch(isOutOfReach = false))
+    }
+
+    @Test fun aCardWithMoreToReadOrChooseOpensWhole() {
+        val more = """{"id":"other","label":"Use another site"}"""
+        for ((why, card) in mapOf(
+            "no screen" to card("[$done]"),
+            "no Done" to card("[$see]"),
+            "only a no" to card("""[$see,{"id":"no","label":"Not now","plainNo":true}]"""),
+            "two answers" to card("[$see,$done,$more]"),
+            "several picks" to card("[$see,$done]", """"multiSelect":true"""),
+            "a draft" to card("[$see,$done]", """"draft":{"to":"Kit","channel":"whatsapp","text":"Hi"}"""),
+            "something to read" to card("[$see,$done]", """"needs":[{"kind":"text","text":"4821"}]"""),
+            "his words" to card("""[$see,{"id":"done","label":"Done","takes":"note"}]"""),
+            "a check of him" to card("""[$see,{"id":"done","label":"Done","verifiesOwner":true}]"""),
+            "a send" to card("""[$see,{"id":"done","label":"Done","outgoing":true}]"""),
+        )) assertNull(why, direct(card))
+        // Its own button still opens the screen for it, with no Done to give there.
+        val two = card("[$see,$done,$more]").computerLaunch
+        assertEquals("dec_1", two?.ref)
+        assertNull(two?.doneOptionId)
+    }
+
+    @Test fun howTheCardClosedSaysHowTheScreenEnds() {
+        val launch = ComputerScreenLaunch("dec_1", "v1", "Solve the check", "done")
+        fun closed(json: String) = RequestThreadItem("dec_1", isOpen = false, closed = decoded(json))
+        fun finish(ask: RequestThreadItem?, state: ActionState? = null, given: AnswerRequest? = null) = computerScreenFinish(launch, ask, state, given)
+
+        assertNull(finish(null))
+        assertNull(finish(open(card("[$see,$done]"))))
+        assertEquals(ComputerScreenFinish.Solved("The page went through"), finish(closed("""{"withdrawn":{"why":"The page went through"}}""")))
+        assertEquals(ComputerScreenFinish.Solved(null), finish(closed("""{"withdrawn":{"why":" "}}""")))
+        assertEquals(ComputerScreenFinish.Elsewhere, finish(closed("""{"withdrawn":{"why":"New one","replacedBy":"dec_2"}}""")))
+        assertEquals(ComputerScreenFinish.Elsewhere, finish(closed("""{"answer":{"options":["done"]}}""")))
+        assertEquals(ComputerScreenFinish.Expired, finish(closed("{}")))
+        // Closed in a shape this app can't read.
+        assertEquals(ComputerScreenFinish.Elsewhere, finish(RequestThreadItem("dec_1", isOpen = false)))
+
+        // His Done here: told by Life's answer, or by the read that beat it.
+        val given = AnswerRequest("dec_1", listOf("done"), "v1")
+        val taken = succeeded(AnswerResult("dec_1", "agent question"))
+        assertEquals(ComputerScreenFinish.Done, finish(open(card("[$see,$done]")), taken, given))
+        assertEquals(ComputerScreenFinish.Done, finish(closed("""{"answer":{"options":["done"]}}"""), ActionState.Running(), given))
+        assertNull(finish(open(card("[$see,$done]")), ActionState.Running(), given))
+        assertNull(finish(open(card("[$see,$done]")), failed(CallError.Unreachable), given))
+        assertNull("Another version's", finish(open(card("[$see,$done]")), taken, given.copy(cardVersion = "v0")))
+    }
+
+    @Test fun aDoneThatFailedSaysWhyAndRepeatsOnlyWhenItMay() {
+        assertNull(computerScreenProblem(null))
+        assertNull(computerScreenProblem(ActionState.Running()))
+        assertEquals(
+            ComputerScreenProblem("Your computer cannot be reached.", ComputerScreenProblem.Next.Again), computerScreenProblem(failed(CallError.Unreachable)),
+        )
+        assertEquals(ComputerScreenProblem("The card changed."), computerScreenProblem(failed(CallError.Refused("The card changed."))))
+        assertEquals(ComputerScreenProblem.Next.Check, computerScreenProblem(failed(CallError.TimedOut))?.next)
+        assertEquals(ComputerScreenProblem.Next.Again, computerScreenProblem(ActionState.Failed(ActionFailure.neverCame))?.next)
     }
 }

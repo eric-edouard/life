@@ -85,9 +85,32 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Internal to `ask_owner_to_unlock_host`'s card, beside `verifiesOwner`: his iPhone app unlocks his computer
         /// (`LifeStore.unlockHost`, its Face ID-signed grant) before answering with `ownerVerified: true`.
         public let unlocksHost: Bool?
+        /// Normalized screen rectangle (`0..1` fractions of the active display) to frame when opening `showsComputer`.
+        public struct ComputerFocus: Codable, Sendable, Equatable, Hashable {
+            public let x: Double
+            public let y: Double
+            public let width: Double
+            public let height: Double
+
+            public init(x: Double, y: Double, width: Double, height: Double) {
+                self.x = x
+                self.y = y
+                self.width = width
+                self.height = height
+            }
+
+            public var isValid: Bool {
+                x.isFinite && y.isFinite && width.isFinite && height.isFinite
+                    && x >= 0 && y >= 0 && width > 0 && height > 0
+                    && x + width <= 1 && y + height <= 1
+            }
+        }
+
         /// "See my computer" on an agent's card: his tap opens his computer's screen here and answers nothing, so the
         /// card waits for him, or for its agent to see it is done.
         public let showsComputer: Bool?
+        /// Optional normalized screen bounds (`0..1`) to zoom/center when opening `showsComputer`.
+        public let computerFocus: ComputerFocus?
         public let takes: Takes?
         /// His pick of it, alone and with no words, is his word that the card's step or matter is done: Life writes an
         /// `outdated` correction no code unsays, so the phone holds it for Undo wherever the card is shown.

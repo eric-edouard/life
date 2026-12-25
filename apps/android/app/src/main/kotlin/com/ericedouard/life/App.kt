@@ -27,6 +27,7 @@ import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.cards.AppointmentPage
 import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.messaging.ChatMarksChange
@@ -132,6 +133,7 @@ import com.ericedouard.life.voice.RecordVoicePage
 import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
 import com.ericedouard.life.voice.VoicesPage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1020,9 +1022,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { store.agents.refreshWork() }
     }
     /** He asks for the thread again: Try again, on a read that failed. */
-    fun refresh() {
-        viewModelScope.launch { thread.refresh() }
-    }
+    fun refresh(): Job = viewModelScope.launch { thread.refresh() }
 
     /** A pairing link he scanned: offered on its page, opened again if he left it meanwhile. False: it is no link of Life's. */
     fun offerPairing(link: String, autoStartIfFirst: Boolean = false): Boolean = offer(link, pages::open, autoStartIfFirst)
@@ -1058,7 +1058,11 @@ class App(application: Application) : AndroidViewModel(application) {
         when (action) {
             is LinkAction.Open ->
                 if (action.isForAnotherPairing(endpoint)) toasts.say("That link is from another pairing.")
-                else { pages.closeAll(Tab.Life); openRef(action.ref) }
+                else {
+                    pages.closeAll(Tab.Life)
+                    // Any app may send a link: only one stamped by this app, as its notifications are, opens his computer's screen.
+                    if (action.client != null) openRef(action.ref) else pages.open(pageOf(action.ref))
+                }
             is LinkAction.Screen -> open(action.screen)
             LinkAction.Pair, LinkAction.Ignore -> {}
         }
@@ -1074,7 +1078,8 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** A `life:` ref tapped in Life's words, or linked. */
     fun openRef(ref: String) {
-        pages.open(pageOf(ref))
+        val page = pageOf(ref)
+        pages.open(if (page is CardPage) cardPage(page.ref) else page)
     }
 
     private fun open(screen: ScreenLink) {

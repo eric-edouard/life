@@ -163,6 +163,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val unlocksHost: Boolean = false,
         /** Opens his computer's screen here and answers nothing. */
         val showsComputer: Boolean = false,
+        /** Optional normalized screen bounds (`0..1`) to frame when opening `showsComputer`. */
+        val computerFocus: ComputerFocus? = null,
         /** What his answer must carry besides the option. */
         val takes: Takes? = null,
         /** His pick of it alone is his word that the step or matter is done. */
@@ -180,6 +182,20 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         /** A put-off, by its role alone: the card's own Later stands for it. */
         val isPutOff: Boolean get() = role == Role.LATER || role == Role.PUT_OFF
         val isDiscard: Boolean get() = role == Role.DISCARD || discards
+
+        /** Normalized screen rectangle (`0..1` fractions of the active display) to frame when opening `showsComputer`. */
+        @Serializable
+        data class ComputerFocus(
+            val x: Double,
+            val y: Double,
+            val width: Double,
+            val height: Double,
+        ) {
+            val isValid: Boolean
+                get() = x.isFinite() && y.isFinite() && width.isFinite() && height.isFinite() &&
+                    x >= 0.0 && y >= 0.0 && width > 0.0 && height > 0.0 &&
+                    x + width <= 1.0 && y + height <= 1.0
+        }
 
         @Serializable(with = Takes.Reader::class)
         enum class Takes(override val wire: String) : WireWord {

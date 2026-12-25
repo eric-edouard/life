@@ -185,7 +185,7 @@ data class CardPage(val ref: String) : Page {
                             api = app.store::api,
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                             adminRuns = app.store.adminRuns,
-                            onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
+                            onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                             onSignInNetwork = { net ->
                                 app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                             },
@@ -212,6 +212,18 @@ data class CardPage(val ref: String) : Page {
             }
         }
     }
+}
+
+/** Where a tap on the card `ref`, or its notification, leads: straight to his computer's screen when that is all it asks, else the card. */
+internal fun App.cardPage(ref: String): Page {
+    val page = thread.page ?: return CardPage(ref)
+    val answers = store.answers
+    val ask = page.card(RequestThreadItem.latestRef(ref, page::card)) ?: return CardPage(ref)
+    // An answer of his on its way or given is told on the card.
+    val state = answers.states.value[ask.ref]
+    val isAnswered = state?.isRunning == true || state is ActionState.Succeeded || answers.queued.value.any { it.request.ref == ask.ref }
+    val isOutOfReach = thread.outOfReachSince != null || answers.isOutOfReach.value
+    return ask.directComputerLaunch(isOutOfReach).takeIf { !isAnswered }?.let { ComputerScreenPage(it) } ?: CardPage(ref)
 }
 
 private const val CARD_AUTO_RETURN_MILLIS = 1_200L

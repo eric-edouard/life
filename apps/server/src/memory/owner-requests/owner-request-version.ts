@@ -207,6 +207,7 @@ export function cardVersionOf(
         ...(o.outgoing ? { outgoing: true } : {}),
         ...(o.runsAdmin ? { runsAdmin: true } : {}),
         ...(o.showsComputer ? { showsComputer: true } : {}),
+        ...(o.computerFocus ? { computerFocus: o.computerFocus } : {}),
         ...(o.signsIn ? { signsIn: true } : {}),
         ...(o.discards === true ? { discards: true } : {}),
         ...(o.unlocksHost ? { unlocksHost: true } : {}),

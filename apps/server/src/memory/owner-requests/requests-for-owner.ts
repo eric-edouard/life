@@ -68,6 +68,13 @@ export interface OwnerAnswerOption {
   runs?: true;
   /** Opens his computer's screen on his phone and answers nothing. */
   showsComputer?: true;
+  /** Optional normalized screen bounds (`0..1`) to frame when opening `showsComputer`. */
+  computerFocus?: {
+    height: number;
+    width: number;
+    x: number;
+    y: number;
+  };
   /** An admin card's "Run once": his iPhone answers it with Face ID (`POST /admin/run`), never a tap of his. */
   runsAdmin?: true;
   /** A sign-in card's one option his phone's sign-in form answers (`signInByHisWord`), never a tap of his. */

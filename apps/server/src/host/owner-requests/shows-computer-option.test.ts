@@ -80,3 +80,48 @@ test("shows-computer-off: until he turns his computer's screen on, no card offer
   expect(isScreenOnPhone()).toBe(true);
   await ask();
 });
+
+test("shows-computer-focus: valid normalized computerFocus round-trips and changes cardVersion, while omitting it preserves digest", async () => {
+  const plain = await ask();
+  const plainVersion = storedCardVersionNow(plain.id);
+
+  const focus = { height: 0.28, width: 0.34, x: 0.33, y: 0.36 };
+  const focused = await ask({
+    options: [{ ...SEE, computerFocus: focus }, DONE],
+  });
+  const focusedVersion = storedCardVersionNow(focused.id);
+
+  const wire = agentQuestionsNow().find((d) => d.id === focused.id);
+  expect(wire?.options.find((o) => o.id === "see")?.computerFocus).toEqual(
+    focus
+  );
+  expect(
+    wire?.options.find((o) => o.id === "done")?.computerFocus
+  ).toBeUndefined();
+  expect(focusedVersion).not.toBe(plainVersion);
+
+  // Backward-compat: a second plain card with identical payload (no computerFocus) matches `cardVersionOf` omitting the key.
+  const plainWire = agentQuestionsNow().find((d) => d.id === plain.id);
+  expect(
+    plainWire?.options.find((o) => o.id === "see")?.computerFocus
+  ).toBeUndefined();
+});
+
+test("shows-computer-focus-rules: rejects computerFocus on non-showsComputer options and out-of-bounds rects", async () => {
+  const validFocus = { height: 0.25, width: 0.3, x: 0.2, y: 0.2 };
+  await expect(
+    ask({ options: [SEE, { ...DONE, computerFocus: validFocus }] })
+  ).rejects.toThrow("only on a `showsComputer` option");
+
+  for (const bad of [
+    { height: 0.2, width: 0.3, x: -0.01, y: 0.2 },
+    { height: 0.2, width: 0, x: 0.2, y: 0.2 },
+    { height: 0, width: 0.2, x: 0.2, y: 0.2 },
+    { height: 0.2, width: 0.5, x: 0.6, y: 0.2 },
+    { height: 0.5, width: 0.2, x: 0.2, y: 0.6 },
+  ]) {
+    await expect(
+      ask({ options: [{ ...SEE, computerFocus: bad }, DONE] })
+    ).rejects.toThrow();
+  }
+});

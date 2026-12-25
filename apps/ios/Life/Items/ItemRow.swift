@@ -4,7 +4,7 @@ import LifeUI
 import SwiftUI
 
 /// An ask as a text-first link in the thread (`ChatLinkRow`: its state's dot, the title and its inline chevron);
-/// a tap zooms into `CardFullScreenView`.
+/// a tap zooms into `CardFullScreenView`, or into his computer's screen when that is all it asks.
 struct ItemRow: View {
     let ask: RequestThreadItem
     /// On its matter's page: the row's title is its question (the page's title is the matter's name).
@@ -58,7 +58,10 @@ struct ItemRow: View {
                 isFaded: ask.state == .outdated,
                 accessibilityID: AID.askRow(ask.ref)
             ) {
-                door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
+                // All it asks is on his computer: the tap goes straight there.
+                let screen = cards.isQueued(ask.ref) ? nil : ask.computerScreen(isOutOfReach: life.isOutOfReach)
+                door?.open(
+                    screen.map { .computerScreen($0) } ?? .ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
             }
             .contextMenu { menu }
             .pageZoomSource(zoomID(row))

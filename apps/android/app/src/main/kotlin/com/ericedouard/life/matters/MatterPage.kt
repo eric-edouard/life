@@ -363,7 +363,7 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                                         api = app.store::api,
                                         onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                                         adminRuns = app.store.adminRuns,
-                                        onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
+                                        onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                                         onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
                                         draftEdits = app.draftEdits, onCommitEdit = { app.commitDraftEdit() },
                                         dictationHost = app.dictationHost,

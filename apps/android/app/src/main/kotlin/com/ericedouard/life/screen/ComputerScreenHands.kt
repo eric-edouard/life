@@ -3,6 +3,7 @@ package com.ericedouard.life.screen
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ericedouard.life.answers.RequestForOwner.Option.ComputerFocus
 import com.ericedouard.life.screen.ComputerScreen.Button
 import com.ericedouard.life.screen.ComputerScreen.Input
 import com.ericedouard.life.screen.ComputerScreen.Modifier
@@ -125,7 +126,7 @@ class ComputerScreenHands(
 }
 
 /**
- * Pure pinch-zoom and pan viewport state (`1f..6f`) for mapping container-space touch points to normalized
+ * Pure pinch-zoom and pan viewport state (`1f..12f`) for mapping container-space touch points to normalized
  * `[0.0, 1.0]` coordinates on the aspect-fitted computer screen.
  */
 data class ScreenViewport(
@@ -138,11 +139,12 @@ data class ScreenViewport(
     /** Aspect-fitted rectangle `(left, top, width, height)` of the video inside `(containerW, containerH)` at scale 1. */
     data class FittedRect(val left: Float, val top: Float, val width: Float, val height: Float)
 
-    fun clamped(containerW: Float, containerH: Float, videoW: Int, videoH: Int): ScreenViewport {
+    /** `room`: what floats over the top and the bottom, each, so an edge of the screen can be brought clear of it. */
+    fun clamped(containerW: Float, containerH: Float, videoW: Int, videoH: Int, room: Float = 0f): ScreenViewport {
         val nextScale = scale.coerceIn(MIN_SCALE, MAX_SCALE)
         val fit = fittedRect(containerW, containerH, videoW, videoH)
         val maxPanX = ((fit.width * nextScale - containerW) / 2f).coerceAtLeast(0f)
-        val maxPanY = ((fit.height * nextScale - containerH) / 2f).coerceAtLeast(0f)
+        val maxPanY = ((fit.height * nextScale - (containerH - 2 * room)) / 2f).coerceAtLeast(0f)
         return ScreenViewport(
             scale = nextScale,
             panX = panX.coerceIn(-maxPanX, maxPanX),
@@ -161,6 +163,7 @@ data class ScreenViewport(
         containerH: Float,
         videoW: Int,
         videoH: Int,
+        room: Float = 0f,
     ): ScreenViewport {
         val nextScale = (scale * zoomChange).coerceIn(MIN_SCALE, MAX_SCALE)
         val ratio = if (scale > 0f) nextScale / scale else 1f
@@ -168,7 +171,7 @@ data class ScreenViewport(
         val cy = containerH / 2f
         val nextPanX = (panX - (focusX - cx)) * ratio + (focusX - cx) + panDeltaX
         val nextPanY = (panY - (focusY - cy)) * ratio + (focusY - cy) + panDeltaY
-        return ScreenViewport(nextScale, nextPanX, nextPanY).clamped(containerW, containerH, videoW, videoH)
+        return ScreenViewport(nextScale, nextPanX, nextPanY).clamped(containerW, containerH, videoW, videoH, room)
     }
 
     /** Maps a touch point `(touchX, touchY)` in container pixels to normalized `[0.0, 1.0]` display coordinates. */
@@ -192,7 +195,7 @@ data class ScreenViewport(
 
     companion object {
         const val MIN_SCALE = 1f
-        const val MAX_SCALE = 6f
+        const val MAX_SCALE = 12f
 
         fun fittedRect(containerW: Float, containerH: Float, videoW: Int, videoH: Int): FittedRect {
             if (containerW <= 0f || containerH <= 0f) return FittedRect(0f, 0f, 1f, 1f)
@@ -214,5 +217,69 @@ data class ScreenViewport(
                 height = drawH,
             )
         }
+    }
+}
+
+/** Where the part of the screen a card points at stands in the viewport. */
+object ComputerScreenFocus {
+    /** The viewport that shows `focus` as large as it fits, centred, never past the content's edges; the whole screen when a size is not known yet. */
+    fun computeTransform(
+        focus: ComputerFocus,
+        contentWidth: Float,
+        contentHeight: Float,
+        viewportWidth: Float,
+        viewportHeight: Float,
+        minScale: Float = ScreenViewport.MIN_SCALE,
+        maxScale: Float = ScreenViewport.MAX_SCALE,
+    ): ScreenViewport {
+        if (!focus.isValid || minOf(contentWidth, contentHeight, viewportWidth, viewportHeight) <= 0f) return ScreenViewport()
+        val scale = minOf(
+            viewportWidth / (focus.width.toFloat() * contentWidth),
+            viewportHeight / (focus.height.toFloat() * contentHeight),
+        ).coerceIn(minScale, maxScale)
+        fun pan(center: Double, content: Float, viewport: Float): Float {
+            val most = ((content * scale - viewport) / 2f).coerceAtLeast(0f)
+            return ((0.5 - center).toFloat() * content * scale).coerceIn(-most, most)
+        }
+        return ScreenViewport(
+            scale = scale,
+            panX = pan(focus.x + focus.width / 2, contentWidth, viewportWidth),
+            panY = pan(focus.y + focus.height / 2, contentHeight, viewportHeight),
+        )
+    }
+}
+
+/** What he sees of the computer's screen: framed on the card's `focus` until he moves it, and again on Refocus. */
+class ScreenFraming(focus: ComputerFocus? = null) {
+    /** Null once another display or the phone screen is shown: the card's part is not on it. */
+    var focus by mutableStateOf(focus?.takeIf { it.isValid })
+        private set
+
+    /** Where he moved the view himself; null: as framed. */
+    var moved by mutableStateOf<ScreenViewport?>(null)
+
+    val canRefocus: Boolean get() = focus != null && moved != null
+
+    private var firstDisplay: Long? = null
+    private var size: Triple<Long, Int, Int>? = null
+
+    /** The computer shows `screen` now. */
+    fun shown(screen: ComputerScreen.Screen) {
+        val first = firstDisplay ?: screen.display.also { firstDisplay = it }
+        if (screen.isPhoneScreen || screen.display != first) focus = null
+        val next = Triple(screen.display, screen.width, screen.height)
+        if (size != null && size != next) moved = null
+        size = next
+    }
+
+    fun refocus() {
+        moved = null
+    }
+
+    /** `focus` framed in a container whose top and bottom hold `room` each. */
+    fun framed(containerW: Float, containerH: Float, videoW: Int, videoH: Int, room: Float): ScreenViewport {
+        val focus = focus ?: return ScreenViewport()
+        val fit = ScreenViewport.fittedRect(containerW, containerH, videoW, videoH)
+        return ComputerScreenFocus.computeTransform(focus, fit.width, fit.height, containerW, containerH - 2 * room)
     }
 }
