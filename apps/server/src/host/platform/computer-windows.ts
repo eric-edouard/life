@@ -1,3 +1,4 @@
+import { dlopen, FFIType } from "bun:ffi";
 import { statfsSync } from "node:fs";
 import { cpus, homedir, hostname, totalmem, userInfo } from "node:os";
 import { basename, parse } from "node:path";
@@ -6,6 +7,7 @@ import { LOCAL_SPEECH_LANGUAGES } from "../../core/local-speech-languages";
 import { APP_DATA, WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { powershellCommandOf } from "../../core/windows-powershell";
+import type { HostComputer } from "./computer-facts";
 import { computerLineOf, freeSpaceOf } from "./computer-facts";
 import {
   hasSpeechBundle,
@@ -122,6 +124,59 @@ export async function readWindowsDisplayName(
     return trustedDisplayNameOf(res.stdout, context);
   } catch {
     return undefined;
+  }
+}
+
+/** Win32 `SYSTEM_POWER_STATUS.BatteryFlag` value when no system battery is present. */
+const NO_SYSTEM_BATTERY = 128;
+
+/** Maps Win32 `SYSTEM_POWER_STATUS.BatteryFlag` to a host computer shape: no battery is desktop (`mini`), otherwise `laptop` (pure). */
+export const windowsHostComputerOf = (
+  batteryFlag: number | null | undefined
+): HostComputer => ({
+  shape: batteryFlag === NO_SYSTEM_BATTERY ? "mini" : "laptop",
+});
+
+export interface PowerStatusKernel {
+  getBatteryFlag: () => number | null;
+}
+
+function windowsPowerStatusKernel(): PowerStatusKernel {
+  const { symbols } = dlopen("kernel32.dll", {
+    GetSystemPowerStatus: { args: [FFIType.ptr], returns: FFIType.i32 },
+  });
+  return {
+    getBatteryFlag: () => {
+      const status = new Uint8Array(12);
+      return symbols.GetSystemPowerStatus(status) !== 0
+        ? (status[1] ?? null)
+        : null;
+    },
+  };
+}
+
+let cachedPowerStatusKernel: PowerStatusKernel | null | undefined;
+
+/** Detects Windows desktop vs laptop from battery presence via `GetSystemPowerStatus`; falls back to `laptop` when unknown or off Windows. */
+export function readHostComputerOnWindows(
+  loadKernel?: () => PowerStatusKernel
+): Promise<HostComputer> {
+  try {
+    let kernel: PowerStatusKernel | null;
+    if (loadKernel !== undefined) {
+      kernel = loadKernel();
+    } else {
+      if (cachedPowerStatusKernel === undefined) {
+        cachedPowerStatusKernel = windowsPowerStatusKernel();
+      }
+      kernel = cachedPowerStatusKernel;
+    }
+    return Promise.resolve(windowsHostComputerOf(kernel?.getBatteryFlag()));
+  } catch {
+    if (loadKernel === undefined) {
+      cachedPowerStatusKernel = null;
+    }
+    return Promise.resolve({ shape: "laptop" });
   }
 }
 

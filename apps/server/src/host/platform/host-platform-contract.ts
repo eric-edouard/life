@@ -1,7 +1,7 @@
 import type { LifeCommand } from "../../core/life-processes";
 import type { AccessStatus, AccessStatuses } from "../../memory/asks/access";
 import type { MacStep } from "../../wire/settings/mac-step-catalog";
-import type { SpeechMode } from "./computer-facts";
+import type { HostComputer, SpeechMode } from "./computer-facts";
 import type { ComputerClipboardRead } from "./screen-clipboard";
 
 /** What the host's power reads now; null where the OS gave no answer. */
@@ -158,6 +158,8 @@ export interface HostPlatform {
         localLanguages: string[];
         suggestedName?: string;
       }>;
+  /** What this computer looks like on the phone (laptop vs desktop/mini, and whether a screen is attached where known). */
+  readHostComputer: () => Promise<HostComputer>;
   /** Whether the session is locked now; null when the OS gives no answer (never taken for unlocked). */
   readIsLocked: () => Promise<boolean | null>;
   resources: (helpers: string) => string;

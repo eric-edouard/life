@@ -13,7 +13,10 @@ import {
   claudeLoginProblemOf,
   windowsClaudePageOf,
 } from "./claude-login-windows";
-import { readComputerOnWindows } from "./computer-windows";
+import {
+  readComputerOnWindows,
+  readHostComputerOnWindows,
+} from "./computer-windows";
 import type { HostPlatform } from "./host-platform-contract";
 import { windowsJob } from "./job-object";
 import { MAC_JOBS } from "./launchd-mac";
@@ -24,6 +27,7 @@ import {
 import { hasPhoneLink } from "./phone-link";
 import { WINDOWS_POWER } from "./power-windows";
 import { readWindowsResources } from "./resource-windows";
+import type { ComputerClipboardRead } from "./screen-clipboard";
 import {
   helperBesideLife,
   readClipboardOnWindows,
@@ -54,6 +58,11 @@ const WINDOWS_PAGES = new Set([
   "pair",
   "voice",
 ]);
+/** Extracts plain text from a bounded Windows clipboard read, returning `""` for non-text or failures (pure). */
+export const clipboardTextOf = (
+  result: ComputerClipboardRead | "failed"
+): string => (result !== "failed" && result.kind === "text" ? result.text : "");
+
 export const WINDOWS_HOST: HostPlatform = {
   asksFullDiskAccess: false,
   bridgeFiles: {
@@ -125,8 +134,9 @@ export const WINDOWS_HOST: HostPlatform = {
     (await hasPhoneLink()) ? await read() : undefined,
   power: WINDOWS_POWER,
   readBackupPassword: () => Promise.resolve(undefined),
-  readClipboard: () => Promise.resolve(""),
+  readClipboard: async () => clipboardTextOf(await readClipboardOnWindows()),
   readComputer: readComputerOnWindows,
+  readHostComputer: readHostComputerOnWindows,
   readIsLocked: readIsLockedOnWindows,
   resources: (helpers) => join(helpers, "resources"),
   resticPlatform: "win32",
