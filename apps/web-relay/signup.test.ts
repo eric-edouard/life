@@ -485,12 +485,21 @@ test("relay-signup-android: Android Key Attestation signs up cleanly and refuses
     store,
   });
 
-  const { challenge } = (await desk.answer({ op: "challenge" }, mac)) as {
-    challenge: string;
-  };
+  const defaultAndroidSigner = DEFAULT_ANDROID_SIGNERS[0];
+  if (!defaultAndroidSigner) {
+    throw new Error("expected default Android signer");
+  }
+  const challengeReply = await desk.answer({ op: "challenge" }, mac);
+  if (
+    !("challenge" in challengeReply) ||
+    typeof challengeReply.challenge !== "string"
+  ) {
+    throw new Error("expected challenge reply");
+  }
+  const { challenge } = challengeReply;
   const made = makeAndroidAttestation(
     DEFAULT_ANDROID_APP_ID,
-    DEFAULT_ANDROID_SIGNERS[0]!,
+    defaultAndroidSigner,
     clientDataHashOf(Buffer.from(challenge, "base64"), mac, account)
   );
   androidRoot = made.rootPem;
@@ -498,7 +507,7 @@ test("relay-signup-android: Android Key Attestation signs up cleanly and refuses
   // Tampered Android proof (unlocked bootloader) is refused before allocating any name.
   const bad = makeAndroidAttestation(
     DEFAULT_ANDROID_APP_ID,
-    DEFAULT_ANDROID_SIGNERS[0]!,
+    defaultAndroidSigner,
     clientDataHashOf(Buffer.from(challenge, "base64"), mac, account),
     { deviceLocked: false }
   );
@@ -520,7 +529,7 @@ test("relay-signup-android: Android Key Attestation signs up cleanly and refuses
   expect(caa.size).toBe(0);
 
   // Valid Android proof allocates name and writes CAA record.
-  const ok = (await desk.answer(
+  const ok = await desk.answer(
     {
       accountUri: account,
       chain: made.chain,
@@ -530,7 +539,7 @@ test("relay-signup-android: Android Key Attestation signs up cleanly and refuses
       op: "signup",
     },
     mac
-  )) as { address: string; name: string };
+  );
   expect(ok).toEqual({
     address: "android-sam.hostedbyme.app",
     name: "android-sam",

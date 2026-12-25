@@ -271,6 +271,14 @@ export interface DerNode {
   tagNumber: number;
 }
 
+function byteAt(buf: Uint8Array, offset: number, errorMessage: string): number {
+  const byte = buf[offset];
+  if (byte === undefined) {
+    throw new Error(errorMessage);
+  }
+  return byte;
+}
+
 /** Strict bounded DER ASN.1 TLV reader: definite minimal lengths, high-tag-number VLQ, depth cap <= 12. */
 export function parseDerNode(
   buf: Uint8Array,
@@ -285,27 +293,25 @@ export function parseDerNode(
     throw new Error("DER cut short");
   }
   let pos = start;
-  const first = buf[pos++]!;
-  const tagClass = (first >> 6) & 0x03;
-  const constructed = (first & 0x20) !== 0;
-  let tagNumber = first & 0x1f;
+  const first = byteAt(buf, pos++, "DER cut short");
+  const tagClass = Math.floor(first / 64) % 4;
+  const constructed = first % 64 >= 32;
+  let tagNumber = first % 32;
   if (tagNumber === 0x1f) {
     tagNumber = 0;
-    let count = 0;
-    while (true) {
+    for (let count = 0; count <= 4; count += 1) {
       if (pos >= end) {
         throw new Error("DER tag cut short");
       }
-      const byte = buf[pos++]!;
+      const byte = byteAt(buf, pos++, "DER tag cut short");
       if (count === 0 && byte === 0x80) {
         throw new Error("DER non-minimal tag");
       }
-      count += 1;
-      if (count > 4) {
+      if (count === 4) {
         throw new Error("DER tag too large");
       }
-      tagNumber = tagNumber * 128 + (byte & 0x7f);
-      if ((byte & 0x80) === 0) {
+      tagNumber = tagNumber * 128 + (byte % 128);
+      if (byte < 128) {
         break;
       }
     }
@@ -316,12 +322,12 @@ export function parseDerNode(
   if (pos >= end) {
     throw new Error("DER length cut short");
   }
-  const lenByte = buf[pos++]!;
+  const lenByte = byteAt(buf, pos++, "DER length cut short");
   let length: number;
-  if ((lenByte & 0x80) === 0) {
+  if (lenByte < 128) {
     length = lenByte;
   } else {
-    const numBytes = lenByte & 0x7f;
+    const numBytes = lenByte - 128;
     if (numBytes === 0) {
       throw new Error("DER indefinite length unsupported");
     }
@@ -333,7 +339,7 @@ export function parseDerNode(
     }
     length = 0;
     for (let i = 0; i < numBytes; i += 1) {
-      length = length * 256 + buf[pos++]!;
+      length = length * 256 + byteAt(buf, pos++, "DER length invalid");
     }
     if (length < 128) {
       throw new Error("DER non-minimal long length");
@@ -409,19 +415,16 @@ function readInteger(
   if (len === 0 || len > 6) {
     throw new Error("DER integer invalid");
   }
-  const first = buf[node.contentStart]!;
+  const first = byteAt(buf, node.contentStart, "DER integer invalid");
   if (len > 1) {
-    const second = buf[node.contentStart + 1]!;
-    if (
-      (first === 0x00 && (second & 0x80) === 0) ||
-      (first === 0xff && (second & 0x80) !== 0)
-    ) {
+    const second = byteAt(buf, node.contentStart + 1, "DER integer invalid");
+    if ((first === 0x00 && second < 128) || (first === 0xff && second >= 128)) {
       throw new Error("DER non-minimal integer");
     }
   }
-  let value = (first & 0x80) !== 0 ? first - 256 : first;
+  let value = first >= 128 ? first - 256 : first;
   for (let i = node.contentStart + 1; i < node.contentEnd; i += 1) {
-    value = value * 256 + buf[i]!;
+    value = value * 256 + byteAt(buf, i, "DER integer invalid");
   }
   return value;
 }
@@ -431,7 +434,7 @@ function readBoolean(buf: Uint8Array, node: DerNode): boolean {
   if (node.contentEnd - node.contentStart !== 1) {
     throw new Error("DER boolean invalid");
   }
-  const val = buf[node.contentStart]!;
+  const val = byteAt(buf, node.contentStart, "DER boolean invalid");
   if (val !== 0x00 && val !== 0xff) {
     throw new Error("DER boolean non-canonical");
   }
@@ -460,10 +463,11 @@ function attestationExtensionOf(leafDer: Buffer): Buffer {
     cert.contentEnd,
     1
   );
-  if (certFields.length !== 3) {
+  const [tbsNode] = certFields;
+  if (certFields.length !== 3 || !tbsNode) {
     throw new Error("malformed X.509 certificate");
   }
-  const tbs = expectUniversal(certFields[0]!, TAG_SEQUENCE, true);
+  const tbs = expectUniversal(tbsNode, TAG_SEQUENCE, true);
   const tbsFields = parseDerChildren(
     leafDer,
     tbs.contentStart,
@@ -482,10 +486,11 @@ function attestationExtensionOf(leafDer: Buffer): Buffer {
     extWrapper.contentEnd,
     3
   );
-  if (wrapperChildren.length !== 1) {
+  const [extSeqNode] = wrapperChildren;
+  if (wrapperChildren.length !== 1 || !extSeqNode) {
     throw new Error("malformed X.509 extensions");
   }
-  const extSeq = expectUniversal(wrapperChildren[0]!, TAG_SEQUENCE, true);
+  const extSeq = expectUniversal(extSeqNode, TAG_SEQUENCE, true);
   const extensions = parseDerChildren(
     leafDer,
     extSeq.contentStart,
@@ -502,20 +507,22 @@ function attestationExtensionOf(leafDer: Buffer): Buffer {
       ext.contentEnd,
       5
     );
-    if (fields.length < 2 || fields.length > 3) {
+    const [oidNode, secondNode, thirdNode] = fields;
+    if (fields.length < 2 || fields.length > 3 || !oidNode || !secondNode) {
       throw new Error("malformed X.509 extension");
     }
-    const oid = readOid(leafDer, fields[0]!);
+    const oid = readOid(leafDer, oidNode);
     if (!oid.equals(KEY_ATTESTATION_OID)) {
       continue;
     }
     if (found !== undefined) {
       throw new Error("duplicate Android attestation extension");
     }
-    const valueField =
-      fields.length === 3
-        ? (readBoolean(leafDer, fields[1]!), fields[2]!)
-        : fields[1]!;
+    let valueField = secondNode;
+    if (thirdNode !== undefined) {
+      readBoolean(leafDer, secondNode);
+      valueField = thirdNode;
+    }
     found = readOctetString(leafDer, valueField);
   }
   if (!found) {
@@ -564,12 +571,21 @@ function androidLeafOf(
     }
   });
   const roots = rootsPem.map((pem) => new X509Certificate(pem));
-  const last = certs[certs.length - 1]!;
+  const leaf = certs[0];
+  const last = certs.at(-1);
+  if (!leaf || !last) {
+    throw new Error("attestation chain length invalid");
+  }
   const includedRoot = roots.find((r) => last.raw.equals(r.raw));
 
   const links: [X509Certificate, X509Certificate][] = [];
   for (let i = 0; i < certs.length - 1; i += 1) {
-    links.push([certs[i]!, certs[i + 1]!]);
+    const child = certs[i];
+    const parent = certs[i + 1];
+    if (!child || !parent) {
+      throw new Error("attestation chain length invalid");
+    }
+    links.push([child, parent]);
   }
   let anchor: X509Certificate;
   if (includedRoot) {
@@ -595,7 +611,7 @@ function androidLeafOf(
     checkInDate(child, nowMs);
   }
   checkInDate(anchor, nowMs);
-  return certs[0]!;
+  return leaf;
 }
 
 /** Parses an `AuthorizationList` (`SEQUENCE` of context-specific constructed explicit tags) into `tag -> inner DerNode`. */
@@ -625,10 +641,11 @@ function parseAuthorizationList(
       entry.contentEnd,
       depth + 1
     );
-    if (inner.length !== 1) {
+    const [innerNode] = inner;
+    if (inner.length !== 1 || !innerNode) {
       throw new Error(`malformed authorization tag ${entry.tagNumber}`);
     }
-    map.set(entry.tagNumber, inner[0]!);
+    map.set(entry.tagNumber, innerNode);
   }
   return map;
 }
@@ -636,14 +653,21 @@ function parseAuthorizationList(
 function verifyRootOfTrust(buf: Uint8Array, node: DerNode): void {
   expectUniversal(node, TAG_SEQUENCE, true);
   const fields = parseDerChildren(buf, node.contentStart, node.contentEnd, 4);
-  if (fields.length < 3 || fields.length > 4) {
+  const [bootKeyNode, lockedNode, bootStateNode, bootHashNode] = fields;
+  if (
+    fields.length < 3 ||
+    fields.length > 4 ||
+    !bootKeyNode ||
+    !lockedNode ||
+    !bootStateNode
+  ) {
     throw new Error("malformed root of trust");
   }
-  const verifiedBootKey = readOctetString(buf, fields[0]!);
-  const deviceLocked = readBoolean(buf, fields[1]!);
-  const verifiedBootState = readInteger(buf, fields[2]!, TAG_ENUMERATED);
-  if (fields.length === 4) {
-    readOctetString(buf, fields[3]!);
+  const verifiedBootKey = readOctetString(buf, bootKeyNode);
+  const deviceLocked = readBoolean(buf, lockedNode);
+  const verifiedBootState = readInteger(buf, bootStateNode, TAG_ENUMERATED);
+  if (bootHashNode !== undefined) {
+    readOctetString(buf, bootHashNode);
   }
   if (
     verifiedBootKey.length === 0 ||
@@ -669,36 +693,39 @@ function verifyApplicationId(
     seq.contentEnd,
     1
   );
-  if (fields.length !== 2) {
+  const [pkgSetNode, sigSetNode] = fields;
+  if (fields.length !== 2 || !pkgSetNode || !sigSetNode) {
     throw new Error("malformed attestationApplicationId");
   }
-  const pkgSet = expectUniversal(fields[0]!, TAG_SET, true);
+  const pkgSet = expectUniversal(pkgSetNode, TAG_SET, true);
   const pkgInfos = parseDerChildren(
     rawAppId,
     pkgSet.contentStart,
     pkgSet.contentEnd,
     2
   );
-  if (pkgInfos.length !== 1) {
+  const [pkgInfoNode] = pkgInfos;
+  if (pkgInfos.length !== 1 || !pkgInfoNode) {
     throw new Error("attestation app mismatch");
   }
-  const pkgInfo = expectUniversal(pkgInfos[0]!, TAG_SEQUENCE, true);
+  const pkgInfo = expectUniversal(pkgInfoNode, TAG_SEQUENCE, true);
   const pkgFields = parseDerChildren(
     rawAppId,
     pkgInfo.contentStart,
     pkgInfo.contentEnd,
     3
   );
-  if (pkgFields.length !== 2) {
+  const [pkgNameNode, pkgVersionNode] = pkgFields;
+  if (pkgFields.length !== 2 || !pkgNameNode || !pkgVersionNode) {
     throw new Error("malformed attestationPackageInfo");
   }
-  const packageName = readOctetString(rawAppId, pkgFields[0]!).toString("utf8");
-  readInteger(rawAppId, pkgFields[1]!);
+  const packageName = readOctetString(rawAppId, pkgNameNode).toString("utf8");
+  readInteger(rawAppId, pkgVersionNode);
   if (packageName !== expectedPackage) {
     throw new Error("another app's attestation");
   }
 
-  const sigSet = expectUniversal(fields[1]!, TAG_SET, true);
+  const sigSet = expectUniversal(sigSetNode, TAG_SET, true);
   const sigNodes = parseDerChildren(
     rawAppId,
     sigSet.contentStart,
@@ -733,33 +760,53 @@ export function verifyAndroidAttestation(check: AndroidAttestationCheck): void {
     desc.contentEnd,
     1
   );
-  if (fields.length !== 8) {
+  const [
+    attestationVersionNode,
+    attestationSecLevelNode,
+    keymasterVersionNode,
+    keymasterSecLevelNode,
+    challengeNode,
+    uniqueIdNode,
+    swEnforcedNode,
+    teeEnforcedNode,
+  ] = fields;
+  if (
+    fields.length !== 8 ||
+    !attestationVersionNode ||
+    !attestationSecLevelNode ||
+    !keymasterVersionNode ||
+    !keymasterSecLevelNode ||
+    !challengeNode ||
+    !uniqueIdNode ||
+    !swEnforcedNode ||
+    !teeEnforcedNode
+  ) {
     throw new Error("malformed KeyDescription");
   }
 
-  const attestationVersion = readInteger(extBytes, fields[0]!);
+  const attestationVersion = readInteger(extBytes, attestationVersionNode);
   if (attestationVersion < 2) {
     throw new Error("attestation version too old");
   }
   const attestationSecurityLevel = readInteger(
     extBytes,
-    fields[1]!,
+    attestationSecLevelNode,
     TAG_ENUMERATED
   );
   if (attestationSecurityLevel !== 1 && attestationSecurityLevel !== 2) {
     throw new Error("attestation not hardware-backed");
   }
-  readInteger(extBytes, fields[2]!); // keymasterVersion
+  readInteger(extBytes, keymasterVersionNode); // keymasterVersion
   const keymasterSecurityLevel = readInteger(
     extBytes,
-    fields[3]!,
+    keymasterSecLevelNode,
     TAG_ENUMERATED
   );
   if (keymasterSecurityLevel !== 1 && keymasterSecurityLevel !== 2) {
     throw new Error("key not hardware-backed");
   }
 
-  const challenge = readOctetString(extBytes, fields[4]!);
+  const challenge = readOctetString(extBytes, challengeNode);
   if (
     challenge.length !== 32 ||
     check.clientDataHash.length !== 32 ||
@@ -767,10 +814,10 @@ export function verifyAndroidAttestation(check: AndroidAttestationCheck): void {
   ) {
     throw new Error("challenge mismatch");
   }
-  readOctetString(extBytes, fields[5]!); // uniqueId
+  readOctetString(extBytes, uniqueIdNode); // uniqueId
 
-  const swEnforced = parseAuthorizationList(extBytes, fields[6]!, 2);
-  const teeEnforced = parseAuthorizationList(extBytes, fields[7]!, 2);
+  const swEnforced = parseAuthorizationList(extBytes, swEnforcedNode, 2);
+  const teeEnforced = parseAuthorizationList(extBytes, teeEnforcedNode, 2);
 
   const originNode = teeEnforced.get(TAG_ORIGIN);
   if (!originNode || readInteger(extBytes, originNode) !== 0) {

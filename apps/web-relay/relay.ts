@@ -521,7 +521,11 @@ async function main() {
     need("PORKBUN_API_KEY"),
     need("PORKBUN_SECRET_API_KEY")
   );
-  const androidAppId = envOf("ANDROID_APP_ID")?.trim() || undefined;
+  const rawAndroidAppId = envOf("ANDROID_APP_ID")?.trim();
+  const androidAppId =
+    rawAndroidAppId !== undefined && rawAndroidAppId !== ""
+      ? rawAndroidAppId
+      : undefined;
   const androidSignerEnv = envOf("ANDROID_SIGNER_SHA256")?.trim();
   const androidSigners =
     androidSignerEnv !== undefined && androidSignerEnv !== ""
