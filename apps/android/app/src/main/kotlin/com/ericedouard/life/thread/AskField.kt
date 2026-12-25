@@ -73,9 +73,11 @@ fun AskField(
     val draft = app.draft(subject)
     val attached = app.tray.of(subject)
     val words = draft.text
-    val replying = thread.replyingTo.takeIf { isThreads }
-    val offered = if (isThreads && replying == null) Composer.offered(thread.offeredSuggestion, words) else null
-    val shownPrompt = if (isLargeText) "Ask Life…" else prompt
+    val answering = thread.answeringQuestion.takeIf { isThreads }
+    val replying = thread.replyingTo.takeIf { isThreads && answering == null }
+    val offered = if (isThreads && replying == null && answering == null) Composer.offered(thread.offeredSuggestion, words) else null
+    val effectivePrompt = if (answering != null) "Your answer" else prompt
+    val shownPrompt = if (isLargeText && answering == null) "Ask Life…" else effectivePrompt
     val owner = when {
         matter != null -> ComposerOwner.Matter(matter, resolved = !isSendBlocked)
         from.open != null && listOf("person:", "project:", "area:").any(from.open::startsWith) ->
@@ -94,6 +96,13 @@ fun AskField(
 
     fun sendNow() {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        val target = thread.answeringQuestion.takeIf { isThreads && attached.isEmpty() }
+        if (target != null && thread.answerQuestion(target.question, target.entry, draft.text.toString())) {
+            thread.answeringQuestion = null
+            app.sent(draft)
+            sent()
+            return
+        }
         if (thread.ask(draft.text.toString(), from, matter, files = attached.mapNotNull { it.sent }) != null) {
             app.tray.asked(subject)
             app.sent(draft)
@@ -131,7 +140,11 @@ fun AskField(
             )
         }
         Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel))) {
-            if (replying != null) ReplyBar(replying) { thread.replyingTo = null }
+            if (answering != null) {
+                AnsweringBar(answering.quote) { thread.answeringQuestion = null }
+            } else if (replying != null) {
+                ReplyBar(replying) { thread.replyingTo = null }
+            }
             DictationStatusBar(dictation)
             AttachmentTray(app.tray, subject)
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
@@ -174,6 +187,24 @@ fun AskField(
 @Composable
 private fun FieldKey(icon: Int, says: String, isOn: Boolean = true, onClick: () -> Unit) =
     FilledIconButton(onClick, Modifier.padding(vertical = 2.dp), enabled = isOn) { Icon(painterResource(icon), contentDescription = says) }
+
+/** The question his next words answer ("Something else"), with the way back to the options. */
+@Composable
+private fun AnsweringBar(quote: String, drop: () -> Unit) {
+    val brand = Brand.current
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}.padding(vertical = 6.dp)) {
+            BasicText("Your answer", style = small(brand.ink))
+            BasicText(
+                quote.replace(BLANKS, " ").trim().ifEmpty { "Life’s question" },
+                style = small(brand.muted),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(drop) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Back to the answers", tint = brand.muted) }
+    }
+}
 
 /** What his next words answer, with the way out of it. */
 @Composable

@@ -118,6 +118,7 @@ import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.NotificationsStep
+import com.ericedouard.life.thread.QuestionReplyTarget
 import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
@@ -403,7 +404,20 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** His next words answer this answer of Life's; the words already in the field stay. */
     fun reply(entry: ThreadEntry) {
+        thread.answeringQuestion = null
         thread.replyingTo = entry
+        wantsField = true
+    }
+
+    /** "Something else": his next words in the field answer question `question` of `entry`'s answer. */
+    fun answerInOwnWords(entry: ThreadEntry, question: Int) {
+        thread.replyingTo = null
+        val quote = thread.questionText(question, entry)
+            ?.let { AnswerPart.plainText(listOf(AnswerPart.Words(it))) }
+            ?.trim()
+            ?.ifEmpty { null }
+            ?: "Life’s question"
+        thread.answeringQuestion = QuestionReplyTarget(entry = entry, question = question, quote = quote)
         wantsField = true
     }
 

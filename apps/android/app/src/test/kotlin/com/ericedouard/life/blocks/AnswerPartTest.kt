@@ -26,7 +26,7 @@ class AnswerPartTest {
     }
 
     private fun question(vararg answers: String, recommended: String? = null) =
-        LifeBlock.Question(listOf(LifeBlock.Question.Asked(answers.map { LifeBlock.Question.Answer(it) }, recommended)))
+        LifeBlock.Question(listOf(LifeBlock.Question.Asked(answers.map { LifeBlock.Question.Answer(it) }, recommended, isPlain = true)))
 
     /** A plain question's words stand before it; `questions` carry their own, and every one is shown. */
     @Test fun bothShapesOfAQuestionAreRead() {
@@ -45,6 +45,12 @@ class AnswerPartTest {
         val several = read("""{"questions":[{"answers":[{"answer":"Guest list"},{"answer":"Cake"},{"answer":"Music"}],"several":true}]}""")!!
         assertNull(several.tappable)
         assertEquals("Guest list, Music", several.asked.single().words(setOf("Music", "Guest list")))
+        assertEquals(setOf("Guest list", "Music"), several.asked.single().ticked("Guest list, Music"))
+        assertEquals(emptySet<String>(), several.asked.single().ticked("Something else"))
+        assertEquals(
+            listOf(LifeBlock.SettledQuestion(entry = 4, name = "Day", how = "You told Sam")),
+            LifeBlock.settledQuestions(block("question", """{"settles":[{"entry":4,"name":"Day","how":"You told Sam"}]}""")),
+        )
         for (body in listOf(
             """{"answers":["Yes"]}""", """{"questions":[]}""", """{"settles":[{"entry":4}]}""",
             """{"questions":[{"answers":[{"answer":"A"},{"answer":"B"}]},{"answers":[{"answer":"C"},{"answer":"D"}]}]}""",
