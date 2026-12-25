@@ -12,6 +12,10 @@
       "name": "Person and area pages",
       "description": "Updates cited pages for people and areas from new observations."
     },
+    "apps/server/src/memory/pages/matter-briefing-pass.ts": {
+      "name": "Matter page briefing pass",
+      "description": "Writes a matter page's sentence, open pieces and drawing, and decides what still shows once things change."
+    },
     "apps/server/src/memory/pages/page-pass.ts": {
       "name": "Person page shared pass",
       "description": "Runs each part of a person's page: who is due, two calls at a time, retries, and never keeping deleted words."

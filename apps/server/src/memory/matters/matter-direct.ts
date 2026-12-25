@@ -188,12 +188,14 @@ export { isOwedByHim } from "./matter-due";
 export { readIsOwnerHolding, readOpenMatterHolders } from "./matter-folds";
 export { readHiddenSteps, visibleMatterBookOf } from "./matter-hidden-sources";
 export { readLatestMatterChanges, readMatterTitles } from "./matter-titles";
-export { backfillOpenMatterVisuals } from "./matter-visual-backfill";
 export {
+  allowedMatterRefsOf,
   filterVisibleMatterStepsOf,
+  isMatterBriefed,
+  matterToldOf,
   resolveVisibleMatterSourcesOf,
   visibleRawSourcesSyncOf,
-} from "./matter-visual-cache";
+} from "./matter-briefing-input";
 export type { MatterEventRefusal } from "./matter-writer";
 export { appendMatterEvent, appendMatterEvents } from "./matter-writer";
 export type { MoveEnded } from "./move-ended";

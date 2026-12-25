@@ -3123,13 +3123,14 @@
       }
     ]
   },
-  "matter-visual": {
+  "matter-briefing": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
+    "tier": "fast",
     "frozen": {},
     "cases": [
       {
-        "id": "matter-visual-library-return-null",
+        "id": "matter-briefing-one-thing-has-no-pieces",
         "input": {
           "body": null,
           "control": "life",
@@ -3145,17 +3146,26 @@
           "steps": [],
           "unknowns": [],
           "watch": null,
-          "allowedRefs": []
+          "allowedRefs": [],
+          "requests": []
         },
         "checks": [
           {
             "path": "visual",
             "equals": null
+          },
+          {
+            "path": "parts",
+            "equals": []
+          },
+          {
+            "path": "headline",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
           }
         ]
       },
       {
-        "id": "matter-visual-festival-deadlines",
+        "id": "matter-briefing-dates-are-not-drawn-as-a-list",
         "input": {
           "body": "Permit secured. The rigging inspection must pass before installation.",
           "control": "life",
@@ -3205,35 +3215,30 @@
             "life:ep_111111111111",
             "life:ep_222222222222",
             "life:ep_333333333333"
-          ]
+          ],
+          "requests": []
         },
         "checks": [
           {
-            "path": "visual.html",
-            "includes": "<"
+            "path": "headline",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
           },
           {
-            "path": "visual.html",
-            "includes": "400"
+            "path": "parts.*.title",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
           },
           {
-            "path": "visual.html",
-            "includes": "900"
+            "path": "parts.*.text",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
           },
           {
-            "path": "visual.fallback",
-            "includes": "certificate"
-          },
-          {
-            "path": "visual.title"
-          },
-          {
-            "path": "visual.refs"
+            "path": "headline",
+            "includesOneOf": ["certificate", "inspection"]
           }
         ]
       },
       {
-        "id": "matter-visual-many-facts-null",
+        "id": "matter-briefing-nothing-to-do-yet",
         "input": {
           "body": "The choir finds the hall too cold. Noor promised to ask the school about its music room and has not come back yet.",
           "control": "life",
@@ -3286,17 +3291,34 @@
             "life:ep_444444444444",
             "life:ep_555555555555",
             "life:ep_666666666666"
-          ]
+          ],
+          "requests": []
         },
         "checks": [
           {
             "path": "visual",
             "equals": null
+          },
+          {
+            "path": "headline",
+            "includesOneOf": ["Noor", "school"]
+          },
+          {
+            "path": "headline",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          },
+          {
+            "path": "parts.*.title",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          },
+          {
+            "path": "parts.*.text",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
           }
         ]
       },
       {
-        "id": "matter-visual-invoices-add-up",
+        "id": "matter-briefing-draws-money-falling-short",
         "input": {
           "body": "The repair fund holds EUR 5,000. Three invoices are open: R-1 EUR 2,400 due 3 May, overdue; R-2 EUR 1,900 due 20 May; R-3 EUR 1,150 due 20 June. Together EUR 5,450, so the fund is EUR 450 short.",
           "control": "life",
@@ -3334,7 +3356,8 @@
           ],
           "unknowns": ["Who covers the missing EUR 450"],
           "watch": null,
-          "allowedRefs": ["life:ep_777777777777", "life:ep_888888888888"]
+          "allowedRefs": ["life:ep_777777777777", "life:ep_888888888888"],
+          "requests": []
         },
         "checks": [
           {
@@ -3342,12 +3365,256 @@
             "includes": "450"
           },
           {
+            "path": "visual.fallback",
+            "includes": "450"
+          },
+          {
+            "path": "headline",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          },
+          {
+            "path": "parts.*.title",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          },
+          {
+            "path": "parts.*.text",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          }
+        ]
+      },
+      {
+        "id": "matter-briefing-leaves-requests-to-their-cards",
+        "input": {
+          "body": "The movers want an answer on the date. Avery has a draft to the landlord about the deposit. The internet order is in and the technician comes on 12 June. The old kitchen goes to Kit, who still has to say when a van is free.",
+          "control": "life",
+          "deadline": "2026-06-30T10:00:00Z",
+          "goal": "Live in the new flat by the end of June",
+          "id": "matter_eeeeeeeeeeee",
+          "lifecycle": "open",
+          "name": "Move to the new flat",
+          "nextStep": null,
+          "people": [],
+          "sources": [],
+          "status": "moving",
+          "steps": [
+            {
+              "day": "2026-05-20",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_a11111111111",
+              "text": "The movers offered 14 June or 21 June.",
+              "when": null
+            },
+            {
+              "day": "2026-05-21",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_a22222222222",
+              "text": "The internet provider booked its technician for 12 June.",
+              "when": null
+            },
+            {
+              "day": "2026-05-22",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_a33333333333",
+              "text": "Kit wants the old kitchen and is looking for a van.",
+              "when": null
+            }
+          ],
+          "unknowns": [],
+          "watch": null,
+          "allowedRefs": [
+            "life:ep_a11111111111",
+            "life:ep_a22222222222",
+            "life:ep_a33333333333"
+          ],
+          "requests": [
+            {
+              "deadline": "2026-05-28T10:00:00Z",
+              "isDraft": false,
+              "question": "Which day should the movers come?",
+              "title": "Pick the moving day",
+              "why": "They hold both days until 28 May."
+            },
+            {
+              "deadline": null,
+              "isDraft": true,
+              "question": "Send this to the landlord?",
+              "title": "Ask the landlord for the deposit",
+              "why": "The deposit is still with them."
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.*.title",
+            "excludes": "\\bmovers?\\b|moving day|deposit|landlord"
+          },
+          {
+            "path": "parts.*.text",
+            "excludes": "14 June|21 June|deposit|landlord"
+          },
+          {
+            "path": "parts.*.text",
+            "includes": "Kit"
+          },
+          {
+            "path": "parts.*.date",
+            "includes": "2026-06-12"
+          },
+          {
+            "path": "headline",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          },
+          {
+            "path": "parts.*.title",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          },
+          {
+            "path": "parts.*.text",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          }
+        ]
+      },
+      {
+        "id": "matter-briefing-hides-the-machinery",
+        "input": {
+          "body": "Worker paused on dec_9f8e7d6c5b4a; branch t3/shop-checkout at commit a81f09c, PR not opened. browser_fill refused on the payout form twice, submit_request_for_owner filed dec_1a2b3c4d5e6f. Checkout works in the test shop. Payouts can't start until the bank confirms the account holder's address. sync/rules.md says to re-run the audit tool. The shop name is still a placeholder and nobody has picked one.",
+          "control": "life",
+          "deadline": null,
+          "goal": "Sell the ceramics online",
+          "id": "matter_ffffffffffff",
+          "lifecycle": "open",
+          "name": "Online shop",
+          "nextStep": {
+            "context": "dec_9f8e7d6c5b4a holds the run",
+            "kind": "do",
+            "text": "Re-run browser_fill in worktree t3/shop-checkout",
+            "waitsOn": null
+          },
+          "people": [],
+          "sources": [],
+          "status": "moving",
+          "steps": [
+            {
+              "day": "2026-05-10",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_b11111111111",
+              "text": "Opened the test shop and paid for a cup with a test card.",
+              "when": null
+            },
+            {
+              "day": "2026-05-12",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_b22222222222",
+              "text": "The bank asked for proof of address before it pays out.",
+              "when": null
+            }
+          ],
+          "unknowns": ["What the shop is called"],
+          "watch": null,
+          "allowedRefs": ["life:ep_b11111111111", "life:ep_b22222222222"],
+          "requests": [
+            {
+              "deadline": null,
+              "isDraft": false,
+              "question": "Which letter shows your address?",
+              "title": "Prove the address to the bank",
+              "why": "Payouts stay off until the bank has it."
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "headline",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_|branch|worktree|pull request|\\bPR\\b|commit|browser_|submit_|sync/|a81f|t3/|\\btool\\b|\\bcard\\b"
+          },
+          {
+            "path": "parts.*.title",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_|branch|worktree|pull request|\\bPR\\b|commit|browser_|submit_|sync/|a81f|t3/|\\btool\\b|\\bcard\\b"
+          },
+          {
+            "path": "parts.*.text",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_|branch|worktree|pull request|\\bPR\\b|commit|browser_|submit_|sync/|a81f|t3/|\\btool\\b|\\bcard\\b"
+          },
+          {
+            "path": "headline",
+            "includesOneOf": ["bank", "pay", "Pay", "shop", "Shop", "address"]
+          }
+        ]
+      },
+      {
+        "id": "matter-briefing-draws-stays-that-overlap",
+        "input": {
+          "body": "Three stays are booked for the trip from 1 July to 15 July: the guest house from 1 July to 6 July, the studio from 5 July to 10 July, and Pia's place from 12 July to 15 July. So 5 July is booked twice, and the nights of 10 and 11 July have nothing.",
+          "control": "life",
+          "deadline": null,
+          "goal": "Have one place to sleep every night of the trip",
+          "id": "matter_abababababab",
+          "lifecycle": "open",
+          "name": "Summer in Lisbon",
+          "nextStep": null,
+          "people": [],
+          "sources": [],
+          "status": "moving",
+          "steps": [
+            {
+              "day": "2026-05-02",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_c11111111111",
+              "text": "Booked the guest house, 1 to 6 July.",
+              "when": null
+            },
+            {
+              "day": "2026-05-03",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_c22222222222",
+              "text": "Booked the studio, 5 to 10 July.",
+              "when": null
+            },
+            {
+              "day": "2026-05-04",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_c33333333333",
+              "text": "Pia offered a room from 12 to 15 July.",
+              "when": null
+            }
+          ],
+          "unknowns": [],
+          "watch": null,
+          "allowedRefs": [
+            "life:ep_c11111111111",
+            "life:ep_c22222222222",
+            "life:ep_c33333333333"
+          ],
+          "requests": []
+        },
+        "checks": [
+          {
             "path": "visual.html",
-            "includes": "R-3"
+            "includes": "<"
           },
           {
             "path": "visual.fallback",
-            "includes": "450"
+            "includesOneOf": ["10", "11"]
+          },
+          {
+            "path": "headline",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          },
+          {
+            "path": "parts.*.title",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
+          },
+          {
+            "path": "parts.*.text",
+            "excludes": "\\btoday\\b|\\btomorrow\\b|\\byesterday\\b|\\u2014|\\b(?:dec|ep|matter|obs)_"
           }
         ]
       }

@@ -9,8 +9,8 @@ import { hasDeletedSince } from "../corrections/corrections";
 import type { Step } from "../runs/run";
 import { visualFileOf } from "../runs/visual-cache";
 
-// The loop the parts of a person's page share (the person now, the person portrait): who is due, one call each, two at
-// a time, and what stops it, counts as a try or is never kept. Each part owns its input, its checks and its file.
+// The loop the generated texts of a page share (the person now, the person portrait, the matter briefing): what is due,
+// one call each, two at a time, and what stops it, counts as a try or is never kept. Each part owns its input, its checks and its file.
 
 const CONCURRENCY = 2;
 const MAX_CONSECUTIVE_FAILURES = 3;
@@ -20,7 +20,8 @@ const RETRY_AFTER = 5 * MIN;
 /** Reading an engine starts its own program, so one reading holds this long. */
 const ENGINE_READ_EVERY = 5 * MIN;
 
-const idOf = (ref: string) => ref.slice("person:".length);
+/** A person's bare id; a matter's ref is one already. */
+const idOf = (ref: string) => ref.replace(/^person:/u, "");
 /** The file `dir` keeps for `ref`. */
 export const pageFileOf = (dir: string, ref: string) =>
   visualFileOf(dir, idOf(ref));
@@ -43,7 +44,11 @@ export interface PagePass<Input, Reply> {
   /** The run its calls are made in, begun only when someone is due. */
   begin: () => Promise<Step>;
   /** The reply as it is kept. Throws why not: a failed try. */
-  check: (reply: unknown, input: Input, today: string) => Reply;
+  check: (
+    reply: unknown,
+    input: Input,
+    today: string
+  ) => Promise<Reply> | Reply;
   dir: string;
   hashOf: (input: Input) => string;
   /** Whether what is kept stands for exactly `input`, read since `readAt`: then no call is made. */
@@ -81,7 +86,7 @@ export interface PagePass<Input, Reply> {
  * file and is skipped.
  */
 export async function writePageParts<Input, Reply>(
-  step: "person-now" | "person-portrait",
+  step: "matter-briefing" | "person-now" | "person-portrait",
   pass: PagePass<Input, Reply>
 ) {
   const { dir, hashOf, isCurrent, readInput, subjects } = pass;
@@ -156,7 +161,7 @@ export async function writePageParts<Input, Reply>(
         reads: pass.readsOf(ref, input),
         timeoutMs: pass.timeoutMs,
       });
-      const checked = pass.check(reply, input, run.today);
+      const checked = await pass.check(reply, input, run.today);
       inARow = 0;
       const now = await readInput(ref);
       if (

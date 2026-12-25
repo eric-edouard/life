@@ -122,10 +122,10 @@
     "rechecked": "pending live eval recheck after nuking retired phrase and which_person block references (owner approved 25 Dec 2026)",
     "sha256": "99061ed03a5ec12809bc1520110660c91fcb6e8e98346ebf82edff543db8b8fe"
   },
-  "matter-visual.v2.md": {
-    "receipt": "prompts/rechecks/matter-visual.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 4/4 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "7c96818bd6076fb4e3cb742074d7422b0b9a9d1fe3dad90582f401ecf23cc6ca"
+  "matter-briefing.v1.md": {
+    "receipt": "prompts/rechecks/matter-briefing.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-briefing: 7/7 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs, 25 Dec 2026)",
+    "sha256": "02868a198756ae86273a4721a1de9666bdca8131c6a19d836cb74969a06a3087"
   },
   "memory-appointments.v3.md": {
     "receipt": "prompts/rechecks/memory-appointments.json",

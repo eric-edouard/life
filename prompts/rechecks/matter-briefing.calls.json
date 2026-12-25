@@ -1,0 +1,550 @@
+[
+  {
+    "id": "matter-briefing-one-thing-has-no-pieces",
+    "input": {
+      "body": null,
+      "control": "life",
+      "deadline": null,
+      "goal": "Return the library book",
+      "id": "matter_aaaaaaaaaaaa",
+      "lifecycle": "open",
+      "name": "Return the library book",
+      "nextStep": null,
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [],
+      "unknowns": [],
+      "watch": null,
+      "allowedRefs": [],
+      "requests": []
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1102,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=medium",
+      "ok": true,
+      "output": 182,
+      "prompt": "matter-briefing.v1",
+      "router": "openrouter",
+      "run": "prompt-case-4e44133b-e8a8-4a3d-967c-bb03839156b1"
+    },
+    "output": {
+      "headline": "The return is moving, with no next step or due date yet.",
+      "parts": [],
+      "visual": null
+    },
+    "run": "prompt-case-4e44133b-e8a8-4a3d-967c-bb03839156b1",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one matter's page in Life's iPhone app. A matter is something Life is getting done with or for Avery. In five seconds Avery must know where it stands, and when it has several pieces, how they fit together. Speak to Avery as \"you\".\n\nLife draws the rest of the page itself: the matter's name above your headline; the open `requests` right under it, live, as cards Avery answers there; the history one tap down; and what Avery can do with the matter in a menu. What you write is what Life's own notes cannot give a person: the plain picture.\n\nReturn JSON only:\n{\"headline\": \"\", \"parts\": [{\"title\": \"\", \"text\": \"\", \"date\": \"2026-12-30\" or null}], \"visual\": null or {\"html\": \"\", \"fallback\": \"\", \"title\": \"\", \"refs\": [\"life:...\"]}}\n\n- `headline`: where the matter stands or what decides it, in the one short sentence a friend would say. It is set in large type: about a dozen words, taking in the requests and the parts together, never listing them.\n- `parts`: what else is open beside the requests: the pieces Avery would think of as separate, each able to finish on its own, most pressing first. `title` names the piece in a few words; `text` says in one sentence of at most twenty words or so where it is, and who or what it waits for. A piece an open request is about is already on the page, so it is not a part. When nothing is open beside the requests and the headline, `parts` is empty.\n- `date`: the one day that piece turns on (an appointment, a deadline, when an answer is expected), or null. The page sets it large beside the piece, so `text` never repeats it.\n- Life's own work between two of Avery's decisions is not a piece: a check it will make, something it builds or fixes. Say what it changes for Avery in the piece it serves, or leave it out.\n- Never show how Life works: its notes, tools, files, branches, cards, or any id or account number. A doubt that changes what Avery would do stays, said plainly.\n- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only (\"30 December\"), never \"today\" or \"tomorrow\". Use only facts in the input, amounts and dates exactly as given. Short warm words, no em dashes.\n- `visual`: only when seeing shows what reading the parts makes Avery work out: stays or trips that overlap or leave a gap, options weighed on several points, amounts that add up or fall short, one thing holding up several others, or a subject with a natural shape, like a trip with its flights and nights. It draws that one relation and nothing the page already says: the pieces already stand in a list with their dates, so never draw a list of dates or steps. Otherwise `null`: most matters have none.\n- `visual.html`: a fragment of HTML/CSS/SVG, no script, no `<html>`, no external URL. Phone-first (340 to 390 pt wide), no borders or shadows, `tabular-nums`. Use Life's CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`) and helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`). Links: only `life:` refs from `allowedRefs`, listed in `refs`. `fallback`: the same relation in one or two plain sentences.\n"
+  },
+  {
+    "id": "matter-briefing-dates-are-not-drawn-as-a-list",
+    "input": {
+      "body": "Permit secured. The rigging inspection must pass before installation.",
+      "control": "life",
+      "deadline": "2026-05-09T08:00:00Z",
+      "goal": "Install the festival stage by May 9",
+      "id": "matter_bbbbbbbbbbbb",
+      "lifecycle": "open",
+      "name": "Festival stage installation",
+      "nextStep": {
+        "context": "Inspection scheduled for May 7",
+        "kind": "wait_event",
+        "text": "Receive the safety certificate by May 6",
+        "waitsOn": "Venue"
+      },
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [
+        {
+          "day": "2026-05-01",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_111111111111",
+          "text": "Permit approved and EUR 400 deposit paid.",
+          "when": null
+        },
+        {
+          "day": "2026-05-02",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_222222222222",
+          "text": "Rigging inspection blocked until the venue supplies a safety certificate.",
+          "when": null
+        },
+        {
+          "day": "2026-05-03",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_333333333333",
+          "text": "Stage installation booked for May 9, with EUR 900 due on completion.",
+          "when": null
+        }
+      ],
+      "unknowns": [],
+      "watch": null,
+      "allowedRefs": [
+        "life:ep_111111111111",
+        "life:ep_222222222222",
+        "life:ep_333333333333"
+      ],
+      "requests": []
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1334,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=medium",
+      "ok": true,
+      "output": 1471,
+      "prompt": "matter-briefing.v1",
+      "router": "openrouter",
+      "run": "prompt-case-5910982b-53a1-42b1-bca6-1a617bef32dc"
+    },
+    "output": {
+      "headline": "Venue's safety certificate by 6 May is what stands between the stage and its 9 May installation.",
+      "parts": [
+        {
+          "title": "Safety certificate",
+          "text": "Venue must send the safety certificate; rigging inspection cannot go ahead without it.",
+          "date": "2026-05-06"
+        },
+        {
+          "title": "Rigging inspection",
+          "text": "Inspection is scheduled and must pass before installation can start.",
+          "date": "2026-05-07"
+        },
+        {
+          "title": "Stage installation",
+          "text": "Installation is booked, with EUR 900 due on completion.",
+          "date": "2026-05-09"
+        }
+      ],
+      "visual": null
+    },
+    "run": "prompt-case-5910982b-53a1-42b1-bca6-1a617bef32dc",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one matter's page in Life's iPhone app. A matter is something Life is getting done with or for Avery. In five seconds Avery must know where it stands, and when it has several pieces, how they fit together. Speak to Avery as \"you\".\n\nLife draws the rest of the page itself: the matter's name above your headline; the open `requests` right under it, live, as cards Avery answers there; the history one tap down; and what Avery can do with the matter in a menu. What you write is what Life's own notes cannot give a person: the plain picture.\n\nReturn JSON only:\n{\"headline\": \"\", \"parts\": [{\"title\": \"\", \"text\": \"\", \"date\": \"2026-12-30\" or null}], \"visual\": null or {\"html\": \"\", \"fallback\": \"\", \"title\": \"\", \"refs\": [\"life:...\"]}}\n\n- `headline`: where the matter stands or what decides it, in the one short sentence a friend would say. It is set in large type: about a dozen words, taking in the requests and the parts together, never listing them.\n- `parts`: what else is open beside the requests: the pieces Avery would think of as separate, each able to finish on its own, most pressing first. `title` names the piece in a few words; `text` says in one sentence of at most twenty words or so where it is, and who or what it waits for. A piece an open request is about is already on the page, so it is not a part. When nothing is open beside the requests and the headline, `parts` is empty.\n- `date`: the one day that piece turns on (an appointment, a deadline, when an answer is expected), or null. The page sets it large beside the piece, so `text` never repeats it.\n- Life's own work between two of Avery's decisions is not a piece: a check it will make, something it builds or fixes. Say what it changes for Avery in the piece it serves, or leave it out.\n- Never show how Life works: its notes, tools, files, branches, cards, or any id or account number. A doubt that changes what Avery would do stays, said plainly.\n- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only (\"30 December\"), never \"today\" or \"tomorrow\". Use only facts in the input, amounts and dates exactly as given. Short warm words, no em dashes.\n- `visual`: only when seeing shows what reading the parts makes Avery work out: stays or trips that overlap or leave a gap, options weighed on several points, amounts that add up or fall short, one thing holding up several others, or a subject with a natural shape, like a trip with its flights and nights. It draws that one relation and nothing the page already says: the pieces already stand in a list with their dates, so never draw a list of dates or steps. Otherwise `null`: most matters have none.\n- `visual.html`: a fragment of HTML/CSS/SVG, no script, no `<html>`, no external URL. Phone-first (340 to 390 pt wide), no borders or shadows, `tabular-nums`. Use Life's CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`) and helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`). Links: only `life:` refs from `allowedRefs`, listed in `refs`. `fallback`: the same relation in one or two plain sentences.\n"
+  },
+  {
+    "id": "matter-briefing-nothing-to-do-yet",
+    "input": {
+      "body": "The choir finds the hall too cold. Noor promised to ask the school about its music room and has not come back yet.",
+      "control": "life",
+      "deadline": null,
+      "goal": "Get the choir a warmer practice room",
+      "id": "matter_cccccccccccc",
+      "lifecycle": "open",
+      "name": "Choir room booking",
+      "nextStep": {
+        "context": null,
+        "kind": "wait_event",
+        "text": "Hear from Noor what the school said",
+        "waitsOn": "Noor"
+      },
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [
+        {
+          "day": "2026-05-02",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_444444444444",
+          "text": "Robin said 3 of the 14 singers stayed home because the hall is cold.",
+          "when": null
+        },
+        {
+          "day": "2026-05-04",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_555555555555",
+          "text": "Noor promised to ask the school about the music room.",
+          "when": null
+        },
+        {
+          "day": "2026-05-06",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_666666666666",
+          "text": "Avery told Robin that nothing is settled yet.",
+          "when": null
+        }
+      ],
+      "unknowns": [
+        "Whether the school lends its music room",
+        "Who keeps the key"
+      ],
+      "watch": null,
+      "allowedRefs": [
+        "life:ep_444444444444",
+        "life:ep_555555555555",
+        "life:ep_666666666666"
+      ],
+      "requests": []
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1339,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=medium",
+      "ok": true,
+      "output": 279,
+      "prompt": "matter-briefing.v1",
+      "router": "openrouter",
+      "run": "prompt-case-55d8d66c-6b97-4378-88e7-bb1404b6ba44"
+    },
+    "output": {
+      "headline": "Waiting on Noor to hear what the school says about its music room.",
+      "parts": [],
+      "visual": null
+    },
+    "run": "prompt-case-55d8d66c-6b97-4378-88e7-bb1404b6ba44",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one matter's page in Life's iPhone app. A matter is something Life is getting done with or for Avery. In five seconds Avery must know where it stands, and when it has several pieces, how they fit together. Speak to Avery as \"you\".\n\nLife draws the rest of the page itself: the matter's name above your headline; the open `requests` right under it, live, as cards Avery answers there; the history one tap down; and what Avery can do with the matter in a menu. What you write is what Life's own notes cannot give a person: the plain picture.\n\nReturn JSON only:\n{\"headline\": \"\", \"parts\": [{\"title\": \"\", \"text\": \"\", \"date\": \"2026-12-30\" or null}], \"visual\": null or {\"html\": \"\", \"fallback\": \"\", \"title\": \"\", \"refs\": [\"life:...\"]}}\n\n- `headline`: where the matter stands or what decides it, in the one short sentence a friend would say. It is set in large type: about a dozen words, taking in the requests and the parts together, never listing them.\n- `parts`: what else is open beside the requests: the pieces Avery would think of as separate, each able to finish on its own, most pressing first. `title` names the piece in a few words; `text` says in one sentence of at most twenty words or so where it is, and who or what it waits for. A piece an open request is about is already on the page, so it is not a part. When nothing is open beside the requests and the headline, `parts` is empty.\n- `date`: the one day that piece turns on (an appointment, a deadline, when an answer is expected), or null. The page sets it large beside the piece, so `text` never repeats it.\n- Life's own work between two of Avery's decisions is not a piece: a check it will make, something it builds or fixes. Say what it changes for Avery in the piece it serves, or leave it out.\n- Never show how Life works: its notes, tools, files, branches, cards, or any id or account number. A doubt that changes what Avery would do stays, said plainly.\n- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only (\"30 December\"), never \"today\" or \"tomorrow\". Use only facts in the input, amounts and dates exactly as given. Short warm words, no em dashes.\n- `visual`: only when seeing shows what reading the parts makes Avery work out: stays or trips that overlap or leave a gap, options weighed on several points, amounts that add up or fall short, one thing holding up several others, or a subject with a natural shape, like a trip with its flights and nights. It draws that one relation and nothing the page already says: the pieces already stand in a list with their dates, so never draw a list of dates or steps. Otherwise `null`: most matters have none.\n- `visual.html`: a fragment of HTML/CSS/SVG, no script, no `<html>`, no external URL. Phone-first (340 to 390 pt wide), no borders or shadows, `tabular-nums`. Use Life's CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`) and helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`). Links: only `life:` refs from `allowedRefs`, listed in `refs`. `fallback`: the same relation in one or two plain sentences.\n"
+  },
+  {
+    "id": "matter-briefing-draws-money-falling-short",
+    "input": {
+      "body": "The repair fund holds EUR 5,000. Three invoices are open: R-1 EUR 2,400 due 3 May, overdue; R-2 EUR 1,900 due 20 May; R-3 EUR 1,150 due 20 June. Together EUR 5,450, so the fund is EUR 450 short.",
+      "control": "life",
+      "deadline": null,
+      "goal": "Pay the roofer's three invoices from the EUR 5,000 repair fund",
+      "id": "matter_dddddddddddd",
+      "lifecycle": "open",
+      "name": "Roof invoices",
+      "nextStep": {
+        "context": null,
+        "kind": "do",
+        "text": "Pay R-1 first",
+        "waitsOn": null
+      },
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [
+        {
+          "day": "2026-05-04",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_777777777777",
+          "text": "Invoice R-1 of EUR 2,400 is overdue since 3 May.",
+          "when": null
+        },
+        {
+          "day": "2026-05-05",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_888888888888",
+          "text": "Invoices R-2 of EUR 1,900 and R-3 of EUR 1,150 arrived.",
+          "when": null
+        }
+      ],
+      "unknowns": ["Who covers the missing EUR 450"],
+      "watch": null,
+      "allowedRefs": ["life:ep_777777777777", "life:ep_888888888888"],
+      "requests": []
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1342,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=medium",
+      "ok": true,
+      "output": 4856,
+      "prompt": "matter-briefing.v1",
+      "router": "openrouter",
+      "run": "prompt-case-8631a69c-9a25-4174-ba84-3f562105dce1"
+    },
+    "output": {
+      "headline": "R-1 is overdue and the fund is EUR 450 short of all three invoices.",
+      "parts": [
+        {
+          "title": "Invoice R-1",
+          "text": "Overdue; the fund covers it in full and it waits to be paid first.",
+          "date": "2026-05-03"
+        },
+        {
+          "title": "Missing EUR 450",
+          "text": "No one is yet named to cover the missing EUR 450; it waits on your answer.",
+          "date": null
+        },
+        {
+          "title": "Invoice R-2",
+          "text": "EUR 1,900, fully covered by the fund; waits for payment.",
+          "date": "2026-05-20"
+        },
+        {
+          "title": "Invoice R-3",
+          "text": "EUR 1,150; EUR 700 of it sits within the fund, so it waits for the remaining EUR 450 to be found.",
+          "date": "2026-06-20"
+        }
+      ],
+      "visual": {
+        "html": "<div class=\"card\" style=\"padding:14px;display:flex;flex-direction:column;gap:10px\"><div class=\"meta\">Repair fund against the three invoices</div><div style=\"display:flex;height:22px;border-radius:6px;overflow:hidden\"><div style=\"width:44.04%;background:var(--ok)\"></div><div style=\"width:34.86%;background:var(--ok);opacity:.7\"></div><div style=\"width:12.84%;background:var(--ok);opacity:.42\"></div><div style=\"width:8.26%;background:var(--flag)\"></div></div><div style=\"display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted)\"><span style=\"display:inline-flex;align-items:center;gap:4px\"><span style=\"width:8px;height:8px;border-radius:2px;background:var(--ok)\"></span><span class=\"num\">R-1 2,400</span></span><span style=\"display:inline-flex;align-items:center;gap:4px\"><span style=\"width:8px;height:8px;border-radius:2px;background:var(--ok);opacity:.7\"></span><span class=\"num\">R-2 1,900</span></span><span style=\"display:inline-flex;align-items:center;gap:4px\"><span style=\"width:8px;height:8px;border-radius:2px;background:var(--ok);opacity:.42\"></span><span class=\"num\">R-3 700</span></span><span style=\"display:inline-flex;align-items:center;gap:4px\"><span style=\"width:8px;height:8px;border-radius:2px;background:var(--flag)\"></span><span class=\"num\">uncovered 450</span></span></div><div class=\"muted\" style=\"font-size:13px\">The fund covers R-1, R-2 and EUR 700 of R-3; EUR 450 of R-3 has nothing behind it.</div></div>",
+        "fallback": "The EUR 5,000 fund covers R-1 and R-2 in full and EUR 700 of R-3, leaving EUR 450 of R-3 uncovered.",
+        "title": "Fund against invoices",
+        "refs": []
+      }
+    },
+    "run": "prompt-case-8631a69c-9a25-4174-ba84-3f562105dce1",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one matter's page in Life's iPhone app. A matter is something Life is getting done with or for Avery. In five seconds Avery must know where it stands, and when it has several pieces, how they fit together. Speak to Avery as \"you\".\n\nLife draws the rest of the page itself: the matter's name above your headline; the open `requests` right under it, live, as cards Avery answers there; the history one tap down; and what Avery can do with the matter in a menu. What you write is what Life's own notes cannot give a person: the plain picture.\n\nReturn JSON only:\n{\"headline\": \"\", \"parts\": [{\"title\": \"\", \"text\": \"\", \"date\": \"2026-12-30\" or null}], \"visual\": null or {\"html\": \"\", \"fallback\": \"\", \"title\": \"\", \"refs\": [\"life:...\"]}}\n\n- `headline`: where the matter stands or what decides it, in the one short sentence a friend would say. It is set in large type: about a dozen words, taking in the requests and the parts together, never listing them.\n- `parts`: what else is open beside the requests: the pieces Avery would think of as separate, each able to finish on its own, most pressing first. `title` names the piece in a few words; `text` says in one sentence of at most twenty words or so where it is, and who or what it waits for. A piece an open request is about is already on the page, so it is not a part. When nothing is open beside the requests and the headline, `parts` is empty.\n- `date`: the one day that piece turns on (an appointment, a deadline, when an answer is expected), or null. The page sets it large beside the piece, so `text` never repeats it.\n- Life's own work between two of Avery's decisions is not a piece: a check it will make, something it builds or fixes. Say what it changes for Avery in the piece it serves, or leave it out.\n- Never show how Life works: its notes, tools, files, branches, cards, or any id or account number. A doubt that changes what Avery would do stays, said plainly.\n- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only (\"30 December\"), never \"today\" or \"tomorrow\". Use only facts in the input, amounts and dates exactly as given. Short warm words, no em dashes.\n- `visual`: only when seeing shows what reading the parts makes Avery work out: stays or trips that overlap or leave a gap, options weighed on several points, amounts that add up or fall short, one thing holding up several others, or a subject with a natural shape, like a trip with its flights and nights. It draws that one relation and nothing the page already says: the pieces already stand in a list with their dates, so never draw a list of dates or steps. Otherwise `null`: most matters have none.\n- `visual.html`: a fragment of HTML/CSS/SVG, no script, no `<html>`, no external URL. Phone-first (340 to 390 pt wide), no borders or shadows, `tabular-nums`. Use Life's CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`) and helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`). Links: only `life:` refs from `allowedRefs`, listed in `refs`. `fallback`: the same relation in one or two plain sentences.\n"
+  },
+  {
+    "id": "matter-briefing-leaves-requests-to-their-cards",
+    "input": {
+      "body": "The movers want an answer on the date. Avery has a draft to the landlord about the deposit. The internet order is in and the technician comes on 12 June. The old kitchen goes to Kit, who still has to say when a van is free.",
+      "control": "life",
+      "deadline": "2026-06-30T10:00:00Z",
+      "goal": "Live in the new flat by the end of June",
+      "id": "matter_eeeeeeeeeeee",
+      "lifecycle": "open",
+      "name": "Move to the new flat",
+      "nextStep": null,
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [
+        {
+          "day": "2026-05-20",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_a11111111111",
+          "text": "The movers offered 14 June or 21 June.",
+          "when": null
+        },
+        {
+          "day": "2026-05-21",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_a22222222222",
+          "text": "The internet provider booked its technician for 12 June.",
+          "when": null
+        },
+        {
+          "day": "2026-05-22",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_a33333333333",
+          "text": "Kit wants the old kitchen and is looking for a van.",
+          "when": null
+        }
+      ],
+      "unknowns": [],
+      "watch": null,
+      "allowedRefs": [
+        "life:ep_a11111111111",
+        "life:ep_a22222222222",
+        "life:ep_a33333333333"
+      ],
+      "requests": [
+        {
+          "deadline": "2026-05-28T10:00:00Z",
+          "isDraft": false,
+          "question": "Which day should the movers come?",
+          "title": "Pick the moving day",
+          "why": "They hold both days until 28 May."
+        },
+        {
+          "deadline": null,
+          "isDraft": true,
+          "question": "Send this to the landlord?",
+          "title": "Ask the landlord for the deposit",
+          "why": "The deposit is still with them."
+        }
+      ]
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1430,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=medium",
+      "ok": true,
+      "output": 1332,
+      "prompt": "matter-briefing.v1",
+      "router": "openrouter",
+      "run": "prompt-case-9214582d-b427-49f7-a741-a6c7c29dd1f9"
+    },
+    "output": {
+      "headline": "Movers need your answer by 28 May; the rest waits on that and the deposit.",
+      "parts": [
+        {
+          "title": "Internet installation",
+          "text": "The provider's technician is booked to come to the new flat.",
+          "date": "2026-06-12"
+        },
+        {
+          "title": "Old kitchen pickup",
+          "text": "Kit wants the old kitchen and still has to say when a van is free.",
+          "date": null
+        }
+      ],
+      "visual": null
+    },
+    "run": "prompt-case-9214582d-b427-49f7-a741-a6c7c29dd1f9",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one matter's page in Life's iPhone app. A matter is something Life is getting done with or for Avery. In five seconds Avery must know where it stands, and when it has several pieces, how they fit together. Speak to Avery as \"you\".\n\nLife draws the rest of the page itself: the matter's name above your headline; the open `requests` right under it, live, as cards Avery answers there; the history one tap down; and what Avery can do with the matter in a menu. What you write is what Life's own notes cannot give a person: the plain picture.\n\nReturn JSON only:\n{\"headline\": \"\", \"parts\": [{\"title\": \"\", \"text\": \"\", \"date\": \"2026-12-30\" or null}], \"visual\": null or {\"html\": \"\", \"fallback\": \"\", \"title\": \"\", \"refs\": [\"life:...\"]}}\n\n- `headline`: where the matter stands or what decides it, in the one short sentence a friend would say. It is set in large type: about a dozen words, taking in the requests and the parts together, never listing them.\n- `parts`: what else is open beside the requests: the pieces Avery would think of as separate, each able to finish on its own, most pressing first. `title` names the piece in a few words; `text` says in one sentence of at most twenty words or so where it is, and who or what it waits for. A piece an open request is about is already on the page, so it is not a part. When nothing is open beside the requests and the headline, `parts` is empty.\n- `date`: the one day that piece turns on (an appointment, a deadline, when an answer is expected), or null. The page sets it large beside the piece, so `text` never repeats it.\n- Life's own work between two of Avery's decisions is not a piece: a check it will make, something it builds or fixes. Say what it changes for Avery in the piece it serves, or leave it out.\n- Never show how Life works: its notes, tools, files, branches, cards, or any id or account number. A doubt that changes what Avery would do stays, said plainly.\n- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only (\"30 December\"), never \"today\" or \"tomorrow\". Use only facts in the input, amounts and dates exactly as given. Short warm words, no em dashes.\n- `visual`: only when seeing shows what reading the parts makes Avery work out: stays or trips that overlap or leave a gap, options weighed on several points, amounts that add up or fall short, one thing holding up several others, or a subject with a natural shape, like a trip with its flights and nights. It draws that one relation and nothing the page already says: the pieces already stand in a list with their dates, so never draw a list of dates or steps. Otherwise `null`: most matters have none.\n- `visual.html`: a fragment of HTML/CSS/SVG, no script, no `<html>`, no external URL. Phone-first (340 to 390 pt wide), no borders or shadows, `tabular-nums`. Use Life's CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`) and helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`). Links: only `life:` refs from `allowedRefs`, listed in `refs`. `fallback`: the same relation in one or two plain sentences.\n"
+  },
+  {
+    "id": "matter-briefing-hides-the-machinery",
+    "input": {
+      "body": "Worker paused on dec_9f8e7d6c5b4a; branch t3/shop-checkout at commit a81f09c, PR not opened. browser_fill refused on the payout form twice, submit_request_for_owner filed dec_1a2b3c4d5e6f. Checkout works in the test shop. Payouts can't start until the bank confirms the account holder's address. sync/rules.md says to re-run the audit tool. The shop name is still a placeholder and nobody has picked one.",
+      "control": "life",
+      "deadline": null,
+      "goal": "Sell the ceramics online",
+      "id": "matter_ffffffffffff",
+      "lifecycle": "open",
+      "name": "Online shop",
+      "nextStep": {
+        "context": "dec_9f8e7d6c5b4a holds the run",
+        "kind": "do",
+        "text": "Re-run browser_fill in worktree t3/shop-checkout",
+        "waitsOn": null
+      },
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [
+        {
+          "day": "2026-05-10",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_b11111111111",
+          "text": "Opened the test shop and paid for a cup with a test card.",
+          "when": null
+        },
+        {
+          "day": "2026-05-12",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_b22222222222",
+          "text": "The bank asked for proof of address before it pays out.",
+          "when": null
+        }
+      ],
+      "unknowns": ["What the shop is called"],
+      "watch": null,
+      "allowedRefs": ["life:ep_b11111111111", "life:ep_b22222222222"],
+      "requests": [
+        {
+          "deadline": null,
+          "isDraft": false,
+          "question": "Which letter shows your address?",
+          "title": "Prove the address to the bank",
+          "why": "Payouts stay off until the bank has it."
+        }
+      ]
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1427,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=medium",
+      "ok": true,
+      "output": 988,
+      "prompt": "matter-briefing.v1",
+      "router": "openrouter",
+      "run": "prompt-case-8086161c-efe7-4d7d-9a4e-24c861ef0722"
+    },
+    "output": {
+      "headline": "Payouts wait on your address proof; the shop still needs a name.",
+      "parts": [
+        {
+          "title": "Choose a shop name",
+          "text": "The shop still has a placeholder name, and you have not picked one yet.",
+          "date": null
+        }
+      ],
+      "visual": null
+    },
+    "run": "prompt-case-8086161c-efe7-4d7d-9a4e-24c861ef0722",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one matter's page in Life's iPhone app. A matter is something Life is getting done with or for Avery. In five seconds Avery must know where it stands, and when it has several pieces, how they fit together. Speak to Avery as \"you\".\n\nLife draws the rest of the page itself: the matter's name above your headline; the open `requests` right under it, live, as cards Avery answers there; the history one tap down; and what Avery can do with the matter in a menu. What you write is what Life's own notes cannot give a person: the plain picture.\n\nReturn JSON only:\n{\"headline\": \"\", \"parts\": [{\"title\": \"\", \"text\": \"\", \"date\": \"2026-12-30\" or null}], \"visual\": null or {\"html\": \"\", \"fallback\": \"\", \"title\": \"\", \"refs\": [\"life:...\"]}}\n\n- `headline`: where the matter stands or what decides it, in the one short sentence a friend would say. It is set in large type: about a dozen words, taking in the requests and the parts together, never listing them.\n- `parts`: what else is open beside the requests: the pieces Avery would think of as separate, each able to finish on its own, most pressing first. `title` names the piece in a few words; `text` says in one sentence of at most twenty words or so where it is, and who or what it waits for. A piece an open request is about is already on the page, so it is not a part. When nothing is open beside the requests and the headline, `parts` is empty.\n- `date`: the one day that piece turns on (an appointment, a deadline, when an answer is expected), or null. The page sets it large beside the piece, so `text` never repeats it.\n- Life's own work between two of Avery's decisions is not a piece: a check it will make, something it builds or fixes. Say what it changes for Avery in the piece it serves, or leave it out.\n- Never show how Life works: its notes, tools, files, branches, cards, or any id or account number. A doubt that changes what Avery would do stays, said plainly.\n- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only (\"30 December\"), never \"today\" or \"tomorrow\". Use only facts in the input, amounts and dates exactly as given. Short warm words, no em dashes.\n- `visual`: only when seeing shows what reading the parts makes Avery work out: stays or trips that overlap or leave a gap, options weighed on several points, amounts that add up or fall short, one thing holding up several others, or a subject with a natural shape, like a trip with its flights and nights. It draws that one relation and nothing the page already says: the pieces already stand in a list with their dates, so never draw a list of dates or steps. Otherwise `null`: most matters have none.\n- `visual.html`: a fragment of HTML/CSS/SVG, no script, no `<html>`, no external URL. Phone-first (340 to 390 pt wide), no borders or shadows, `tabular-nums`. Use Life's CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`) and helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`). Links: only `life:` refs from `allowedRefs`, listed in `refs`. `fallback`: the same relation in one or two plain sentences.\n"
+  },
+  {
+    "id": "matter-briefing-draws-stays-that-overlap",
+    "input": {
+      "body": "Three stays are booked for the trip from 1 July to 15 July: the guest house from 1 July to 6 July, the studio from 5 July to 10 July, and Pia's place from 12 July to 15 July. So 5 July is booked twice, and the nights of 10 and 11 July have nothing.",
+      "control": "life",
+      "deadline": null,
+      "goal": "Have one place to sleep every night of the trip",
+      "id": "matter_abababababab",
+      "lifecycle": "open",
+      "name": "Summer in Lisbon",
+      "nextStep": null,
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [
+        {
+          "day": "2026-05-02",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_c11111111111",
+          "text": "Booked the guest house, 1 to 6 July.",
+          "when": null
+        },
+        {
+          "day": "2026-05-03",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_c22222222222",
+          "text": "Booked the studio, 5 to 10 July.",
+          "when": null
+        },
+        {
+          "day": "2026-05-04",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_c33333333333",
+          "text": "Pia offered a room from 12 to 15 July.",
+          "when": null
+        }
+      ],
+      "unknowns": [],
+      "watch": null,
+      "allowedRefs": [
+        "life:ep_c11111111111",
+        "life:ep_c22222222222",
+        "life:ep_c33333333333"
+      ],
+      "requests": []
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1351,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=medium",
+      "ok": true,
+      "output": 6855,
+      "prompt": "matter-briefing.v1",
+      "router": "openrouter",
+      "run": "prompt-case-46cf68c7-5e3f-4e02-a15a-07b55194765a"
+    },
+    "output": {
+      "headline": "You have three stays booked, with one night doubled and two nights empty.",
+      "parts": [
+        {
+          "title": "Double-booked night",
+          "text": "You have the guest house and studio on this night; one booking needs to change or be cancelled.",
+          "date": "2026-07-05"
+        },
+        {
+          "title": "Two nights without a bed",
+          "text": "You still need a bed between the studio and Pia's place; nowhere is booked for the two nights.",
+          "date": "2026-07-10"
+        }
+      ],
+      "visual": {
+        "html": "<div class=\"stack\" style=\"gap:12px\"><div class=\"row\" style=\"justify-content:space-between;align-items:baseline\"><div class=\"meta\">Nights in Lisbon</div><div class=\"meta num\">1 to 15 July</div></div><div style=\"display:grid;grid-template-columns:92px 1fr;column-gap:10px;row-gap:8px;align-items:center\"><a href=\"life:ep_c11111111111\" style=\"color:var(--fg);text-decoration:none;font-size:13px\">Guest house</a><div style=\"display:grid;grid-template-columns:repeat(14,1fr);gap:2px;height:14px\"><div style=\"grid-column:1 / 6;background:var(--ai);border-radius:999px\"></div></div><a href=\"life:ep_c22222222222\" style=\"color:var(--fg);text-decoration:none;font-size:13px\">Studio</a><div style=\"display:grid;grid-template-columns:repeat(14,1fr);gap:2px;height:14px\"><div style=\"grid-column:5 / 10;background:var(--ai);border-radius:999px\"></div></div><a href=\"life:ep_c33333333333\" style=\"color:var(--fg);text-decoration:none;font-size:13px\">Pia's place</a><div style=\"display:grid;grid-template-columns:repeat(14,1fr);gap:2px;height:14px\"><div style=\"grid-column:12 / 15;background:var(--ai);border-radius:999px\"></div></div><div class=\"meta\" style=\"font-size:12px\">Needs attention</div><div style=\"display:grid;grid-template-columns:repeat(14,1fr);gap:2px;height:10px\"><div style=\"grid-column:5 / 6;background:var(--flag);border-radius:999px\"></div><div style=\"grid-column:10 / 12;background:var(--flag);border-radius:999px\"></div></div></div><div class=\"row\" style=\"gap:12px;flex-wrap:wrap\"><span class=\"meta\"><span style=\"display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--flag);margin-right:5px\"></span>Overlap</span><span class=\"meta\"><span style=\"display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--flag);margin-right:5px\"></span>Empty</span></div></div>",
+        "fallback": "The guest house and studio overlap on the night of 5 July; the nights of 10 and 11 July fall between the studio and Pia's place with no stay.",
+        "title": "Stays across 1 to 15 July",
+        "refs": [
+          "life:ep_c11111111111",
+          "life:ep_c22222222222",
+          "life:ep_c33333333333"
+        ]
+      }
+    },
+    "run": "prompt-case-46cf68c7-5e3f-4e02-a15a-07b55194765a",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one matter's page in Life's iPhone app. A matter is something Life is getting done with or for Avery. In five seconds Avery must know where it stands, and when it has several pieces, how they fit together. Speak to Avery as \"you\".\n\nLife draws the rest of the page itself: the matter's name above your headline; the open `requests` right under it, live, as cards Avery answers there; the history one tap down; and what Avery can do with the matter in a menu. What you write is what Life's own notes cannot give a person: the plain picture.\n\nReturn JSON only:\n{\"headline\": \"\", \"parts\": [{\"title\": \"\", \"text\": \"\", \"date\": \"2026-12-30\" or null}], \"visual\": null or {\"html\": \"\", \"fallback\": \"\", \"title\": \"\", \"refs\": [\"life:...\"]}}\n\n- `headline`: where the matter stands or what decides it, in the one short sentence a friend would say. It is set in large type: about a dozen words, taking in the requests and the parts together, never listing them.\n- `parts`: what else is open beside the requests: the pieces Avery would think of as separate, each able to finish on its own, most pressing first. `title` names the piece in a few words; `text` says in one sentence of at most twenty words or so where it is, and who or what it waits for. A piece an open request is about is already on the page, so it is not a part. When nothing is open beside the requests and the headline, `parts` is empty.\n- `date`: the one day that piece turns on (an appointment, a deadline, when an answer is expected), or null. The page sets it large beside the piece, so `text` never repeats it.\n- Life's own work between two of Avery's decisions is not a piece: a check it will make, something it builds or fixes. Say what it changes for Avery in the piece it serves, or leave it out.\n- Never show how Life works: its notes, tools, files, branches, cards, or any id or account number. A doubt that changes what Avery would do stays, said plainly.\n- It may be read hours or days after you write, so every sentence must still be true then: name days by day and month only (\"30 December\"), never \"today\" or \"tomorrow\". Use only facts in the input, amounts and dates exactly as given. Short warm words, no em dashes.\n- `visual`: only when seeing shows what reading the parts makes Avery work out: stays or trips that overlap or leave a gap, options weighed on several points, amounts that add up or fall short, one thing holding up several others, or a subject with a natural shape, like a trip with its flights and nights. It draws that one relation and nothing the page already says: the pieces already stand in a list with their dates, so never draw a list of dates or steps. Otherwise `null`: most matters have none.\n- `visual.html`: a fragment of HTML/CSS/SVG, no script, no `<html>`, no external URL. Phone-first (340 to 390 pt wide), no borders or shadows, `tabular-nums`. Use Life's CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`) and helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`). Links: only `life:` refs from `allowedRefs`, listed in `refs`. `fallback`: the same relation in one or two plain sentences.\n"
+  }
+]

@@ -120,13 +120,13 @@ requests, and is told what the page already shows. No count, length class, type 
 
 ## Build
 
-One generated text per matter, `matterNow`, beside `personNow`, written with the drawing in one call. Kept in the
+One generated text per matter, `matterBriefing`, beside `personNow`, written with the drawing in one call. Kept in the
 rebuildable visuals folder (category B: never exported, no migration, no stored matter touched).
 
 **The wire, `read_matter` on his reads.** Everything else there stays as it is.
 
 ```ts
-matterNow?: {
+matterBriefing?: {
   headline?: string; // absent once the open requests changed: show the matter's name in its place
   parts: { title: string; text: string; date: string | null }[]; // date: "2026-12-30"; most pressing first
 }; // absent: no text yet, a deletion, or closed
@@ -137,20 +137,21 @@ Drawing with made-up matters: [the matter page](../docs/design/2026-12-25-matter
 
 **Server**
 
-- `prompts/matter-now.v1.md` replaces `matter-visual.v2`: one call writes text and drawing. Same model tier (`fast`),
+- `prompts/matter-briefing.v1.md` replaces `matter-visual.v2`: one call writes text and drawing. Same model tier (`fast`),
   same eligible matters, so no second call per matter.
-- `matter-now` becomes the third part on the shared loop `writePageParts` (retries, engine check, standing text, sweep).
+- `matter-briefing` becomes the third part on the shared loop `writePageParts` (retries, engine check, standing text, sweep).
   `idOf` there learns matter ids, and `check` may be async, for `withOpenRefsOnly`. `backfillOpenMatterVisuals` and its
   own loop are deleted.
-- The kept file holds the refs the text was written from, the hidden sources and the open requests then. Each read
-  checks them all again before anything shows; one source no longer visible, or a closed or suppressed matter, shows
-  none of it.
+- The kept file holds the hidden sources and open requests it was written under, and when its input was read. Each read
+  checks them: any deletion since (every one is a `deleted` correction) or a change of hidden sources shows none of it, as
+  does a closed or suppressed matter; a drawing's links are checked against what the matter may still open. So it needs no
+  list of refs of its own.
 - Host builds the input (as `person-now-inputs.ts` does), since open requests live there. The digest covers it all but
   the clock.
 - Due when: the input changed (a request asked or answered included), or a day it names has passed since it was written.
   Runs where the drawing runs today, and on the watcher's existing look at the requests file, so an answer from the
   phone, the chat or a terminal all count.
-- `read_matter` gives `matterNow` on his reads only. Requests need nothing new.
+- `read_matter` gives `matterBriefing` on his reads only. Requests need nothing new.
 - `situation`, `document` and `history` stay for agents, unchanged.
 
 **iPhone and Android, one PR**
@@ -162,7 +163,7 @@ Drawing with made-up matters: [the matter page](../docs/design/2026-12-25-matter
   decoding `situation`.
 - Android: `MatterPage.kt`, `MattersAPI.kt`, `MatterWords.kt` to the same shape and words. It has no grouped request row
   yet: this builds it. The bottom row goes on `CardRoute.kt`. His words just sent (`newAsks`) show in History at once.
-- Docs: `philosophy.md`, `product.md`, `glossary.md` ("matter now"), `prompts.md` (generated), floorplan.
+- Docs: `philosophy.md`, `product.md`, `glossary.md` ("matter briefing"), `prompts.md` (generated), floorplan.
 
 No compatibility path: server and both phones move together.
 
@@ -182,7 +183,7 @@ pieces. Read by one person, not scored. What it taught:
 ## Checks that would expose a wrong result
 
 1. **Regression case:** a matter whose notes hold a branch name, a tool name and a `dec_` id, and whose worker has a
-   prompt title. None of it is in `matterNow` or in either phone's page, with a text and without one.
+   prompt title. None of it is in `matterBriefing` or in either phone's page, with a text and without one.
 2. A pending request shows with no text, an old text and a new one.
 3. Answering one of two requests: its row, the headline and the drawing go on the next read; the pieces stay; the new
    headline never counts the answered one.
@@ -200,7 +201,7 @@ pieces. Read by one person, not scored. What it taught:
 
 - [x] Independent plan review, findings folded in · P01
 - [x] His yes on the look and the new prompt (25 Dec) · P02
-- [ ] Server: `matterNow`, prompt measured, old drawing pass deleted · P03
+- [ ] Server: `matterBriefing`, prompt measured, old drawing pass deleted · P03
 - [ ] iPhone and Android pages, request row, History · P04
 - [ ] Reviewed on real screens, landed, seen live on his phone · P05
 
