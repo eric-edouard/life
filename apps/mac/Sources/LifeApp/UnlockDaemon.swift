@@ -3,14 +3,9 @@ import Darwin
 import Foundation
 import IOKit
 import IOKit.pwr_mgt
-@preconcurrency import Security
+import Security
 import SystemConfiguration
 import UnlockRules
-
-/// Immutable CF `SecRequirement` pinned once at daemon startup so on-disk binary swaps cannot alter it.
-private struct PinnedRequirement: @unchecked Sendable {
-    let value: SecRequirement
-}
 
 /// Root LaunchDaemon (`Contents/MacOS/Life --unlock-daemon`, registered via `SMAppService.daemon`) that posts
 /// `.cghidEventTap` reveal/return events past macOS's Lock Screen Secure Event Input under `app.life.mac`'s own
@@ -20,14 +15,18 @@ enum UnlockDaemon {
     private static let deleteKey: CGKeyCode = 0x33
     private static let returnKey: CGKeyCode = 0x24
 
-    private static func copySelfRequirement() -> SecRequirement? {
+    private static func copySelfRequirementData() -> Data? {
         var selfCode: SecCode?
         guard SecCodeCopySelf([], &selfCode) == errSecSuccess, let selfCode else { return nil }
         var staticCode: SecStaticCode?
         guard SecCodeCopyStaticCode(selfCode, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
         var requirement: SecRequirement?
-        guard SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess else { return nil }
-        return requirement
+        guard SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess,
+            let requirement
+        else { return nil }
+        var data: CFData?
+        guard SecRequirementCopyData(requirement, [], &data) == errSecSuccess, let data else { return nil }
+        return data as Data
     }
 
     private static func copyDesignatedRequirement(atPath path: String) -> SecRequirement? {
@@ -49,11 +48,9 @@ enum UnlockDaemon {
         let executablePath = Bundle.main.executablePath ?? CommandLine.arguments.first ?? ""
         let startupIdentity = UnlockDaemonProtocol.BinaryIdentity.capture(atPath: executablePath)
         let helperPath = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/life-unlock").path
-        guard let selfReq = copySelfRequirement(),
+        guard let selfReqData = copySelfRequirementData(),
             let helperReq = copyDesignatedRequirement(atPath: helperPath)
         else { exit(1) }
-        let pinnedSelf = PinnedRequirement(value: selfReq)
-        let pinnedHelper = PinnedRequirement(value: helperReq)
 
         let dir = UnlockDaemonConstants.socketDirectory
         let path = UnlockDaemonConstants.socketPath
@@ -92,7 +89,7 @@ enum UnlockDaemon {
             guard let startupIdentity else { return }
             let current = UnlockDaemonProtocol.BinaryIdentity.capture(atPath: executablePath)
             let replaced = UnlockDaemonProtocol.isBinaryReplaced(startup: startupIdentity, current: current) {
-                verifyOnDiskCodeSignature(atPath: executablePath, requirement: pinnedSelf.value)
+                verifyOnDiskCodeSignature(atPath: executablePath, requirementData: selfReqData)
             }
             if replaced {
                 requestLock.lock()
@@ -114,7 +111,7 @@ enum UnlockDaemon {
                     continue
                 }
                 requestLock.withLock {
-                    handleOneConnection(clientFD, requirement: pinnedHelper.value)
+                    handleOneConnection(clientFD, requirement: helperReq)
                 }
                 // Check for a Sparkle replacement only after finishing and closing the in-flight request.
                 checkRefresh()
@@ -209,7 +206,11 @@ enum UnlockDaemon {
         return peerUID
     }
 
-    private static func verifyOnDiskCodeSignature(atPath path: String, requirement: SecRequirement) -> Bool {
+    private static func verifyOnDiskCodeSignature(atPath path: String, requirementData: Data) -> Bool {
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithData(requirementData as CFData, [], &requirement) == errSecSuccess,
+            let requirement
+        else { return false }
         var staticCode: SecStaticCode?
         let url = URL(fileURLWithPath: path) as CFURL
         guard SecStaticCodeCreateWithPath(url, [], &staticCode) == errSecSuccess,
