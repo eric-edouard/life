@@ -64,61 +64,78 @@ const stale = () =>
   !existsSync(STAMP) || readFileSync(STAMP, "utf8") !== builtKey;
 
 const visible = parsed.values.udid ?? (await phoneTestSimulator());
-if (stale()) {
-  await execOk(["xcodegen", "generate", "--quiet"], { cwd: IOS });
-  const build = await exec(
-    [
-      "xcodebuild",
-      "-project",
-      "Life.xcodeproj",
-      "-scheme",
-      "Life",
-      "-configuration",
-      "Debug",
-      "-destination",
-      `platform=iOS Simulator,id=${visible}`,
-      "-derivedDataPath",
-      DERIVED,
-      "-jobs",
-      "8",
-      "-skipPackagePluginValidation",
-      "build-for-testing",
-      "ARCHS=arm64",
-      "ONLY_ACTIVE_ARCH=YES",
-      "COMPILER_INDEX_STORE_ENABLE=NO",
-    ],
-    { cwd: IOS, timeout: 30 * 60_000 }
-  );
-  if (build.code !== 0) {
-    const out = build.stdout + build.stderr;
-    console.log(
-      out
-        .split("\n")
-        .filter((l) => l.includes("error:"))
-        .join("\n") || out.slice(-2000)
-    );
-    process.exit(1);
-  }
-  writeFileSync(STAMP, builtKey);
-  lap("built");
-}
-
-// A concurrent boot must fail before this runner takes responsibility for shutdown.
-await bootAsync(visible);
 let recording: ReturnType<typeof Bun.spawn> | undefined;
 let stopping: ReturnType<typeof shutdown> | undefined;
 const stopPhone = () => {
   stopping ??= shutdown(visible);
   return stopping;
 };
-for (const sig of ["SIGINT", "SIGTERM"] as const) {
-  process.on(sig, () => {
-    recording?.kill("SIGINT");
-    stopPhone().finally(() => process.exit(130));
-  });
+let booted = false;
+const startBoot = async () => {
+  if (booted) {
+    return;
+  }
+  await bootAsync(visible);
+  booted = true;
+  for (const sig of ["SIGINT", "SIGTERM"] as const) {
+    process.on(sig, () => {
+      recording?.kill("SIGINT");
+      stopPhone().finally(() => process.exit(130));
+    });
+  }
+};
+
+// On CI, start cold-booting the simulator before the ~10m compile so boot overlaps with build-for-testing.
+if (process.env.CI === "true") {
+  await startBoot();
 }
+
 let testRes: Awaited<ReturnType<typeof exec>>;
 try {
+  if (stale()) {
+    await execOk(["xcodegen", "generate", "--quiet"], { cwd: IOS });
+    const build = await exec(
+      [
+        "xcodebuild",
+        "-project",
+        "Life.xcodeproj",
+        "-scheme",
+        "Life",
+        "-configuration",
+        "Debug",
+        "-destination",
+        `platform=iOS Simulator,id=${visible}`,
+        "-derivedDataPath",
+        DERIVED,
+        "-jobs",
+        "8",
+        "-skipPackagePluginValidation",
+        "build-for-testing",
+        "ARCHS=arm64",
+        "ONLY_ACTIVE_ARCH=YES",
+        "COMPILER_INDEX_STORE_ENABLE=NO",
+      ],
+      { cwd: IOS, timeout: 30 * 60_000 }
+    );
+    if (build.code !== 0) {
+      const out = build.stdout + build.stderr;
+      console.log(
+        out
+          .split("\n")
+          .filter((l) => l.includes("error:"))
+          .join("\n") || out.slice(-2000)
+      );
+      if (booted) {
+        await stopPhone();
+      }
+      process.exit(1);
+    }
+    writeFileSync(STAMP, builtKey);
+    lap("built");
+  }
+
+  // A concurrent boot must fail before this runner takes responsibility for shutdown.
+  await startBoot();
   await bootStatus(visible);
   await grantAllPrivacy(visible);
   await setAppearance(visible, "dark");
@@ -170,7 +187,9 @@ try {
   );
 } finally {
   recording?.kill("SIGINT");
-  await stopPhone();
+  if (booted) {
+    await stopPhone();
+  }
 }
 const summaryRes = await exec([
   "xcrun",
