@@ -217,4 +217,19 @@ import Testing
         defer { mac.replay.supervisor.stop(); resumed.pause() }
         #expect(!resumed.live.contains(.computerScreen))
     }
+
+    @Test(
+        "setup-screen-post-restore-missing-permissions: a restored Mac with enabled screen features missing OS permissions keeps computerScreen in live"
+    )
+    func postRestoreMissingPermissions() async throws {
+        let mac = try ScreenMac(started: true, settings: ["screen.remembersWords": true])
+        let setup = await opened(mac, step: nil)
+        defer { mac.replay.supervisor.stop(); setup.pause() }
+        #expect(setup.live.contains(.computerScreen))
+        #expect(setup.screenUses == [.find])
+
+        mac.allow(.screen)
+        await setup.readScreenAccess()
+        #expect(!setup.live.contains(.computerScreen))
+    }
 }

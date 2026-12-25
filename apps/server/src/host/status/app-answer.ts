@@ -156,7 +156,9 @@ export function appAnswer() {
           windows: hostPlatform.windows,
         }),
     transcriptionStatus: transcriptionStepStatus(current),
-    unlockFromPhone: current.host?.unlockFromPhone === true,
+    unlockFromPhone: moveParked
+      ? false
+      : current.host?.unlockFromPhone === true,
     updateChecks: isUpdateChecksAllowed(),
   };
 }

@@ -235,7 +235,38 @@ export function memoryLanguage() {
 
 // MARK: - The state a step is skipped on
 
-/** Which answers make a step unnecessary: the AI's only once it works, so a broken one keeps its step. */
+/** Whether any enabled screen use is missing its required OS permission or OCR language on this PC. */
+export function hasMissingScreenPermission() {
+  const { screenAccess, screenUnread, settings } =
+    /** @type {{
+     *   screenAccess: Record<string, string> | null,
+     *   screenUnread: string,
+     *   settings?: {
+     *     host?: { screenOnPhone?: boolean },
+     *     screen?: { remembersWords?: boolean },
+     *     voice?: { listensToCalls?: boolean },
+     *   }
+     * }} */ (/** @type {unknown} */ (S));
+  if (settings?.screen?.remembersWords === true && screenUnread !== "") {
+    return true;
+  }
+  if (
+    settings?.voice?.listensToCalls === true &&
+    screenAccess?.microphone !== "done"
+  ) {
+    return true;
+  }
+  if (
+    settings?.host?.screenOnPhone === true &&
+    screenAccess?.accessibility !== "done"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Which answers make a step unnecessary: the AI's only once it works, so a broken one keeps its step.
+ * @param {string} id */
 export function isKnown(id) {
   switch (id) {
     case "ai": {
@@ -247,7 +278,9 @@ export function isKnown(id) {
     case "far": {
       return aiIntegration()?.howFarBack?.picked !== undefined;
     }
-    case "computer_screen":
+    case "computer_screen": {
+      return started() && !hasMissingScreenPermission();
+    }
     case "you": {
       return started();
     }

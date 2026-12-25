@@ -3,7 +3,7 @@
 // answers alone, so a reload goes on at the first use he has not answered.
 
 import { esc, whyLine } from "./setup-agents.js";
-import { isAlone, S as setupState } from "./setup-state.js";
+import { isAlone, S as setupState, started } from "./setup-state.js";
 
 /** @typedef {"screen_recording" | "microphone" | "accessibility"} Check */
 /** @typedef {"find" | "calls" | "phone"} UseId */
@@ -317,12 +317,13 @@ export function createComputerScreen(ctx) {
       ORDER.filter((id) => USES[id].isOn() !== true),
       /** @type {UseId[]} */ (["phone"]),
     ];
-    // From his settings: what is on and broken, else what is off, else the last one, to look at.
-    S.screenUses = isAlone()
+    // From his settings (or after a Move Life restore): what is on and broken, else what is off, else the last one.
+    const filterToBroken = isAlone() || started();
+    S.screenUses = filterToBroken
       ? (lists.find((ids) => ids.length > 0) ?? ORDER)
       : ORDER;
     show(
-      isAlone()
+      filterToBroken
         ? 0
         : Math.max(
             0,

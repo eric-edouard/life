@@ -83,11 +83,16 @@ extension Setup {
         }
     }
 
+    /// Whether any enabled screen use is missing its required OS permission on this Mac.
+    var hasMissingScreenPermission: Bool {
+        ScreenUse.allCases.contains { isOn($0) && !$0.parts.allSatisfy(isAllowed) }
+    }
+
     public func enterScreen() async {
         let returned = host.defaults.string(forKey: Self.keptScreenUse).flatMap(ScreenUse.init(rawValue:))
         await readScreenAccess()
         await readSettings(refreshVoice: false)
-        screenUses = isScreenAlone ? usesToFix : ScreenUse.allCases
+        screenUses = (isScreenAlone || supervisor.info?.started == true) ? usesToFix : ScreenUse.allCases
         show(returned.flatMap(screenUses.firstIndex(of:)) ?? 0)
         saidYesToUse = returned == screenUse
     }

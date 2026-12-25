@@ -603,6 +603,14 @@ function Show($line) {
   $setup = New-Object System.Windows.Forms.ToolStripMenuItem("Set up Life" + [char]0x2026)
   $setup.add_Click({ Click "set-up-life" })
   [void]$menu.Items.Add($setup)
+  $isMoveParked = [bool](Prop $state 'moveParked')
+  $isStarted = [bool](Prop $state 'started')
+  if ($isStarted -or $isMoveParked) {
+    $moveLabel = if ($isMoveParked) { "Life is ready to move" + [char]0x2026 } else { "Move to another computer" + [char]0x2026 }
+    $move = New-Object System.Windows.Forms.ToolStripMenuItem($moveLabel)
+    $move.add_Click({ Click "move-life" })
+    [void]$menu.Items.Add($move)
+  }
   $pair = New-Object System.Windows.Forms.ToolStripMenuItem("Pair an app" + [char]0x2026)
   $pair.add_Click({ Click "pair-an-app" })
   [void]$menu.Items.Add($pair)

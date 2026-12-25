@@ -686,7 +686,8 @@ public final class Setup {
     private func isKnown(_ step: SetupStep) -> Bool {
         switch step {
         case .fullDiskAccess: return fullDiskAccess || supervisor.info?.started == true
-        case .computerScreen, .you: return supervisor.info?.started == true
+        case .computerScreen: return supervisor.info?.started == true && !hasMissingScreenPermission
+        case .you: return supervisor.info?.started == true
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil

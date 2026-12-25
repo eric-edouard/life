@@ -11,6 +11,7 @@ import { RECORDINGS_OCCUPIED } from "../processes/voice-recordings-export";
 import { recordingsJobOf } from "./recordings";
 import {
   activateExistingSupervisor,
+  lifeUrlOf,
   quitOf,
   startupPageOf,
   startupSetupOpenerOf,
@@ -1517,4 +1518,47 @@ test("a Life that can't start takes the update that repairs it, never during a t
   await supervisor.stop();
   await supervisor.reconcile();
   expect(tries).toBe(2);
+});
+
+test("windows-move-parked-routing: lifeUrlOf and startupSetupOpenerOf.onReconcile route a parked PC to #move", async () => {
+  const base = "http://127.0.0.1:4321/#k=secret";
+  expect(
+    lifeUrlOf(base, () => ({
+      isBackupKeyUnsaved: false,
+      moveParked: true,
+      needsSpeechRecheck: false,
+      phonePaired: true,
+      started: true,
+    }))
+  ).toBe("http://127.0.0.1:4321/#k=secret&step=move");
+
+  expect(
+    lifeUrlOf(base, () => ({
+      isBackupKeyUnsaved: false,
+      moveParked: false,
+      needsSpeechRecheck: false,
+      phonePaired: true,
+      started: true,
+    }))
+  ).toBe("http://127.0.0.1:4321/overview#k=secret");
+
+  const opened: (string | undefined)[] = [];
+  const opener = startupSetupOpenerOf({
+    open: (step) => {
+      opened.push(step);
+      return Promise.resolve(true);
+    },
+    readState: () => {
+      throw new Error("initial read failed");
+    },
+  });
+  expect(await opener.attemptInitial()).toBe("read_error");
+  expect(
+    await opener.onReconcile({
+      moveParked: true,
+      phonePaired: true,
+      started: true,
+    })
+  ).toBe("opened");
+  expect(opened).toEqual(["move"]);
 });

@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         supervisor = Supervisor(
-            admitStartup: { await Helper.run(["admit"]).code },
+            admitStartup: { await Helper.runCancellable(["admit"], timeout: .seconds(60)).code },
             startGatewayBeforeAdmission: true,
             readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
             refreshVoice: { await Helper.run(["voice", "start", "--refresh"]).code },
