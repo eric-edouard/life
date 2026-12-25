@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.answers.ActionState
@@ -18,6 +19,8 @@ import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isDiscarded
+import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.cards.AppointmentPage
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
@@ -26,6 +29,7 @@ import com.ericedouard.life.connector.ChatMarksChange
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.changeHiddenInLife
 import com.ericedouard.life.connector.openComputerSetup
@@ -57,9 +61,14 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.sealedpage.ArtifactPreviewPage
+import com.ericedouard.life.sealedpage.ArtifactRef
 import com.ericedouard.life.settings.HiddenInLife
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenRevealController
+import com.ericedouard.life.settings.PrivacyPage
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.shouldPublishHomeGlance
 import com.ericedouard.life.settings.LookChanges
 import com.ericedouard.life.settings.NetworkSignIn
@@ -68,7 +77,6 @@ import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPage
-import com.ericedouard.life.settings.SettingsPlace
 import com.ericedouard.life.settings.SleptComputer
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.share.Shared
@@ -123,9 +131,10 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Opens a hidden person, chat, or matter from Settings and ties its view token to its stack entry (#5468). */
     fun openHiddenPage(page: Page) {
+        if (pages.top.page == page) return
         val token = hidden.beginView()
         pages.open(page)
-        hiddenPageViews[pages.top.id] = token
+        hiddenPageViews.put(pages.top.id, token)?.let(hidden::endView)
     }
 
     val thread = ThreadModel(
@@ -252,10 +261,13 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Words he typed on a notification of the thread, once: sent as if typed there. Without its pairing they wait in the field, never lost. */
     private fun replied(reply: Reply) {
+        // Drop a stale pairing's notification reply without placing its words into the new pairing's field.
+        val isIts = store.pairing.load()?.pairingId == reply.pairingId
+        store.replyStore.clear()
+        if (!isIts) return
         setup.makeWay()
         pages.closeAll(Tab.Life)
-        val isIts = store.pairing.load()?.pairingId == reply.pairingId
-        if (!isIts || thread.ask(reply.words, reply.context) == null) write(reply.words)
+        if (thread.ask(reply.words, reply.context, key = reply.key) == null) write(reply.words)
     }
 
     /** The words of `field` are Life's or on disk as an ask: gone from it at once, there too, so no crash brings them back. */
@@ -276,6 +288,7 @@ class App(application: Application) : AndroidViewModel(application) {
         } else {
             val currentHidden = hiddenInLife
             if (currentHidden != null && !currentHidden.isEmpty && hasOpenHiddenPage(currentHidden)) {
+                purgeHiddenCaches(clearDetails = true)
                 pages.closeAll()
             }
         }
@@ -348,21 +361,16 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
+    private val faceBitmap: (com.ericedouard.life.answers.Party) -> android.graphics.Bitmap? = { party ->
+        party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() }
+    }
+
     init {
         store.showInFront = showInFront
         store.showsHiddenInLife = { hidden.showsHiddenInLife }
         store.hiddenEpoch = { hidden.epoch }
+        store.faceBitmap = faceBitmap
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
-        // Leaving Settings automatically ends temporary "Show hidden" reveal and purges caches (#5468).
-        viewModelScope.launch {
-            var wasInSettings = false
-            snapshotFlow { pages.stack(Tab.Life).any { it.page is SettingsPlace } }.collect { isInSettings ->
-                if (wasInSettings && !isInSettings && hidden.onLeftSettings()) {
-                    refreshAfterVisibilityChange()
-                }
-                wasInSettings = isInSettings
-            }
-        }
         // Release hidden page view tokens as soon as those pages leave either tab's stack (#5468).
         viewModelScope.launch {
             snapshotFlow { Tab.entries.flatMap { pages.stack(it) }.mapTo(mutableSetOf()) { it.id } }.collect { openIds ->
@@ -391,7 +399,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             snapshotFlow { thread.pagesRead }.drop(1).collect {
                 tray.goAgain()
-                tray.keepSent(thread.entries.flatMap { it.files }.map { it.id }.toSet())
+                tray.keepSent(keptFileIds(thread.entries))
             }
         }
         viewModelScope.launch { store.savedLogins.offerOn(toasts, viewModelScope) }
@@ -448,6 +456,7 @@ class App(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         // Another one may have taken its place.
         if (store.showInFront === showInFront) store.showInFront = null
+        if (store.faceBitmap === faceBitmap) store.faceBitmap = null
     }
 
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
@@ -481,9 +490,11 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.closeAll(kept)
         toasts.clear()
         discards.clear()
+        hidden.resetForBackground()
+        hiddenPageViews.clear()
         fields.clear()
         tray.open()
-        evidence.words.clear()
+        evidence.forget()
         com.ericedouard.life.messaging.clearCopiedPhotos(getApplication<Application>().cacheDir)
         chats.forget()
         people.forget()
@@ -666,10 +677,16 @@ class App(application: Application) : AndroidViewModel(application) {
         Tab.entries.any { tab ->
             pages.stack(tab).any { shown ->
                 when (val page = shown.page) {
+                    is SettingsPathPage -> page.path == SettingsPath.Privacy(PrivacyPage.Hidden)
                     is PersonPage -> page.ref in currentHidden.personRefs
                     is MatterPage -> page.id in currentHidden.allHiddenMatterIDs
-                    is ChatPage -> page.target.chat?.let { it in currentHidden.chatRefs } == true ||
-                        page.target.person?.let { it in currentHidden.personRefs } == true
+                    is ChatPage -> {
+                        val resolved = chats.resolvedChatPage(page.target, page.around)
+                        val target = resolved?.effectiveTarget ?: page.target
+                        val chat = resolved?.chat
+                        (target.chat ?: chat?.ref)?.let { it in currentHidden.chatRefs } == true ||
+                            (target.person ?: chat?.person ?: chat?.personNotify?.person)?.let { it in currentHidden.personRefs } == true
+                    }
                     else -> false
                 }
             }
@@ -679,7 +696,7 @@ class App(application: Application) : AndroidViewModel(application) {
         chats.purgeHiddenCaches(includeLists = true, clearDetails = clearDetails, clearDisk = false)
         people.forget()
         store.agents.forgetWork()
-        thread.clearRevealedHistory()
+        thread.clearRevealedHistory(clearDisk = false)
         lastHomeThreadRead.value = null
         if (clearDetails) {
             hiddenPageViews.clear()
@@ -771,6 +788,18 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 }
 
+/** File IDs shown in `entries`: both sent attachments and A086 made pictures referenced in `LifeBlock.Pictures`. */
+internal fun keptFileIds(entries: List<ThreadEntry>): Set<String> = buildSet {
+    for (entry in entries) {
+        for (file in entry.files) add(file.id)
+        val answer = entry.answer ?: continue
+        for (part in AnswerPart.of(answer)) {
+            val pics = (part as? AnswerPart.Block)?.block as? LifeBlock.Pictures ?: continue
+            for (ref in pics.refs) ThreadFile.madePicture(ref)?.id?.let(::add)
+        }
+    }
+}
+
 /** The page a `life:` ref opens. A kind with a page of its own is one more case here; any other is read in Life's words. */
 fun pageOf(ref: String): Page {
     val kind = LifeRef.of(ref).kind
@@ -783,6 +812,7 @@ fun pageOf(ref: String): Page {
         kind == "message" && message != null -> ChatPage(message.chatTargetOrEmpty(), name = null, around = message.description)
         person != null -> PersonPage(person)
         Matters.hasPage(ref) -> MatterPage(ref)
+        ArtifactRef.parse(ref) != null -> ArtifactPreviewPage(ArtifactRef.parse(ref)!!)
         else -> EvidencePage(ref)
     }
 }

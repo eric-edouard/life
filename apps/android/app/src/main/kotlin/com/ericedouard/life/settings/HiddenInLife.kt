@@ -173,13 +173,8 @@ class HiddenRevealController(
         onPurge(false)
     }
 
-    /** Ends temporary reveal & purges caches when leaving Settings. */
-    fun onLeftSettings(): Boolean = reset()
-
-    /** Ends temporary reveal & purges caches when the app backgrounds. */
-    fun resetForBackground(): Boolean = reset()
-
-    private fun reset(): Boolean {
+    /** Ends temporary reveal & purges caches when the app backgrounds or pairing resets. */
+    fun resetForBackground(): Boolean {
         if (!showsHiddenInLife && activeViews.isEmpty()) return false
         showsHiddenInLife = false
         activeViews.clear()

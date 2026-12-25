@@ -305,6 +305,9 @@ class Chats(
     private fun heldPage(target: ChatTarget): ChatPageModel? =
         pages[target] ?: messagePages.values.firstOrNull { it.effectiveTarget == target }
 
+    internal fun resolvedChatPage(target: ChatTarget, around: String? = null): ChatPageModel? =
+        if (target.chat == null && target.person == null && around != null) messagePages[around] else pages[target]
+
     private fun newPageModel(target: ChatTarget) =
         ChatPageModel(api, target, showsHiddenInLife = showsHiddenInLife, hiddenEpoch = hiddenEpoch) { media.dropChat(chatTempKey(it)) }
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -108,4 +109,26 @@ private fun waitingDetail(count: Int): String? = when (count) {
     0 -> null
     1 -> "1 item waiting"
     else -> "$count items waiting"
+}
+
+/** Shared Hide/Show row that refreshes `settingsModel` if `hiddenInLife` hasn't loaded yet (#5468). */
+@Composable
+internal fun HiddenInLifeToggleRow(
+    app: App,
+    target: HiddenInLifeTarget,
+    isHidden: Boolean,
+    isEnabled: Boolean,
+    onToggled: (() -> Unit)? = null,
+) {
+    LaunchedEffect(app.hiddenInLife == null) {
+        if (app.hiddenInLife == null) app.store.settingsModel.refresh()
+    }
+    SettingsRow(
+        if (isHidden) "Show in Life" else "Hide in Life",
+        if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+        isEnabled = isEnabled,
+    ) {
+        if (isHidden) app.showInLife(target) else app.hideInLife(target)
+        onToggled?.invoke()
+    }
 }

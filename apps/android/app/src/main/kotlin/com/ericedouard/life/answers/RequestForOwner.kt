@@ -9,6 +9,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -154,6 +155,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val looks: Boolean = false,
         /** The card's own sign-in form answers it once the site shows him signed in, never his tap alone. */
         val signsIn: Boolean = false,
+        /** The card's own admin approval (`POST /admin/run`) answers it once macOS checks his password, never his tap alone. */
+        val runsAdmin: Boolean = false,
         /** This phone checks it is him before the answer goes with `ownerVerified`. */
         val verifiesOwner: Boolean = false,
         /** This phone unlocks his computer before the answer goes with `ownerVerified`. */
@@ -409,6 +412,7 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val fallback: String,
         val title: String? = null,
         val refs: List<String> = emptyList(),
+        val digest: String? = null,
     )
 
     object LossyVisualReader : KSerializer<CardVisual?> {
@@ -435,7 +439,11 @@ enum class AnswerIcon(override val wire: String) : WireWord {
                 }
                 parsed.takeIf { it.size == arr.size && it.size <= MAX_REFS } ?: return null
             } else emptyList()
-            return CardVisual(html, fallback, title, refs)
+            // Explicit blank or non-string digest stays non-null ("") so SealedDigest fails closed to fallback.
+            val digest = o["digest"]?.takeIf { it !is JsonNull }?.let {
+                (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim().orEmpty()
+            }
+            return CardVisual(html, fallback, title, refs, digest)
         }
 
         override fun serialize(encoder: Encoder, value: CardVisual?) {

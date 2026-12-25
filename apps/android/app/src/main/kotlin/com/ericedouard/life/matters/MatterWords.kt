@@ -1,6 +1,7 @@
 package com.ericedouard.life.matters
 
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.Matter
 import com.ericedouard.life.thread.ThreadEntry
 import java.time.Instant
@@ -95,3 +96,20 @@ val Matter.Step.about: String get() = listOfNotNull(day, with?.name, `when`).fil
 
 fun Matter.Source.about(clock: HisClock, now: Instant): String =
     listOfNotNull(channel?.replaceFirstChar(Char::uppercase), clock.nearMoment(at, now)).joinToString(" · ")
+
+/** Active visual briefing for this matter; suppressed once closed (matches Swift `Matter.activeVisual`, A177). */
+val Matter.activeVisual: LifeBlock.Visual?
+    get() = if (isClosed) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs, it.digest) }
+
+/** Top 2 quoted sources sorted newest-first, shown directly under an active visual briefing (`MatterFullScreenView`). */
+val Matter.featuredSources: List<Matter.Source>
+    get() = if (activeVisual == null) emptyList()
+    else sources.filter { !it.quote.isNullOrBlank() }.sortedByDescending { it.at }.take(2)
+
+/** Remaining sources not already surfaced under "Sources" when a visual briefing is active. */
+val Matter.remainingSources: List<Matter.Source>
+    get() {
+        if (activeVisual == null) return sources
+        val featuredRefs = featuredSources.mapTo(mutableSetOf()) { it.ref }
+        return sources.filter { it.ref !in featuredRefs }
+    }

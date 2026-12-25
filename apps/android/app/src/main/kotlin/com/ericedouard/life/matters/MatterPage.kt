@@ -47,6 +47,7 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.cards.RequestMediaPagerPage
@@ -58,6 +59,7 @@ import com.ericedouard.life.connector.Matter
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.HiddenInLifeTarget
+import com.ericedouard.life.settings.HiddenInLifeToggleRow
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -100,19 +102,13 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                 val now = Instant.now()
                 val hasDraft = matter?.requestsForOwner.orEmpty().any { app.thread.page?.card(it.ref)?.draft != null }
                 Head(matter, name, hasDraft, clock, now)
-                LaunchedEffect(app.hiddenInLife == null) {
-                    if (app.hiddenInLife == null) app.store.settingsModel.refresh()
-                }
                 if (name != null) {
-                    val isHidden = app.hiddenInLife?.matterIDs?.contains(id) == true
-                    SettingsRow(
-                        if (isHidden) "Show in Life" else "Hide in Life",
-                        if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+                    HiddenInLifeToggleRow(
+                        app = app,
+                        target = HiddenInLifeTarget.Matter(id, name),
+                        isHidden = app.hiddenInLife?.matterIDs?.contains(id) == true,
                         isEnabled = !isOutOfReach,
-                    ) {
-                        val target = HiddenInLifeTarget.Matter(id, name)
-                        if (isHidden) app.showInLife(target) else app.hideInLife(target)
-                    }
+                    )
                 }
                 problem?.let {
                     QuietNote(it)
@@ -162,12 +158,23 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     signIns = app.store.signIns, refresh = app::refresh,
                     api = app.store::api,
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
+                    adminRuns = app.store.adminRuns,
+                    visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
     }
-    matter.goal?.text?.trim()?.ifEmpty { null }?.let {
-        Section("The goal") { SelectionContainer { BasicText(it, style = body(brand.ink)) } }
+    val visual = matter.activeVisual
+    if (visual == null) {
+        matter.goal?.text?.trim()?.ifEmpty { null }?.let {
+            Section("The goal") { SelectionContainer { BasicText(it, style = body(brand.ink)) } }
+        }
+    } else {
+        SealedVisualBlock(app, visual)
+        val featured = matter.featuredSources
+        if (featured.isNotEmpty()) Section("Sources") {
+            featured.forEach { Source(app, it, it.about(clock, now)) { app.openRef(it.ref) } }
+        }
     }
     matter.watch?.let { watch ->
         Section("Waiting for") {
@@ -183,7 +190,7 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         }
     }
     matter.worker?.let { Section(if (it.branch == null) "Agent progress" else "Coding progress") { Worker(matter, it) } }
-    if (matter.situation.isNotEmpty()) Section("Overview") {
+    if (visual == null && matter.situation.isNotEmpty()) Section("Overview") {
         AnswerParts(app, remember(matter.situation) { AnswerPart.of(matter.situation.joinToString("\n\n") { it.markdown }) }, say = null)
     }
     val asks = matter.newAsks(app.thread.entries)
@@ -191,11 +198,25 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         matter.said.forEach { Told(it.words, listOfNotNull("Redraft".takeIf { _ -> it.kind == "redraft" }, clock.nearMoment(it.at, now)).joinToString(" · ")) }
         asks.forEach { Told(it.words.ifEmpty { it.files.joinToString { file -> file.name } }, it.standing(app.thread::waitsFor)) }
     }
-    if (matter.steps.isNotEmpty()) Section("Steps") { matter.steps.forEach { Step(it) } }
-    if (matter.sources.isNotEmpty()) Section("Evidence") {
-        matter.sources.forEach { Source(app, it, it.about(clock, now)) { app.openRef(it.ref) } }
+    if (visual != null) {
+        val remaining = matter.remainingSources
+        if (matter.steps.isNotEmpty() || remaining.isNotEmpty()) {
+            var detailsOpen by rememberSaveable(matter.id) { mutableStateOf(false) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pill(if (detailsOpen) "Hide details" else "Details", primary = false) { detailsOpen = !detailsOpen }
+                if (detailsOpen) {
+                    if (matter.steps.isNotEmpty()) Section("Steps") { matter.steps.forEach { Step(it) } }
+                    if (remaining.isNotEmpty()) Section("Evidence") { remaining.forEach { Source(app, it, it.about(clock, now)) { app.openRef(it.ref) } } }
+                }
+            }
+        }
+    } else {
+        if (matter.steps.isNotEmpty()) Section("Steps") { matter.steps.forEach { Step(it) } }
+        if (matter.sources.isNotEmpty()) Section("Evidence") {
+            matter.sources.forEach { Source(app, it, it.about(clock, now)) { app.openRef(it.ref) } }
+        }
+        if (matter.unknowns.isNotEmpty()) Section("Open questions") { matter.unknowns.forEach { BasicText("• $it", style = body(brand.muted)) } }
     }
-    if (matter.unknowns.isNotEmpty()) Section("Open questions") { matter.unknowns.forEach { BasicText("• $it", style = body(brand.muted)) } }
 }
 
 @Composable

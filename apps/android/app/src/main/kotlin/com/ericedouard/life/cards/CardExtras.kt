@@ -418,6 +418,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                         api = app.store::api,
                         onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
+                        adminRuns = app.store.adminRuns,
                     )
                 } else {
                     QuietNote("All done here.")

@@ -152,8 +152,8 @@ class HiddenInLifeAH1Test {
         assertTrue(controller.setRevealing(true))
         assertFalse("HomeGlance must never publish during temporary reveal", shouldPublishHomeGlance(controller.showsHiddenInLife))
 
-        // Leaving Settings resets reveal, bumps epoch, and purges details.
-        assertTrue(controller.onLeftSettings())
+        // Backgrounding resets reveal, bumps epoch, and purges details.
+        assertTrue(controller.resetForBackground())
         assertFalse(controller.showsHiddenInLife)
         assertTrue(shouldPublishHomeGlance(controller.showsHiddenInLife))
         assertEquals(listOf(true), purges)
@@ -200,7 +200,7 @@ class HiddenInLifeAH1Test {
             entered.await()
 
             // End reveal BEFORE the in-flight response lands.
-            controller.onLeftSettings()
+            controller.resetForBackground()
             release.complete(Unit)
             assertFalse("Stale revealed read must be dropped", inFlight.await())
             assertTrue("Revealed chat must never populate the list", listModel.rows.isEmpty())

@@ -92,6 +92,8 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
     implementation(libs.work)
+    // Dead proxy for sealed WebViews (`sealedpage/SealedProxy`).
+    implementation(libs.webkit)
     // Draws a QR code, on the phone alone.
     implementation(libs.zxing.core)
     testImplementation(libs.junit)
@@ -117,6 +119,7 @@ tasks.withType<Test>().configureEach {
         rootDir.resolve("../../fixtures/migrations/v0.14/host-update.json"),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
         rootDir.resolve("../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin"),
+        rootDir.resolve("../ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift"),
         file("src/main/AndroidManifest.xml"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
 }

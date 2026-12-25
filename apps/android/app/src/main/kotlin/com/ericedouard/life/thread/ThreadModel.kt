@@ -254,8 +254,8 @@ class ThreadModel(
         flushed = null; lostAsks = 0; newestText = null; isRestored = false; lastPresence = null
     }
 
-    /** Clears revealed/hidden in-memory history and disk caches while keeping unsent asks safe. */
-    fun clearRevealedHistory() {
+    /** Clears revealed/hidden in-memory history and optionally disk caches while keeping unsent asks safe. */
+    fun clearRevealedHistory(clearDisk: Boolean = true) {
         page = null
         history = History()
         rows = emptyMap()
@@ -266,7 +266,7 @@ class ThreadModel(
         unbroken = emptySet()
         hasScrolledBack = false
         cursorTurn++
-        reads?.clear()
+        if (clearDisk) reads?.clear()
         isRestored = false
     }
 

@@ -61,7 +61,6 @@ data class ChatMarksChange(
         data class Chats(val chats: List<ReadTo>) : Scope
         data class Person(val ref: String) : Scope
         data class Matter(val id: String) : Scope
-        data class Source(val source: String) : Scope
     }
 
     fun toArguments(): JsonObject = buildJsonObject {
@@ -74,7 +73,6 @@ data class ChatMarksChange(
             }))
             is Scope.Person -> put("person", scope.ref)
             is Scope.Matter -> put("matter", scope.id)
-            is Scope.Source -> put("source", scope.source)
         }
         hiddenInLife?.let { put("hiddenInLife", it) }
     }
