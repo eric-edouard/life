@@ -45,6 +45,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
     implementation(libs.play.services.wearable)
+    implementation(libs.watchface.complications)
     testImplementation(libs.junit)
 }
 
