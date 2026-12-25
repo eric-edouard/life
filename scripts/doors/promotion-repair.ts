@@ -21,7 +21,12 @@ import { firstFixedSnapshot, heldCasesRecheckOf } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
 import { commandOf, loggerOf } from "./promotion-io";
 import type { JobRecord } from "./promotion-run";
-import { failedJobsOf, PROMOTION_GROUPS, readJobs } from "./promotion-run";
+import {
+  cancelRun,
+  failedJobsOf,
+  PROMOTION_GROUPS,
+  readJobs,
+} from "./promotion-run";
 import type {
   PromotionState,
   Repair,
@@ -195,7 +200,7 @@ const coordinatorBriefOf = (
     ...(state.run === undefined
       ? []
       : [
-          `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Watch it until it ends and repair later failures in this same batch before reporting." : ""}`,
+          `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Check it for other failures while you work and repair them in this same batch, but do not wait on slow remaining jobs once all known failures are fixed: report repaired so the next round starts and cancels the doomed run." : ""}`,
         ]),
     `Goal: every failure of this batch fixed, fast and cheap. The formatters already ran and landed what they could. Reproduce each failure on the batch's pinned snapshot ${state.pinned ?? state.candidate} (focused tests and gates, never the full suite), not on current main: main keeps moving and its newer breakage is not this batch's. One repair per root cause; how you triage and order the work is yours.`,
     "The recheck is that snapshot plus only this batch's fixes, each picked onto it in main's order. So land each fix on main as its own self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. The batch stays frozen on the pinned snapshot: a fix that cannot be picked fails back into repair with pick-conflict.md naming the rejected commit and cause id(s) instead of importing newer main. To supersede a rejected commit, report the complete remaining fix list under the same cause id(s) so unrelated successful fixes stay intact.",
@@ -408,6 +413,9 @@ const failCandidate = async (
   // Cases main already holds need no model: their commits are picked like a round's fixes.
   const held = heldCasesRecheckOf(io, failed, heldCaseFixes, detail);
   if (held !== undefined) {
+    if (why.includes(RUN_STILL_RUNNING)) {
+      cancelRun(io, state.run);
+    }
     await io.log(
       `cases main already holds (${heldCaseFixes.map(shortOf).join(", ")}): rechecking ${shortOf(state.candidate)} without a coordinator`
     );
@@ -419,6 +427,9 @@ const failCandidate = async (
       ? await io.autofix(state.base ?? "", state.candidate ?? "")
       : { landed: "", patch: "" };
   if (fix.landed !== "") {
+    if (why.includes(RUN_STILL_RUNNING)) {
+      cancelRun(io, state.run);
+    }
     await io.log(
       `autofix landed ${shortOf(fix.landed)} for ${shortOf(state.candidate)}: rechecking`
     );
@@ -426,6 +437,7 @@ const failCandidate = async (
       ...failed,
       autofixedFrom: state.candidate,
       recheck: fix.landed,
+      run: undefined,
       note: "autofix landed; combined recheck due",
       phase: "idle",
     });
@@ -498,6 +510,9 @@ const endRound = (
     !hasMissingFix &&
     recheck !== undefined
   ) {
+    if (state.note?.includes(RUN_STILL_RUNNING) === true) {
+      cancelRun(io, state.run);
+    }
     if (
       causes.some((c: RepairCause): boolean => c.failed >= MAX_REPAIR_ATTEMPTS)
     ) {
@@ -507,6 +522,7 @@ const endRound = (
       ...state,
       pinned,
       recheck,
+      run: undefined,
       note: "combined recheck due",
       phase: "idle",
       repair: ended,

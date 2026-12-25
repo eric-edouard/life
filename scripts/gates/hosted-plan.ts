@@ -555,6 +555,12 @@ const writePlanOutput = async (
   if (!outputPath) {
     return;
   }
+  const hasStatic = matrix.some(
+    (entry: HostedMatrixEntry): boolean => entry.group === "static"
+  );
+  const checkMatrix = matrix.filter(
+    (entry: HostedMatrixEntry): boolean => entry.group !== "static"
+  );
   const macPackaged = isMacPackagedPlanned(planInput);
   const slot = macConcurrencyGroupOf({
     ref: planInput.ref,
@@ -564,7 +570,15 @@ const writePlanOutput = async (
   const macPackagedConcurrency = slot === MAC_PROMOTE_SLOT_GROUP ? "" : slot;
   await appendFile(
     outputPath,
-    `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\nwindows=${isWindowsCheckPlanned(planInput)}\nmac_packaged=${macPackaged}\nmac_packaged_concurrency=${macPackagedConcurrency}\n`
+    `${[
+      `matrix=${JSON.stringify(checkMatrix)}`,
+      `all_matrix=${JSON.stringify(matrix)}`,
+      `has_static=${hasStatic ? "true" : "false"}`,
+      `has_jobs=${checkMatrix.length > 0 ? "true" : "false"}`,
+      `windows=${isWindowsCheckPlanned(planInput)}`,
+      `mac_packaged=${macPackaged}`,
+      `mac_packaged_concurrency=${macPackagedConcurrency}`,
+    ].join("\n")}\n`
   );
 };
 

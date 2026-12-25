@@ -52,8 +52,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      all_matrix: ${{ steps.plan.outputs.all_matrix }}
       base: ${{ steps.base.outputs.sha }}
       has_jobs: ${{ steps.plan.outputs.has_jobs }}
+      has_static: ${{ steps.plan.outputs.has_static }}
       mac_packaged: ${{ steps.plan.outputs.mac_packaged }}
       mac_packaged_concurrency: ${{ steps.plan.outputs.mac_packaged_concurrency }}
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -171,21 +173,20 @@ jobs:
             --skip-groups="$SKIP_CSV" \
             --github-output "$GITHUB_OUTPUT"
 
-  check:
+  # Fast prerequisite: lint, type and gate failures fail the run in ~90s instead of burning Mac/Windows runners.
+  static:
     name: ${{ matrix.label }}
     needs: plan
-    if: needs.plan.outputs.has_jobs == 'true'
+    if: needs.plan.outputs.has_static == 'true'
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    concurrency:
-      group: ${{ matrix.concurrencyGroup || format('unbounded-{0}-check-{1}', github.run_id, matrix.group) }}
-      queue: max
-    runs-on: ${{ matrix.runner }}
+        include:
+          - group: static
+            label: Static checks (Linux)
+            runner: ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    outputs:
-      saved_swift_build_key: ${{ steps.save-swift-cache.outcome == 'success' && steps.prepare-swift-cache.outputs.cache_key || '' }}
     steps: &checks
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -409,11 +410,28 @@ jobs:
           path: .build/hosted-proof/${{ matrix.group }}
           key: ${{ matrix.proofKey }}
 
+  check:
+    name: ${{ matrix.label }}
+    needs: [plan, static]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.static.result == 'success' || needs.static.result == 'skipped') && needs.plan.outputs.has_jobs == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    concurrency:
+      group: ${{ matrix.concurrencyGroup || format('unbounded-{0}-check-{1}', github.run_id, matrix.group) }}
+      queue: max
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    outputs:
+      saved_swift_build_key: ${{ steps.save-swift-cache.outcome == 'success' && steps.prepare-swift-cache.outputs.cache_key || '' }}
+    steps: *checks
+
   # Only spend base-runner minutes on groups that actually failed on this attempt.
   # Macs are scarce: a failed Mac group never takes a second one to compare with its base.
   failed:
-    needs: [plan, check]
-    if: failure() && needs.check.result == 'failure' && needs.plan.outputs.base != ''
+    needs: [plan, static, check]
+    if: ${{ !cancelled() && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != '' }}
     permissions:
       actions: read
     runs-on: ubuntu-24.04
@@ -424,7 +442,7 @@ jobs:
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
-          MATRIX: ${{ needs.plan.outputs.matrix }}
+          MATRIX: ${{ needs.plan.outputs.all_matrix }}
         shell: bash
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
@@ -449,8 +467,8 @@ jobs:
 
   compare:
     name: Compare failed checks
-    needs: [plan, check, baseline]
-    if: always() && needs.check.result == 'failure' && needs.plan.outputs.base != ''
+    needs: [plan, static, check, baseline]
+    if: always() && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != ''
     permissions:
       contents: read
       actions: read
@@ -480,7 +498,7 @@ jobs:
             done
       - env:
           BASE: ${{ needs.plan.outputs.base }}
-          MATRIX: ${{ needs.plan.outputs.matrix }}
+          MATRIX: ${{ needs.plan.outputs.all_matrix }}
         run: bun scripts/gates/hosted-failures.ts
 
   # No checkout or branch code. Prunes older main Swift build caches only after verifying the saved key is stored.
@@ -527,18 +545,18 @@ jobs:
   # Windows install, phone link and Codex proof: promotion, full runs and branch runs that touch Windows.
   windows:
     name: Windows install & Codex proof
-    needs: plan
-    if: needs.plan.outputs.windows == 'true'
+    needs: [plan, static]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.static.result == 'success' || needs.static.result == 'skipped') && needs.plan.outputs.windows == 'true' }}
     permissions:
       contents: read
     uses: ./.github/workflows/windows-codex.yml
 
-  # Mac packaged onboarding & Codex trust proof: promotion, mac-e2e dispatch, and branch runs touching Mac packaging/onboarding.
+  # Mac packaged onboarding & Codex proof: promotion, mac-e2e dispatch, and branch runs touching Mac packaging/onboarding.
   # A promotion or main run waits in its Mac slot group; a branch takes the next free Mac.
   mac-packaged:
     name: Mac packaged onboarding & Codex proof
-    needs: plan
-    if: needs.plan.outputs.mac_packaged == 'true'
+    needs: [plan, static]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.static.result == 'success' || needs.static.result == 'skipped') && needs.plan.outputs.mac_packaged == 'true' }}
     concurrency:
       group: ${{ needs.plan.outputs.mac_packaged_concurrency || format('unbounded-{0}-mac-packaged', github.run_id) }}
       queue: max
@@ -629,12 +647,12 @@ jobs:
 
   result:
     name: Report dispatch result
-    needs: [pending, plan, check, compare, windows, mac-packaged]
+    needs: [pending, plan, static, check, compare, windows, mac-packaged]
     if: always() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
     permissions:
       statuses: write
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
-      STATE: ${{ (needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && 'success' || 'failure' }}
+      STATE: ${{ (needs.static.result == 'failure' || needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && (needs.static.result == 'success' || (needs.static.result == 'skipped' && needs.plan.outputs.has_static != 'true')) && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && 'success' || 'failure' }}
     steps: *report

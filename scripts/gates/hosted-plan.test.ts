@@ -223,12 +223,48 @@ describe("hosted CI dispatch proof reuse", () => {
     expect(skipped.code).toBe(0);
     expect(skipped.output.trim().split("\n")).toStrictEqual([
       "matrix=[]",
+      "all_matrix=[]",
+      "has_static=false",
       "has_jobs=false",
       "windows=false",
       "mac_packaged=false",
       "mac_packaged_concurrency=",
     ]);
     expect(skipped.stdout).toContain("reused: apple");
+
+    const staticOnly = await runPlanCli([
+      "--event",
+      "workflow_dispatch",
+      "--group=static",
+      "--ref=refs/heads/t3/feature",
+      "--title=",
+      "--filter=",
+    ]);
+    expect(staticOnly.code).toBe(0);
+    expect(staticOnly.output).toContain("matrix=[]\n");
+    expect(staticOnly.output).toContain("has_static=true\n");
+    expect(staticOnly.output).toContain("has_jobs=false\n");
+    expect(staticOnly.output).toContain('"group":"static"');
+
+    const promotedAll = await runPlanCli([
+      "--event",
+      "workflow_dispatch",
+      "--group=all",
+      "--ref=refs/heads/promote/v0.19.10",
+      "--title=Promote v0.19.10 · 1 change",
+      "--filter=",
+    ]);
+    expect(promotedAll.code).toBe(0);
+    expect(promotedAll.output).toContain("has_static=true\n");
+    expect(promotedAll.output).toContain("has_jobs=true\n");
+    const checkMatrixLine = promotedAll.output
+      .split("\n")
+      .find((line) => line.startsWith("matrix="));
+    const allMatrixLine = promotedAll.output
+      .split("\n")
+      .find((line) => line.startsWith("all_matrix="));
+    expect(checkMatrixLine).not.toContain('"group":"static"');
+    expect(allMatrixLine).toContain('"group":"static"');
 
     const promoted = await runPlanCli([
       "--event",
