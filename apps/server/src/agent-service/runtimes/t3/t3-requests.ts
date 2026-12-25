@@ -5,7 +5,8 @@ import { text } from "../../../host/connector/connector-http";
 import { UNSURE_STATUS } from "../../../host/connector/provider-setup-call";
 import { admissionOf } from "../agent-tool-port-requests";
 import { SelectionRefused } from "./t3-catalog";
-import { ProviderActUnsure, ProviderSetupAsk } from "./t3-provider-setup";
+import { ProviderActUnsure } from "./t3-provider-account-acts";
+import { ProviderSetupAsk } from "./t3-provider-setup-view";
 import { T3_RUNTIMES } from "./t3-runtime";
 
 // The embedded T3's paths on the agent tool server's port (`agent-tool-port.ts`): his own apps' pairing and

@@ -285,6 +285,8 @@ export const claude: Provider = {
   isSetupSubscription: isClaudeSubscription,
   keys: [],
   label: "Claude",
+  loginFile: () =>
+    join(readClaudeLoginDir() ?? join(HOME, ".claude"), ".credentials.json"),
   models: CLAUDE_MODELS,
   programLabel: "Claude Code",
   quota: readClaudeQuota,

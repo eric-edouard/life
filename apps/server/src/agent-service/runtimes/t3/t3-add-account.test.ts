@@ -21,7 +21,7 @@ import { AGENT_CHOICES } from "../../../core/paths";
 import { embeddedT3Dir } from "../../../core/platform";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
-import type { ProviderRow } from "./t3-provider-setup";
+import type { ProviderRow } from "./t3-provider-setup-view";
 import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "./t3-runtime";
 import {
   embeddedT3FilesOf,

@@ -1,10 +1,14 @@
 import { describe, expect, it, setSystemTime } from "bun:test";
 
 import { HOUR } from "../../core/clock";
-import { OPENROUTER_MODEL_PATTERN } from "../../core/settings";
+import {
+  OPENROUTER_MODEL_PATTERN,
+  setSettings,
+  settings,
+} from "../../core/settings";
 import fixture from "../../test-data/openrouter-catalog-fixture.json" with { type: "json" };
 import { llmFor, llmSpec, providerOf } from "../llm";
-import { OPENROUTER_MODELS, openRouterRouteFor } from "./api-engines";
+import { OPENROUTER_MODELS } from "./api-engines";
 import type { OpenRouterCatalogSnapshot } from "./openrouter-catalog";
 import {
   DEFAULT_OPENROUTER_MODEL,
@@ -226,31 +230,34 @@ describe("openrouter settings overlay and routing", (): void => {
 
 describe("openrouter route resolution", (): void => {
   it("pins judge and keeps Flash on every host and effort", (): void => {
+    const before = settings();
     runWithColdClock((): void => {
-      expect(
-        openRouterRouteFor("judge", {
-          speed: "cheapest",
-        })
-      ).toBe(OPENROUTER_MODELS.judge);
-      const coldFlash = openRouterRouteFor("main", {
-        speed: "balanced",
-      });
-      expect(coldFlash).toContain(
-        "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high"
-      );
-      expect(coldFlash).not.toContain("deepinfra/fp8");
-      for (const spec of [...Object.values(OPENROUTER_MODELS), coldFlash]) {
-        expect(spec.startsWith(`openrouter:${DEFAULT_OPENROUTER_MODEL}@`)).toBe(
-          true
+      try {
+        setSettings({ ...before, openrouter: { speed: "cheapest" } });
+        expect(llmFor("judge", "openrouter").model).toBe(
+          OPENROUTER_MODELS.judge
         );
-        expect(spec).not.toContain("allmodels");
+        setSettings({ ...before, openrouter: { speed: "balanced" } });
+        const coldFlash = llmFor("main", "openrouter").model;
+        expect(coldFlash).toContain(
+          "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high"
+        );
+        expect(coldFlash).not.toContain("deepinfra/fp8");
+        for (const spec of [...Object.values(OPENROUTER_MODELS), coldFlash]) {
+          expect(
+            spec.startsWith(`openrouter:${DEFAULT_OPENROUTER_MODEL}@`)
+          ).toBe(true);
+          expect(spec).not.toContain("allmodels");
+        }
+        expect(llmSpec(llmFor("judge", "openrouter"))).toBe(
+          `openrouter/${OPENROUTER_MODELS.judge}`
+        );
+        expect(providerOf("openrouter").pricedAs).toBe(
+          "openrouter:deepseek/deepseek-v4.1-flash-1214"
+        );
+      } finally {
+        setSettings(before);
       }
-      expect(llmSpec(llmFor("judge", "openrouter"))).toBe(
-        `openrouter/${OPENROUTER_MODELS.judge}`
-      );
-      expect(providerOf("openrouter").pricedAs).toBe(
-        "openrouter:deepseek/deepseek-v4.1-flash-1214"
-      );
     });
   });
 });

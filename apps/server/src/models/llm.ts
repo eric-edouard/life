@@ -15,7 +15,7 @@ import { digest } from "../core/hash";
 import { log, timedLocalModel } from "../core/log";
 import { errorOf, fromModel } from "../core/log-line";
 import { MEMORY_QUOTA_STATE, OWNER_DATA_DIR } from "../core/paths";
-import { HOME, isOwnLife } from "../core/platform";
+import { isOwnLife } from "../core/platform";
 import { settings } from "../core/settings";
 import type {
   Answer,
@@ -27,14 +27,10 @@ import type {
 } from "./contract/model-call";
 import { extractJson, failureOf } from "./contract/model-call";
 import { promptNameOf, promptText } from "./prompt-parts";
-import {
-  allmodels,
-  openRouterRouteFor,
-  openrouter,
-} from "./providers/api-engines";
+import { allmodels, openrouter } from "./providers/api-engines";
 import { MAX_TOKENS, readRouterKey } from "./providers/api-routes";
-import { claude, readClaudeLoginDir } from "./providers/claude";
-import { codex, CODEX_HOME } from "./providers/codex/codex";
+import { claude } from "./providers/claude";
+import { codex } from "./providers/codex/codex";
 import type { LocalPhotoCall } from "./providers/local-photo";
 import { askLocalPhoto } from "./providers/local-photo";
 /**
@@ -106,10 +102,7 @@ export function llmFor(
     // The cheapest by default (the owner, 21 Dec 2026); a dearer level is the user's own pick.
     resolvedTier = settings().memoryTier ?? "fast";
   }
-  const model =
-    engine === "openrouter"
-      ? openRouterRouteFor(resolvedTier)
-      : p.models[resolvedTier];
+  const model = p.modelFor ? p.modelFor(resolvedTier) : p.models[resolvedTier];
   return (
     llmOverride() ?? {
       effort: p.effort?.[resolvedTier],
@@ -198,13 +191,8 @@ export const hasRequiredKeys = (engine: Engine) =>
 // Detect changes of login directory or credential file without reading credentials. Only fresh probes admit work.
 export function readMemoryLoginStamp(engine: Engine) {
   if (!hasQuota(engine)) return undefined;
-  const file =
-    engine === "codex"
-      ? join(CODEX_HOME, "auth.json")
-      : join(
-          readClaudeLoginDir() ?? join(HOME, ".claude"),
-          ".credentials.json"
-        );
+  const file = requireProvider(engine).loginFile?.();
+  if (file === undefined) return undefined;
   return digest("sha256", JSON.stringify([file, readFileStamp(file)]), 32);
 }
 

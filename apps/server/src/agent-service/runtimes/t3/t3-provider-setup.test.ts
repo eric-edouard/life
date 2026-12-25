@@ -2,15 +2,14 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import * as reporting from "../../../core/developer-reporting";
 import { T3CallFailed } from "./t3-client";
-import type { ProviderSetupClient } from "./t3-provider-setup";
+import { ProviderActUnsure, runAccountAct } from "./t3-provider-account-acts";
+import { runProviderSetup } from "./t3-provider-setup";
+import type { ProviderSetupClient } from "./t3-provider-setup-view";
 import {
-  ProviderActUnsure,
   ProviderSetupAsk,
   providerRowsOf,
-  runAccountAct,
-  runProviderSetup,
   signInStepOf,
-} from "./t3-provider-setup";
+} from "./t3-provider-setup-view";
 
 // Made-up instances in T3's `server.getConfig` shape: no driver is special to Life.
 const provider = (over: Record<string, unknown>) => ({

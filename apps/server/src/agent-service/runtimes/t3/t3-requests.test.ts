@@ -5,7 +5,7 @@ import { notDone } from "../../../core/refused";
 import { PROVIDER_SETUP_PATH } from "../../../host/connector/connector-http";
 import { localKey } from "../../../host/connector/local-key";
 import { UNSURE_STATUS } from "../../../host/connector/provider-setup-call";
-import { ProviderActUnsure } from "./t3-provider-setup";
+import { ProviderActUnsure } from "./t3-provider-account-acts";
 import { t3ProviderSetupFetch } from "./t3-requests";
 import { T3_RUNTIMES } from "./t3-runtime";
 
