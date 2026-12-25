@@ -50,6 +50,11 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.dictation.ComposerOwner
+import com.ericedouard.life.dictation.Dictation
+import com.ericedouard.life.dictation.DictationMicKey
+import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.applyLandedText
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
@@ -105,14 +110,25 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val ownerLanguages = list?.ownerLanguages
     val chatLanguage = ChatLanguage.of(chat)
     val isTranslatedChat = ChatLanguage.isTranslated(chatLanguage, ownerLanguages)
-    val isEditUnchanged = slot.target is ComposerTarget.EditMessage &&
-        slot.text == model.messages.firstOrNull { it.id == (slot.target as ComposerTarget.EditMessage).message.description }?.text
-    val toTranslate = if (isEditUnchanged) emptyList() else bubbleIndicesToTranslate(slot.bubbles, chatLanguage, isTranslatedChat, sendsAsTyped)
-    val goesTranslated = toTranslate.isNotEmpty()
 
     val fileSubject = remember(pageTarget) { ChatFiles.subjectFor(pageTarget) }
     val trayAttachments = app.tray.of(fileSubject)
     val isComposerEmpty = slot.isEmpty && trayAttachments.isEmpty()
+    val chatOwner = remember(fileSubject) { ComposerOwner.Chat(fileSubject) }
+    val dictation = app.dictationHost.dictation
+    val dictationState by dictation.state.collectAsState()
+    val activeOwner by app.dictationHost.ownerFlow.collectAsState()
+    val isThisChatDictating = activeOwner == chatOwner
+    val isDictatingHere = isThisChatDictating &&
+        (dictationState.phase == Dictation.Phase.Starting || dictationState.phase == Dictation.Phase.Listening)
+    val isWritingHere = isThisChatDictating && dictationState.phase == Dictation.Phase.Writing
+
+    LaunchedEffect(chatOwner) {
+        app.dictationHost.focus(chatOwner, recoveryTarget = fileSubject, destination = fileSubject)
+    }
+    DisposableEffect(chatOwner) {
+        onDispose { app.dictationHost.leave(chatOwner) }
+    }
 
     // Lock `begunIn` when writing or attaching starts; release only when both text slot and tray are empty.
     LaunchedEffect(isComposerEmpty) {
@@ -210,39 +226,79 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         }
     }
 
-    val capturedTrayIds = trayAttachments.map { it.id }
-    fun sendOnce() {
-        if (!isSendReady) return
-        if (goesTranslated) {
+    fun sendSlot(targetSlot: ComposerStore.Slot<ThreadFile>) {
+        val targetChat = into ?: return
+        val liveTray = app.tray.of(fileSubject)
+        val liveReadyFiles = ChatFiles.readyFiles(liveTray.map { it.sent }, targetSlot.attachments) ?: return
+        val liveCard = targetSlot.ownerComposedMessage(
+            targetChat,
+            isTranslated = false,
+            files = liveReadyFiles,
+            newest = ChatComposerRules.newestIn(targetChat, model.messages, chat),
+        )
+        val liveNetworks = app.chats.networksForReach(activeTarget, targetChat.source).orEmpty()
+        val liveCanSend = MessagingReach.canSend(
+            app.thread.outOfReachSince != null,
+            app.chats.list.newest?.sendsFromHere,
+            liveNetworks,
+            targetChat.source,
+        )
+        if (!liveCanSend || !ChatComposerRules.canSendCard(liveCard)) return
+        val liveEditUnchanged = targetSlot.target is ComposerTarget.EditMessage &&
+            targetSlot.text == model.messages.firstOrNull { it.id == (targetSlot.target as ComposerTarget.EditMessage).message.description }?.text
+        val liveToTranslate = if (liveEditUnchanged) emptyList() else bubbleIndicesToTranslate(targetSlot.bubbles, chatLanguage, isTranslatedChat, sendsAsTyped)
+        if (liveToTranslate.isNotEmpty()) {
             val lang = chatLanguage ?: return
-            val targetChat = into ?: return
             val hisName = ChatLanguage.displayName(ownerLanguages?.firstOrNull())
             val theirName = ChatLanguage.displayName(lang)
             review = TranslationReview(
                 his = hisName,
                 theirs = theirName,
                 channel = targetChat.source,
-                indices = toTranslate,
-                bubbles = toTranslate.map { slot.bubbles[it] },
-                count = slot.bubbles.size,
+                indices = liveToTranslate,
+                bubbles = liveToTranslate.map { targetSlot.bubbles[it] },
+                count = targetSlot.bubbles.size,
             )
             startTranslation()
             return
         }
-        val targetChat = into ?: return
-        // Always pass the captured `slot` matching `composedCard`, never a freshly read `liveSlot`.
         val card = tryConsumeSendSlot(
             store = app.chats.composers,
             pageTarget = pageTarget,
-            capturedSlot = slot,
-            card = composedCard,
-            capturedTrayIds = capturedTrayIds,
+            capturedSlot = targetSlot,
+            card = liveCard,
+            capturedTrayIds = liveTray.map { it.id },
             readLiveTrayIds = { app.tray.of(fileSubject).map { it.id } },
             consumeTray = { app.tray.asked(fileSubject) },
         ) ?: return
         typing.stop()
         app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
         app.store.scope.launch { sends.send(card) }
+    }
+
+    fun sendOnce() = sendSlot(slot)
+
+    LaunchedEffect(dictationState.landed?.id) {
+        val landed = dictationState.landed ?: return@LaunchedEffect
+        if (app.dictationHost.owner != chatOwner) return@LaunchedEffect
+        var appliedSlot: ComposerStore.Slot<ThreadFile>? = null
+        applyLandedText(
+            dictation = dictation,
+            landed = landed,
+            expectedTarget = fileSubject,
+            currentText = app.chats.composers[pageTarget].text,
+            onApply = { words ->
+                val latestSlot = app.chats.composers[pageTarget]
+                val next = ChatComposerRules.onTextChanged(latestSlot, words, into, model.messages, chat)
+                applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = app.tray.of(fileSubject).isNotEmpty())
+                appliedSlot = next
+                sends.clearRefusal()
+                typingTracker.sync(into, typingAllowed, typing::stop)
+                typing.isAllowed = typingAllowed
+                typing.changed(words)
+            },
+            onAutoSend = { sendSlot(appliedSlot ?: app.chats.composers[pageTarget]) },
+        )
     }
 
     fun confirmReview() {
@@ -418,7 +474,10 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             }
         }
 
-        // Input row + attach (+) + Send button wearing its network badge (long-press opens picker, never sends).
+        // Input row + attach (+) + mic + Send button wearing its network badge (long-press opens picker, never sends).
+        if (isThisChatDictating) {
+            DictationStatusBar(dictation)
+        }
         Row(
             Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(24.dp))
                 .padding(start = if (canAttach) 4.dp else 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -448,8 +507,11 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (isThisChatDictating) {
+                DictationMicKey(dictation)
+            }
 
-            val showSparkle = isComposerEmpty && openDrafts.isEmpty()
+            val showSparkle = isComposerEmpty && openDrafts.isEmpty() && !isDictatingHere
             if (showSparkle) {
                 val canDraft = replyChat != null && !isDrafting && !isLifeOutOfReach
                 Box(
@@ -480,17 +542,24 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             } else Box {
                 val badge = if (choices.size > 1 && into != null) NetworkName.of(into.source) else null
                 val sendDescription = if (badge != null) "Send on $badge" else "Send"
+                val canTapSend = !isWritingHere && (isDictatingHere || isSendReady)
                 Row(
                     Modifier
                         .clip(CircleShape)
-                        .background(if (isSendReady) brand.ink else brand.tint)
+                        .background(if (canTapSend) brand.ink else brand.tint)
                         .combinedClickable(
-                            onClick = { if (isSendReady) sendOnce() },
+                            onClick = {
+                                if (isDictatingHere) {
+                                    dictation.send(fileSubject)
+                                } else if (isSendReady && !isWritingHere) {
+                                    sendOnce()
+                                }
+                            },
                             onLongClick = { if (choices.size > 1) menuOpen = true },
                             onLongClickLabel = if (choices.size > 1) "Choose network" else null,
                         )
                         .padding(horizontal = if (badge != null) 12.dp else 10.dp, vertical = 10.dp)
-                        .alpha(if (isSendReady) 1f else 0.55f)
+                        .alpha(if (canTapSend) 1f else 0.55f)
                         .semantics { contentDescription = sendDescription },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -498,7 +567,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     if (badge != null) {
                         BasicText(
                             badge,
-                            style = small(if (isSendReady) brand.page else brand.muted),
+                            style = small(if (canTapSend) brand.page else brand.muted),
                             maxLines = 1,
                         )
                     }
@@ -506,7 +575,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                         painterResource(R.drawable.ic_send),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = if (isSendReady) brand.page else brand.muted,
+                        tint = if (canTapSend) brand.page else brand.muted,
                     )
                 }
 

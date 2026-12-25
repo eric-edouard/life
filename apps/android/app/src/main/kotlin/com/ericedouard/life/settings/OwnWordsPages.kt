@@ -154,7 +154,7 @@ data class OwnWordsPage(
         // Why an earlier new one was not kept says nothing of this one.
         var isTried by rememberSaveable { mutableStateOf(line != null) }
         line?.status(Instant.now(), hisClock())?.let { Said(it, isLarge = true) }
-        SettingField(words, "In your words")
+        SettingField(words, "In your words", dictationHost = app.dictationHost, dictationTarget = "own-words:$subject")
         line?.understanding?.let {
             SettingsHeading("How Life understands it")
             Said(it)

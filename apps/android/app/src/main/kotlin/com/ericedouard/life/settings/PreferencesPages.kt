@@ -83,7 +83,7 @@ internal fun PreferenceDetailContent(app: App, key: String) {
         val trimmed = field.text.trim().toString()
         val canSave = !isMutatingDisabled && trimmed.isNotEmpty() && trimmed != pref.current
         if (isOutOfReach) Said("Last known, from before the connection was lost.")
-        SettingField(field, "How should Life write?", isOneLine = false)
+        SettingField(field, "How should Life write?", isOneLine = false, dictationHost = app.dictationHost, dictationTarget = "pref:${pref.key}")
         Pill(if (isThisBusy) "Saving…" else "Save changes", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
             if (!canSave) return@Pill
             val request = pref.saveRequest(trimmed) ?: return@Pill
@@ -153,7 +153,7 @@ internal fun LearnedSkillContent(app: App, id: String) {
             val draft = rememberTextFieldState(base.text)
             val words = draft.text.trim().toString()
             val canSave = !isMutatingDisabled && words.isNotEmpty() && words != base.text && words.length <= MAX_SKILL_TEXT_LENGTH
-            SettingField(draft, "How should Life handle this?", isOneLine = false)
+            SettingField(draft, "How should Life handle this?", isOneLine = false, dictationHost = app.dictationHost, dictationTarget = "skill:${skill.id}")
             Pill(if (isThisBusy) "Saving…" else "Save changes", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
                 if (canSave) applySkillChange(InstructionsView.SkillChangeKind.Edited, words, target = base)
             }
