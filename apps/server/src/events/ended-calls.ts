@@ -4,14 +4,14 @@ import { clock, DAY, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/source-name";
-import { overlappingPhoneCallsOf } from "../memory/people/naming-context";
 import type { People } from "../memory/people/read-people";
-import { callSpanOf } from "../memory/units/call-line";
+import { overlappingPhoneCallsOf } from "../memory/people/voice-naming";
 import {
   deletedReadOf,
   enabledSources,
   readySources,
 } from "../memory/units/sources";
+import { callSpanOf } from "../memory/units/units";
 import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/shared/contract";

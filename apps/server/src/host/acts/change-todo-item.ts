@@ -12,7 +12,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { TimedOut } from "../../core/proc";
 import { mayHaveHappened } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
-import { normalize } from "../../memory/identity/unit-names";
+import { normalize } from "../../memory/identity/party";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { endStepsOnRecords } from "../../memory/matters/matter-controls";
 import { LEDGER } from "../../memory/store/memory-paths";

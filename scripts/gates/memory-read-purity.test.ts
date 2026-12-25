@@ -266,3 +266,143 @@ describe("memory-reads-never-refresh-writes", (): void => {
     }
   });
 });
+
+const READ_OR_LOOKUP_FILE = /\/memory\/(?:reads|lookups)\/[^/]+\.ts$/u;
+const RAW_FILE_READERS = new Set([
+  "readFileSync",
+  "readFile",
+  "rowsOf",
+  "readFolder",
+  "readFolderSince",
+  "readLogSince",
+  "readAppended",
+  "readAppendedList",
+  "readAppendedLatest",
+  "readAppendedMatching",
+]);
+const RAW_LINE_READERS = new Set([
+  "linesOf",
+  "readLines",
+  "readLinesReverse",
+  "readLinePage",
+  "readLinesAt",
+]);
+const MEMORY_STORES = new Set(["UNITS", "EPISODES", "OBSERVATIONS"]);
+const MEMORY_STORE_PATH =
+  /(?:^|\/)(?:units|episodes|observations)(?:\/|\.jsonl\b)/u;
+const DELETION_FILTERS = new Set([
+  "deletionsNow",
+  "isGone",
+  "isDeleted",
+  "withoutDeleted",
+  "deletedReadOf",
+  "deletedWordsOf",
+  "observationStatusOf",
+]);
+
+const targetsMemoryStore = (args: unknown): boolean =>
+  nodesIn(args).some(
+    (n: SyntaxNode): boolean =>
+      (n.type === "Identifier" && MEMORY_STORES.has(nameOf(n) ?? "")) ||
+      ((n.type === "StringLiteral" || n.type === "TemplateLiteral") &&
+        MEMORY_STORE_PATH.test(textOf(n) ?? ""))
+  );
+
+const usesDeletionFilter = (nodes: SyntaxNode[]): boolean =>
+  nodes.some(
+    (n: SyntaxNode): boolean =>
+      n.type === "Identifier" && DELETION_FILTERS.has(nameOf(n) ?? "")
+  );
+
+/**
+ * Direct raw JSONL reads of units/, episodes/, or observations/ under memory/reads/ and memory/lookups/ must go
+ * through deletion-aware readers (never raw readFileSync/rowsOf/readFolder bypassing deletions, and any line read must
+ * apply deletion filtering).
+ */
+const deletionBypassProblemsOf = (sources: Source[]): string[] =>
+  sources
+    .filter(({ file }: Source): boolean => READ_OR_LOOKUP_FILE.test(file))
+    .flatMap(({ file, text }: Source): string[] => {
+      const nodes: SyntaxNode[] = nodesIn(parseCode(text, file));
+      const hasFilter: boolean = usesDeletionFilter(nodes);
+      const problems: string[] = [];
+      for (const n of nodes) {
+        if (n.type !== "CallExpression") {
+          continue;
+        }
+        const callee: string = memberNameOf(n.callee) ?? "";
+        if (!targetsMemoryStore(n.arguments)) {
+          continue;
+        }
+        if (RAW_FILE_READERS.has(callee)) {
+          problems.push(
+            `${file} reads raw memory JSONL via ${callee} instead of a deletion-aware reader`
+          );
+        } else if (RAW_LINE_READERS.has(callee) && !hasFilter) {
+          problems.push(
+            `${file} reads raw memory lines via ${callee} without applying deletion filtering`
+          );
+        }
+      }
+      return problems;
+    });
+
+describe("memory-reads-deletion-filtering", (): void => {
+  it("memory/reads/ and memory/lookups/ never bypass deletion-aware readers with raw JSONL reads of units, episodes, or observations", async (): Promise<void> => {
+    const sources: Source[] = await Promise.all(
+      repoFiles(".", [`${ROOT}memory/reads`, `${ROOT}memory/lookups`], [".ts"])
+        .filter((file: string): boolean => !TEST_FILE.test(file))
+        .map(async (file: string): Promise<Source> => ({
+          file,
+          text: await readFile(file, "utf8"),
+        }))
+    );
+    expect(sources.length).toBeGreaterThan(10);
+    expect(deletionBypassProblemsOf(sources)).toStrictEqual([]);
+  });
+
+  it("rejects raw readFileSync, rowsOf, readFolder, and unfiltered line reads of units, episodes, or observations", (): void => {
+    const bad: [string, string][] = [
+      [
+        "reads/raw-units.ts",
+        'export const load = (day: string) => readFileSync(join(UNITS, day), "utf8");',
+      ],
+      [
+        "lookups/raw-episodes.ts",
+        "export const load = (day: string) => readFolder(EPISODES, Episode, day);",
+      ],
+      [
+        "lookups/raw-rows.ts",
+        "export const load = (m: string) => rowsOf(join(OBSERVATIONS, m), Observation);",
+      ],
+      [
+        "reads/raw-obs.ts",
+        'export const load = (dir: string) => readFileSync(dir + "/observations/2026-01.jsonl", "utf8");',
+      ],
+      [
+        "reads/unfiltered-obs.ts",
+        "export const load = (m: string) => readLinesReverse(join(OBSERVATIONS, m));",
+      ],
+    ];
+    for (const [file, text] of bad) {
+      expect(
+        deletionBypassProblemsOf([{ file: `${ROOT}memory/${file}`, text }])
+      ).toHaveLength(1);
+    }
+    const good: [string, string][] = [
+      [
+        "reads/filtered-obs.ts",
+        "export const load = (m: string) => { const d = deletionsNow(); return linesOf(join(OBSERVATIONS, m)).filter((id) => !isGone(id, d)); };",
+      ],
+      [
+        "lookups/indexed-episodes.ts",
+        "// readFileSync(join(UNITS, day))\nexport const load = () => readEpisodesOverlapping();",
+      ],
+    ];
+    for (const [file, text] of good) {
+      expect(
+        deletionBypassProblemsOf([{ file: `${ROOT}memory/${file}`, text }])
+      ).toStrictEqual([]);
+    }
+  });
+});

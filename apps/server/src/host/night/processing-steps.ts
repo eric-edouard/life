@@ -39,11 +39,11 @@ import { conversationSummaries } from "../../memory/people/conversation-summarie
 import { writeExchangeCounts } from "../../memory/people/exchange-counts-writer";
 import { exchangeReads } from "../../memory/people/exchange-reads";
 import { writeMentions } from "../../memory/people/mentions-writer";
-import { readVoiceCardParts } from "../../memory/people/voice-card-parts";
 import {
-  readVoiceNamingWork,
   VOICE_CARD_CALLS,
   VOICE_NAMING_CALLS,
+  readVoiceCardParts,
+  readVoiceNamingWork,
   voiceNaming,
 } from "../../memory/people/voice-naming";
 import { withCallsAlone } from "../../memory/runs/run";

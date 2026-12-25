@@ -224,3 +224,5 @@ export function answeredFactChecks() {
 export const readLabels = () => [
   ...latestBy(rowsOf(LABELS, MemoryLabel), (l) => l.unitId).values(),
 ];
+
+export { isCitedOnlyByFrozen, latestReading } from "./status-folds";

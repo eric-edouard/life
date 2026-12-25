@@ -14,8 +14,10 @@ import {
 import { settings } from "../../core/settings";
 import type { Truth } from "../../memory/identity/read-truth";
 import type { RecentVoice } from "../../memory/intake/arrival-intake";
-import { readRecentVoice } from "../../memory/intake/arrival-intake";
-import { nameVoicesOnArrival } from "../../memory/intake/voice-naming-on-arrival";
+import {
+  nameVoicesOnArrival,
+  readRecentVoice,
+} from "../../memory/intake/arrival-intake";
 import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
 import {
@@ -57,7 +59,7 @@ import { poll, unhandledPresses } from "../../voice-server/voice-server-feed";
 import { openStore } from "../../voice-server/voice-store";
 import { supervisedJob } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
-import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
+import { WATCHER_HEALTH, readWatcherHealth } from "../health/watcher-health";
 import {
   hostObserverReaders,
   meaningFilterMatcherOf,
@@ -75,13 +77,13 @@ import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
 import { hear, speechIn } from "./hear-wake-words";
 import type { Pending, Speech } from "./hearing-queue";
 import {
+  TRIES,
   fold,
   hearings,
   holdFor,
   resumed,
   retryHearing,
   saveHearings,
-  TRIES,
 } from "./hearing-queue";
 import { endSilentMarkedWakes } from "./marked-wake-ends";
 import { startTodoListRead } from "./todo-list-read";

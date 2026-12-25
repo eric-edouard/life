@@ -228,3 +228,6 @@ export async function readAppointmentCalendar(
     published: new Map([...preferred].map(([id, e]) => [id, e.published])),
   };
 }
+
+export type { Planned } from "./planned-appointments";
+export { isAhead, isArrival, plannedOf } from "./planned-appointments";

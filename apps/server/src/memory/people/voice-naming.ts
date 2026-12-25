@@ -575,3 +575,7 @@ export async function voiceNaming(
   const made = await makeReplies(asked, run, where);
   return run.end({ calls: asked.length, stored: made.stored });
 }
+
+export { overlappingPhoneCallsOf } from "./naming-context";
+export { readVoiceCardParts } from "./voice-card-parts";
+export { requestSubjectOf } from "./voice-guesses";

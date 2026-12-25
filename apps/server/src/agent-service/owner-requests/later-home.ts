@@ -6,7 +6,7 @@ import { errorOf } from "../../core/log-line";
 import {
   HOME_ARRIVAL,
   readHomeArrival,
-} from "../../memory/intake/arrival-home";
+} from "../../memory/intake/arrival-intake";
 import { readCardLaters } from "../../memory/owner-requests/defer-owner-request";
 import { dayStart, wall, zoneNow } from "../../memory/time/zone-store";
 import { voiceServerMissing } from "../../voice-server/voice-server-call";

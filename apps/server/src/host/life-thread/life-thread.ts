@@ -89,7 +89,7 @@ import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import { holdsWholeWords, locate } from "../../memory/units/quote-check";
-import { isSavedLineRef } from "../../memory/units/told-life";
+import { isSavedLineRef } from "../../memory/units/units";
 import {
   isVoiceRefusalAsk,
   parseTurnRef,

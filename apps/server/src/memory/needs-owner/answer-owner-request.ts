@@ -755,3 +755,6 @@ export async function answerRequestForOwner(
     ref,
   };
 }
+
+export type { EndByHisWord, LookForDone } from "./answer-submitted-request";
+export { resolveOptionClosureOf } from "./owner-request-context";

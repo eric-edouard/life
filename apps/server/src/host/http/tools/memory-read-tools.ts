@@ -29,8 +29,10 @@ import {
   STEP_DELETED,
 } from "../../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestById } from "../../../memory/owner-requests/submitted-requests";
-import { readPlacesVisited } from "../../../memory/people/places";
-import { readPeople } from "../../../memory/people/read-people";
+import {
+  readPeople,
+  readPlacesVisited,
+} from "../../../memory/people/read-people";
 import { readObservation } from "../../../memory/reads/changes";
 import { openById } from "../../../memory/reads/open-by-id";
 import { area } from "../../../memory/reads/read-area-page";
@@ -73,7 +75,7 @@ import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchPhone } from "../../search/phone-search";
 import { searchInWorker } from "../../search/search-in-worker";
 import type { LifeServer } from "../mcp-tool";
-import { connectorTool, Day } from "../mcp-tool";
+import { Day, connectorTool } from "../mcp-tool";
 
 // The connector's reads of his memory: search, open by id, a day, people and organizations, an area, chats, places,
 // one observation, and the pictures people show. People's pictures leave the Mac for any app he paired, never for a

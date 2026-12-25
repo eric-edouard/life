@@ -153,3 +153,9 @@ export const communicationStylesOf = (
   refs.flatMap((ref) =>
     communicationStyleLinesOf(`With ${nameOf(ref)}`, styleForChat(ref))
   );
+
+export {
+  readCanonicalChatRef,
+  readOnce,
+  styleTargetOfChat,
+} from "./style-targets";

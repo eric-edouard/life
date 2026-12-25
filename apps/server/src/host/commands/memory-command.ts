@@ -16,7 +16,7 @@ import {
 import { TYPED_ANSWER_REFUSAL } from "../../memory/owner-requests/request-submission";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
-import { readPlacesVisited } from "../../memory/people/places";
+import { readPlacesVisited } from "../../memory/people/read-people";
 import { changeFeed, readObservation } from "../../memory/reads/changes";
 import { openById } from "../../memory/reads/open-by-id";
 import { area, topicsOf } from "../../memory/reads/read-area-page";

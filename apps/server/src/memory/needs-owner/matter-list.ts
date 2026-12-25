@@ -675,3 +675,5 @@ export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
 /** The ids of the matters he holds (`control === "owner"`): his "I'm handling it" or his own send, until his hand-back. */
 const ownerHeldIdsOf = (stored: readonly Pick<MatterNow, "id" | "control">[]) =>
   new Set(stored.flatMap((m) => (m.control === "owner" ? [m.id] : [])));
+
+export { withPayeeAccountsOf } from "./your-move";

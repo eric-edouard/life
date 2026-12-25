@@ -435,3 +435,8 @@ export function placementOf(
     ? { proof: "relation_word" as const, ref: only }
     : null;
 }
+
+export { readMentions } from "./mentions";
+export { readPlacesVisited } from "./places";
+export { samePersonPairOf } from "./same-person";
+export { voicePersonOf } from "./who";

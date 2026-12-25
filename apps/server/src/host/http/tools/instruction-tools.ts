@@ -9,14 +9,16 @@ import {
   SkillChange,
 } from "../../../memory/observer/change-learned-skill";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
-import { readLearnedSkillsCatalog } from "../../../memory/reads/learned-skills";
-import { readSkillDetail } from "../../../memory/reads/skill-guidance";
+import {
+  readLearnedSkillsCatalog,
+  readSkillDetail,
+} from "../../../memory/reads/skill-guidance";
 import { recordToldLife } from "../../../memory/units/record-told-life";
 import { enabledSources } from "../../../memory/units/sources";
 import {
   SaveOwnerWordsToMemoryInput,
   savedLineRefOf,
-} from "../../../memory/units/told-life";
+} from "../../../memory/units/units";
 import { LearnedSkillId } from "../../../records/learned-skill";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";

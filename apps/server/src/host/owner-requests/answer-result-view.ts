@@ -42,7 +42,7 @@ import {
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { atOrganizationPairOf } from "../../memory/people/at-organization";
-import { samePersonPairOf } from "../../memory/people/same-person";
+import { samePersonPairOf } from "../../memory/people/read-people";
 import { START_STAGES } from "../agents/change-registered-agent";
 import type { ProgressStep } from "../connector/tool-call";
 import { closedStepOf } from "../matters/correct-matter";

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { SIGN_IN_FILES } from "../../core/paths";
 import { SiteActSchema } from "../../host/site-sign-in/signed-in-site-call";
-import { canSignInNow } from "../../memory/asks/sign-in-ready";
+import { canSignInNow } from "../../memory/asks/access";
 import type { AgentService } from "../store/agent-service-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";

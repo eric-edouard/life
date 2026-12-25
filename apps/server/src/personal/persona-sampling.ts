@@ -18,10 +18,9 @@ import {
 } from "../memory/units/changed-periods";
 import { foundQuotesAt } from "../memory/units/quote-check";
 import { isDirect, kindOf } from "../memory/units/sources";
-import { dayUnitId } from "../memory/units/unit-ids";
 import { messageLine } from "../memory/units/unit-lines";
 import { spokenLines } from "../memory/units/unit-words";
-import { isFrozen, speakerOf, textOf } from "../memory/units/units";
+import { dayUnitId, isFrozen, speakerOf, textOf } from "../memory/units/units";
 import { PersonaLine } from "../records/persona";
 import type { SourceEvent } from "../records/source";
 import { chatGroups } from "../records/source";
