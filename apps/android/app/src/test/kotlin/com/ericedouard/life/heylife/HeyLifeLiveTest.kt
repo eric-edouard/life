@@ -27,6 +27,43 @@ import org.junit.Test
  * - Follow-up `speechStartMs` preserved without clamping to `wakeStartMs` & `showsBanner`
  */
 class HeyLifeLiveTest {
+    @Test fun anUnansweredRecordingExpiresWithoutClosingNewSpeechOrAnotherWake() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            for (action in listOf("silent", "resumed", "replaced", "answered")) {
+                var now = 1_000L
+                val coord = HeyLifeLiveCoordinator(
+                    scope = scope,
+                    pairingId = { "p1" },
+                    nowMs = { now },
+                    audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 1_600L) },
+                    fetchVerified = { HeyLifeVerified(why = "no_wake") },
+                )
+                coord.onWake(1_000L, 1_300L)
+                coord.onSpeechFrame(1_000L, true, 600L)
+                // Simulate a delayed last frame, 40 ms before the recording deadline.
+                now = 16_600L + 180_000L - 40L
+                coord.onSpeechFrame(1_600L, false, 1_300L)
+                assertEquals(HeyLifeWait.MissedWake, coord.state.value?.waitingOn)
+                when (action) {
+                    "resumed" -> coord.onSpeechFrame(3_000L, true, 600L)
+                    "replaced" -> coord.onWake(now, now + 300L)
+                    "answered" -> coord.onThreadEntries(
+                        listOf(HeyLifeThreadUpdate(1_000L, 7, "Done", null, false, null)), "p1",
+                    )
+                }
+                delay(100L)
+                when (action) {
+                    "silent" -> assertEquals(HeyLifeState.Phase.Ended(HeyLifeEnd.NoNews), coord.state.value?.phase)
+                    "answered" -> assertTrue(coord.state.value?.phase is HeyLifeState.Phase.Answered)
+                    else -> assertEquals(HeyLifeState.Phase.Listening, coord.state.value?.phase)
+                }
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun silenceClockRefusesBelowMinSpokenAndFiresOnceSpokenWithPadding() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

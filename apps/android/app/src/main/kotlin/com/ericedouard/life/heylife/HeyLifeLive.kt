@@ -147,6 +147,7 @@ class HeyLifeLiveCoordinator(
     val stopState: StateFlow<HeyLifeStopState?> = _stopState.asStateFlow()
 
     private var silenceJob: Job? = null
+    private var noNewsJob: Job? = null
     private var capJob: Job? = null
     private var liveJob: Job? = null
     private var verifyJob: Job? = null
@@ -182,6 +183,7 @@ class HeyLifeLiveCoordinator(
             verifyJob?.cancel()
             verifyJob = null
             if (session.resumeListening(current.id, frameStartMs, frameMs, activePairing)) {
+                noNewsJob?.cancel()
                 if (current.isContinuation && continuationStartMs == null) continuationStartMs = frameStartMs
                 publish(session.state)
                 armSilenceClock(current.id, activePairing)
@@ -406,6 +408,20 @@ class HeyLifeLiveCoordinator(
             capJob?.cancel(); capJob = null
         }
         publish(session.state)
+        // The recording can still answer after a refused check, or when there was no live audio.
+        val deadline = (session.state ?: return).joinsUntilMs + NO_NEWS_AFTER_MS
+        noNewsJob?.cancel()
+        noNewsJob = scope.launch {
+            delay((deadline - nowMs()).coerceAtLeast(0L))
+            val current = session.state ?: return@launch
+            if (pairingId() != activePairing || current.id != askId ||
+                current.phase != HeyLifeState.Phase.Transcribing || current.sent != null
+            ) return@launch
+            session.onEnded(askId, HeyLifeEnd.NoNews, activePairing)
+            publish(session.state)
+            cancelJobs()
+        }
+        if (session.state?.isFinal == true) return
         verifyJob?.cancel()
         verifyJob = scope.launch {
             val startAfter = if (session.state?.isContinuation == true) continuationStartMs else null
@@ -504,6 +520,7 @@ class HeyLifeLiveCoordinator(
     }
 
     private fun cancelJobs() {
+        noNewsJob?.cancel(); noNewsJob = null
         silenceJob?.cancel(); silenceJob = null
         capJob?.cancel(); capJob = null
         liveJob?.cancel(); liveJob = null
@@ -512,6 +529,7 @@ class HeyLifeLiveCoordinator(
     }
 
     companion object {
+        private const val NO_NEWS_AFTER_MS = 180_000L
         const val SPEECH_PADDING_MS = 1_000L
     }
 }
