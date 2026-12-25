@@ -1,16 +1,18 @@
 # Two Lives, connected
 
-Proposal, 25 Dec 2026. Nothing here is picked or built. All people and data are made up.
+Picked baseline, 25 Dec 2026 (not yet built on iOS/Android; server + CLI + Ask Life tools landed in #5740). All people and data are made up.
 
 `index.html` stands alone: 95 scenes in 8 groups, both people's phones side by side, dark and light. Tap inside the phones, use the arrow keys, or link to a scene: `index.html?theme=light&log=A#d-quiet`.
 
-## Three choices for the owner
+## Owner picks (25 Dec 2026)
 
-| Choice | A | B | Recommended |
-| --- | --- | --- | --- |
-| Answers Life gave by itself, in the chat (`log`) | A grey line for each, opens in place | One line a day per person, opens a page | **B**: the chat stays quiet however much a partner asks |
-| Where the choice lives (`place`) | Settings, Privacy, Connected Lives, a page for each person | On the person's own page; Settings shows faces only | **A**: found like Connected apps, and the choice comes first |
-| Buttons on an answer (`acts`) | Full width: Send answer, Don't share, Later | The draft row: trash, pencil, sparkle, Send | **A**: a bin doesn't say that the other person is told no |
+| Choice | Picked | Notes |
+| --- | --- | --- |
+| Answers Life gave by itself, in the chat (`log`) | **A** | Each direct answer gets its own quiet line in the Life chat, opening in place |
+| Where the choice lives (`place`) | **A + B (both)** | Lives in Settings › Privacy › Connected Lives **and** directly on the person's own page (one source of truth, two entry points) |
+| Buttons on an answer (`acts`) | **A** | Full width: `Send answer`, `Don't share`, `Later` |
+| Motion & polish | **North Star baseline** | Smooth transitions/animations, zero blinking or layout shifts, full uniformity with Life's onboarding and Settings |
+| All 11 drawing decisions below | **Approved as drawn** | Including structured `Ask me first` / `Answer directly` privacy gate in code + unstructured plain-English instructions on top |
 
 ## Decisions in the drawing
 
