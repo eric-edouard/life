@@ -1,4 +1,4 @@
-# Shared Settings UI Kit & Mac App Settings [IMPLEMENTING]
+# Shared Settings UI Kit & Mac App Settings [REVIEWING]
 
 Created: 2026-12-25
 Updated: 2026-12-25
@@ -87,7 +87,7 @@ Move universal backend-driven settings primitives and reusable SwiftUI setting e
 - [x] Plan review · M01
 - [x] Server local settings endpoints · M02
 - [x] Shared LifeSettingsUI Swift package · M03
-- [ ] Mac app Settings screen & gear button · M04
-- [ ] iOS adoption of shared settings primitives · M05
+- [x] Mac app Settings screen & gear button · M04
+- [x] iOS adoption of shared settings primitives · M05
 - [ ] Tests, gates & PR review · M06
 - [ ] Merge to main & verify · M07
