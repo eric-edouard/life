@@ -8,6 +8,7 @@ import { REPLAY_INTENTS } from "../../core/replay";
 import { Intent } from "../../core/replay-intent";
 import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { CONNECTOR_TOOLS } from "./mcp";
 import { boundedByClockOf, RECORDED } from "./mcp-tool";
 
 const AT = "2026-11-20T08:00:00.000Z";
@@ -26,16 +27,28 @@ afterAll(() => {
 
 test("in a replayed copy every connector write is kept as an intent, as sent, and never done", async () => {
   const bearer = await token({});
+  const phoneBearer = await token({
+    agent: undefined,
+    client_id: "phone",
+    phone: true,
+  });
+  const phoneOnly = new Set(
+    CONNECTOR_TOOLS.filter((t) => t.phoneOnly).map((t) => t.name)
+  );
   for (const name of CONNECTOR_WRITES) {
-    const { json } = await rpc(bearer, "tools/call", {
-      arguments: { said: "x" },
-      name,
-    });
+    const { json } = await rpc(
+      phoneOnly.has(name) ? phoneBearer : bearer,
+      "tools/call",
+      {
+        arguments: { said: "x" },
+        name,
+      }
+    );
     expect(json.result.content[0].text).toBe(RECORDED);
   }
   expect(rowsOf(REPLAY_INTENTS, Intent)).toEqual(
     CONNECTOR_WRITES.map((tool) => ({
-      agent: "Orbit",
+      ...(phoneOnly.has(tool) ? {} : { agent: "Orbit" }),
       args: { said: "x" },
       at: AT,
       tool,
