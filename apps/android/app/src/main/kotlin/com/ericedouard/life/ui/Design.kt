@@ -1,8 +1,8 @@
 package com.ericedouard.life.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import com.ericedouard.life.connector.LifeAPI
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -60,17 +60,19 @@ class Design private constructor(private val values: Map<String, String>) {
     fun with(picks: Map<String, String>) = Design(values + picks)
 
     companion object {
+        private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
         /** Every basic Life has, by its name, in its order. */
         val definitions: Map<String, BasicDefinition> by lazy {
             val shared = checkNotNull(Design::class.java.getResourceAsStream("/design-basics.json")) { "design-basics.json is not in the app" }
-            LifeAPI.json.decodeFromString(shared.bufferedReader().use { it.readText() })
+            json.decodeFromString(shared.bufferedReader().use { it.readText() })
         }
 
         val builtIn = Design(emptyMap())
 
         /** Null when a basic this app draws is missing or out of its bounds: the look stays as it was. */
         fun of(text: String): Design? = runCatching {
-            val basics = LifeAPI.json.parseToJsonElement(text).jsonObject.getValue("basics").jsonObject.mapValues { it.value.jsonPrimitive.content }
+            val basics = json.parseToJsonElement(text).jsonObject.getValue("basics").jsonObject.mapValues { it.value.jsonPrimitive.content }
             for (basic in DesignBasic.entries) {
                 val bounds = definitions.getValue(basic.key)
                 require(basics.getValue(basic.key).toFloat() in bounds.min!!..bounds.max!!)

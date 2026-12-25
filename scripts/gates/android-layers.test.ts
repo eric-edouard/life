@@ -7,17 +7,21 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import declared from "./android-folder-references.json" with { type: "json" };
 
 // The Android app is one Gradle module, so Kotlin lets any package under `com.ericedouard.life` import any other.
-// Two locks:
+// Three locks:
 // 1. `connector/` imports no feature packages (only `connector`, `maclink`, root symbols, or std/third-party libs).
-// 2. Cross-package edges are declared in `android-folder-references.json` so new coupling is visible in the diff and
+// 2. `ui/` imports no feature, shell, or connector packages (only `ui`, root symbols, or std/third-party libs).
+// 3. Cross-package edges are declared in `android-folder-references.json` so new coupling is visible in the diff and
 //    removed edges are deleted.
 const APP = "apps/android/app/src/main/kotlin/com/ericedouard/life/";
 const CONNECTOR = "connector";
 const CONNECTOR_ALLOWED = new Set([CONNECTOR, "maclink"]);
+const UI = "ui";
+const UI_ALLOWED = new Set([UI]);
 
-// Shrinking baseline (registered in `scripts/gates/baselines.ts` with full repo-relative paths for `existedAtBase`):
-// zeroed out — `connector/` imports no feature packages.
+// Shrinking baselines (registered in `scripts/gates/baselines.ts` with full repo-relative paths for `existedAtBase`):
+// zeroed out — `connector/` imports no feature packages and `ui/` is a pure foundation leaf.
 const CONNECTOR_FEATURE_EXCEPTIONS: Record<string, string[]> = {};
+const UI_FORBIDDEN_EXCEPTIONS: Record<string, string[]> = {};
 
 const PACKAGE_LINE = /^\s*package\s+[^\n]*$/gmu;
 const LIFE_SUBPACKAGE = /\bcom\.ericedouard\.life\.([a-z][a-z0-9_]*)\./gu;
@@ -181,6 +185,21 @@ function connectorFeatureImportsOf(
   );
 }
 
+/** Non-`ui` packages referenced by `ui/` files. Pure. */
+function uiForbiddenImportsOf(
+  references: Reference[]
+): Record<string, string[]> {
+  const byFile: Record<string, string[]> = {};
+  for (const { file, from, to } of references) {
+    if (from === UI && !UI_ALLOWED.has(to)) {
+      byFile[file] = [...new Set([...(byFile[file] ?? []), to])].toSorted();
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(byFile).toSorted(([a], [b]) => a.localeCompare(b))
+  );
+}
+
 /** Which packages each package references. Pure. */
 function foldersNamedOf(references: Reference[]): Record<string, string[]> {
   const named: Record<string, Set<string>> = {};
@@ -209,6 +228,14 @@ test("android-connector-imports-no-feature: connector/ only imports connector, m
     actual,
     "connector/ must not import feature packages (only connector, maclink, root symbols, or std/third-party libs). Move the helper to its feature package or pass plain values. If you removed one of the listed exceptions, delete it from CONNECTOR_FEATURE_EXCEPTIONS in scripts/gates/android-layers.test.ts."
   ).toEqual(CONNECTOR_FEATURE_EXCEPTIONS);
+});
+
+test("android-ui-imports-no-feature: ui/ only imports ui, root symbols, or std/third-party libs", () => {
+  const actual = uiForbiddenImportsOf(references);
+  expect(
+    actual,
+    "ui/ must not import feature, shell, or connector packages (only ui, root symbols, or std/third-party libs). Move the coupled helper to its owning package or pass plain values/callbacks. If you removed one of the listed exceptions, delete it from UI_FORBIDDEN_EXCEPTIONS in scripts/gates/android-layers.test.ts."
+  ).toEqual(UI_FORBIDDEN_EXCEPTIONS);
 });
 
 test("android-folder-references: cross-package references match scripts/gates/android-folder-references.json", () => {
@@ -250,14 +277,26 @@ test("a made-up wrong Android package reference is caught, and comments/strings/
       "package com.ericedouard.life.thread",
       "import com.ericedouard.life.connector.LifeAPI",
     ].join("\n"),
+    "ui/Good.kt": [
+      "package com.ericedouard.life.ui",
+      "import com.ericedouard.life.R",
+    ].join("\n"),
+    "ui/Bad.kt": [
+      "package com.ericedouard.life.ui",
+      "import com.ericedouard.life.connector.LifeAPI",
+    ].join("\n"),
   });
   expect(connectorFeatureImportsOf(found)).toEqual({
     "connector/Bad.kt": ["answers"],
     "connector/BadFqn.kt": ["thread"],
     "connector/BadTemplate.kt": ["answers"],
   });
+  expect(uiForbiddenImportsOf(found)).toEqual({
+    "ui/Bad.kt": ["connector"],
+  });
   expect(foldersNamedOf(found)).toEqual({
     connector: ["answers", "maclink", "thread"],
     thread: ["connector"],
+    ui: ["connector"],
   });
 });

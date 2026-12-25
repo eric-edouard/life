@@ -236,7 +236,6 @@
     "voice"
   ],
   "toasts": ["ui"],
-  "ui": ["connector", "shell"],
   "unlock": ["answers", "connector", "settings", "shell", "signin", "ui"],
   "update": ["connector", "messaging", "settings", "shell", "ui"],
   "voice": [

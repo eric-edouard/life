@@ -20,7 +20,7 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
-import com.ericedouard.life.shell.LinkAction
+import java.net.URLDecoder
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -121,6 +121,10 @@ private fun mayTurn(address: String) = address.codePoints().anyMatch {
     )
 }
 
+/** Percent-decodes a link component while keeping literal `+` signs (e.g. phone numbers in refs) intact. */
+fun decodeLinkComponent(value: String): String =
+    runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault("")
+
 /** Whom a mail or a call reaches: every address a mail goes to, wherever it is written, a call's number. Life's own refs
  * stay in the app: nothing to say. */
 private fun reached(address: String): String? {
@@ -128,7 +132,7 @@ private fun reached(address: String): String? {
     if (scheme.equals("life", ignoreCase = true)) return null
     val (first, query) = (rest.split("?", limit = 2) + "").take(2)
     val others = query.split("&").map { (it.split("=", limit = 2) + "").take(2) }
-        .filter { (name, _) -> LinkAction.decoded(name).lowercase() in listOf("to", "cc", "bcc") }.map { (_, value) -> value }
+        .filter { (name, _) -> decodeLinkComponent(name).lowercase() in listOf("to", "cc", "bcc") }.map { (_, value) -> value }
     return (listOf(first) + others).filter(String::isNotBlank).joinToString(", ").ifEmpty { address }
 }
 
