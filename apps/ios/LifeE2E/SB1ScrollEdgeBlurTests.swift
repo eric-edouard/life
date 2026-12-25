@@ -35,11 +35,12 @@ import XCTest
         Thread.sleep(forTimeInterval: Self.settleDelay)
 
         let gear = app.buttons["thread.settings"].firstMatch
+        let gearMidY = gear.exists ? gear.frame.midY : nil
         let pill = app.buttons[AID.sessionPill].firstMatch
-        if expectTopRowChatHeader, gear.exists, pill.exists {
+        if expectTopRowChatHeader, let gearMidY, pill.exists {
             // Unfolded Duo portrait: the model pill stays vertically centered with the top-row buttons.
             XCTAssertEqual(
-                pill.frame.midY, gear.frame.midY, accuracy: 2,
+                pill.frame.midY, gearMidY, accuracy: 2,
                 "MainSessionPill not vertically centered with top buttons on Duo unfolded portrait")
         }
 
@@ -57,11 +58,11 @@ import XCTest
         appears(chatPage, "Chat page")
         let backButton = app.buttons["Back"].firstMatch
         appears(backButton, "Chat Back button")
-        if expectTopRowChatHeader {
-            // Unfolded Duo portrait places top-row controls at y ≈ 16 pt (never double-inset below ~75 pt).
-            XCTAssertLessThan(
-                backButton.frame.minY, 44,
-                "ChatPage header dropped below the top row on Duo unfolded portrait (minY=\(backButton.frame.minY))")
+        if expectTopRowChatHeader, let gearMidY {
+            // Unfolded Duo portrait: ChatPage header aligns vertically with the native UINavigationBar buttons.
+            XCTAssertEqual(
+                backButton.frame.midY, gearMidY, accuracy: 2,
+                "ChatPage header not vertically aligned with native top-bar buttons on Duo unfolded portrait")
         }
     }
 }

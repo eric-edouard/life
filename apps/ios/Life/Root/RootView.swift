@@ -146,6 +146,7 @@ struct RootView: View {
                 .overlay(alignment: .bottom) { CompactTabs() }
                 .environment(\.areCompactTabsShown, areCompactTabsShown)
                 .environment(\.homeIndicatorRoom, homeIndicatorRoom)
+                .environment(\.nativeTopBarCenterY, settingsCenterY)
                 .background {
                     Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGFloat.self) {
                         $0.safeAreaInsets.bottom

@@ -12,12 +12,23 @@ struct ChatPageBar: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.windowSizeClass) private var windowSizeClass
+    @Environment(\.nativeTopBarCenterY) private var nativeTopBarCenterY
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
-    @State private var topSafeInset: CGFloat = 0
 
-    /// Unfolded Duo portrait: no vertical rail, regular width. The system draws top-row controls at `y ≈ 16 pt`
-    /// on the leading side while the status pill occupies the top-right corner.
+    /// Unfolded Duo portrait: no vertical rail, regular width. The system's `UINavigationBar` centers its buttons
+    /// vertically with the top-right status pill inside `window.safeAreaInsets.top`; match that exact `midY`.
     private var isDuoPortrait: Bool { !hasTrailingSideBar && windowSizeClass == .regular }
+
+    private var duoPortraitTopLift: CGFloat {
+        guard isDuoPortrait else { return 0 }
+        let windowTop =
+            UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first?.safeAreaInsets.top ?? 0
+        guard windowTop > 0 else { return 0 }
+        let targetMinY = (nativeTopBarCenterY ?? (windowTop * 0.55)) - Metrics.tapTarget / 2
+        return max(0, windowTop - max(0, targetMinY))
+    }
 
     /// The networks whose app is on the phone; one whose link isn't read yet keeps its place.
     private var opens: [ChatNetworkOpen] {
@@ -31,11 +42,6 @@ struct ChatPageBar: ViewModifier {
             // The Duo's rail is the system's, and holds its Back.
             .toolbar(hasTrailingSideBar ? .visible : .hidden, for: .navigationBar)
             .background { if !hasTrailingSideBar { SwipesBackWithoutBar() } }
-            .onGeometryChange(for: CGFloat.self) {
-                $0.safeAreaInsets.top
-            } action: {
-                topSafeInset = $0
-            }
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 HStack(spacing: Metrics.Spacing.s) {
                     if !hasTrailingSideBar { back }
@@ -50,7 +56,7 @@ struct ChatPageBar: ViewModifier {
                 }
                 .padding(.leading, Metrics.Spacing.l)
                 .padding(.trailing, isDuoPortrait ? 160 : Metrics.Spacing.l)
-                .padding(.top, isDuoPortrait ? -max(0, topSafeInset - Metrics.Spacing.l) : Metrics.Spacing.zero)
+                .padding(.top, -duoPortraitTopLift)
                 .padding(.bottom, Metrics.Spacing.s)
             }
     }
@@ -248,3 +254,9 @@ private struct ChatOpenButton: View {
 }
 
 private let kOpenMark: CGFloat = 22
+
+extension EnvironmentValues {
+    /// The native `UINavigationBar` button vertical center measured from `PhoneControls`, so `ChatPageBar` matches
+    /// the exact native top-bar vertical alignment on unfolded Duo portrait.
+    @Entry var nativeTopBarCenterY: CGFloat? = nil
+}
