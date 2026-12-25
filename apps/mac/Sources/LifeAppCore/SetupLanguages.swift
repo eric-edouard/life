@@ -1,5 +1,6 @@
 import Foundation
 import LifeAppWire
+import LifeWire
 
 /// Step 4, his languages: what this Mac hears, voice's language mode, and OpenRouter readiness for cloud speech.
 /// Its state lives on `Setup` (`Setup.swift`).
