@@ -111,6 +111,12 @@ extension Setup {
         guard case .success(let access) = HelperRead.parse([String: String].self, code: read.code, out: read.out)
         else { return }
         screenAccess = access
+        if let screen = access[ScreenPart.screen.rawValue] {
+            UsageReporter.shared.recordPermission("screen_recording", state: screen == "done" ? "granted" : "denied")
+        }
+        if let mic = access[ScreenPart.microphone.rawValue] {
+            UsageReporter.shared.recordPermission("microphone", state: mic == "done" ? "granted" : "denied")
+        }
     }
 
     /// The cream answer: ask what this use still misses, else turn it on and show the next one.

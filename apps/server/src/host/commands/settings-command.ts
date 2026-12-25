@@ -1,6 +1,7 @@
 import { Command } from "commander";
 
 import {
+  MacUsageEvent,
   reportToDeveloper,
   UiFailureEvent,
 } from "../../core/developer-reporting";
@@ -83,6 +84,30 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
         platform: hostPlatform.resticPlatform === "win32" ? "windows" : "macos",
       });
       if (!parsed.success) {
+        return printJson("invalid");
+      }
+      reportToDeveloper(LIFE_STATE_DIR, parsed.data);
+      return printJson("ok");
+    })
+  );
+  // Post-setup usage telemetry from Life.app (`reporting.analytics`). Refused under agents (`OWNER_WRITES`).
+  addSub(cmd, "report-usage <json>", slot, (raw: string) =>
+    refusingCommand(() => {
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return printJson("invalid");
+      }
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        return printJson("invalid");
+      }
+      const hostOs =
+        hostPlatform.resticPlatform === "win32" ? "windows" : "macos";
+      const parsed = MacUsageEvent.safeParse(
+        "platform" in body ? body : { ...body, platform: hostOs }
+      );
+      if (!parsed.success || parsed.data.platform !== hostOs) {
         return printJson("invalid");
       }
       reportToDeveloper(LIFE_STATE_DIR, parsed.data);

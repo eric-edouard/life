@@ -277,6 +277,9 @@ public final class Supervisor {
             case .success(let loaded):
                 helperFailure = nil
                 recordHeartbeat()
+                if let fda = loaded.fullDiskAccess {
+                    UsageReporter.shared.recordPermission("fda", state: fda ? "granted" : "denied")
+                }
                 let previous = info
                 let first = previous == nil
                 info = loaded
@@ -302,6 +305,7 @@ public final class Supervisor {
                 scheduleRecovery(after: 60)
             case .failure(let failure):
                 helperFailure = failure
+                UsageReporter.shared.recordNetworkState("host_unreachable")
                 scheduleRecovery(after: readRetrySeconds)
                 readRetrySeconds = min(readRetrySeconds * 2, 60)
             }
@@ -350,8 +354,12 @@ public final class Supervisor {
         let result = await readIntegrations(info)
         guard !isStopped, !isAsleep, generation == current, integrationRead == read else { return }
         switch result {
-        case .success(let loaded): integrations = loaded; integrationsFailure = nil; recordHeartbeat()
-        case .failure(let failure): integrationsFailure = failure
+        case .success(let loaded):
+            integrations = loaded; integrationsFailure = nil; recordHeartbeat()
+            UsageReporter.shared.recordNetworkState("online")
+        case .failure(let failure):
+            integrationsFailure = failure
+            if failure == .unreachable { UsageReporter.shared.recordNetworkState("host_unreachable") }
         }
         if info.started {
             integrationsLoaded = true

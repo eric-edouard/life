@@ -196,3 +196,74 @@ describe("bun life settings pacing", (): void => {
     });
   });
 });
+
+describe("bun life settings report-usage", (): void => {
+  it("accepts valid Mac usage JSON under analytics and rejects invalid payloads", async (): Promise<void> => {
+    const devReporting = await import("../../core/developer-reporting");
+    const send = spyOn(devReporting, "reportToDeveloper").mockImplementation(
+      () => undefined
+    );
+    const hostOs = process.platform === "win32" ? "windows" : "macos";
+    try {
+      await withQuietCli(undefined, async (run): Promise<void> => {
+        expect(
+          await run([
+            "report-usage",
+            JSON.stringify({
+              event: "screen_dwell",
+              surface: "settings",
+              prevSurface: "activity",
+              dwellBucket: "10-60s",
+            }),
+          ])
+        ).toBe(CLI_OK);
+        expect(
+          await run([
+            "report-usage",
+            JSON.stringify({
+              event: "permission_state",
+              permission: "fda",
+              state: "granted",
+              platform: hostOs,
+            }),
+          ])
+        ).toBe(CLI_OK);
+        for (const bad of [
+          "{not json",
+          "[]",
+          JSON.stringify({
+            event: "app_session",
+            startKind: "cold",
+            durationBucket: "<2s",
+            platform: "ios",
+          }),
+          JSON.stringify({
+            event: "app_session",
+            startKind: "cold",
+            durationBucket: "<2s",
+            secret: "nope",
+          }),
+        ]) {
+          expect(await run(["report-usage", bad])).toBe(CLI_OK);
+        }
+      });
+      expect(send.mock.calls.map(([, event]) => event)).toStrictEqual([
+        {
+          event: "screen_dwell",
+          surface: "settings",
+          prevSurface: "activity",
+          dwellBucket: "10-60s",
+          platform: hostOs,
+        },
+        {
+          event: "permission_state",
+          permission: "fda",
+          state: "granted",
+          platform: hostOs,
+        },
+      ]);
+    } finally {
+      send.mockRestore();
+    }
+  });
+});

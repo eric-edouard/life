@@ -550,6 +550,54 @@ const PermissionStateEvent = z.strictObject({
   phoneBuild: PhoneBuild,
 });
 
+const HostPlatform = z.enum(["macos", "windows"]);
+
+const MacAppSessionEvent = z.strictObject({
+  event: z.literal("app_session"),
+  startKind: AppSessionEvent.shape.startKind,
+  durationBucket: DurationBucket,
+  platform: HostPlatform,
+});
+
+const MacScreenDwellEvent = z.strictObject({
+  event: z.literal("screen_dwell"),
+  surface: UiSurface,
+  prevSurface: UiSurface.optional(),
+  dwellBucket: DurationBucket,
+  platform: HostPlatform,
+});
+
+const MacReadLatencyEvent = z.strictObject({
+  event: z.literal("read_latency"),
+  surface: UiSurface,
+  bucketMs: LatencyBucket,
+  outcome: ReadLatencyEvent.shape.outcome,
+  platform: HostPlatform,
+});
+
+const MacNetworkStateChangedEvent = z.strictObject({
+  event: z.literal("network_state_changed"),
+  state: NetworkStateChangedEvent.shape.state,
+  durationBucket: DurationBucket.optional(),
+  platform: HostPlatform,
+});
+
+const MacPermissionStateEvent = z.strictObject({
+  event: z.literal("permission_state"),
+  permission: PermissionStateEvent.shape.permission,
+  state: PermissionStateEvent.shape.state,
+  platform: HostPlatform,
+});
+
+const MacUsageEvent = z.union([
+  MacAppSessionEvent,
+  MacScreenDwellEvent,
+  MacReadLatencyEvent,
+  MacNetworkStateChangedEvent,
+  MacPermissionStateEvent,
+]);
+type MacUsageEvent = z.infer<typeof MacUsageEvent>;
+
 const ServerAnalyticsEvent = z.union([
   InstallActiveEvent,
   FeatureUsedEvent,
@@ -558,6 +606,7 @@ const ServerAnalyticsEvent = z.union([
   LifeAskStoppedEvent,
   AppRevokedEvent,
   SettingToggledEvent,
+  MacUsageEvent,
 ]);
 
 const PhoneEvent = z.union([
@@ -935,6 +984,7 @@ export {
   drainReporting,
   durationBucketOf,
   InstallActiveEvent,
+  MacUsageEvent,
   PhoneEvent,
   RepeatBucket,
   repeatBucketOf,

@@ -354,6 +354,14 @@ extension Setup {
         do {
             automation = try AutomationCheck.read(Data(answer.out.utf8))
             supervisor.report(nil, for: .automation)
+            switch automation {
+            case .proven:
+                UsageReporter.shared.recordPermission("automation", state: "granted")
+            case .permissions(_, let autoStatus):
+                UsageReporter.shared.recordPermission("automation", state: autoStatus == "done" ? "granted" : "denied")
+            default:
+                break
+            }
         } catch {
             supervisor.report(.decode, for: .automation)
             automation = .failed("Life couldn't check this Mac.")

@@ -216,8 +216,17 @@ enum Helper {
 
     /// The helper's typed answers; a failed command is never decoded as a successful empty answer.
     @MainActor static func info() async -> Result<Info, HelperReadFailure> {
+        let started = Date.now
         let answer = await runCancellable(["app"], timeout: .seconds(30))
-        return HelperRead.parse(Info.self, code: answer.code, out: answer.out)
+        let result = HelperRead.parse(Info.self, code: answer.code, out: answer.out)
+        let outcome: String
+        switch result {
+        case .success: outcome = "ok"
+        case .failure: outcome = answer.code == -1 && answer.err == "timed out" ? "timeout" : "error"
+        }
+        UsageReporter.shared.recordReadLatency(
+            surface: "host_start", durationSeconds: Date.now.timeIntervalSince(started), outcome: outcome)
+        return result
     }
 
     static func computer() async -> Result<Computer, HelperReadFailure> {

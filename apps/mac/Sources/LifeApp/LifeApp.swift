@@ -71,6 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one Life on this Mac starts.
     private func run(_ origin: LaunchOrigin) {
         isRunning = true
+        UsageReporter.shared.configure { args in _ = await Helper.run(args) }
+        if NSApp.isActive { UsageReporter.shared.beginSession(startKind: "cold") }
         RunningLife.listen(isQuitting: { [quitting] in quitting.isQuitting }) { [weak self] ask in
             if !ask.links.isEmpty { self?.open(ask.links) } else if ask.showsLife { self?.showLife() }
         }
@@ -104,7 +106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.supervisor.willSleep() }
+                MainActor.assumeIsolated {
+                    self?.supervisor.willSleep()
+                    UsageReporter.shared.leaveCurrentSurface()
+                    UsageReporter.shared.endSession()
+                }
             },
             center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in await self?.supervisor.didWake() }
@@ -253,7 +259,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        UsageReporter.shared.beginSession()
+        if let surface = OverviewWindow.model?.mode.telemetrySurface, OverviewWindow.window?.isVisible == true {
+            UsageReporter.shared.enterSurface(surface)
+        } else if SetupWindow.open != nil {
+            UsageReporter.shared.enterSurface("onboarding")
+        }
+    }
+
+    func applicationDidResignActive(_ notification: Notification) {
+        UsageReporter.shared.leaveCurrentSurface()
+        UsageReporter.shared.endSession()
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        UsageReporter.shared.leaveCurrentSurface()
+        UsageReporter.shared.endSession()
         for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         workspaceObservers = []
         supervisor.stop()

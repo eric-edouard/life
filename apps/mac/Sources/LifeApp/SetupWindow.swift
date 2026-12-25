@@ -78,6 +78,7 @@ enum SetupWindow {
         let window = self.window ?? makeWindow(for: setup)
         self.window = window
         front(window)
+        UsageReporter.shared.enterSurface("onboarding")
         Task { await setup.start() }
     }
 
@@ -102,6 +103,7 @@ enum SetupWindow {
             MainActor.assumeIsolated {
                 isOpen = false
                 setup.pause()
+                UsageReporter.shared.leaveCurrentSurface()
             }
         }
         return window
@@ -120,6 +122,7 @@ enum SetupWindow {
         isFirstRun = false
         isOpen = false
         setup?.pause()
+        UsageReporter.shared.leaveCurrentSurface()
         if let closing { NotificationCenter.default.removeObserver(closing) }
         closing = nil
         self.window = nil

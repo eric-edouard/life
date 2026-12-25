@@ -7,6 +7,7 @@ import {
   captureOf,
   countBucketOf,
   durationBucketOf,
+  MacUsageEvent,
   PhoneEvent,
   providerDiagnosticOf,
   Reporting,
@@ -456,6 +457,115 @@ describe("developer reporting", (): void => {
     expect(countBucketOf(2)).toBe("2");
     expect(countBucketOf(3)).toBe("3+");
     expect(countBucketOf(9)).toBe("3+");
+  });
+
+  it("routes Mac Wave 3 usage events under analytics with macos platform and keeps PhoneEvent strict", () => {
+    const setupOnly = Reporting.parse({ setup: [id, start] });
+    const hostPlatform = process.platform === "win32" ? "windows" : "macos";
+    const macEvents = [
+      { event: "app_session", startKind: "cold", durationBucket: "10-60s" },
+      {
+        event: "screen_dwell",
+        surface: "settings",
+        prevSurface: "activity",
+        dwellBucket: "60-300s",
+      },
+      {
+        event: "read_latency",
+        surface: "host_start",
+        bucketMs: "100-500ms",
+        outcome: "ok",
+      },
+      {
+        event: "network_state_changed",
+        state: "host_unreachable",
+        durationBucket: "2-10s",
+      },
+      {
+        event: "permission_state",
+        permission: "fda",
+        state: "granted",
+      },
+    ] as const;
+
+    for (const raw of macEvents) {
+      const { event, ...details } = raw;
+      const explicit = MacUsageEvent.parse({ ...raw, platform: "macos" });
+      expect(captureOf(errors, explicit, start)).toBeUndefined();
+      expect(captureOf(setupOnly, explicit, start)).toBeUndefined();
+      expect(captureOf(usage, explicit, start - 1)).toBeUndefined();
+      const captured = captureOf(usage, explicit, start);
+      expect(captured).toMatchObject({
+        event,
+        properties: {
+          ...details,
+          platform: "macos",
+          distinct_id: id,
+          $ip: "0.0.0.0",
+          $process_person_profile: false,
+          $geoip_disable: true,
+        },
+      });
+      expect(captured?.properties.phoneBuild).toBeUndefined();
+      // Without platform, MacUsageEvent rejects (disjoint from PhoneEvent) so legacy phone events never get stamped with host OS.
+      expect(MacUsageEvent.safeParse(raw).success).toBe(false);
+      expect(MacUsageEvent.safeParse({ ...raw, platform: "ios" }).success).toBe(
+        false
+      );
+      expect(
+        MacUsageEvent.safeParse({
+          ...raw,
+          platform: "macos",
+          phoneBuild: "20261225.1200",
+        }).success
+      ).toBe(false);
+      expect(
+        captureOf(usage, { ...raw, platform: hostPlatform }, start)?.properties
+          .platform
+      ).toBe(hostPlatform);
+      // A phone-emitted Wave 3 event without platform is never misattributed to host OS.
+      expect(captureOf(usage, raw, start)?.properties.platform).toBeUndefined();
+
+      // Unknown keys and invalid enums are rejected.
+      expect(
+        MacUsageEvent.safeParse({ ...explicit, extra: "secret" }).success
+      ).toBe(false);
+      expect(
+        captureOf(usage, { ...explicit, extra: "secret" }, start)
+      ).toBeUndefined();
+
+      // PhoneEvent stays untouched and strict: rejects macos/windows and malformed phoneBuild.
+      expect(PhoneEvent.safeParse({ ...raw, platform: "macos" }).success).toBe(
+        false
+      );
+      expect(
+        PhoneEvent.safeParse({ ...raw, platform: "windows" }).success
+      ).toBe(false);
+      expect(
+        PhoneEvent.safeParse({
+          ...raw,
+          platform: "ios",
+          phoneBuild: "not-a-build",
+        }).success
+      ).toBe(false);
+    }
+
+    for (const bad of [
+      { event: "app_session", startKind: "daemon", durationBucket: "<2s" },
+      { event: "screen_dwell", surface: "private", dwellBucket: "<2s" },
+      {
+        event: "read_latency",
+        surface: "settings",
+        bucketMs: "50ms",
+        outcome: "ok",
+      },
+      { event: "network_state_changed", state: "vpn" },
+      { event: "permission_state", permission: "camera", state: "granted" },
+      { event: "permission_state", permission: "fda", state: "maybe" },
+    ]) {
+      expect(MacUsageEvent.safeParse(bad).success).toBe(false);
+      expect(captureOf(usage, bad, start)).toBeUndefined();
+    }
   });
 });
 

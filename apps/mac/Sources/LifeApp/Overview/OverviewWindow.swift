@@ -84,11 +84,20 @@ enum OverviewWindow {
     }
 
     /// Read while it can be seen: never behind other windows, in the Dock, on another desktop or a locked screen.
-    internal static func seen(_ isSeen: Bool) { if isSeen { model?.start() } else { model?.stop() } }
+    internal static func seen(_ isSeen: Bool) {
+        if isSeen {
+            model?.start()
+            if let surface = model?.mode.telemetrySurface { UsageReporter.shared.enterSurface(surface) }
+        } else {
+            model?.stop()
+            UsageReporter.shared.leaveCurrentSurface()
+        }
+    }
 
     /// Closed, it lets go of its views and its reads. The content goes once the window has finished closing.
     private static func letGo() {
         model?.stop()
+        UsageReporter.shared.leaveCurrentSurface()
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
         let closed = window
