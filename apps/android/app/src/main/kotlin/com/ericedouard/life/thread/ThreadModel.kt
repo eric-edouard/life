@@ -28,6 +28,7 @@ import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.connector.answerReminder
 import com.ericedouard.life.connector.askLife
+import com.ericedouard.life.connector.reactToEntry
 import com.ericedouard.life.connector.parseThread
 import com.ericedouard.life.connector.readLifeConversationText
 import com.ericedouard.life.thread.ThreadEntry.Phase
@@ -434,12 +435,7 @@ class ThreadModel(
         }
         scope.launch {
             if (!holds(api)) return@launch
-            val ok = try {
-                api.askLife(AskRequest(react = AskRequest.Reaction(number, emoji)))
-                true
-            } catch (_: LifeError) {
-                false
-            }
+            val ok = api.reactToEntry(number, emoji)
             if (!holds(api) || reactionTokens[number] != token) return@launch
             if (!ok) {
                 reacted = if (prevReacted != null) reacted + (number to prevReacted) else reacted - number

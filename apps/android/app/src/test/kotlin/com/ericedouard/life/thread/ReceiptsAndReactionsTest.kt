@@ -334,12 +334,12 @@ class ReceiptsAndReactionsTest {
             life.mcp = { exchange, body ->
                 if (body.contains("\"ask_life\"")) {
                     reactCalls += 1
-                    if (reactShouldFail) {
-                        exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"Refused"}],"_meta":{"life/refusal":"refused"}}}""")
-                    } else {
-                        val payload = """{"kind":"reply","entry":2,"text":""}"""
-                        exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":${wireJson.encodeToString(payload)}}]}}""")
+                    val payload = when {
+                        reactShouldFail && reactCalls == 1 -> """{"done":false,"why":"No entry 2 to react to."}"""
+                        reactShouldFail -> """{"kind":"error","what":"Run agents is off","code":"agent_service_off"}"""
+                        else -> """{"done":true}"""
                     }
+                    exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":${wireJson.encodeToString(payload)}}]}}""")
                 } else {
                     val pageJson = if (reactCalls > 0 && !reactShouldFail) {
                         ThreadKit.pageOf(
@@ -359,19 +359,26 @@ class ReceiptsAndReactionsTest {
 
                 val lateRowId = model.timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().first { it.origin != null }.entry.id
 
-                // 1. Failure on late reply rolls back optimistic reaction.
+                // 1a. Refusal JSON (`done: false`) on late reply rolls back optimistic reaction.
                 reactShouldFail = true
                 model.react(lateRowId, "👍")
-                ThreadKit.until("failed react settles") { reactCalls == 1 }
-                ThreadKit.until("reaction rolled back") {
+                ThreadKit.until("refused react settles") { reactCalls == 1 }
+                ThreadKit.until("reaction rolled back on done:false") {
                     model.timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().first { it.entry.id == lateRowId }.entry.ownerReaction == null
                 }
 
-                // 2. Successful reaction on late reply persists and reconciles with authoritative refresh.
+                // 1b. Agent-service error JSON rolls back optimistic reaction.
+                model.react(lateRowId, "👍")
+                ThreadKit.until("error react settles") { reactCalls == 2 }
+                ThreadKit.until("reaction rolled back on error payload") {
+                    model.timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().first { it.entry.id == lateRowId }.entry.ownerReaction == null
+                }
+
+                // 2. Successful reaction (`done: true`) on late reply persists and reconciles with authoritative refresh.
                 reactShouldFail = false
                 model.react(lateRowId, "👍")
                 ThreadKit.until("succeeded react reconciled") {
-                    reactCalls == 2 &&
+                    reactCalls == 3 &&
                         model.timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().first { it.entry.id == lateRowId }.entry.ownerReaction == "👍"
                 }
 

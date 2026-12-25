@@ -65,6 +65,14 @@ suspend fun LifeAPI.answerReminder(answer: ReminderAnswer): Boolean {
     return answered() ?: answered() ?: false
 }
 
+/** Sends a reaction on a thread entry and requires explicit `{"done": true}` in the JSON response. */
+suspend fun LifeAPI.reactToEntry(entry: Int, emoji: String): Boolean = try {
+    val text = askLife(AskRequest(react = AskRequest.Reaction(entry, emoji)))
+    failingAsLifeError { (wireJson.parseToJsonElement(text).jsonObject["done"] as? JsonPrimitive)?.booleanOrNull == true }
+} catch (_: LifeError) {
+    false
+}
+
 /** A line the session streams before its answer, as far as this phone draws them. */
 sealed interface MainSessionLine {
     /** Where his ask stands before anything thinks: Life has it, or it waits behind his last ask. */
