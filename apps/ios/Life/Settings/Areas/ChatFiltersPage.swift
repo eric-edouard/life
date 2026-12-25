@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The chats he keeps out of his list, one filter each, in his words.
 struct ChatFiltersPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -25,14 +25,14 @@ struct ChatFiltersPage: View {
                     names: Dictionary(
                         filters.map { ($0.id, messaging.caught(by: $0.id).rows.prefix(3).map(\.name)) },
                         uniquingKeysWith: { first, _ in first }),
-                    isOutOfReach: life.isOutOfReach
+                    isOutOfReach: reachability.isOutOfReach
                 ) { door.openSettings(.chatFilter(id: $0), zoom: .system) }
                 .task(id: filters) {
                     for filter in filters where filter.on && filter.caught > 0 {
                         await messaging.caught(by: filter.id).refresh()
                     }
                 }
-            } else if !life.isOutOfReach {
+            } else if !reachability.isOutOfReach {
                 ReadWait(state: list.read)
             }
         }

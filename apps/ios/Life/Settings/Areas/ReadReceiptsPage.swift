@@ -195,7 +195,7 @@ private struct ReceiptsApps: View {
 private struct ReceiptsChoices: View {
     let networks: [ListedReach]
     let network: ListedReach
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(MessagingStore.self) private var messaging
 
     var body: some View {
@@ -215,7 +215,7 @@ private struct ReceiptsChoices: View {
                     SettingsFactRow(title: title, detail: "Not available right now")
                 }
             }
-            .disabled(life.isOutOfReach)
+            .disabled(reachability.isOutOfReach)
             ForEach(
                 MissedRefusals.lines(in: networks, shown: network.source) { list.refusal(.signal($0, $1)) }, id: \.self
             ) {

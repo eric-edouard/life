@@ -12,7 +12,7 @@ struct RecordVoiceSheet: View {
     /// What it says once it learned from this one.
     let saved: (OwnerVoiceStatus) -> Void
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(SyncStore.self) private var sync
     @Environment(PlaybackStore.self) private var playback
     @Environment(OnboardingStore.self) private var onboarding
@@ -23,7 +23,7 @@ struct RecordVoiceSheet: View {
 
     var body: some View {
         RecordVoiceLook(
-            recorder: recorder, known: known, isAway: life.isOutOfReach,
+            recorder: recorder, known: known, isAway: reachability.isOutOfReach,
             isPlaying: playback.playingID == recorder.playbackID, isLoading: clipPlay.isLoading,
             heard: { playback.heardPosition },
             actions: .init(record: record, stop: recorder.stopOrCancel, play: play, save: save, close: close)

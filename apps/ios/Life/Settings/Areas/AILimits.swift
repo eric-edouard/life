@@ -6,7 +6,7 @@ import SwiftUI
 
 /// How much background and agent work may use: every limit dragged where it stands, its name opening the exact number.
 struct AILimitsPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ReadStore<SettingsView>.self) private var settings
 
     var body: some View {
@@ -15,7 +15,7 @@ struct AILimitsPage: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                     ForEach(SettingsMap.limits.compactMap { view.setting($0) }) { AILimitRow(setting: $0) }
                 }
-                .disabled(life.isOutOfReach)
+                .disabled(reachability.isOutOfReach)
             } else {
                 ReadWait(state: settings[""])
             }

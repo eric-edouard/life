@@ -16,14 +16,8 @@ const CONNECTOR = "connector";
 const CONNECTOR_ALLOWED = new Set([CONNECTOR, "maclink"]);
 
 // Shrinking baseline (registered in `scripts/gates/baselines.ts` with full repo-relative paths for `existedAtBase`):
-// these two files were added to `connector/` before this gate existed. Move `AdminAPI.kt` to `answers/` and
-// `ArtifactAPI.kt` to `sealedpage/` (or pass plain values instead of feature types) and delete the entry here.
-const CONNECTOR_FEATURE_EXCEPTIONS: Record<string, string[]> = {
-  "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/AdminAPI.kt":
-    ["answers"],
-  "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ArtifactAPI.kt":
-    ["sealedpage"],
-};
+// zeroed out — `connector/` imports no feature packages.
+const CONNECTOR_FEATURE_EXCEPTIONS: Record<string, string[]> = {};
 
 const PACKAGE_LINE = /^\s*package\s+[^\n]*$/gmu;
 const LIFE_SUBPACKAGE = /\bcom\.ericedouard\.life\.([a-z][a-z0-9_]*)\./gu;
