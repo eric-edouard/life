@@ -31,7 +31,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/host/backups/restore.test.ts": 1,
   "apps/server/src/host/cli-owner-writes.test.ts": 1,
   "apps/server/src/host/commands/bridge-command.test.ts": 1,
-  "apps/server/src/host/http/oauth-lock.test.ts": 1,
+  "apps/server/src/host/connector/oauth-lock.test.ts": 1,
   "apps/server/src/host/bridges/bridges.test.ts": 1,
   "apps/server/src/host/night/nightly.test.ts": 2,
   "apps/server/src/host/setup/init.test.ts": 1,

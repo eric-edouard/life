@@ -114,7 +114,7 @@ class PeopleInstructionsAndAgentWorkTest {
               "exchangeCounts": {"daysByYear":[{"year":2024,"days":12}]}
             }
         """.trimIndent()
-        val decoded = com.ericedouard.life.connector.personNow(payload)!!
+        val decoded = personNow(payload)!!
         assertEquals("Good week", decoded.top?.headline)
         assertTrue(decoded.top?.lately?.single()?.isPrivate == true)
         assertEquals("Year together", decoded.portrait?.picture?.title)

@@ -191,7 +191,7 @@ class ThreadRequestVolumeAndDismissalTest {
         // Incidental metadata changes keep the same signature.
         val askIncidental = askItem(cardV1.copy(pushId = "p2", recommended = "no", edits = listOf("shorter")), at = Instant.parse("2026-12-26T00:00:00Z"))
         // Actionable version or evidence change invalidates dismissal and resurfaces the card.
-        val askV2 = askItem(cardV1.copy(version = "v2"))
+        val askV2 = askItem(cardV1.copy(cardVersion = "v2"))
         val askNewEvidence = askItem(cardV1.copy(context = "Updated Maple contract detail"))
 
         val dismissed = DismissedThreadAppearances(scope = scopeA).dismiss(askV1)

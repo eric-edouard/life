@@ -66,7 +66,7 @@ export function extraDesignDecisionChecksOf({
         .map((name) => app(`Onboarding/${name}`))
         .concat(ui("PhoneCopy"))
         .join("\n");
-      const oauth = read("apps/server/src/host/http/oauth.ts");
+      const oauth = read("apps/server/src/host/connector/oauth.ts");
       const winTray = read("apps/server/src/host/windows/tray.ps1");
       const winSetup = read(
         "apps/server/src/host/windows/setup/setup-steps.js"

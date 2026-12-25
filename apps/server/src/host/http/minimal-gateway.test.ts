@@ -10,6 +10,13 @@ import { z } from "zod";
 
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { connector } from "../connector/connector-http";
+import {
+  createIssuer,
+  createIssuerState,
+  pair,
+  provePairing,
+  SCOPE,
+} from "../connector/oauth";
 import { readOAuthState } from "../connector/oauth-store";
 import { bootGateway } from "../gateway";
 import { hasGatewayStartFailed } from "../health/gateway-start";
@@ -28,13 +35,11 @@ import {
   writeMigrationProgress,
 } from "../updates/recovery-handshake";
 import { checkForUpdate } from "../windows/update";
-import { SCOPE } from "./auth";
 import {
   connectorOriginSafe,
   createPromotableGateway,
   minimalGatewayRoutes,
 } from "./minimal-gateway";
-import { createIssuer, createIssuerState, pair, provePairing } from "./oauth";
 import { publicPortRoutes, serve } from "./server";
 import { createStatusReads } from "./status-reads";
 

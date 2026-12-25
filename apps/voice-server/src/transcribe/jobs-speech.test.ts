@@ -484,7 +484,7 @@ async function wakeBesideBackground(duringDictation: boolean) {
       .run();
     worker.markWake({ end: at + 700, sourceId: SOURCE, start: at + 100 });
     if (duringDictation) {
-      lease = withDictationPriority(() => released);
+      lease = withDictationPriority(() => released, 0);
     }
     worker.poke();
     // Bounded, so a wake that never came fails the expectations, not the test's timeout.
@@ -946,4 +946,67 @@ test("Hey Life on MAI, MAI hears no words in the clip: its local words stay", as
     ["Local", 3],
   ]);
   expect(job.state).toBe("completed");
+});
+
+test("local mode skips VoxLingua107 (X-Languages: 0) while hybrid mode keeps it", async () => {
+  const app = appWith(withHybrid);
+  speech.heard = {
+    durationSeconds: 10,
+    models: {},
+    turns: [turn(0, 10, "0", "en")],
+    words: [said(1, "Hello")],
+  };
+  setSwitches(env.db, { transcriber: "local" });
+  await admitFragment(app, speechAudio(10, 1), 1);
+  await app.s.worker.work();
+  setSwitches(env.db, { transcriber: "hybrid" });
+  await admitFragment(app, speechAudio(10, 2), 20);
+  await app.s.worker.work();
+  expect(speech.languages).toEqual([false, true]);
+});
+
+test("hybrid mode overlaps speaker embedding and the next local block with MAI network wait", async () => {
+  const app = appWith(withHybrid);
+  setSwitches(env.db, { transcriber: "hybrid" });
+  speech.heard = {
+    durationSeconds: 10,
+    models: {},
+    turns: [turn(0, 4, "0", "en"), turn(4, 10, "1", "th")],
+    words: [said(1, "Hello")],
+  };
+  let releaseMai!: () => void;
+  const maiWaiting = new Promise<void>((resolve) => {
+    releaseMai = resolve;
+  });
+  let blocksSeenBeforeMaiReturned = 0;
+  let maiCalls = 0;
+  fake.respond = async () => {
+    maiCalls += 1;
+    if (maiCalls === 1) {
+      // Wait until the second block starts local /transcribe while this MAI call is still in flight.
+      await maiWaiting;
+    }
+    return thaiAnswer();
+  };
+  speech.meanwhile = () => {
+    if (speech.blocks === 2) {
+      blocksSeenBeforeMaiReturned = speech.blocks;
+      releaseMai();
+    }
+  };
+  const aheadCalls: [string, boolean][] = [];
+  app.s.worker.onWakeHeard((job, _predicted, isWake) => {
+    aheadCalls.push([job.id, isWake]);
+  });
+  const first = await admitFragment(app, speechAudio(10, 1), 1);
+  const second = await admitFragment(app, speechAudio(10, 2), 20);
+  await app.s.worker.work();
+
+  expect(blocksSeenBeforeMaiReturned).toBe(2);
+  expect(aheadCalls).toEqual([
+    [first, false],
+    [second, false],
+  ]);
+  expect(jobRow(first).state).toBe("completed");
+  expect(jobRow(second).state).toBe("completed");
 });

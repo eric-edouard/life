@@ -175,4 +175,51 @@ public struct SourceAudio: Sendable {
         }
         return (samples, gaps)
     }
+
+    /// Raw 20 ms Opus packets covering `interval` back to back with exact packet alignment and no gaps or corrupt
+    /// frames, or `nil` when `PreparedAudio` must fall back to PCM decoding (mid-packet quiet cut, gap, or bad packet).
+    public func contiguousOpusPackets(_ interval: Range<CaptureInstant>) async throws -> [Data]? {
+        let packetMillis = CaptureTimeline.packetMillis
+        guard interval.millis > 0, interval.millis % packetMillis == 0 else { return nil }
+        let runs = spans.filter {
+            $0.interval.lowerBound < interval.upperBound && $0.interval.upperBound > interval.lowerBound
+        }
+        .flatMap(\.runs).filter { $0.start < interval.upperBound && $0.end > interval.lowerBound }
+        var cursor = interval.lowerBound
+        var result: [Data] = []
+        result.reserveCapacity(Int(interval.millis / packetMillis))
+        var page: (index: UInt64, packets: [Data])?
+        for run in runs {
+            if page?.index != run.page {
+                guard let stored = try await store.page(PageKey(deviceID: deviceID, index: run.page)),
+                    let packets = try? opusPackets(stored.payload, deviceID: deviceID)
+                else { throw AudioPipelineError.pageChanged(run.page) }
+                page = (run.page, packets)
+            }
+            guard let packets = page?.packets, run.packets.upperBound <= packets.count else {
+                throw AudioPipelineError.pageChanged(run.page)
+            }
+            for (step, position) in run.packets.enumerated() {
+                let start = run.start.advanced(by: Int64(step) * packetMillis)
+                guard start < interval.upperBound else { break }
+                guard start.advanced(by: packetMillis) > interval.lowerBound else { continue }
+                let packet = packets[position]
+                guard start == cursor, Self.isSingle20msOpusFrame(packet) else { return nil }
+                result.append(packet)
+                cursor = cursor.advanced(by: packetMillis)
+            }
+        }
+        return cursor == interval.upperBound ? result : nil
+    }
+
+    /// RFC 6716 TOC check: single-frame (`code == 0`) 20 ms Opus packet (960 samples at 48 kHz), matching the server's
+    /// `packetSamples` and `OggOpusFormat.granuleStepPerPacket`.
+    static func isSingle20msOpusFrame(_ packet: Data) -> Bool {
+        guard let toc = packet.first else { return false }
+        guard toc & 3 == 0 else { return false }
+        let config = toc >> 3
+        if config < 12 { return config % 4 == 1 }
+        if config < 16 { return config % 2 == 1 }
+        return config % 4 == 3
+    }
 }

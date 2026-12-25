@@ -8,8 +8,8 @@ POST /embed-ranges  body: Ogg Opus (any rate or channels, up to 16 MB). Headers 
               Optional X-Early: 1: each embedding is kept in memory, by a digest of its samples, for 60 s after
               its last use (at most 32), so the same audio asked for again isn't compared again.
 POST /transcribe    body: one block's audio, as above. Header X-Identity-Secret.
-              Optional X-Early: 1 (a "Hey Life" heard while he still talks): no language or scores, which it
-              doesn't use.
+              Optional X-Early: 1 (a "Hey Life" heard while he still talks) or X-Languages: 0 (local-only mode):
+              skips VoxLingua107 language scoring, which the caller doesn't use.
               -> {durationSeconds, turns: [{start, end, speaker, language, scores}], words: [{start, end,
                   text}], models: {name: "id@revision"}}
                   turns: Nemotron 3's speaker turns in time order, one speaker's joined across a
@@ -215,6 +215,7 @@ dictation_active = 0
 # Seconds the worker's background work has spent paused for interactive work, in all: WAIT_SECONDS excludes them.
 paused_seconds = 0.0
 paused_since: float | None = None  # when the pause under way began
+paused_waiters = 0  # concurrent background threads paused on interactive_cond (parallel MLX can pause two at once)
 parakeet_lock = threading.RLock()
 voxlingua_lock = threading.RLock()
 speaker_lock = threading.RLock()
@@ -255,19 +256,23 @@ def interactive_gate(dictation: bool = False):
 
 
 def wait_for_interactive_clear(dictation_only: bool = False):
-    global paused_seconds, paused_since
+    global paused_seconds, paused_since, paused_waiters
     with interactive_cond:
         if (dictation_active if dictation_only else interactive_active) == 0:
             return
         if not dictation_only:  # background work, on the worker: its pause is left out of WAIT_SECONDS
-            paused_since = time.monotonic()
+            if paused_waiters == 0:
+                paused_since = time.monotonic()
+            paused_waiters += 1
         try:
             while (dictation_active if dictation_only else interactive_active) > 0:
                 interactive_cond.wait()
         finally:
             if not dictation_only:
-                paused_seconds += time.monotonic() - paused_since
-                paused_since = None
+                paused_waiters -= 1
+                if paused_waiters == 0 and paused_since is not None:
+                    paused_seconds += time.monotonic() - paused_since
+                    paused_since = None
 
 
 def paused_total() -> float:
@@ -1045,26 +1050,67 @@ def transcribe(
     models: Models, samples, *, preemptible: bool = True, languages: bool = True, gone=lambda: False
 ) -> dict:
     """Background (`preemptible`) yields to every interactive request between steps; interactive yields to
-    dictation alone."""
-    turns = exclusive(
-        speaker_segments(models, samples, preemptible, yield_to_dictation=not preemptible, gone=gone)
-    )
-    for turn in turns:
-        wait_for_interactive_clear(dictation_only=not preemptible)
-        stop_if(gone)
-        piece = samples[int(turn["start"] * SAMPLE_RATE) : int(turn["end"] * SAMPLE_RATE)]
-        judged = languages and piece.size >= LANGUAGE_MIN_SECONDS * SAMPLE_RATE
-        turn["language"], turn["scores"] = language(models, piece) if judged else (None, None)
+    dictation alone. On Apple Silicon (MLX) when memory isn't short, Parakeet (GPU) runs alongside Nemotron and
+    VoxLingua (CPU) since they use separate hardware and independent inputs."""
+    parallel_gpu = getattr(models, "_runtime", None) == "mlx" and not short_of_memory()
+    parakeet_result: list[list[tuple[str, float, float]]] = []
+    parakeet_error: list[BaseException] = []
+    abort = threading.Event()
+    stopped = lambda: gone() or abort.is_set()
+
+    def run_parakeet():
+        try:
+            parakeet_result.append(
+                parakeet_tokens_sliced(
+                    models,
+                    samples,
+                    yield_to_interactive=preemptible,
+                    yield_to_dictation=not preemptible,
+                    gone=stopped,
+                )
+            )
+        except BaseException as error:
+            parakeet_error.append(error)
+            abort.set()
+
+    parakeet_thread = threading.Thread(target=run_parakeet, daemon=True) if parallel_gpu else None
+    if parakeet_thread is not None:
+        parakeet_thread.start()
+    try:
+        turns = exclusive(
+            speaker_segments(models, samples, preemptible, yield_to_dictation=not preemptible, gone=stopped)
+        )
+        for turn in turns:
+            wait_for_interactive_clear(dictation_only=not preemptible)
+            stop_if(stopped)
+            piece = samples[int(turn["start"] * SAMPLE_RATE) : int(turn["end"] * SAMPLE_RATE)]
+            judged = languages and piece.size >= LANGUAGE_MIN_SECONDS * SAMPLE_RATE
+            turn["language"], turn["scores"] = language(models, piece) if judged else (None, None)
+    except BaseException as error:
+        abort.set()
+        if parakeet_thread is not None:
+            parakeet_thread.join()
+        if isinstance(error, CallerGone) and parakeet_error and not gone():
+            raise parakeet_error[0] from None
+        raise
+    if parakeet_thread is not None:
+        parakeet_thread.join()
+        if parakeet_error:
+            raise parakeet_error[0]
+        tokens = parakeet_result[0]
+    else:
+        tokens = parakeet_tokens_sliced(
+            models, samples, yield_to_interactive=preemptible, yield_to_dictation=not preemptible,
+            gone=gone,
+        )
     return {
         "durationSeconds": samples.size / SAMPLE_RATE,
-        "models": {name: provenance(name) for name in ("nemotron", "voxlingua", "parakeet")},
+        "models": {
+            name: provenance(name)
+            for name in (("nemotron", "voxlingua", "parakeet") if languages else ("nemotron", "parakeet"))
+        },
         "turns": turns,
-        "words": words_of(
-            parakeet_tokens_sliced(
-                models, samples, yield_to_interactive=preemptible, yield_to_dictation=not preemptible,
-                gone=gone,
-            )
-        ),
+        "words": words_of(tokens),
     }
 
 
@@ -1417,6 +1463,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, heard)
             if self.path in ("/transcribe", "/owner-voice"):
                 setup = self.path == "/owner-voice"
+                languages = not early and self.headers.get("X-Languages") != "0"
                 samples = read_audio(body, setup=True) if setup else read_audio(body)
                 if setup or priority == "interactive":
                     if self.models is None:
@@ -1426,12 +1473,13 @@ class Handler(BaseHTTPRequestHandler):
                             if self.caller_gone():
                                 return None
                             heard = (owner_voice(self.models, samples) if setup
-                                     else transcribe(self.models, samples, preemptible=False))
+                                     else transcribe(self.models, samples, preemptible=False,
+                                                     **({} if languages else {"languages": False})))
                     except Exception as error:
                         return self.reply(500, {"error": type(error).__name__})
                     return self.reply(200, heard)
                 return self.run(
-                    lambda models: transcribe(models, samples, languages=not early, gone=self.caller_gone),
+                    lambda models: transcribe(models, samples, languages=languages, gone=self.caller_gone),
                     lambda heard: heard, priority)
             clips = clips_of(read_audio(body), parse_ranges(self.headers.get("X-Ranges", "")))
         except ValueError as error:

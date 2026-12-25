@@ -2,14 +2,14 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
-import type { Admitted } from "./auth";
 import {
   createComputerScreen,
   ScreenBatch,
   ScreenClipboardWrite,
-} from "./computer-screen";
-import { directOverMacLink, isOverMacLink } from "./mac-link";
+} from "../connector/computer-screen";
+import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
+import { directOverMacLink, isOverMacLink } from "../connector/mac-link";
+import type { Admitted } from "./auth";
 import { isHisPhone, signInJsonOf } from "./sign-in-routes";
 
 // His computer on his phone (his "full on, full permission" of 22 Dec 2026): `GET /computer-screen` streams it and

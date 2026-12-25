@@ -546,7 +546,7 @@ describe("check-scope 10", () => {
     expect(reads).toContain("life/server_enums.json");
     // Life.app's test pins two file names; nothing of Kit's names a server source.
     expect(reads.filter((file) => file.endsWith(".ts"))).toStrictEqual([
-      "http/oauth.ts",
+      "connector/oauth.ts",
       "setup/init.ts",
     ]);
     expect(targets["swift test"]("fixtures/wire/life/server_enums.json")).toBe(

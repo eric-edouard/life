@@ -18,7 +18,10 @@ test("cross-process oauth.json updates serialize under the lock without losing p
     LIFE_STATE_DIR: stateDir,
     NODE_ENV: "production",
   };
-  const oauthMod = join(LIFE_CODE_DIR, "apps/server/src/host/http/oauth.ts");
+  const oauthMod = join(
+    LIFE_CODE_DIR,
+    "apps/server/src/host/connector/oauth.ts"
+  );
   const lockMod = join(LIFE_CODE_DIR, "apps/server/src/core/lock.ts");
   const secretMod = join(LIFE_CODE_DIR, "apps/server/src/core/secret.ts");
   const phoneA = "a".repeat(64);

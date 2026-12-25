@@ -12,6 +12,7 @@ import com.ericedouard.life.settings.agents.AgentsContent
 import com.ericedouard.life.settings.agents.AgentsRow
 import com.ericedouard.life.settings.ai.AiAccountsPage
 import com.ericedouard.life.settings.ai.AiChoiceContent
+import com.ericedouard.life.settings.ai.AiScopesRows
 import com.ericedouard.life.settings.ai.AiUsageArea
 import com.ericedouard.life.settings.networks.ChatFiltersContent
 import com.ericedouard.life.settings.networks.ChatFiltersRow

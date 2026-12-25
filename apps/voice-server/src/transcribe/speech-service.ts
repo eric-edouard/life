@@ -284,12 +284,13 @@ export async function embedRanges(
 }
 
 // A block's turns, languages and words (route-turns.ts decides what goes to MAI). `signal`: its
-// caller left.
+// caller left. `languages: false` skips VoxLingua107 when local-only mode won't route turns.
 export async function transcribeBlock(
   config: TranscriptionConfig,
   ogg: Uint8Array,
   signal?: AbortSignal,
-  priority: SpeechPriority = "ordinary"
+  priority: SpeechPriority = "ordinary",
+  { languages = true }: { languages?: boolean } = {}
 ): Promise<{ heard: Heard } | Unanswered> {
   if (priority === "ordinary" && isDictationPriorityActive()) {
     return { error: "identity_busy", retryAfter: "2" };
@@ -299,6 +300,7 @@ export async function transcribeBlock(
     headers: {
       ...(priority === "interactive" && { "X-Priority": "interactive" }),
       ...(priority === "early" && { "X-Early": "1" }),
+      ...(!languages && { "X-Languages": "0" }),
     },
     signal,
   });

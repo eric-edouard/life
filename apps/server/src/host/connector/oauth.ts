@@ -14,8 +14,8 @@ import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
 import { digest, sha256Hasher } from "../../core/hash";
 import { same } from "../../core/secret";
-import { HEADERS, TOKENS, text } from "../connector/connector-http";
-import type { Stored } from "../connector/oauth-store";
+import { HEADERS, TOKENS, text } from "./connector-http";
+import type { Stored } from "./oauth-store";
 import {
   isPhoneClient,
   PAIRING_TRIES,
@@ -23,8 +23,9 @@ import {
   readOAuthState as read,
   updateOAuthState as update,
   withOAuthState as withState,
-} from "../connector/oauth-store";
-import { SCOPE } from "./auth";
+} from "./oauth-store";
+
+export const SCOPE = "life:read";
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under
 // `<origin>/auth`. An app is approved by a pairing code Life shows (Life's menu, "Pair an app"):
