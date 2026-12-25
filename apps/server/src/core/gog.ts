@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { cached } from "./cached";
 import { HOUR, MIN } from "./clock";
 import { readJson, writeJson, writeWhole } from "./files";
@@ -263,24 +265,45 @@ let isAccountsReadFailed = false;
 export const wasLastAccountsReadFailed = () => isAccountsReadFailed;
 
 const ACCOUNTS_MS = 5 * MIN;
+const cachedGoogleAccountsSchema = z.object({
+  accounts: z.array(
+    z.object({
+      address: z.string().min(1),
+      isUnchecked: z.literal(true).optional(),
+      scopes: z.array(z.string()),
+      valid: z.boolean(),
+    })
+  ),
+  revision: z.string(),
+});
 let latestAccounts: GoogleAccount[] | undefined;
+let latestAccountsRevision: string | undefined;
 
 /**
  * The accounts gog holds under Life's OAuth client, each with whether its token still works and the scopes gog reports:
  * one read per 5 minutes, its answer also kept for the callers that can't wait (`latestGoogleAccounts`). A read that
  * fails is logged and reads as no accounts: a status read never throws.
  */
-export function readGoogleAccounts(): Promise<GoogleAccount[]> {
+export function readGoogleAccounts(run?: GogRunner): Promise<GoogleAccount[]> {
   const revision = readGoogleConsentRevision();
   return cached(
     "gog accounts",
     ACCOUNTS_MS,
     async () => {
-      const read = await readAccountsNow();
+      const read = await readAccountsNow(run);
       if (revision === readGoogleConsentRevision()) {
         latestAccounts = read;
+        latestAccountsRevision = revision;
         if (!isAccountsReadFailed) {
-          writeJson(GOOGLE_ACCOUNTS_CACHE, { accounts: read, revision });
+          try {
+            writeJson(GOOGLE_ACCOUNTS_CACHE, { accounts: read, revision });
+          } catch (error) {
+            log("source.read", {
+              ...errorOf(error),
+              ok: false,
+              source: "google accounts cache",
+            });
+          }
         }
       }
       return read;
@@ -322,31 +345,36 @@ export function readAccountsShortOfGrant(
 export const latestGoogleAccounts = () => latestGoogleAccountsIfRead() ?? [];
 /** The same, or none before gog's first answer for the current consent revision: unknown, not "no account". */
 export const latestGoogleAccountsIfRead = (): GoogleAccount[] | undefined => {
-  if (latestAccounts !== undefined) {
+  const revision = readGoogleConsentRevision();
+  if (latestAccounts !== undefined && latestAccountsRevision === revision) {
     return latestAccounts;
   }
-  const stored = readJson<{
-    accounts?: GoogleAccount[];
-    revision?: string;
-  }>(GOOGLE_ACCOUNTS_CACHE);
-  if (stored?.accounts && stored.revision === readGoogleConsentRevision()) {
-    latestAccounts = stored.accounts;
+  latestAccounts = undefined;
+  latestAccountsRevision = undefined;
+  const parsed = cachedGoogleAccountsSchema.safeParse(
+    readJson<unknown>(GOOGLE_ACCOUNTS_CACHE)
+  );
+  if (parsed.success && parsed.data.revision === revision) {
+    latestAccounts = parsed.data.accounts;
+    latestAccountsRevision = revision;
     return latestAccounts;
   }
   return undefined;
 };
 
-async function readAccountsNow() {
+async function readAccountsNow(run?: GogRunner) {
   isAccountsReadFailed = false;
   // No password means no keyring yet, so no account: the first `connectGoogle` makes it, and until then this is no call.
   if (!gogKeyringPassword()) {
     return [];
   }
   try {
-    const answer: AccountsAnswer = await gogJson("auth", undefined, [
-      "list",
-      "--check",
-    ]);
+    const answer: AccountsAnswer = await gogJson(
+      "auth",
+      undefined,
+      ["list", "--check"],
+      run
+    );
     return googleAccountsOf(answer);
   } catch (e) {
     log("source.read", {

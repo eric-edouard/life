@@ -193,13 +193,13 @@ it("junked-mail-closes-matter: a later reading's source counts, and one mail sti
   ).toEqual([]);
 });
 
-it("junked-mail-closes-matter: closes a matter resting on a Gmail message moved to spam or trash", () => {
+it("junked-mail-closes-matter: closes a matter resting on a Gmail message moved to spam or trash", async () => {
   const GMAIL_SCAM = {
     at: "2026-12-01T10:00:00.000Z",
     ref: "msg:gmail|gmail:th-scam/<scam@fake.test>",
   };
   const file = logWith({ matter_00000000a006: [GMAIL_SCAM] });
-  const closed = closeJunkedMatters(
+  const closed = await closeJunkedMatters(
     matters(file),
     (ids) =>
       new Set(ids.filter((id) => id === "gmail:th-scam/<scam@fake.test>")),

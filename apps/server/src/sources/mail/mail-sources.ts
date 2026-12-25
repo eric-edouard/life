@@ -13,7 +13,7 @@ import {
   readGmailSentTo,
   readSkippedGmail,
 } from "./gmail-archive";
-import { copyGmail, hasCopiedGmail, readSkippedGmail } from "./gmail-copy";
+import { copyGmail, hasCopiedGmail } from "./gmail-copy";
 import { gmailSend } from "./gmail-send";
 import {
   incomingMail,
@@ -118,15 +118,11 @@ export const gmailSource: Descriptor = {
     },
   },
   junkMail: {
-    idOfMessage: (message) => message,
-    readSkipped: (ids) => readSkippedGmail(ids),
-  },
-  kind: "mail",
-  junkMail: {
     // A Gmail message's stored message is `gmail:<thread>/<Message-ID>`.
     idOfMessage: (message) => message,
     readSkipped: (ids) => readSkippedGmail(ids),
   },
+  kind: "mail",
   label: "Gmail",
   onMap: {
     about: "Your Gmail accounts, sent and received.",

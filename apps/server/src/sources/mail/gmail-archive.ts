@@ -146,11 +146,15 @@ export function gmailMessageIds(
 }
 
 const JUNK_LABELS = new Set(["SPAM", "TRASH"]);
+const JUNK_CALL_CAP = 20;
+const JUNK_BUDGET_MS = 15_000;
+const JUNK_CONSECUTIVE_FAILURES_MAX = 3;
 
 /**
  * Of Gmail's ids (`gmail:<thread>/<Message-ID>`), those Gmail now labels `SPAM` or `TRASH` (checked live via gog
- * `--readonly` against the account that archived each message). Errors leave the id unskipped so offline or revoked
- * runs never wrongly close a matter.
+ * `--readonly` against the account that archived each message). Bounded by a per-run cap, an overall wall-clock budget,
+ * and consecutive-failure bail-out; errors leave the id unskipped so offline or revoked runs never wrongly close a
+ * matter.
  */
 export async function readSkippedGmail(
   ids: readonly string[],
@@ -174,6 +178,9 @@ export async function readSkippedGmail(
       "select account, eventId from messages where id = ?1 and chat = ?2 limit 1"
     );
     for (const t of targets) {
+      if (rows.length >= JUNK_CALL_CAP) {
+        break;
+      }
       const row = find.get(t.key, t.chat);
       if (row?.eventId) {
         rows.push({
@@ -188,20 +195,31 @@ export async function readSkippedGmail(
   } finally {
     db.close();
   }
+  const deadline = Date.now() + JUNK_BUDGET_MS;
+  let consecutiveFailures = 0;
   for (const row of rows) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      break;
+    }
     try {
       const got = await gogJson<{ message?: { labelIds?: string[] } }>(
         "gmail",
         row.account,
-        ["get", row.eventId, "--readonly"],
+        ["get", row.eventId, "--format=metadata", "--readonly"],
         run,
-        GMAIL_CALL_MS
+        Math.min(GMAIL_CALL_MS, remaining)
       );
+      consecutiveFailures = 0;
       if (got.message?.labelIds?.some((l) => JUNK_LABELS.has(l))) {
         skipped.add(row.id);
       }
     } catch (error) {
       log("source.read", { ...errorOf(error), ok: false, source: "gmail" });
+      consecutiveFailures += 1;
+      if (consecutiveFailures >= JUNK_CONSECUTIVE_FAILURES_MAX) {
+        break;
+      }
     }
   }
   return skipped;

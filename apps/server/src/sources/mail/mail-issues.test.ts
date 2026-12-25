@@ -334,4 +334,68 @@ describe("#2588: Gmail junkMail marks messages moved to SPAM or TRASH", () => {
     );
     expect([...skipped].sort()).toEqual([spamId, trashId].sort());
   });
+
+  it("caps calls per run, bails out on consecutive failures, and stops when the wall-clock budget expires", async () => {
+    const archive = tempDir("gmail-junk-bounds-");
+    const g = fakeGog();
+    const ids = Array.from({ length: 25 }, (_, i) => `m${i}`);
+    g.live.set(ME, ids);
+    for (const id of ids) {
+      g.messages.set(id, got(id));
+    }
+    setSystemTime(T0);
+    await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
+    const gmailIds = ids.map(
+      (id) => `gmail:th-${id}/${id}.mid@mail.example.com`
+    );
+
+    // Per-run cap: 25 targets stops at 20 gog calls and passes --format=metadata.
+    let capCalls = 0;
+    const seenArgs: string[][] = [];
+    const capSkipped = await readSkippedGmail(gmailIds, {
+      archive,
+      run: (cmd) => {
+        capCalls += 1;
+        seenArgs.push(cmd);
+        return Promise.resolve({
+          ...ok,
+          stdout: JSON.stringify({ message: { labelIds: ["SPAM"] } }),
+        });
+      },
+    });
+    expect(capCalls).toBe(20);
+    expect(capSkipped.size).toBe(20);
+    expect(seenArgs[0]).toContain("--format=metadata");
+
+    // Consecutive-failure bail-out: stops after 3 failures instead of trying all remaining messages.
+    let failCalls = 0;
+    const failSkipped = await readSkippedGmail(gmailIds.slice(0, 6), {
+      archive,
+      run: () => {
+        failCalls += 1;
+        return Promise.resolve({ ...ok, code: 1, stderr: "offline" });
+      },
+    });
+    expect(failCalls).toBe(3);
+    expect(failSkipped.size).toBe(0);
+
+    // Wall-clock budget: once 15s elapses, no further gog calls run and each timeout is clamped to remaining budget.
+    let budgetCalls = 0;
+    const timeouts: number[] = [];
+    setSystemTime(T0);
+    await readSkippedGmail(gmailIds.slice(0, 5), {
+      archive,
+      run: (_cmd, o) => {
+        budgetCalls += 1;
+        timeouts.push(o.timeout);
+        setSystemTime(T0 + 16_000);
+        return Promise.resolve({
+          ...ok,
+          stdout: JSON.stringify({ message: { labelIds: ["INBOX"] } }),
+        });
+      },
+    });
+    expect(budgetCalls).toBe(1);
+    expect(timeouts[0]).toBeLessThanOrEqual(15_000);
+  });
 });
