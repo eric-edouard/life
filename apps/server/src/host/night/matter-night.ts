@@ -8,10 +8,12 @@ import { closeJunkedMatters } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
-import { runMatterArrival } from "../../memory/observer/matter-arrival";
 import { showEpisodesToMatters } from "../../memory/observer/matter-episodes";
-import { sweepMatters } from "../../memory/observer/matter-sweep";
-import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
+import {
+  lookAtOwnerSteps,
+  runMatterArrival,
+  sweepMatters,
+} from "../../memory/observer/matter-sweep";
 import { readPeople } from "../../memory/people/read-people";
 import {
   headroomEveryFiveMinutes,

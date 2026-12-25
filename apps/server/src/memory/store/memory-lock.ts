@@ -111,3 +111,6 @@ export async function unlockedFor<T>(run: () => Promise<T>, retake = RETAKE) {
   }
   return outcome.value;
 }
+
+export { commitMemory } from "./commit-memory";
+export { openProjection } from "./projection";

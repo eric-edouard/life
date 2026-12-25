@@ -31,7 +31,7 @@ import {
   loadTruth,
 } from "../../memory/identity/read-truth";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
-import { commitMemory } from "../../memory/store/commit-memory";
+import { commitMemory } from "../../memory/store/memory-lock";
 import { PERSON } from "../../memory/units/units";
 import { slug } from "../../records/fields";
 import { INFERRED_PREFIX } from "../../records/inferred-person";

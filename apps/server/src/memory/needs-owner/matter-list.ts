@@ -677,3 +677,5 @@ const ownerHeldIdsOf = (stored: readonly Pick<MatterNow, "id" | "control">[]) =>
   new Set(stored.flatMap((m) => (m.control === "owner" ? [m.id] : [])));
 
 export { withPayeeAccountsOf } from "./your-move";
+
+export { shownClipsForQueueOf, shownClipsOf } from "./voice-owner-requests";

@@ -9,7 +9,7 @@ import type {
 import { readInstructions } from "../../memory/matters/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { applyInstruction } from "../../memory/matters/matter-direct";
-import { readInstructionsView } from "../../memory/reads/instructions-view";
+import { readInstructionsView } from "../../memory/reads/memory-holdings";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { deletionThreadReads } from "../life-thread/life-thread";
 import { hostObserverReaders } from "../matters/observer-readers";

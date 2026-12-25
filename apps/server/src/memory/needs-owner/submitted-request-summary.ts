@@ -10,7 +10,6 @@ import { needsShownOf } from "../asks/needs";
 import { shownReviewFilesOf } from "../asks/review-files";
 import { readCachedAskVisual } from "../owner-requests/ask-visual-cache";
 import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
-import { notSentOf } from "../owner-requests/owner-request-after-answer";
 import type {
   RequestVersionAction,
   RequestVersionClosure,
@@ -25,6 +24,7 @@ import {
 import {
   isPlainNoOf,
   isRevisingOf,
+  notSentOf,
   readAll,
 } from "../owner-requests/submitted-request-state";
 import type { MatterId } from "./owner-request-context";

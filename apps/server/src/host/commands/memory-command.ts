@@ -8,7 +8,7 @@ import { OwnerInstruction } from "../../memory/matters/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { applyRuleToOpenMatters } from "../../memory/matters/matter-direct";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
-import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
+import { lookAtOwnerSteps } from "../../memory/observer/matter-sweep";
 import {
   OwnerAnswerInput,
   ownerRequestsText,
@@ -18,10 +18,14 @@ import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-re
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { readPlacesVisited } from "../../memory/people/read-people";
 import { changeFeed, readObservation } from "../../memory/reads/changes";
-import { openById } from "../../memory/reads/open-by-id";
-import { area, topicsOf } from "../../memory/reads/read-area-page";
-import { day } from "../../memory/reads/read-day";
-import { readSourceUse, sourceUseText } from "../../memory/reads/source-use";
+import {
+  area,
+  day,
+  openById,
+  readSourceUse,
+  sourceUseText,
+  topicsOf,
+} from "../../memory/reads/memory-holdings";
 import { runs } from "../../memory/runs/run-log";
 import { nightLocked } from "../../memory/store/memory-lock";
 import { isDay } from "../../memory/time/zone-time";

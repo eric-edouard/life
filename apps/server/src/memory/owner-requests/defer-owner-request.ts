@@ -275,7 +275,7 @@ export function readLaterUntil(now = clock()) {
 }
 
 export { effectiveAskAgainAtOf } from "./later-time";
-export { sinceOf } from "./owner-request-send";
+export { sinceOf } from "./submitted-request-state";
 export { ownerRequestsText } from "./owner-request-text";
 export {
   OwnerAnswerFields,

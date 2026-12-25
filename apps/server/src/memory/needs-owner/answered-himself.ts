@@ -8,10 +8,12 @@ import type { HisMail } from "../owner-requests/draft-ask";
 import { readHisMailTo } from "../owner-requests/draft-ask";
 import { isSameChat, ownIdsOf } from "../owner-requests/draft-contest";
 import { wroteSince } from "../owner-requests/draft-send";
-import { sinceOf } from "../owner-requests/owner-request-send";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import { withdrawnOf } from "../owner-requests/submitted-request-events";
-import { isSendingOf } from "../owner-requests/submitted-request-state";
+import {
+  isSendingOf,
+  sinceOf,
+} from "../owner-requests/submitted-request-state";
 import { readOpenSubmittedRequestsWithClosure } from "../owner-requests/submitted-requests";
 import { enabledSources } from "../units/sources";
 import { appendWithdrawals } from "./submit-owner-request";

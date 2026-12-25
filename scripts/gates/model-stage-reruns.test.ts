@@ -110,7 +110,7 @@ const MODEL_STAGES: readonly Stage[] = [
     stage: "conversation-summaries",
   },
   {
-    file: "memory/people/exchange-reads.ts",
+    file: "memory/people/mentions-writer.ts",
     key: "each finished exchange's key and prompt",
     prompts: ["memory-mentions.v2"],
     rerun:

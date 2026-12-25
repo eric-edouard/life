@@ -21,24 +21,26 @@ import {
   nextStepNow,
   readMatterRecords,
 } from "../../memory/matters/matters";
-import { openAgentQuestions } from "../../memory/needs-owner/matter-list";
 import {
+  openAgentQuestions,
   shownClipsForQueueOf,
   shownClipsOf,
-} from "../../memory/needs-owner/voice-owner-requests";
+} from "../../memory/needs-owner/matter-list";
 import { extract } from "../../memory/observations/extract";
 import { learnSkills } from "../../memory/observer/learn-skills-writer";
 import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import { pages } from "../../memory/pages/pages";
 import { projectSituations } from "../../memory/pages/project-situations";
 import { situations } from "../../memory/pages/situations";
-import { closeness } from "../../memory/people/closeness-writer";
-import { writeContactPeople } from "../../memory/people/contact-people-writer";
 import { NIGHT_CALLS } from "../../memory/people/conversation-summaries";
-import { conversationSummaries } from "../../memory/people/conversation-summaries-writer";
-import { writeExchangeCounts } from "../../memory/people/exchange-counts-writer";
-import { exchangeReads } from "../../memory/people/exchange-reads";
-import { writeMentions } from "../../memory/people/mentions-writer";
+import {
+  closeness,
+  conversationSummaries,
+  exchangeReads,
+  writeContactPeople,
+  writeExchangeCounts,
+  writeMentions,
+} from "../../memory/people/mentions-writer";
 import {
   VOICE_CARD_CALLS,
   VOICE_NAMING_CALLS,
@@ -52,9 +54,13 @@ import { unlockedFor } from "../../memory/store/memory-lock";
 import { dayNow, lastDays } from "../../memory/time/zone-store";
 import { isDay } from "../../memory/time/zone-time";
 import type { Evidence } from "../../memory/units/gather";
-import { DAYS, gather, hearChatVoiceNotes } from "../../memory/units/gather";
-import { rebuildPassages } from "../../memory/units/passage-rebuild";
-import { writeRecordedDays } from "../../memory/units/recorded-days-writer";
+import {
+  DAYS,
+  gather,
+  hearChatVoiceNotes,
+  rebuildPassages,
+  writeRecordedDays,
+} from "../../memory/units/gather";
 import { listening } from "../../memory/units/sources";
 import { publishUnits } from "../../memory/units/unit-writer";
 import {

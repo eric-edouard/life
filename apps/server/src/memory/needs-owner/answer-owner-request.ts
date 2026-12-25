@@ -758,3 +758,5 @@ export async function answerRequestForOwner(
 
 export type { EndByHisWord, LookForDone } from "./answer-submitted-request";
 export { resolveOptionClosureOf } from "./owner-request-context";
+
+export { withdrawDraftsAnsweredInChat } from "./answered-himself";

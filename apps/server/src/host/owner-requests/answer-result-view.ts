@@ -20,7 +20,6 @@ import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import type { OwnerAnswer } from "../../memory/needs-owner/answer-owner-request";
 import { LATER } from "../../memory/needs-owner/answer-owner-request";
 import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
-import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
   SendFailed,
@@ -39,6 +38,7 @@ import {
   actDueOf,
   actOutcomeOf,
   draftReplyOutcomeOf,
+  notSentOf,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { atOrganizationPairOf } from "../../memory/people/at-organization";

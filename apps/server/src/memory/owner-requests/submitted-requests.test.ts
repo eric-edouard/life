@@ -16,9 +16,9 @@ import { cursorAt, isSendable } from "../asks/draft";
 import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import * as draftSendParts from "./draft-send-parts";
-import { notSentOf } from "./owner-request-after-answer";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { OWNER_REQUESTS } from "./submitted-request-events";
+import { notSentOf } from "./submitted-request-state";
 import { lapsedBetween, settledBetween } from "./submitted-request-windows";
 import { agentQuestionsNow } from "./submitted-requests";
 

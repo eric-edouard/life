@@ -440,3 +440,11 @@ export { readMentions } from "./mentions";
 export { readPlacesVisited } from "./places";
 export { samePersonPairOf } from "./same-person";
 export { voicePersonOf } from "./who";
+
+export {
+  EXCHANGE_BATCH_CHARS,
+  EXCHANGE_ENDS_AFTER,
+  batchLines,
+  charsOf,
+  exchangesOf,
+} from "./exchanges";

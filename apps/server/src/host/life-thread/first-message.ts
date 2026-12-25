@@ -60,8 +60,13 @@ import { readOwnerSituationNow } from "../../memory/pages/situation-reads";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { lifeRefsOf } from "../../memory/refs/refs";
-import { meContext } from "../../memory/runs/model-context";
-import { begin, inputsOf, isDue, readsOf } from "../../memory/runs/run";
+import {
+  begin,
+  inputsOf,
+  isDue,
+  meContext,
+  readsOf,
+} from "../../memory/runs/run";
 import {
   dayNow,
   dayStart,

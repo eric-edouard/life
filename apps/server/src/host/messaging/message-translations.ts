@@ -31,7 +31,7 @@ import {
   readOwnerLanguages,
   readTranslateInto,
 } from "../../memory/identity/languages";
-import { openProjection } from "../../memory/store/projection";
+import { openProjection } from "../../memory/store/memory-lock";
 import type { ChatMessage, MessageTranslation } from "../../wire/chat-message";
 import { voiceNoteOf } from "../../wire/chat-message";
 import type { ChatFoldNow } from "./chat-fold";

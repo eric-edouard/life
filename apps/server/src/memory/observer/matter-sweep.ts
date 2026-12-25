@@ -489,3 +489,8 @@ export async function sweepMatters(opts: {
       ),
   };
 }
+
+export { runMatterArrival } from "./matter-arrival";
+export { lookAtOwnerSteps } from "./owner-step-look";
+export type { ObserverReaders } from "./matter-observer-readers";
+export { defaultObserverReaders } from "./matter-observer-readers";

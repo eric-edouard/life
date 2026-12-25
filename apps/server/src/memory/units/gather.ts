@@ -280,3 +280,7 @@ export async function voiceUnits(store: Store, since: Date, truth: Truth) {
     have,
   };
 }
+
+export { prepareHistoricalZones } from "./historical-zones";
+export { rebuildPassages } from "./passage-rebuild";
+export { writeRecordedDays } from "./recorded-days-writer";

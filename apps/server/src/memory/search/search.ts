@@ -721,3 +721,12 @@ export async function readSituations(
     )
   );
 }
+
+export { openScreenWords, screenWordsFound } from "./screen-words-read";
+export type { IndexedSource } from "./chat-search-index";
+export {
+  ChatSearchCursor,
+  chatsNamedOf,
+  indexChatsOnce,
+  searchChatIndex,
+} from "./chat-search-index";

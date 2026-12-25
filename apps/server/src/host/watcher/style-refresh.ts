@@ -11,19 +11,19 @@ import {
 } from "../../memory/communication-styles/communication-style-read";
 import type { StyleMade } from "../../memory/communication-styles/communication-styles";
 import { makeCommunicationStyle } from "../../memory/communication-styles/communication-styles";
-import { dropStyleWants } from "../../memory/communication-styles/record-style-wants";
+import type { StyleWant } from "../../memory/communication-styles/record-style-wants";
+import {
+  STYLE_WANTS,
+  WANT_KEPT,
+  dropStyleWants,
+  readStyleWants,
+} from "../../memory/communication-styles/record-style-wants";
 import type { StylePeople } from "../../memory/communication-styles/style-samples";
 import {
   chatOfRef,
   messagingOfSource,
   readStylePeople,
 } from "../../memory/communication-styles/style-samples";
-import type { StyleWant } from "../../memory/communication-styles/style-wants";
-import {
-  STYLE_WANTS,
-  WANT_KEPT,
-  readStyleWants,
-} from "../../memory/communication-styles/style-wants";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   OWNER_REQUESTS,

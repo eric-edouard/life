@@ -11,7 +11,7 @@ import { MIN } from "../../core/clock";
 import { readLinesReverse } from "../../core/file-lines";
 import { parseJsonlLine } from "../../core/jsonl";
 import { AGENT_ACTS } from "../../core/paths";
-import { readStoredAppointments } from "../../memory/appointments/appointments";
+import { readStoredAppointments } from "../../memory/appointments/calendar-events";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import {
   CORRECTION_NON_REF_FIELDS,

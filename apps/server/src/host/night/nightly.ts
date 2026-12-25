@@ -12,8 +12,11 @@ import { convertInstructionsAtStart } from "../../memory/matters/convert-instruc
 import { readMatterBook } from "../../memory/matters/matters";
 import { readBirthdaysNear } from "../../memory/people/details";
 import { readPeople } from "../../memory/people/read-people";
-import { screenLine } from "../../memory/reads/screen-blocks";
-import { readSourceUse, sourceUseLine } from "../../memory/reads/source-use";
+import {
+  readSourceUse,
+  screenLine,
+  sourceUseLine,
+} from "../../memory/reads/memory-holdings";
 import type { Metered, RunRecorder } from "../../memory/runs/run";
 import { ended, metered, trackProcessingSteps } from "../../memory/runs/run";
 import type { Run } from "../../memory/runs/run-log";
@@ -30,8 +33,12 @@ import {
   recordState,
   scheduleAt,
 } from "../../memory/runs/schedule";
-import { commitMemory } from "../../memory/store/commit-memory";
-import { isLocked, locked, nightLocked } from "../../memory/store/memory-lock";
+import {
+  commitMemory,
+  isLocked,
+  locked,
+  nightLocked,
+} from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
 import { noteZone } from "../../memory/time/note-zones";
 import {

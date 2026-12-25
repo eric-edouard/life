@@ -1,4 +1,4 @@
-import { tiesNow } from "../../memory/identity/ties";
+import { tiesNow } from "../../memory/identity/party";
 import {
   placementOf,
   readMentions,

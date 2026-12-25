@@ -1,7 +1,7 @@
 import { gogCall } from "../../core/gog";
 import { exec, execOk } from "../../core/proc";
 import { redact } from "../../core/redact";
-import { publishedMeetingOf } from "../../memory/appointments/arrival-appointments";
+import { publishedMeetingOf } from "../../memory/appointments/calendar-events";
 import type { Draft } from "../../memory/appointments/calendar-events";
 import {
   GONE,
