@@ -12,6 +12,8 @@ description: >
 
 The principles are goals, not a recipe: use your judgment. The owner's picks are settled. Newest explicit pick wins within scope; never re-ask settled picks. Label gaps picked/not built.
 
+**Designs and proposals go to Opus 5.6** (`claude-opus-5-6`) with this skill. If you are already Opus 5.6, do it yourself; otherwise delegate the design/proposals and build from its spec.
+
 **Also load the design skill made for your model:** `frontend-design` if you are Claude, `design-taste-frontend` if you are any other (GPT, Gemini…). Take its taste and self-critique, not its website recipes. Life's look and picks win over it.
 
 ## Principles
@@ -22,6 +24,7 @@ The principles are goals, not a recipe: use your judgment. The owner's picks are
 - **Clear at a glance.** Judgment over navigation, never a dashboard: what is this about, and what is asked of me? One simple choice on top, details one level down. Simplifying never removes something they could do.
 - **Plain names.** Cover everything but the label: could someone guess what's behind it? One name per thing, everywhere (`docs/design/2026-12-22-settings/wording.md`).
 - **No surprises.** What can be tapped looks it and does what it says, there and then. They always know what is happening.
+- **Zero noise.** Cut redundant controls, dividers, confirmation/"working" toasts and raw technical IDs. Rich UI must beat clean Markdown; reuse existing app/Settings patterns and native chrome.
 - **True.** Every fact on screen comes from a read. Unknown says so.
 
 The test: could someone tired and distracted get it right the first time, without thinking? The owner's favourite example: `docs/design/2026-12-23-settings-depth/index.html`.
@@ -33,10 +36,10 @@ Use Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillStyle`) and
 - **Brand:** pure black dark theme and light theme (both count), cream (`fg`), SF Pro to read (`<= 19 pt`), DM Sans (variable, true italics) for large headlines (`>= 24 pt`), quiet fills, lots of space (`assets/brand/tokens.css`, `docs/brand.md`, `apps/ios/Shared/`).
 - **No borders:** no strokes, outlines, hairlines or drop shadows on cards, option rows, previews or viewfinders. Only the draft's dashed outline.
 - **Airy, floaty chrome:** native Liquid Glass for floating controls. The bars and the composer (ask pill, chat composer, top bar, search field and Close) are one light glass a touch lighter than the page with a thin edge, keys in round wells (`Glass.bar`); an ask page's cards are clear glass. Bare tabs under the field, never a sidebar: the chosen one on a flat quiet pill that is glass only in motion (`bare-lens-tabs`); the system's bar on the right when the Duo is sideways. Footers float (`.safeAreaBar(edge: .bottom)`), content softens under both bars in iOS's own scroll edge, faintly visible through the glass; never an opaque bar slicing it.
-- **Motion:** beauty comes from simplicity, never layered rings, gradients or discs. A guided flow is one continuous stage: a step leaves fully before the next enters, and a tap on a confirmed state moves on early.
+- **Motion:** beauty comes from simplicity, never layered rings, gradients or discs. A guided flow is one continuous stage: a step leaves fully before the next enters, and a tap on a confirmed state moves on early. Nothing pops, blinks, clips or jumps out of nowhere: every state change transitions smoothly and naturally at 60/120 FPS (including streaming Markdown and gesture dismisses), staggered on arrival. Preserve intentional motion when optimizing.
 - **Calm semantic colour:** `flag` (needs you), `ai` (agent or guess; also what opens in chat: row title + `↗`, a name in Life's words), `ok` (calm sage green, on the confirmed control or checkmark alone, never flooding glow, hero and button together).
 - **Icons:** always the app's own (`Glyph(.mic)`); Life's L is `Brand.lifeL` on the Mac, `Glyph(.life)` on the phone. Other apps and services show their real logo.
-- **Loading:** draw what is known at once, then `PageLoading` (Life's spinner, centred, after 0.3 s), then the content in order (`arrivesAfterLoading`). Never a skeleton, a shimmer of made-up content or the system's indicator.
+- **Loading:** render local/deterministic data on frame 0 and scope inline loading only to genuinely late parts (centered inside bubbles/pills), then stagger arrival (`arrivesAfterLoading`). Nothing known yet: `PageLoading` (Life's spinner, centred, after 0.3 s); never gate known data behind it. Never a skeleton, a shimmer of made-up content or the system's indicator.
 - **Accessibility:** Dynamic Type, 44 pt tap targets, pills padded wider than tall, Reduce Motion (cross-fade instead of travel). iPhone Duo is the iPhone view, wider.
 
 ## The owner's picks by screen (Dec 2026)
@@ -57,7 +60,7 @@ Use Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillStyle`) and
 
 ## Before you call it done
 
-The owner picks a design before it is built, each new element included; variants differ in structure. Draw the empty, loading, failed and long states too. Then check the real screen, light and dark (`.claude/rules/surfaces.md`). Never commit personal data or screenshots.
+The owner picks a design before it is built, each new element included; variants differ in structure. Design the whole flow end-to-end (entry, resurfacing, Settings, reverse/return, failure, missing prerequisites) without letting edge cases hijack the default path or dead-ending the user, and draw the empty, loading, failed and long states too. Verify light and dark on real/simulator screens across standard iPhone and iPhone Duo (folded, unfolded portrait using full width, unfolded landscape), plus Mac/Windows when shared, keeping native scroll-edge blur, Back/Duo chrome and centered header pills intact (`.claude/rules/surfaces.md`). Never commit personal data or screenshots.
 
 ## Lookup
 
