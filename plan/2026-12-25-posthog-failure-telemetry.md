@@ -1,4 +1,4 @@
-# PostHog failure-state and retry telemetry [REVIEWING]
+# PostHog failure-state and retry telemetry [DONE]
 
 Created: 2026-12-25
 Updated: 2026-12-25
@@ -55,4 +55,4 @@ Close the 5 verified PostHog EU telemetry blind spots so every crash, server err
 - [x] Server and voice-server telemetry · D01 D02 D03 D04
 - [x] iOS and Android telemetry + parity · D02 D05
 - [x] macOS and Windows UI failure telemetry · D04 D05
-- [ ] Docs, privacy gates, tests, and PR review · D01 D02 D03 D04 D05
+- [x] Docs, privacy gates, tests, and PR review · D01 D02 D03 D04 D05

@@ -164,9 +164,20 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
         if (!update.isRunning) Wide("Cancel", primary = false, cancel)
         return
     }
+    LaunchedEffect(phase) {
+        when (phase) {
+            is PendantPairing.Failed -> app.store.reportUiFailure("pendant_pair", "shown")
+            PendantPairing.Paired -> app.store.uiFailures.clear("pendant_pair")
+            else -> {}
+        }
+    }
     PairPendantSheet(
         phase, if (isPicked) pickedKind ?: store.kind else worn,
-        allow = sync::look, pick = pick, scanAgain = again,
+        allow = sync::look, pick = pick,
+        scanAgain = {
+            if (phase is PendantPairing.Failed) app.store.reportUiFailure("pendant_pair", "retry")
+            again()
+        },
         notThisOne = {
             chosen?.let { passedOver = passedOver + it }
             again()
@@ -179,7 +190,11 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
                 leave()
             }
         } else null,
-        done = leave, fix = { fix(app, context, it) {} },
+        done = {
+            app.store.uiFailures.clear("pendant_pair")
+            leave()
+        },
+        fix = { fix(app, context, it) {} },
         stepsLeft = if (phase == PendantPairing.Paired) stepsLeft(app) else emptyList(),
     )
 }

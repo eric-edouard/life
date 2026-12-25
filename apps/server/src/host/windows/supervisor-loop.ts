@@ -362,6 +362,12 @@ export function supervisorOf(machine: SupervisorMachine) {
         reason: "Life couldn’t finish updating your memory.",
       });
     }
+    const activeIds = new Set(rows.map((r) => r.id));
+    for (const id of retryCounts.keys()) {
+      if (!activeIds.has(id)) {
+        retryCounts.delete(id);
+      }
+    }
     return rows;
   }
 

@@ -278,8 +278,13 @@ class App(application: Application) : AndroidViewModel(application) {
         loadCursor = { store.setup.cursor },
         saveCursor = { store.setup.cursor = it },
         reportProgress = { report ->
-            val sharingOn = store.settingsModel.view?.setting("reporting.analytics")?.value?.isOn == true
-            store.scope.launch { PhoneProgressReporter.send(store.api(), report, isSharingEnabled = sharingOn) }
+            store.scope.launch {
+                PhoneProgressReporter.send(
+                    store.api(),
+                    report,
+                    isSharingEnabled = store.diagnosticConsent.isAnalyticsOn,
+                )
+            }
         },
     ).resetWith { resetWalk() }
 

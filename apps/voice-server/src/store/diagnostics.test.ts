@@ -569,6 +569,63 @@ describe("developer reporting", (): void => {
           { phoneBuild: upload.build.appBuild, platform: "ios" },
         ],
       ]);
+      send.mockClear();
+      const serverErr = {
+        ...crash(),
+        id: crypto.randomUUID(),
+        kind: "server_error" as const,
+        build: {
+          appBuild: "server",
+          appVersion: "1.0",
+          device: "mac",
+          os: "macOS 15",
+        },
+        error: {
+          httpStatus: 503,
+          message: "secret internal error",
+          route: "/private",
+          type: "Error",
+        },
+      };
+      expect((await post("/diagnostics", serverErr)).ok).toBe(true);
+      const androidErr = {
+        ...crash(),
+        id: crypto.randomUUID(),
+        kind: "app_error" as const,
+        build: {
+          appBuild: "10000001",
+          appVersion: "1.0",
+          device: "Pixel 9",
+          os: "Android 15",
+        },
+        error: {
+          httpStatus: 502,
+          message: "secret android error",
+          type: "IOException",
+        },
+      };
+      expect((await post("/diagnostics", androidErr)).ok).toBe(true);
+      expect(send.mock.calls).toStrictEqual([
+        [
+          Bun.env.LIFE_STATE_DIR,
+          "server_error",
+          Date.parse(serverErr.begin),
+          {
+            httpStatus: 503,
+            platform: process.platform === "win32" ? "windows" : "macos",
+          },
+        ],
+        [
+          Bun.env.LIFE_STATE_DIR,
+          "app_error",
+          Date.parse(androidErr.begin),
+          {
+            httpStatus: 502,
+            phoneBuild: "10000001",
+            platform: "android",
+          },
+        ],
+      ]);
     } finally {
       send.mockRestore();
     }

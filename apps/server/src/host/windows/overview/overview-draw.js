@@ -250,11 +250,12 @@ export function reportUiFailure(surface, action) {
   const prevSurface =
     lastUiSurface && lastUiSurface !== surface ? lastUiSurface : undefined;
   lastUiSurface = surface;
+  const current = uiFailureAttempts.get(surface) ?? 0;
   const attempt =
-    action === "retry"
-      ? Math.min(20, (uiFailureAttempts.get(surface) ?? 0) + 1)
-      : 1;
-  uiFailureAttempts.set(surface, attempt);
+    action === "retry" ? Math.min(20, current + 1) : Math.max(1, current);
+  if (action === "retry") {
+    uiFailureAttempts.set(surface, attempt);
+  }
   void fetch("/ui-failure", {
     body: JSON.stringify({
       action,

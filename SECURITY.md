@@ -547,7 +547,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   it also sends a fixed category (upload failing, deferred or waiting). The heartbeat, queue length and audio stay
   out of developer reports. Share feature usage sends an event for an answered phone ask or a
   phone message search, each step of a computer update once (offered, downloading, installing, started, with the
-  versions before and after), and the iPhone's setup, pairing, voice training and sync steps. His paired phone posts them to its
+  versions before and after), and the phone's setup, pairing, voice training and sync steps. His paired phone posts them to its
   Life (`POST /reporting/phone`, his phone's app only, `http/phone-reporting-route.ts`), which forwards only fixed
   event names, enum fields (the step, Omi or Limitless, the connection state, the failure class), the pendant's
   firmware version and an Omi firmware update's versions before and after, as numbers ("1.1.20", "3.0.19"), and whole seconds;

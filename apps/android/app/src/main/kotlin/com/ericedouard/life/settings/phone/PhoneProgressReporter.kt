@@ -215,8 +215,9 @@ class UiFailureTracker(private val phoneBuild: String? = null) {
     fun record(surface: String, action: String): PhoneReport? {
         val prev = lastSurface?.takeIf { it != surface }
         lastSurface = surface
-        val next = if (action == "retry") ((attempts[surface] ?: 0) + 1).coerceAtMost(20) else 1
-        attempts[surface] = next
+        val current = attempts[surface] ?: 0
+        val next = if (action == "retry") (current + 1).coerceAtMost(20) else current.coerceAtLeast(1)
+        if (action == "retry") attempts[surface] = next
         return PhoneReport.uiFailure(
             surface = surface,
             action = action,

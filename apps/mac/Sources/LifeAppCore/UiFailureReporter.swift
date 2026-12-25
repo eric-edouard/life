@@ -18,8 +18,9 @@ public final class UiFailureReporter {
     ) {
         let prev = lastSurface != surface ? lastSurface : nil
         lastSurface = surface
-        let next = action == "retry" ? min(20, (attempts[surface] ?? 0) + 1) : 1
-        attempts[surface] = next
+        let current = attempts[surface] ?? 0
+        let next = action == "retry" ? min(20, current + 1) : max(1, current)
+        if action == "retry" { attempts[surface] = next }
         var args = ["settings", "report-failure", surface, action, String(next)]
         if let prev { args.append(prev) }
         Task { await run(args) }

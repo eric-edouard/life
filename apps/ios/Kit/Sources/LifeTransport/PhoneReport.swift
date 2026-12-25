@@ -37,8 +37,9 @@ public struct PhoneReport: Codable, Equatable, Sendable {
         public func record(_ surface: String, action: String) -> PhoneReport {
             let prev = lastSurface != surface ? lastSurface : nil
             lastSurface = surface
-            let next = action == "retry" ? min(20, (attempts[surface] ?? 0) + 1) : 1
-            attempts[surface] = next
+            let current = attempts[surface] ?? 0
+            let next = action == "retry" ? min(20, current + 1) : max(1, current)
+            if action == "retry" { attempts[surface] = next }
             return PhoneReport.uiFailure(
                 surface: surface, action: action, attempt: next, prevSurface: prev, build: build)
         }

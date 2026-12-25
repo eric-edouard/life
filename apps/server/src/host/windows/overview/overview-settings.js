@@ -1,4 +1,10 @@
-import { chip, h, reportUiFailure, spinner } from "./overview-draw.js";
+import {
+  chip,
+  clearUiFailure,
+  h,
+  reportUiFailure,
+  spinner,
+} from "./overview-draw.js";
 import { askFirst } from "./overview-panel.js";
 
 // Universal Life settings on Windows: two-column layout driven by `SettingsView` (`GET /status/settings`) and saved
@@ -1006,10 +1012,12 @@ export function createSettings({ back, call }) {
         return;
       }
       view = fresh;
+      clearUiFailure("settings");
     } catch {
       if (mine !== turn) {
         return;
       }
+      reportUiFailure("settings", "shown");
       loadError = "Life couldn’t load settings. Try again.";
     } finally {
       if (mine === turn) {
