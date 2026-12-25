@@ -479,20 +479,14 @@ public final class HeyLifeLiveWords: Sendable {
         }
     }
 
-    /// His speech for `ask` ended at `through`: stops listening, drops any preview hearing under way, and sends
-    /// one precise retained packet snapshot up to there with conservative Mac bounds (`from`..`to`) to `verify`. Returns
-    /// its words and exact captured audio bounds, or nil (reporting the single winning local skip reason to `onSkip` when
-    /// provided): not his, nothing kept, disabled/reset/re-armed while waiting, quiet/dictation active or stripped in the middle/tail,
-    /// or no verdict within `within` (dropped even while the mux or request is still busy). What was heard past `through`
-    /// is neither checked nor a reason to skip; it stays kept for his follow-up.
-    @preconcurrency
-    public func verifiedWords(
-        ask: UUID, through: Date = .distantFuture, within: Duration, onSkip: (@Sendable (String) -> Void)? = nil,
-        verify: @escaping Verify
-    ) async -> VerifiedWords? {
+    /// Read-only snapshot validation shared by `verifiedWords` (which stops listening) and `speculativeVerifiedWords`
+    /// (which leaves live capture and hearings intact so resumed speech is never dropped).
+    private func verifySnapshot(
+        ask: UUID, through: Date, stopListening: Bool
+    ) -> Result<VerifySnapshot, VerifySkip> {
         let quiet = quietGuard.withLock { $0 }
         let throughMs = Int64((through.timeIntervalSince1970 * 1000).rounded())
-        let snapResult = state.withLock { state -> Result<VerifySnapshot, VerifySkip> in
+        return state.withLock { state -> Result<VerifySnapshot, VerifySkip> in
             guard state.isEnabled else { return .failure(.init("disabled")) }
             guard var now = state.listened else { return .failure(.init("no_listened")) }
             guard now.ask == ask else { return .failure(.init("wrong_ask")) }
@@ -528,22 +522,108 @@ public final class HeyLifeLiveWords: Sendable {
                     }
                 }
             }
-            state.nextGeneration += 1
-            let generation = state.nextGeneration
-            now.packets = packets + later
-            now.seenPages = Set(now.packets.compactMap(\.pageStamp))
-            now.isListening = false
-            now.isHearing = false
-            now.generation = generation
-            state.listened = now
+            let generation: Int
+            if stopListening {
+                state.nextGeneration += 1
+                generation = state.nextGeneration
+                now.packets = packets + later
+                now.seenPages = Set(now.packets.compactMap(\.pageStamp))
+                now.isListening = false
+                now.isHearing = false
+                now.generation = generation
+                state.listened = now
+            } else {
+                generation = now.generation
+            }
             return .success(
                 VerifySnapshot(
                     packets: packets.map(\.data), from: bounds.from, to: bounds.to,
                     audioStart: bounds.audioStart, audioEnd: bounds.audioEnd,
                     audioSpan: audioSpan, lastReceivedAt: lastReceivedAt, generation: generation))
         }
+    }
+
+    /// Runs a read-only speculative verification over packets up to `through` while `ask` stays `.listening`: never
+    /// clears `isListening`, bumps `generation`, or cancels live previews, so resumed speech keeps appending packets.
+    @preconcurrency
+    public func speculativeVerifiedWords(
+        ask: UUID, through: Date = .distantFuture, within: Duration, onSkip: (@Sendable (String) -> Void)? = nil,
+        verify: @escaping Verify
+    ) async -> VerifiedWords? {
         let snapshot: VerifySnapshot
-        switch snapResult {
+        switch verifySnapshot(ask: ask, through: through, stopListening: false) {
+        case .success(let value):
+            snapshot = value
+        case .failure(let skip):
+            onSkip?(skip.reason)
+            return nil
+        }
+        let waiting = Waiting()
+        let task = Task<VerifyOutcome, Never> { [weak self] in
+            guard let self else { return .skipped("deallocated") }
+            guard let ogg = Self.oggOf(snapshot.packets) else { return .skipped("ogg_failed") }
+            guard !Task.isCancelled else { return .skipped("cancelled") }
+            let raw = await verify(ogg, snapshot.from, snapshot.to)
+            guard !Task.isCancelled else { return .skipped("cancelled") }
+            let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let text, !text.isEmpty else { return .skipped("server_empty") }
+            guard self.isCurrentSpeculative(ask: ask, generation: snapshot.generation) else {
+                return .skipped("stale_generation")
+            }
+            guard self.isQuietFree(for: snapshot) else { return .skipped("quiet_after_verify") }
+            return .verified(text)
+        }
+        let cancelWith: @Sendable (String) -> Void = { reason in
+            waiting.end(.skipped(reason))
+            task.cancel()
+        }
+        let timer = Task {
+            do { try await Task.sleep(for: within) } catch { return }
+            cancelWith("timeout")
+        }
+        let outcome = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                waiting.start(continuation)
+                Task {
+                    let result = await task.value
+                    waiting.end(result)
+                }
+            }
+        } onCancel: {
+            timer.cancel()
+            cancelWith("cancelled")
+        }
+        timer.cancel()
+        switch outcome {
+        case .skipped(let reason):
+            onSkip?(reason)
+            return nil
+        case .verified(let result):
+            guard isCurrentSpeculative(ask: ask, generation: snapshot.generation) else {
+                onSkip?("stale_generation")
+                return nil
+            }
+            guard isQuietFree(for: snapshot) else {
+                onSkip?("quiet_after_verify")
+                return nil
+            }
+            return VerifiedWords(text: result, audioStart: snapshot.audioStart, audioEnd: snapshot.audioEnd)
+        }
+    }
+
+    /// His speech for `ask` ended at `through`: stops listening, drops any preview hearing under way, and sends
+    /// one precise retained packet snapshot up to there with conservative Mac bounds (`from`..`to`) to `verify`. Returns
+    /// its words and exact captured audio bounds, or nil (reporting the single winning local skip reason to `onSkip` when
+    /// provided): not his, nothing kept, disabled/reset/re-armed while waiting, quiet/dictation active or stripped in the middle/tail,
+    /// or no verdict within `within` (dropped even while the mux or request is still busy). What was heard past `through`
+    /// is neither checked nor a reason to skip; it stays kept for his follow-up.
+    @preconcurrency
+    public func verifiedWords(
+        ask: UUID, through: Date = .distantFuture, within: Duration, onSkip: (@Sendable (String) -> Void)? = nil,
+        verify: @escaping Verify
+    ) async -> VerifiedWords? {
+        let snapshot: VerifySnapshot
+        switch verifySnapshot(ask: ask, through: through, stopListening: true) {
         case .success(let value):
             snapshot = value
         case .failure(let skip):
@@ -686,6 +766,13 @@ public final class HeyLifeLiveWords: Sendable {
     private func clearVerification(generation: Int) {
         verification.withLock { current in
             if current?.generation == generation { current = nil }
+        }
+    }
+
+    private func isCurrentSpeculative(ask: UUID, generation: Int) -> Bool {
+        state.withLock { state in
+            guard state.isEnabled, let now = state.listened else { return false }
+            return now.ask == ask && !now.isStopped && now.generation == generation
         }
     }
 

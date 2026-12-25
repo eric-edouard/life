@@ -56,6 +56,8 @@ public final class HeyLifeRun {
         public var requestEnd: @Sendable (_ lines: [String]) async -> HeyLifeRequestEndReading?
         /// The kept audio of the ask up to `through`, checked by `verify` (`HeyLifeLiveWords.verifiedWords`).
         public var verifiedWords: VerifiedWords
+        /// Read-only speculative check while `.listening` (`HeyLifeLiveWords.speculativeVerifiedWords`); nil disables speculation.
+        public var speculativeVerifiedWords: VerifiedWords?
         /// The paired computer's voice check.
         public var verdict: @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict
         public var heardLevel: @MainActor @Sendable (_ level: Double, _ at: Date) -> Void
@@ -88,6 +90,7 @@ public final class HeyLifeRun {
                 ) -> Void,
             requestEnd: @escaping @Sendable (_ lines: [String]) async -> HeyLifeRequestEndReading?,
             verifiedWords: @escaping VerifiedWords,
+            speculativeVerifiedWords: VerifiedWords? = nil,
             verdict:
                 @escaping @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict,
             heardLevel: @escaping @MainActor @Sendable (_ level: Double, _ at: Date) -> Void,
@@ -112,6 +115,7 @@ public final class HeyLifeRun {
             self.followWords = followWords
             self.requestEnd = requestEnd
             self.verifiedWords = verifiedWords
+            self.speculativeVerifiedWords = speculativeVerifiedWords
             self.verdict = verdict
             self.heardLevel = heardLevel
             self.heardWords = heardWords
@@ -151,8 +155,12 @@ public final class HeyLifeRun {
             speechEnd = nil
             silenceWatchdog?.cancel()
             silenceWatchdog = nil
+            cancelSpeculative()
             logTurnRecord()
             return
+        }
+        if let spec = speculativeCheck, spec.ask != ask.id || ask.phase != .listening || ask.sent != nil {
+            cancelSpeculative()
         }
         needs.listen(true)
         seedSpeechEndIfNeeded(for: ask)
@@ -164,6 +172,7 @@ public final class HeyLifeRun {
         verifyingTask = nil
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
+        cancelSpeculative()
         requestEnd.forget()
         requestMoment = nil
         isAskingRequestEnd = false
@@ -295,19 +304,150 @@ public final class HeyLifeRun {
         if let next = speechEnd?.end.next {
             speechEnd = (wake, next)
         }
-        if let end = speechEnd?.end.heard(start: start, levels: frames, duration: duration) {
+        let end = speechEnd?.end.heard(start: start, levels: frames, duration: duration)
+        let pageEnd = start.addingTimeInterval(duration)
+        observeSpeculativeFrames(askId: ask.id, wake: wake, start: start, pageEnd: pageEnd, frames: frames)
+        if let end {
             turnRecord?.ended(
                 speechEnd: end, decidedAt: end.addingTimeInterval(HeyLifeSpeechEnd.quiet), by: .quiet)
             cut(ask: ask.id, wake: wake, at: end, isContinuation: ask.isContinuation == true)
             return
         }
-        let pageEnd = start.addingTimeInterval(duration)
+        maybeStartSpeculative(ask: ask, wake: wake, pageEnd: pageEnd)
         armSilenceWatchdog(askId: ask.id, wake: wake, pageEnd: pageEnd)
     }
 
     /// Wall-clock watchdog when the pendant's firmware VAD stops sending BLE pages during silence: ends his speech
     /// once `quiet` passed and no page came for `blePageCadenceMargin` more.
     private var silenceWatchdog: Task<Void, Never>?
+    private var speculativeTimer: Task<Void, Never>?
+
+    /// Minimum silence past `lastLoud` before firing a speculative verification (still never sent until full `quiet`).
+    private static let speculativeQuiet: TimeInterval = 0.5
+    /// Strict per-100ms silence ceiling past speculative `through`: any frame at or above this forces a full re-verify.
+    private static let speculativeSilenceCeiling: Double = 0.1
+
+    private struct SpeculativeResult: Sendable {
+        let verified: HeyLifeLiveWords.VerifiedWords?
+        let why: String?
+        let localSkip: String?
+        let isPartlyUnconfirmed: Bool
+        let timingFields: [String: String]
+    }
+
+    private struct SpeculativeCheck {
+        let ask: UUID
+        let wake: HeyLifeState.Wake
+        let speechEnd: Date
+        let through: Date
+        let isContinuation: Bool
+        var sawAudioPastThrough = false
+        var sawSoftEnergyPastThrough = false
+        let task: Task<SpeculativeResult, Never>
+    }
+
+    private var speculativeCheck: SpeculativeCheck?
+
+    private func cancelSpeculative() {
+        speculativeTimer?.cancel()
+        speculativeTimer = nil
+        speculativeCheck?.task.cancel()
+        speculativeCheck = nil
+    }
+
+    private func observeSpeculativeFrames(
+        askId: UUID, wake: HeyLifeState.Wake, start: Date, pageEnd: Date, frames: [Double]
+    ) {
+        guard var spec = speculativeCheck else { return }
+        let currentLastLoud = speechEnd?.wake == wake ? speechEnd?.end.lastLoud : nil
+        guard spec.ask == askId, spec.wake == wake, currentLastLoud == spec.speechEnd else {
+            cancelSpeculative()
+            return
+        }
+        let fullThrough = spec.speechEnd.addingTimeInterval(Self.speechPadding)
+        if pageEnd > spec.through {
+            spec.sawAudioPastThrough = true
+            for (index, level) in frames.enumerated() {
+                let frameStart = start.addingTimeInterval(Double(index) * HeyLifeSpeechEnd.frame)
+                let frameEnd = min(start.addingTimeInterval(Double(index + 1) * HeyLifeSpeechEnd.frame), pageEnd)
+                if frameEnd > spec.through, frameStart < fullThrough, level >= Self.speculativeSilenceCeiling {
+                    spec.sawSoftEnergyPastThrough = true
+                    break
+                }
+            }
+            speculativeCheck = spec
+        }
+    }
+
+    private func maybeStartSpeculative(ask: HeyLifeState, wake: HeyLifeState.Wake, pageEnd: Date) {
+        guard let speculativeVerifiedWords = needs.speculativeVerifiedWords,
+            let current = speechEnd, current.wake == wake, current.end.ended == nil,
+            current.end.canEnd, let lastLoud = current.end.lastLoud,
+            !needs.isDictating()
+        else { return }
+        if let spec = speculativeCheck {
+            if spec.ask == ask.id, spec.wake == wake, spec.speechEnd == lastLoud { return }
+            cancelSpeculative()
+        }
+        let quietSoFar = pageEnd.timeIntervalSince(lastLoud)
+        let fullThrough = lastLoud.addingTimeInterval(Self.speechPadding)
+        if quietSoFar >= Self.speculativeQuiet {
+            startSpeculative(
+                ask: ask.id, wake: wake, speechEnd: lastLoud, through: min(pageEnd, fullThrough),
+                isContinuation: ask.isContinuation == true, runner: speculativeVerifiedWords)
+            return
+        }
+        speculativeTimer?.cancel()
+        let wait = max(0, Self.speculativeQuiet - quietSoFar)
+        let armAfter = current.end.after
+        speculativeTimer = Task { [weak self, needs] in
+            do { try await needs.sleep(wait) } catch { return }
+            guard let self, !Task.isCancelled,
+                let arm = self.speechEnd?.end, self.speechEnd?.wake == wake, arm.after == armAfter,
+                arm.ended == nil, arm.lastLoud == lastLoud, arm.canEnd,
+                let shown = needs.shown(), shown.id == ask.id,
+                shown.phase == .listening, shown.sent == nil,
+                !needs.isDictating()
+            else { return }
+            self.startSpeculative(
+                ask: ask.id, wake: wake, speechEnd: lastLoud, through: min(pageEnd, fullThrough),
+                isContinuation: shown.isContinuation == true, runner: speculativeVerifiedWords)
+        }
+    }
+
+    private func startSpeculative(
+        ask: UUID, wake: HeyLifeState.Wake, speechEnd: Date, through: Date, isContinuation: Bool,
+        runner: @escaping VerifiedWords
+    ) {
+        let span = wake.start..<through
+        guard !needs.isQuiet(span) else { return }
+        speculativeTimer?.cancel()
+        speculativeTimer = nil
+        speculativeCheck?.task.cancel()
+        let needs = self.needs
+        let task = Task<SpeculativeResult, Never> {
+            let why = VerdictWhy()
+            let isPartlyUnconfirmed = Mutex(false)
+            let timing = VerdictTiming()
+            let startAt = ContinuousClock.now
+            let verify: HeyLifeLiveWords.Verify = { ogg, from, to in
+                let leftAt = ContinuousClock.now
+                timing.set("builtMs", leftAt - startAt)
+                let verdict = await needs.verdict(ogg, from, to, isContinuation)
+                if !Task.isCancelled { timing.set("askedMs", ContinuousClock.now - leftAt) }
+                if let reason = verdict.why { why.set(reason) }
+                if verdict.isPartlyUnconfirmed { isPartlyUnconfirmed.withLock { $0 = true } }
+                return verdict.text
+            }
+            let localSkip = VerdictWhy()
+            let verified = await runner(ask, through, Self.verdictWait, { localSkip.set($0) }, verify)
+            return SpeculativeResult(
+                verified: verified, why: why.value, localSkip: localSkip.value,
+                isPartlyUnconfirmed: isPartlyUnconfirmed.withLock { $0 }, timingFields: timing.fields)
+        }
+        speculativeCheck = SpeculativeCheck(
+            ask: ask, wake: wake, speechEnd: speechEnd, through: through, isContinuation: isContinuation, task: task)
+    }
 
     /// Minimum inactivity past the pendant's normal ~1.5 s BLE page cadence before assuming firmware VAD paused pages.
     private static let blePageCadenceMargin: TimeInterval = 1.8
@@ -350,15 +490,50 @@ public final class HeyLifeRun {
     ) {
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
+        speculativeTimer?.cancel()
+        speculativeTimer = nil
         verifyingTask?.cancel()
+        let fullThrough = request == nil ? end.addingTimeInterval(Self.speechPadding) : end
+        let candidate = speculativeCheck
+        speculativeCheck = nil
+        let adopted: SpeculativeCheck?
+        if let candidate, request == nil,
+            candidate.ask == ask, candidate.wake == wake, candidate.speechEnd == end,
+            candidate.isContinuation == isContinuation,
+            !needs.isDictating(), !needs.isQuiet(wake.start..<fullThrough),
+            candidate.through >= fullThrough || !candidate.sawAudioPastThrough || !candidate.sawSoftEnergyPastThrough
+        {
+            adopted = candidate
+        } else {
+            candidate?.task.cancel()
+            adopted = nil
+        }
         needs.checking(ask, .confirming, end)
         needs.speechEnded(wake.start, end, request)
         verifyingTask = Task {
-            let wait = await sendVerifiedWords(
-                ask: ask, speechEnd: end,
-                // A quiet end keeps the padding the recording's fragment keeps: a word may trail off too softly to count as a voice.
-                through: request == nil ? end.addingTimeInterval(Self.speechPadding) : end,
-                isContinuation: isContinuation)
+            let wait: HeyLifeWait?
+            if let adopted {
+                let result = await adopted.task.value
+                // If the speculative task itself was cancelled or missed quiet/dictation checks, fall back to a fresh check.
+                if !Task.isCancelled,
+                    !needs.isDictating(),
+                    !needs.isQuiet(wake.start..<fullThrough),
+                    result.verified != nil || result.why != nil
+                {
+                    wait = finishVerifiedWords(
+                        ask: ask, speechEnd: end, verified: result.verified, why: result.why,
+                        localSkip: result.localSkip, isPartlyUnconfirmed: result.isPartlyUnconfirmed,
+                        timingFields: result.timingFields)
+                } else if !Task.isCancelled {
+                    wait = await sendVerifiedWords(
+                        ask: ask, speechEnd: end, through: fullThrough, isContinuation: isContinuation)
+                } else {
+                    wait = nil
+                }
+            } else {
+                wait = await sendVerifiedWords(
+                    ask: ask, speechEnd: end, through: fullThrough, isContinuation: isContinuation)
+            }
             // Cancelled, whatever cancelled it moved the ask on: a newer check keeps its own word.
             if !Task.isCancelled { needs.checking(ask, wait, end) }
         }
@@ -467,18 +642,27 @@ public final class HeyLifeRun {
         }
         let localSkip = VerdictWhy()
         let verified = await needs.verifiedWords(ask, through, Self.verdictWait, { localSkip.set($0) }, verify)
+        return finishVerifiedWords(
+            ask: ask, speechEnd: speechEnd, verified: verified, why: why.value, localSkip: localSkip.value,
+            isPartlyUnconfirmed: isPartlyUnconfirmed.withLock { $0 }, timingFields: timing.fields)
+    }
+
+    private func finishVerifiedWords(
+        ask: UUID, speechEnd: Date, verified: HeyLifeLiveWords.VerifiedWords?, why: String?, localSkip: String?,
+        isPartlyUnconfirmed: Bool, timingFields: [String: String]
+    ) -> HeyLifeWait? {
         // Seconds and a reason only, never the words: live tuning of the verified send.
         let since = String(format: "%.1f", needs.now().timeIntervalSince(speechEnd))
         guard let verified else {
             let reason: String
-            if let local = localSkip.value, local != "server_empty" {
+            if let local = localSkip, local != "server_empty" {
                 reason = local
             } else {
-                reason = why.value ?? localSkip.value ?? "no_verdict"
+                reason = why ?? localSkip ?? "no_verdict"
             }
             needs.log(
                 "hey_life.auto_send_skipped",
-                timing.fields.merging(["sinceSpeechEndS": since, "why": reason]) { _, new in new })
+                timingFields.merging(["sinceSpeechEndS": since, "why": reason]) { _, new in new })
             if reason == "held" {
                 // A quiet range held this wake; batch upload will also hold it, so clear the composer.
                 needs.dismissHeld(ask)
@@ -493,21 +677,21 @@ public final class HeyLifeRun {
         else {
             needs.log(
                 "hey_life.auto_send_skipped",
-                timing.fields.merging(["sinceSpeechEndS": since, "why": "resumed_speaking"]) { _, new in new })
+                timingFields.merging(["sinceSpeechEndS": since, "why": "resumed_speaking"]) { _, new in new })
             return nil
         }
         let marked = HeyLifeLiveWords.VerifiedWords(
             text: verified.text, audioStart: verified.audioStart, audioEnd: verified.audioEnd,
-            isPartlyUnconfirmed: verified.isPartlyUnconfirmed || isPartlyUnconfirmed.withLock { $0 })
+            isPartlyUnconfirmed: verified.isPartlyUnconfirmed || isPartlyUnconfirmed)
         guard
             needs.send(marked, ask, speechEnd)
         else {
             needs.log(
                 "hey_life.auto_send_skipped",
-                timing.fields.merging(["sinceSpeechEndS": since, "why": "not_waiting"]) { _, new in new })
+                timingFields.merging(["sinceSpeechEndS": since, "why": "not_waiting"]) { _, new in new })
             return nil
         }
-        needs.log("hey_life.auto_sent", timing.fields.merging(["sinceSpeechEndS": since]) { _, new in new })
+        needs.log("hey_life.auto_sent", timingFields.merging(["sinceSpeechEndS": since]) { _, new in new })
         return nil
     }
 

@@ -867,3 +867,25 @@ func aDictationAfterTheCutRefusesNothingAndOneBeforeItStillDoes(dictatedAt: Time
     #expect(seconds == [[0.1, 0.4], [0.5, 1], [4.25, 4.75]])
     live.reset()
 }
+
+@Test func speculativeVerifiedWordsLeavesListeningOpenSoResumedSpeechStillAppendsPackets() async {
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let hearings = Hearings()
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 1, pageIndex: 770)
+    page(live, at: 2, pageIndex: 771)
+
+    let verdicts = Verdicts("Hey Life, call the bank")
+    let spec = await live.speculativeVerifiedWords(
+        ask: ask, through: wakeAt.addingTimeInterval(2), within: .seconds(5), verify: verdicts.verify)
+    #expect(spec?.text == "Hey Life, call the bank")
+    #expect(spec?.audioEnd == wakeAt.addingTimeInterval(2))
+
+    // Resumed speech arrives AFTER speculative verify: packets MUST still append because isListening stayed true.
+    page(live, at: 3, pageIndex: 772)
+    let full = await live.verifiedWords(
+        ask: ask, through: wakeAt.addingTimeInterval(3), within: .seconds(5), verify: verdicts.verify)
+    #expect(full?.audioEnd == wakeAt.addingTimeInterval(3))
+    #expect(verdicts.asked.withLock { $0.count } == 2)
+}

@@ -104,7 +104,8 @@ class HeyLifeSession(
     private val joinedWakeStartsMs = mutableListOf<Long>()
     private var activeJoinGapMs = HeyLifeState.DEFAULT_JOIN_GAP_MS
     private var spokenMs = 0L
-    private var lastVoiceMs: Long? = null
+    internal var lastVoiceMs: Long? = null
+        private set
 
     /** Every wake start belonging to the current ask (oldest first), so cancel covers all joined wakes. */
     fun activeWakeStartsMs(): List<Long> {

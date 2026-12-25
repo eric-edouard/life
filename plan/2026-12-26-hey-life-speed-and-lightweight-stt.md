@@ -2,8 +2,8 @@
 
 Created: 2026-12-26
 Updated: 2026-12-26
-Branch: t3/parallelize-wake-verification
-PRs: pending
+Branch: t3/parallelize-wake-verification (PR #5943 merged), t3/speculative-hey-life-verify (Phase 2)
+PRs: #5943 (merged b2e98419c0), Phase 2 pending
 
 Work-Outcome: Cut end-to-end Hey Life verified-ask latency on macOS and Windows CPU hosts without relaxing owner voice verification, quiet-range holds, or partly-unconfirmed rules.
 Work-Outcome: Shrink Windows local Parakeet Ultra footprint from ~3.9 GB RAM / 3.08 GB download to ~2.1 GB peak RSS (1.3 GB idle) / ~1.3 GB download using ready-made blockwise 8-bit ONNX (`maaaaat/parakeet-ultra-onnx`) with verified parity and clean upgrade reclamation.

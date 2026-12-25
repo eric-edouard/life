@@ -679,4 +679,132 @@ class HeyLifeLiveTest {
             scope.cancel()
         }
     }
+
+    @Test fun speculativeVerifyAdoptsOnSilenceClockCancelsOnResumeAndFallsBackOnNewAudioBeforePadding() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            // 1. Silence clock starts speculative verify early and adopts at full quiet with only 1 server call.
+            var calls = 0
+            val sent = mutableListOf<HeyLifeVerifiedSend>()
+            val coord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, through -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, through ?: 2_600L) },
+                fetchVerified = {
+                    calls++
+                    HeyLifeVerified(text = "Check the weather")
+                },
+                sendVerified = { s, _ -> sent += s; HeyLifeSendOutcome.Accepted },
+                nowMs = { 1_600L },
+                livePollMs = 60_000L,
+                quietEndMs = 120L,
+                speculativeQuietMs = 50L,
+            )
+            coord.onWake(1_000L, 1_300L)
+            coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(80L)
+            assertEquals("speculative verify must start before quietEndMs", 1, calls)
+            assertEquals("must not send before full quietEndMs", 0, sent.size)
+            assertEquals(HeyLifeState.Phase.Listening, coord.state.value?.phase)
+            delay(80L)
+            assertEquals("must adopt speculative result without a second server call", 1, calls)
+            assertEquals(listOf("Check the weather"), sent.map { it.text })
+
+            // 2. Resumed speech cancels speculative verify with zero premature sends.
+            var resumeCalls = 0
+            val resumeSent = mutableListOf<HeyLifeVerifiedSend>()
+            val resumeGate = CompletableDeferred<HeyLifeVerified>()
+            var resumeCancelled = false
+            val resumeCoord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, 2_000L) },
+                fetchVerified = {
+                    resumeCalls++
+                    if (resumeCalls == 1) {
+                        try {
+                            resumeGate.await()
+                        } finally {
+                            resumeCancelled = true
+                        }
+                    } else {
+                        HeyLifeVerified(text = "Full extended request")
+                    }
+                },
+                sendVerified = { s, _ -> resumeSent += s; HeyLifeSendOutcome.Accepted },
+                nowMs = { 1_600L },
+                livePollMs = 60_000L,
+                quietEndMs = 120L,
+                speculativeQuietMs = 50L,
+            )
+            resumeCoord.onWake(1_000L, 1_300L)
+            resumeCoord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(75L)
+            assertEquals(1, resumeCalls)
+            resumeCoord.onSpeechFrame(1_700L, isVoice = true, frameMs = 300L)
+            delay(20L)
+            assertTrue("resumed speech must cancel speculative verify", resumeCancelled)
+            assertTrue("resumed speech must never send prematurely", resumeSent.isEmpty())
+
+            // 3. New non-voice frame arriving past snapToMs before full 1 s padding rejects adoption and re-verifies.
+            var fallCalls = 0
+            val fallSent = mutableListOf<HeyLifeVerifiedSend>()
+            val fallCoord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, through ->
+                    val end = if (fallCalls == 0) 2_100L else (through ?: 2_900L)
+                    HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, end)
+                },
+                fetchVerified = {
+                    fallCalls++
+                    HeyLifeVerified(text = if (fallCalls == 1) "partial" else "complete")
+                },
+                sendVerified = { s, _ -> fallSent += s; HeyLifeSendOutcome.Accepted },
+                nowMs = { 1_600L },
+                livePollMs = 60_000L,
+                quietEndMs = 160L,
+                speculativeQuietMs = 50L,
+            )
+            fallCoord.onWake(1_000L, 1_300L)
+            fallCoord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(75L)
+            assertEquals(1, fallCalls)
+            // Frame arrives between snapToMs (2100) and lastVoice + 1000 (2600), then quiet ends at 2900.
+            fallCoord.onSpeechFrame(2_200L, isVoice = false, frameMs = 200L)
+            fallCoord.onSpeechFrame(2_800L, isVoice = false, frameMs = 100L)
+            delay(40L)
+            assertEquals("must fall back to full verify when new audio arrived before padding", 2, fallCalls)
+            assertEquals(listOf("complete"), fallSent.map { it.text })
+
+            // 4. Quiet range starting between speculative start and full quiet blocks adoption.
+            var quietNow = false
+            var quietCalls = 0
+            val quietSent = mutableListOf<HeyLifeVerifiedSend>()
+            val quietCoord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, through -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, through ?: 2_600L) },
+                isQuiet = { _, _ -> quietNow },
+                fetchVerified = {
+                    quietCalls++
+                    HeyLifeVerified(text = "Should not send")
+                },
+                sendVerified = { s, _ -> quietSent += s; HeyLifeSendOutcome.Accepted },
+                nowMs = { 1_600L },
+                livePollMs = 60_000L,
+                quietEndMs = 120L,
+                speculativeQuietMs = 50L,
+            )
+            quietCoord.onWake(1_000L, 1_300L)
+            quietCoord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(75L)
+            assertEquals(1, quietCalls)
+            quietNow = true
+            delay(80L)
+            assertTrue("quiet range before full quiet must block adoption and sending", quietSent.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -34,6 +34,8 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
     var continuations: [Bool] = []
     /// Where the audio each check may hear ends.
     var checkedThrough: [Date] = []
+    var enablesSpeculative = false
+    var speculativeCheckedThrough: [Date] = []
     /// The paired computer's answers on where his request ends, one a question (none left: no answer), and the lines
     /// each question held.
     var requestEnds: [Int?] = []
@@ -71,6 +73,19 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                         return nil
                     }
                     await MainActor.run { checkedThrough.append(through) }
+                    guard let text = await verify(Data(), t0, t0) else {
+                        onSkip("server_empty")
+                        return nil
+                    }
+                    return .init(text: text, audioStart: t0, audioEnd: t0.addingTimeInterval(3))
+                },
+                speculativeVerifiedWords: { [self] _, through, within, onSkip, verify in
+                    guard await MainActor.run(body: { enablesSpeculative }) else { return nil }
+                    if await MainActor.run(body: { checkTakes >= within }) {
+                        onSkip("timeout")
+                        return nil
+                    }
+                    await MainActor.run { speculativeCheckedThrough.append(through) }
                     guard let text = await verify(Data(), t0, t0) else {
                         onSkip("server_empty")
                         return nil
@@ -683,5 +698,69 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         world.change { $0.advance(to: t0.addingTimeInterval(60)) }
         #expect(world.endedBy() == ["limit"])
         #expect(world.logged.allSatisfy { !$0.fields.values.contains { $0.contains("bank") } })
+    }
+
+    @Test func speculativeVerifyStartsAtHalfSecondQuietAndAdoptsAtFullQuiet() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.wake()
+        // 1.0 s loud + 0.6 s silent (total 1.6 s) -> speculative verify launches while still .listening.
+        await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 6))
+        #expect(world.asks.shown?.phase == .listening)
+        #expect(world.sent.isEmpty)
+        #expect(world.speculativeCheckedThrough == [t0.addingTimeInterval(1.6)])
+        #expect(world.checks == 1)
+
+        // Next page brings 0.8 s more pure silence (< 0.1) -> confirms 1.2 s quiet and adopts without re-checking.
+        await world.page(at: 1.6, .init(repeating: silent, count: 8))
+        #expect(world.sent == ["Hey Life, call the bank"])
+        #expect(world.checks == 1)
+        #expect(world.checkedThrough.isEmpty)
+    }
+
+    @Test func speculativeVerifyCancelsOnResumedSpeechWithZeroPrematureSend() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 6))
+        #expect(world.checks == 1)
+        #expect(world.sent.isEmpty)
+
+        // Speech resumes at 1.6 s -> cancels speculative result, never sends mid-sentence.
+        await world.page(at: 1.6, .init(repeating: loud, count: 5))
+        #expect(world.asks.shown?.phase == .listening)
+        #expect(world.sent.isEmpty)
+
+        // Full quiet later triggers a fresh check for the extended utterance.
+        await world.page(at: 2.1, .init(repeating: silent, count: 15))
+        #expect(world.sent == ["Hey Life, call the bank"])
+        #expect(world.checks == 2)
+    }
+
+    @Test func speculativeVerifyRejectsAdoptionWhenSoftEnergyAppearsInPaddingWindow() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 6))
+        #expect(world.checks == 1)
+
+        // Soft trailing frame (0.2 >= 0.1 ceiling, still below 0.5 speechLevel) in (1.6 ..< 2.0) forces full re-verify.
+        await world.page(at: 1.6, [0.2] + .init(repeating: silent, count: 7))
+        #expect(world.sent == ["Hey Life, call the bank"])
+        #expect(world.checks == 2)
+        #expect(world.checkedThrough == [t0.addingTimeInterval(2.0)])
+    }
+
+    @Test func speculativeVerifyBlocksAdoptionWhenQuietRangeStartsBeforeFullQuiet() async {
+        let world = World()
+        world.enablesSpeculative = true
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 10) + .init(repeating: silent, count: 6))
+        #expect(world.checks == 1)
+
+        // Dictation opens before 1.2 s confirms -> never adopts speculative verdict.
+        world.isDictating = true
+        await world.page(at: 1.6, .init(repeating: silent, count: 8))
+        #expect(world.sent.isEmpty)
     }
 }
