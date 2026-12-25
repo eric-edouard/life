@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { DAY } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
 import {
   EMBEDDER_URL,
@@ -373,7 +373,7 @@ export async function searchScreenWordsSemantic(
   const emb =
     options.embedder ??
     embedderAt(EMBEDDER_URL, SEMANTIC_TIMEOUT_MS, passageTimeoutMs);
-  const now = options.now ?? new Date();
+  const now = options.now ?? clock();
   const minSim = options.minSimilarity ?? SEMANTIC_MIN_SIMILARITY;
   const horizon = new Date(
     now.getTime() - SEMANTIC_WINDOW_DAYS * DAY

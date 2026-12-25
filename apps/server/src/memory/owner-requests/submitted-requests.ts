@@ -437,9 +437,7 @@ export function readOpenSubmittedRequest(
     includeOwnerComposedMessages = false,
   } = {}
 ) {
-  const d = agentQuestionsNow(now, { includeOwnerComposedMessages }).find(
-    (x) => x.id === id
-  );
+  const d = readSubmittedRequestById(id, now, { includeOwnerComposedMessages });
   if (!d) {
     throw notDone(`no request ${id}.`);
   }
