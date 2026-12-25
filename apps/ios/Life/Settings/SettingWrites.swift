@@ -39,8 +39,7 @@ struct LiveSettingEditor: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
     @State private var added = ""
-    @State private var form = SettingFormDraft()
-    @State private var hasLoadedForm = false
+    @State private var draft: SettingValue = .null
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -48,9 +47,7 @@ struct LiveSettingEditor: View {
                 SettingName(title: setting.label, info: setting.info) { door?.open(.settingInfo($0), zoom: .system) }
                 if let caption = setting.caption { Text(caption).font(.line).foregroundStyle(Palette.muted) }
                 DefaultLine(word: setting.words(setting.default) ?? SettingRow.notSet, differs: setting.isChanged) {
-                    change(.null) {
-                        form.reset(to: .null, empty: setting.editor?.emptyValue ?? .null)
-                    }
+                    change(.null)
                 }
             }
             if let choices = setting.menuChoices {
@@ -61,17 +58,9 @@ struct LiveSettingEditor: View {
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }
         .disabled(reachability.isOutOfReach || setting.isUnavailable)
-        .onAppear {
-            let empty = setting.editor?.emptyValue ?? .null
-            if !hasLoadedForm {
-                form = SettingFormDraft(server: setting.value, empty: empty)
-                hasLoadedForm = true
-            } else {
-                form.receiveServer(setting.value, empty: empty)
-            }
-        }
+        .onAppear { draft = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value }
         .onChange(of: setting.value) {
-            form.receiveServer(setting.value, empty: setting.editor?.emptyValue ?? .null)
+            draft = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value
         }
     }
 
@@ -118,11 +107,8 @@ struct LiveSettingEditor: View {
             }
         case .page:
             if let editor = setting.editor {
-                StructuredSettingEditor(editor: editor, value: $form.draft)
-                Button(GlanceCopy.save) {
-                    edit(form.saveTransform(empty: editor.emptyValue))
-                }
-                .buttonStyle(.pill(.filled))
+                StructuredSettingEditor(editor: editor, value: $draft)
+                Button(GlanceCopy.save) { change(draft) }.buttonStyle(.pill(.filled))
             } else {
                 Row(title: setting.words(setting.value) ?? SettingRow.notSet) { EmptyView() }
             }
@@ -153,14 +139,10 @@ struct LiveSettingEditor: View {
     }
 
     /// His change through the row's confirm-and-write.
-    private func change(_ value: SettingValue, kept: @escaping () -> Void = {}) {
+    private func change(_ value: SettingValue) {
         door.change(setting, to: value) { confirmed in
             failure = nil
-            Task {
-                let save = await settingsActions.changeSetting(setting, to: value, confirmed: confirmed)
-                failure = save.refusal
-                if save == .saved { kept() }
-            }
+            Task { failure = await settingsActions.changeSetting(setting, to: value, confirmed: confirmed).refusal }
         }
     }
 

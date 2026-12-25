@@ -568,14 +568,9 @@
             hasPainted = hasFinishedNavigation
         }
 
-        /// A height reported at another width or text size is no longer this row's. When a width bucket changes,
-        /// `hasCachedHeight` resets `hasMeasuredHeight` to whether the new bucket already has a cached height; omit
-        /// on Dynamic Type changes where a fixed-size visual may never report its height again.
-        public mutating func dropHeldHeight(hasCachedHeight: Bool? = nil) {
+        /// A height reported at another width or text size is no longer this row's.
+        public mutating func dropHeldHeight() {
             heldHeight = nil
-            if let hasCachedHeight {
-                hasMeasuredHeight = hasCachedHeight
-            }
         }
 
         /// Records that WebKit finished navigation and GPU tile commit. Reveals the visual once a height is known.
@@ -602,7 +597,6 @@
             crashCount += 1
             if crashCount <= 1 {
                 hasFinishedNavigation = false
-                hasMeasuredHeight = false
                 hasPainted = false
                 heldHeight = nil
                 reloadGeneration += 1

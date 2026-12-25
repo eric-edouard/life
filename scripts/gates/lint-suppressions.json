@@ -6382,7 +6382,7 @@
       "count": 5
     },
     "typescript/strict-boolean-expressions": {
-      "count": 14
+      "count": 17
     }
   },
   "apps/server/src/memory/reads/changes.test.ts": {

@@ -13,8 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -77,7 +75,6 @@ fun RecordingPlayer(
     clips: ClipAudio,
     coordinator: RecordingPlayCoordinator,
     modifier: Modifier = Modifier,
-    onLoadedTurn: (Boolean) -> Unit = {},
 ) {
     val activeVoicePairingId by voicePairingIdFlow.collectAsStateWithLifecycle()
     var loaded by remember(recording, activeVoicePairingId) { mutableStateOf<LoadedRecording>(LoadedRecording.Loading) }
@@ -117,10 +114,7 @@ fun RecordingPlayer(
         } catch (_: LifeError) {
             LoadedRecording.Nothing
         }
-        if (currentVoicePairingId() == pairingKey) {
-            loaded = next
-            onLoadedTurn(next is LoadedRecording.Turn)
-        }
+        if (currentVoicePairingId() == pairingKey) loaded = next
     }
 
     when (val current = loaded) {
@@ -166,13 +160,6 @@ fun ConversationPlayer(
 
     val totalSeconds = remember(spans) { spans.sumOf { maxOf(0.0, it.end - it.start) } }
     val lengthText = remember(totalSeconds) { formatRecordingLength(totalSeconds) }
-    var scrubbingSeconds by remember(conversationId) { mutableStateOf<Double?>(null) }
-    val displayedElapsed = scrubbingSeconds ?: controller.elapsedSeconds
-    val timeText = if (controller.isCurrent || scrubbingSeconds != null) {
-        "${formatRecordingLength(displayedElapsed)} / $lengthText"
-    } else {
-        lengthText
-    }
     val activeSpeed = if (controller.isCurrent) playback.rate else controller.speed
     val label = when {
         controller.isFetching -> "Loading the recording"
@@ -181,70 +168,48 @@ fun ConversationPlayer(
         else -> "Play"
     }
 
-    Column(
+    Row(
         modifier
             .fillMaxWidth()
             .background(brand.card, RoundedCornerShape(Brand.block))
             .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(Brand.control))
+                .clickable(enabled = !controller.isFetching, role = Role.Button) { controller.toggle() }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(Brand.control))
-                    .clickable(enabled = !controller.isFetching, role = Role.Button) { controller.toggle() }
-                    .semantics { contentDescription = label },
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    controller.isFetching -> CircularProgressIndicator(Modifier.size(18.dp), color = brand.ink, strokeWidth = 2.dp)
-                    controller.failed -> Icon(
-                        painter = painterResource(R.drawable.ic_play_off),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = brand.flag,
-                    )
-                    controller.isPlaying -> Icon(
-                        painter = painterResource(R.drawable.ic_pause),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = brand.ink,
-                    )
-                    else -> Icon(
-                        painter = painterResource(R.drawable.ic_play),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = brand.ink,
-                    )
-                }
+            when {
+                controller.isFetching -> CircularProgressIndicator(Modifier.size(18.dp), color = brand.ink, strokeWidth = 2.dp)
+                controller.failed -> Icon(
+                    painter = painterResource(R.drawable.ic_play_off),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = brand.flag,
+                )
+                controller.isPlaying -> Icon(
+                    painter = painterResource(R.drawable.ic_pause),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = brand.ink,
+                )
+                else -> Icon(
+                    painter = painterResource(R.drawable.ic_play),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = brand.ink,
+                )
             }
-            Column(Modifier.weight(1f)) {
-                BasicText("The recording", style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold))
-                BasicText(timeText, style = small(brand.muted).copy(fontFeatureSettings = "tnum"))
-            }
-            SpeedPillButton(speed = activeSpeed, ink = brand.ink) { next -> controller.chooseSpeed(next) }
         }
-        if (totalSeconds > 0.0) {
-            Slider(
-                value = displayedElapsed.toFloat().coerceIn(0f, totalSeconds.toFloat()),
-                onValueChange = { scrubbingSeconds = it.toDouble() },
-                onValueChangeFinished = {
-                    val target = scrubbingSeconds
-                    scrubbingSeconds = null
-                    if (target != null) controller.seekTo(target)
-                },
-                valueRange = 0f..totalSeconds.toFloat(),
-                colors = SliderDefaults.colors(
-                    thumbColor = brand.ink,
-                    activeTrackColor = brand.ink,
-                    inactiveTrackColor = brand.muted.copy(alpha = 0.25f),
-                ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            )
+        Column(Modifier.weight(1f)) {
+            BasicText("The recording", style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+            BasicText(lengthText, style = small(brand.muted).copy(fontFeatureSettings = "tnum"))
         }
+        SpeedPillButton(speed = activeSpeed, ink = brand.ink) { next -> controller.chooseSpeed(next) }
     }
 }

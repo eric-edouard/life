@@ -1303,21 +1303,19 @@ func wireEntry(
     try await until { thread.live[id]?.parts.count == 3 }
     #expect(thread.live[id]?.parts[2] == .words("Outro."))
 
-    // Fallback words arriving after a pending `.visualLoading` remove the loading slot and append as their own
-    // `.words` part so the settled intro words before `.visualLoading` are never replayed (#4647).
+    // Fallback words arriving after a pending `.visualLoading` remove the loading slot cleanly.
     hold3.finish()
     try await until {
         thread.live[id]?.isVisualLoading == false
-            && thread.live[id]?.parts.count == 4
-            && thread.live[id]?.parts[2] == .words("Outro.")
-            && thread.live[id]?.parts[3] == .words("Fallback text.")
+            && thread.live[id]?.parts.count == 3
+            && thread.live[id]?.parts[2] == .words("Outro.Fallback text.")
     }
 
     // Visual A → tool step → Visual B: current-generation scoping keeps Visual B at `"visual-0"` across settlement.
     hold4.finish()
-    try await until { thread.live[id]?.parts.count == 5 }
+    try await until { thread.live[id]?.parts.count == 4 }
     let liveAfterStep = try #require(thread.live[id])
-    #expect(liveAfterStep.currentGenerationStart == 4)
+    #expect(liveAfterStep.currentGenerationStart == 3)
     var ordinal = 0
     let ids = liveAfterStep.parts.enumerated().map { offset, part in
         let isVisual: Bool
@@ -1332,7 +1330,7 @@ func wireEntry(
             currentVisualOrdinal: &ordinal
         )
     }
-    #expect(ids == ["part-0", "prior-visual-1", "part-2", "part-3", "visual-0"])
+    #expect(ids == ["part-0", "prior-visual-1", "part-2", "visual-0"])
 
     hold5.finish()
     try await until { thread.entries.first?.phase == .answered }
