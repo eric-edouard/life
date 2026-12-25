@@ -21,19 +21,19 @@
     "log": {
       "engine": "openrouter",
       "host": "DeepInfra",
-      "input": 784,
+      "input": 933,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 35,
-      "prompt": "matter-visual.v1",
+      "output": 37,
+      "prompt": "matter-visual.v2",
       "router": "openrouter",
-      "run": "prompt-case-5424f3f2-8a8f-49f7-8ae6-6f4f29ad0175"
+      "run": "prompt-case-529dbe6f-83c3-475b-a3d1-a87224baf17b"
     },
     "output": {
       "visual": null
     },
-    "run": "prompt-case-5424f3f2-8a8f-49f7-8ae6-6f4f29ad0175",
-    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou design a compact, calm HTML briefing card for one open Matter in Life's iPhone app so Avery can catch up on where things stand in 5 seconds.\n\nReturn JSON only: `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}` or `{\"visual\": null}`.\n\nRules:\n- **Restraint:** Return `{\"visual\": null}` when the Matter is simple and already obvious in 1–2 plain lines (for example a single simple task with no blockers, figures, or multiple moving parts). Return a visual whenever a timeline, status breakdown, blocker strip, cost/quote summary, progress tracker, or structured open questions makes catching up dramatically clearer than prose.\n- **Separation of powers:** Never duplicate any active outgoing draft or draw fake control buttons (`Mark done`, `Drop`, `I'm handling it`) inside `html`. Ownership controls, active drafts, waiting-for strips, conversation history, and raw steps/evidence stay native in Life.\n- **No invented facts or refs:** Use only facts present in the input. Every `<a href=\"life:...\">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs, dates, amounts, or refs.\n- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing where the Matter stands for Avery.\n"
+    "run": "prompt-case-529dbe6f-83c3-475b-a3d1-a87224baf17b",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one Matter's page in Life's iPhone app to catch up on where things stand. The page already shows it in plain, readable parts: the goal, an overview in Markdown, what it waits for, the steps by day with their quotes, the evidence and the open questions. You decide whether a drawing would serve Avery better, and only then make it.\n\nReturn JSON only: `{\"visual\": null}` or `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}`.\n\n- **The drawing must earn its place.** It replaces the goal, overview and open questions, and folds the steps and evidence away. Draw when seeing shows what reading makes Avery work out: options weighed on several points, dates that crowd, clash or leave a gap, amounts that add up or fall short, one thing that holds up several others. Draw too when the subject has a natural shape that is a pleasure to look at, like a trip with its flights and nights. Otherwise return `null`: the same goal, next step, history and open questions put in tiles, pills, boxes or a list of dates only make Avery read the page in pieces, however many facts, statuses or steps there are.\n- **Draw what carries the insight, and keep the rest short.** Never lay the page's own parts out again around it. When each box needs its paragraph, it was text: return `null`. Still keep every doubt and catch that changes what Avery would do.\n- **Speak to Avery as \"you\".** Use only facts in the input: never invent a date, an amount, a cause or how a place is laid out, and never show an id.\n- **Life draws the rest.** Never repeat the Matter's name, an active outgoing draft, or controls as buttons (`Mark done`, `Drop`, `I'm handling it`).\n- **Links:** every `<a href=\"life:...\">` in `html` comes from `allowedRefs` and is listed in `refs`.\n- **HTML:** a fragment of HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) saying where the Matter stands for Avery.\n"
   },
   {
     "id": "matter-visual-festival-deadlines",
@@ -91,19 +91,19 @@
     "log": {
       "engine": "openrouter",
       "host": "DeepInfra",
-      "input": 1016,
+      "input": 1165,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 3329,
-      "prompt": "matter-visual.v1",
+      "output": 12514,
+      "prompt": "matter-visual.v2",
       "router": "openrouter",
-      "run": "prompt-case-f828dd57-6492-4cd2-adda-18993ff40f89"
+      "run": "prompt-case-a062f1e7-5402-44df-a464-7da3276e60ad"
     },
     "output": {
       "visual": {
-        "html": "<div class=\"stack\" style=\"gap:10px;font-family:var(--sans);color:var(--fg);\">\n  <div class=\"card\" style=\"padding:14px;background:var(--card);border-radius:18px;\">\n    <div class=\"row\" style=\"justify-content:space-between;align-items:flex-start;gap:8px;\">\n      <div>\n        <div class=\"meta\" style=\"color:var(--muted);\">FESTIVAL STAGE INSTALLATION</div>\n        <div style=\"font-size:20px;font-weight:700;line-height:1.15;margin-top:2px;\">Stage install by May 9</div>\n      </div>\n      <span class=\"pill\" style=\"background:var(--tint);color:var(--ai);font-weight:600;\">Moving</span>\n    </div>\n    <div class=\"row\" style=\"margin-top:10px;gap:8px;flex-wrap:wrap;\">\n      <span class=\"pill\" style=\"background:var(--tile);color:var(--ok);\">Permit secured</span>\n      <span class=\"pill\" style=\"background:var(--tile);color:var(--flag);\">Inspection gate</span>\n    </div>\n  </div>\n\n  <div class=\"card\" style=\"padding:12px 14px;background:var(--tile);border-radius:16px;\">\n    <div class=\"meta\" style=\"color:var(--muted);\">WAITING ON VENUE</div>\n    <div style=\"font-size:15px;font-weight:650;margin-top:4px;\">Safety certificate by May 6</div>\n    <div class=\"muted\" style=\"font-size:13px;margin-top:2px;\">Rigging inspection scheduled for May 7. Inspection must pass before installation.</div>\n  </div>\n\n  <div class=\"grid-2\" style=\"gap:8px;\">\n    <div class=\"tile\" style=\"padding:12px;background:var(--tile);border-radius:16px;\">\n      <div class=\"meta muted\">PAID</div>\n      <div class=\"num\" style=\"font-size:20px;font-weight:700;margin-top:2px;\">EUR 400</div>\n      <div class=\"meta muted\">Deposit</div>\n    </div>\n    <div class=\"tile\" style=\"padding:12px;background:var(--tile);border-radius:16px;\">\n      <div class=\"meta muted\">DUE ON COMPLETION</div>\n      <div class=\"num\" style=\"font-size:20px;font-weight:700;margin-top:2px;\">EUR 900</div>\n      <div class=\"meta muted\">Stage installation</div>\n    </div>\n  </div>\n\n  <div class=\"card\" style=\"padding:12px 14px;background:var(--card);border-radius:16px;\">\n    <div class=\"meta\" style=\"color:var(--muted);margin-bottom:8px;\">TIMELINE</div>\n    <div class=\"stack\" style=\"gap:9px;\">\n      <a href=\"life:ep_111111111111\" style=\"display:block;text-decoration:none;color:inherit;\">\n        <div class=\"row\" style=\"gap:8px;align-items:flex-start;\">\n          <span class=\"num\" style=\"width:44px;flex:0 0 44px;color:var(--muted);font-size:12px;\">May 1</span>\n          <span style=\"font-size:14px;line-height:1.35;\">Permit approved and EUR 400 deposit paid.</span>\n        </div>\n      </a>\n      <a href=\"life:ep_222222222222\" style=\"display:block;text-decoration:none;color:inherit;\">\n        <div class=\"row\" style=\"gap:8px;align-items:flex-start;\">\n          <span class=\"num\" style=\"width:44px;flex:0 0 44px;color:var(--muted);font-size:12px;\">May 2</span>\n          <span style=\"font-size:14px;line-height:1.35;\">Rigging inspection blocked until the venue supplies a safety certificate.</span>\n        </div>\n      </a>\n      <a href=\"life:ep_333333333333\" style=\"display:block;text-decoration:none;color:inherit;\">\n        <div class=\"row\" style=\"gap:8px;align-items:flex-start;\">\n          <span class=\"num\" style=\"width:44px;flex:0 0 44px;color:var(--muted);font-size:12px;\">May 3</span>\n          <span style=\"font-size:14px;line-height:1.35;\">Stage installation booked for May 9, with EUR 900 due on completion.</span>\n        </div>\n      </a>\n    </div>\n  </div>\n</div>",
-        "fallback": "Avery's festival stage installation is moving. Permit approved and EUR 400 deposit paid. Rigging inspection is blocked until the venue supplies a safety certificate, due by May 6; inspection is scheduled for May 7 and must pass before installation. Stage installation is booked for May 9 with EUR 900 due on completion. Deadline: May 9.",
-        "title": "Festival stage installation",
+        "html": "<style>.crit{position:relative;padding-left:26px}.crit::before{content:\"\";position:absolute;left:7px;top:10px;bottom:12px;width:2px;background:var(--line);border-radius:2px}.node{position:relative;padding-bottom:16px}.node:last-child{padding-bottom:0}.dot{position:absolute;left:-26px;top:3px;width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 11px/1 var(--sans)}.node-title{font:600 15px/1.3 var(--sans);color:var(--fg)}.node-meta{font:400 12px/1.35 var(--sans);color:var(--muted);margin-top:2px}.link{color:var(--ai);text-decoration:none}</style><div class=\"stack\" style=\"gap:12px\"><div class=\"card\" style=\"padding:16px;border-radius:20px;background:var(--card)\"><div class=\"row\" style=\"justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px\"><div><div class=\"meta\" style=\"color:var(--muted);margin-bottom:3px\">Critical path</div><div style=\"font:650 18px/1.2 var(--sans);color:var(--fg);letter-spacing:-0.01em\">Certificate gates the build</div></div><span class=\"pill\" style=\"background:var(--tint);color:var(--ai);white-space:nowrap\">Waiting on the venue</span></div><div class=\"crit\"><div class=\"node\"><div class=\"dot\" style=\"background:var(--ok);color:var(--bg)\">✓</div><div class=\"row\" style=\"justify-content:space-between;align-items:baseline;gap:8px\"><div class=\"node-title\">Permit approved</div><div class=\"meta num\" style=\"color:var(--muted);white-space:nowrap\">May 1</div></div><div class=\"node-meta\">EUR 400 deposit paid. <a class=\"link\" href=\"life:ep_111111111111\">May 1 note</a></div></div><div class=\"node\"><div class=\"dot\" style=\"background:var(--flag);color:var(--bg)\">!</div><div style=\"background:var(--tile);border-radius:14px;padding:10px 12px\"><div class=\"row\" style=\"justify-content:space-between;align-items:baseline;gap:8px\"><div class=\"node-title\">Venue safety certificate</div><div class=\"meta num\" style=\"color:var(--flag);white-space:nowrap\">due May 6</div></div><div class=\"node-meta\">Waiting on the venue. Inspection is blocked until it arrives. <a class=\"link\" href=\"life:ep_222222222222\">May 2 note</a></div></div></div><div class=\"node\"><div class=\"dot\" style=\"background:var(--ai);color:var(--bg)\">●</div><div class=\"row\" style=\"justify-content:space-between;align-items:baseline;gap:8px\"><div class=\"node-title\">Rigging inspection</div><div class=\"meta num\" style=\"color:var(--muted);white-space:nowrap\">May 7</div></div><div class=\"node-meta\">Scheduled the day after the certificate is due. It must pass before installation.</div></div><div class=\"node\"><div class=\"dot\" style=\"background:var(--fg);color:var(--bg)\">▲</div><div class=\"row\" style=\"justify-content:space-between;align-items:baseline;gap:8px\"><div class=\"node-title\">Stage installation booked</div><div class=\"meta num\" style=\"color:var(--muted);white-space:nowrap\">May 9</div></div><div class=\"node-meta\">Two calendar days after inspection. EUR 900 due on completion. <a class=\"link\" href=\"life:ep_333333333333\">May 3 note</a></div><div style=\"margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--tint);color:var(--fg);font:500 12px/1.35 var(--sans)\"><span style=\"color:var(--flag);font-weight:700\">Same-day deadline.</span> The deadline is May 9 at 08:00 UTC, the same day as the booking. No installation time is stated.</div></div></div></div></div>",
+        "fallback": "Your permit is approved and the EUR 400 deposit is paid. The venue still owes the safety certificate due May 6; the rigging inspection is scheduled for May 7 and is blocked until the certificate arrives. Installation is booked for May 9 with EUR 900 due on completion, but the deadline is May 9 at 08:00 UTC and no installation time is stated, so the booking time needs checking.",
+        "title": "Certificate gates the May 9 build",
         "refs": [
           "life:ep_111111111111",
           "life:ep_222222222222",
@@ -111,7 +111,143 @@
         ]
       }
     },
-    "run": "prompt-case-f828dd57-6492-4cd2-adda-18993ff40f89",
-    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou design a compact, calm HTML briefing card for one open Matter in Life's iPhone app so Avery can catch up on where things stand in 5 seconds.\n\nReturn JSON only: `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}` or `{\"visual\": null}`.\n\nRules:\n- **Restraint:** Return `{\"visual\": null}` when the Matter is simple and already obvious in 1–2 plain lines (for example a single simple task with no blockers, figures, or multiple moving parts). Return a visual whenever a timeline, status breakdown, blocker strip, cost/quote summary, progress tracker, or structured open questions makes catching up dramatically clearer than prose.\n- **Separation of powers:** Never duplicate any active outgoing draft or draw fake control buttons (`Mark done`, `Drop`, `I'm handling it`) inside `html`. Ownership controls, active drafts, waiting-for strips, conversation history, and raw steps/evidence stay native in Life.\n- **No invented facts or refs:** Use only facts present in the input. Every `<a href=\"life:...\">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs, dates, amounts, or refs.\n- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing where the Matter stands for Avery.\n"
+    "run": "prompt-case-a062f1e7-5402-44df-a464-7da3276e60ad",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one Matter's page in Life's iPhone app to catch up on where things stand. The page already shows it in plain, readable parts: the goal, an overview in Markdown, what it waits for, the steps by day with their quotes, the evidence and the open questions. You decide whether a drawing would serve Avery better, and only then make it.\n\nReturn JSON only: `{\"visual\": null}` or `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}`.\n\n- **The drawing must earn its place.** It replaces the goal, overview and open questions, and folds the steps and evidence away. Draw when seeing shows what reading makes Avery work out: options weighed on several points, dates that crowd, clash or leave a gap, amounts that add up or fall short, one thing that holds up several others. Draw too when the subject has a natural shape that is a pleasure to look at, like a trip with its flights and nights. Otherwise return `null`: the same goal, next step, history and open questions put in tiles, pills, boxes or a list of dates only make Avery read the page in pieces, however many facts, statuses or steps there are.\n- **Draw what carries the insight, and keep the rest short.** Never lay the page's own parts out again around it. When each box needs its paragraph, it was text: return `null`. Still keep every doubt and catch that changes what Avery would do.\n- **Speak to Avery as \"you\".** Use only facts in the input: never invent a date, an amount, a cause or how a place is laid out, and never show an id.\n- **Life draws the rest.** Never repeat the Matter's name, an active outgoing draft, or controls as buttons (`Mark done`, `Drop`, `I'm handling it`).\n- **Links:** every `<a href=\"life:...\">` in `html` comes from `allowedRefs` and is listed in `refs`.\n- **HTML:** a fragment of HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) saying where the Matter stands for Avery.\n"
+  },
+  {
+    "id": "matter-visual-many-facts-null",
+    "input": {
+      "body": "The choir finds the hall too cold. Noor promised to ask the school about its music room and has not come back yet.",
+      "control": "life",
+      "deadline": null,
+      "goal": "Get the choir a warmer practice room",
+      "id": "matter_cccccccccccc",
+      "lifecycle": "open",
+      "name": "Choir room booking",
+      "nextStep": {
+        "context": null,
+        "kind": "wait_event",
+        "text": "Hear from Noor what the school said",
+        "waitsOn": "Noor"
+      },
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [
+        {
+          "day": "2026-05-02",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_444444444444",
+          "text": "Robin said 3 of the 14 singers stayed home because the hall is cold.",
+          "when": null
+        },
+        {
+          "day": "2026-05-04",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_555555555555",
+          "text": "Noor promised to ask the school about the music room.",
+          "when": null
+        },
+        {
+          "day": "2026-05-06",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_666666666666",
+          "text": "Avery told Robin that nothing is settled yet.",
+          "when": null
+        }
+      ],
+      "unknowns": [
+        "Whether the school lends its music room",
+        "Who keeps the key"
+      ],
+      "watch": null,
+      "allowedRefs": [
+        "life:ep_444444444444",
+        "life:ep_555555555555",
+        "life:ep_666666666666"
+      ]
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1170,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 163,
+      "prompt": "matter-visual.v2",
+      "router": "openrouter",
+      "run": "prompt-case-67a71ff8-2447-4c7a-a438-def450d77093"
+    },
+    "output": {
+      "visual": null
+    },
+    "run": "prompt-case-67a71ff8-2447-4c7a-a438-def450d77093",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one Matter's page in Life's iPhone app to catch up on where things stand. The page already shows it in plain, readable parts: the goal, an overview in Markdown, what it waits for, the steps by day with their quotes, the evidence and the open questions. You decide whether a drawing would serve Avery better, and only then make it.\n\nReturn JSON only: `{\"visual\": null}` or `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}`.\n\n- **The drawing must earn its place.** It replaces the goal, overview and open questions, and folds the steps and evidence away. Draw when seeing shows what reading makes Avery work out: options weighed on several points, dates that crowd, clash or leave a gap, amounts that add up or fall short, one thing that holds up several others. Draw too when the subject has a natural shape that is a pleasure to look at, like a trip with its flights and nights. Otherwise return `null`: the same goal, next step, history and open questions put in tiles, pills, boxes or a list of dates only make Avery read the page in pieces, however many facts, statuses or steps there are.\n- **Draw what carries the insight, and keep the rest short.** Never lay the page's own parts out again around it. When each box needs its paragraph, it was text: return `null`. Still keep every doubt and catch that changes what Avery would do.\n- **Speak to Avery as \"you\".** Use only facts in the input: never invent a date, an amount, a cause or how a place is laid out, and never show an id.\n- **Life draws the rest.** Never repeat the Matter's name, an active outgoing draft, or controls as buttons (`Mark done`, `Drop`, `I'm handling it`).\n- **Links:** every `<a href=\"life:...\">` in `html` comes from `allowedRefs` and is listed in `refs`.\n- **HTML:** a fragment of HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) saying where the Matter stands for Avery.\n"
+  },
+  {
+    "id": "matter-visual-invoices-add-up",
+    "input": {
+      "body": "The repair fund holds EUR 5,000. Three invoices are open: R-1 EUR 2,400 due 3 May, overdue; R-2 EUR 1,900 due 20 May; R-3 EUR 1,150 due 20 June. Together EUR 5,450, so the fund is EUR 450 short.",
+      "control": "life",
+      "deadline": null,
+      "goal": "Pay the roofer's three invoices from the EUR 5,000 repair fund",
+      "id": "matter_dddddddddddd",
+      "lifecycle": "open",
+      "name": "Roof invoices",
+      "nextStep": {
+        "context": null,
+        "kind": "do",
+        "text": "Pay R-1 first",
+        "waitsOn": null
+      },
+      "people": [],
+      "sources": [],
+      "status": "moving",
+      "steps": [
+        {
+          "day": "2026-05-04",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_777777777777",
+          "text": "Invoice R-1 of EUR 2,400 is overdue since 3 May.",
+          "when": null
+        },
+        {
+          "day": "2026-05-05",
+          "ended": null,
+          "kind": "episode",
+          "ref": "ep_888888888888",
+          "text": "Invoices R-2 of EUR 1,900 and R-3 of EUR 1,150 arrived.",
+          "when": null
+        }
+      ],
+      "unknowns": ["Who covers the missing EUR 450"],
+      "watch": null,
+      "allowedRefs": ["life:ep_777777777777", "life:ep_888888888888"]
+    },
+    "log": {
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 1173,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "ok": true,
+      "output": 9317,
+      "prompt": "matter-visual.v2",
+      "router": "openrouter",
+      "run": "prompt-case-ee140b3d-84fd-4ed7-80ed-bf68588aaed0"
+    },
+    "output": {
+      "visual": {
+        "html": "<div class=\"stack\" style=\"gap:12px\">\n  <div class=\"card\" style=\"padding:16px; display:grid; gap:14px\">\n    <div class=\"row\" style=\"justify-content:space-between; align-items:flex-start; gap:12px\">\n      <div>\n        <div class=\"meta\">Your repair fund</div>\n        <div class=\"num\" style=\"font-size:30px; line-height:1.05; font-weight:700; letter-spacing:-0.02em\">EUR 5,000</div>\n      </div>\n      <div style=\"text-align:right\">\n        <div class=\"meta\">Three open invoices</div>\n        <div class=\"num\" style=\"font-size:30px; line-height:1.05; font-weight:700; letter-spacing:-0.02em\">EUR 5,450</div>\n      </div>\n    </div>\n\n    <div>\n      <div style=\"display:flex; height:38px; border-radius:10px; overflow:hidden; background:var(--tile)\" role=\"img\" aria-label=\"The fund covers R-1, R-2 and EUR 700 of R-3; EUR 450 of R-3 is short\">\n        <div style=\"flex:2400 1 0; background:var(--ai)\"></div>\n        <div style=\"flex:1900 1 0; background:var(--ai); opacity:.62\"></div>\n        <div style=\"flex:700 1 0; background:var(--ai); opacity:.32\"></div>\n        <div style=\"flex:450 1 0; background:var(--flag)\"></div>\n      </div>\n      <div class=\"row\" style=\"justify-content:space-between; margin-top:6px; font-size:11px; color:var(--muted)\">\n        <span>Fund covers EUR 5,000</span>\n        <span style=\"color:var(--flag); font-weight:650\">EUR 450 short</span>\n      </div>\n    </div>\n\n    <div class=\"stack\" style=\"gap:0\">\n      <div class=\"row\" style=\"justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line)\">\n        <div class=\"row\" style=\"gap:8px; align-items:center\">\n          <span style=\"width:9px; height:9px; border-radius:2px; background:var(--ai); flex:none\"></span>\n          <span style=\"font-weight:650\">R-1</span>\n          <span class=\"num\">EUR 2,400</span>\n        </div>\n        <div style=\"font-size:12px; color:var(--muted); text-align:right\">due 3 May <span class=\"flag\" style=\"font-weight:650\">overdue</span></div>\n      </div>\n      <div class=\"row\" style=\"justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line)\">\n        <div class=\"row\" style=\"gap:8px; align-items:center\">\n          <span style=\"width:9px; height:9px; border-radius:2px; background:var(--ai); opacity:.62; flex:none\"></span>\n          <span style=\"font-weight:650\">R-2</span>\n          <span class=\"num\">EUR 1,900</span>\n        </div>\n        <div style=\"font-size:12px; color:var(--muted); text-align:right\">due 20 May</div>\n      </div>\n      <div class=\"row\" style=\"justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line)\">\n        <div class=\"row\" style=\"gap:8px; align-items:center\">\n          <span style=\"display:inline-flex; width:9px; height:9px; border-radius:2px; overflow:hidden; flex:none\">\n            <span style=\"width:61%; background:var(--ai); opacity:.32\"></span>\n            <span style=\"width:39%; background:var(--flag)\"></span>\n          </span>\n          <span style=\"font-weight:650\">R-3</span>\n          <span class=\"num\">EUR 1,150</span>\n        </div>\n        <div style=\"font-size:12px; color:var(--muted); text-align:right\">due 20 June</div>\n      </div>\n    </div>\n\n    <div style=\"font-size:13px; color:var(--muted); line-height:1.4\">\n      The fund covers R-1 and R-2 in full, then EUR 700 of R-3. R-1 is overdue.\n    </div>\n  </div>\n\n  <div class=\"card\" style=\"padding:13px 15px; display:flex; align-items:center; gap:10px\">\n    <span class=\"pill flag\" style=\"flex:none\">Open question</span>\n    <span style=\"font-size:13px; color:var(--fg)\">Who covers the missing EUR 450?</span>\n  </div>\n</div>",
+        "fallback": "Your EUR 5,000 repair fund faces three open invoices totaling EUR 5,450: R-1 EUR 2,400 is overdue since 3 May, R-2 EUR 1,900 is due 20 May, and R-3 EUR 1,150 is due 20 June. The fund covers R-1 and R-2 and EUR 700 of R-3, leaving EUR 450 short. Who covers the missing EUR 450 is still open. Pay R-1 first.",
+        "title": "The repair fund runs EUR 450 short",
+        "refs": []
+      }
+    },
+    "run": "prompt-case-ee140b3d-84fd-4ed7-80ed-bf68588aaed0",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nAvery opens one Matter's page in Life's iPhone app to catch up on where things stand. The page already shows it in plain, readable parts: the goal, an overview in Markdown, what it waits for, the steps by day with their quotes, the evidence and the open questions. You decide whether a drawing would serve Avery better, and only then make it.\n\nReturn JSON only: `{\"visual\": null}` or `{\"visual\": {\"html\": \"...\", \"fallback\": \"...\", \"title\": \"...\", \"refs\": [\"life:...\"]}}`.\n\n- **The drawing must earn its place.** It replaces the goal, overview and open questions, and folds the steps and evidence away. Draw when seeing shows what reading makes Avery work out: options weighed on several points, dates that crowd, clash or leave a gap, amounts that add up or fall short, one thing that holds up several others. Draw too when the subject has a natural shape that is a pleasure to look at, like a trip with its flights and nights. Otherwise return `null`: the same goal, next step, history and open questions put in tiles, pills, boxes or a list of dates only make Avery read the page in pieces, however many facts, statuses or steps there are.\n- **Draw what carries the insight, and keep the rest short.** Never lay the page's own parts out again around it. When each box needs its paragraph, it was text: return `null`. Still keep every doubt and catch that changes what Avery would do.\n- **Speak to Avery as \"you\".** Use only facts in the input: never invent a date, an amount, a cause or how a place is laid out, and never show an id.\n- **Life draws the rest.** Never repeat the Matter's name, an active outgoing draft, or controls as buttons (`Mark done`, `Drop`, `I'm handling it`).\n- **Links:** every `<a href=\"life:...\">` in `html` comes from `allowedRefs` and is listed in `refs`.\n- **HTML:** a fragment of HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).\n- **Fallback:** a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) saying where the Matter stands for Avery.\n"
   }
 ]

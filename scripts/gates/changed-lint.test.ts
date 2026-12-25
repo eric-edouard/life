@@ -71,7 +71,10 @@ test("a change runs the order tests its files can break, folder pages always", (
     "ios-folders.test.ts",
     "ios-life-store.test.ts",
   ]);
-  for (const file of orderTestsFor(["a.ts", "a.swift"])) {
+  expect(
+    names(["apps/android/app/src/main/kotlin/com/ericedouard/life/A.kt"])
+  ).toEqual(["folder-pages.test.ts", "android-layers.test.ts"]);
+  for (const file of orderTestsFor(["a.ts", "a.swift", "a.kt"])) {
     expect(existsSync(file)).toBe(true);
   }
 });

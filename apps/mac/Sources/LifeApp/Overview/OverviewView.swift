@@ -1,5 +1,6 @@
 import LifeAppCore
 import LifeAppWire
+import LifeSettingsUI
 import SwiftUI
 
 /// Life's window once it is set up: is it all right, what comes in, where it goes, and what else he could add.
@@ -23,6 +24,9 @@ struct OverviewView: View {
                         readOn: { await model.readOn($0) }, more: model.readMoreActivity
                     )
                     .transition(.opacity)
+                } else if isOpen, model.showsSettings {
+                    MacSettingsView(store: model.settingsStore)
+                        .transition(.opacity)
                 } else {
                     map.transition(.opacity)
                 }
@@ -49,31 +53,62 @@ struct OverviewView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: Brand.Spacing.l) {
             VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
-                Text(model.showsActivity ? "Activity" : state.headline)
+                Text(model.showsSettings ? "Settings" : model.showsActivity ? "Activity" : state.headline)
                     .font(Brand.sans(30, Brand.Weight.semibold)).tracking(-0.6)
-                Text(model.showsActivity ? "Newest first." : state.detail)
-                    .font(Brand.sans(Brand.TextSize.body)).foregroundStyle(Brand.muted)
-                    .contentTransition(.numericText())
+                Text(
+                    model.showsSettings
+                        ? "Changes apply across Life." : model.showsActivity ? "Newest first." : state.detail
+                )
+                .font(Brand.sans(Brand.TextSize.body)).foregroundStyle(Brand.muted)
+                .contentTransition(.numericText())
             }
             Spacer()
-            if !model.showsActivity, model.selected != state.needsHim, let node = state.node(state.needsHim),
+            if model.mode == .overview, model.selected != state.needsHim, let node = state.node(state.needsHim),
                 let action = node.action
             {
                 Button(action.words) { press(action, on: node) }
                     .buttonStyle(CreamButton()).disabled(model.busy[node.id] != nil)
             }
-            Button {
-                withAnimation(.smooth(duration: 0.3)) {
-                    model.closePanel()
-                    model.showsActivity.toggle()
+            if model.mode != .overview {
+                Button {
+                    withAnimation(.smooth(duration: 0.3)) {
+                        model.mode = .overview
+                    }
+                } label: {
+                    Text("Back")
+                        .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
+                        .padding(.horizontal, Brand.Spacing.xl).frame(height: Brand.Size.tapTarget)
+                        .floatingGlass(in: Capsule())
                 }
-            } label: {
-                Text(model.showsActivity ? "Back" : "Activity")
-                    .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
-                    .padding(.horizontal, Brand.Spacing.xl).frame(height: Brand.Size.tapTarget)
-                    .floatingGlass(in: Capsule())
+                .buttonStyle(.plain)
+            } else {
+                HStack(spacing: Brand.Spacing.s) {
+                    Button {
+                        withAnimation(.smooth(duration: 0.3)) {
+                            model.mode = .activity
+                        }
+                    } label: {
+                        Text("Activity")
+                            .font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
+                            .padding(.horizontal, Brand.Spacing.xl).frame(height: Brand.Size.tapTarget)
+                            .floatingGlass(in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        withAnimation(.smooth(duration: 0.3)) {
+                            model.mode = .settings
+                        }
+                    } label: {
+                        SettingsGearIcon(size: 18)
+                            .frame(width: Brand.Size.tapTarget, height: Brand.Size.tapTarget)
+                            .floatingGlass(in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Settings")
+                    .help("Settings")
+                }
             }
-            .buttonStyle(.plain)
         }
     }
 

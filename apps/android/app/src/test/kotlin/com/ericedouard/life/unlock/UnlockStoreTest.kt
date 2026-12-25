@@ -377,6 +377,22 @@ class UnlockStoreTest {
         }
     }
 
+    @Test fun unlockOffReadDoesNotWipeAdminOnlyPassword() = runBlocking {
+        val (store, passwords, scope) = harness()
+        try {
+            // Password stored directly by C5 Admin; Unlock memory has hasPassword == false.
+            assertTrue(passwords.keep("admin-only-pass", link, "Save password"))
+            assertTrue(passwords.isKept(link))
+            assertFalse(store.memory.hasPassword)
+
+            store.read(settingsView(isOn = false, isLocked = true))
+            assertTrue("Admin-only password must survive Unlock off read", passwords.isKept(link))
+            assertFalse(store.memory.hasPassword)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun unlockApiEnforcesMacLinkOnlyAndWireContract() = runBlocking {
         FakeLife().use { life ->
             val credentials = life.pair()

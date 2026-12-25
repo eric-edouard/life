@@ -162,6 +162,8 @@ export interface ProviderCheck {
 }
 
 export interface Provider {
+  /** What the owner calls this provider's account in setup/settings (e.g. "ChatGPT" for Codex); defaults to `label`. */
+  accountLabel?: string;
   ask: (call: ModelCall) => Promise<Answer>;
   /** Cash metered by an API, or a subscription list-price estimate kept apart from cash. */
   basis: "meteredUsageCost" | "estimatedListPriceCost";
@@ -171,11 +173,17 @@ export interface Provider {
   check?: () => Promise<Partial<ProviderCheck>>;
   /** Tokens one call can hold, the smallest of its models and routes (fallback included). */
   contextTokens: number;
+  /** Status line shown in the AI overview when no subscription quota reading exists. */
+  defaultMemoryStatus?: string;
   effort?: Record<Tier, string>;
+  /** Whether `memoryTier` controls this provider's non-pinned memory calls. */
+  hasSubscriptionTier?: true;
   /** Where its calls go first: `isModelProviderReachable` asks it. */
   host: string;
   /** Its terms as an integration (`wire/integration.ts`): what leaves the computer and what it takes. */
   integration: IntegrationTerms;
+  /** Paid from prepaid API credit rather than a subscription plan window. */
+  isPrepaid?: true;
   /** The keys it takes, one per router of its routes, each with the page where it is made; a fallback router's is optional. */
   keys: { name: string; opens: string; optional?: true }[];
   /** What he calls it. */
@@ -184,6 +192,8 @@ export interface Provider {
   /** The price row (`core/prices.ts`) an estimate of its spend is priced at; absent on a subscription. */
   pricedAs?: string;
   quota?: () => Promise<Quota | undefined>;
+  /** T3 agent instance id corresponding to this provider when chosen in setup (`setupProvider`). */
+  setupInstanceId?: "claudeAgent" | "codex";
 }
 
 /** What the AI is good for, the same whichever engine runs it: one example ask and the gist of Life's answer. */

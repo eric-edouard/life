@@ -12,6 +12,7 @@ import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.Seal
+import com.ericedouard.life.onboarding.SetupWalkCursor
 import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.thread.ReplyStore
@@ -153,7 +154,7 @@ class PairingStore(
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
         val OF_PAIRING = listOf(
             AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
-            NotificationWordingStore.KEY, ReplyStore.KEY,
+            NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
             ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX,
         )

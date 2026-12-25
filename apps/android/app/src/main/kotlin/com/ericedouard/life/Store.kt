@@ -79,6 +79,7 @@ import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
+import com.ericedouard.life.settings.privacy.BackupKeys
 import com.ericedouard.life.settings.ai.SpendingModel
 import com.ericedouard.life.share.SharedInbox
 import com.ericedouard.life.signin.AdminRuns
@@ -493,6 +494,9 @@ class Store(private val context: Context) {
             onUnlocked = { settingsModel.refresh() },
         )
     }
+
+    /** Hardware-backed sealed backup recovery keys (survive unpairing so a dead computer's backup still opens). */
+    val backupKeys by lazy { BackupKeys(prefs, KeystoreSeal("backup-key")) }
 
     // After `pushToken`, `ownerPrompt`, `macPassword` and `unlockStore`: it runs at once.
     init {

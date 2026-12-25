@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 /** The sign-ins Life may use: the logins kept on this phone, listed after his check and never with a password, and the one
  * 1Password vault he granted. */
 @Composable
-internal fun SavedLoginsPage(app: App) = PageFrame(app, "Saved logins", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Privacy)) }) { padding ->
+internal fun SavedLoginsPage(app: App) = PageFrame(app, "Saved logins", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
     SettingsColumn(padding) {
         Said("Which sign-ins can Life use?", isLarge = true)
         var hasComputerPassword by remember { mutableStateOf(false) }

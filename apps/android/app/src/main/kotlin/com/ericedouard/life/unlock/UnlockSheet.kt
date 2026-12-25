@@ -53,6 +53,7 @@ import com.ericedouard.life.settings.SettingsPlace
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
+import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.networks.SecureWindow
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.ComputerState
@@ -96,6 +97,7 @@ data object UnlockPage : SettingsPlace {
         var error by remember { mutableStateOf<String?>(null) }
 
         val state = unlock.state(model.view)
+        val isSwitchOn = model.view?.setting(SettingsMap.UNLOCK_FROM_PHONE)?.value?.isOn == true
 
         PageFrame(app, "Unlock from phone") { padding ->
             SettingsColumn(padding) {
@@ -122,6 +124,11 @@ data object UnlockPage : SettingsPlace {
                         LaptopPicture(ComputerState(ComputerState.Power.Awake, isLocked = true))
                         UnlockTitle(UnlockTrouble.NoBiometry.title(biometry))
                         Said(biometry.help, isLarge = true)
+                        if (isSwitchOn) {
+                            Pill("Turn off", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+                                isConfirmingOff = true
+                            }
+                        }
                         Pill("Done", primary = true, Modifier.inset.padding(vertical = 4.dp)) { app.pages.back() }
                     }
 
@@ -145,9 +152,7 @@ data object UnlockPage : SettingsPlace {
                                 primary = true,
                                 Modifier.inset.padding(vertical = 4.dp),
                             ) {
-                                if (!unlock.phase.isBusy) {
-                                    scope.launch { app.unlockHost() }
-                                }
+                                if (!unlock.phase.isBusy) app.launchUnlockHost()
                             }
                         }
                         Pill("Change password", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
@@ -175,7 +180,8 @@ data object UnlockPage : SettingsPlace {
                                     try {
                                         val saved = unlock.save(typed) {
                                             when (val save = model.save(SettingsMap.UNLOCK_FROM_PHONE, JsonPrimitive(true))) {
-                                                SettingSave.Saved, SettingSave.Passed -> null
+                                                SettingSave.Saved -> null
+                                                SettingSave.Passed -> "Try again."
                                                 is SettingSave.Refused -> save.why
                                                 is SettingSave.Unknown -> save.why
                                             }
@@ -206,6 +212,11 @@ data object UnlockPage : SettingsPlace {
                                 }
                             } else null,
                         )
+                        if (isSwitchOn && state is UnlockState.NoPassword) {
+                            Pill("Turn off", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+                                isConfirmingOff = true
+                            }
+                        }
                     }
                 }
             }
@@ -221,7 +232,7 @@ data object UnlockPage : SettingsPlace {
                 isConfirmingOff = false
                 if (isYes) {
                     unlock.forget()
-                    scope.launch {
+                    app.store.scope.launch {
                         model.save(SettingsMap.UNLOCK_FROM_PHONE, JsonPrimitive(false))
                     }
                     app.pages.back()
@@ -346,7 +357,6 @@ internal fun ComputerUnlockControls(app: App, computer: ComputerState) {
     val unlock = app.store.unlockStore
     val model = app.store.settingsModel
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val biometry = remember(context, unlock.phase) { PhoneBiometry.current(context) }
     val state = unlock.state(model.view)
     val isOutOfReach = app.isLifeReached == false
@@ -371,7 +381,7 @@ internal fun ComputerUnlockControls(app: App, computer: ComputerState) {
             isUrgent = true,
         ) {
             unlock.dismiss()
-            scope.launch { app.unlockHost() }
+            app.launchUnlockHost()
         }
         return
     }
@@ -386,7 +396,7 @@ internal fun ComputerUnlockControls(app: App, computer: ComputerState) {
             unlock.dismiss()
             when (trouble.way) {
                 UnlockTrouble.Way.TypeAgain -> app.pages.open(UnlockPage)
-                UnlockTrouble.Way.TryAgain -> scope.launch { app.unlockHost() }
+                UnlockTrouble.Way.TryAgain -> app.launchUnlockHost()
                 UnlockTrouble.Way.Done -> {}
                 UnlockTrouble.Way.SeeWhatToCheck -> app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Connection))))
             }
@@ -412,7 +422,7 @@ internal fun ComputerUnlockControls(app: App, computer: ComputerState) {
     ) {
         if (!isEnabled) return@Pill
         when (state) {
-            is UnlockState.Ready -> if (!state.isOpen) scope.launch { app.unlockHost() } else app.pages.open(UnlockPage)
+            is UnlockState.Ready -> if (!state.isOpen) app.launchUnlockHost() else app.pages.open(UnlockPage)
             UnlockState.NoBiometry -> unlock.show(UnlockTrouble.NoBiometry)
             else -> app.pages.open(UnlockPage)
         }

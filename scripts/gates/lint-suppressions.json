@@ -458,6 +458,14 @@
       "count": 2
     }
   },
+  "apps/server/src/agent-service/contracts/wake-rule.ts": {
+    "typescript/prefer-nullish-coalescing": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 8
+    }
+  },
   "apps/server/src/agent-service/kill-at-each-step.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
@@ -1061,19 +1069,6 @@
       "count": 1
     }
   },
-  "apps/server/src/agent-service/runtimes/send-guard.test.ts": {
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    }
-  },
-  "apps/server/src/agent-service/runtimes/send-guard.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 2
-    }
-  },
   "apps/server/src/agent-service/runtimes/session-tool-credentials.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 1
@@ -1156,6 +1151,19 @@
       "count": 1
     },
     "typescript/unbound-method": {
+      "count": 2
+    }
+  },
+  "apps/server/src/agent-service/runtimes/tool-guard.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service/runtimes/tool-guard.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
       "count": 2
     }
   },
@@ -1414,14 +1422,6 @@
   "apps/server/src/agent-service/wakes/wake-recovery.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 2
-    }
-  },
-  "apps/server/src/agent-service/wakes/wake-rule.ts": {
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 8
     }
   },
   "apps/server/src/agent-service/wakes/wakes-on-read.test.ts": {
@@ -3794,11 +3794,6 @@
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 5
-    }
-  },
-  "apps/server/src/host/owner-requests/answer-undo.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 8
     }
   },
   "apps/server/src/host/owner-requests/ask-kinds-wire.test.ts": {

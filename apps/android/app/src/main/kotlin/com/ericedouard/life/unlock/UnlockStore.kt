@@ -134,14 +134,12 @@ class UnlockStore(
         if (isSaving) return
         val activeLink = link ?: return
         val setting = view.setting(SettingsMap.UNLOCK_FROM_PHONE)
-        if (setting != null && !setting.isUnavailable) {
+        if (view.hostUnlock != null && setting != null && !setting.isUnavailable) {
             isSwitchConfirmed = false
-            if (!setting.value.isOn) {
-                // Switch is genuinely off on the Mac: forget the kept password.
-                if (memory.hasPassword || passwords.isKept(activeLink)) {
-                    passwords.forget(activeLink)
-                    updateMemory(memory.forgot(null))
-                }
+            if (!setting.value.isOn && memory.hasPassword) {
+                // Switch is genuinely off on the Mac: forget Unlock's password only (never a C5 Admin-only password).
+                passwords.forget(activeLink)
+                updateMemory(memory.forgot(null))
             }
         }
         // The red card clears only when the computer reads open (`isLocked == false`).
@@ -151,12 +149,11 @@ class UnlockStore(
         }
     }
 
-    /** Current Unlock state for UI rendering. Never prompts biometrics. */
+    /** Current Unlock state for UI rendering. Pure (no state writes during composition) and never prompts biometrics. */
     fun state(view: SettingsView?): UnlockState {
         val currentLink = link
-        // Sync if the password was removed externally (e.g. Saved logins or C5 refusal).
         val effectiveMemory = if (currentLink != null && memory.hasPassword && !passwords.isKept(currentLink)) {
-            memory.forgot(null).also { updateMemory(it) }
+            memory.copy(hasPassword = false, isUntried = false)
         } else {
             memory
         }
@@ -234,6 +231,7 @@ class UnlockStore(
 
     /** Called by `AdminRuns` when macOS refused the shared password on `POST /admin/run`. */
     fun adminRefused() {
+        if (!memory.hasPassword) return
         saveRevision++
         isSwitchConfirmed = false
         updateMemory(memory.forgot(UnlockMemory.Again.Wrong))
@@ -249,7 +247,7 @@ class UnlockStore(
         state: UnlockState,
         onUnlocked: suspend () -> Unit = {},
     ): HostUnlock.Outcome {
-        if (phase != Phase.Idle) return HostUnlock.Outcome.Cancelled
+        if (phase.isBusy) return HostUnlock.Outcome.Cancelled
         val currentBiometry = biometry()
         if (isOutOfReach || api == null) {
             trouble = UnlockTrouble.OutOfReach
@@ -315,6 +313,7 @@ class UnlockStore(
             }
             UnlockTry.End.BiometryChanged -> {
                 saveRevision++
+                isSwitchConfirmed = false
                 updateMemory(memory.forgot(UnlockMemory.Again.BiometryChanged))
                 trouble = UnlockTrouble.BiometryChanged
                 setPhase(Phase.Idle)

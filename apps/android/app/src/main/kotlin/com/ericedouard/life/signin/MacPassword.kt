@@ -290,7 +290,10 @@ class MacPassword(
 
     /** Deletes the stored password for `link` (and deletes the Keystore alias when no items remain). */
     fun forget(link: String) {
-        val emptyAfter = writeStored { list -> list.filterNot { it.link == link } }
+        val emptyAfter = synchronized(this) {
+            sweeps++
+            writeStored { list -> list.filterNot { it.link == link } }
+        }
         if (emptyAfter) key.delete()
     }
 

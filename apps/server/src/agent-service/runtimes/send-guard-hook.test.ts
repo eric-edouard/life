@@ -12,8 +12,8 @@ import {
   UNLINKED,
 } from "../../core/agent-acts";
 import { exec } from "../../core/proc";
-import { MAIN_THREAD, READS_THREAD, SEND_FACTS_ENV } from "./send-guard";
 import { guardToolHooksOf } from "./send-guard-env";
+import { MAIN_THREAD, READS_THREAD, SEND_FACTS_ENV } from "./tool-guard";
 import { DELEGATED_NOTICE, OUTSIDE_NOTICE } from "./tool-results";
 
 // The send guard's hook as T3's tool hooks run it (Life's T3 patch 0004): one neutral call on stdin, whatever the driver

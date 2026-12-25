@@ -13,9 +13,9 @@ import type { Heard } from "../../../../../../scripts/e2e/fake-models";
 import { fakeModels } from "../../../../../../scripts/e2e/fake-models";
 import { AGENT_ACTS_ENV, ROOT_SESSIONS_ENV } from "../../../core/agent-acts";
 import { embeddedT3Dir } from "../../../core/platform";
-import type { Agent } from "../contract";
-import { SEND_FACTS_ENV } from "../send-guard";
+import type { Agent } from "../../contracts/contract";
 import { guardToolHooksOf } from "../send-guard-env";
+import { SEND_FACTS_ENV } from "../tool-guard";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
 import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "./t3-runtime";
 import {

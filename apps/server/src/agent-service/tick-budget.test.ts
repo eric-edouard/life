@@ -11,11 +11,11 @@ import { explainedOf, queryProblemsOf } from "../test-data/query-plan-fixture";
 import { countReads } from "../test-data/read-counter";
 import { tick } from "./agent-service-cycle";
 import { register } from "./assignments/assignment-writes";
+import { STARTS_PER_TICK } from "./contracts/wake-rule";
 import * as ownerRequestAsks from "./owner-requests/owner-request-asks";
 import { queue } from "./store/agent-service-writes";
 import type { TestAgentService } from "./test-support/test-agent-service";
 import { asgOf, seeding, setup } from "./test-support/test-agent-service";
-import { STARTS_PER_TICK } from "./wakes/wake-rule";
 
 // Regression case: desk-tick-budget-history-flat. One poll tick runs the same statements over a small agent service and one with
 // 100 times its history (closed assignments, consumed events, settled turns and cards, thread entries): history never

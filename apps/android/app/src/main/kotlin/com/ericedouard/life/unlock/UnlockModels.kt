@@ -144,7 +144,7 @@ enum class UnlockTrouble {
 /** Where Unlock stands right now, from Life's settings and this phone's memory (`UnlockState.swift`). */
 sealed interface UnlockState {
     /** Ready to unlock; `isUntried` until its first unlock works; `isOpen` when the Mac is already unlocked. */
-    data class Ready(val isUntried: Boolean, val isOpen: Boolean) : UnlockState
+    data class Ready(override val isUntried: Boolean, override val isOpen: Boolean) : UnlockState
     /** The Mac's switch is off. */
     data object Off : UnlockState
     /** The switch is on, but this phone does not hold the password yet (or forgot it). */
@@ -157,8 +157,8 @@ sealed interface UnlockState {
     data object Unknown : UnlockState
 
     val isReady: Boolean get() = this is Ready
-    val isOpen: Boolean get() = (this as? Ready)?.isOpen == true
-    val isUntried: Boolean get() = (this as? Ready)?.isUntried == true
+    val isOpen: Boolean get() = false
+    val isUntried: Boolean get() = false
     val canUnlockNow: Boolean get() = this is Ready && !isOpen
 
     val keyTitle: String

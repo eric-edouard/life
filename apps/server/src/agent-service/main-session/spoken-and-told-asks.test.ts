@@ -49,8 +49,8 @@ import {
 } from "../../wire/main-session-wire";
 import { tickIfOn } from "../agent-service-cycle";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
+import { PrePromptCancelled } from "../contracts/contract";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
-import { PrePromptCancelled } from "../runtimes/contract";
 import {
   closeOpenAssignment,
   openAgentServiceStore,

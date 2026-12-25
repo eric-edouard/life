@@ -33,6 +33,7 @@ export { issueStateReader } from "./exemptions";
  * sample (`gallery-exceptions.json` stays here).
  */
 const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
+  "scripts/gates/android-layers.test.ts": ["CONNECTOR_FEATURE_EXCEPTIONS"],
   "scripts/gates/design-system.test.ts": [
     "CAPS",
     "SYSTEM_CAPS",
@@ -62,7 +63,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
     "MESSAGING_BASELINE",
   ],
   "scripts/gates/script-helpers.test.ts": ["ARGV_EXEMPT", "SPAWN_SYNC_EXEMPT"],
-  "scripts/gates/surfaces.test.ts": ["CAPS"],
+  "scripts/gates/surfaces.test.ts": ["CAPS", "PUBLIC_SURFACE_CAPS"],
   "scripts/gates/swift-suppressions.test.ts": ["SWIFT_SUPPRESSIONS"],
   "scripts/gates/swift-toolchain.test.ts": [
     "ESCAPES",

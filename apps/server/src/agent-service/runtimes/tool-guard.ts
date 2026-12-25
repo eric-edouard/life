@@ -1,13 +1,12 @@
 import { UNLINKED } from "../../core/agent-acts";
 import { isOtherOpenRouterModel } from "../../core/model-selection";
-// The send guard: the few calls an agent of his own Life may not make, all of them Life's own doors (writing to Life as
+// The tool guard: the few calls an agent of his own Life may not make, all of them Life's own doors (writing to Life as
 // him, T3's threads, the provider's pages). No app, site or mail program is named here: what goes out in his name is the
 // agent's judgment under its brief (his words of 24 Dec 2026: "We shouldn't have like provider specific messaging
 // provider specific instructions in the code. If you just want that, they can ask for it.").
-// Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
-// call does for the action log. Its hook (`send-guard-hook.ts`) runs as the embedded T3's tool hooks before every tool
+// Pure: the rules over one tool call and the facts its row passes (`SendFacts`). Action-log classification lives in
+// `action-classifier.ts`. Its hook (`send-guard-hook.ts`) runs as the embedded T3's tool hooks before every tool
 // call of every driver whatever its name, so a tool that comes later is guarded as it comes; nothing goes in his own config.
-import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { briefText } from "../../models/prompt-parts";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
@@ -327,116 +326,6 @@ export function sendRefusalOf(
     if (why) {
       return `Life's send guard refused this (${rule.name}): ${why}`;
     }
-  }
-  return undefined;
-}
-
-/** Programs that only read: a shell call running nothing else is no act. */
-const READ_PROGRAMS = new Set([
-  "[",
-  "cat",
-  "cd",
-  "date",
-  "diff",
-  "echo",
-  "file",
-  "git diff",
-  "git log",
-  "git show",
-  "git status",
-  "grep",
-  "head",
-  "jq",
-  "ls",
-  "printf",
-  "pwd",
-  "rg",
-  "sleep",
-  "sort",
-  "stat",
-  "tail",
-  "test",
-  "tree",
-  "true",
-  "wc",
-  "which",
-]);
-/** A subcommand (`push` of `git push`): a short lowercase word, never a path, a flag, or a value with digits. */
-const SUBCOMMAND = /^[a-z][a-z-]{0,19}$/;
-const PROGRAM = /^[\w.+-]+$/;
-const SETS_ENV = /^\w+=/;
-/** What separates the commands of one shell line; the `&` of a redirection (`2>&1`, `&>`) separates none. */
-const COMMANDS = /&&|\|\||[;|\n()`]|(?<!>)&(?!>)/;
-const SPACES = /\s+/;
-/** A write to a file by redirection (`>`, `>>`), never an fd duplication (`2>&1`) or `/dev/null`; quoted text is one word, never shell. */
-const FILE_REDIRECT = /(^|[^<>\d-])\d*>>?\s*(?!&|\/dev\/null\b)[^\s|;&]/;
-const QUOTED = /'[^']*'|"[^"]*"/g;
-/** How a redirection's write is named in the action log: never its path. */
-const REDIRECT_WRITE = "> file";
-const SHELL_TOOLS = new Set(["Bash", "bash"]);
-/** An outside tool that only reads, by its name's start. */
-const READ_TOOL =
-  /^(read|get|list|search|find|fetch|query|describe|show|view)/i;
-
-/** The programs `command` runs, each with its subcommand (`git push`), the read-only ones left out, and `> file` when it writes a file by redirection; never an argument. */
-export function programsOf(command: string) {
-  const programs = command.split(COMMANDS).flatMap((part) => {
-    const words = part.trim().split(SPACES);
-    const at = words.findIndex((w) => !SETS_ENV.test(w));
-    const program = words[at]?.split("/").at(-1) ?? "";
-    if (at === -1 || !PROGRAM.test(program)) {
-      return [];
-    }
-    const sub = words[at + 1] ?? "";
-    const run = SUBCOMMAND.test(sub) ? `${program} ${sub}` : program;
-    return READ_PROGRAMS.has(run) || READ_PROGRAMS.has(program) ? [] : [run];
-  });
-  if (FILE_REDIRECT.test(command.replace(QUOTED, "q"))) {
-    programs.push(REDIRECT_WRITE);
-  }
-  return [...new Set(programs)];
-}
-
-/**
- * What a call that ran did beyond reading (`core/agent-acts.ts`): a shell's programs, the files a writer changed, an
- * outside tool's name; none for a read, the agent tool server's or the connector's. Never a command's arguments or a tool's input.
- */
-export function agentActOf(
-  c: GuardedCall
-): { target: string; tool: string } | undefined {
-  const tool = c.tool_name;
-  if (tool.startsWith(AGENT_TOOL_PREFIX) || tool.startsWith(CONNECTOR_TOOL)) {
-    return undefined;
-  }
-  const input = (c.tool_input ?? {}) as { command?: unknown };
-  if (tool.toLowerCase() === "powershell") {
-    // A cmdlet's next word can be private data, not a subcommand. Record only its name.
-    const name =
-      typeof input.command === "string"
-        ? /^\s*([a-z]+-[a-z]+)(?=\s|$)/i.exec(input.command)?.[1]
-        : undefined;
-    return { target: name ?? "", tool };
-  }
-  if (SHELL_TOOLS.has(tool)) {
-    const programs =
-      typeof input.command === "string" ? programsOf(input.command) : [];
-    return programs.length > 0
-      ? { target: programs.join(", "), tool }
-      : undefined;
-  }
-  // Codex's `apply_patch` hands its patch as `command` (its hook's shape, which T3 passes as is).
-  const { files } = changesOf(
-    tool,
-    tool === "apply_patch" ? input.command : c.tool_input
-  );
-  if (files) {
-    return { target: files.join(", "), tool };
-  }
-  if (
-    tool.startsWith("mcp__") &&
-    !READ_TOOL.test(tool.split("__").at(-1) ?? "")
-  ) {
-    return { target: "", tool };
   }
   return undefined;
 }

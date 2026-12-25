@@ -95,6 +95,10 @@
         "patterns": ["apps/server/src/core/**"]
       },
       {
+        "name": "records-tests",
+        "patterns": ["apps/server/src/records/**/*.test.ts"]
+      },
+      {
         "name": "records",
         "patterns": ["apps/server/src/records/**"]
       },
@@ -398,16 +402,12 @@
         ]
       },
       {
-        "name": "runtime-contract",
-        "patterns": ["apps/server/src/agent-service/runtimes/contract.ts"]
+        "name": "agent-service-contracts",
+        "patterns": ["apps/server/src/agent-service/contracts/**"]
       },
       {
         "name": "agent-service-store-writes",
         "patterns": ["apps/server/src/agent-service/store/**"]
-      },
-      {
-        "name": "wake-rule",
-        "patterns": ["apps/server/src/agent-service/wakes/wake-rule.ts"]
       },
       {
         "name": "agent-service-runtimes",
@@ -564,12 +564,16 @@
         "allow": ["core-clock"]
       },
       {
+        "from": "records-tests",
+        "allow": ["core-pure", "core-clock", "core-io", "records", "wire"]
+      },
+      {
         "from": "records",
-        "allow": ["core-pure", "core-clock", "core-io", "wire"]
+        "allow": ["core-pure", "core-clock", "wire"]
       },
       {
         "from": "wire",
-        "allow": ["core-pure", "core-clock", "core-io"]
+        "allow": ["core-pure", "core-clock"]
       },
       {
         "from": "push-relay",
@@ -3376,9 +3380,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "agent-service-runtimes",
           "agent-service-owner-requests",
           "agent-service-assignments",
@@ -3422,8 +3425,42 @@
         ]
       },
       {
-        "from": "runtime-contract",
-        "allow": ["core-pure", "core-clock", "core-io"]
+        "from": "agent-service-contracts",
+        "allow": [
+          "memory-store",
+          "memory-corrections",
+          "memory-time",
+          "memory-identity",
+          "memory-asks",
+          "memory-refs",
+          "memory-runs",
+          "memory-units",
+          "memory-index",
+          "memory-people",
+          "memory-episodes",
+          "memory-observations",
+          "memory-ledger",
+          "memory-pages",
+          "memory-intake",
+          "memory-communication-styles",
+          "memory-appointments",
+          "memory-search",
+          "memory-replies",
+          "memory-matters",
+          "memory-owner-requests",
+          "memory-lookups",
+          "memory-needs-owner",
+          "memory-reads",
+          "memory-observer",
+          "memory-entry",
+          "core-pure",
+          "core-clock",
+          "core-io",
+          "records",
+          "events",
+          "agent-service-reads",
+          "wire"
+        ]
       },
       {
         "from": "agent-service-store-writes",
@@ -3460,46 +3497,7 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
-          "wire"
-        ]
-      },
-      {
-        "from": "wake-rule",
-        "allow": [
-          "memory-store",
-          "memory-corrections",
-          "memory-time",
-          "memory-identity",
-          "memory-asks",
-          "memory-refs",
-          "memory-runs",
-          "memory-units",
-          "memory-index",
-          "memory-people",
-          "memory-episodes",
-          "memory-observations",
-          "memory-ledger",
-          "memory-pages",
-          "memory-intake",
-          "memory-communication-styles",
-          "memory-appointments",
-          "memory-search",
-          "memory-replies",
-          "memory-matters",
-          "memory-owner-requests",
-          "memory-lookups",
-          "memory-needs-owner",
-          "memory-reads",
-          "memory-observer",
-          "memory-entry",
-          "core-pure",
-          "core-clock",
-          "core-io",
-          "records",
-          "events",
-          "agent-service-reads",
-          "agent-service-store-writes",
+          "agent-service-contracts",
           "wire"
         ]
       },
@@ -3545,9 +3543,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "host-platform",
           "host-health",
           "host-open-requests",
@@ -3621,9 +3618,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "agent-service-runtimes",
           "host-platform",
           "host-health",
@@ -3697,9 +3693,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "agent-service-runtimes",
           "agent-service-owner-requests",
           "host-platform",
@@ -3774,9 +3769,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "agent-service-runtimes",
           "agent-service-owner-requests",
           "agent-service-assignments",
@@ -3852,9 +3846,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "agent-service-runtimes",
           "agent-service-owner-requests",
           "agent-service-assignments",
@@ -3931,9 +3924,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "agent-service-runtimes",
           "agent-service-owner-requests",
           "agent-service-assignments",
@@ -4011,9 +4003,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "agent-service-runtimes",
           "agent-service-owner-requests",
           "agent-service-assignments",
@@ -4092,9 +4083,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "agent-service-runtimes",
           "agent-service-owner-requests",
           "agent-service-assignments",
@@ -4175,9 +4165,8 @@
           "records",
           "events",
           "agent-service-reads",
-          "runtime-contract",
+          "agent-service-contracts",
           "agent-service-store-writes",
-          "wake-rule",
           "agent-service-runtimes",
           "agent-service-owner-requests",
           "agent-service-assignments",
