@@ -134,12 +134,17 @@ export const frameLabel = (f: Frame) =>
 type ErrorDetail = z.infer<typeof ErrorDetail>;
 
 function errorLines(error: ErrorDetail, since: string, stackLines: number) {
-  const where = error.file
-    ? `${error.file}:${error.line}`
-    : `${error.method} ${error.route}`;
+  const where =
+    error.file !== undefined && error.file !== ""
+      ? `${error.file}:${error.line}`
+      : `${error.method} ${error.route}`;
   const code = [
-    error.domain && `${error.domain} ${error.code}`,
-    error.httpStatus && `HTTP ${error.httpStatus}`,
+    error.domain !== undefined && error.domain !== ""
+      ? `${error.domain} ${error.code}`
+      : undefined,
+    error.httpStatus !== undefined && error.httpStatus !== 0
+      ? `HTTP ${error.httpStatus}`
+      : undefined,
     error.serverCode,
   ].filter(Boolean);
   const stack = error.stack?.split("\n").slice(0, stackLines) ?? [];
@@ -181,7 +186,12 @@ export const appBinaryUUIDs = (d: DiagnosticUpload) => [
   ...new Set(
     d.callStacks.flatMap((s) =>
       s.frames
-        .filter((f) => !f.binaryName || APP_BINARY.test(f.binaryName))
+        .filter(
+          (f) =>
+            f.binaryName === undefined ||
+            f.binaryName === "" ||
+            APP_BINARY.test(f.binaryName)
+        )
         .map((f) => f.binaryUUID)
         .filter((uuid) => uuid !== undefined)
     )
@@ -199,7 +209,9 @@ export function signatureOf(d: DiagnosticUpload): string {
     const e = d.error;
     return [
       d.kind,
-      e.file ? `${e.file}:${e.line}` : `${e.method} ${e.route}`,
+      e.file !== undefined && e.file !== ""
+        ? `${e.file}:${e.line}`
+        : `${e.method} ${e.route}`,
       e.type,
       e.code === undefined ? undefined : `code ${e.code}`,
       e.httpStatus?.toString(),
@@ -249,10 +261,12 @@ function diagnosticContextOf(d: DiagnosticUpload) {
     status <= 599
       ? status
       : undefined;
-  return platform || phoneBuild || httpStatus !== undefined
+  return platform !== undefined ||
+    phoneBuild !== undefined ||
+    httpStatus !== undefined
     ? {
         ...(platform ? { platform } : {}),
-        ...(phoneBuild ? { phoneBuild } : {}),
+        ...(phoneBuild !== undefined ? { phoneBuild } : {}),
         ...(httpStatus !== undefined ? { httpStatus } : {}),
       }
     : undefined;
@@ -275,14 +289,15 @@ export function storeDiagnostic(db: Db, d: DiagnosticUpload): boolean {
     .returning({ id: diagnostics.id })
     .get();
   const isRepeat =
-    !inserted && (d.kind === "app_error" || d.kind === "server_error");
+    inserted === undefined &&
+    (d.kind === "app_error" || d.kind === "server_error");
   if (isRepeat) {
     db.update(diagnostics)
       .set({ body: d, signature })
       .where(eq(diagnostics.id, d.id))
       .run();
   }
-  if (inserted && d.kind !== "metrics") {
+  if (inserted !== undefined && d.kind !== "metrics") {
     const context = diagnosticContextOf(d);
     if (context) {
       reportToDeveloper(
@@ -338,8 +353,10 @@ export function listDiagnostics(
     .from(diagnostics)
     .where(
       and(
-        id ? eq(diagnostics.id, id) : undefined,
-        since ? gte(diagnostics.receivedAt, new Date(since)) : undefined,
+        id !== undefined && id !== "" ? eq(diagnostics.id, id) : undefined,
+        since !== undefined && since !== ""
+          ? gte(diagnostics.receivedAt, new Date(since))
+          : undefined,
         kind ? eq(diagnostics.kind, kind) : undefined
       )
     )

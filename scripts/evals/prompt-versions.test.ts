@@ -296,7 +296,24 @@ const receiptFixture = () => {
   if (!item) {
     throw new Error("no fixture");
   }
-  const call = {
+  const call: {
+    id: string;
+    input: unknown;
+    log: {
+      engine: string;
+      host?: string;
+      input: number;
+      model: string;
+      ok: boolean;
+      output: number;
+      prompt: string;
+      router?: string;
+      run: string;
+    };
+    output: { answer: string };
+    run: string;
+    system: string;
+  } = {
     id: "supported",
     input: item.input,
     log: {
@@ -417,10 +434,18 @@ test("receipt validator rejects replay, zero/missing calls, stale composition/in
 test("a receipt names every router:host its calls were answered on, so a fallback shows", () => {
   const routed = (row: ReturnType<typeof receiptFixture>) => {
     // Keys in the schema's (alphabetical) order, as a parsed live call has them.
-    const log = { ...row.call.log, host: "Refuseless", router: "allmodels" };
-    row.call.log = Object.fromEntries(
-      Object.entries(log).toSorted(([x], [y]) => x.localeCompare(y))
-    ) as typeof log;
+    const { engine, input, model, ok, output, prompt, run } = row.call.log;
+    row.call.log = {
+      engine,
+      host: "Refuseless",
+      input,
+      model,
+      ok,
+      output,
+      prompt,
+      router: "allmodels",
+      run,
+    };
     row.receipt.outputsSha256 = jsonDigest(row.calls);
     return row;
   };
@@ -813,13 +838,26 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
           block = `\`\`\`life:question\n${body}\n\`\`\`\n`;
           continue;
         }
+        const nestedObject = (
+          obj: Record<string, unknown>,
+          keyName: string
+        ): Record<string, unknown> => {
+          const current = obj[keyName];
+          const next: Record<string, unknown> =
+            typeof current === "object" &&
+            current !== null &&
+            !Array.isArray(current)
+              ? Object.fromEntries(Object.entries(current))
+              : {};
+          obj[keyName] = next;
+          return next;
+        };
         let into = result;
         const parts = check.path.split(".");
         const star = parts.indexOf("*");
         if (star > 0) {
           for (const part of parts.slice(0, star - 1)) {
-            into[part] ??= {};
-            into = into[part] as Record<string, unknown>;
+            into = nestedObject(into, part);
           }
           const [arrKey = "", field = ""] = [parts[star - 1], parts[star + 1]];
           const existing = into[arrKey];
@@ -841,8 +879,7 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
           throw new Error("empty check path");
         }
         for (const part of parts) {
-          into[part] ??= {};
-          into = into[part] as Record<string, unknown>;
+          into = nestedObject(into, part);
         }
         into[key] = Object.hasOwn(check, "equals")
           ? check.equals

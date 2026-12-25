@@ -23,6 +23,7 @@ import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
 import { HOW_ASKED } from "../../memory/asks/what-waits";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { copyMatchOf } from "../../memory/delete-from-memory";
 import { ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
@@ -33,6 +34,7 @@ import {
   withdrawAnswer,
 } from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/record-delivered";
+import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { shownCardOf } from "../../memory/refs/refs";
@@ -40,6 +42,7 @@ import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import type { readOpenRequests } from "../open-requests/open-requests";
 import { AGENT_PAGE_CHARS, agentPageOf } from "./agent-page";
 import {
   deletionThreadReads,
@@ -48,6 +51,8 @@ import {
   STALLED,
   withMatterIcons,
 } from "./life-thread";
+
+type OpenRequestForOwner = Awaited<ReturnType<typeof readOpenRequests>>[number];
 
 // Made-up asks, answers and cards throughout.
 
@@ -93,6 +98,14 @@ afterEach(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(OWNER_REQUESTS, { force: true });
 });
+
+const fullPage = async (opts?: Parameters<typeof readLifeConversation>[0]) => {
+  const page = await readLifeConversation(opts);
+  if (!("items" in page)) {
+    throw new Error("expected full thread page");
+  }
+  return page;
+};
 
 const entry = (words: string, refs: string[]) =>
   db.run(
@@ -141,10 +154,11 @@ it("an ask with no answer past ten minutes reads as ended unanswered; a newer on
     );
   ask(11);
   ask(1);
-  const { items } = (await readLifeConversation()) as {
-    items: { error: string | null }[];
-  };
-  expect(items.map((i) => i.error)).toEqual([STALLED, null]);
+  const { items } = await fullPage();
+  expect(items.map((i) => (i.kind === "entry" ? i.error : null))).toEqual([
+    STALLED,
+    null,
+  ]);
 });
 
 it("a thread item's one state: open needs him unless his Later holds it; answered runs, waits on someone or is settled; withdrawn or lapsed is outdated", () => {
@@ -194,17 +208,16 @@ it("the first page holds every open request of Life's own, his steps and endings
       check("move:due", "your move", null),
       check("voice:v1", "voice", null),
       check("ending:m2", "ending", null),
-      {
-        ...(check("move:hidden", "your move", null) as object),
+      check("move:hidden", "your move", null, {
         [HOW_ASKED]: { isMoveHidden: true },
-      } as never,
+      }),
     ])
   );
-  const refsOf = (page: unknown) =>
-    (page as { items: { ref?: string }[] }).items
-      .map((i) => i.ref ?? "")
+  const refsOf = (page: Awaited<ReturnType<typeof fullPage>>) =>
+    page.items
+      .map((i) => ("ref" in i && typeof i.ref === "string" ? i.ref : ""))
       .toSorted((a, b) => a.localeCompare(b));
-  const first = await readLifeConversation();
+  const first = await fullPage();
   expect(refsOf(first)).toEqual([
     "ending:m2",
     "fix:signed-out/line",
@@ -212,7 +225,7 @@ it("the first page holds every open request of Life's own, his steps and endings
     "voice:v1",
   ]);
   expect(first).not.toHaveProperty("opening");
-  const older = await readLifeConversation({ before: clock().toISOString() });
+  const older = await fullPage({ before: clock().toISOString() });
   expect(refsOf(older)).toEqual([]);
 });
 
@@ -227,14 +240,15 @@ it("an entry whose answer cites what he deleted is hidden; a blanked entry is go
     spyOn(
       await import("../../memory/corrections/corrections"),
       "deletionsNow"
-    ).mockReturnValue({ refs: new Set(["obs_000000000001"]) } as never)
+    ).mockReturnValue({
+      ...NO_DELETIONS,
+      refs: new Set(["obs_000000000001"]),
+    })
   );
-  const page = (await readLifeConversation()) as {
-    earlier: string | null;
-    items: { kind: string; words?: string }[];
-    version: string;
-  };
-  expect(page.items.map((i) => i.words)).toEqual(["When is the dentist?"]);
+  const page = await fullPage();
+  expect(
+    page.items.map((i) => (i.kind === "entry" ? i.words : undefined))
+  ).toEqual(["When is the dentist?"]);
   expect(page.earlier).toBeNull();
   expectWire("read_life_conversation", { ...page, version: "fixed" }, true);
   expect(await readLifeConversation({ ifNot: page.version })).toMatchObject({
@@ -263,10 +277,12 @@ it("an agent's late reply is an entry of its own that follows his ask", async ()
     "insert into thread_entry (asked_at, answer, answered_at, follows) values (?1, 'The plumber comes Thursday.', ?1, 1)",
     [new Date(Date.now() - 30_000).toISOString()]
   );
-  const page = (await readLifeConversation()) as {
-    items: { follows?: number | null; words?: string | null }[];
-  };
-  expect(page.items.map((i) => [i.words, i.follows])).toEqual([
+  const page = await fullPage();
+  expect(
+    page.items.map((i) =>
+      i.kind === "entry" ? [i.words, i.follows] : undefined
+    )
+  ).toEqual([
     ["How is the boiler going?", null],
     [null, 1],
   ]);
@@ -301,13 +317,12 @@ it("an entry carries its handed work (kind, estimate, whether it runs, its matte
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at) values ('agt_b', 'asg_b', 'start', ?, ?)",
     [new Date(Date.now() - 40_000).toISOString(), new Date().toISOString()]
   );
-  const page = (await readLifeConversation()) as {
-    items: {
-      handed: { kind: string; matter: string | null; running: boolean }[];
-    }[];
-  };
+  const page = await fullPage();
+  const firstItem = page.items[0];
   expect(
-    page.items[0]?.handed.map((h) => [h.kind, h.running, h.matter])
+    firstItem?.kind === "entry"
+      ? firstItem.handed.map((h) => [h.kind, h.running, h.matter])
+      : undefined
   ).toEqual([
     ["research", true, "matter_plumber"],
     ["reply", false, null],
@@ -355,18 +370,10 @@ it("handed work runs only during a begun turn, and shows its agent's quiet line:
     "insert into quiet_line (assignment_id, doing, eta, at, rev) values ('asg_p', 'Sorting 2023', ?, ?, 'r1')",
     [eta, at]
   );
-  const handed = async () =>
-    (
-      (await readLifeConversation()) as {
-        items: {
-          handed: {
-            doing: string | null;
-            estimateMs: number;
-            running: boolean;
-          }[];
-        }[];
-      }
-    ).items[0]?.handed[0];
+  const handed = async () => {
+    const item = (await fullPage()).items[0];
+    return item?.kind === "entry" ? item.handed[0] : undefined;
+  };
   expect(await handed()).toMatchObject({ running: false, doing: null });
   db.run(
     "insert into turn (agent_id, assignment_id, cause, started_at) values ('agt_p','asg_p','start',?)",
@@ -479,12 +486,13 @@ it("handed work carries a readable title and explicit wait details even without 
     ),
   });
   const readHanded = async () => {
-    const raw = (await readLifeConversation()) as {
-      items: Array<{ handed: Array<Record<string, unknown>> }>;
-    };
-    expect(raw.items[0]?.handed[0]).not.toHaveProperty("waitReason");
+    const raw = await fullPage();
+    const entries = raw.items.flatMap((item) =>
+      item.kind === "entry" ? [item] : []
+    );
+    expect(entries[0]?.handed[0]).not.toHaveProperty("waitReason");
     return HandedPage.parse({
-      items: raw.items.map((item) => ({
+      items: entries.map((item) => ({
         handed: item.handed.map(
           ({ doing, running, title, waiting, waitUntil: until }) => ({
             doing,
@@ -576,16 +584,18 @@ it("How am I doing? shows on the first card he answered in the app that day, wit
     "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_a', ?, 'requestForOwner.answered', '{}', '')",
     [`${id}.answered`]
   );
-  const page = (await readLifeConversation()) as {
-    items: {
-      ref?: string;
-      requestForOwner: { rate?: unknown };
-      state?: string;
-    }[];
-  };
-  const answered = page.items.find((i) => i.ref === id);
-  expect(answered?.requestForOwner.rate).toEqual({ mark: "good" });
-  expect(answered?.state).toBe("under_way");
+  const page = await fullPage();
+  const answered = page.items.find((i) => "ref" in i && i.ref === id);
+  expect(
+    answered !== undefined &&
+      "requestForOwner" in answered &&
+      "rate" in answered.requestForOwner
+      ? answered.requestForOwner.rate
+      : undefined
+  ).toEqual({ mark: "good" });
+  expect(
+    answered !== undefined && "state" in answered ? answered.state : undefined
+  ).toBe("under_way");
   expectWire(
     "read_life_conversation_answered",
     { ...page, version: "fixed" },
@@ -647,31 +657,28 @@ it("an old open card shows only on the first page; after it closes it belongs to
   const checks = spyOn(
     await import("../open-requests/open-requests"),
     "readOpenRequests"
-  ).mockResolvedValue([
-    {
-      at: asked.toISOString(),
-      group: "agent question",
-      matter: null,
-      onMatters: [],
-      ref: id,
-    },
-  ] as never);
-  const first = (await readLifeConversation()) as {
-    items: { ref?: string }[];
-  };
-  expect(first.items.map((i) => i.ref)).toContain(id);
+  ).mockResolvedValue([check(id, "agent question", asked.toISOString())]);
+  const first = await fullPage();
+  expect(first.items.map((i) => ("ref" in i ? i.ref : undefined))).toContain(
+    id
+  );
   const before = new Date(asked.getTime() + 86_400_000).toISOString();
-  const older = (await readLifeConversation({ before })) as typeof first;
-  expect(older.items.map((i) => i.ref)).not.toContain(id);
+  const older = await fullPage({ before });
+  expect(
+    older.items.map((i) => ("ref" in i ? i.ref : undefined))
+  ).not.toContain(id);
   await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
   checks.mockResolvedValue([]);
-  const closed = (await readLifeConversation({ before })) as {
-    items: { requestForOwner?: { options?: unknown }; ref?: string }[];
-  };
-  expect(closed.items.map((i) => i.ref)).toContain(id);
+  const closed = await fullPage({ before });
+  expect(closed.items.map((i) => ("ref" in i ? i.ref : undefined))).toContain(
+    id
+  );
   // The closed copy keeps each option's icon, so his phone still tells a drop from a done once the card is gone.
+  const closedItem = closed.items.find((i) => "ref" in i && i.ref === id);
   expect(
-    closed.items.find((i) => i.ref === id)?.requestForOwner?.options
+    closedItem !== undefined && "requestForOwner" in closedItem
+      ? closedItem.requestForOwner.options
+      : undefined
   ).toEqual([
     { id: "yes", label: "Yes", takes: null },
     { icon: "drop", id: "no", label: "No", plainNo: true, takes: null },
@@ -690,15 +697,43 @@ const Page = z.object({
 const pageItemOf = async (ref: string) =>
   Page.parse(await readLifeConversation()).items.find((i) => i.ref === ref);
 
-const check = (ref: string, group: string, at: string | null) =>
-  ({
-    about: [],
-    at,
-    group,
-    matter: null,
-    onMatters: [],
-    ref,
-  }) as never;
+const check = (
+  ref: string,
+  group: RequestForOwner["group"],
+  at: string | null,
+  extra?: Partial<OpenRequestForOwner>
+): OpenRequestForOwner => ({
+  about: [],
+  asker: "life",
+  at,
+  cardVersion: "v1",
+  clips: [],
+  confirm: [],
+  context: null,
+  deadline: null,
+  draft: null,
+  goal: null,
+  group,
+  isWaitingOnOwner: true,
+  kind: "fix",
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: null,
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [],
+  pushId: `push:${ref}`,
+  question: "",
+  ref,
+  ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+  said: null,
+  since: null,
+  subject: null,
+  title: "",
+  ...extra,
+});
 
 it("an open fix check is on the first page with 100 older asks", async () => {
   const checks = [
@@ -711,11 +746,13 @@ it("an open fix check is on the first page with 100 older asks", async () => {
     await import("../open-requests/open-requests"),
     "readOpenRequests"
   ).mockResolvedValue(checks);
-  const { items } = (await readLifeConversation()) as {
-    items: { ref?: string; state: string }[];
-  };
-  expect(items.some((i) => i.ref === "fix:signed-out/line")).toBe(true);
-  expect(items.filter((i) => i.state === "needs_you")).toHaveLength(101);
+  const { items } = await fullPage();
+  expect(items.some((i) => "ref" in i && i.ref === "fix:signed-out/line")).toBe(
+    true
+  );
+  expect(
+    items.filter((i) => "state" in i && i.state === "needs_you")
+  ).toHaveLength(101);
 });
 
 // Regression case thread-page-builds-matters-twice (23 Dec 2026): the page built the whole book again for its icons, holding his dictation meanwhile.
@@ -740,7 +777,10 @@ const deletionOf = (refs: string[]) => ({
 });
 
 /** The open requests' first read, with `act` landing just before it ends: what he does while a page is being read. */
-const whileOpenRequestsAreRead = async (cards: never[], act: () => unknown) => {
+const whileOpenRequestsAreRead = async (
+  cards: OpenRequestForOwner[],
+  act: () => unknown
+) => {
   let isFirst = true;
   return spyOn(
     await import("../open-requests/open-requests"),
