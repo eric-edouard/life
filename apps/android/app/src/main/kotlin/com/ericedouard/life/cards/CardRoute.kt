@@ -98,6 +98,7 @@ data class CardPage(val ref: String) : Page {
         PageFrame(app, "From Life", field = { AskField(
             app, AskedFrom(open = activeRef, title = ask?.title?.take(500)),
             prompt = if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
+            isSendBlocked = phase == CardLoadPhase.Loading,
         )
     }) { padding ->
             ScrollingColumn(padding) {

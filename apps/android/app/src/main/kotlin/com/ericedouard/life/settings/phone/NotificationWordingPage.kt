@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,11 +111,15 @@ data class WordingKindPage(val id: String) : SettingsPlace {
         val title = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(ownTitle) }
         val text = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(ownText) }
         var isTooLong by remember { mutableStateOf(false) }
+        val isDirty = title.text.toString() != ownTitle || text.text.toString() != ownText
+        LaunchedEffect(isDirty) { app.hasUnsavedWordingEdit = isDirty }
+        DisposableEffect(Unit) { onDispose { app.hasUnsavedWordingEdit = false } }
 
         fun save(title: String, text: String) {
             isTooLong = maxOf(title.trim().length, text.trim().length) > WordingKind.LONGEST
             if (isTooLong) return
             fun close() {
+                app.hasUnsavedWordingEdit = false
                 if (app.pages.top.page == page) app.pages.back()
             }
             val kept = kind.kept(title, text)

@@ -90,10 +90,22 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
     @Composable override fun Content(app: App) {
         val matter = app.matters[id]
         val name = matter?.name ?: name
-        PageFrame(app, "Matter", field = { AskField(app, AskedFrom(open = id, title = name?.take(500)), prompt = "Tell Life about this…", matter = id) }) { padding ->
+        var problem by remember(id) { mutableStateOf<String?>(null) }
+        var attempt by remember(id) { mutableIntStateOf(0) }
+        PageFrame(
+            app,
+            "Matter",
+            field = {
+                AskField(
+                    app,
+                    AskedFrom(open = id, title = name?.take(500)),
+                    prompt = "Tell Life about this…",
+                    matter = id,
+                    isSendBlocked = matter == null && problem == null,
+                )
+            },
+        ) { padding ->
             ScrollingColumn(padding) {
-                var problem by remember(id) { mutableStateOf<String?>(null) }
-                var attempt by remember(id) { mutableIntStateOf(0) }
                 val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
                 // While the answer to his tap is lost, each time Life answers the thread may be the time it can say.
                 val lostSince = if (app.matters.isUnsettled(id)) app.thread.pagesRead else 0
