@@ -5,8 +5,22 @@ paths:
   - "apps/server/src/sources/**"
   - "apps/server/src/voice-server/**"
   - "apps/server/src/phone-push/**"
-  - "apps/server/src/host/**"
   - "apps/server/src/todo-list/**"
+  - "apps/server/src/host/acts/**"
+  - "apps/server/src/host/owner-requests/**"
+  - "apps/server/src/host/open-requests/**"
+  - "apps/server/src/host/site-sign-in/**"
+  - "apps/server/src/host/messaging/**"
+  - "apps/server/src/host/bridges/**"
+  - "apps/server/src/host/http/**"
+  - "apps/server/src/host/artifacts/**"
+  - "apps/server/src/host/connector/**"
+  - "apps/server/src/host/outputs/**"
+  - "apps/server/src/host/commands/chat-marks-command.ts"
+  - "apps/server/src/host/commands/chat-sync-command.ts"
+  - "apps/server/src/host/commands/computer-*.ts"
+  - "apps/server/src/host/commands/grants-command.ts"
+  - "apps/server/src/host/commands/imessage-automation-command.ts"
 ---
 
 # What Life writes and sends, and the connector
