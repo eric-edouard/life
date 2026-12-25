@@ -116,11 +116,7 @@ function formatStint(stint: ScreenStint, words: string) {
   if (count === 1) {
     return `- ${placeOf(newest)}: ${snippet}`;
   }
-  const spanRef = screenWordsRefOf({
-    app: newest.app,
-    from: oldest.at,
-    to: new Date(Date.parse(newest.at) + 1).toISOString(),
-  });
+  const spanRef = stintRefOf(stint);
   const start = localTime(oldest.at);
   const end = localTime(newest.at);
   const sameDay = start.slice(0, 10) === end.slice(0, 10);
@@ -139,61 +135,17 @@ export function screenWordsFound(words: string, range: DayRange) {
   if (isSourceHidden("screen")) {
     return "";
   }
-  const holds = matcherOf(words);
-  const d = deletionsNow();
-  const spans = goneSpansOf(d);
-  const stints: ScreenStint[] = [];
-  const pushRow = (row: ScreenWordRow) => {
-    if (!holds(`${row.appName}\n${textOf(row)}`)) {
-      return undefined;
-    }
-    const rowAt = Date.parse(row.at);
-    const prev = stints.find(
-      (s) =>
-        s.newest.app === row.app &&
-        s.newest.title === row.title &&
-        rowAt <= Date.parse(s.newest.at) + STINT_GAP_MS &&
-        rowAt >= Date.parse(s.oldest.at) - STINT_GAP_MS
-    );
-    if (prev) {
-      if (rowAt > Date.parse(prev.newest.at)) {
-        prev.newest = row;
-      }
-      if (rowAt < Date.parse(prev.oldest.at)) {
-        prev.oldest = row;
-      }
-      prev.count += 1;
-    } else {
-      stints.push({ count: 1, newest: row, oldest: row });
-    }
-    return stints.length > LIMIT ? "stop" : undefined;
-  };
-
   const ranges = dayRanges(range.from, range.to);
   if (ranges.length === 0) {
     return "";
   }
-  const ids = searchScreenWordsIndex(words, {
+  const d = deletionsNow();
+  const stints = readLexicalScreenStints(words, {
     deletions: d,
-    limit: LIMIT * 20,
+    indexLimit: LIMIT * 20,
+    limit: LIMIT,
     ranges,
-    readRows: readScreenWordRows,
-    transformRow: (row) => shownRowOf(row, d, spans),
   });
-  if (ids === undefined) {
-    // 1–2 char CJK/Thai fallback scan.
-    for (const { from, to } of ranges.toReversed()) {
-      readRowsLeft({ from, to }, pushRow, d);
-      if (stints.length > LIMIT) {
-        break;
-      }
-    }
-  } else if (ids.length > 0) {
-    readScreenWordRows({ ids }, (row) => {
-      const shown = shownRowOf(row, d, spans);
-      return shown ? pushRow(shown) : undefined;
-    });
-  }
   return stints.length === 0
     ? ""
     : [
@@ -270,6 +222,37 @@ function stintRefOf(stint: ScreenStint) {
       });
 }
 
+function pushStintRow(
+  stints: ScreenStint[],
+  row: ScreenWordRow,
+  limit: number,
+  holds?: (text: string) => boolean
+): "stop" | undefined {
+  if (holds && !holds(`${row.appName}\n${textOf(row)}`)) {
+    return undefined;
+  }
+  const rowAt = Date.parse(row.at);
+  const prev = stints.find(
+    (s) =>
+      s.newest.app === row.app &&
+      s.newest.title === row.title &&
+      rowAt <= Date.parse(s.newest.at) + STINT_GAP_MS &&
+      rowAt >= Date.parse(s.oldest.at) - STINT_GAP_MS
+  );
+  if (prev) {
+    if (rowAt > Date.parse(prev.newest.at)) {
+      prev.newest = row;
+    }
+    if (rowAt < Date.parse(prev.oldest.at)) {
+      prev.oldest = row;
+    }
+    prev.count += 1;
+  } else {
+    stints.push({ count: 1, newest: row, oldest: row });
+  }
+  return stints.length > limit ? "stop" : undefined;
+}
+
 function collectStints(
   rows: readonly ScreenWordRow[],
   limit: number,
@@ -277,31 +260,56 @@ function collectStints(
 ): ScreenStint[] {
   const stints: ScreenStint[] = [];
   for (const row of rows) {
-    if (holds && !holds(`${row.appName}\n${textOf(row)}`)) {
-      continue;
-    }
-    const rowAt = Date.parse(row.at);
-    const prev = stints.find(
-      (s) =>
-        s.newest.app === row.app &&
-        s.newest.title === row.title &&
-        rowAt <= Date.parse(s.newest.at) + STINT_GAP_MS &&
-        rowAt >= Date.parse(s.oldest.at) - STINT_GAP_MS
-    );
-    if (prev) {
-      if (rowAt > Date.parse(prev.newest.at)) {
-        prev.newest = row;
-      }
-      if (rowAt < Date.parse(prev.oldest.at)) {
-        prev.oldest = row;
-      }
-      prev.count += 1;
-    } else {
-      stints.push({ count: 1, newest: row, oldest: row });
-    }
-    if (stints.length > limit) {
+    if (pushStintRow(stints, row, limit, holds) === "stop") {
       break;
     }
+  }
+  return stints;
+}
+
+/** Shared FTS5 + 1–2 char CJK/Thai fallback lexical lookup collapsed into 10-minute `(app, title)` stints. */
+function readLexicalScreenStints(
+  words: string,
+  {
+    deletions,
+    indexLimit,
+    limit,
+    ranges,
+  }: {
+    deletions: Deletions;
+    indexLimit: number;
+    limit: number;
+    ranges?: readonly { from: string; to: string }[];
+  }
+): ScreenStint[] {
+  const holds = matcherOf(words);
+  const spans = goneSpansOf(deletions);
+  const stints: ScreenStint[] = [];
+  const push = (row: ScreenWordRow) => pushStintRow(stints, row, limit, holds);
+  const ids = searchScreenWordsIndex(words, {
+    deletions,
+    limit: indexLimit,
+    ...(ranges ? { ranges } : {}),
+    readRows: readScreenWordRows,
+    transformRow: (row) => shownRowOf(row, deletions, spans),
+  });
+  if (ids === undefined) {
+    // 1–2 char CJK/Thai fallback scan.
+    if (ranges) {
+      for (const { from, to } of ranges.toReversed()) {
+        readRowsLeft({ from, to }, push, deletions);
+        if (stints.length > limit) {
+          break;
+        }
+      }
+    } else {
+      readRowsLeft({}, push, deletions);
+    }
+  } else if (ids.length > 0) {
+    readScreenWordRows({ ids }, (row) => {
+      const shown = shownRowOf(row, deletions, spans);
+      return shown ? push(shown) : undefined;
+    });
   }
   return stints;
 }
@@ -361,34 +369,11 @@ export async function searchScreenWordsForPhone(
       .map((s) => toPhoneHit(s, words));
   }
 
-  const holds = matcherOf(words);
-  const ids = searchScreenWordsIndex(words, {
+  return readLexicalScreenStints(words, {
     deletions,
-    limit: limit * 10,
-    readRows: readScreenWordRows,
-    transformRow: (row) => shownRowOf(row, deletions, spans),
-  });
-  if (ids === undefined) {
-    readRowsLeft(
-      {},
-      (row) => {
-        if (holds(`${row.appName}\n${textOf(row)}`)) {
-          shownRows.push(row);
-        }
-        return shownRows.length >= limit * 10 ? "stop" : undefined;
-      },
-      deletions
-    );
-  } else if (ids.length > 0) {
-    readScreenWordRows({ ids }, (row) => {
-      const shown = shownRowOf(row, deletions, spans);
-      if (shown) {
-        shownRows.push(shown);
-      }
-      return undefined;
-    });
-  }
-  return collectStints(shownRows, limit, holds)
+    indexLimit: limit * 10,
+    limit,
+  })
     .slice(0, limit)
     .map((s) => toPhoneHit(s, words));
 }

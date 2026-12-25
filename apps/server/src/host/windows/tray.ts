@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { ComputerHandoff } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import { isPendantPaired as isPendantPairedIn } from "../integrations/integrations";
 import type { EmbedderModelStatus } from "../processes/embedder-model";
 import type { Diagnostics } from "./diagnostics";
 
@@ -125,12 +126,7 @@ export function embedderTrayRowOf(
 }
 
 /** Whether the pendant integration has a paired pendant (`device`/`pendant` requirement done, or legacy fixture without it). */
-const isPendantPaired = (i: Integration) => {
-  const req = i.requirements.find(
-    (r) => r.kind === "device" && r.what === "pendant"
-  );
-  return req ? req.done : true;
-};
+const isPendantPaired = (i: Integration) => isPendantPairedIn(i, true);
 
 /** Whether this integration is the voice-server health row (distinct from the pendant source row). */
 const isVoiceService = (i: Integration) =>

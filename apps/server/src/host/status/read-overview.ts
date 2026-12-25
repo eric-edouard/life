@@ -55,6 +55,7 @@ import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import {
   holdingCacheOf,
   integrationsNow,
+  isPendantPaired,
   readEngineCheckFor,
 } from "../integrations/integrations";
 import {
@@ -696,14 +697,11 @@ export function createOverview(
     const remote = origin && web && remoteOf(origin.at, web, now);
     const ai = integrations?.find((i) => i.id === "ai");
     const pendantIntegration = integrations?.find((i) => i.id === "pendant");
-    const isPendantPaired =
+    const isPendantPairedNow =
       saved.phone?.noPendant === true
         ? false
         : pendantIntegration !== undefined
-          ? pendantIntegration.requirements.some(
-              (req) =>
-                req.kind === "device" && req.what === "pendant" && req.done
-            )
+          ? isPendantPaired(pendantIntegration)
           : undefined;
     const agentAI =
       accounts?.agents.hasNoAccount === true
@@ -721,7 +719,9 @@ export function createOverview(
         }),
         ...(imports && { imports }),
         ...(integrations && { integrations }),
-        ...(isPendantPaired !== undefined && { isPendantPaired }),
+        ...(isPendantPairedNow !== undefined && {
+          isPendantPaired: isPendantPairedNow,
+        }),
         isVoiceRead: jobs?.isVoiceRead === true,
         listensToCalls: saved.voice?.listensToCalls === true,
         host,

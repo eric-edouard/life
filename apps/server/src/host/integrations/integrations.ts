@@ -80,6 +80,17 @@ import type { NetworkSetup } from "./network-setup";
 import { networkSetupOf } from "./network-setup";
 import { pausedImportsNow } from "./paused-imports";
 
+/** Whether a pendant integration has a paired pendant (`device`/`pendant` requirement done). */
+export const isPendantPaired = (
+  integration: Pick<Integration, "requirements">,
+  defaultWhenAbsent = false
+): boolean => {
+  const req = integration.requirements.find(
+    (r) => r.kind === "device" && r.what === "pendant"
+  );
+  return req ? req.done : defaultWhenAbsent;
+};
+
 /** What keeps a source from being read. A linked device's archive is made by its first message: none yet is no fault. */
 export const missingOf = (d: Descriptor) =>
   isLinkedDevice(d) && !existsSync(archiveDb(d.name))
