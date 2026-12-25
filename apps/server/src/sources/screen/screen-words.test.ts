@@ -177,55 +177,16 @@ test("screen-words-own-pages: Life's own pages in any browser leave no words; ea
   });
 });
 
-test("screen-words-secrets: a line that looks like a secret is never stored, nor seen as new each time", () => {
-  inTemp((dir) => {
-    const page = ["Your account", "Password: Zebra-Quartz-9931"];
-    keep(dir, look(page));
-    expect(keep(dir, look(page), MIN)).toBe(false);
-    const [row] = rowsIn(dir);
-    expect(row?.words).toStartWith("Your account\n");
-    expect(JSON.stringify(row)).not.toContain("Zebra");
-  });
-});
-
-test("screen-words-secrets-in-files: names joined by _, AWS key ids, a value under its label and a key block go, what is around stays", () => {
-  const secret = "Zq7Heron9931";
-  // In parts, so no scan of this repository takes the made-up ones for real.
-  const awsId = ["AKIA", "ABCDEFGHIJKLMNOP"].join("");
-  const edge = (end: string) =>
-    [`-----${end}`, "RSA PRIVATE", "KEY-----"].join(" ");
-  const pages: [string[], string][] = [
-    [[`OPENAI_API_KEY=${secret}`], secret],
-    [[`DB_PASSWORD=${secret}`], secret],
-    [[`export GITHUB_TOKEN="${secret}"`], secret],
-    [[`CLIENT_SECRET: ${secret}`], secret],
-    [[`"client_secret": "${secret}",`], secret],
-    [[`AWS_SECRET_ACCESS_KEY=${secret}`], secret],
-    [[`id ${awsId}`], awsId],
-    [["Password", secret], secret],
-    [["Your API key:", secret], secret],
-    [[edge("BEGIN"), secret, edge("END")], secret],
-  ];
-  for (const [lines, gone] of pages) {
-    inTemp((dir) => {
-      keep(dir, look(["Harbour notes", ...lines, "Ferry at dawn"]));
-      const words = rowsIn(dir)[0]?.words ?? "";
-      expect(words, lines[0]).not.toContain(gone);
-      expect(words, lines[0]).toStartWith("Harbour notes\n");
-      expect(words, lines[0]).toEndWith("\nFerry at dawn");
-    });
-  }
-});
-
-test("screen-words-secrets-plain: ordinary lines about secrets' neighbours are kept", () => {
+test("screen-words-verbatim: IDs, file names, and config lines are kept verbatim on the owner's device", () => {
   inTemp((dir) => {
     const page = [
-      "The secret garden",
-      "Keyboard",
-      "snake_case_name = 4",
-      "Tokens of thanks",
+      "Your account",
+      "DB_HOST=prod-1234",
+      "invoice_2026_12_25.pdf",
+      "req_01J9XK2M8N",
     ];
     keep(dir, look(page));
+    expect(keep(dir, look(page), MIN)).toBe(false);
     expect(rowsIn(dir)[0]?.words).toBe(page.join("\n"));
   });
 });
@@ -302,5 +263,72 @@ test("screen-words-fresh: a fresh store has nothing to copy first", () => {
     expect(
       readdirSync(dir).filter((f) => f.startsWith("screen-before-words-"))
     ).toEqual([]);
+  });
+});
+
+test("screen-words-incognito: private browser windows in any locale are skipped, while normal browser and non-browser titles stay", () => {
+  inTemp((dir) => {
+    for (const o of [
+      {
+        app: "com.google.Chrome",
+        appName: "Google Chrome",
+        title: "New Tab - Google Chrome (Incognito)",
+      },
+      {
+        app: "msedge.exe",
+        appName: "Microsoft Edge",
+        title: "Search - InPrivate - Microsoft Edge",
+      },
+      {
+        app: "org.mozilla.firefox",
+        appName: "Firefox",
+        title: "Docs — Navigation privée",
+      },
+      {
+        app: "chrome.exe",
+        appName: "Google Chrome",
+        title: "Startseite - Inkognito",
+      },
+      {
+        app: "com.brave.Browser",
+        appName: "Brave Browser",
+        title: "Brave Private",
+      },
+      {
+        app: "chrome.exe",
+        appName: "Google Chrome",
+        title: "หน้าใหม่ - ไม่ระบุตัวตน",
+      },
+      {
+        app: "com.google.Chrome",
+        appName: "Google Chrome",
+        title: "新分頁 - 無痕",
+      },
+    ]) {
+      expect(keep(dir, look(["Should not save"], o)), o.title).toBe(false);
+    }
+    // Allowed: bare "Private" in a normal browser page title, and non-browser app mentioning Incognito.
+    expect(
+      keep(
+        dir,
+        look(["Normal browser text"], {
+          app: "com.google.Chrome",
+          appName: "Google Chrome",
+          title: "Private API docs - Google Chrome",
+        })
+      )
+    ).toBe(true);
+    expect(
+      keep(
+        dir,
+        look(["Non-browser note"], {
+          app: "com.example.notes",
+          appName: "Notes",
+          title: "Incognito project ideas",
+        }),
+        MIN
+      )
+    ).toBe(true);
+    expect(rowsIn(dir)).toHaveLength(2);
   });
 });

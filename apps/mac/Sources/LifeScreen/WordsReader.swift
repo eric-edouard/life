@@ -55,7 +55,9 @@ import Vision
             let whole = try await picture(filter, scale: Double(filter.pointPixelScale))
             // A password field may have taken the keyboard, or the screen locked, while it was taken.
             guard Self.moment.canLook else { return }
-            let lines = try Self.words(in: whole)
+            let lines = try await Task.detached(priority: .background) {
+                try Self.words(in: whole)
+            }.value
             write(
                 try ScreenWordsLine.look(
                     .init(
@@ -98,7 +100,7 @@ import Vision
         return pixels
     }
 
-    static func words(in image: CGImage) throws -> [String] {
+    nonisolated static func words(in image: CGImage) throws -> [String] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.automaticallyDetectsLanguage = true
