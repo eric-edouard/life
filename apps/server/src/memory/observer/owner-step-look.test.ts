@@ -207,6 +207,7 @@ const Payload = z.object({
           quote: z.string().optional(),
         })
         .optional(),
+      sameLineMatters: z.array(z.unknown()).optional(),
       words: z.array(z.string()),
     })
   ),
@@ -1276,3 +1277,90 @@ test.each([
     expect(readOpenMatters()).toEqual([]);
   }
 );
+
+test("owner-step-same-line: a step is shown the matters already resting on its line, open ones by the call's id and ended ones with how, and no others", async () => {
+  const at = `${DAY}T09:15:00.000Z`;
+  const onLine = (n: number, ref: string, title: string) => ({
+    at,
+    goal: `${title}, settled`,
+    id: `matter_0000000000c${n}`,
+    primary: { at, quote: "school", ref },
+    title,
+  });
+  seedMatterEvents([
+    onLine(1, "msg:whatsapp|elsewhere", "Renew the insurance"),
+    onLine(2, "msg:whatsapp|m1", "Pay the school"),
+    onLine(3, "msg:whatsapp|m1", "File the resignation"),
+  ]);
+  const why = {
+    at: `${DAY}T10:00:00.000Z`,
+    quote: "I am staying at the school",
+    ref: "msg:whatsapp|stay-1",
+  };
+  appendMatterEvents(
+    [
+      {
+        at: NOW.toISOString(),
+        by: "model",
+        ending: "done",
+        kind: "closed",
+        matterId: "matter_0000000000c3",
+        refs: [why],
+      },
+    ],
+    { evidence: new Map([[why.ref, { at: why.at, text: why.quote }]]) }
+  );
+  // A later line that only updated a matter is on it too.
+  const news = {
+    at: `${DAY}T09:15:00.000Z`,
+    quote: "Renew the cover",
+    ref: "msg:whatsapp|m3",
+  };
+  appendMatterEvents(
+    [
+      {
+        at: NOW.toISOString(),
+        by: "model",
+        kind: "revised",
+        matterId: "matter_0000000000c1",
+        refs: [news],
+      },
+    ],
+    { evidence: new Map([[news.ref, { at: news.at, text: news.quote }]]) }
+  );
+  say(1, "File the resignation before the term ends");
+  say(2, "Send the parcel");
+  say(3, "Renew the cover");
+  lines.set(why.ref, { at: why.at, text: why.quote });
+  const { ask, calls } = model({
+    // What it was shown of the ending is proof enough: it opens nothing.
+    "File the resignation before the term ends": {
+      proof: why,
+      verdict: "done",
+    },
+    "Renew the cover": noticed,
+    "Send the parcel": noticed,
+  });
+  const { unresolved } = await look(ask);
+  expect(unresolved).toEqual([]);
+  expect(readOpenMatters()).toHaveLength(2);
+  const shown = new Map(
+    calls.flatMap((c) => c.steps.map((s) => [s.words[0], s.sameLineMatters]))
+  );
+  expect(shown.get("File the resignation before the term ends")).toEqual([
+    {
+      ended: { as: "done", at: NOW.toISOString(), refs: [why] },
+      goal: "File the resignation, settled",
+      title: "File the resignation",
+    },
+    { goal: "Pay the school, settled", matter: "m2", title: "Pay the school" },
+  ]);
+  expect(shown.get("Renew the cover")).toEqual([
+    {
+      goal: "Renew the insurance, settled",
+      matter: "m1",
+      title: "Renew the insurance",
+    },
+  ]);
+  expect(shown.get("Send the parcel")).toBeUndefined();
+});

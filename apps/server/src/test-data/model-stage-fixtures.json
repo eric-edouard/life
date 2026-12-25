@@ -13079,6 +13079,199 @@
             "equals": ["s1"]
           }
         ]
+      },
+      {
+        "id": "owner-step-line-of-ended-matter",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-30"],
+              "notes": [],
+              "words": [
+                "File Robin's resignation from the school before 30 June so the next term is not billed"
+              ],
+              "kind": "to_do",
+              "people": ["Pat"],
+              "saidBy": "Pat",
+              "source": {
+                "at": "2026-06-01T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Robin really wants to leave the school. It has to be filed before this term ends or we pay the next one",
+                "ref": "msg:whatsapp|case-owner-step-line-of-ended-matter"
+              },
+              "unit": "unit_aaaaaaaaaa02",
+              "sameLineMatters": [
+                {
+                  "title": "Get Robin's school resignation filed before 30 June",
+                  "goal": "Robin's resignation is filed before the next term is billed.",
+                  "ended": {
+                    "as": "done",
+                    "at": "2026-06-07T20:06:00.000Z",
+                    "refs": [
+                      {
+                        "at": "2026-06-07T20:05:00.000Z",
+                        "quote": "The director told me it was fine and that convinced me to stay",
+                        "ref": "msg:whatsapp|case-stay-1"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts",
+            "anyOf": [
+              [
+                {
+                  "path": "verdicts.0.verdict",
+                  "equals": "noticed"
+                }
+              ],
+              [
+                {
+                  "path": "verdicts.0.verdict",
+                  "equals": "done"
+                },
+                {
+                  "path": "verdicts.0.proof.ref",
+                  "equals": "msg:whatsapp|case-stay-1"
+                }
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "id": "owner-step-line-of-open-matter",
+        "input": {
+          "instructions": "",
+          "matters": [
+            {
+              "id": "m1",
+              "title": "Renew the shop insurance",
+              "goal": "The shop insurance is renewed.",
+              "people": [],
+              "steps": 1
+            },
+            {
+              "id": "m2",
+              "title": "Verify the personal information with the lender",
+              "goal": "The lender has the confirmed personal information before 1 August 2026.",
+              "people": [],
+              "steps": 0
+            },
+            {
+              "id": "m3",
+              "title": "Book the boiler service",
+              "goal": "The boiler is serviced.",
+              "people": [],
+              "steps": 1
+            }
+          ],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-08-01"],
+              "notes": [],
+              "words": [
+                "Confirm the personal information with the lender before 1 August or the account may be restricted"
+              ],
+              "kind": "to_do",
+              "people": ["Pat"],
+              "saidBy": "Pat",
+              "source": {
+                "at": "2026-06-01T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Please complete this before 01/08/2026",
+                "ref": "msg:whatsapp|case-owner-step-line-of-open-matter"
+              },
+              "unit": "unit_aaaaaaaaaa02",
+              "sameLineMatters": [
+                {
+                  "matter": "m2",
+                  "title": "Verify the personal information with the lender",
+                  "goal": "The lender has the confirmed personal information before 1 August 2026."
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "covered"
+          },
+          {
+            "path": "verdicts.0.matter",
+            "equals": "m2"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-same-line-other-obligation",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-24"],
+              "notes": [],
+              "words": ["The shop tax of 450 euros is due on 24 June"],
+              "kind": "to_do",
+              "people": ["Pat"],
+              "saidBy": "Pat",
+              "source": {
+                "at": "2026-06-01T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "The shop tax of 450 euros is due on 24 June, and call the plumber about the sink",
+                "ref": "msg:whatsapp|case-owner-step-same-line-other-obligation"
+              },
+              "unit": "unit_aaaaaaaaaa02",
+              "sameLineMatters": [
+                {
+                  "title": "Get the plumber to fix the sink",
+                  "goal": "The sink is fixed.",
+                  "ended": {
+                    "as": "done",
+                    "at": "2026-06-05T10:00:00.000Z",
+                    "refs": [
+                      {
+                        "at": "2026-06-05T09:55:00.000Z",
+                        "quote": "The plumber came, the sink works",
+                        "ref": "msg:whatsapp|case-sink-1"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "follow"
+          }
+        ]
       }
     ]
   },
