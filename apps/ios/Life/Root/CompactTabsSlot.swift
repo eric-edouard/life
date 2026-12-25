@@ -27,13 +27,30 @@ struct CompactTabsSlot: View {
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             if isKept {
                 ScrollEdgePocket(edge: .bottom)
+                // Center-weighted background scrim within the view so scrolling text softens cleanly behind
+                // the center tabs while the left and right edges stay open (the owner, 25 Dec 2026).
+                EllipticalGradient(
+                    stops: [
+                        .init(color: Palette.bg.opacity(0.96), location: 0.0),
+                        .init(color: Palette.bg.opacity(0.86), location: 0.42),
+                        .init(color: Palette.bg.opacity(0.45), location: 0.72),
+                        .init(color: Palette.bg.opacity(0.0), location: 1.0),
+                    ],
+                    center: .bottom,
+                    startRadiusFraction: 0.0,
+                    endRadiusFraction: 0.82
+                )
+                .frame(height: height + gap + homeIndicatorRoom + Metrics.Spacing.xl)
+                .padding(.bottom, -homeIndicatorRoom)
+                .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: isKept ? height + gap : 0)
+        .frame(height: isKept ? height + gap : 0, alignment: .bottom)
+        .zIndex(-1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .motion(Motion.keyboard, value: isKept)

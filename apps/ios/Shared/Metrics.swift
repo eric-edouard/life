@@ -478,8 +478,8 @@ public enum Metrics {
         /// The system bar's own pill, which Life's is cut down from.
         public static let systemPill = CGSize(width: 94, height: 54)
         /// The ink in the pill at rest, over the little its glass keeps in motion.
-        public static let pillFill = 0.11
-        public static let lensFill = 0.06
+        public static let pillFill = 0.18
+        public static let lensFill = 0.08
         /// From one tab's middle to the next: the system bar's own.
         public static let pitch: CGFloat = 86
         /// The system bar around the pills, room for its lens to swell included.
