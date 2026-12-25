@@ -165,16 +165,18 @@ function keepDraft(asker: string, request: object, now: Date) {
 function withdrawRequestForOwner(
   asker: string,
   request: object,
-  now: Date,
-  refuseOwnerSteered = false
+  explicitNow?: Date,
+  refuseOwnerSteered?: boolean
 ) {
   const w = Withdrawal.safeParse(request);
   if (!w.success) {
     throw notDone(z.prettifyError(w.error));
   }
   const isHis = asker === OWNER_ASKER;
+  const refusesSteered = refuseOwnerSteered ?? !isHis;
   // Read, check and withdraw in one turn: an answer or edit landing between them is never withdrawn unseen.
   return inOwnerRequestsTurn(() => {
+    const now = explicitNow ?? clock();
     const d = readOpenSubmittedRequest(w.data.withdraw, now, {
       isHeldToo: true,
       isWaitingToo: true,
@@ -184,7 +186,7 @@ function withdrawRequestForOwner(
       throw notDone(`${d.id} was asked by another agent.`);
     }
     if (
-      refuseOwnerSteered &&
+      refusesSteered &&
       (d.handEditedAt !== undefined ||
         d.revision !== undefined ||
         d.changed?.includes("edit:hand") === true)
@@ -213,7 +215,7 @@ export function submitOwnerRequest(
   asker: string,
   // An agent's arguments arrive unchecked (`OwnerRequestSubmission` is loose where the contract grows); `Ask` checks them here.
   request: Record<string, unknown>,
-  now = clock(),
+  explicitNow?: Date,
   readChat = resolveDraft,
   held?: Partial<Held>
 ): Promise<{
@@ -229,13 +231,26 @@ export function submitOwnerRequest(
 }> {
   if (isPresent(request.withdraw)) {
     return Promise.try(() =>
-      withdrawRequestForOwner(asker, request, now, held?.refuseOwnerSteered)
+      withdrawRequestForOwner(
+        asker,
+        request,
+        explicitNow,
+        held?.refuseOwnerSteered
+      )
     );
   }
   return isPresent(request.keep)
     ? // Its read and its line in one turn, like every write on a card.
-      inOwnerRequestsTurn(() => keepDraft(asker, request, now))
-    : submitRequestForOwner(asker, request, now, readChat, held);
+      inOwnerRequestsTurn(() =>
+        keepDraft(asker, request, explicitNow ?? clock())
+      )
+    : submitRequestForOwner(
+        asker,
+        request,
+        explicitNow ?? clock(),
+        readChat,
+        held
+      );
 }
 
 const isPresent = (value: unknown): boolean =>
