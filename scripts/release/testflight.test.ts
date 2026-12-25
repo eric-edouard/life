@@ -132,6 +132,16 @@ const simulate = async (options: {
   await stub(home, "asc", fakeAscScript);
   await stub(
     home,
+    "plutil",
+    `
+if [ "$1" != "-extract" ] || [ "$3" != "raw" ] || [ "$4" != "-o" ] || [ "$5" != "-" ]; then
+  echo "unexpected plutil args: $*" >&2
+  exit 1
+fi
+sed -n "s/.*<key>$2<\\/key><string>\\([^<]*\\)<\\/string>.*/\\1/p" "$6"`
+  );
+  await stub(
+    home,
     "dwarfdump",
     `
 case "$2" in
