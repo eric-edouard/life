@@ -676,7 +676,9 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       '```life:phrase\n{"lang":"th","mine":"Thank you","text":"ขอบคุณ","to":"the driver"}\n```',
       '```life:which_person\n{"people":[{"name":"Kit Moreau","line":"Google contact"},{"name":"Kit Laurent","line":"your sister"}]}\n```',
       '```life:settings\n{"keys":["connection"],"offer":{"key":"quiet","label":"Keep Sam quiet?"}}\n```',
+      '```life:settings\n{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}\n```',
       '```life:settings\n{"keys":["connection"]}\n```',
+      "```life:phrase\n{not json\n```",
     ]) {
       seed.run(
         "insert into thread_entry (asked_at, answer) values ('2026-12-25T00:00:00Z', ?)",
@@ -699,7 +701,9 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       ["**ขอบคุณ** (the driver)\n\n*Thank you*"],
       ["- **Kit Moreau** (Google contact)\n- **Kit Laurent** (your sister)"],
       ['```life:settings\n{"keys":["connection"]}\n```\n\nKeep Sam quiet?'],
+      ["Keep Sam quiet?"],
       ['```life:settings\n{"keys":["connection"]}\n```'],
+      ["```\n{not json\n```"],
     ]);
     db.close();
     expect(
