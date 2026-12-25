@@ -12,6 +12,7 @@ extension SettingsArea {
         case .automation: "Agents and apps"
         case .aiUsage: "Accounts and models"
         case .privacy: "People and services"
+        case .security: "More"
         case .phone: "Text and messaging"
         case .pendant: "Voice and alerts"
         case .computer: "Connection and setup"
@@ -24,7 +25,8 @@ extension SettingsArea {
         case .interruptions: "Pendant alerts, deadlines, wording"
         case .automation: "Who works for you, and where it lands"
         case .aiUsage: "Accounts, thinking, AI by project"
-        case .privacy: "Read receipts, logins, diagnostics"
+        case .privacy: "Read receipts, diagnostics"
+        case .security: nil
         case .phone: "Text size, networks, permissions"
         case .pendant: "Your voice, names, light guide"
         case .computer: nil

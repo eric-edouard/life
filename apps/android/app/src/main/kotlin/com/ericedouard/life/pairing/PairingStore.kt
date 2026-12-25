@@ -13,6 +13,7 @@ import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.settings.SettingsStore
+import com.ericedouard.life.thread.ReminderRingerStore
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.update.HostUpdates
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -139,15 +140,19 @@ class PairingStore(
         }
     }
 
-    private companion object {
-        const val VOICE = "sealedVoicePairing"
-        const val LIFE = "sealedLifePairing"
+    internal companion object {
+        private const val VOICE = "sealedVoicePairing"
+        private const val LIFE = "sealedLifePairing"
 
         /** Where each half was kept before it was sealed. */
-        val PLAIN = mapOf(VOICE to listOf("server", "token", "mac", "relay"), LIFE to listOf("lifeCredentials"))
+        private val PLAIN = mapOf(VOICE to listOf("server", "token", "mac", "relay"), LIFE to listOf("lifeCredentials"))
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS, HostUpdates.NAME)
+        val OF_PAIRING = listOf(
+            AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
+            ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
+            ReminderRingerStore.WARNED_INEXACT_KEY,
+        )
     }
 }
 

@@ -27,7 +27,7 @@ struct SettingsFind: Identifiable {
                 ["AI", "AI accounts", "Backup AI", "Plenty of AI left", "Limits"]),
             page("Agents", .automation, .agents, ["Run agents", "AI accounts"]),
             SettingsFind(
-                title: "Preferences", detail: "Personality and replies", target: .path(.preferences),
+                title: "Preferences", detail: "How Life replies", target: .path(.preferences),
                 also: ["Personality", "Replies", "Tone", "Format", "Voice", "Style"]),
             page("Earlier instructions", .automation, .history, ["History", "Instructions"]),
             page("Text size and spacing", .phone, .textAndSpacing, ["Text and spacing", "Font", "Size"]),
@@ -49,20 +49,24 @@ struct SettingsFind: Identifiable {
             page("Messaging networks", .phone, .messagingNetworks, ["Sign in", "Reconnect", "Draft notifications"]),
             page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
             page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
-            page("Saved logins", .privacy, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
+            page("Saved logins", .security, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
             page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),
             page(
-                "Connected apps", .privacy, .privacy(.connectedApps), ["Paired apps", "Connect an app", "Pairing code"]),
+                "Connected apps", .security, .privacy(.connectedApps),
+                ["Paired apps", "Connect an app", "Pairing code"]),
+            page("Security", .security, .area(.security), ["Hey Life", "Voice", "Face ID", "Unlock", "Logins"]),
             page("Data sharing", .privacy, .area(.privacy), ["Who sees what?", "Other services"]),
             SettingsFind(
                 title: "Developer", detail: "For building and testing Life", target: .path(.developer),
                 also: ["Component gallery", "Developer tools"]),
         ]
 
-    /// Each area's named place; Computer's is a page of its own above.
-    private static let places: [SettingsFind] = SettingsArea.allCases.filter { $0 != .computer }.map { area in
-        page(area.placeTitle, area, .more(area), ["More"])
-    }
+    /// Each area's named place; Computer's is a page of its own above, Security has no More page.
+    private static let places: [SettingsFind] = SettingsArea.allCases
+        .filter { $0 != .computer && $0 != .security }
+        .map { area in
+            page(area.placeTitle, area, .more(area), ["More"])
+        }
 
     private static func page(_ title: String, _ area: SettingsArea, _ path: SettingsPath, _ also: [String])
         -> SettingsFind

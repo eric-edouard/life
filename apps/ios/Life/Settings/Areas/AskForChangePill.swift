@@ -37,6 +37,9 @@ struct SettingsAsk {
     static let preferences = SettingsAsk(
         screen: "settings/preferences",
         examples: ["Be more playful, even during technical work", "Lead with one sentence and numbered steps"])
+    static let security = SettingsAsk(
+        screen: "settings/security",
+        examples: ["Check every word on Hey Life", "Turn off Unlock from iPhone"])
 }
 
 extension SettingsArea {
@@ -50,6 +53,7 @@ extension SettingsArea {
         case .automation: .automation
         case .aiUsage: .aiUsage
         case .privacy: .privacy
+        case .security: .security
         }
     }
 }

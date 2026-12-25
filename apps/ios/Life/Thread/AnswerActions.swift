@@ -228,7 +228,7 @@ private struct ActionMark: View {
         trailing: Metrics.Spacing.compact)
 
     var body: some View {
-        Glyph(mark)
+        Glyph(mark, size: 15)
             .foregroundStyle(Palette.muted)
             .padding(Self.room)
             .contentShape(.rect)

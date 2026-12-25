@@ -8,9 +8,8 @@ public struct ChatRowActs: Equatable, Sendable {
         case mute
     }
 
-    /// The swipe from the leading edge: Read or Unread. Empty: the row doesn't swipe that way.
-    public let leadingSwipe: [Act]
     /// From the trailing edge: Archive nearest the edge (and on full swipe), then Mute and Pin; read as Pin, Mute, Archive.
+    /// The other way is the tabs' own swipe, back to Life (the owner, 25 Dec 2026). Empty: the row doesn't swipe.
     public let trailingSwipe: [Act]
     /// The long press: read, pin, mute, archive.
     public let menu: [Act]
@@ -24,7 +23,7 @@ public struct ChatRowActs: Equatable, Sendable {
         let mute: Act = isMuted ? .tap(.unmute) : .mute
         let pin: Act = .tap(marks.pinned == nil ? .pin : .unpin)
         return Self(
-            leadingSwipe: isActable ? [read] : [], trailingSwipe: isActable ? [archive, mute, pin] : [],
+            trailingSwipe: isActable ? [archive, mute, pin] : [],
             menu: [read, pin, mute, archive], isEnabled: isActable)
     }
 }

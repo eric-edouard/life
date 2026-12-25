@@ -246,10 +246,28 @@ internal val List<LazyListItemInfo>.lastChat: String? get() = lastOrNull { it.co
 /** How many rows past the first on screen have their pictures ready, and as many more under it as fill it. */
 private const val ROWS_AROUND = 10
 
+/** Single conversation identity used across chat list, header, info, and forward sheet (`ChatFace`, #5412). */
+data class ChatFaceIdentity(
+    val name: String,
+    val isOrganization: Boolean,
+    val pictureId: String?,
+    val isGroup: Boolean,
+) {
+    companion object {
+        fun of(name: String, partyKind: String?, picture: ChatPicture?, isGroup: Boolean): ChatFaceIdentity =
+            ChatFaceIdentity(
+                name = name,
+                isOrganization = !isGroup && partyKind == "organization",
+                pictureId = picture?.oneID,
+                isGroup = isGroup,
+            )
+    }
+}
+
 private val ChatRow.pictures: List<String> get() = picture.ids
 
-/** Those a face draws. */
-internal val ChatPicture?.ids: List<String> get() = this?.run { listOfNotNull(id) + stack.take(2) }.orEmpty()
+/** Only the conversation's own image (`oneID`); participant stacks never represent the group (#5412). */
+internal val ChatPicture?.ids: List<String> get() = listOfNotNull(this?.oneID)
 
 @Composable
 internal fun Notice(title: String, detail: String) = Panel {
@@ -334,7 +352,7 @@ private fun ChatRowView(
         }.combinedClickable(onLongClickLabel = MENU, onLongClick = ::openMenuByHand, onClick = open).padding(vertical = 10.dp),
         Arrangement.spacedBy(12.dp),
     ) {
-        ChatFace(row.name, row.picture, row.partyKind, row.networks, pictures)
+        ChatFace(row.name, row.picture, row.partyKind, row.networks, pictures, isGroup = row.isGroup)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // As wide as the time leaves, so the time keeps the edge however short the name.
@@ -403,24 +421,26 @@ private fun previewIcon(kind: String): Int? = when (kind) {
 private fun Mark(icon: Int, size: Dp, modifier: Modifier) =
     Icon(painterResource(icon), contentDescription = null, modifier.size(size), tint = Brand.current.muted)
 
-/** Its own picture, two of its people, or its name's initial; its networks' marks on the corner. */
+/** Single conversation avatar (never a participant stack) with optional network marks at the corner (#5412). */
 @Composable
-internal fun ChatFace(name: String, picture: ChatPicture?, partyKind: String?, networks: List<String>, pictures: ChatPictures) {
+internal fun ChatFace(
+    name: String,
+    picture: ChatPicture?,
+    partyKind: String?,
+    networks: List<String>,
+    pictures: ChatPictures,
+    isGroup: Boolean = false,
+    size: Dp = FACE,
+) {
     val brand = Brand.current
-    val stack = picture?.stack.orEmpty()
-    Box(Modifier.size(FACE)) {
-        if (stack.size > 1) {
-            val small = FACE * 0.62f
-            Face(name, isOrganization = false, pictures[stack[0]], small)
-            Face(
-                name, isOrganization = false, pictures[stack[1]], small,
-                Modifier.align(Alignment.BottomEnd).background(brand.page, CircleShape).padding(2.dp),
-            )
-        } else {
-            Face(name, partyKind == "organization", pictures[picture?.id ?: stack.firstOrNull()], FACE)
-        }
-        Row(Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp)) {
-            networks.forEach { NetworkMark(it, Modifier.background(brand.page, CircleShape).padding(2.dp).size(MARK)) }
+    val identity = ChatFaceIdentity.of(name, partyKind, picture, isGroup)
+    Box(Modifier.size(size)) {
+        Face(identity.name, identity.isOrganization, identity.pictureId?.let(pictures::get), size)
+        if (networks.isNotEmpty()) {
+            val markSize = if (size < FACE) (size * 0.35f).coerceAtLeast(14.dp) else MARK
+            Row(Modifier.align(Alignment.BottomEnd).offset(4.dp, 2.dp)) {
+                networks.forEach { NetworkMark(it, Modifier.background(brand.page, CircleShape).padding(2.dp).size(markSize)) }
+            }
         }
     }
 }
