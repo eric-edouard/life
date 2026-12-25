@@ -35,11 +35,11 @@ extension Dictation {
 
         public var line: String {
             switch self {
-            case .notReached: "Your computer did not answer."
-            case .hostFailed(let reason, _): "Your computer could not write it: \(reason)."
-            case .localUnavailable: "On-device dictation isn’t ready. Check your connection and try again."
-            case .notWritten: "Not written. Please say it again."
-            case .notWrittenRetry: "Error during transcription.\nYour audio is saved."
+            case .notReached: "Couldn’t turn that into text. Try again."
+            case .hostFailed: "Couldn’t turn that into text. Try again."
+            case .localUnavailable: "Couldn’t turn that into text. Try again."
+            case .notWritten: "Couldn’t turn that into text. Try again."
+            case .notWrittenRetry: "Couldn’t turn that into text. Try again.\nYour audio is saved."
             case .refused: "Life cannot use the microphone."
             case .busy: "The microphone is busy. Try again after your call."
             case .notStarted: "Dictation could not start. Try again."

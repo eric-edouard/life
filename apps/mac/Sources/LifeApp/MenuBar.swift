@@ -254,8 +254,21 @@ struct MenuBar: View {
     /// The rows: nothing while Life isn't started, else what is broken or waits on him, then the list's own order.
     private var rows: [Integration] {
         guard checked, supervisor.info?.started == true, supervisor.integrationsFailure == nil else { return [] }
-        let on = supervisor.integrations.filter(\.isSwitchedOn)
+        let on = supervisor.integrations.filter(showsInMenu)
         return on.filter(needsHim) + on.filter { !needsHim($0) }
+    }
+
+    private func showsInMenu(_ i: Integration) -> Bool {
+        switch i.id {
+        case "pendant": i.isSwitchedOn && i.isPendantPaired
+        case "voice": i.state == .broken
+        default: i.isSwitchedOn
+        }
+    }
+
+    private var showsTeachVoice: Bool {
+        supervisor.info?.showTeachVoice == true
+            || supervisor.integrations.contains { $0.id == "pendant" && $0.isSwitchedOn && $0.isPendantPaired }
     }
 
     private func needsHim(_ i: Integration) -> Bool {
@@ -291,12 +304,14 @@ struct MenuBar: View {
             Button("Open Life", action: openLife)
                 .buttonStyle(.plain)
                 .menuRow()
-            Menu("Voice") {
-                Button("Export recordings…") { Task { await exportRecordings() } }
+            if supervisor.info?.showExportRecordings == true {
+                Menu("Voice") {
+                    Button("Export recordings…") { Task { await exportRecordings() } }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .menuRow()
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .menuRow()
             setupButton("AI accounts…", step: .agents)
             setupButton("Set up Life…", step: Setup.startPage(supervisor.info))
             if supervisor.info?.started == true || supervisor.info?.moveParked == true {
@@ -306,7 +321,9 @@ struct MenuBar: View {
                 )
             }
             setupButton("Pair an app…", step: .pair)
-            if supervisor.info?.started == true { setupButton("Teach Life your voice…", step: .voice) }
+            if supervisor.info?.started == true, showsTeachVoice {
+                setupButton("Teach Life your voice…", step: .voice)
+            }
             if let updates {
                 UpdateRow(updates: updates)
             } else if let main = MainUpdate.script() {

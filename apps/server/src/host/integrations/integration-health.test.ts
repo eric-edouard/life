@@ -318,3 +318,24 @@ test("an absent local store (`storeAbsent: true`) is reported as not found befor
     word: "not found",
   });
 });
+
+test("an unpaired pendant (Undecided or None) never fires phoneSilent, unreadable, or silent warnings", () => {
+  expect(
+    integrationHealthOf({
+      heardAt: ago(12 * HOUR),
+      kind: "pendant",
+      now,
+      on: true,
+      paired: false,
+      phoneSilent: true,
+      readable: false,
+      recording: true,
+      requirements: [],
+      silentAfter: 6 * HOUR,
+    })
+  ).toEqual({
+    state: "connecting",
+    tone: "idle",
+    word: "not paired",
+  });
+});

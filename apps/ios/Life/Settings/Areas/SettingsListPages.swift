@@ -8,15 +8,18 @@ import SwiftUI
 struct AllSettingsPage: View {
     @AppStorage(DeveloperPage.shownKey) private var isDeveloperShown = false
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
     @State private var search = ""
 
     var body: some View {
         let view = settings.value
         let words = search.trimmingCharacters(in: .whitespaces)
+        let state = onboarding?.pendantState
         let found =
             words.isEmpty
-            ? SettingsFind.all(in: view, includesDeveloper: isDeveloperShown) : SettingsFind.matches(words, in: view)
+            ? SettingsFind.all(in: view, includesDeveloper: isDeveloperShown, pendantState: state)
+            : SettingsFind.matches(words, in: view, pendantState: state)
         SettingsPageScaffold(title: "All settings", question: "A to Z") {
             LazyVStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 if view == nil { ReadWait(state: settings[""]) }

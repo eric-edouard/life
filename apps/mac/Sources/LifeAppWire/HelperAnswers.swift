@@ -53,6 +53,10 @@ public struct Info: Decodable, Sendable {
     public let fullDiskAccess: Bool?
     /// Server-verified transcription setup readiness (`transcriptionStepStatus`: `"done"` or `"needed"`).
     public let transcriptionStatus: String?
+    /// Whether "Teach Life your voice…" is offered (a pendant is paired or computer calls are on).
+    public let showTeachVoice: Bool?
+    /// Whether "Export recordings…" is offered (recordings exist on this Mac).
+    public let showExportRecordings: Bool?
 }
 
 /// Non-PII ownership lease read beside a Life `restic/` backup repository (`active-host.json`).

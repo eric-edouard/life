@@ -14,6 +14,8 @@ test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read thi
       ...answer,
       fullDiskAccess: true,
       setup: setupCatalogOf(),
+      showExportRecordings: false,
+      showTeachVoice: false,
       status: { ...answer.status, key: "local-key" },
       transcriptionStatus: "done",
     },
@@ -187,5 +189,20 @@ test("connector-address-reaches-life-app: `life app` carries where an assistant 
     expect(appAnswer().connectorAddress).toBeNull();
   } finally {
     setSettings({ connector: connector ?? null });
+  }
+});
+
+test("showTeachVoice is false when undecided without calls, and true when computer calls are enabled", () => {
+  const prev = readSettings();
+  try {
+    setSettings({ phone: {}, voice: { listensToCalls: false } });
+    expect(appAnswer().showTeachVoice).toBe(false);
+    setSettings({
+      phone: { noPendant: true },
+      voice: { listensToCalls: true },
+    });
+    expect(appAnswer().showTeachVoice).toBe(true);
+  } finally {
+    setSettings({ phone: prev.phone ?? {}, voice: prev.voice ?? {} });
   }
 });

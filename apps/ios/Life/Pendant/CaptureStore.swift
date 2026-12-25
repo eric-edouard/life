@@ -157,7 +157,12 @@ final class CaptureStore {
         #if DEBUG
             if FakeScenario.selected != nil { return }
         #endif
-        guard CBManager.authorization != .notDetermined else { return }
+        let pendantState = PendantState(
+            hasKnownPendant: UserDefaults.standard.string(forKey: Self.knownDeviceKey) != nil,
+            hasNoPendant: Onboarding.read(.standard).hasNoPendant)
+        // Do not instantiate CoreBluetooth, DrainCoordinator, or FreezeWatch on launch when No pendant is selected,
+        // even if Bluetooth was previously authorized.
+        guard pendantState != .absent, CBManager.authorization != .notDetermined else { return }
         // The real radio builds its Bluetooth central in its init, here in `AppDelegate.init`, so a background relaunch
         // finds the central with its restore identifier during launch. The store and the drain start in `start()`.
         transport = CoreBluetoothTransport(restoreIdentifier: "pendant")
@@ -169,6 +174,7 @@ final class CaptureStore {
         serverClient = client
         notifier.open = { [weak self] in self?.routeToOpen = $0 }
         notifier.cardArrived = { [weak self] in self?.cardPushes += 1 }
+        notifier.hasPendant = { [weak self] in self?.hasKnownPendant == true }
         // Pause or Resume on the Watch, through the same request as Shortcuts: pending until the Pendant confirms.
         snapshots.watch.setRecording = { [weak self] recording in
             let intent: RecordingIntent = recording ? .resume : .pause
@@ -378,8 +384,21 @@ final class CaptureStore {
         await coordinator?.forget()
         UserDefaults.standard.removeObject(forKey: Self.knownDeviceKey)
         hasKnownPendant = false
+        // Clear last-known recording state and emit a fresh heartbeat immediately so the server exits Paired.
+        status.lastKnownRecording = nil
+        status.recording = .unknown
+        status.connection = .idle
+        status.batteryPercent = nil
+        status.charging = nil
+        status.storage = nil
+        status.backlog = nil
+        status.lastContact = nil
         // The light sent last was the old Pendant's: the next one gets Life's when it connects.
         Settings.shared.lightBrightnessLevel = nil
+        health.sendNow(
+            status, connectionSince: .now, lastContact: nil, phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog)
+        snapshots.publish(status, isPaired: false)
+        onPendantForgotten?()
     }
 
     /// The light Life holds for him (`phone.pendantLight`): sent while the Pendant is connected, else when it next
@@ -424,7 +443,7 @@ final class CaptureStore {
         reportHealth()
         health.flush()
         // The Watch drops a glance sent before its session was up: send the current one again.
-        snapshots.publish(status)
+        snapshots.publish(status, isPaired: hasKnownPendant)
         await coordinator?.syncIfDue()
     }
 
@@ -499,6 +518,10 @@ final class CaptureStore {
 
     /// Called whenever a sync settles, so new audio is processed while the app is open, not only at the next launch.
     @ObservationIgnored var onAudioSaved: (() -> Void)?
+    /// Called when a pendant finishes pairing so `OnboardingStore` clears `noPendant` and refreshes widgets/controls.
+    @ObservationIgnored var onPendantPaired: (() -> Void)?
+    /// Called when a pendant is forgotten so `OnboardingStore` transitions widgets/controls to `Undecided`.
+    @ObservationIgnored var onPendantForgotten: (() -> Void)?
     /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
     @ObservationIgnored var onShortPress: ((ShortPress) -> Void)?
     /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
@@ -547,7 +570,10 @@ final class CaptureStore {
                     Self.fakePairedKind = new.deviceKind
                 #endif
             }
-            if !hasKnownPendant { hasKnownPendant = true }
+            if !hasKnownPendant {
+                hasKnownPendant = true
+                onPendantPaired?()
+            }
         }
         // In steps, like the status screens read: a Pendant recording catches up every page or two.
         if case .caughtUp(let at) = new.sync,
@@ -584,7 +610,7 @@ final class CaptureStore {
         recordBattery(new)
         notifier.update(new, phoneFreeBytes: phoneFreeBytes, pagesWaitingOnOwner: pagesWaitingOnOwner)
         reportHealth()
-        snapshots.publish(new)
+        snapshots.publish(new, isPaired: hasKnownPendant)
     }
 
     private func resetLiveWordsIfNeeded(old: CaptureStatus, new: CaptureStatus) {

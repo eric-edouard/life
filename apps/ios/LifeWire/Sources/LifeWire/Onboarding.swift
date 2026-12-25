@@ -1,5 +1,25 @@
 import Foundation
 
+/// The owner's pendant state, derived from whether this phone knows a pendant and whether they said they don't use one.
+public enum PendantState: String, Codable, Equatable, Sendable {
+    /// A known pendant exists on this phone.
+    case paired
+    /// Never answered, picked "Later", or forgot a pendant: pairing invitations stay visible, zero status or health alerts.
+    case undecided
+    /// Explicitly chose "No pendant" (and no known pendant exists): pendant UI stays hidden except one quiet "Add a pendant" row.
+    case absent
+
+    public init(hasKnownPendant: Bool, hasNoPendant: Bool) {
+        if hasKnownPendant {
+            self = .paired
+        } else if hasNoPendant {
+            self = .absent
+        } else {
+            self = .undecided
+        }
+    }
+}
+
 /// What the first pairing asks after the phone's setup list (`PhoneAccess`): the setup interview that ends it.
 public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
     case setupInterview
@@ -126,7 +146,7 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         case (.location, .limited(.approximate)): "Approximate only · turn on Precise Location"
         case (.location, .limited): "Only while the app is open · choose Always"
         case (.location, .off): "Off · choose Always in Settings"
-        case (.location, _): "Always · each conversation gets its place"
+        case (.location, _): "Always · Life remembers where you’ve been"
         case (.microphone, .notAsked): "Hold the mic and talk; I write what you say"
         case (.microphone, .off), (.microphone, .limited): "Off · turn on in Settings"
         case (.microphone, _): "On"
@@ -159,8 +179,8 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
             (
                 "Your choice",
                 [
-                    ("Always", "Every conversation gets its place, even with the app closed"),
-                    ("Only while the app is open", "Most pendant conversations get no place"),
+                    ("Always", "Life remembers where you’ve been, even with the app closed"),
+                    ("Only while the app is open", "Some places will be missing"),
                 ]
             )
         case .microphone, .health: nil

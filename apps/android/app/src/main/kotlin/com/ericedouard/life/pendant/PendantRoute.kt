@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -59,7 +60,9 @@ data object PendantPage : Page {
         }
         val now = tickingNow()
         val reading = pendantReading(app, now)
+        val state = pendantState(app)
         val update by app.store.omiUpdater.step.collectAsStateWithLifecycle()
+        var isConfirmingForget by remember { mutableStateOf(false) }
         KeepScreenOn(update.isRunning || status.catchUp != null || status.isUploading && status.queued >= CatchUp.BACKLOG)
 
         val syncNow = { SyncService.syncNow(context) }
@@ -83,22 +86,53 @@ data object PendantPage : Page {
                 ScrollingColumn(padding) {
                     PendantSheet(
                         reading, status, isSyncOn, pairing, store, now,
+                        pendantState = state,
                         setSync = sync::set, syncNow = syncNow, fix = { fix(app, context, it, syncNow) },
                         pair = {
                             sync.askToLook()
                             app.pages.open(PairPendantPage)
                         },
+                        noPendant = {
+                            app.sayNoPendant(true)
+                            app.pages.back()
+                        },
                         replace = { app.pages.open(ReplacePendantPage) },
+                        forget = { isConfirmingForget = true },
                         update = update,
                         updateNow = {
                             SyncService.start(context)
                             app.store.omiUpdater.ask(it)
                         },
                     )
+                    if (isConfirmingForget) {
+                        val held = NotOnComputer.of(status, now)
+                        val message = if (held.isNothing) {
+                            "This phone will forget your pendant. Past recordings stay on your computer."
+                        } else {
+                            "Some recordings may still be on your pendant. They reach your computer only if you pair it again."
+                        }
+                        AreYouSure("Forget pendant?", message, "Forget", isDestructive = true) { isYes ->
+                            isConfirmingForget = false
+                            if (!isYes) return@AreYouSure
+                            forgetPendant(context, app.store)
+                            app.pages.open(PairPendantPage)
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/** Three-state pendant model for Android screens: Paired, Undecided, or None (including devices without BLE). */
+@Composable
+internal fun pendantState(app: App): PendantState {
+    val chosen by app.store.pendant.chosen.collectAsStateWithLifecycle()
+    val phoneSettings by app.store.settings.phone.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val hasBle = remember(context) { context.hasBluetoothLe() }
+    val hasNoPendant = app.setup.record.hasNoPendant || phoneSettings.hasNoPendant == true
+    return PendantState.of(hasKnownPendant = chosen != null, hasNoPendant = hasNoPendant, hasBle = hasBle)
 }
 
 /** How the pendant is at `now`, for every screen that says it. */

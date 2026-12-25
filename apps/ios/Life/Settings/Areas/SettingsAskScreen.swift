@@ -11,6 +11,7 @@ struct SettingsAskScreen: View {
     let ask: SettingsAsk
     let close: () -> Void
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(LifeThread.self) private var thread
     @Environment(OutsideThreadDoor.self) private var door
     @State private var words = ""
@@ -18,7 +19,9 @@ struct SettingsAskScreen: View {
 
     var body: some View {
         let typed = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        let found = ask.findsSettings && !typed.isEmpty ? SettingsFind.matches(typed, in: settings.value) : []
+        let found =
+            ask.findsSettings && !typed.isEmpty
+            ? SettingsFind.matches(typed, in: settings.value, pendantState: onboarding?.pendantState) : []
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 if typed.isEmpty {

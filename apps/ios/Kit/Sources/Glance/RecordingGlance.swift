@@ -64,11 +64,16 @@ public struct RecordingGlance: Codable, Hashable, Sendable {
     public var sequence: UInt64?
     /// When the iPhone stamped this glance for delivery.
     public var sentAt: Date?
+    /// Whether the iPhone currently has a paired pendant (`nil` in older payloads, treated as `true`).
+    public var isPaired: Bool?
+
+    public var hasPendant: Bool { isPaired ?? true }
 
     public init(
         connected: Bool, microphone: Microphone? = nil, reportedAt: Date? = nil, currentUntil: Date? = nil,
         pending: Pending? = nil, failed: Request? = nil, battery: Int? = nil, batteryCurrentUntil: Date? = nil,
-        batteryLow: Bool = false, heard: Heard? = nil, sequence: UInt64? = nil, sentAt: Date? = nil
+        batteryLow: Bool = false, heard: Heard? = nil, sequence: UInt64? = nil, sentAt: Date? = nil,
+        isPaired: Bool? = nil
     ) {
         self.connected = connected
         self.microphone = microphone
@@ -82,6 +87,7 @@ public struct RecordingGlance: Codable, Hashable, Sendable {
         self.heard = heard
         self.sequence = sequence
         self.sentAt = sentAt
+        self.isPaired = isPaired
     }
 
     public enum Reading: Sendable, Equatable {

@@ -20,9 +20,11 @@ struct DiagnosticsView: View {
     private var rows: [(title: String, mark: StateMark)] {
         var rows: [(String, StateMark)] = [
             ("Life answers", isChecking ? LinkState.checking.mark : life.link.mark),
-            ("Pendant server", isChecking ? LinkState.checking.mark : sync.link.mark),
+            ("Voice service", isChecking ? LinkState.checking.mark : sync.link.mark),
         ]
-        rows.append(("Pendant connection", Self.pendantMark(capture)))
+        if capture.hasKnownPendant {
+            rows.append(("Pendant connection", Self.pendantMark(capture)))
+        }
         let transfer = capture.status.omiTransfer
         if capture.guidanceKind == .omi, transfer.reads > 0 {
             func count(_ title: String, _ value: String) {

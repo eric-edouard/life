@@ -268,7 +268,7 @@ private fun WatchHomeScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        snapshot.recording?.let { rec ->
+        snapshot.recording?.takeUnless { it.statusHeadline == "No pendant" }?.let { rec ->
             item(key = "recording") {
                 RecordingCard(
                     recording = rec,

@@ -167,6 +167,7 @@ export const pendantStepsOf = ({
   hasPendant,
   isNoPendant,
   isTranscriptionSet,
+  listensToCalls = false,
   ownerVoice,
 }: {
   hasBeenHeard: boolean;
@@ -174,6 +175,7 @@ export const pendantStepsOf = ({
   hasPendant: boolean | undefined;
   isNoPendant: boolean;
   isTranscriptionSet: boolean;
+  listensToCalls?: boolean;
   ownerVoice: Awaited<ReturnType<typeof readOwnerVoiceState>>["state"];
 }): SetupStepFacts => {
   // Before speech is set up, a computer with none of its own runs no voice server: that comes first, and nothing can
@@ -187,9 +189,11 @@ export const pendantStepsOf = ({
       : hasPendant
         ? done(hasBeenHeard)
         : needed();
+  const needsOwnerVoice = !isNoPendant || listensToCalls;
   return {
     // A computer that tells no voices apart (cloud speech, or Speaker recognition off) has nothing to be taught.
-    ...(ownerVoice !== "unavailable" &&
+    ...(needsOwnerVoice &&
+      ownerVoice !== "unavailable" &&
       !hasNoServer && {
         owner_voice:
           ownerVoice === "ready"
@@ -285,6 +289,7 @@ const readFacts = async (
         reads?.life.ok === true ? Boolean(reads.life.value.pendant) : undefined,
       isNoPendant: isPhoneWithoutPendant,
       isTranscriptionSet: transcriptionStepStatus(current) === "done",
+      listensToCalls: current.voice?.listensToCalls === true,
       ownerVoice: ownerVoice.state,
     }),
     messaging: messagingStepOf(

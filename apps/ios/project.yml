@@ -558,6 +558,7 @@ targets:
       - Shared/GlanceWords.swift
       - Shared/Palette.swift
       - Shared/WatchMessage.swift
+      - Shared/ProviderMarks.xcassets
       # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
       - Privacy/PrivacyInfo.xcprivacy
     dependencies:

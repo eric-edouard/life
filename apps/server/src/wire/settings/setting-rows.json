@@ -504,8 +504,7 @@
       "note": "Sends audio to your transcription service and uses transcription quota."
     },
     "store": "voice",
-    "rules": ["leaves", "disable"],
-    "needs": "pendant"
+    "rules": ["leaves", "disable"]
   },
   {
     "key": "vocabulary",

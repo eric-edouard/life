@@ -13,6 +13,7 @@ import { movePageHtml, welcomeMoveHtml } from "./setup/setup-move.js";
 import {
   aiCommand,
   aiPicks,
+  hasPairedPendantIn,
   isKnown,
   LANGS,
   live,
@@ -261,7 +262,7 @@ const startVoiceBody = (() => {
 const startVoice: StartVoiceFn = vmValueOf(
   `async function startVoice(S, command, draw, writeSetting, go) { ${startVoiceBody} }
   startVoice;`,
-  { AbortSignal, speechScopeOf },
+  { AbortSignal, hasPairedPendantIn, speechScopeOf },
   isStartVoiceFn
 );
 
@@ -305,6 +306,7 @@ test("windows-setup-languages-limit: a language save that hangs gives the page b
           return AbortSignal.abort();
         },
       },
+      hasPairedPendantIn,
       speechScopeOf,
     },
     isStartVoiceFn
@@ -885,16 +887,15 @@ test("D6 Windows sources disclose Google unverified/Workspace warning and closin
   expect(extraGoogle).toContain("Connecting sends nothing");
   expect(extraGoogle).toContain("Google Workspace");
 
-  // Paired Windows closing screen offers Set up voice transcription when transcriptionStatus is "needed"
-  // even if "voice" is already in sources, AND keeps persistent Sources & Backup chips reachable.
+  // Paired Windows closing screen does NOT nag about pendant voice transcription when no pendant is paired,
+  // AND keeps persistent Sources & Backup chips reachable.
   S.app = { phonePaired: true, started: true, transcriptionStatus: "needed" };
   S.settings = { sources: ["voice"] };
   const closingHtml = ui.done();
-  expect(closingHtml).toContain("Set up voice transcription");
-  expect(closingHtml).toContain('data-open-step="langs"');
+  expect(closingHtml).not.toContain("Set up voice transcription");
   expect(closingHtml).toContain('data-open-step="sources">Sources');
-  expect(closingHtml).toContain('data-open-step="backup">Backup');
-  expect(closingHtml).not.toContain('data-open-step="langs">Voice');
+  expect(closingHtml).toContain('data-open-step="backup"');
+  expect(closingHtml).toContain('data-open-step="langs">Voice &amp; languages');
 });
 
 test("choosing local stops cloud first and stays local if activation fails", async () => {
@@ -1008,6 +1009,37 @@ describe("languages this PC doesn't cover", () => {
     over({ isCloudForOthers: true, langs: { English: true } });
     expect(speechScopeOf(S)).toBe("local");
     expect(ui.langs()).not.toContain('data-speech="hybrid"');
+  });
+
+  test("hasPairedPendantIn distinguishes paired vs unpaired pendant in S.ints", () => {
+    expect(hasPairedPendantIn([])).toBe(false);
+    expect(
+      hasPairedPendantIn([
+        {
+          id: "pendant",
+          requirements: [{ done: false, kind: "device", what: "pendant" }],
+          state: "connecting",
+        },
+      ])
+    ).toBe(false);
+    expect(
+      hasPairedPendantIn([
+        {
+          id: "pendant",
+          requirements: [{ done: true, kind: "device", what: "pendant" }],
+          state: "working",
+        },
+      ])
+    ).toBe(true);
+    expect(
+      hasPairedPendantIn([
+        {
+          id: "pendant",
+          requirements: [{ done: true, kind: "device", what: "pendant" }],
+          state: "off",
+        },
+      ])
+    ).toBe(false);
   });
 });
 

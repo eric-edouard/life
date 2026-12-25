@@ -6,6 +6,7 @@ import { clock } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { call } from "./voice-server-call";
 import type { Store } from "./voice-store";
+import { IS_COMPUTER } from "./voice-store";
 import { dbOf } from "./voice-store-db";
 import { parseTurnRef, turnRef } from "./voice-turns";
 
@@ -372,8 +373,21 @@ export const poll = async (
   const markedTurn = dbOf(store).query(
     "select 1 from marks where job_id = ? and turn_index = ?"
   );
+  // Computer calls never trigger "Hey Life" wakes (a call is a memory, not a command).
+  const computerJobs = new Set(
+    page.jobs
+      .filter((j) => j.sourceId?.startsWith("computer:") === true)
+      .map((j) => j.id)
+  );
+  const storedComputerJob = dbOf(store).query<unknown, [string]>(
+    `select 1 from transcription_jobs where id = ? and ${IS_COMPUTER("source_id")}`
+  );
   const owner = page.turns.filter((t) => {
-    if (retained.get(t.jobId, t.turnIndex) !== null) {
+    if (
+      computerJobs.has(t.jobId) ||
+      storedComputerJob.get(t.jobId) !== null ||
+      retained.get(t.jobId, t.turnIndex) !== null
+    ) {
       return false;
     }
     const row = stored.get(t.jobId, t.turnIndex);

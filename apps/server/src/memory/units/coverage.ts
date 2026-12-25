@@ -67,7 +67,7 @@ export function recordingOf(kept: RecordedDays | null, day: string): Verdict {
   }
   const asked = localDate(kept.built);
   return day < asked
-    ? { state: "not_seen", why: "the pendant recorded nothing this day" }
+    ? { state: "not_seen", why: "nothing was recorded this day" }
     : {
         state: "unknown",
         why: `nothing held; the voice server was last asked on ${asked}`,

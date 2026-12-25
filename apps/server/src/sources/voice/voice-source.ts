@@ -18,9 +18,9 @@ export const voiceSource: Descriptor = {
     },
   },
   kind: "voice",
-  label: "Pendant",
+  label: "Recordings",
   onMap: {
-    about: "What your pendant records, turned into text.",
+    about: "Calls, voice notes, and recordings turned into text.",
     group: 2,
     icon: "waveform",
     noun: "conversation",

@@ -230,5 +230,16 @@ class WatchActingWearTest {
         assertNull(store.faceNote.value)
         val wiped = ComplicationReading.of(store.snapshot.value, store.faceNote.value, t0 + 4_000L)
         assertEquals("Life", wiped.shortText)
+        // Unpaired pendant (recording == null) shows Life's mark opening the app, with no toggle request.
+        val noPendant = ComplicationReading.of(
+            WatchSnapshot(sequence = 13L, sentAtMillis = t0, recording = null, cardsReadAtMillis = t0, waitingCount = 0),
+            null,
+            t0,
+        )
+        assertEquals("Life", noPendant.shortText)
+        assertNull(noPendant.shortTitle)
+        assertEquals("Life", noPendant.longText)
+        assertNull(noPendant.batteryPercent)
+        assertNull(noPendant.toggleRequest)
     }
 }

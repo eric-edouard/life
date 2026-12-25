@@ -7,6 +7,7 @@ import { supervisedOf } from "./supervised";
 import type { VoiceInputs, VoicePaths } from "./voice";
 import {
   canRunVoiceServerOf,
+  canTranscribeOf,
   passedWith,
   recordingsEnvOf,
   serverEnvOf,
@@ -144,21 +145,36 @@ describe("voice cloud launch gating", (): void => {
       ]).toStrictEqual([undefined, undefined, undefined]);
     }
   );
-  it("new installs without local speech need authorized MAI, capable local launches stay key-free", (): void => {
+  it("new installs without local speech still launch voice-server key-free, while transcription & identity stay gated", (): void => {
+    const bare = inputs({ capable: false, secrets: {} });
+    const maiNoKey = inputs({
+      capable: false,
+      recognizes: true,
+      secrets: { identitySecret: "id-sec" },
+      speakers: true,
+      transcriber: "mai",
+    });
     const localLaunch = VOICE_LAUNCHES.server(
       inputs({ capable: true, secrets: {}, speakers: false })
     );
+    const bareLaunch = VOICE_LAUNCHES.server(bare);
     expect([
-      VOICE_LAUNCHES.server(inputs({ capable: false, secrets: {} })),
-      VOICE_LAUNCHES.server(
-        inputs({ capable: false, secrets: {}, transcriber: "mai" })
-      ),
+      canRunVoiceServerOf(bare),
+      canTranscribeOf(bare),
+      canTranscribeOf(maiNoKey),
+      VOICE_LAUNCHES.identity(maiNoKey),
+      typeof bareLaunch === "object" && bareLaunch.env.OPENROUTER_API_KEY,
+      typeof bareLaunch === "object" && bareLaunch.env.LIFE_CLOUD_SPEECH_SCOPE,
       typeof localLaunch === "object" && localLaunch.env.OPENROUTER_API_KEY,
       typeof localLaunch === "object" &&
         localLaunch.env.LIFE_CLOUD_SPEECH_SCOPE,
     ]).toStrictEqual([
-      expect.stringContaining("OpenRouter"),
-      expect.stringContaining("Connect OpenRouter"),
+      true,
+      false,
+      false,
+      undefined,
+      undefined,
+      undefined,
       undefined,
       undefined,
     ]);

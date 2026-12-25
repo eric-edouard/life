@@ -212,6 +212,23 @@ test("phone-heartbeats-hide-each-other: each phone's newest heartbeat of the las
   expect(later.map((b) => b.build.device)).toEqual(["Pixel 9"]);
 });
 
+test("pendantHeartbeat returns null when no phone has ever seen a pendant", async () => {
+  await post("/health/heartbeat", {
+    ...heartbeat(randomUUID(), "2026-10-08T05:10:00.000Z"),
+    build: { ...build, device: "iPhone18,3" },
+    recording: { state: "unknown" },
+  });
+  await post("/health/heartbeat", {
+    ...heartbeat(randomUUID(), "2026-10-08T05:15:00.000Z"),
+    build: { ...build, device: "Pixel 9" },
+    recording: { state: "failed" },
+  });
+  const beats = latestHeartbeats(env.db, new Date("2026-10-08T06:00:00.000Z"));
+  expect(beats).toHaveLength(2);
+  expect(pendantHeartbeat(beats)).toBeNull();
+  expect(pendantRecords(beats)).toBe(false);
+});
+
 test("only a fresh, newly observed large speech queue reports a fixed diagnostic", async () => {
   const report = spyOn(reporting, "reportToDeveloper").mockImplementation(
     () => {}

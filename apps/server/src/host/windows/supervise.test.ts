@@ -47,7 +47,13 @@ function fakeMachine(answer: SupervisorAnswer) {
     letGoOfScreen: () => {
       letGo.push(stopped.length);
     },
-    menu: () => Promise.resolve({ broken: false, rows: [] }),
+    menu: () =>
+      Promise.resolve({
+        broken: false,
+        rows: [],
+        showExportRecordings: false,
+        showTeachVoice: false,
+      }),
     now: () => fakeClock.ms,
     start: (_name, args) => {
       const child = fakeChild(children.length + 1);
@@ -98,7 +104,12 @@ test("nothing runs before setup is done: the setup page and the tray are all the
   await supervisor.reconcile();
   await supervisor.minute();
   expect(started).toEqual([]);
-  expect(await supervisor.menu()).toEqual({ broken: false, rows: [] });
+  expect(await supervisor.menu()).toEqual({
+    broken: false,
+    rows: [],
+    showExportRecordings: false,
+    showTeachVoice: false,
+  });
 });
 
 test("the archive and the watcher run, and what the answer names is started once", async () => {

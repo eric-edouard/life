@@ -35,6 +35,9 @@ type Confidence = "high" | "low";
 
 /** Phrase match only. Speaker authorization covers the entire candidate in hear. */
 export const wakeOf = (t: Turn): Confidence | undefined => {
+  if (t.isComputer === true) {
+    return undefined;
+  }
   const words = wakeWords(t);
   if (words.some((w) => wakes().isName(w)) && t.who !== "other") {
     return "high";
@@ -60,6 +63,8 @@ export interface Turn {
   basis?: "owner" | "recognized" | null;
   /** When it ended, and when the voice server's feed first brought it (both `at` on a turn stored before 20 Oct). */
   end: string;
+  /** Recorded on a computer call (`computer:*` source): never triggers "Hey Life". */
+  isComputer?: boolean;
   ref: string;
   seen: string;
   text: string;
@@ -71,8 +76,10 @@ export interface Turn {
 /** True when a wake clip or diarization split "Hey" (turn `t`) and "Life" (next turn `next`) across adjacent turns. */
 const isSplitWake = (t: Turn | undefined, next: Turn | undefined): boolean =>
   t !== undefined &&
+  t.isComputer !== true &&
   t.who !== "other" &&
   next !== undefined &&
+  next.isComputer !== true &&
   next.who !== "other" &&
   Date.parse(next.at) - Date.parse(t.end) <= ASK_JOIN_GAP_MS &&
   TRAILING_GREETING.test(t.text) &&
@@ -97,7 +104,10 @@ const overlapsWakeRange = (
  * (handles overlapping speech where diarization swallowed "Hey" into another speaker's turn).
  */
 const isWakeMarkedLeadingName = (t: Turn): boolean =>
-  t.who !== "other" && LEADING_NAME.test(t.text) && overlapsWakeRange(t);
+  t.isComputer !== true &&
+  t.who !== "other" &&
+  LEADING_NAME.test(t.text) &&
+  overlapsWakeRange(t);
 
 /**
  * Another speaker's turn that may address Life: "hey Life", their words opening on the name (marked or not), or a
@@ -155,6 +165,7 @@ const spanFrom = (
     if (
       !n ||
       !last ||
+      n.isComputer === true ||
       Date.parse(n.at) - Date.parse(last.end) > ASK_JOIN_GAP_MS ||
       isPastClose(turns, first, n) ||
       isOthersWake(n, turns[k + 1])
@@ -370,6 +381,7 @@ const continuationSpanAt = (
   const first = turns[firstAtFrom];
   if (
     !first ||
+    first.isComputer === true ||
     first.who === "other" ||
     wakeWords(first).length > 0 ||
     isSplitWake(first, turns[firstAtFrom + 1]) ||
@@ -479,6 +491,7 @@ async function readHeardTurns(
       at: t.at,
       basis: t.basis,
       end: t.end ?? t.at,
+      ...(t.isComputer === true ? { isComputer: true } : {}),
       ref: turnRef(t.jobId, t.turnIndex, t.at),
       seen: t.seen ?? t.at,
       text: words.get(t.jobId)?.[t.turnIndex]?.text ?? "",
