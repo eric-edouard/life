@@ -2,9 +2,9 @@ import { afterAll, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { clock } from "../../core/clock";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-import { projectMatterLog } from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
 import { agentToolRpcOf } from "../test-support/test-agent-service";
 import { setupOversight } from "../test-support/test-oversight";
@@ -14,8 +14,7 @@ import { setupOversight } from "../test-support/test-oversight";
 const { agentService, folder, applied } = setupOversight();
 afterAll(() => rmSync(MATTER_LOG, { force: true }));
 
-const watchOf = (id: string) =>
-  projectMatterLog().matters.find((m) => m.id === id)?.watch;
+const watchOf = (id: string) => readMatterById(id)?.watch;
 
 test("agent-service-re-point-clears-left-watch: a re-point clears the previous matter's watch", async () => {
   const left = "matter_00000000e749";
@@ -103,7 +102,7 @@ test("finish-assignment-clears-matter-watches: finishing a matter assignment cle
       triggers: [{ channels: ["imessage"], from_me: false }],
     },
   });
-  const before = projectMatterLog().matters.find((m) => m.id === matterId);
+  const before = readMatterById(matterId);
   expect(before?.watch).toBeDefined();
   expect(before?.waits?.["receipt-check"]).toBeDefined();
 
@@ -112,7 +111,7 @@ test("finish-assignment-clears-matter-watches: finishing a matter assignment cle
     params: { arguments: { outcome: "Paid." }, name: "finish_assignment" },
   });
 
-  const after = projectMatterLog().matters.find((m) => m.id === matterId);
+  const after = readMatterById(matterId);
   expect(after?.watch).toBeUndefined();
   expect(after?.waits?.["receipt-check"]).toBeUndefined();
 });

@@ -59,7 +59,6 @@ function conversation(
   ownerId: string,
   speakers: string[],
   identities: Record<string, unknown>[] = [],
-  kinds: Record<string, unknown>[] = [],
   start = NOON + seeded * 3_600_000
 ) {
   seeded += 1;
@@ -102,7 +101,6 @@ function conversation(
       result: {
         ...storedResult(0, turns.length - 1),
         speakerIdentities: identities.map((s) => ({ jobId, ...s })),
-        speakerKinds: kinds.map((s) => ({ jobId, ...s })),
       },
       state: "valid",
       turns: turns.map((_, turnIndex) => ({
@@ -350,8 +348,8 @@ test("the queue holds a voice once across days, and loses it once answered", () 
   const me = owner();
   const day = 86_400_000;
   const first = conversation(me, talk(4), [identity({ name: "Hervé" })]);
-  const second = conversation(me, talk(4), [], [], NOON + day);
-  const old = conversation(me, talk(4), [], [], NOON - 40 * day);
+  const second = conversation(me, talk(4), [], NOON + day);
+  const old = conversation(me, talk(4), [], NOON - 40 * day);
   const group = randomUUID();
   env.db
     .insert(speakerAssignments)
@@ -522,7 +520,7 @@ test("a card plays clean turns that sound like its voice, never one that is some
 test("every card has a clip: a sample of its voice, else its own longest turns", () => {
   const me = owner();
   const chatty = conversation(me, talk(10));
-  const heard = conversation(me, talk(8), [], [], NOON + 3_600_000);
+  const heard = conversation(me, talk(8), [], NOON + 3_600_000);
   env.db
     .insert(voiceSamples)
     .values({
@@ -551,7 +549,7 @@ test("every card has a clip: a sample of its voice, else its own longest turns",
 test("a clip stops with its last word; a voice without samples plays its wordiest turns", () => {
   const me = owner();
   const start = NOON;
-  const talked = conversation(me, talk(10), [], [], start);
+  const talked = conversation(me, talk(10), [], start);
   const [row] = env.db
     .select({ parsed: transcripts.parsed })
     .from(transcripts)
@@ -608,7 +606,7 @@ test("a clip stops with its last word; a voice without samples plays its wordies
 test("a clip from the audio store audio stays in one stretch of kept speech", () => {
   const me = owner();
   const start = NOON;
-  const talked = conversation(me, talk(10), [], [], start);
+  const talked = conversation(me, talk(10), [], start);
   const [row] = env.db
     .select({ parsed: transcripts.parsed })
     .from(transcripts)
@@ -674,7 +672,7 @@ test("a clip from the audio store audio stays in one stretch of kept speech", ()
 test("a clip from joined audio plays where the map's `starts` puts its stretch", () => {
   const me = owner();
   const start = NOON;
-  const talked = conversation(me, talk(10), [], [], start);
+  const talked = conversation(me, talk(10), [], start);
   env.db
     .update(transcriptionJobs)
     .set({ objectKey: "blocks/test/a.ogg" })

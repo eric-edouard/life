@@ -37,12 +37,12 @@ import { copyArchive } from "./archive-copy";
 import { exportHashes } from "./export-hashes";
 
 const FORMAT = 1;
-const EXPORT_APP = "lifelog";
+const EXPORT_APP = "life";
 const ARCHIVE = "archive.sqlite";
 const AUDIO = "audio/";
 
 interface Manifest {
-  app: typeof EXPORT_APP;
+  app: string;
   counts: Record<string, number>;
   createdAt: string;
   files: Record<string, { sha256: string; size: number }>;
@@ -185,7 +185,7 @@ export async function exportArchive(
         .catch(() => null);
       if (
         prior?.format === FORMAT &&
-        prior.app === EXPORT_APP &&
+        typeof prior.app === "string" &&
         prior.files?.[ARCHIVE]
       ) {
         await verifyResumedExport(folder, prior, prior.files[ARCHIVE]);
@@ -329,8 +329,14 @@ export async function importArchive(
     const m = JSON.parse(
       await readFile(join(folder, "manifest.json"), "utf-8")
     ) as Manifest;
-    if (m.app !== EXPORT_APP || m.format !== FORMAT || !m.files[ARCHIVE]) {
-      throw new Error(`not a lifelog export of format ${FORMAT}`);
+    if (
+      typeof m.app !== "string" ||
+      m.format !== FORMAT ||
+      !m.files?.[ARCHIVE] ||
+      typeof m.counts !== "object" ||
+      m.counts === null
+    ) {
+      throw new Error(`not a voice export of format ${FORMAT}`);
     }
     assertEmptyArchive(databasePath);
     const kept = await audioThere(audioDir, m);

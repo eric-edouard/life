@@ -80,9 +80,9 @@ export const Result = z.object({
   boundarySuggestions: z.array(Boundary).optional(),
   chapters: z.array(Chapter).optional(),
   languages: z.array(z.string()).optional(),
-  // Who each speaker without a person is, for the people digest (prompt version 6 on): the
-  // name said for them with the turns that show it, the owner's person they seem to be, and
-  // whether they talk with the owner. Suggestions only, never evidence.
+  // Who each speaker without a person is, for the people digest: the name said for them with the
+  // turns that show it, the owner's person they seem to be, and whether they talk with the owner
+  // (null on migrated pre-v6 runs). Suggestions only, never evidence.
   speakerIdentities: z
     .array(
       z.object({
@@ -92,18 +92,7 @@ export const Result = z.object({
         name: z.string().nullable(),
         personId: z.uuid().nullable(),
         speakerLabel: z.string(),
-        withOwner: z.boolean(),
-      })
-    )
-    .optional(),
-  // Historical (until Oct 14): the kinds of speakers without a person; `speakerIdentities`
-  // carries them since prompt version 6. The naming queue still reads older runs'.
-  speakerKinds: z
-    .array(
-      z.object({
-        jobId: z.uuid(),
-        kind: z.enum(KINDS),
-        speakerLabel: z.string(),
+        withOwner: z.boolean().nullable(),
       })
     )
     .optional(),

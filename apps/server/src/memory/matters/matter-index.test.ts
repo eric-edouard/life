@@ -15,9 +15,13 @@ import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MatterEvent } from "../../records/matter-event";
-import { projectMatterLog } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { removeProjection } from "../store/projection";
+import {
+  projectMatterEvents,
+  readMatterLog,
+  recordInstantsNow,
+} from "./matter-events";
 import { indexFileOf } from "./matter-index";
 import {
   readMatterById,
@@ -337,7 +341,9 @@ it("matter-index-deletions: a matter-touching deletion rebuilds; an unrelated de
   // A deletion touching A's primary ref rebuilds without A.
   const d = { ...NO_DELETIONS, refs: new Set([`msg:whatsapp|${A}`]) };
   expect(s.read(d).map((m) => m.id)).toEqual([B]);
-  expect(s.read(d)).toEqual(projectMatterLog(d, undefined, s.file).matters);
+  expect(s.read(d)).toEqual(
+    projectMatterEvents(readMatterLog(s.file), recordInstantsNow(), d).matters
+  );
 });
 it("matter-index-recovers: a missing, corrupt or other-version index, or replaced/shrunk log folds whole again", () => {
   const s = setup();
@@ -493,7 +499,11 @@ it("matter-index-keeps-log-order: touching an older matter keeps open matters an
     matterId: A,
   });
   const indexed = s.read();
-  const full = projectMatterLog(NO_DELETIONS, undefined, s.file).matters;
+  const full = projectMatterEvents(
+    readMatterLog(s.file),
+    recordInstantsNow(),
+    NO_DELETIONS
+  ).matters;
   expect(indexed.map((m) => m.id)).toEqual([A, B, C]);
   expect(indexed).toEqual(full);
   expect(s.storedRow(A)?.position).toBeLessThan(s.storedRow(B)?.position ?? 0);

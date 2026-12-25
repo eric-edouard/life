@@ -150,6 +150,21 @@ function seedMap() {
     .returning()
     .all();
   env.db
+    .insert(turns)
+    .values(
+      samples.map((s, i) => ({
+        endAt: new Date(1_700_000_000_000 + (i + 1) * 10_000),
+        jobId,
+        language: "en",
+        speakerLabel: s.speakerLabel,
+        startAt: new Date(1_700_000_000_000 + i * 10_000),
+        text: "Made-up words",
+        turnIndex: s.turnIndex,
+        words: [],
+      }))
+    )
+    .run();
+  env.db
     .insert(voiceProfiles)
     .values([
       { personId: owner, sampleId: samples[0]?.id ?? "" },
@@ -322,6 +337,19 @@ test("named sample clouds stride across time per person/model without changing r
     .run();
   const other = seedTranscript(env.db, []);
   env.db
+    .insert(turns)
+    .values({
+      endAt: new Date(4_102_444_810_000),
+      jobId: other,
+      language: "en",
+      speakerLabel: "a",
+      startAt: new Date(4_102_444_800_000),
+      text: "Made-up words",
+      turnIndex: 0,
+      words: [],
+    })
+    .run();
+  env.db
     .insert(voiceSamples)
     .values({
       conversationId: other,
@@ -425,6 +453,21 @@ test("clouds resolve current sampled turns including overrides, excluding reject
     )
     .returning()
     .all();
+  env.db
+    .insert(turns)
+    .values(
+      samples.map((s, i) => ({
+        endAt: new Date(1_700_000_100_000 + (i + 1) * 10_000),
+        jobId,
+        language: "en",
+        speakerLabel: s.speakerLabel,
+        startAt: new Date(1_700_000_100_000 + i * 10_000),
+        text: "Made-up words",
+        turnIndex: s.turnIndex,
+        words: [],
+      }))
+    )
+    .run();
   env.db
     .insert(speakerAssignments)
     .values([

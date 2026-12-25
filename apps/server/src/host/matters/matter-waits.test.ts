@@ -6,9 +6,12 @@ import { join } from "node:path";
 
 import type { ListenedSource } from "../../events/events";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
+import {
+  readMatterById,
+  readUnmergedMatters,
+} from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import type { MatterNow, MatterWatch } from "../../records/matter-event";
-import { projectMatterLog } from "../../test-data/test-matters";
 import {
   expiredWatchesOf,
   lookForMatterWaits,
@@ -255,7 +258,7 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
     true
   );
 
-  const logMatters = projectMatterLog(NO_DELETIONS, undefined, logFile).matters;
+  const logMatters = readUnmergedMatters(NO_DELETIONS, logFile);
   const waiting = openWatchesOf([...logMatters, broad]);
   expect(waiting.find((w) => w.id === narrowId)?.canCloseByCode).toBe(true);
   expect(waiting.find((w) => w.id === broadId)?.canCloseByCode).toBe(false);
@@ -288,11 +291,7 @@ test("one-watch-narrow-code-close: narrow ends:true watch closes by code with ra
     },
   ]);
 
-  const closedLog = projectMatterLog(
-    NO_DELETIONS,
-    undefined,
-    logFile
-  ).matters.find((m) => m.id === narrowId);
+  const closedLog = readMatterById(narrowId, NO_DELETIONS, logFile);
   expect(closedLog?.lifecycle).toBe("closed");
   expect(closedLog?.closed).toEqual({
     at: now.toISOString(),
@@ -339,8 +338,7 @@ test("payment-claim-reads-like-log: after his reopen, a matched payment neither 
     kind: "watch",
     watch: { ends: true, expects: "250 EUR deposit booked", triggers: DEPOSIT },
   });
-  const read = () =>
-    projectMatterLog(NO_DELETIONS, undefined, logFile).matters[0];
+  const read = () => readUnmergedMatters(NO_DELETIONS, logFile)[0];
   const waiting = openWatchesOf([read() as MatterNow]);
   expect(waiting[0]?.canCloseByCode).toBe(true);
   const res = recordWaitMatches(

@@ -13,8 +13,8 @@ const SERIAL = 0x6c_69_66_65;
 const ascii = (text: string) => [...new TextEncoder().encode(text)];
 const TAGS = new Uint8Array([
   ...ascii("OpusTags"),
-  ...[7, 0, 0, 0],
-  ...ascii("lifelog"),
+  ...[4, 0, 0, 0],
+  ...ascii("life"),
   ...[0, 0, 0, 0],
 ]);
 

@@ -11,7 +11,6 @@ import { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
 import { buildIndex } from "../test-data/build-index";
-import { projectMatterLog } from "../test-data/test-matters";
 import { writePassages } from "../test-data/write-passages";
 import {
   deletionsNow,
@@ -33,7 +32,11 @@ import {
   deletionProblemOf,
 } from "./delete-from-memory";
 import { MATTER_INDEX } from "./matters/matter-index";
-import { readMatterById, readOpenMatters } from "./matters/matter-index-reads";
+import {
+  readMatterById,
+  readOpenMatters,
+  readUnmergedMatters,
+} from "./matters/matter-index-reads";
 import { appendMatterEvent } from "./matters/matter-writer";
 import { submitOwnerRequest } from "./needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "./owner-requests/submitted-request-events";
@@ -619,7 +622,7 @@ it("deleteFromMemory resolves matter-only matters by id and previews/hides them 
     );
     const confirm = "confirm" in preview ? preview.confirm : "";
     await deleteFromMemory({ ...askById, confirm }, NO_ADD_ON_SHOWN);
-    expect(projectMatterLog().matters).toEqual([]);
+    expect(readUnmergedMatters()).toEqual([]);
   } finally {
     waSource.messageAt = savedMessageAt;
     waSource.read = savedRead;

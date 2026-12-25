@@ -35,7 +35,10 @@ import { openStore } from "@life/server/src/voice-server/voice-store";
 import { z } from "zod";
 
 import { connect, migrateDb } from "../../packages/voice-db/src";
-import { transcripts } from "../../packages/voice-db/src/schema";
+import {
+  intelligenceRuns,
+  transcripts,
+} from "../../packages/voice-db/src/schema";
 import { rollbackInputs } from "../packaging/rollback-shape";
 import { testWorkspace } from "../shared/test-workspace";
 
@@ -549,6 +552,67 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     migrateDb(db);
     expect(read()).toEqual([{ parsed, raw }]);
     db.$client.close(true);
+  });
+
+  test("intelligence_runs with pre-v6 speaker kinds migrate idempotently behind one backup to speakerIdentities", () => {
+    using dir = testWorkspace();
+    const archivePath = join(dir.path, "archive.sqlite");
+    const db = connect(archivePath);
+    try {
+      migrateDb(db);
+      const jobId = "11111111-1111-4111-8111-111111111111";
+      const convId = "22222222-2222-4222-8222-222222222222";
+      db.insert(intelligenceRuns)
+        .values({
+          conversationId: convId,
+          model: "claude-sonnet-5-5",
+          promptVersion: 5,
+          provider: "claude-code",
+          result: {
+            speakerKinds: [{ jobId, kind: "media", speakerLabel: "speaker_1" }],
+            title: { evidenceTurnIds: [0], text: "Morning" },
+          },
+          state: "valid",
+          turns: [{ capturedAt: null, jobId, turnIndex: 0 }],
+        })
+        .run();
+      migrateDb(db);
+      const once = db
+        .select({ result: intelligenceRuns.result })
+        .from(intelligenceRuns)
+        .all();
+      expect(once).toEqual([
+        {
+          result: {
+            speakerIdentities: [
+              {
+                evidenceTurnIds: [],
+                jobId,
+                kind: "media",
+                name: null,
+                personId: null,
+                speakerLabel: "speaker_1",
+                withOwner: null,
+              },
+            ],
+            title: { evidenceTurnIds: [0], text: "Morning" },
+          },
+        },
+      ]);
+      const backups = readdirSync(dir.path).filter((f) =>
+        f.startsWith("archive.before-speaker-kinds.")
+      );
+      expect(backups).toHaveLength(1);
+      // Idempotent: second run makes no changes and creates no second backup.
+      migrateDb(db);
+      expect(
+        readdirSync(dir.path).filter((f) =>
+          f.startsWith("archive.before-speaker-kinds.")
+        )
+      ).toHaveLength(1);
+    } finally {
+      db.$client.close(true);
+    }
   });
 
   test("chat marks as v0.10 wrote them, with Archive automatically on, keep every mark and become a filter", async () => {

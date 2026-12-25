@@ -37,6 +37,7 @@ import {
 } from "@voice/db/schema";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 
 import { searchFor } from "../search/search";
 import { readNamedVoiceSamples } from "../store/index";
@@ -176,12 +177,19 @@ const target = () => {
 
 test("voice-restic-round-trip, voice-backup-restore-search: an export restores archive, audio and rebuilds search", async () => {
   const { folder, totals } = await exported();
-  const manifest = await Bun.file(join(folder, "manifest.json")).json();
+  const manifest = z
+    .object({
+      app: z.string(),
+      counts: z.record(z.string(), z.number()),
+      files: z.record(z.string(), z.unknown()),
+      format: z.number(),
+    })
+    .parse(await Bun.file(join(folder, "manifest.json")).json());
   expect(Object.keys(manifest.files).sort()).toStrictEqual([
     "archive.sqlite",
     "audio/blocks/s/1-a.ogg",
   ]);
-  expect(manifest).toMatchObject({ app: "lifelog", format: 1 });
+  expect(manifest).toMatchObject({ app: "life", format: 1 });
   expect(manifest.counts.conversations).toBe(1);
   expect(totals.files).toBe(2);
   // Refused over anything there.
@@ -250,7 +258,9 @@ test("an import that crashed between its renames runs again over its own audio",
 test("an archive short of the rows the manifest counted is refused", async () => {
   const { folder } = await exported();
   const path = join(folder, "manifest.json");
-  const manifest = await Bun.file(path).json();
+  const manifest = z
+    .looseObject({ counts: z.record(z.string(), z.number()) })
+    .parse(await Bun.file(path).json());
   manifest.counts.conversations = 2;
   await writeFile(path, JSON.stringify(manifest));
   const to = target();
@@ -588,8 +598,17 @@ describe("historical audio evidence", () => {
       )
     ).rejects.toThrow("Staged archive differs");
   });
-  it("preserves missing timing, paid seconds and stable sample order without matching turns", async (): Promise<void> => {
+  it("preserves missing timing, paid seconds and stored samples across export/import (including pre-rename lifelog manifests)", async (): Promise<void> => {
     const { folder } = await exported();
+    // Pre-rename exports written with app: "lifelog" must still restore cleanly.
+    const manifestPath = join(folder, "manifest.json");
+    const manifest = z
+      .record(z.string(), z.unknown())
+      .parse(await Bun.file(manifestPath).json());
+    await writeFile(
+      manifestPath,
+      `${JSON.stringify({ ...manifest, app: "lifelog" }, null, 2)}\n`
+    );
     const to = target();
     await importArchive(folder, to.db, to.audio);
     const restored = connect(to.db);
@@ -598,16 +617,25 @@ describe("historical audio evidence", () => {
       expect(
         storedNotes(restored).map((note) => note.words ?? "absent")
       ).toStrictEqual([[], "absent"]);
-      const samples = env.db
+      const expectedSamples = env.db
         .select()
         .from(voiceSamples)
         .orderBy(voiceSamples.createdAt, voiceSamples.id)
         .all()
         .filter((row) => row.speakerLabel === "historic");
-
+      const restoredSamples = restored
+        .select()
+        .from(voiceSamples)
+        .orderBy(voiceSamples.createdAt, voiceSamples.id)
+        .all()
+        .filter((row) => row.speakerLabel === "historic");
+      expect(restoredSamples).toStrictEqual(expectedSamples);
+      // Untimed samples without matching turns stay stored in voice_samples but are excluded from the turn-timed voice map query.
       expect(
-        readNamedVoiceSamples(restored, sampleLimit).map((row) => row.sample)
-      ).toStrictEqual(samples);
+        readNamedVoiceSamples(restored, sampleLimit).filter(
+          (row) => row.sample.speakerLabel === "historic"
+        )
+      ).toStrictEqual([]);
     } finally {
       restored.$client.close(true);
     }

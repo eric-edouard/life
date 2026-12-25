@@ -7,7 +7,6 @@ import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { RawRef } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
-import { projectMatterLog } from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../corrections/deletions";
 import { copyMatchOf } from "../delete-from-memory";
 import { CORRECTIONS } from "../store/memory-paths";
@@ -17,6 +16,9 @@ import {
   eventRefsOf,
   isEventDeleted,
   matterEventsReachedOf,
+  projectMatterEvents,
+  readMatterLog,
+  recordInstantsNow,
 } from "./matter-events";
 import { indexFileOf } from "./matter-index";
 import { readUnmergedMatters } from "./matter-index-reads";
@@ -285,7 +287,8 @@ it("matter-deletion-preserves-later-rejections: deleting an older closure ref pr
     ).map((e) => e.id)
   ).not.toContain(pin.id);
   expect(
-    projectMatterLog(d, undefined, s.file).matters[0]?.rejectedClosures
+    projectMatterEvents(readMatterLog(s.file), recordInstantsNow(), d)
+      .matters[0]?.rejectedClosures
   ).toEqual([line.id]);
   expect(s.read(d)?.rejectedClosures).toEqual([line.id]);
   appendJsonl(CORRECTIONS, Correction, [correction]);

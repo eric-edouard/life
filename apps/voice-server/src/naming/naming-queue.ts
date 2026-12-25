@@ -149,19 +149,6 @@ function quotes(
   });
 }
 
-// Everything a run says about its unnamed speakers; runs before prompt version 6 say only
-// their kind.
-const heardOf = (run: Result | null) => [
-  ...(run?.speakerKinds ?? []).map((k) => ({
-    ...k,
-    evidenceTurnIds: [] as number[],
-    name: null,
-    personId: null,
-    withOwner: null,
-  })),
-  ...(run?.speakerIdentities ?? []),
-];
-
 // What the latest summary run said about each voice: its kind, a name with the turns it was
 // heard in (a run cites turns only for a name), the owner's person it seems to be.
 function heardIn(
@@ -173,7 +160,7 @@ function heardIn(
   const byRef = new Map(
     turns.map((t) => [turnKey(t.ref.jobId, t.ref.turnIndex), t])
   );
-  for (const s of heardOf(run)) {
+  for (const s of run?.speakerIdentities ?? []) {
     const voice = voices.get(voiceId(s.jobId, s.speakerLabel));
     if (voice) {
       voice.kind = s.kind;

@@ -7,10 +7,7 @@ import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { unit } from "../../test-data/record-fixtures";
 import type { MatterSeed } from "../../test-data/test-matters";
-import {
-  projectMatterLog,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS } from "../corrections/deletions";
 import { recordCorrection } from "../corrections/record-corrections";
 import {
@@ -348,7 +345,7 @@ test("done-matter-still-confirms-units: open, closing, and closed-done matters c
         builtOf(U_DROPPED, "m-dropped"),
         builtOf(U_MERGED, "m-merged"),
       ],
-      projectMatterLog(NO_DELETIONS, undefined, file).matters
+      readUnmergedMatters(NO_DELETIONS, file)
     )
   ).toEqual(confirmed);
 });
@@ -458,10 +455,7 @@ test("matter-index-extract-window: closed voice and unit sources confirm the sam
   const confirmed = matterConfirmedUnitIds(inputs, bounded);
   expect([...confirmed].sort()).toEqual(inputs.map((b) => b.unit.id));
   expect(confirmed).toEqual(
-    matterConfirmedUnitIds(
-      inputs,
-      projectMatterLog(NO_DELETIONS, undefined, file).matters
-    )
+    matterConfirmedUnitIds(inputs, readUnmergedMatters(NO_DELETIONS, file))
   );
 });
 

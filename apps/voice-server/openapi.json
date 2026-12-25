@@ -3350,7 +3350,7 @@
                       "type": "string"
                     },
                     "withOwner": {
-                      "type": "boolean"
+                      "type": ["boolean", "null"]
                     }
                   },
                   "required": [
@@ -3362,26 +3362,6 @@
                     "speakerLabel",
                     "withOwner"
                   ]
-                }
-              },
-              "speakerKinds": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "jobId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "kind": {
-                      "type": "string",
-                      "enum": ["live", "phone", "media"]
-                    },
-                    "speakerLabel": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["jobId", "kind", "speakerLabel"]
                 }
               },
               "speakers": {

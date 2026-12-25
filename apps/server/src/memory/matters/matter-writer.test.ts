@@ -6,9 +6,8 @@ import { join } from "node:path";
 
 import { appendJsonl } from "../../core/jsonl";
 import { MatterEvent } from "../../records/matter-event";
-import { projectMatterLog } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { projectMatterEvents } from "./matter-events";
+import { projectMatterEvents, readMatterLog } from "./matter-events";
 import { indexFileOf } from "./matter-index";
 import { readMatterById, readOpenMatters } from "./matter-index-reads";
 import type { MatterEventDraft } from "./matter-writer";
@@ -55,7 +54,8 @@ describe("matter writer", () => {
       lock.mockRestore();
     }
     expect(
-      projectMatterLog(NO_DELETIONS, () => undefined, file).matters
+      projectMatterEvents(readMatterLog(file), () => undefined, NO_DELETIONS)
+        .matters
     ).toHaveLength(0);
   });
 });
@@ -137,7 +137,7 @@ describe("matter index under the writer", () => {
     expect(grown).toHaveLength(SUFFIX_LENGTH + 1);
     const byId = (x: string, y: string): number => x.localeCompare(y);
     expect(grown.toSorted(byId)).toStrictEqual(
-      projectMatterLog(NO_DELETIONS, () => undefined, file)
+      projectMatterEvents(readMatterLog(file), () => undefined, NO_DELETIONS)
         .matters.map((m) => m.id)
         .toSorted(byId)
     );
