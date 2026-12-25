@@ -16,10 +16,16 @@ import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.PhoneRinging
+import com.ericedouard.life.connector.PhoneRings
+import com.ericedouard.life.connector.ReminderAnswer
+import com.ericedouard.life.connector.ReminderAnswered
+import com.ericedouard.life.connector.answerReminderResult
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.connector.submitTypedMessage
 import com.ericedouard.life.connector.hostUpdate
 import com.ericedouard.life.connector.readLifeConversation
+import com.ericedouard.life.connector.ringing
 import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
@@ -65,8 +71,14 @@ import com.ericedouard.life.signin.KeystoreLoginKey
 import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
+import com.ericedouard.life.thread.LocalRing
+import com.ericedouard.life.thread.ReminderRinger
+import com.ericedouard.life.thread.ReminderRingerStore
+import com.ericedouard.life.thread.ReminderRingingAPI
 import com.ericedouard.life.thread.Reply
+import com.ericedouard.life.thread.SystemRingAlarmScheduler
 import com.ericedouard.life.thread.SystemThreadNotices
+import com.ericedouard.life.thread.Told
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
@@ -96,6 +108,8 @@ import java.io.File
  */
 class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
+    /** Eagerly constructed before `PairingStore` so `knownAlarmIds` is seeded before `OF_PAIRING` can wipe `prefs`. */
+    val reminderRingerStore = ReminderRingerStore(prefs)
 
     val standIns = SystemStandIns(context)
     private val cardNotices = SystemCardNotices(context, standIns) { pairing.load() }
@@ -166,10 +180,42 @@ class Store(private val context: Context) {
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }
 
+    /** Self-ringing reminder engine (T3a). Uses credential-encrypted `prefs` only, never device-protected storage. */
+    private val ringScheduler by lazy { SystemRingAlarmScheduler(context) }
+    val reminderRinger: ReminderRinger by lazy {
+        ReminderRinger(
+            api = object : ReminderRingingAPI {
+                override suspend fun ringing(request: PhoneRinging): PhoneRings =
+                    (api() ?: throw LifeError.NotPaired).ringing(request)
+
+                override suspend fun answerReminder(answer: ReminderAnswer): ReminderAnswered =
+                    (api() ?: throw LifeError.NotPaired).answerReminderResult(answer)
+            },
+            scheduler = ringScheduler,
+            permission = ringScheduler,
+            store = reminderRingerStore,
+            markTold = { pairingId, reminder -> told.markRingTold(pairingId, reminder) },
+        )
+    }
+
+    /** Posts a locally sounded reminder notification after `onRingFired` already marked it told. */
+    fun postLocalRing(ring: LocalRing) {
+        notices.post(
+            Told.News(
+                tag = Told.tagOf(ring.reminderId),
+                text = ring.body,
+                title = ring.title,
+                reminder = ring.toReminder(),
+            ),
+            alerts = true,
+        )
+    }
+
     /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
     private fun left() {
         notices.clear()
         cardNotices.clear()
+        scope.launch { reminderRinger.forget() }
         signIns.forget()
         computerNotice.clear()
         reads.dropOthers()
