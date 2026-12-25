@@ -85,13 +85,24 @@ class DictationV1bTest {
         )
         val seen = mutableListOf<Pair<String, QuietSpan>>()
         assertTrue(
-            outbox.flushDueWithSource("p1", nowMs = 20_000L, activeSessionId = "s1") { _, span, _, source ->
+            outbox.flushDue("p1", nowMs = 20_000L, activeSessionId = "s1") { _, span, _, source ->
                 seen += source to span
                 true
             },
         )
         assertEquals(listOf("playback", "dictation"), seen.map { it.first })
         assertTrue(outbox.all().isEmpty())
+
+        // Verify PCM vs Ogg magic check & Opus TOC / pre-skip helpers.
+        assertTrue(DictationCapture.isOggAudio("OggS\u0000\u0002".encodeToByteArray()))
+        assertFalse(DictationCapture.isOggAudio(byteArrayOf(0, 1, 2, 3)))
+        assertEquals(960L, OggOpusWriter.packetSamples48k(byteArrayOf(0x48))) // config 9 (20 ms), 1 frame
+        assertEquals(1920L, OggOpusWriter.packetSamples48k(byteArrayOf(0x49))) // config 9 (20 ms), 2 frames
+        val head = ByteArray(19).also {
+            "OpusHead".encodeToByteArray().copyInto(it, 0)
+            it[10] = 0x38; it[11] = 0x01 // 312 LE
+        }
+        assertEquals(312, OggOpusWriter.readOpusHeadPreSkip(head))
 
         // Verify RMS helper clamps silence to 0 and computes full-scale sine/square cleanly.
         assertEquals(0f, DictationCapture.rmsOf(ByteArray(0), 0), 1e-6f)

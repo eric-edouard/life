@@ -158,6 +158,8 @@ class Store(private val context: Context) {
         syncVoicePairingId()
         fixes.clear()
         playbackOrNull?.forget()
+        dictationRecovery.clearAll()
+        scope.launch { resetComposerUpload() }
         clearClipCache()
         namedVoices.clear()
     }, left = ::left)
@@ -298,6 +300,8 @@ class Store(private val context: Context) {
         HomeWidget.refresh(context)
         settings.forgetReminders()
         playbackOrNull?.forget()
+        dictationRecovery.clearAll()
+        scope.launch { resetComposerUpload() }
         clearClipCache()
         namedVoices.clear()
     }
@@ -366,7 +370,7 @@ class Store(private val context: Context) {
 
     /** Captures 16 kHz mono Int16 PCM once, reserves a dictation quiet range, and encodes to Ogg Opus. */
     val dictationCapture by lazy {
-        DictationCapture(context, dictationRecovery, quietOutbox, ::currentVoicePairingId)
+        DictationCapture(context, dictationRecovery, quietOutbox, ::currentVoicePairingId, scope = scope)
     }
 
     @Volatile private var uploaderPair: Pair<String, ComposerUpload>? = null
@@ -392,9 +396,9 @@ class Store(private val context: Context) {
         PlaybackStore(
             backend = MediaPlayerBackend(context),
             routes = AndroidAudioRouteMonitor(context),
-            quietWriter = { id, span, expectedPairing ->
+            quietWriter = { id, span, expectedPairing, source ->
                 val active = pairing.pairing?.takeIf { voicePairingId(it) == expectedPairing } ?: return@PlaybackStore false
-                QuietRangesAPI(active, macLink.client(active.macLink)).putForOutbox(id, span)
+                QuietRangesAPI(active, macLink.client(active.macLink)).putForOutbox(id, span, source)
             },
             pairingId = { pairing.pairing?.let(::voicePairingId) },
             scope = scope,

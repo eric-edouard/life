@@ -62,6 +62,7 @@ class Dictation(
     var recoveryTarget: String? = null,
     var liveDestination: (() -> String?)? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val onCancel: (() -> Unit)? = null,
     private val answerTimeoutMs: Long = ANSWER_TIMEOUT_MS,
     private val aheadEveryMs: Long = AHEAD_EVERY_MS,
     private val sampleEveryMs: Long = SAMPLE_EVERY_MS,
@@ -338,6 +339,7 @@ class Dictation(
     fun cancel() {
         _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
         recoveryTarget?.let { recoveryStore?.deleteAll(it) }
+        onCancel?.invoke()
         _state.update { it.copy(problem = null, activeRecoveryId = null) }
         stopTasks()
     }

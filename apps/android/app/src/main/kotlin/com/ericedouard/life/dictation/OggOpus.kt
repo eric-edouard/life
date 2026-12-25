@@ -23,6 +23,12 @@ class OggOpusWriter(
     private var started = false
     private var finished = false
 
+    fun setPreSkip(samples48k: Int) {
+        if (!started && samples48k in 0..65535) preSkipOverride = samples48k
+    }
+
+    private var preSkipOverride: Int = preSkip
+
     private fun ensureHeaders() {
         if (started) return
         started = true
@@ -54,7 +60,7 @@ class OggOpusWriter(
         put("OpusHead".encodeToByteArray())
         put(1) // version
         put(channels.toByte())
-        putShort(preSkip.toShort())
+        putShort(preSkipOverride.toShort())
         putInt(sampleRate)
         putShort(0) // output gain
         put(0) // mapping family 0 (mono/stereo)
@@ -116,6 +122,42 @@ class OggOpusWriter(
             }
             return crc
         }
+
+        /** Computes packet duration in 48 kHz samples from the RFC 6716 Opus TOC byte + frame count. */
+        internal fun packetSamples48k(packet: ByteArray): Long {
+            if (packet.isEmpty()) return FRAME_SAMPLES_48K
+            val toc = packet[0].toInt() and 0xff
+            val config = toc ushr 3
+            val frameSamples = when {
+                config < 12 -> when (config and 3) {
+                    0 -> 480L
+                    1 -> 960L
+                    2 -> 1920L
+                    else -> 2880L
+                }
+                config < 16 -> if ((config and 1) == 0) 480L else 960L
+                else -> when (config and 3) {
+                    0 -> 120L
+                    1 -> 240L
+                    2 -> 480L
+                    else -> 960L
+                }
+            }
+            val code = toc and 3
+            val frames = when (code) {
+                0 -> 1L
+                1, 2 -> 2L
+                else -> if (packet.size >= 2) (packet[1].toInt() and 0x3f).coerceAtLeast(1).toLong() else 1L
+            }
+            return frameSamples * frames
+        }
+
+        /** Reads pre-skip (bytes 10..11 LE) from an `OpusHead` codec config buffer when present. */
+        internal fun readOpusHeadPreSkip(config: ByteArray): Int? {
+            if (config.size < 12) return null
+            if (!config.copyOfRange(0, 8).contentEquals("OpusHead".encodeToByteArray())) return null
+            return ByteBuffer.wrap(config, 10, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xffff
+        }
     }
 }
 
@@ -128,6 +170,7 @@ object MediaCodecOpusEncoder {
     private const val CHANNELS = 1
     private const val BIT_RATE = 24_000
     private const val TIMEOUT_US = 10_000L
+    private const val MAX_IDLE_RETRIES = 200
     private const val BYTES_PER_20MS = SAMPLE_RATE * 2 * 20 / 1000 // 640 bytes
 
     fun encode(pcm: ByteArray): ByteArray {
@@ -146,10 +189,13 @@ object MediaCodecOpusEncoder {
             var inputDone = false
             var outputDone = false
             var ptsUs = 0L
+            var idleRetries = 0
             while (!outputDone) {
+                if (Thread.currentThread().isInterrupted) break
                 if (!inputDone) {
                     val inIndex = codec.dequeueInputBuffer(TIMEOUT_US)
                     if (inIndex >= 0) {
+                        idleRetries = 0
                         val inBuf = codec.getInputBuffer(inIndex)!!
                         inBuf.clear()
                         val remaining = pcm.size - offset
@@ -168,19 +214,27 @@ object MediaCodecOpusEncoder {
                 val outIndex = codec.dequeueOutputBuffer(info, TIMEOUT_US)
                 when {
                     outIndex >= 0 -> {
+                        idleRetries = 0
                         val outBuf = codec.getOutputBuffer(outIndex)!!
                         val isConfig = (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
                         val isEos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                        if (!isConfig && info.size > 0) {
+                        if (isConfig && info.size > 0) {
+                            val cfg = ByteArray(info.size)
+                            outBuf.position(info.offset)
+                            outBuf.get(cfg, 0, info.size)
+                            OggOpusWriter.readOpusHeadPreSkip(cfg)?.let(writer::setPreSkip)
+                        } else if (!isConfig && info.size > 0) {
                             val packet = ByteArray(info.size)
                             outBuf.position(info.offset)
                             outBuf.get(packet, 0, info.size)
-                            writer.writePacket(packet, isLast = isEos)
+                            writer.writePacket(packet, samples48k = OggOpusWriter.packetSamples48k(packet), isLast = isEos)
                         }
                         codec.releaseOutputBuffer(outIndex, false)
                         if (isEos) outputDone = true
                     }
-                    outIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
+                    outIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                        if (++idleRetries >= MAX_IDLE_RETRIES) break
+                    }
                 }
             }
             return writer.finish()

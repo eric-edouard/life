@@ -77,12 +77,15 @@ fun AskField(
     val shownPrompt = if (isLargeText) "Ask Life…" else prompt
     val owner = when {
         matter != null -> ComposerOwner.Matter(matter, resolved = !isSendBlocked)
+        from.open != null && listOf("person:", "project:", "area:").any(from.open::startsWith) ->
+            ComposerOwner.Profile(from.open, resolved = !isSendBlocked)
         from.open != null -> ComposerOwner.Ask(from.open, ref = from.open.takeIf { !isSendBlocked })
         else -> ComposerOwner.Thread
     }
     val dictation = app.dictationHost.dictation
     val dictationState by dictation.state.collectAsState()
     val isDictating = dictationState.phase == Dictation.Phase.Starting || dictationState.phase == Dictation.Phase.Listening
+    val isWritingDictation = dictationState.phase == Dictation.Phase.Writing
 
     LaunchedEffect(owner, subject) {
         app.dictationHost.focus(owner, recoveryTarget = subject.ifEmpty { "thread" }, destination = subject.ifEmpty { "thread" })
@@ -148,7 +151,7 @@ fun AskField(
                 FieldKey(
                     R.drawable.ic_send,
                     "Send",
-                    isOn = !isSendBlocked && (isDictating || ((words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null })),
+                    isOn = !isSendBlocked && !isWritingDictation && (isDictating || ((words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null })),
                 ) {
                     if (isDictating) {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)

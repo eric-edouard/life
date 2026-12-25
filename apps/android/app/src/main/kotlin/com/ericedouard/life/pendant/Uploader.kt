@@ -66,14 +66,10 @@ class Uploader(
             // Before ANY audio page uploads: flush finalized or crashed/abandoned quiet ranges and defer while live playback holds a reservation.
             if (quietOutbox != null && quietPairingId != null) {
                 val now = nowMs()
-                val flushed = if (quietWriter != null) {
-                    quietOutbox.flushDue(quietPairingId, now, sessionId, quietWriter)
-                } else {
-                    quietOutbox.flushDueWithSource(quietPairingId, now, sessionId) { id, span, _, source ->
-                        QuietRangesAPI(quietPairing, quietHttp).putForOutbox(id, span, source)
-                    }
+                val writer = quietWriter ?: QuietRangeWriter { id, span, _, source ->
+                    QuietRangesAPI(quietPairing, quietHttp).putForOutbox(id, span, source)
                 }
-                if (!flushed) {
+                if (!quietOutbox.flushDue(quietPairingId, now, sessionId, writer)) {
                     throw IOException("Quiet range upload deferred")
                 }
                 if (quietOutbox.hasAnyReservation(quietPairingId)) {

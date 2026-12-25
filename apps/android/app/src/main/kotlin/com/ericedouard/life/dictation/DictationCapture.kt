@@ -26,7 +26,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.math.sqrt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -40,6 +44,7 @@ class DictationCapture(
     private val recoveryStore: DictationRecoveryStore,
     private val quietOutbox: QuietRangeOutbox,
     private val voicePairingId: () -> String?,
+    private val scope: CoroutineScope? = null,
     private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
@@ -50,12 +55,15 @@ class DictationCapture(
     suspend fun begin(target: String, onEnded: () -> Unit): DictationRun = withContext(Dispatchers.IO) {
         if (isPermissionRefused()) throw DictationStartException(DictationStartFailure.Refused)
 
+        val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minBuf <= 0) throw DictationStartException(DictationStartFailure.NotStarted)
+
         val startedMs = nowMs()
         val quietId = "dictation-${UUID.randomUUID()}"
         val pairing = voicePairingId()
         if (pairing != null) {
-            // Reserve 30 s locally before AudioRecord opens so pendant uploads wait for dictation coverage.
-            quietOutbox.save(
+            // Reserve 30 s locally BEFORE AudioRecord opens; fail closed if the durable reservation cannot be written.
+            val saved = quietOutbox.save(
                 QuietRangeEntry(
                     id = quietId,
                     pairingId = pairing,
@@ -66,10 +74,9 @@ class DictationCapture(
                     source = QuietRangeEntry.SOURCE_DICTATION,
                 ),
             )
+            if (!saved) throw DictationStartException(DictationStartFailure.NotStarted)
         }
 
-        val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (minBuf <= 0) throw DictationStartException(DictationStartFailure.NotStarted)
         val bufferSize = maxOf(minBuf * 2, READ_BYTES * 4)
         val record = openAudioRecord(bufferSize) ?: run {
             if (pairing != null) finalizeQuiet(quietId, pairing, startedMs)
@@ -84,6 +91,10 @@ class DictationCapture(
             val chunk = ByteArray(READ_BYTES)
             try {
                 while (running.get()) {
+                    if (nowMs() - startedMs >= MAX_RECORDING_MS) {
+                        onEnded()
+                        break
+                    }
                     val read = record.read(chunk, 0, chunk.size)
                     if (read > 0) {
                         latestRms.set(rmsOf(chunk, read))
@@ -98,14 +109,36 @@ class DictationCapture(
                 runCatching { fileOut.flush(); fileOut.fd.sync(); fileOut.close() }
             }
         }, "life-dictation-pcm")
+        var renewJob: Job? = null
         try {
             record.startRecording()
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 throw DictationStartException(DictationStartFailure.Busy)
             }
             reader.start()
+            if (pairing != null && scope != null) {
+                renewJob = scope.launch {
+                    while (running.get()) {
+                        delay(RENEW_INTERVAL_MS)
+                        if (!running.get()) break
+                        val now = nowMs()
+                        quietOutbox.save(
+                            QuietRangeEntry(
+                                id = quietId,
+                                pairingId = pairing,
+                                startMs = (startedMs - PAD_BEFORE_MS).coerceAtLeast(0L),
+                                endMs = minOf(now + RESERVE_MS, startedMs + MAX_RECORDING_MS + PAD_AFTER_MS),
+                                finalized = false,
+                                sessionId = sessionId,
+                                source = QuietRangeEntry.SOURCE_DICTATION,
+                            ),
+                        )
+                    }
+                }
+            }
         } catch (e: Throwable) {
             running.set(false)
+            renewJob?.cancel()
             runCatching { fileOut.close() }
             runCatching { record.release() }
             recoveryStore.delete(started.recording.id)
@@ -123,10 +156,12 @@ class DictationCapture(
             recoveryId = started.recording.id,
             finish = {
                 withContext(Dispatchers.IO) {
+                    // Stop -> join reader -> release so the reader thread never calls read() on a released AudioRecord.
                     running.set(false)
+                    renewJob?.cancel()
                     runCatching { record.stop() }
-                    runCatching { record.release() }
                     runCatching { reader.join(1_500L) }
+                    runCatching { record.release() }
                     if (pairing != null) finalizeQuiet(quietId, pairing, startedMs)
                     val pcm = synchronized(pcmBuffer) { pcmBuffer.toByteArray() }
                     if (pcm.isEmpty()) ByteArray(0) else MediaCodecOpusEncoder.encode(pcm)
@@ -168,6 +203,16 @@ class DictationCapture(
         private const val PAD_BEFORE_MS = 2_000L
         private const val PAD_AFTER_MS = 2_000L
         private const val RESERVE_MS = 30_000L
+        private const val RENEW_INTERVAL_MS = 15_000L
+        private const val MAX_RECORDING_MS = 10L * 60_000L
+
+        /** True when `bytes` starts with RFC 3533 `OggS` magic rather than raw PCM recovery bytes. */
+        internal fun isOggAudio(bytes: ByteArray): Boolean =
+            bytes.size >= 4 &&
+                bytes[0] == 'O'.code.toByte() &&
+                bytes[1] == 'g'.code.toByte() &&
+                bytes[2] == 'g'.code.toByte() &&
+                bytes[3] == 'S'.code.toByte()
 
         internal fun rmsOf(pcm: ByteArray, length: Int): Float {
             val samples = length / 2
@@ -223,16 +268,41 @@ object OnDeviceSpeech {
                 }
                 cont.invokeOnCancellation { mainHandler.post { finish(null) } }
                 recognizer.setRecognitionListener(object : RecognitionListener {
-                    override fun onResults(results: Bundle?) {
+                    private val segments = mutableListOf<String>()
+                    private var minConfidence: Float? = null
+                    private var sawAnyConfidence = true
+
+                    private fun record(results: Bundle?) {
                         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             ?.firstOrNull()?.trim().orEmpty()
-                        // No word confidence counts as sure on Android: treat non-empty local words as unsure only
-                        // if confidence is absent/low (<0.8), otherwise let the host settle doubts.
+                        if (text.isNotEmpty()) segments += text
                         val score = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
-                        val unsure = text.isEmpty() || score == null || score < 0.8f
+                        if (score == null) {
+                            sawAnyConfidence = false
+                        } else {
+                            minConfidence = minConfidence?.let { minOf(it, score) } ?: score
+                        }
+                    }
+
+                    private fun finishAccumulated() {
+                        val text = segments.joinToString(" ").trim()
+                        val unsure = text.isEmpty() || !sawAnyConfidence || (minConfidence ?: 0f) < 0.8f
                         finish(if (text.isEmpty()) null else Dictation.Written(text, isUnsure = unsure, isFromHost = false))
                     }
-                    override fun onError(error: Int) = finish(null)
+
+                    override fun onSegmentResults(segmentResults: Bundle) {
+                        record(segmentResults)
+                    }
+
+                    override fun onEndOfSegmentedSession() {
+                        finishAccumulated()
+                    }
+
+                    override fun onResults(results: Bundle?) {
+                        record(results)
+                        finishAccumulated()
+                    }
+                    override fun onError(error: Int) = if (segments.isNotEmpty()) finishAccumulated() else finish(null)
                     override fun onReadyForSpeech(params: Bundle?) = Unit
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = Unit

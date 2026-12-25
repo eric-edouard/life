@@ -71,29 +71,11 @@ interface QuietRangeOutbox {
         return true
     }
 
-    suspend fun flushEntry(entry: QuietRangeEntry, writer: QuietRangeWriter): Boolean =
-        flushEntryWithSource(entry) { id, span, pairingId, _ -> writer.write(id, span, pairingId) }
-
-    suspend fun flushDueWithSource(
-        pairingId: String,
-        nowMs: Long,
-        activeSessionId: String,
-        writer: suspend (id: String, span: QuietSpan, pairingId: String, source: String) -> Boolean,
-    ): Boolean {
-        for (entry in due(pairingId, nowMs, activeSessionId)) {
-            if (!flushEntryWithSource(entry, writer)) return false
-        }
-        return true
-    }
-
-    suspend fun flushEntryWithSource(
-        entry: QuietRangeEntry,
-        writer: suspend (id: String, span: QuietSpan, pairingId: String, source: String) -> Boolean,
-    ): Boolean {
+    suspend fun flushEntry(entry: QuietRangeEntry, writer: QuietRangeWriter): Boolean {
         for (piece in PlaybackQuiet.pieces(entry.span)) {
             val pieceId = PlaybackQuiet.pieceId(entry.id, piece)
             val ok = try {
-                writer(pieceId, piece, entry.pairingId, entry.source)
+                writer.write(pieceId, piece, entry.pairingId, entry.source)
             } catch (_: Exception) {
                 false
             }

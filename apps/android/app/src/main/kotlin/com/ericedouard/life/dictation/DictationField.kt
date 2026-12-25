@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -44,6 +43,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.ericedouard.life.R
@@ -71,8 +71,8 @@ fun DictationMicKey(
     val state by dictation.state.collectAsState()
     val press = remember(dictation) { DictationPress() }
 
-    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) dictation.start() else dictation.start() // start() records Problem.Refused cleanly.
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        dictation.start() // Records Problem.Refused cleanly when denied.
     }
 
     fun apply(act: DictationPress.Act?) {
@@ -100,7 +100,9 @@ fun DictationMicKey(
     val isWriting = state.phase == Dictation.Phase.Writing
     val brand = Brand.current
     FilledIconButton(
-        onClick = {},
+        onClick = {
+            if (!isWriting) apply(if (isActive) DictationPress.Act.Stop else DictationPress.Act.Start)
+        },
         enabled = !isWriting,
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = if (isActive) brand.ink else brand.card,
@@ -109,39 +111,43 @@ fun DictationMicKey(
         modifier = modifier
             .padding(vertical = 2.dp)
             .semantics { contentDescription = if (isActive) "Stop dictation" else "Dictate" }
-            .pointerInput(dictation) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val at = SystemClock.elapsedRealtime() / 1000.0
-                    val running = dictation.state.value.phase.let {
-                        it == Dictation.Phase.Starting || it == Dictation.Phase.Listening
-                    }
-                    apply(press.press(at, isRunning = running))
-                    val holdJob = scope.launch {
-                        delay((DictationPress.HOLD_AFTER_SECONDS * 1000).toLong())
-                        press.held(at)
-                    }
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val pointer = event.changes.firstOrNull { it.id == down.id }
-                            if (pointer == null || !pointer.pressed) {
-                                holdJob.cancel()
-                                apply(press.release(SystemClock.elapsedRealtime() / 1000.0))
-                                break
-                            }
-                            if (pointer.isConsumed) {
-                                holdJob.cancel()
-                                apply(press.takenAway())
-                                break
-                            }
+            .then(
+                if (isWriting) Modifier else Modifier.pointerInput(dictation) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val at = SystemClock.elapsedRealtime() / 1000.0
+                        val running = dictation.state.value.phase.let {
+                            it == Dictation.Phase.Starting || it == Dictation.Phase.Listening
                         }
-                    } catch (_: Throwable) {
-                        holdJob.cancel()
-                        apply(press.takenAway())
+                        apply(press.press(at, isRunning = running))
+                        val holdJob = scope.launch {
+                            delay((DictationPress.HOLD_AFTER_SECONDS * 1000).toLong())
+                            press.held(at)
+                        }
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pointer = event.changes.firstOrNull { it.id == down.id }
+                                if (pointer == null || !pointer.pressed) {
+                                    pointer?.consume()
+                                    holdJob.cancel()
+                                    apply(press.release(SystemClock.elapsedRealtime() / 1000.0))
+                                    break
+                                }
+                                if (pointer.isConsumed) {
+                                    holdJob.cancel()
+                                    apply(press.takenAway())
+                                    break
+                                }
+                            }
+                        } catch (_: Throwable) {
+                            holdJob.cancel()
+                            apply(press.takenAway())
+                        }
                     }
-                }
-            },
+                },
+            ),
     ) {
         Icon(painterResource(if (isActive) R.drawable.ic_stop else R.drawable.ic_mic), contentDescription = null)
     }
@@ -237,7 +243,10 @@ internal fun consumeDictationLanded(
     val sel = draft.selection
     val caret = DictatedText.Caret(current, sel.start, sel.end)
     DictatedText.inserting(landed.words, into = current, caret = caret)?.let { inserted ->
-        draft.setTextAndPlaceCursorAtEnd(inserted.text)
+        draft.edit {
+            replace(0, length, inserted.text)
+            selection = TextRange(inserted.caretOffset.coerceIn(0, length))
+        }
     }
     dictation.confirmLanded(landed.recoveryId)
     if (dictation.shouldSend(landed, Dictation.Target.Composer)) onAutoSend()
