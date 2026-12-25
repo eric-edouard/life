@@ -373,7 +373,9 @@ export function isStoredMatterLinkedToHidden(
     return true;
   }
   const matterSources = new Set<SourceName>(
-    (matter.writers ?? []).flatMap((w) => (w.source ? [w.source] : []))
+    (matter.writers ?? []).flatMap((w) =>
+      w.source !== undefined && w.source !== "" ? [w.source] : []
+    )
   );
   const allRefs = [
     ...sourcesOfMatter(matter),

@@ -235,7 +235,7 @@ export const inputsOf = (prompt: string, input: unknown) =>
  * observation's `unit`, a message's `dayUnitId`, a turn's `voiceUnitId`); Life's own lines are `memory`.
  */
 export function readsOf(
-  list: readonly { source: SourceName | "memory"; unit: string }[]
+  list: readonly { source: SourceName; unit: string }[]
 ): CallReads {
   const units = new Map<string, Set<string>>();
   for (const { source, unit } of list) {

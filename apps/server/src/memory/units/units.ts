@@ -32,8 +32,8 @@ export interface Message {
   transaction?: boolean;
 }
 
-/** Where a name or handle was read: a source (its senders' kind, `Descriptor.hasPhoneHandles`) or a Contacts field. */
-export type HandleFrom = SourceName | "contacts";
+/** Where a name or handle was read: a source (its senders' kind, `Descriptor.hasPhoneHandles`) or `"contacts"` (a Contacts field). */
+export type HandleFrom = SourceName;
 
 /** A conversation, chat or mail thread across sources: its source and its unit `key` (`source|key`). His `this-is` may be said in one (`inConversation`). */
 export const conversationKeyOf = (u: { key: string; source: string }): string =>

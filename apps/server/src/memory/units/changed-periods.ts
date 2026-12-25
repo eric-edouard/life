@@ -123,7 +123,7 @@ export function readChatPersons(db: Database, resolve: Resolve) {
 
 /** Who a chat's row makes it 1:1 with, were `senders` all who wrote there. */
 function personOf(r: ChatRow, senders: readonly string[], resolve: Resolve) {
-  const source = r.source as SourceName;
+  const { source } = r;
   const who = oneToOnePersonOf(
     {
       chat: r.chat,

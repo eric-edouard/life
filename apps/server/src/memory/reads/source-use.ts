@@ -11,7 +11,8 @@ import { SOURCES, tablesOf } from "../units/sources";
 // `bun life memory source-use [--days 7]`: what each source costs a day, from the run log (each model call's `reads`,
 // tokens and cost) and the index (units and items a day). Bounded: the window's log days and one indexed query.
 
-type Row = SourceName | "memory";
+/** A source name or `"memory"` (Life's own lines). */
+type Row = SourceName;
 /** A source's units and items on one local day, as the index counts them. */
 export interface UnitDay {
   date: string;

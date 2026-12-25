@@ -91,8 +91,8 @@ interface Call {
     with: string;
   };
   quotable: SourceEvent[];
-  /** The units the call is shown, as `readsOf` counts them. */
-  shows: { source: SourceName | "memory"; unit: string }[];
+  /** The units the call is shown, as `readsOf` counts them (a source name or `"memory"`). */
+  shows: { source: SourceName; unit: string }[];
 }
 /** A conversation he had in person with the person, as its summary shows it (`currentSummaries`). */
 type InPerson = Pick<HeldSummary, "at" | "ref" | "summary">;

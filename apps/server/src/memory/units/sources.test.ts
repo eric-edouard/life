@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { APP_DATA, HOME, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { expand } from "../../core/settings";
-import { Unit } from "../../records/unit";
+import { SOURCE_NAMES } from "../../core/source-name";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { DB } from "../../sources/imessage/imessage";
 import { NOTES } from "../../sources/notes/notes-copy";
@@ -24,7 +24,7 @@ import {
 
 test("every stored source name has one descriptor, in the cut order", () => {
   const names = SOURCES.map((s) => s.name);
-  expect(names.toSorted()).toEqual(Unit.shape.source.options.toSorted());
+  expect(names.toSorted()).toEqual(SOURCE_NAMES.toSorted());
 });
 
 test("a new source is one descriptor: every table picks it up", () => {
