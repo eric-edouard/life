@@ -58,6 +58,7 @@ import com.ericedouard.life.settings.SettingsAsk
 import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SkipSetupStep
+import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.text
@@ -163,6 +164,7 @@ internal fun PermissionsContent(app: App) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     var allowed by rememberAllowed()
+    val locationOn by app.store.locationSwitch.isEnabled.collectAsStateWithLifecycle()
     fun explains(permission: PhonePermission) = permission.names.any { activity?.shouldShowRequestPermissionRationale(it) == true }
     fun openSettings() =
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
@@ -181,17 +183,31 @@ internal fun PermissionsContent(app: App) {
             Said("What this phone lets Life do", isLarge = true)
             for (permission in PhonePermission.asked(context)) {
                 val isAllowed = permission in allowed
-                PlainRow(permission.title, "${permission.state(context)}\n${permission.why}", trailing = {
-                    RowButton(if (isAllowed) "Change" else "Allow", permission.title) {
-                        if (isAllowed) {
-                            openSettings()
-                        } else {
-                            wasExplained = explains(permission)
-                            app.store.refusals.asking(permission.names.last(), wasExplained)
-                            asking.launch(permission.names.toTypedArray())
-                        }
+                if (permission == PhonePermission.Location && isAllowed) {
+                    SwitchRow(
+                        permission.title,
+                        if (locationOn) "${permission.state(context)}\n${permission.why}" else "Off in Life\n${permission.why}",
+                        isOn = locationOn,
+                    ) { enabled ->
+                        app.store.locationSwitch.set(enabled) { app.store.fixes.clear() }
+                        if (enabled) SyncService.start(context)
                     }
-                })
+                    PlainRow("Location access", "Change in Android settings", trailing = {
+                        RowButton("Change", permission.title) { openSettings() }
+                    })
+                } else {
+                    PlainRow(permission.title, "${permission.state(context)}\n${permission.why}", trailing = {
+                        RowButton(if (isAllowed) "Change" else "Allow", permission.title) {
+                            if (isAllowed) {
+                                openSettings()
+                            } else {
+                                wasExplained = explains(permission)
+                                app.store.refusals.asking(permission.names.last(), wasExplained)
+                                asking.launch(permission.names.toTypedArray())
+                            }
+                        }
+                    })
+                }
             }
             SkipSetupStep(app, Landing.Page(SettingsPath.Phone(PhonePage.Permissions)))
         }
