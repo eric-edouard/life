@@ -386,9 +386,9 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                         Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .navigationBarsPadding()
                             .imePadding()
                             .onSizeChanged { bottomBarHeightPx = it.height }
+                            .navigationBarsPadding()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {

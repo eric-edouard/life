@@ -286,13 +286,17 @@ struct ComputerScreenPage: View {
 
     private func isUnderlyingCard(_ page: OutsideThread, ref: String) -> Bool {
         guard case .ask(let askPage) = page else { return false }
+        let matches: (String) -> Bool = { candidate in
+            candidate == ref || cards.latestRef(from: candidate) == ref
+        }
+        if let resolvedRef = cards.resolutions[askPage.id]?.ref, matches(resolvedRef) { return true }
         if cards.openRef(onTop: [askPage.id]) == ref { return true }
         switch askPage.kind {
         case .ref(let pageRef, _, _):
-            return pageRef == ref || cards.latestRef(from: pageRef) == ref
+            return matches(pageRef)
         case .notification(_, let kept, _, _):
-            guard let kept else { return false }
-            return kept == ref || cards.latestRef(from: kept) == ref
+            guard let kept, let decoded = OwnerRequestNotification.decodeRequestForOwner(kept) else { return false }
+            return matches(decoded.ref)
         case .evidence, .voices, .people:
             return false
         }
