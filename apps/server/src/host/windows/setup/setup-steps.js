@@ -667,7 +667,7 @@ export function createStepsUI(ctx) {
           : aiInterrupted === "claude"
             ? "Claude"
             : aiInterrupted === "both"
-              ? "Claude and DeepSeek"
+              ? "Claude and OpenRouter"
               : "AI";
     const interrupted =
       (aiInterrupted ?? "") !== "" && flows.ai === undefined

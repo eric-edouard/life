@@ -10,6 +10,7 @@ import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { gogJson } from "../../core/gog";
 import { isTodoListAvailable } from "../../core/outputs";
+import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
@@ -147,11 +148,15 @@ type OpenRouterOverlay = ReturnType<typeof openRouterSettingOverlay> & {
 };
 
 const loadOpenRouterOverlay = async (
-  current: Settings
+  current: Settings,
+  fetchLive: boolean,
+  isOpenRouterActive: boolean
 ): Promise<OpenRouterOverlay> => {
   const activeModel = current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL;
-  const catalog = await readOpenRouterCatalog();
-  if (catalog) await ensureModelEndpoints(activeModel, catalog);
+  const catalog = fetchLive ? await readOpenRouterCatalog() : undefined;
+  if (catalog && isOpenRouterActive) {
+    await ensureModelEndpoints(activeModel, catalog);
+  }
   return {
     ...openRouterSettingOverlay(
       current.openrouter?.speed ?? "balanced",
@@ -165,7 +170,8 @@ const loadOpenRouterOverlay = async (
 const readOpenRouterOverlay = (
   defs: readonly SettingDefinition[],
   current: Settings,
-  needsAIOverview: boolean
+  needsAIOverview: boolean,
+  catalog: ReturnType<typeof readAgentChoices>
 ): Promise<OpenRouterOverlay> | undefined => {
   const isOpenRouterActive =
     [current.engine, current.backfillEngine].some(
@@ -174,12 +180,20 @@ const readOpenRouterOverlay = (
     ) ||
     current.agentService?.setupProvider === "pi" ||
     current.agentService?.defaultSelection?.instanceId === "pi";
+  const hasPiAccount =
+    catalog?.instances.some(
+      (i) => i.instanceId === "pi" || i.driver === "pi"
+    ) === true;
+  const fetchLive =
+    isOpenRouterActive || hasPiAccount || readOpenRouterKey() !== undefined;
   const hasOpenRouterRow = defs.some(
     (d): boolean => d.key === "openrouter.speed" || d.key === "openrouter.model"
   );
-  return (isOpenRouterActive && hasOpenRouterRow) ||
-    (isOpenRouterActive && needsAIOverview)
-    ? loadOpenRouterOverlay(current)
+  // Always populate `openRouterModels` when AI settings are read so Claude/ChatGPT users
+  // can browse OpenRouter ZDR models when switching or setting per-project overrides;
+  // only hit the network when OpenRouter is active, connected in T3, or has a key.
+  return hasOpenRouterRow || needsAIOverview
+    ? loadOpenRouterOverlay(current, fetchLive, isOpenRouterActive)
     : undefined;
 };
 
@@ -455,6 +469,7 @@ export async function readSettingsView(
     q.key === undefined && (q.section ?? section) === section;
   const needsAIOverview =
     includes("ai") || includes("agents") || defs.some(hasAgentChoices);
+  const catalog = needsAIOverview ? readAgentChoices() : undefined;
   const [values, statuses, openRouterOverlay, access] = await Promise.all([
     readValuesNow(defs, current, reason),
     steps.length > 0
@@ -465,7 +480,9 @@ export async function readSettingsView(
         : readStatuses(steps, undefined, current)
       : new Map<string, MacStepStatus>(),
     cachedOpenRouterProbe(scopeKey, () =>
-      Promise.resolve(readOpenRouterOverlay(defs, current, needsAIOverview))
+      Promise.resolve(
+        readOpenRouterOverlay(defs, current, needsAIOverview, catalog)
+      )
     ),
     readDestinationAccess(q.key, windows),
   ]);
@@ -480,7 +497,6 @@ export async function readSettingsView(
       choicesNow.calendar + (current.appointmentsCalendar ? " " + access : ""),
     ],
   ]);
-  const catalog = needsAIOverview ? readAgentChoices() : undefined;
   const aiOverview = needsAIOverview
     ? readAIAccountsOverview({ catalog, current, words })
     : undefined;

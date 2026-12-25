@@ -16,6 +16,21 @@
       "status": "Remaining allowance unknown"
     }
   },
+  "openRouterModels": [
+    {
+      "contextLength": 1048576,
+      "hostCount": 2,
+      "hosts": ["deepinfra/fp8", "morph/fp8"],
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "inputPerM": 0.14,
+      "isRecommended": true,
+      "maker": "DeepSeek",
+      "name": "DeepSeek V4.1 Flash",
+      "outputPerM": 0.48,
+      "priceMultiple": 1,
+      "tier": "tested"
+    }
+  ],
   "automation": {
     "level": "custom",
     "levels": [
@@ -2021,7 +2036,7 @@
       "value": "fast"
     },
     {
-      "caption": "DeepSeek V4.1 Flash (recommended)",
+      "caption": "DeepSeek V4.1 Flash · 2 zero-retention hosts",
       "control": {
         "kind": "text"
       },
@@ -2041,6 +2056,7 @@
       "value": null
     },
     {
+      "caption": "Memory: deepinfra/fp8, morph/fp8 · Interactive: modal/fast",
       "choices": [
         {
           "label": "Balanced",

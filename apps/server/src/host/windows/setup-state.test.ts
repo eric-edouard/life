@@ -491,8 +491,8 @@ describe("windows-setup-claude", (): void => {
     expect(html).not.toContain('role="radio"');
     expect(html).toContain("Claude Pro or Max");
     expect(html).toContain("ChatGPT");
-    expect(html).toContain("DeepSeek Flash");
-    expect(html).toContain("Recommended for low-cost memory");
+    expect(html).toContain("OpenRouter");
+    expect(html).toContain("Runs everything, no plan needed");
     expect(html).toContain('data-ai="openrouter"');
     expect(html.indexOf("More options")).toBeGreaterThan(
       html.indexOf('data-ai="openrouter"')

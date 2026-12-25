@@ -145,15 +145,14 @@ test("unlock-from-phone-gated-when-move-parked: parked host reports unlockFromPh
   }
 });
 
-test("the Flash recommendation identifies the biller and the providers processing memory", () => {
-  const flash = appAnswer().setup.aiPicks.find((p) => p.id === "openrouter");
-  expect(flash?.name).toBe("DeepSeek Flash");
-  expect(flash?.line).toContain("Recommended for low-cost memory");
-  expect(flash?.line).toContain("Ask Life needs a separate agent account");
-  expect(flash?.line).toContain("OpenRouter bills separately");
-  expect(flash?.line).toContain(
-    "sends your words only to providers running DeepSeek Flash with zero data retention"
+test("the OpenRouter setup card describes full coverage and zero data retention", () => {
+  const openrouter = appAnswer().setup.aiPicks.find(
+    (p) => p.id === "openrouter"
   );
+  expect(openrouter?.name).toBe("OpenRouter");
+  expect(openrouter?.line).toContain("Runs everything, no plan needed");
+  expect(openrouter?.line).toContain("zero data retention");
+  expect(openrouter?.line).toContain("Anthropic and OpenAI");
 });
 
 describe("codex parity", () => {

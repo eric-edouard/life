@@ -266,7 +266,8 @@ describe("OpenRouter's credit and month end", () => {
   const readAt = async (
     today: string,
     credits: number | null,
-    since = "2020-06-01"
+    since = "2020-06-01",
+    agentCostUsd: number | null = null
   ) => {
     const spending = await import("../health/spending");
     const zones = await import("../../memory/time/zone-store");
@@ -306,9 +307,12 @@ describe("OpenRouter's credit and month end", () => {
         {
           agent_id: "agt_000000000001",
           assignment_id: "asg_000000000001",
-          cost_usd: null,
+          cost_usd: agentCostUsd,
           delegated_usd: 9,
-          ended_at: "2026-11-10T10:00:00.000Z",
+          ended_at:
+            agentCostUsd === null
+              ? "2026-11-10T10:00:00.000Z"
+              : `${today}T10:00:00.000Z`,
           matter_id: null,
           model: "pi:openrouter/deepseek/deepseek-v4.1-flash-1214",
           runtime: "pi",
@@ -347,5 +351,12 @@ describe("OpenRouter's credit and month end", () => {
     const on = await readAt("2020-06-04", null);
     expect(on?.memoryAndVoice).not.toHaveProperty("monthEnd");
     expect(on).not.toHaveProperty("creditLeft");
+  });
+
+  it("subtracts metered OpenRouter Pi agent turns from memoryAndVoice so agent spend is never double-counted", async () => {
+    // Today has $3 in byProvider (e.g. $2.50 memory + $0.50 billed agent turn) plus $4 on days 1..4 = $7 total.
+    const on = await readAt("2020-06-05", 12.5, "2020-06-01", 0.5);
+    expect(on?.memoryAndVoice.meteredUsageCost.amount).toBe(6.5);
+    expect(on?.agents.meteredUsageCost?.amount).toBe(0.5);
   });
 });
