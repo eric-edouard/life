@@ -364,7 +364,8 @@ final class SyncStore {
     }
 
     /// The same run as any other, or the one going on, then the backup round it starts.
-    func handle(_ task: BGTask) {
+    func handle(_ task: BGTask, onComplete: ((String, TimeInterval) -> Void)? = nil) {
+        let startedAt = Date.now
         backgroundRunRequested = false
         if !feed.pushTokenRegistered { requestPushTokenRefresh() }
         if current == nil { run() }
@@ -376,7 +377,10 @@ final class SyncStore {
         Task {
             await running?.value
             await backingUp?.value
-            task.setTaskCompleted(success: running?.isCancelled == false)
+            let cancelled = running?.isCancelled != false
+            let outcome = cancelled ? "retry" : (pull.hasFailed ? "failed" : "ok")
+            onComplete?(outcome, Date.now.timeIntervalSince(startedAt))
+            task.setTaskCompleted(success: !cancelled)
             await Self.scheduleBackgroundRun()
         }
     }
@@ -731,7 +735,7 @@ final class SyncStore {
     }
 
     /// Uploads a newly registered APNs device token right away (even during a short background wake).
-    internal func uploadPushToken() {
+    internal func uploadPushToken(onResult: ((Bool) -> Void)? = nil) {
         guard let client else { return }
         let taskID = Awake()
         taskID.id = UIApplication.shared.beginBackgroundTask(withName: "push-token") { taskID.end() }
@@ -739,6 +743,7 @@ final class SyncStore {
             defer { taskID.end() }
             if let fields = await PushToken.send(with: client) {
                 appEvent("push.device_token", fields)
+                onResult?(fields["outcome"] == "sent")
             }
         }
     }

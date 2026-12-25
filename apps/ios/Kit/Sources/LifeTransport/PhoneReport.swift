@@ -27,6 +27,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     public var bucketMs: String?
     public var outcome: String?
     public var permission: String?
+    public var worker: String?
+    public var attemptBucket: String?
 
     /// Tracks in-memory usage telemetry (sessions, screen dwell, network transitions, permission changes).
     /// Zero PII: only closed enum categories, coarse buckets, and normalized build strings.
@@ -127,6 +129,24 @@ public struct PhoneReport: Codable, Equatable, Sendable {
             guard previous != effective else { return nil }
             permissionStates[permission] = effective
             return PhoneReport.permissionState(permission: permission, state: effective, build: build)
+        }
+
+        public func workerRun(
+            worker: String,
+            outcome: String,
+            attemptBucket: String? = nil,
+            durationSeconds: TimeInterval? = nil
+        ) -> PhoneReport {
+            PhoneReport.workerRun(
+                worker: worker,
+                outcome: outcome,
+                attemptBucket: attemptBucket,
+                durationBucket: durationSeconds.map { PhoneReport.latencyBucket(ms: $0 * 1000) },
+                build: build)
+        }
+
+        public func pushEvent(kind: String, outcome: String) -> PhoneReport {
+            PhoneReport.pushEvent(kind: kind, outcome: outcome, build: build)
         }
     }
 
@@ -307,6 +327,38 @@ public struct PhoneReport: Codable, Equatable, Sendable {
             phoneBuild: normalizedBuild(build),
             platform: "ios",
             permission: permission)
+    }
+
+    /// `worker_run`: background worker outcome with coarse attempt and duration buckets (`reporting.analytics`).
+    public static func workerRun(
+        worker: String,
+        outcome: String,
+        attemptBucket: String? = nil,
+        durationBucket: String? = nil,
+        build: String? = nil
+    ) -> PhoneReport {
+        PhoneReport(
+            event: "worker_run",
+            phoneBuild: normalizedBuild(build),
+            platform: "ios",
+            durationBucket: durationBucket,
+            outcome: outcome,
+            worker: worker,
+            attemptBucket: attemptBucket)
+    }
+
+    /// `push_event`: remote notification delivery or APNs token registration outcome (`reporting.analytics`).
+    public static func pushEvent(
+        kind: String,
+        outcome: String,
+        build: String? = nil
+    ) -> PhoneReport {
+        PhoneReport(
+            event: "push_event",
+            kind: kind,
+            phoneBuild: normalizedBuild(build),
+            platform: "ios",
+            outcome: outcome)
     }
 
     /// Coarse duration bucket matching the server `DurationBucket` schema.
