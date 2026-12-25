@@ -39,6 +39,7 @@
     "site-sign-in/signed-in-page.ts",
     "site-sign-in/signed-in-site-call.ts",
     "status/activity-words.ts",
+    "status/hey-life-request-end.ts",
     "updates/host-update-status.ts",
     "windows/velopack.ts"
   ],

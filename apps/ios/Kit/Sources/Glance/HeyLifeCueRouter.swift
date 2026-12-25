@@ -112,7 +112,8 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
     private static func isDefinitiveFailure(_ end: HeyLifeEnd) -> Bool {
         switch end {
         case .transcriptionOff, .noNews: true
-        case .wakeRefused, .pendantDropped, .liveLost, .offline, .macNotAnswering, .uploadFailed: false
+        case .wakeRefused, .pendantDropped, .liveLost, .offline, .macNotAnswering, .uploadFailed, .spokenCancelled:
+            false
         }
     }
 
@@ -157,6 +158,8 @@ public struct HeyLifeCueRouter: Equatable, Sendable {
         "life didn’t hear \"hey life\", so it did nothing.",
         "that request was too old. say it again if you still want it.",
         "life couldn’t tell what you said before the press. say it again.",
+        "hey life was heard, but you cancelled it.",
+        "hey life was heard, with no request for life.",
     ]
 
     private mutating func pruneIfNeeded(keeping askID: UUID) {

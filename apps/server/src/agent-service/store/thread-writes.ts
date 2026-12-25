@@ -156,6 +156,37 @@ export function insertCancelledWakeEntry(
   return id;
 }
 
+/**
+ * Inserts a calm, visible `wake_dismissed` `thread_entry` (spoken cancellation or no-request wake): `words` is empty,
+ * `error` carries the plain explanation, `answered_at` is set immediately (no push alert), and `wake_start` (when
+ * known) blocks any racing live send or later batch upload/continuation for that wake.
+ */
+export function insertWakeDismissedEntry(
+  db: Database,
+  e: {
+    at: string;
+    error: string;
+    key?: string | null;
+    wakeSentAt?: string;
+    wakeStart?: string;
+  }
+) {
+  return Number(
+    runWrite(
+      db,
+      "insert into thread_entry (ask_key, asked_at, words, screen, error, answered_at, wake_start, wake_sent_at, kind) values (?, ?, '', null, ?, ?, ?, ?, 'wake_dismissed')",
+      [
+        e.key ?? null,
+        e.at,
+        e.error,
+        e.at,
+        e.wakeStart ?? null,
+        e.wakeStart !== undefined ? (e.wakeSentAt ?? e.at) : null,
+      ]
+    ).lastInsertRowid
+  );
+}
+
 /** The `ask_key` of a live (non-deleted) `thread_entry`, or null. */
 export const readLiveEntryAskKey = (db: Database, id: number) =>
   db
@@ -562,7 +593,7 @@ export const tappedWakeEntriesSinceOf = (db: Database, sinceIso: string) =>
       },
       [string]
     >(
-      "select id, wake_start as wakeStart, wake_sent_at as sentAt, speech.value as speechStart, asked_at as askedAt, (deleted_at is not null and words = '') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where wake_start is not null and asked_at >= ? order by isCancelled desc, id desc"
+      "select id, wake_start as wakeStart, wake_sent_at as sentAt, speech.value as speechStart, asked_at as askedAt, ((deleted_at is not null and words = '') or kind = 'wake_dismissed') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where wake_start is not null and asked_at >= ? order by isCancelled desc, id desc"
     )
     .all(sinceIso);
 
@@ -585,7 +616,7 @@ export const threadEntriesAskedBetweenOf = (
       },
       [string, string]
     >(
-      "select id, ask_key as askKey, asked_at as askedAt, wake_start as wakeStart, wake_sent_at as sentAt, speech.value as speechStart, (deleted_at is not null and words = '') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where asked_at >= ? and asked_at <= ?"
+      "select id, ask_key as askKey, asked_at as askedAt, wake_start as wakeStart, wake_sent_at as sentAt, speech.value as speechStart, ((deleted_at is not null and words = '') or kind = 'wake_dismissed') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where asked_at >= ? and asked_at <= ?"
     )
     .all(fromIso, toIso);
 

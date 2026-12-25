@@ -110,9 +110,11 @@ No model call, no telemetry, nothing leaves the computer; IDs, counts and times 
 ## Where a Hey Life request ends
 
 `read_hey_life_request_end`, his phone's Life app only (an agent's, another app's and the main session's are refused):
-`lines`, the live words since the wake (1 to 200 lines, none blank, 6,000 characters in all), to `{last}`, the number of
-the last line still said to Life, or null for no answer. One call on the `instant` tier, at most 3 seconds, never asked
-again, nothing kept (`readHeyLifeRequestEnd`, `host/status/hey-life-request-end.ts`; `SECURITY.md`, "What leaves the Mac").
+`lines`, the live words since the wake (1 to 200 lines, none blank, 6,000 characters in all), to `{intent, last}`:
+`intent` is `"request"` (with `last`, the number of the last line still said to Life), `"cancelled"` (spoken cancel),
+`"no_request"` (accidental wake), or null on no answer. One call on the `instant` tier, at most 3 seconds, never asked
+again, nothing kept (`readHeyLifeRequestEnd`, `host/status/hey-life-request-end.ts`; `SECURITY.md`, "What leaves the Mac"). The same reader also screens initial
+wake-word asks on the live and batch paths before running a main-session turn.
 
 ## today's screen
 

@@ -107,14 +107,24 @@ fun hasExcessiveLossOrRestart(
     return false
 }
 
+/** A wake cancel queued until the host acknowledges it (survives offline gaps and restarts). */
+@kotlinx.serialization.Serializable
+data class PendingWakeCancel(
+    val pairingId: String,
+    val wakeStartMs: Long,
+    val wroteAtMs: Long,
+    val cancelReason: String? = null,
+)
+
 /**
  * Live coordinator for Order V5b:
  * - Silence timer clock (`1200 ms`, gated on `MIN_SPOKEN_MS`) + max listening cap (`120 s`) run on coroutines even when
  *   the pendant sends nothing during silence.
- * - Polls live words and drives two-preview `HeyLifeRequestEnd` close, preserving `closed` through `sendVerified`.
+ * - Polls live words and drives two-preview `HeyLifeRequestEnd` close and spoken-cancel, preserving `closed` through
+ *   `sendVerified`.
  * - Runs a single 12 s `verifiedWords` attempt (never retried), branching on HTTP 503 `held`/`transcription_off`/`identity_busy`.
- * - Cancels in-flight verification when speech resumes before a close, notifies the host on unsent `×` cancel, and
- *   blocks auto-send on quiet-range overlap.
+ * - Cancels in-flight verification when speech resumes before a close, persists and retries host wake cancellations
+ *   (across all joined wakes), and blocks auto-send on quiet-range overlap.
  */
 class HeyLifeLiveCoordinator(
     private val scope: CoroutineScope,
@@ -127,10 +137,12 @@ class HeyLifeLiveCoordinator(
     private val isOnMainScreen: () -> Boolean = { false },
     private val audioWindow: suspend (startAfterMs: Long?, throughMs: Long?) -> HeyLifeAudioWindow? = { _, _ -> null },
     private val fetchWords: suspend (HeyLifeAudioWindow) -> HeyLifeWords? = { null },
-    private val fetchRequestEnd: suspend (List<String>) -> Int? = { null },
+    private val fetchRequestEnd: suspend (List<String>) -> HeyLifeRequestEndReading? = { null },
     private val fetchVerified: suspend (HeyLifeAudioWindow) -> HeyLifeVerified = { HeyLifeVerified() },
     private val sendVerified: suspend (HeyLifeVerifiedSend, onProgress: (HeyLifeSendOutcome) -> Unit) -> HeyLifeSendOutcome = { _, _ -> HeyLifeSendOutcome.Accepted },
-    private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long) -> Unit = { _, _ -> },
+    private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean = { _, _, _ -> true },
+    private val loadPendingCancels: () -> List<PendingWakeCancel> = { emptyList() },
+    private val savePendingCancels: (List<PendingWakeCancel>) -> Unit = {},
     private val stopTurn: suspend (askId: String, wakeStartMs: Long) -> Pair<Boolean, String?> = { _, _ -> false to null },
     private val emitCue: (HeyLifeCueRouter.Output) -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
@@ -145,6 +157,10 @@ class HeyLifeLiveCoordinator(
 
     private val _stopState = MutableStateFlow<HeyLifeStopState?>(null)
     val stopState: StateFlow<HeyLifeStopState?> = _stopState.asStateFlow()
+
+    private val pendingCancels = mutableListOf<PendingWakeCancel>()
+    private var cancelsLoaded = false
+    private var flushCancelsJob: Job? = null
 
     private var silenceJob: Job? = null
     private var noNewsJob: Job? = null
@@ -207,8 +223,10 @@ class HeyLifeLiveCoordinator(
     /** Reconciles thread entries carrying matching `wakeStart` (resolves pendant batch-fallback asks). */
     fun onThreadEntries(entries: List<HeyLifeThreadUpdate>, activePairingId: String?) {
         if (activePairingId == null || activePairingId != pairingId()) return
+        flushPendingCancels()
         val current = session.state ?: return
-        if (current.isFinal) return
+        val isSpokenCancelled = (current.phase as? HeyLifeState.Phase.Ended)?.reason == HeyLifeEnd.SpokenCancelled
+        if (current.isFinal && !isSpokenCancelled) return
         val match = entries
             .filter { abs(it.wakeStartMs - current.wakeStartMs) <= HeyLifeState.SAME_WAKE_WITHIN_MS }
             .maxByOrNull { it.entry } ?: return
@@ -238,11 +256,12 @@ class HeyLifeLiveCoordinator(
         if (current != null && current.isFinal) cancelJobs()
     }
 
-    /** Cancels an unsent wake (`×`), clears local UI immediately, and notifies the host so batch upload drops it. */
+    /** Cancels an unsent wake (`×`), clears local UI immediately, and persists/flushes host cancels for all wakes. */
     fun cancelAsk(): Boolean {
         val current = session.state ?: return false
         if (!current.canCancel) return false
-        val wakeStartMs = current.wakeStartMs
+        val activePairing = pairingId() ?: return false
+        val wakeStarts = session.activeWakeStartsMs()
         val cancelledAtMs = nowMs()
         if (!session.cancel()) return false
         cancelJobs()
@@ -252,8 +271,64 @@ class HeyLifeLiveCoordinator(
         continuationStartMs = null
         _stopState.value = null
         _state.value = null
-        scope.launch { runCatching { cancelTurn(wakeStartMs, cancelledAtMs) } }
+        enqueueCancels(activePairing, wakeStarts, cancelledAtMs, cancelReason = null)
         return true
+    }
+
+    /** Retries any persisted wake cancellations belonging to the active pairing. */
+    fun flushPendingCancels() {
+        ensureCancelsLoaded()
+        val activePairing = pairingId() ?: return
+        if (pendingCancels.none { it.pairingId == activePairing }) return
+        if (flushCancelsJob?.isActive == true) return
+        flushCancelsJob = scope.launch {
+            while (true) {
+                val next = pendingCancels.firstOrNull { it.pairingId == activePairing } ?: break
+                val delivered = try {
+                    cancelTurn(next.wakeStartMs, next.wroteAtMs, next.cancelReason)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    false
+                }
+                if (!delivered || pairingId() != activePairing) break
+                pendingCancels.remove(next)
+                persistCancels()
+            }
+        }
+    }
+
+    private fun ensureCancelsLoaded() {
+        if (cancelsLoaded) return
+        cancelsLoaded = true
+        pendingCancels.addAll(runCatching { loadPendingCancels() }.getOrDefault(emptyList()))
+    }
+
+    private fun enqueueCancels(
+        activePairing: String,
+        wakeStartsMs: List<Long>,
+        wroteAtMs: Long,
+        cancelReason: String?,
+    ) {
+        ensureCancelsLoaded()
+        var changed = false
+        for (wakeStartMs in wakeStartsMs) {
+            if (pendingCancels.none {
+                    it.pairingId == activePairing &&
+                        abs(it.wakeStartMs - wakeStartMs) <= HeyLifeState.SAME_WAKE_WITHIN_MS &&
+                        it.cancelReason == cancelReason
+                }
+            ) {
+                pendingCancels += PendingWakeCancel(activePairing, wakeStartMs, wroteAtMs, cancelReason)
+                changed = true
+            }
+        }
+        if (changed) persistCancels()
+        flushPendingCancels()
+    }
+
+    private fun persistCancels() {
+        runCatching { savePendingCancels(pendingCancels.toList()) }
     }
 
     /** Stops an accepted or sent Hey Life ask (`#5380`). */
@@ -280,6 +355,12 @@ class HeyLifeLiveCoordinator(
     /** Tears down all active jobs, cues, and state on unpair or re-pair. */
     fun onPairingChanged(activePairingId: String?) {
         cancelJobs()
+        flushCancelsJob?.cancel()
+        flushCancelsJob = null
+        ensureCancelsLoaded()
+        if (pendingCancels.removeAll { it.pairingId != activePairingId }) {
+            persistCancels()
+        }
         requestEnd.reset()
         cueRouter.clear()
         activeAskId = null
@@ -387,15 +468,28 @@ class HeyLifeLiveCoordinator(
                 requestEnd.forget()
                 return@launch
             }
-            val requestLines = requestEnd.answered(last, question)
-            val endMs = requestLines?.lastOrNull()?.endMs
-            if (endMs != null && endMs > wakeEndMs) {
-                closedThroughMs = endMs
-                if (session.finishListening(askId, activePairing, closed = true)) {
-                    cutAndVerify(askId, activePairing, closed = true, throughMs = endMs)
+            when (val outcome = requestEnd.answered(last, question)) {
+                is HeyLifeRequestEnd.Outcome.Close -> {
+                    val endMs = outcome.lines.lastOrNull()?.endMs
+                    if (endMs != null && endMs > wakeEndMs) {
+                        closedThroughMs = endMs
+                        if (session.finishListening(askId, activePairing, closed = true)) {
+                            cutAndVerify(askId, activePairing, closed = true, throughMs = endMs)
+                        }
+                    } else {
+                        askRequestEnd(askId, activePairing, wakeEndMs)
+                    }
                 }
-            } else {
-                askRequestEnd(askId, activePairing, wakeEndMs)
+                HeyLifeRequestEnd.Outcome.Cancelled -> {
+                    val wakes = session.onSpokenCancelled(askId, activePairing)
+                    if (wakes.isNotEmpty()) {
+                        cancelJobs()
+                        requestEnd.reset()
+                        publish(session.state)
+                        enqueueCancels(activePairing, wakes, nowMs(), cancelReason = "spoken_cancelled")
+                    }
+                }
+                null -> askRequestEnd(askId, activePairing, wakeEndMs)
             }
         }
     }

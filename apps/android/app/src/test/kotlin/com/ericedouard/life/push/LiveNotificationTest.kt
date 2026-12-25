@@ -116,6 +116,24 @@ class LiveNotificationTest {
         )
         assertFalse(ended.isOngoing)
         assertEquals("Ended", ended.shortChip)
+        assertEquals("Couldn’t finish", ended.title)
+
+        val spokenCancelled = LiveNotificationSnapshot.fromAsk(
+            "pair-1",
+            base.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.SpokenCancelled)),
+            5_000L,
+            6_000L,
+        )
+        assertEquals("Hey Life", spokenCancelled.title)
+        assertEquals("Hey Life was heard, but you cancelled it.", spokenCancelled.body)
+
+        val calmEntry = LiveNotificationSnapshot.fromEntry(
+            "pair-1",
+            entry(21, words = "", error = "Hey Life was heard, with no request for Life."),
+            6_000L,
+        )
+        assertEquals("Hey Life", calmEntry.title)
+        assertEquals("Hey Life was heard, with no request for Life.", calmEntry.body)
     }
 
     @Test fun syncEntriesUsesNewestUnsettledSkipsTerminalRepostAndClearsVanished() {

@@ -2,15 +2,17 @@ import Foundation
 import Glance
 import LifeWire
 
-/// What his × cancels on Life's side: a whole wake, or, once its request shows as sent, by him or from the
-/// recording, only the `rest`: what he said from there on, never the request or its answer.
-public struct HeyLifeCancel: Hashable, Sendable {
+/// What his × (or live spoken cancel) cancels on Life's side: a whole wake, or, once its request shows as sent, by him
+/// or from the recording, only the `rest`: what he said from there on, never the request or its answer.
+public struct HeyLifeCancel: Codable, Hashable, Sendable {
     public let wakeStart: Date
     public let rest: Date?
+    public let reason: String?
 
-    public init(wakeStart: Date, rest: Date?) {
+    public init(wakeStart: Date, rest: Date?, reason: String? = nil) {
         self.wakeStart = wakeStart
         self.rest = rest
+        self.reason = reason
     }
 }
 
@@ -546,22 +548,26 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// His × on `ask`: dismisses its ended notice, or stops what is still listening or being confirmed. Returns what the
-    /// host must cancel too, or nil for a notice. Once the request shows as sent, by him or from the recording, what follows
-    /// it is all that goes.
+    /// His × on `ask`: dismisses its ended notice, or stops what is still listening or being confirmed. Returns every
+    /// wake cancel the host must record (all joined wakes for a whole-ask cancel, or the single `rest` span once a
+    /// request already shows as sent), or empty for a notice.
     @discardableResult
-    public mutating func cancel(ask: UUID) -> HeyLifeCancel? {
+    public mutating func cancel(ask: UUID) -> [HeyLifeCancel] {
         guard let index = tracked.firstIndex(where: { $0.id == ask }),
             let active = tracked[index].active
-        else { return nil }
-        let onHost: HeyLifeCancel? =
+        else { return [] }
+        let onHost: [HeyLifeCancel] =
             switch active.kind {
             case .listening, .transcribing:
-                (active.wakeStart ?? tracked[index].followedWake).map {
-                    HeyLifeCancel(wakeStart: $0, rest: active.isContinuation ? tracked[index].restStart : nil)
+                if active.isContinuation {
+                    (active.wakeStart ?? tracked[index].followedWake).map {
+                        [HeyLifeCancel(wakeStart: $0, rest: tracked[index].restStart)]
+                    } ?? []
+                } else {
+                    Self.wholeAskCancels(of: tracked[index], activeWake: active.wakeStart, reason: nil)
                 }
             case .ended:
-                nil
+                []
             }
         if tracked[index].entries.isEmpty {
             noteEnding(of: tracked[index], why: "cancelled")
@@ -572,6 +578,47 @@ public struct HeyLifeAsks: Equatable, Sendable {
         }
         rebuildProjected()
         return onHost
+    }
+
+    /// Two consecutive live readings confirmed he cancelled `ask` in speech: ends the ask calmly as `.spokenCancelled`
+    /// and returns every wake cancel to propagate to the host with `reason: "spoken_cancelled"`.
+    @discardableResult
+    public mutating func spokenCancelled(ask: UUID) -> [HeyLifeCancel] {
+        guard let index = tracked.firstIndex(where: { $0.id == ask }),
+            var active = tracked[index].active,
+            !active.isContinuation,
+            active.kind == .listening || active.kind == .transcribing
+        else { return [] }
+        let cancels = Self.wholeAskCancels(
+            of: tracked[index], activeWake: active.wakeStart, reason: "spoken_cancelled")
+        active.kind = .ended(.spokenCancelled)
+        active.level = nil
+        active.activeSpeechEnd = nil
+        active.checkWait = nil
+        tracked[index].active = active
+        tracked[index].windowClosed = true
+        rebuildProjected()
+        return cancels
+    }
+
+    /// Every uncovered wake of `item` (or `activeWake` if `wakes` is empty) as a whole-wake cancel.
+    private static func wholeAskCancels(
+        of item: TrackedAsk, activeWake: Date?, reason: String?
+    ) -> [HeyLifeCancel] {
+        let coveredEnd = item.maxCoveredEnd
+        let uncovered = item.wakes.filter { wake in
+            guard let coveredEnd else { return true }
+            return wake.start > coveredEnd.addingTimeInterval(Self.matchTolerance)
+        }
+        let starts: [Date]
+        if !uncovered.isEmpty {
+            starts = uncovered.map(\.start)
+        } else if let wake = activeWake ?? item.followedWake {
+            starts = [wake]
+        } else {
+            starts = []
+        }
+        return starts.map { HeyLifeCancel(wakeStart: $0, rest: nil, reason: reason) }
     }
 
     /// Quietly clears a `.transcribing` wake that was held by a quiet range (no error card, no host cancel needed).
@@ -951,6 +998,13 @@ public struct HeyLifeAsks: Equatable, Sendable {
         }
 
         guard var active = ask.active else { return }
+
+        // A server-recorded quiet entry for a wake already ended locally as `.spokenCancelled` replaces the local notice
+        // cleanly without double-surfacing (even when the server entry carries no audio coverage).
+        if case .ended(.spokenCancelled) = active.kind, case .entryEnded = nextPhase {
+            ask.active = nil
+            return
+        }
 
         guard let coverage = incomingCoverage else {
             // Missing coverage cannot clear newer speech, ranged preview snapshots, continuations, or extra wakes.

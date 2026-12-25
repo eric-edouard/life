@@ -336,7 +336,9 @@ class Store(private val context: Context) {
             }.getOrNull()
         },
         sendVerified = { send, onProgress -> heyLifeAskTransport.sendVerified(send, onProgress) },
-        cancelTurn = { wakeStartMs, wroteAtMs -> heyLifeAskTransport.cancelTurn(wakeStartMs, wroteAtMs) },
+        cancelTurn = { wakeStartMs, wroteAtMs, cancelReason ->
+            heyLifeAskTransport.cancelTurn(wakeStartMs, wroteAtMs, cancelReason)
+        },
         stopTurn = { _, wakeStartMs -> heyLifeAskTransport.stopTurn(wakeStartMs) },
     )
 

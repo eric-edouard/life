@@ -9,7 +9,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 | Voice | which live frames are speech: the voice check's word (Silero), never loudness | Kit `HeyLife/HeyLifeVoice.swift` |
 | Speech end | the rule: 1.2 s with no voice ends it; both numbers live here | Kit `Glance/HeyLifeSpeechEnd.swift` |
 | Live words | the audio kept in memory, his words as he speaks | Kit `AudioPipeline/HeyLifeLiveWords.swift` |
-| Request end, read | which line is the last still said to Life, by his provider's fastest model | `apps/server/src/host/status/hey-life-request-end.ts` |
+| Request end, read | whether the wake is a request (and its last line), a spoken cancel, or no request, by his provider's fastest model | `apps/server/src/host/status/hey-life-request-end.ts` |
 | Request end, weighed | what his phone asks, and when two answers close the ask | Kit `HeyLife/HeyLifeRequestEnd.swift` |
 | Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/HeyLifeAsks.swift` |
 | Outside Life | leads Life's Live Activity, else a notification | Kit `Glance/HeyLifeOutside.swift` (the rules), `apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift` (carries them out on `LifeActivityHost`) |
@@ -43,16 +43,20 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   (`LifeThread.isStillListening`, read from the ask itself, no timer of its own). It goes with that window, and at once on
   ×, Stop, a close, a new "Hey Life", a lost pendant or Hey Life switched off; a dictation, sound this phone plays out loud or a paused pendant hides it.
   The Live Activity never says it: iOS can suspend the app and draw the end late.
-- × while his phone shows no request sent yet cancels the whole wake. Once it shows one, sent by him or from the
+- × while his phone shows no request sent yet cancels the whole wake (every joined wake in the ask, persisted and retried until the computer acknowledges it), so the recording never follows up on it even when a diarized turn starts just before the phone's `wakeStart`. Once it shows one, sent by him or from the
   recording, × drops only the rest: what he said from the end of that request to the ×. The request keeps running and
   keeps its answer. The computer keeps a mark for that span alone, so neither a late follow-up nor a recording asks those
   words; a recording's other turns are still asked.
   Turns count by when they start: one that starts within 1 s before the dropped part is held with it, and one that starts
   earlier is asked whole, dropped words and all.
 - Two rules end an ask, side by side. Quiet cuts it, and he may speak on: that is a follow-up. Two readings of the request
-  end in a row, from two previews, that name the same line with words after it **close** it at that line's end. No answer,
-  null, a late one or no network closes nothing. A follow-up is never read this way: Life gets it whole
-  and is told it may hold words for someone near him (`ASIDE`), so nothing he said is dropped before Life judges it.
+  end in a row, from two previews, that name the same line with words after it **close** it at that line's end; two
+  `"cancelled"` readings in a row end it calmly as a spoken cancel without sending it (and mark every joined wake on the
+  computer with `cancelReason: "spoken_cancelled"`). Initial wake-word asks on both the live and batch paths also run the
+  same instant-tier check before a main-session turn, surfacing a calm quiet thread note (`kind = "wake_dismissed"`) when
+  cancelled in speech or heard with no request. No answer, null, a late one or no network closes or cancels nothing
+  (fail-open). A follow-up is never read this way: Life gets it whole and is told it may hold words for someone near him
+  (`ASIDE`), so nothing he said is dropped before Life judges it.
 - A line's borders are where earlier previews' audio ended, so a line heard twice is the same stretch of time even when its
   words were corrected.
 - Nothing said after a close is Life's: no follow-up, no live words, nothing from the recording. That includes a condition
