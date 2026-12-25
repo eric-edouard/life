@@ -1492,9 +1492,6 @@
     },
     "typescript/no-unsafe-return": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "apps/server/src/core/embedder.test.ts": {
@@ -2326,9 +2323,6 @@
   "apps/server/src/host/commands/settings-command.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 4
     }
   },
   "apps/server/src/host/commands/sign-in-command.ts": {
@@ -2608,20 +2602,6 @@
       "count": 1
     }
   },
-  "apps/server/src/host/http/mcp-descriptions.test.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 3
-    },
-    "typescript/no-unsafe-call": {
-      "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 3
-    }
-  },
   "apps/server/src/host/http/mcp-design-catalog.test.ts": {
     "typescript/no-unsafe-argument": {
       "count": 1
@@ -2790,37 +2770,8 @@
       "count": 1
     }
   },
-  "apps/server/src/host/http/mcp.test.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 3
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 9
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 42
-    },
-    "typescript/no-unsafe-call": {
-      "count": 6
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 68
-    },
-    "typescript/no-unsafe-return": {
-      "count": 14
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 3
-    }
-  },
   "apps/server/src/host/http/mcp.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
       "count": 1
     }
   },
@@ -2930,11 +2881,6 @@
       "count": 2
     }
   },
-  "apps/server/src/host/http/tools/life-status-tools.ts": {
-    "require-await": {
-      "count": 2
-    }
-  },
   "apps/server/src/host/http/tools/matter-tools.test.ts": {
     "typescript/no-unsafe-argument": {
       "count": 1
@@ -3022,17 +2968,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 7
-    }
-  },
-  "apps/server/src/host/http/tools/pairing-tools.test.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 4
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 5
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "apps/server/src/host/http/tools/reads-cannot-write.test.ts": {
@@ -3225,9 +3160,6 @@
     },
     "typescript/no-unsafe-return": {
       "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 15
     }
   },
   "apps/server/src/host/life-thread/life-thread.ts": {
@@ -7351,11 +7283,6 @@
       "count": 2
     }
   },
-  "apps/server/src/models/providers/api-engines.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 2
-    }
-  },
   "apps/server/src/models/providers/api-routes.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 7
@@ -9809,13 +9736,10 @@
   },
   "apps/voice-server/src/store/diagnostics.ts": {
     "typescript/no-unnecessary-condition": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 9
     }
   },
   "apps/voice-server/src/store/error-reporting.ts": {
@@ -10931,9 +10855,6 @@
     },
     "typescript/no-unnecessary-condition": {
       "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 2
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
