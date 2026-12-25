@@ -133,11 +133,13 @@ fun SetupScreen(app: App) {
     }
 
     LaunchedEffect(walk) {
+        val notificationsLit = walk.lights(SetupPage.Notifications, since = previousWalk)
         val celebrated = listOf(
             SetupPage.Health, SetupPage.Notifications, SetupPage.Place,
             SetupPage.Past, SetupPage.Pendant, SetupPage.Voice, SetupPage.Chats,
         ).any { walk.lights(it, since = previousWalk) }
         if (celebrated) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (notificationsLit) app.store.scope.launch { showFirstNotification(app) }
         previousWalk = walk
     }
 
@@ -274,18 +276,7 @@ fun SetupScreen(app: App) {
                             isLit = isLit,
                             leave = onLeave,
                         )
-                        SetupPage.Backup -> ComputerMomentPage(
-                            app = app,
-                            words = ComputerMomentWords(
-                                title = "Keep a spare copy",
-                                lead = "It’s locked on your computer first.\nOnly you can open it.",
-                                doneTitle = "Backup is on",
-                                doneLead = "The first copy is made tonight.\nSave the recovery key your computer shows.",
-                            ),
-                            stepId = "backup",
-                            isLit = isLit,
-                            leave = onLeave,
-                        )
+                        SetupPage.Backup -> BackupPage(app, isLit, onLeave)
                         SetupPage.Past -> PastPage(app, walk, isLit, onLeave)
                         SetupPage.Answers -> ComputerMomentPage(
                             app = app,

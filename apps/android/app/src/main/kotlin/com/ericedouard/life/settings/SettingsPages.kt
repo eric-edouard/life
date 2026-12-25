@@ -100,7 +100,15 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, "Voice recognition", "Does Life know your voice?", SettingsAsk.of(SettingsArea.Pendant)) { VoiceRecognitionRows(app, it) }
     SettingsPath.ComputerSleep -> SettingsFrame(app, "Computer sleep", "When can it sleep?", SettingsAsk.of(SettingsArea.Computer)) { SleepRows(app, it) }
     SettingsPath.ComputerSetup ->
-        SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) { SetupRows(app, it) }
+        SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) {
+            SetupRows(app, it)
+            if (!app.setup.isInterviewAsked) {
+                SettingsRow("Start setup interview", "Tell Life what matters most right now") {
+                    app.setup.askInterview()
+                    app.pages.closeAll(com.ericedouard.life.shell.Tab.Life)
+                }
+            }
+        }
     SettingsPath.Updates -> UpdatesPage(app)
     SettingsPath.Vault -> SavedLoginsPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
