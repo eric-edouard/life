@@ -9,7 +9,7 @@ import { readUnitDays } from "../units/read-units";
 import { isDirect, kindOf, SOURCES, sourceOf } from "../units/sources";
 import type { Resolve } from "../units/units";
 import { oneToOnePersonOf, UNKNOWN } from "../units/units";
-import type { People } from "./read-people";
+import type { People } from "./people-types";
 import type { TitledChat } from "./titled-chats";
 
 // A person's units, as the index files them: the one way a reader finds what someone said, wrote or was heard in (the

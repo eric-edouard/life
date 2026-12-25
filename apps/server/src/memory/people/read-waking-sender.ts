@@ -11,7 +11,7 @@ import { OWNER } from "../identity/read-truth";
 import { parseRef } from "../refs/refs";
 import { readMessageById } from "../units/message-by-id";
 import type { HandleFrom } from "../units/units";
-import type { People } from "./read-people";
+import type { People } from "./people-types";
 
 /** Who sent what woke a matter, where and when, read from the stored message or recorded turn: facts, never a model's. */
 export interface WakingSender {

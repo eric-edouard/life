@@ -45,7 +45,7 @@ import { meant, readPeople } from "../../memory/people/read-people";
 import { latestInUseOf } from "../../memory/refs/refs";
 import { dayNow, localDate, localTime } from "../../memory/time/zone-store";
 import { sourceOf } from "../../memory/units/sources";
-import { readLiveUnits } from "../../memory/units/units";
+import { readLiveUnits } from "../../memory/units/unit-lines";
 import { activeWaitsOfMatter } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 import { hasMessageKeys } from "../../records/registered-agent";

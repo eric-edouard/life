@@ -34,6 +34,7 @@ import {
   readUnresolved,
 } from "./inferred-people";
 import { readPeopleStamp } from "./people-stamp";
+import type { People } from "./people-types";
 import {
   authorFrom,
   foldsOf,
@@ -173,7 +174,7 @@ export const peopleStampOf = (people: People) => stampOfPeople.get(people);
 const withPicturesOnce = (
   { base, parties }: Awaited<ReturnType<typeof readPeopleUncached>>,
   stamp: string
-) => {
+): People => {
   // The pictures, read once for every party and picture choice this read gives.
   let pictureIndex: PictureIndex | undefined;
   const readPicturesOnce = () => {
@@ -331,7 +332,7 @@ export function aboutNow(
 /** An observation as readers get it (`aboutNow`). */
 export type Shown = ReturnType<typeof aboutNow>[number];
 
-export type People = Awaited<ReturnType<typeof readPeople>>;
+export type { People } from "./people-types";
 
 /**
  * The refusal for a name no one goes by, in one line, with who it could be (`candidatesFor`) by whole name and id:

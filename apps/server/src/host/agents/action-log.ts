@@ -32,7 +32,8 @@ import {
   CORRECTIONS,
   LEDGER,
 } from "../../memory/store/memory-paths";
-import { clip, turnsWithDeletedTwin } from "../../memory/units/units";
+import { turnsWithDeletedTwin } from "../../memory/units/unit-words";
+import { clip } from "../../memory/units/units";
 import { AppointmentEvent } from "../../records/appointment-event";
 import { Correction } from "../../records/correction";
 import { isListed, LedgerEntry, stands } from "../../records/ledger-entry";

@@ -12,12 +12,12 @@ import { isDirect, SOURCES, sourceOf } from "../units/sources";
 import { unitLines } from "../units/unit-lines";
 import type { Message } from "../units/units";
 import { conversationKeyOf, oneLineOf, UNKNOWN } from "../units/units";
+import type { People } from "./people-types";
 import {
   chatUnitsFor,
   groupChatUnitsFor,
   readPersonUnits,
 } from "./person-units";
-import type { People } from "./read-people";
 import { samePersonPairOf } from "./same-person";
 
 // The network identity (docs/glossary.md): who a person check is about as their messaging network shows them, read from

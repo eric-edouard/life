@@ -10,7 +10,7 @@ import {
   enabledSources,
   readySources,
 } from "../memory/units/sources";
-import { callSpanOf } from "../memory/units/units";
+import { callSpanOf } from "../memory/units/unit-lines";
 import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/shared/contract";
