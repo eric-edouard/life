@@ -60,7 +60,51 @@ fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError
         openQuestions = root.orNull<Set<Int>>("openQuestions").orEmpty(),
         setupTurnedOff = root.orNull<Set<String>>("setupTurnedOff").orEmpty(),
         matchedEntryId = root.orNull("matchedEntryId"),
+        mainSession = root.orNull("mainSession"),
     )
+}
+
+/** Main session snapshot carried on the first page of `read_life_conversation` (`MainSessionStatus`, #5398). */
+@Serializable data class MainSessionStatus(
+    val provider: String? = null,
+    val providerName: String? = null,
+    val model: String? = null,
+    val effort: String? = null,
+    val compacting: Boolean = false,
+    val working: Boolean = false,
+    val context: ContextUsage? = null,
+    val cache: CacheStatus? = null,
+    val pendingSwitch: SwitchState? = null,
+) {
+    @Serializable data class ContextUsage(
+        val usedTokens: Int,
+        val maxTokens: Int? = null,
+        val autoCompactThreshold: Int? = null,
+    )
+
+    @Serializable(with = CacheState.Reader::class)
+    enum class CacheState(override val wire: String) : WireWord {
+        WARM("warm"), EXPIRING("expiring"), EXPIRED("expired"),
+        LIKELY_WARM("likely_warm"), LIKELY_COLD("likely_cold"),
+        UNCERTAIN("uncertain"), WORKING("working"), FRESH("fresh"),
+        SWITCHING("switching"), NEW("new"), OFFLINE("offline"),
+        UPDATING("updating"), MULTIPLE("multiple"), UNKNOWN("unknown");
+
+        object Reader : WireWordReader<CacheState>("MainSessionStatus.CacheState", entries, UNKNOWN)
+    }
+
+    @Serializable data class CacheStatus(
+        val state: CacheState = CacheState.UNKNOWN,
+        val expiresAt: WireInstant? = null,
+        val ttlMs: Int? = null,
+        val completedAt: WireInstant? = null,
+        val forecast: List<Estimate>? = null,
+        val cachedPercent: Int? = null,
+    ) {
+        @Serializable data class Estimate(val minute: Int, val state: CacheState = CacheState.UNKNOWN)
+    }
+
+    @Serializable data class SwitchState(val status: String? = null, val target: String, val reason: String)
 }
 
 /** One page of `read_life_conversation`: his thread's entries and the cards Life asks him, the newest with every open one. */
@@ -77,6 +121,8 @@ data class ThreadPage(
     val setupTurnedOff: Set<String> = emptySet(),
     /** Set when queried by `pushId`: the exact `thread_entry.id` matched by that push (`told_now` included). */
     val matchedEntryId: Int? = null,
+    /** Main session status snapshot on the first page (`#5398`). */
+    val mainSession: MainSessionStatus? = null,
 ) {
     private val byRef = cards.associateBy { it.ref }
 

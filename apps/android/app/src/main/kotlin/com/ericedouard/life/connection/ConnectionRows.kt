@@ -65,7 +65,10 @@ fun ConnectionRows(app: App, half: Half) {
     }
     PlainRow("Address", address)
     remember(address) { app.fingerprint(half) }?.let { PlainRow("Encrypted link", it) }
-    if (half == Half.Life) AnswersWaiting(app) else RecordingsWaiting(app)
+    if (half == Half.Life) {
+        AnswersWaiting(app)
+        RefusedEdits(app)
+    } else RecordingsWaiting(app)
     Pill(if (isChecking) "Checking…" else "Check now", primary = found?.reason != null, Modifier.inset.padding(vertical = 4.dp)) {
         isAsked = true
         if (isChecking) return@Pill
@@ -81,6 +84,19 @@ fun ConnectionRows(app: App, half: Half) {
 private fun AnswersWaiting(app: App) {
     val queued by app.store.answers.queued.collectAsStateWithLifecycle()
     if (queued.isNotEmpty()) PlainRow("Your answers to send", "${queued.size}")
+}
+
+@Composable
+private fun RefusedEdits(app: App) {
+    val model = app.store.settingsModel
+    val view = model.view
+    for ((key, why) in model.refusedEdits) {
+        val label = view?.setting(key)?.label ?: key
+        PlainRow("Edit refused: $label", why, isFlagged = true)
+        Pill("Dismiss", primary = false, Modifier.inset.padding(bottom = 4.dp)) {
+            model.dismissRefusal(key)
+        }
+    }
 }
 
 /** What the pendant recorded and his computer doesn't have yet, and why. */

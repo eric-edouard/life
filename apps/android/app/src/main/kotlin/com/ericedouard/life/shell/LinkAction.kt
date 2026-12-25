@@ -8,8 +8,13 @@ import java.net.URLDecoder
 /** A screen a `life://open?screen=` link opens. An unknown name is no link, so it never closes what he has open. */
 sealed interface ScreenLink {
     data object Thread : ScreenLink
+    data object Talk : ScreenLink
     data object Share : ScreenLink
     data object Pendant : ScreenLink
+    data object PendantPair : ScreenLink
+    data object PendantLight : ScreenLink
+    data object AgentWork : ScreenLink
+    data object ComputerScreen : ScreenLink
     data object Voices : ScreenLink
     data object Messaging : ScreenLink
 
@@ -26,8 +31,13 @@ sealed interface ScreenLink {
 
         fun of(raw: String): ScreenLink? = when (raw) {
             "thread" -> Thread
+            "talk" -> Talk
             "share" -> Share
             "pendant" -> Pendant
+            "pendant/pair" -> PendantPair
+            "pendant/light" -> PendantLight
+            "agent-work" -> AgentWork
+            "computer-screen" -> ComputerScreen
             "voices" -> Voices
             "messaging" -> Messaging
             "settings" -> Settings(null)

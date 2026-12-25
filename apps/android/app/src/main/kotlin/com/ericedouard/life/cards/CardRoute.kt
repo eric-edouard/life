@@ -35,6 +35,7 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RatingMark
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
@@ -45,6 +46,9 @@ import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.people.NetworkIdentityRow
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -101,6 +105,7 @@ data class CardPage(val ref: String) : Page {
         PageFrame(app, "From Life", field = { AskField(
             app, AskedFrom(open = activeRef, title = ask?.title?.take(500)),
             prompt = if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
+            isSendBlocked = phase == CardLoadPhase.Loading,
         )
     }) { padding ->
             ScrollingColumn(padding) {
@@ -177,6 +182,9 @@ data class CardPage(val ref: String) : Page {
                             api = app.store::api,
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                             adminRuns = app.store.adminRuns,
+                            onSignInNetwork = { net ->
+                                app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
+                            },
                             draftEdits = app.draftEdits,
                             onCommitEdit = { app.commitDraftEdit() },
                         )

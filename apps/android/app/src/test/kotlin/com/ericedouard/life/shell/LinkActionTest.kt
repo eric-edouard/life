@@ -77,7 +77,9 @@ class LinkActionTest {
 
     @Test fun screenLinksParseTypedDestinationsAndIgnoreUnknownNames() {
         val screens = mapOf(
-            "thread" to ScreenLink.Thread, "share" to ScreenLink.Share, "pendant" to ScreenLink.Pendant,
+            "thread" to ScreenLink.Thread, "talk" to ScreenLink.Talk, "share" to ScreenLink.Share,
+            "pendant" to ScreenLink.Pendant, "pendant/pair" to ScreenLink.PendantPair, "pendant/light" to ScreenLink.PendantLight,
+            "agent-work" to ScreenLink.AgentWork, "computer-screen" to ScreenLink.ComputerScreen,
             "voices" to ScreenLink.Voices, "messaging" to ScreenLink.Messaging, "settings" to ScreenLink.Settings(null),
             "settings/connection" to ScreenLink.Settings("connection"), "entry/12" to ScreenLink.Entry(12),
         )

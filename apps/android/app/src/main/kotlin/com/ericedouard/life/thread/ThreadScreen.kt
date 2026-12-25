@@ -545,8 +545,12 @@ private fun ToBottom(list: LazyListState, modifier: Modifier, go: () -> Unit) {
 @Composable
 private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean = false) {
     val problem = app.thread.problem
+    // Leave room under the standing connection toast when Life is out of reach (#5406).
+    val toastClearance = if (app.thread.outOfReachSince != null) 56.dp else 0.dp
     Column(
-        Modifier.fillMaxSize().padding(padding).padding(20.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+        Modifier.fillMaxSize().padding(padding).padding(top = toastClearance).padding(20.dp),
+        Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        Alignment.CenterHorizontally,
     ) {
         when {
             isLoadingEntry && problem == null -> {
