@@ -3,9 +3,11 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import type { Send } from "../platform/browser-pipe";
 
-// What a worker may do with his signed-in browser (PR C of the Vault plan): read the page it shows, open another page of
-// the card's exact origin by a GET, and save one file of that origin. Nothing types, clicks or submits; nothing hands
-// over a cookie, the profile or the browser itself. Every read checks the page is still on the card's origin first.
+// What a worker may do with his signed-in browser (the Vault plan): read the page it shows, open another page of the
+// card's exact origin by a GET, save one file of that origin, and — only when his sign-in card granted `interactive` —
+// click, type into non-password fields, select options, or press keys on that exact origin. Nothing reads a field's
+// value, touches a password input, or hands over a cookie, the profile or the browser itself. Every read and act checks
+// the page is still on the card's origin first.
 
 /** The signed-in browser's page, as this module drives it. */
 interface SignedInPage {
@@ -15,14 +17,33 @@ interface SignedInPage {
   readonly session: string;
 }
 
+/** One visible interactive control stamped with `data-life-ref` on an interactive sign-in card (never a password or value). */
+interface ShownElement {
+  checked?: boolean | undefined;
+  disabled?: boolean | undefined;
+  label: string;
+  ref: string;
+  role?: string | undefined;
+  tag: string;
+  type?: string | undefined;
+}
+
 /** What the page shows: never a field's value, a script or a style. */
 interface ShownPage {
+  elements?: ShownElement[] | undefined;
   links: { href: string; text: string }[];
   text: string;
   title: string;
   truncated: boolean;
   url: string;
 }
+
+/** One bounded interactive action on an interactive sign-in browser. */
+type SiteAct =
+  | { kind: "click"; ref: string }
+  | { key: "Enter" | "Escape" | "Tab"; kind: "press" }
+  | { kind: "select"; ref: string; value: string }
+  | { kind: "type"; ref: string; text: string };
 
 /** A file the page fetched from its own origin. */
 interface FetchedFile {
@@ -36,6 +57,8 @@ class OffSite extends Error {}
 const TEXT_CHARS = 40_000;
 const LINK_COUNT = 200;
 const LINK_TEXT_CHARS = 200;
+const ELEMENT_COUNT = 200;
+const ELEMENT_LABEL_CHARS = 120;
 const SAVE_BYTES = 10 * 1024 * 1024;
 /** Bytes read back per call: 512 KiB of base64. */
 const CHUNK_BYTES = 393_216;
@@ -45,11 +68,22 @@ const HTTPS = "https:";
 /** Chrome's own page for a load the guard refused: no site's words, nothing to read. */
 const REFUSED_PAGE = "chrome-error:";
 
+const KEY_CODES: Record<
+  "Enter" | "Escape" | "Tab",
+  { code: string; keyCode: number }
+> = {
+  Enter: { code: "Enter", keyCode: 13 },
+  Escape: { code: "Escape", keyCode: 27 },
+  Tab: { code: "Tab", keyCode: 9 },
+};
+
 /**
  * The page's visible words and its visible links to its own https origin, in one walk from the body: inputs, scripts,
  * styles, editable and hidden parts left out of both, a link's words being the walk's own words inside it.
+ * When `includeElements` is true (interactive sign-in cards only), also stamps visible non-password interactive controls
+ * with `data-life-ref` and returns their metadata without ever reading any field's value.
  */
-const READ_SHOWN = `(() => {
+const readShownScript = (includeElements: boolean): string => `(() => {
   const skip = new Set(["INPUT", "TEXTAREA", "SELECT", "OPTION", "SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "IFRAME", "OBJECT", "EMBED", "CANVAS", "SVG"]);
   const own = location.origin;
   const isOwn = (href) => { try { const u = new URL(href); return u.protocol === "https:" && u.origin === own; } catch { return false; } };
@@ -70,10 +104,52 @@ const READ_SHOWN = `(() => {
   };
   if (document.body) walk(document.body);
   const clean = text.replace(/[ \\t]*\\n[\\s]*/g, "\\n").trim();
-  return { links, ready: document.readyState === "complete", text: clean.slice(0, ${TEXT_CHARS}), title: document.title, truncated: clean.length > ${TEXT_CHARS}, url: location.href };
+  const base = { links, ready: document.readyState === "complete", text: clean.slice(0, ${TEXT_CHARS}), title: document.title, truncated: clean.length > ${TEXT_CHARS}, url: location.href };
+  if (!${includeElements ? "true" : "false"}) return base;
+  for (const old of document.querySelectorAll("[data-life-ref]")) old.removeAttribute("data-life-ref");
+  const roles = new Set(["button", "link", "checkbox", "radio", "tab", "menuitem", "option", "switch", "combobox"]);
+  const selector = "button, a[href], input, textarea, select, [role]";
+  const elements = [];
+  let idx = 0;
+  for (const el of document.querySelectorAll(selector)) {
+    if (elements.length >= ${ELEMENT_COUNT}) break;
+    const tag = el.tagName.toLowerCase();
+    const role = (el.getAttribute("role") || "").toLowerCase();
+    if (tag !== "button" && tag !== "a" && tag !== "input" && tag !== "textarea" && tag !== "select" && !roles.has(role)) continue;
+    const inputType = tag === "input" ? (el.type || "text").toLowerCase() : undefined;
+    if (inputType === "password" || inputType === "hidden") continue;
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (s.display === "none" || s.visibility === "hidden" || r.width <= 0 || r.height <= 0) continue;
+    idx += 1;
+    const ref = "e" + idx;
+    el.setAttribute("data-life-ref", ref);
+    const aria = el.getAttribute("aria-label") || "";
+    const labelledBy = (el.labels && el.labels[0] ? el.labels[0].innerText : "") || "";
+    const placeholder = el.getAttribute("placeholder") || "";
+    const inner = tag === "input" || tag === "textarea" || tag === "select" ? "" : (el.innerText || "");
+    const label = (aria || labelledBy || inner || placeholder || el.getAttribute("name") || "").replace(/\\s+/g, " ").trim().slice(0, ${ELEMENT_LABEL_CHARS});
+    const item = { label, ref, tag };
+    if (role) item.role = role;
+    if (inputType) item.type = inputType;
+    if (el.disabled === true || el.getAttribute("aria-disabled") === "true") item.disabled = true;
+    if (typeof el.checked === "boolean" && (inputType === "checkbox" || inputType === "radio")) item.checked = el.checked;
+    elements.push(item);
+  }
+  return { ...base, elements };
 })()`;
 
+const ShownElementSchema = z.object({
+  checked: z.boolean().optional(),
+  disabled: z.boolean().optional(),
+  label: z.string(),
+  ref: z.string(),
+  role: z.string().optional(),
+  tag: z.string(),
+  type: z.string().optional(),
+});
 const Shown = z.object({
+  elements: z.array(ShownElementSchema).optional(),
   links: z.array(z.object({ href: z.string(), text: z.string() })),
   ready: z.boolean(),
   text: z.string(),
@@ -83,6 +159,16 @@ const Shown = z.object({
 });
 const ShownResult = z.object({ result: z.object({ value: Shown }) });
 const Navigated = z.object({ errorText: z.string().optional() });
+const ActionResult = z.object({
+  result: z.object({
+    value: z.union([
+      z.object({ ok: z.literal(true) }),
+      z.object({ error: z.string() }),
+    ]),
+  }),
+});
+const NodeId = z.object({ nodeId: z.number() });
+const DocumentRoot = z.object({ root: NodeId });
 const Fetched = z.union([
   z.object({ error: z.string() }),
   z.object({ size: z.number(), type: z.string() }),
@@ -118,9 +204,12 @@ const evaluate = (
  * script going elsewhere) is refused here too, the browser kept; any other page off the card's origin throws `OffSite`.
  */
 const readNow = async (
-  p: SignedInPage
+  p: SignedInPage,
+  includeElements = false
 ): Promise<ShownPage & { ready: boolean }> => {
-  const shown = ShownResult.parse(await evaluate(p, READ_SHOWN)).result.value;
+  const shown = ShownResult.parse(
+    await evaluate(p, readShownScript(includeElements))
+  ).result.value;
   if (shown.url.startsWith(REFUSED_PAGE)) {
     throw new Error(
       "Life refused a page of another site there: open a page of the card's site again."
@@ -134,10 +223,11 @@ const readNow = async (
 
 /** What the page shows now, or undefined for a read torn by a navigation (its context gone): read again. */
 const readSteady = async (
-  p: SignedInPage
+  p: SignedInPage,
+  includeElements = false
 ): Promise<(ShownPage & { ready: boolean }) | undefined> => {
   try {
-    return await readNow(p);
+    return await readNow(p, includeElements);
   } catch (error: unknown) {
     if (error instanceof OffSite || p.isClosed()) {
       throw error;
@@ -150,12 +240,15 @@ const readSteady = async (
 };
 
 /** What the page shows once loaded and read the same twice, or the last read after `SETTLE_MS`. */
-const readShown = async (p: SignedInPage): Promise<ShownPage> => {
+const readShown = async (
+  p: SignedInPage,
+  includeElements = false
+): Promise<ShownPage> => {
   const until = clock().getTime() + SETTLE_MS;
-  let last = await readNow(p);
+  let last = await readNow(p, includeElements);
   while (clock().getTime() < until) {
     await sleep(POLL_MS);
-    const next = await readSteady(p);
+    const next = await readSteady(p, includeElements);
     if (next === undefined) {
       continue;
     }
@@ -175,7 +268,11 @@ const readShown = async (p: SignedInPage): Promise<ShownPage> => {
 };
 
 /** Opens `url`, a page of the card's origin, by a top-level GET, and reads it. */
-const openOnSite = async (p: SignedInPage, url: string): Promise<ShownPage> => {
+const openOnSite = async (
+  p: SignedInPage,
+  url: string,
+  includeElements = false
+): Promise<ShownPage> => {
   const { errorText } = Navigated.parse(
     await p.send("Page.navigate", { url }, p.session)
   );
@@ -184,7 +281,128 @@ const openOnSite = async (p: SignedInPage, url: string): Promise<ShownPage> => {
       `the page did not open (${errorText}): a page elsewhere is refused.`
     );
   }
-  return await readShown(p);
+  return await readShown(p, includeElements);
+};
+
+/** Visibility and non-password guard shared by click/type/select scripts. */
+const ELEMENT_GUARD = `
+  if (location.origin !== origin) return { error: "the page left the card's site" };
+  const el = document.querySelector('[data-life-ref="' + ref + '"]');
+  if (!el) return { error: "element " + ref + " is no longer on the page: read the page again" };
+  const s = getComputedStyle(el);
+  const r = el.getBoundingClientRect();
+  if (s.display === "none" || s.visibility === "hidden" || r.width <= 0 || r.height <= 0) return { error: "element " + ref + " is not visible" };
+  if (el.disabled === true || el.getAttribute("aria-disabled") === "true") return { error: "element " + ref + " is disabled" };
+  if (el.tagName === "INPUT" && (el.type || "").toLowerCase() === "password") return { error: "refused: password fields are never touched by an agent" };
+`;
+
+const clickScript = (origin: string, ref: string): string => `(() => {
+  const origin = ${JSON.stringify(origin)};
+  const ref = ${JSON.stringify(ref)};
+  ${ELEMENT_GUARD}
+  if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center", inline: "center" });
+  el.click();
+  return { ok: true };
+})()`;
+
+const typeFocusCheckScript = (origin: string, ref: string): string => `(() => {
+  const origin = ${JSON.stringify(origin)};
+  const ref = ${JSON.stringify(ref)};
+  ${ELEMENT_GUARD}
+  const tag = el.tagName;
+  if (tag !== "INPUT" && tag !== "TEXTAREA") return { error: "element " + ref + " is not a text input" };
+  const t = tag === "INPUT" ? (el.type || "text").toLowerCase() : "textarea";
+  if (t === "password" || t === "hidden" || t === "file") return { error: "refused: cannot type into " + t + " input" };
+  if (document.activeElement !== el) return { error: "focus moved away from " + ref + " before typing" };
+  el.value = "";
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  return { ok: true };
+})()`;
+
+const selectScript = (
+  origin: string,
+  ref: string,
+  value: string
+): string => `(() => {
+  const origin = ${JSON.stringify(origin)};
+  const ref = ${JSON.stringify(ref)};
+  const wanted = ${JSON.stringify(value)};
+  ${ELEMENT_GUARD}
+  if (el.tagName !== "SELECT") return { error: "element " + ref + " is not a select" };
+  const opt = [...el.options].find((o) => !o.disabled && (o.value === wanted || o.text.trim() === wanted));
+  if (!opt) return { error: "no matching option on " + ref };
+  el.value = opt.value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  return { ok: true };
+})()`;
+
+const checkActionResult = (raw: unknown): void => {
+  const parsed = ActionResult.parse(raw).result.value;
+  if ("error" in parsed) {
+    throw new Error(parsed.error);
+  }
+};
+
+/** Runs one bounded interactive action on the card's exact origin, then returns the settled page with fresh element refs. */
+const actOnSite = async (p: SignedInPage, act: SiteAct): Promise<ShownPage> => {
+  await readNow(p, false);
+  switch (act.kind) {
+    case "click": {
+      checkActionResult(await evaluate(p, clickScript(p.origin, act.ref)));
+      break;
+    }
+    case "type": {
+      const { root } = DocumentRoot.parse(
+        await p.send("DOM.getDocument", {}, p.session)
+      );
+      const { nodeId } = NodeId.parse(
+        await p.send(
+          "DOM.querySelector",
+          { nodeId: root.nodeId, selector: `[data-life-ref="${act.ref}"]` },
+          p.session
+        )
+      );
+      if (nodeId === 0) {
+        throw new Error(
+          `element ${act.ref} is no longer on the page: read the page again`
+        );
+      }
+      await p.send("DOM.focus", { nodeId }, p.session);
+      // Verify focus stayed on the exact non-password element on `p.origin` before inserting text (guards against focus-hijack handlers).
+      checkActionResult(
+        await evaluate(p, typeFocusCheckScript(p.origin, act.ref))
+      );
+      await p.send("Input.insertText", { text: act.text }, p.session);
+      break;
+    }
+    case "select": {
+      checkActionResult(
+        await evaluate(p, selectScript(p.origin, act.ref, act.value))
+      );
+      break;
+    }
+    case "press": {
+      const { code, keyCode } = KEY_CODES[act.key];
+      await p.send(
+        "Input.dispatchKeyEvent",
+        {
+          code,
+          key: act.key,
+          type: "rawKeyDown",
+          windowsVirtualKeyCode: keyCode,
+        },
+        p.session
+      );
+      await p.send(
+        "Input.dispatchKeyEvent",
+        { code, key: act.key, type: "keyUp", windowsVirtualKeyCode: keyCode },
+        p.session
+      );
+      break;
+    }
+  }
+  return await readShown(p, true);
 };
 
 /**
@@ -232,7 +450,7 @@ const fetchOnSite = async (
   p: SignedInPage,
   url: string
 ): Promise<FetchedFile> => {
-  await readNow(p);
+  await readNow(p, false);
   const answer = FetchedResult.safeParse(
     await evaluate(p, fetchInPage(url, p.origin), true)
   );
@@ -269,5 +487,5 @@ const fetchOnSite = async (
   }
 };
 
-export type { FetchedFile, ShownPage, SignedInPage };
-export { fetchOnSite, isOnOrigin, OffSite, openOnSite, readShown };
+export type { FetchedFile, ShownElement, ShownPage, SignedInPage, SiteAct };
+export { actOnSite, fetchOnSite, isOnOrigin, OffSite, openOnSite, readShown };
