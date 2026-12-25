@@ -971,3 +971,52 @@ test(
   },
   SERVICE_RESTORE_TIMEOUT
 );
+
+test(
+  "restore rehomes managed project agent folders (POSIX and Windows) while preserving custom and relative paths and rejecting traversal",
+  async () => {
+    const dir = await serviceExport(String.raw`
+insert into agent (id,name,brief,runtime,role,status,folder,created_at) values
+  ('agt_proj_mac','Bakery','Bakery','pi',null,'active','/Users/old/Library/Application Support/Life/state/projects/bakery-page','2026-12-01T00:00:00Z'),
+  ('agt_proj_win','Travel','Travel','pi',null,'active','C:\Users\old\AppData\Local\Life\state\projects\travel-journal','2026-12-01T00:00:00Z'),
+  ('agt_custom_abs','Custom','Custom','pi',null,'active','/Users/old/Work/custom-repo','2026-12-01T00:00:00Z'),
+  ('agt_custom_proj','CustomProj','CustomProj','pi',null,'active','/Users/old/projects/not-managed','2026-12-01T00:00:00Z'),
+  ('agt_relative','Rel','Rel','pi',null,'active','projects/relative-dir','2026-12-01T00:00:00Z')`);
+    const to = install();
+    await restore(dir, to);
+    const restoredDbPath = join(
+      to.state,
+      "agent-service",
+      "agent-service.sqlite"
+    );
+    {
+      using db = new Database(restoredDbPath, { readonly: true });
+      const rows = db
+        .query<{ id: string; folder: string }, []>(
+          "select id, folder from agent order by id"
+        )
+        .all();
+      expect(rows).toEqual([
+        { folder: "/Users/old/Work/custom-repo", id: "agt_custom_abs" },
+        { folder: "/Users/old/projects/not-managed", id: "agt_custom_proj" },
+        {
+          folder: join(to.state, "projects", "bakery-page"),
+          id: "agt_proj_mac",
+        },
+        {
+          folder: join(to.state, "projects", "travel-journal"),
+          id: "agt_proj_win",
+        },
+        { folder: "projects/relative-dir", id: "agt_relative" },
+      ]);
+    }
+
+    const badDir = await serviceExport(
+      "insert into agent (id,name,brief,runtime,role,status,folder,created_at) values ('agt_bad','Bad','Bad','pi',null,'active','/old/state/projects/../escape','2026-12-01T00:00:00Z')"
+    );
+    await expect(restore(badDir, install())).rejects.toThrow(
+      "Invalid restored service path"
+    );
+  },
+  SERVICE_RESTORE_TIMEOUT
+);

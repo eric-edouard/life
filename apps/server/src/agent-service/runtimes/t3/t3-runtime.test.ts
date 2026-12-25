@@ -1,8 +1,12 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { actTurnsOf } from "../../../agent-service-reads/agent-reads";
 import { SCHEMA } from "../../../agent-service-reads/agent-service-schema";
+import { PROJECT_WORK_FOLDERS } from "../../../core/paths";
 import { PREFERENCE_DEFAULTS } from "../../../core/preferences";
 import type { Update } from "../../contracts/contract";
 import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
@@ -696,4 +700,39 @@ test("cancelled queued steer reports cancelled instead of first run success, and
   const end2 = await run2.ended;
   expect(end2.ok).toBe(true);
   expect(words2.join("")).toBe("First.\n\nRecovered second.");
+});
+
+test("launching in a restored managed project folder without .git runs git init, while custom folders stay untouched", async () => {
+  const managed = join(PROJECT_WORK_FOLDERS, "restored-bakery");
+  const custom = mkdtempSync(join(tmpdir(), "life-custom-folder-"));
+  mkdirSync(managed, { recursive: true });
+  try {
+    expect(existsSync(join(managed, ".git"))).toBe(false);
+    const f1 = fakeT3();
+    const rt1 = t3RuntimeOf(f1.deps);
+    const run1 = await rt1.talk(
+      agent({ folder: managed, isMainSession: false }),
+      null,
+      "Continue the project",
+      () => undefined
+    );
+    expect(existsSync(join(managed, ".git"))).toBe(true);
+    f1.run("id_1", "id_2", "completed");
+    await run1.ended;
+
+    const f2 = fakeT3();
+    const rt2 = t3RuntimeOf(f2.deps);
+    const run2 = await rt2.talk(
+      agent({ folder: custom, isMainSession: false }),
+      null,
+      "Inspect custom folder",
+      () => undefined
+    );
+    expect(existsSync(join(custom, ".git"))).toBe(false);
+    f2.run("id_1", "id_2", "completed");
+    await run2.ended;
+  } finally {
+    rmSync(managed, { force: true, recursive: true });
+    rmSync(custom, { force: true, recursive: true });
+  }
 });
