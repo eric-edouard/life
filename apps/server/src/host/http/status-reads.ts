@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { isAbortError } from "../../core/proc";
-import { notDone, Refused } from "../../core/refused";
+import { notDone, refusalOfWords, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
 import {
   readOwnerSituationNow,
@@ -33,6 +33,7 @@ import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { runningMattersInWorker } from "../search/search-in-worker";
 import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import { readSettingsView } from "../setup/settings-view";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
 import { SiteUse } from "../site-sign-in/signed-in-site-call";
 import { ActivityWordsQuery, readActivityWords } from "../status/activity-page";
@@ -56,6 +57,25 @@ const HandoffAckBody = z
   .strict();
 const HandoffIdBody = z.object({ id: z.string().min(1).max(200) }).strict();
 const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
+const SettingsChangeBody = z
+  .object({
+    changes: z
+      .array(
+        z
+          .object({ key: z.string().min(1), value: z.unknown() })
+          .strict()
+          .refine(
+            (c) =>
+              Object.prototype.hasOwnProperty.call(c, "value") &&
+              c.value !== undefined,
+            { message: "value is required" }
+          )
+      )
+      .min(1)
+      .max(20),
+    confirmed: z.boolean().optional(),
+  })
+  .strict();
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
 // - `GET /status/integrations`: the integrations (`host/integrations/integrations.ts`), as JSON for Life.app's setup window and menu.
@@ -64,6 +84,7 @@ const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 // - `GET /status/overview` (Life's window: every node with its words, state and button), `/status/overview/activity` (the
 //   log in plain words), `/status/overview/words` (one saved conversation, for reading): `wire/overview.ts`, same readers.
 // - `GET /status/embedder`, `POST /status/embedder`: disk-derived on-demand semantic search model download status and tap-initiated Pause/Resume via `settings-gate.ts`.
+// - `GET /status/settings`, `POST /status/settings`: every setting with its sections, values and info (`setup/settings-view.ts`), and tap-initiated changes via `settings-gate.ts`.
 // - `POST /network/sign-in`: one local bridge sign-in step (`host/bridges/network-sign-in.ts`), never on `/mcp`.
 // - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
 //   gateway holds the Mac link the relay is asked through.
@@ -247,6 +268,41 @@ export function createStatusReads(
           e instanceof Refused
             ? e.message
             : notDone("Life couldn't update semantic search download.").message;
+        return Response.json(
+          { error: message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+    })
+    .get("/status/settings", async () =>
+      Response.json(await readSettingsView(), { headers: HEADERS })
+    )
+    .post("/status/settings", async (c) => {
+      const parsed = SettingsChangeBody.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!parsed.success) {
+        return Response.json(
+          { error: notDone("invalid settings change request.").message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      try {
+        const results = await changeSetting(
+          parsed.data.changes,
+          "Life on Mac",
+          "tap",
+          parsed.data.confirmed === true ? { by: "tap" } : undefined
+        );
+        return Response.json({ ok: true, results }, { headers: HEADERS });
+      } catch (e) {
+        const message =
+          e instanceof Refused ||
+          (e instanceof Error &&
+            (refusalOfWords(e.message) !== undefined ||
+              e.message.startsWith("Only partly done:")))
+            ? e.message
+            : notDone("Life couldn't save this setting.").message;
         return Response.json(
           { error: message },
           { headers: HEADERS, status: 400 }
