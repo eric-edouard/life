@@ -26,11 +26,11 @@ export interface PhoneSearchHit {
   turnId?: number;
 }
 
-export interface PhoneSearchReply {
+export type PhoneSearchReply = {
   hits: PhoneSearchHit[];
   notices?: string[];
   tier: PhoneSearchTier;
-}
+};
 
 export interface PhoneSearchOptions {
   limit?: number;
