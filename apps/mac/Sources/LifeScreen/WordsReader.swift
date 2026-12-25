@@ -55,9 +55,7 @@ import Vision
             let whole = try await picture(filter, scale: Double(filter.pointPixelScale))
             // A password field may have taken the keyboard, or the screen locked, while it was taken.
             guard Self.moment.canLook else { return }
-            let lines = try await Task.detached(priority: .background) {
-                try Self.words(in: whole)
-            }.value
+            let lines = try await Self.recognizeWords(in: whole)
             write(
                 try ScreenWordsLine.look(
                     .init(
@@ -98,6 +96,18 @@ import Vision
             context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         }
         return pixels
+    }
+
+    nonisolated private static func recognizeWords(in image: CGImage) async throws -> [String] {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .background).async {
+                do {
+                    continuation.resume(returning: try Self.words(in: image))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
     }
 
     nonisolated static func words(in image: CGImage) throws -> [String] {
