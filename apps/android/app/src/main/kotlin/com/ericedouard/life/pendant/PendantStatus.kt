@@ -36,7 +36,7 @@ sealed interface CopyFailure {
     data object CantSave : CopyFailure
 
     /** Its firmware is older than its ring (`OmiFirmware.isTooOld`). */
-    data class TooOld(val version: String) : CopyFailure
+    data class TooOld(val version: String, val canUpdate: Boolean = false) : CopyFailure
     data object Interrupted : CopyFailure
 
     companion object {
@@ -47,7 +47,7 @@ sealed interface CopyFailure {
             is TimeoutCancellationException, is NoAnswer -> NotAnswering
             is StorageDidNotAnswer -> StorageNotReady
             is PhoneIsFull -> PhoneFull
-            is FirmwareTooOld -> TooOld(cause.version)
+            is FirmwareTooOld -> TooOld(cause.version, cause.canUpdate)
             is IOException -> CantSave
             else -> Interrupted
         }

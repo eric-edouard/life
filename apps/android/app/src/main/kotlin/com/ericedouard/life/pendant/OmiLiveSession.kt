@@ -1,6 +1,7 @@
 package com.ericedouard.life.pendant
 
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -86,17 +87,25 @@ class OmiLiveSession(
         val linkFailure = CompletableDeferred<Throwable>()
         val markPending = AtomicBoolean(false)
 
-        var mode: Mode? = null
-        var liveFailed = false
-        var storageFailed = false
+        val modeRef = AtomicReference<Mode?>(null)
+        val liveFailed = AtomicBoolean(false)
+        val storageFailed = AtomicBoolean(false)
+        val closing = AtomicBoolean(false)
+        val lastInfo = AtomicReference<OmiRingInfo?>(null)
+        val idleJobRef = AtomicReference<Job?>(null)
         var tapsSubscribed = false
-        var lastInfo: OmiRingInfo? = null
+
+        fun clearPendingMark(): Boolean {
+            val wasPending = markPending.getAndSet(false)
+            while (liveMarks.tryReceive().isSuccess) Unit
+            return wasPending
+        }
 
         // Single connection-owned reader demultiplexes LIVE_MARK from control replies so no two waits race on omi.next().
         val readerJob = launch {
             try {
                 while (true) {
-                    when (val note = omi.next()) {
+                    when (val note = omi.nextUntimed()) {
                         is OmiNotification.LiveMark -> {
                             markPending.set(true)
                             liveMarks.trySend(Unit)
@@ -104,6 +113,11 @@ class OmiLiveSession(
                         else -> controlReplies.send(note)
                     }
                 }
+            } catch (e: TimeoutCancellationException) {
+                // Never swallow TimeoutCancellationException as normal coroutine cancellation.
+                linkFailure.complete(e)
+                controlReplies.close(e)
+                liveMarks.close(e)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -115,7 +129,9 @@ class OmiLiveSession(
 
         // Adapter exposing the demultiplexed control stream to RingDrain / OmiCopies for this connection alone.
         val demuxDevice = object : OmiDevice by omi {
-            override suspend fun next(): OmiNotification = controlReplies.receive()
+            override suspend fun next(): OmiNotification = withTimeout(replyTimeoutMillis) {
+                controlReplies.receive()
+            }
         }
 
         // Live audio processor state (owned strictly by liveProcessorJob; rescued on teardown after it stops).
@@ -132,7 +148,6 @@ class OmiLiveSession(
         var lastPublishedAt = 0L
         var pendingUploads = false
         val persistQueue = ArrayDeque<PackedLiveRecord>()
-        var idleJob: Job? = null
 
         fun emitDetectorChunk(count: Int, at: Long) {
             if (count <= 0 || detectorFrames.size < count) return
@@ -163,8 +178,8 @@ class OmiLiveSession(
             }
         }
 
-        fun packBufferedLiveFrames(at: Long, force: Boolean): Boolean {
-            if (force) {
+        fun packBufferedLiveFrames(at: Long, includeReassemblerTail: Boolean): Boolean {
+            if (includeReassemblerTail) {
                 reassembler.flush()?.let { tail ->
                     if (packStartMillis == null) packStartMillis = maxOf(lastTimestampMillis ?: 0L, at)
                     packFrames += tail
@@ -201,7 +216,7 @@ class OmiLiveSession(
             if (!outbox.hasRoom()) throw PhoneFull()
             val source = Uploader.sourceOf(address)
             val durable = synchronized(outbox) {
-                val base = liveBandBase ?: store.startLiveBand(address, lastInfo?.write).also { liveBandBase = it }
+                val base = liveBandBase ?: store.startLiveBand(address, lastInfo.get()?.write).also { liveBandBase = it }
                 outbox.append(source, listOf(base + item.seq to item.record))
             }
             return durable == 1
@@ -218,11 +233,10 @@ class OmiLiveSession(
         }
 
         suspend fun failLiveStorage() {
-            storageFailed = true
-            liveFailed = true
-            mode = null
-            idleJob?.cancel()
-            idleJob = null
+            storageFailed.set(true)
+            liveFailed.set(true)
+            modeRef.set(null)
+            idleJobRef.getAndSet(null)?.cancel()
             packFrames.clear()
             persistQueue.clear()
             detectorFrames.clear()
@@ -262,19 +276,24 @@ class OmiLiveSession(
         }
 
         fun armIdleFlush() {
-            idleJob?.cancel()
-            idleJob = launch {
+            if (closing.get() || liveFailed.get()) return
+            val job = launch {
                 delay(idleFlushMillis)
-                liveEvents.trySend(LiveEvent.IdleFlush)
+                if (!closing.get()) liveEvents.trySend(LiveEvent.IdleFlush)
+            }
+            idleJobRef.getAndSet(job)?.cancel()
+            if (closing.get()) {
+                job.cancel()
+                idleJobRef.compareAndSet(job, null)
             }
         }
 
         val liveProcessorJob = launch {
             for (event in liveEvents) {
-                val activeMode = mode
+                val activeMode = modeRef.get()
                 when (event) {
                     is LiveEvent.Packet -> {
-                        if (activeMode == null || liveFailed) continue
+                        if (activeMode == null || liveFailed.get()) continue
                         val (frames, droppedGap) = reassembler.accept(event.bytes)
                         when (activeMode) {
                             Mode.Custody -> {
@@ -287,7 +306,8 @@ class OmiLiveSession(
                             }
                             Mode.PhonePersisted -> {
                                 if (droppedGap) {
-                                    if (!packBufferedLiveFrames(event.receivedAt, force = true)) {
+                                    // Never flush the newly accepted post-gap fragment into the pre-gap record.
+                                    if (!packBufferedLiveFrames(event.receivedAt, includeReassemblerTail = false)) {
                                         failLiveStorage()
                                         continue
                                     }
@@ -299,7 +319,7 @@ class OmiLiveSession(
                                     }
                                     packFrames.addAll(frames)
                                     if (packFrames.size >= PACK_FRAME_COUNT) {
-                                        if (!packBufferedLiveFrames(event.receivedAt, force = false)) {
+                                        if (!packBufferedLiveFrames(event.receivedAt, includeReassemblerTail = false)) {
                                             failLiveStorage()
                                             continue
                                         }
@@ -311,12 +331,12 @@ class OmiLiveSession(
                         }
                     }
                     LiveEvent.IdleFlush -> {
-                        if (activeMode == null || liveFailed) continue
+                        if (activeMode == null || liveFailed.get()) continue
                         val at = now()
                         when (activeMode) {
                             Mode.Custody -> emitAllDetectorFrames(includeReassemblerTail = true, at = at)
                             Mode.PhonePersisted -> {
-                                if (!packBufferedLiveFrames(at, force = true)) {
+                                if (!packBufferedLiveFrames(at, includeReassemblerTail = true)) {
                                     failLiveStorage()
                                     continue
                                 }
@@ -327,9 +347,9 @@ class OmiLiveSession(
                     }
                     is LiveEvent.FlushNow -> {
                         try {
-                            if (activeMode == Mode.PhonePersisted && !liveFailed) {
+                            if (activeMode == Mode.PhonePersisted && !liveFailed.get()) {
                                 val at = now()
-                                if (packBufferedLiveFrames(at, force = true)) {
+                                if (packBufferedLiveFrames(at, includeReassemblerTail = true)) {
                                     if (drainPersistQueue(at, forcePublish = true)) {
                                         emitAllDetectorFrames(includeReassemblerTail = false, at = at)
                                     }
@@ -346,11 +366,12 @@ class OmiLiveSession(
         }
 
         suspend fun subscribeLive(targetMode: Mode): Boolean {
+            // Set mode BEFORE subscribing so early packets arriving during the GATT handshake aren't dropped.
+            modeRef.set(targetMode)
             return try {
                 withTimeout(replyTimeoutMillis) {
                     omi.startLiveAudio { bytes -> liveEvents.trySend(LiveEvent.Packet(bytes, now())) }
                 }
-                mode = targetMode
                 store.change { it.copy(isOmiLive = true) }
                 if (!tapsSubscribed) {
                     tapsSubscribed = true
@@ -359,7 +380,7 @@ class OmiLiveSession(
                             val at = now()
                             val source = Uploader.sourceOf(address)
                             onPress(Press("$source-$at", source, at))
-                            if (mode == Mode.PhonePersisted) {
+                            if (modeRef.get() == Mode.PhonePersisted) {
                                 liveEvents.trySend(LiveEvent.FlushNow(CompletableDeferred()))
                             } else {
                                 markPending.set(true)
@@ -369,17 +390,21 @@ class OmiLiveSession(
                     }
                 }
                 true
+            } catch (e: LinkLost) {
+                modeRef.set(null)
+                throw e
+            } catch (e: TimeoutCancellationException) {
+                modeRef.set(null)
+                liveFailed.set(true)
+                runCatching { omi.stopLiveAudio() }
+                store.change { it.copy(isOmiLive = false) }
+                false
             } catch (e: CancellationException) {
-                if (e is TimeoutCancellationException) {
-                    liveFailed = true
-                    runCatching { omi.stopLiveAudio() }
-                    store.change { it.copy(isOmiLive = false) }
-                    false
-                } else {
-                    throw e
-                }
+                modeRef.set(null)
+                throw e
             } catch (_: Throwable) {
-                liveFailed = true
+                modeRef.set(null)
+                liveFailed.set(true)
                 runCatching { omi.stopLiveAudio() }
                 store.change { it.copy(isOmiLive = false) }
                 false
@@ -387,9 +412,9 @@ class OmiLiveSession(
         }
 
         suspend fun negotiateCustody(): Boolean {
-            if (mode != null || liveFailed) return mode != null
-            val granted = try {
-                withTimeout(replyTimeoutMillis) {
+            if (modeRef.get() != null || liveFailed.get()) return modeRef.get() != null
+            val granted: Boolean = try {
+                withTimeout<Boolean>(replyTimeoutMillis) {
                     omi.send(OmiCommand.CustodyEnable())
                     while (true) {
                         val reply = controlReplies.receive()
@@ -399,18 +424,20 @@ class OmiLiveSession(
                                 (reply.grantedCaps and OmiCustody.LIVE_PERSIST_CAP) != 0
                         }
                     }
-                }
-            } catch (e: CancellationException) {
-                if (e is TimeoutCancellationException) {
+                    @Suppress("UNREACHABLE_CODE")
                     false
-                } else {
-                    throw e
                 }
+            } catch (e: LinkLost) {
+                throw e
+            } catch (_: TimeoutCancellationException) {
+                false
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Throwable) {
                 false
             }
             if (!granted) {
-                liveFailed = true
+                liveFailed.set(true)
                 store.change { it.copy(isOmiLive = false) }
                 return false
             }
@@ -418,8 +445,8 @@ class OmiLiveSession(
         }
 
         fun rescuePhonePersistedFrames() {
-            if (storageFailed) return
-            val wasPhonePersisted = mode == Mode.PhonePersisted || liveBandBase != null || packFrames.isNotEmpty() || persistQueue.isNotEmpty()
+            if (storageFailed.get()) return
+            val wasPhonePersisted = modeRef.get() == Mode.PhonePersisted || liveBandBase != null || packFrames.isNotEmpty() || persistQueue.isNotEmpty()
             if (!wasPhonePersisted) return
             // Drain any packets queued in `liveEvents` before teardown cancelled `liveProcessorJob`.
             while (true) {
@@ -427,7 +454,7 @@ class OmiLiveSession(
                 if (pending is LiveEvent.Packet) {
                     val (frames, droppedGap) = reassembler.accept(pending.bytes)
                     if (droppedGap) {
-                        packBufferedLiveFrames(pending.receivedAt, force = true)
+                        packBufferedLiveFrames(pending.receivedAt, includeReassemblerTail = false)
                         hasPendingGap = true
                     }
                     if (frames.isNotEmpty()) {
@@ -437,7 +464,7 @@ class OmiLiveSession(
                 }
             }
             val at = now()
-            packBufferedLiveFrames(at, force = true)
+            packBufferedLiveFrames(at, includeReassemblerTail = true)
             var wroteAny = false
             while (persistQueue.isNotEmpty()) {
                 val item = persistQueue.removeFirst()
@@ -458,14 +485,14 @@ class OmiLiveSession(
 
         try {
             while (true) {
-                markPending.set(false)
+                clearPendingMark()
                 val drained = copies.copyResult(
                     omi = demuxDevice,
                     settled = settled,
                     onInfo = { info ->
-                        lastInfo = info
+                        lastInfo.set(info)
                         // Ring firmware without live-persist capability: subscribe IMMEDIATELY after INFO, BEFORE READ.
-                        if (!info.recordsWhileHeld && mode == null && !liveFailed) {
+                        if (!info.recordsWhileHeld && modeRef.get() == null && !liveFailed.get()) {
                             subscribeLive(Mode.PhonePersisted)
                         }
                     },
@@ -476,7 +503,11 @@ class OmiLiveSession(
                 )
 
                 // Failed subscribe or storage write during drain -> disconnect now that no drain is running.
-                if (liveFailed) return@coroutineScope
+                if (liveFailed.get()) {
+                    // Re-assert alert because OmiCopies calls alerts.saved(true) when offline drain finishes.
+                    if (storageFailed.get()) alerts.saved(false)
+                    return@coroutineScope
+                }
 
                 val info = drained.info
                 if (info != null && info.recordsWhileHeld) {
@@ -485,37 +516,44 @@ class OmiLiveSession(
                         // Ring changed mid-drain (RING_ID_MISMATCH): drain again immediately before custody.
                         continue
                     }
-                    if (mode == null) {
+                    if (modeRef.get() == null) {
                         if (!negotiateCustody()) return@coroutineScope
                     }
-                } else if (mode != Mode.PhonePersisted) {
+                } else if (modeRef.get() != Mode.PhonePersisted) {
                     // Unsupported or failed pre-custody live -> let go so the Omi records to its SD card.
                     return@coroutineScope
                 }
 
-                // If a LIVE_MARK arrived during the drain (custody mode), drain again immediately without waiting.
-                if (mode == Mode.Custody && markPending.getAndSet(false)) continue
+                // If a LIVE_MARK arrived during the drain (custody mode), drain again immediately and clear the coalesced token.
+                if (modeRef.get() == Mode.Custody && clearPendingMark()) continue
 
                 // Idle while live: release wakelock and wait for next wake (LIVE_MARK, pause timeout, link drop, or storage failure).
                 rest()
-                val shouldDisconnect = waitIdle(disconnectSignal, liveMarks, linkFailure, mode)
-                if (shouldDisconnect || liveFailed) return@coroutineScope
+                val shouldDisconnect = waitIdle(disconnectSignal, liveMarks, linkFailure, modeRef.get())
+                if (shouldDisconnect || liveFailed.get()) {
+                    if (storageFailed.get()) alerts.saved(false)
+                    return@coroutineScope
+                }
 
                 // In phone-persisted mode, an explicit sync wake flushes any buffered live audio too.
-                if (mode == Mode.PhonePersisted) {
+                if (modeRef.get() == Mode.PhonePersisted) {
                     val flushed = CompletableDeferred<Unit>()
                     liveEvents.trySend(LiveEvent.FlushNow(flushed))
                     flushed.await()
-                    if (liveFailed) return@coroutineScope
+                    if (liveFailed.get()) {
+                        if (storageFailed.get()) alerts.saved(false)
+                        return@coroutineScope
+                    }
                 }
                 stayAwake()
             }
         } finally {
             withContext(NonCancellable) {
-                idleJob?.cancel()
+                closing.set(true)
                 readerJob.cancel()
                 liveEvents.close()
                 liveProcessorJob.join()
+                idleJobRef.getAndSet(null)?.cancel()
                 rescuePhonePersistedFrames()
                 runCatching { omi.stopLiveAudio() }
                 store.change { it.copy(isOmiLive = false) }

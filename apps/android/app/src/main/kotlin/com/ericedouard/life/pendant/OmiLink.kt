@@ -38,6 +38,8 @@ class OmiLink(private val link: GattLink) : OmiDevice {
 
     override suspend fun next() = OmiNotification.decode(link.notification())
 
+    override suspend fun nextUntimed() = OmiNotification.decode(link.notifications.receive())
+
     internal companion object {
         /** A little-endian number: 2 and up are a double tap, a hold, down and up. */
         fun isSingleTap(value: ByteArray) = value.size >= 4 && value.take(4) == listOf<Byte>(1, 0, 0, 0)

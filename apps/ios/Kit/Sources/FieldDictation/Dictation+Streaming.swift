@@ -24,6 +24,22 @@ extension Dictation {
         return max(heard, last / 2)
     }
 
+    /// Bounds waveform bar count for `Canvas` so a non-finite or huge layout width can never trap or stall the main thread.
+    nonisolated public static func streamBarCount(forWidth width: Double, pitch: Double = 5, maxBars: Int = 512) -> Int
+    {
+        guard width.isFinite, pitch.isFinite, width > 0, pitch > 0, maxBars > 0 else { return 0 }
+        let raw = width / pitch
+        guard raw.isFinite, raw < Double(maxBars) else { return maxBars }
+        return min(Int(raw) + 1, maxBars)
+    }
+
+    /// Clamps sub-sample waveform drift to `0...pitch` so clock skew never shifts bars backwards.
+    nonisolated public static func streamDrift(elapsed: TimeInterval, pitch: Double = 5) -> Double {
+        let step = Double(Self.sampleEvery.components.seconds) + Double(Self.sampleEvery.components.attoseconds) / 1e18
+        guard elapsed.isFinite, step > 0, pitch > 0 else { return 0 }
+        return min(max(elapsed / step, 0), 1) * pitch
+    }
+
     /// The run's loudness every 60 ms, one bar each (`bar`).
     func sample() {
         sampling = Task {

@@ -203,6 +203,8 @@ class OmiLiveSessionTest {
         }
 
         override suspend fun next(): OmiNotification = notifications.receive()
+
+        override suspend fun nextUntimed(): OmiNotification = notifications.receive()
     }
 
     private suspend fun waitUntil(timeoutMs: Long = 2_000L, condition: () -> Boolean) {
@@ -625,5 +627,88 @@ class OmiLiveSessionTest {
         withTimeout(2_000L) { j2.join() }
         assertEquals("Stale ACK from connection 1 must never subscribe connection 2", 0, omi2.liveSubscriptions)
         assertFalse(store.status.value.isOmiLive)
+    }
+
+    @Test fun readerSurvivesIdlePastReplyTimeoutAndStillHandlesLiveMark() = runBlocking {
+        val store = PendantStore(FakePreferences())
+        val outbox = Outbox(folder.root)
+        val alerts = PendantAlerts(FakePreferences(), PendantAlertsTest.Shade(), { true }, { PendantKind.Omi }, { 1_000L }) { PhoneSettings() }
+        val omi = FakeLiveOmi(ringId = 21L).apply { record(2) }
+        val wakeIdle = Channel<Unit>(Channel.CONFLATED)
+        val session = OmiLiveSession(
+            "AA", store, outbox, alerts, OmiCopies("AA", store, outbox, alerts, {}, {}, { 8L shl 30 }),
+            {}, {}, {}, pauseBetweenDrains = { wakeIdle.receive() }, replyTimeoutMillis = 80L, idleFlushMillis = 40L,
+        )
+        val job = launch { runCatching { session.serve(omi) {} } }
+        try {
+            waitUntil { omi.isLiveSubscribed && outbox.count == 2L }
+            // Wait longer than replyTimeoutMillis with zero notifications: readerJob must stay alive.
+            delay(200L)
+            omi.record(3)
+            omi.sendLiveMark()
+            waitUntil(1_000L) { outbox.count == 5L }
+            assertEquals(listOf(2L, 5L), omi.freed)
+        } finally {
+            omi.dropLink()
+            withTimeout(2_000L) { job.join() }
+        }
+    }
+
+    @Test fun linkLostInSubscribeOrCustodyIsRethrownNotSwallowed() = runBlocking {
+        // 1. LinkLost during subscribeLive() must propagate out of serve() so LinkKeeper reconnects quickly.
+        val store1 = PendantStore(FakePreferences())
+        val outbox1 = Outbox(folder.newFolder("lost-sub"))
+        val alerts1 = PendantAlerts(FakePreferences(), PendantAlertsTest.Shade(), { true }, { PendantKind.Omi }, { 1_000L }) { PhoneSettings() }
+        val backing1 = FakeLiveOmi(ringId = null, firmwareVersion = "3.0.21").apply { record(2) }
+        val omi1 = object : OmiDevice by backing1 {
+            override suspend fun startLiveAudio(onPacket: (ByteArray) -> Unit) { throw LinkLost() }
+        }
+        val s1 = OmiLiveSession("AA", store1, outbox1, alerts1, OmiCopies("AA", store1, outbox1, alerts1, {}, {}, { 8L shl 30 }), {}, {}, {}, replyTimeoutMillis = 300L)
+        val err1 = runCatching { withTimeout(2_000L) { s1.serve(omi1) {} } }.exceptionOrNull()
+        assertTrue("Expected LinkLost from subscribeLive, got $err1", err1 is LinkLost)
+
+        // 2. LinkLost during negotiateCustody() must propagate out of serve().
+        val store2 = PendantStore(FakePreferences())
+        val outbox2 = Outbox(folder.newFolder("lost-custody"))
+        val alerts2 = PendantAlerts(FakePreferences(), PendantAlertsTest.Shade(), { true }, { PendantKind.Omi }, { 1_000L }) { PhoneSettings() }
+        val omi2 = FakeLiveOmi(ringId = 33L).apply {
+            record(1)
+            onSend = { cmd -> if (cmd is OmiCommand.CustodyEnable) throw LinkLost() }
+        }
+        val s2 = OmiLiveSession("AA", store2, outbox2, alerts2, OmiCopies("AA", store2, outbox2, alerts2, {}, {}, { 8L shl 30 }), {}, {}, {}, replyTimeoutMillis = 300L)
+        val err2 = runCatching { withTimeout(2_000L) { s2.serve(omi2) {} } }.exceptionOrNull()
+        assertTrue("Expected LinkLost from negotiateCustody, got $err2", err2 is LinkLost)
+    }
+
+    @Test fun teardownDoesNotHangOnLatePacketIdleTimer() = runBlocking {
+        val store = PendantStore(FakePreferences())
+        val outbox = Outbox(folder.root)
+        val alerts = PendantAlerts(FakePreferences(), PendantAlertsTest.Shade(), { true }, { PendantKind.Omi }, { 1_000L }) { PhoneSettings() }
+        val omi = FakeLiveOmi(ringId = null, firmwareVersion = "3.0.21")
+        val wakeIdle = Channel<Unit>(Channel.CONFLATED)
+        val session = OmiLiveSession(
+            "AA", store, outbox, alerts, OmiCopies("AA", store, outbox, alerts, {}, {}, { 8L shl 30 }),
+            {}, {}, {}, pauseBetweenDrains = { wakeIdle.receive() }, replyTimeoutMillis = 300L, idleFlushMillis = 60_000L,
+        )
+        val job = launch { runCatching { session.serve(omi) {} } }
+        waitUntil { omi.isLiveSubscribed }
+        // Send a burst right before disconnect so liveProcessorJob processes late packets during teardown.
+        repeat(10) { i -> omi.sendLiveFrame(byteArrayOf(0xB8.toByte(), i.toByte())) }
+        omi.dropLink()
+        withTimeout(2_000L) { job.join() }
+        assertFalse(store.status.value.isOmiLive)
+    }
+
+    @Test fun gattEventsDropsUnregisteredListenerNotifications() {
+        val events = GattEvents(500L)
+        val controlUuid = OmiGatt.storageControl
+        val audioUuid = OmiGatt.audioData
+        events.notificationCharacteristics.add(controlUuid)
+        // Unregistered audioUuid notification must NOT leak into control channel.
+        events.onNotification(byteArrayOf(0x01, 0x02), from = audioUuid)
+        assertTrue(events.notifications.tryReceive().isFailure)
+        // Registered controlUuid notification routes normally.
+        events.onNotification(byteArrayOf(0x01, 0x00), from = controlUuid)
+        assertArrayEquals(byteArrayOf(0x01, 0x00), events.notifications.tryReceive().getOrNull())
     }
 }

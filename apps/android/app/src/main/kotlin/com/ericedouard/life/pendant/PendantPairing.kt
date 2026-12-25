@@ -44,7 +44,7 @@ sealed interface PendantPairing {
             "Android didn’t pair with it. Its light must be steady blue, and any other phone must have let go of it. Then try again. $NEVER_RESET",
         )
 
-        data class TooOld(val version: String) : Reason("This Omi runs firmware $version, too old for Life. Update it with Life on an iPhone, then try again.")
+        data class TooOld(val version: String) : Reason("This Omi runs firmware $version. Life can’t use or update it.")
     }
 
     companion object {

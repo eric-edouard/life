@@ -32,4 +32,5 @@ object OmiFirmware {
     }
 }
 
-class FirmwareTooOld(val version: String) : Exception("firmware $version has no ring")
+/** `canUpdate`: the Pendant page offers the update. */
+class FirmwareTooOld(val version: String, val canUpdate: Boolean = false) : Exception("firmware $version has no ring")

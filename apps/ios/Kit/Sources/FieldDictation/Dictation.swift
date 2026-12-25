@@ -81,7 +81,7 @@ public final class Dictation {
     public typealias Begin = @MainActor (_ ended: @escaping @MainActor () -> Void) async throws -> DictationRun
 
     /// The stream draws one bar per sample.
-    public static let sampleEvery: Duration = .milliseconds(60)
+    nonisolated public static let sampleEvery: Duration = .milliseconds(60)
     /// How long the spinner may last: the Mac's answer, or the recording's close, past this is a failure (`notReached`
     /// for the answer, its recording kept for Try again). Under the request's 300 s, over a normal hearing.
     var waitForAnswerTimeout: @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(120)) }

@@ -199,13 +199,16 @@ struct AskComposer<Plus: View>: View {
                 .padding(.vertical, Metrics.Spacing.xs)
                 // Middle of the foot row: pendant listening mark + status while wake-word is active, else sound meter.
                 ZStack(alignment: .leading) {
-                    run.stream
-                        .padding(.horizontal, Metrics.Spacing.s)
-                        .opacity(
-                            !isPendantActive && isDictationShown
-                                ? (dictation.phase == .writing ? Metrics.Opacity.earlier : 1) : 0
-                        )
-                        .allowsHitTesting(false)
+                    if !isPendantActive, isDictationShown {
+                        run.stream
+                            .padding(.horizontal, Metrics.Spacing.s)
+                            .opacity(dictation.phase == .writing ? Metrics.Opacity.earlier : 1)
+                            .allowsHitTesting(false)
+                    } else if !isPendantActive {
+                        Color.clear
+                            .frame(height: Metrics.waveform)
+                            .allowsHitTesting(false)
+                    }
                     if isPendantActive, let pendant {
                         let shown = HeyLifePresentation(pendant.ask)
                         HStack(spacing: Metrics.Spacing.s) {

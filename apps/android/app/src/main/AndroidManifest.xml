@@ -34,6 +34,10 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Android's own prompt that it is him (`OwnerPrompt`): the app hears yes or no, never a fingerprint or a face. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Read-only Health Connect access (O2a, C149, B29): sleep and workouts only, matching POST /apple-health. -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
 
     <!-- The phone's own speech, which says a phrase aloud (`PhraseVoice`), the messengers a sign-in code is typed in (`appOf`), and the bank apps a payment card opens (`BankApp`): whether each is on this phone, to open it. It is told to nobody. -->
     <queries>
@@ -42,6 +46,7 @@
         <package android:name="jp.naver.line.android" />
         <package android:name="com.kasikorn.retail.mbanking.wap" />
         <package android:name="com.revolut.revolut" />
+        <package android:name="com.google.android.apps.healthdata" />
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
@@ -93,6 +98,26 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
         </provider>
+
+        <!-- Health Connect rationale and privacy notice (Android 13 standalone and Android 14+ system settings). -->
+        <activity
+            android:name=".health.HealthRationaleActivity"
+            android:exported="true"
+            android:theme="@style/Life">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".health.HealthRationaleActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- "Sync now" and pendant recording controls on the app's icon (`Shortcuts`): they show nothing. -->
         <activity android:name=".shell.SyncNowActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""

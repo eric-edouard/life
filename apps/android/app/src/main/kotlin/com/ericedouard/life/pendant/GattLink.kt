@@ -43,7 +43,13 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
 
     /** What `characteristic` notifies comes from `notification` from now on. */
     suspend fun subscribe(service: UUID, characteristic: UUID) = gattOp.withLock {
-        subscribeLocked(service, characteristic)
+        events.notificationCharacteristics.add(characteristic)
+        try {
+            subscribeLocked(service, characteristic)
+        } catch (e: Throwable) {
+            events.notificationCharacteristics.remove(characteristic)
+            throw e
+        }
     }
 
     /** Subscribes `characteristic` directly to `heard`; throws if missing or descriptor write fails. */
@@ -60,6 +66,7 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
     /** Best-effort unsubscribe and listener removal for `characteristic` (never leaves dangling callback). */
     suspend fun unsubscribe(service: UUID, characteristic: UUID) {
         events.listeners.remove(characteristic)
+        events.notificationCharacteristics.remove(characteristic)
         gattOp.withLock {
             val found = gatt.getService(service)?.getCharacteristic(characteristic) ?: return@withLock
             gatt.setCharacteristicNotification(found, false)
@@ -209,9 +216,15 @@ internal class GattEvents(private val timeoutMillis: Long) {
     /** What hears one characteristic by itself: its notifications are no answer to a command. */
     val listeners = ConcurrentHashMap<UUID, (ByteArray) -> Unit>()
 
+    /** Characteristics explicitly subscribed via `subscribe()` whose notifications route to `notifications`. */
+    val notificationCharacteristics: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+
     fun onNotification(bytes: ByteArray, from: UUID? = null) {
         val listener = from?.let(listeners::get)
-        if (listener != null) listener(bytes) else notifications.trySend(bytes)
+        when {
+            listener != null -> listener(bytes)
+            from == null || from in notificationCharacteristics -> notifications.trySend(bytes)
+        }
     }
 
     fun onLost() {

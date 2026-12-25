@@ -39,7 +39,9 @@ class RingDrainTest {
         val omi = FakeOmi(ringId = 7).apply { record(1_200) }
         val stored = mutableListOf<Long>()
         omi.before = { if (it is OmiCommand.AdvanceId) stored += outbox.count }
-        assertEquals(RingDrain.Drained(1_200, recordsWhileHeld = true), drain(omi))
+        val got = drain(omi)
+        assertEquals(1_200, got.records)
+        assertTrue(got.recordsWhileHeld)
         assertEquals(listOf(500L, 1_000L, 1_200L), omi.freed)
         assertEquals("stored before each ADVANCE", omi.freed, stored)
         assertEquals((0L until 1_200).toList(), waiting().map { it.first - store.lifeBase })
@@ -50,7 +52,9 @@ class RingDrainTest {
         val omi = FakeOmi().apply { record(1200) }
         val stored = mutableListOf<Long>()
         omi.before = { if (it is OmiCommand.Read) stored += outbox.count }
-        assertEquals(RingDrain.Drained(1200, recordsWhileHeld = false), drain(omi))
+        val got = drain(omi)
+        assertEquals(1200, got.records)
+        assertFalse(got.recordsWhileHeld)
         assertEquals("each stop loses speech; the next window only once the last is stored", listOf(0L, 500L, 1000L), stored)
         assertEquals(1200, waiting().size)
     }
