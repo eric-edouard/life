@@ -166,14 +166,6 @@ fun providerShortLabel(driver: String?): String = when {
         val words: String get() = listOfNotNull(label.ifBlank { null }, model?.ifBlank { null }).joinToString(" · ")
     }
 
-    /** Active subtask reported by a worker turn (`#5414`). */
-    @Serializable data class Subtask(
-        val id: String = "",
-        val title: String,
-        val doing: String? = null,
-        val runsOn: RunsOn? = null,
-    )
-
     @Serializable data class Turn(
         val turn: Int = 0,
         val runsOn: RunsOn? = null,
@@ -187,7 +179,6 @@ fun providerShortLabel(driver: String?): String = when {
         val isSilent: Boolean = false,
         val endedAt: WireInstant? = null,
         val outcome: String? = null,
-        val subtasks: List<Subtask> = emptyList(),
     ) {
         val isDone: Boolean get() = endedAt != null && (outcome == null || outcome == "finished" || outcome == "waited")
 

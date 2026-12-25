@@ -11,6 +11,7 @@ import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { SourceName } from "../../core/source-name";
+import type { CallReads, Llm, Tier } from "../../models/contract/model-call";
 import {
   askOnce,
   callsAtOnceOf,
@@ -20,7 +21,6 @@ import {
   quota,
   stamp,
 } from "../../models/llm";
-import type { CallReads, Llm, Tier } from "../../models/model-call";
 import { hasMayKeep, MAY_KEEP } from "../../models/prompt-parts";
 import { readMayKeep } from "../identity/read-truth";
 import { OUT } from "../store/memory-paths";

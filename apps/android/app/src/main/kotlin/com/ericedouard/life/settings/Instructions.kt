@@ -15,8 +15,6 @@ import kotlinx.serialization.Serializable
     val defaults: List<InstructionDefault> = emptyList(),
     /** Structured response preferences (`personality`, `format`), filtered out of generic instructions (#5416). */
     val preferences: List<Preference> = emptyList(),
-    /** Learned skills linked from instructions (#5462). */
-    val skills: List<LearnedSkill> = emptyList(),
 ) {
     @Serializable data class Group(val lines: List<Instruction> = emptyList())
 
@@ -30,12 +28,6 @@ import kotlinx.serialization.Serializable
         val line: String? = null,
     )
 
-    @Serializable data class LearnedSkill(
-        val id: String = "",
-        val title: String = "",
-        val scope: String = "",
-    )
-
     val inForce: List<Instruction> get() = groups.flatMap { it.lines }
 
     /** Exact server scopes owned by structured Preferences so they aren't edited twice (#5416). */
@@ -45,13 +37,14 @@ import kotlinx.serialization.Serializable
     val genericLines: List<Instruction>
         get() = preferenceScopes.let { scopes -> inForce.filter { it.scope !in scopes } }
 
-    /** Earlier instructions excluding `preferenceScopes` (following revision targets). */
+    /** Earlier instructions excluding `preferenceScopes` (following revision targets across active and historical lines). */
     val genericHistory: List<Instruction>
         get() {
             val scopes = preferenceScopes
+            val all = inForce + history
             return history.filter { entry ->
                 val targetId = entry.restoreTarget ?: entry.replacedBy
-                val resolvedScope = targetId?.let { line(it)?.scope } ?: entry.scope
+                val resolvedScope = targetId?.let { id -> all.firstOrNull { it.id == id }?.scope } ?: entry.scope
                 resolvedScope !in scopes
             }
         }
@@ -63,7 +56,7 @@ import kotlinx.serialization.Serializable
             active.filter { (it.about in reaching || it.scope in reaching) && it.deciding != false }
     }
 
-    fun line(id: String): Instruction? = (inForce + history).firstOrNull { it.id == id }
+    fun line(id: String): Instruction? = inForce.firstOrNull { it.id == id }
 
     /** The line currently in force in `id`'s place: itself, else the latest that replaced it; null once ended or deleted. */
     fun inForce(forId: String): Instruction? {

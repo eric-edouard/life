@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +38,8 @@ import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.blocks.LifeBlock
+import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.connector.AskedFrom
@@ -133,14 +136,14 @@ private fun Known(app: App, read: PersonNow, top: PersonNow.Top?, portrait: Pers
     if (top != null) {
         WhereThingsStand(top)
         if (top.lately.isNotEmpty()) RecentDays(top)
-        if (portrait != null && !portrait.isEmpty) PersonPortraitView(portrait, read)
+        if (portrait != null && !portrait.isEmpty) PersonPortraitView(app, portrait, read)
         ActiveMatters(app, read)
     } else {
         ActiveMatters(app, read)
         if (read.situation.isNotEmpty()) {
             AnswerParts(app, remember(read.situation) { AnswerPart.of(read.situation.joinToString("\n\n") { it.markdown }) }, say = null)
         }
-        if (portrait != null && !portrait.isEmpty) PersonPortraitView(portrait, read)
+        if (portrait != null && !portrait.isEmpty) PersonPortraitView(app, portrait, read)
     }
     if (read.details.isNotEmpty()) {
         SelectionContainer {
@@ -156,7 +159,6 @@ private fun Known(app: App, read: PersonNow, top: PersonNow.Top?, portrait: Pers
             own = setOf(read.party.ref),
             reaching = emptySet(),
             scope = read.party.ref,
-            name = read.party.name,
         )
     }
 }
@@ -225,7 +227,7 @@ private fun RecentDays(top: PersonNow.Top) {
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .clickable(role = Role.Button) { uncovered = uncovered + day }
-                            .semantics { contentDescription = day.spoken(isCovered = true) },
+                            .clearAndSetSemantics { contentDescription = day.spoken(isCovered = true) },
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         BasicText(PersonNow.Top.RecentDay.COVER, style = small(brand.muted))
@@ -245,14 +247,25 @@ private fun RecentDays(top: PersonNow.Top) {
 }
 
 @Composable
-private fun PersonPortraitView(portrait: PersonNow.Portrait, person: PersonNow) {
+private fun PersonPortraitView(app: App, portrait: PersonNow.Portrait, person: PersonNow) {
     val brand = Brand.current
     var openYears by remember(portrait.shownSince) { mutableStateOf(emptySet<Int>()) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        portrait.picture?.let { picture ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                BasicText(picture.title, Modifier.semantics { heading() }, style = heading(brand.ink))
-                BasicText(picture.caption, style = small(brand.muted))
+        portrait.picture?.takeIf { it.html.isNotBlank() }?.let { picture ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BasicText(picture.title, Modifier.semantics { heading() }, style = heading(brand.ink))
+                    BasicText(picture.caption, style = small(brand.muted))
+                }
+                SealedVisualBlock(
+                    app = app,
+                    visual = LifeBlock.Visual(
+                        html = picture.html,
+                        fallback = "The picture isn’t showing right now.",
+                        title = picture.title,
+                        refs = emptyList(),
+                    ),
+                )
             }
         }
         portrait.about?.let { about ->

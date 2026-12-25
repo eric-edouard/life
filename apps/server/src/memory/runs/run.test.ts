@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { OWNER_DATA_DIR } from "../../core/paths";
+import type { ReadCounts } from "../../models/contract/model-call";
 import { llmFor } from "../../models/llm";
-import type { ReadCounts } from "../../models/model-call";
 import type { SourceEvent } from "../../records/source";
 import { dayUnitId } from "../units/unit-ids";
 import {

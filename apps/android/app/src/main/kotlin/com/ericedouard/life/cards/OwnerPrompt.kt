@@ -18,7 +18,12 @@ import kotlinx.coroutines.CompletableDeferred
  */
 class OwnerPrompt : OwnerCheck {
     /** Where a prompt can open. `ask` opens one, says how it `ended`, and gives what closes it. */
-    fun interface Screen { fun ask(reason: String, cipher: Cipher?, ended: (Outcome) -> Unit): () -> Unit }
+    fun interface Screen {
+        fun ask(reason: String, cipher: Cipher?, ended: (Outcome) -> Unit): () -> Unit
+
+        /** Biometric-only prompt (`BIOMETRIC_STRONG`, no passcode fallback) for hardware-backed `MacPassword` keys. */
+        fun askBiometric(reason: String, cipher: Cipher?, ended: (Outcome) -> Unit): () -> Unit = ask(reason, cipher, ended)
+    }
 
     private var screen: Screen? = null
     private var asking: CompletableDeferred<Outcome>? = null
@@ -35,14 +40,20 @@ class OwnerPrompt : OwnerCheck {
     override suspend fun check(reason: String): Outcome = check(reason, null)
 
     /** `cipher`: of a key that works only after his check, let through by this one alone. */
-    suspend fun check(reason: String, cipher: Cipher?): Outcome {
+    suspend fun check(reason: String, cipher: Cipher?): Outcome = runPrompt { screen, ended -> screen.ask(reason, cipher, ended) }
+
+    /** Strong biometrics only (`BIOMETRIC_STRONG`), never passcode fallback, for `MacPassword` Keystore keys. */
+    suspend fun checkBiometric(reason: String, cipher: Cipher?): Outcome =
+        runPrompt { screen, ended -> screen.askBiometric(reason, cipher, ended) }
+
+    private suspend fun runPrompt(open: (Screen, (Outcome) -> Unit) -> () -> Unit): Outcome {
         val screen = screen
         if (screen == null || asking != null) return stopped
         val ended = CompletableDeferred<Outcome>()
         asking = ended
         var close = {}
         try {
-            close = screen.ask(reason, cipher) { ended.complete(it) }
+            close = open(screen) { ended.complete(it) }
             return ended.await()
         } finally {
             asking = null
@@ -73,8 +84,23 @@ class SystemOwnerPrompt(private val activity: Activity) : OwnerPrompt.Screen {
             ended(OwnerPrompt.noScreenLock)
             return {}
         }
+        val prompt = BiometricPrompt.Builder(activity).setTitle(reason)
+            .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL).build()
+        return authenticate(prompt, cipher, ended)
+    }
+
+    override fun askBiometric(reason: String, cipher: Cipher?, ended: (Outcome) -> Unit): () -> Unit {
+        val prompt = BiometricPrompt.Builder(activity).setTitle(reason)
+            .setAllowedAuthenticators(BIOMETRIC_STRONG)
+            .setNegativeButton("Cancel", activity.mainExecutor) { _, _ ->
+                ended(OwnerPrompt.failed(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED))
+            }
+            .build()
+        return authenticate(prompt, cipher, ended)
+    }
+
+    private fun authenticate(prompt: BiometricPrompt, cipher: Cipher?, ended: (Outcome) -> Unit): () -> Unit {
         val signal = CancellationSignal()
-        val prompt = BiometricPrompt.Builder(activity).setTitle(reason).setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL).build()
         // A finger it did not know (`onAuthenticationFailed`) ends nothing: the prompt stays up.
         val heard = object : BiometricPrompt.AuthenticationCallback() {
             @OptIn(SaysItIsHim::class)

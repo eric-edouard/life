@@ -95,6 +95,34 @@ class PeopleInstructionsAndAgentWorkTest {
         assertNull(person.daysInTouch(PersonNow.Portrait.Year(2019, 2020, "")))
     }
 
+    @Test fun personNowDecodesWireFieldsPersonNowPortraitAndExchangeCounts() {
+        val payload = """
+            {
+              "ref": "person:birch",
+              "name": "Birch",
+              "kind": "person",
+              "personNow": {
+                "headline": "Good week",
+                "text": "Caught up twice.",
+                "rows": [{"kind":"coming","date":"2026-12-26","title":"Lunch","text":"At noon"}],
+                "lately": [{"date":"2026-12-24","title":"Dinner","text":"Quiet evening"}]
+              },
+              "portrait": {
+                "shownSince": "s1",
+                "picture": {"title":"Year together","caption":"Monthly rhythm","html":"<div>chart</div>"},
+                "about": {"title":"With Birch","lines":[{"title":"Direct","text":"Clear answers."}]},
+                "years": [{"from":2024,"to":2024,"text":"Met often"}]
+              },
+              "exchangeCounts": {"daysByYear":[{"year":2024,"days":12}]}
+            }
+        """.trimIndent()
+        val decoded = com.ericedouard.life.connector.personNow(payload)!!
+        assertEquals("Good week", decoded.top?.headline)
+        assertTrue(decoded.top?.lately?.single()?.isPrivate == true)
+        assertEquals("Year together", decoded.portrait?.picture?.title)
+        assertEquals("12 days", decoded.daysInTouch(decoded.portrait!!.years.single()))
+    }
+
     // --- 2. Instructions: preferenceScopes filtering (#5416) & handling(own, reaching) ---
 
     @Test fun instructionsFilterPreferenceScopesAndResolveHandling() {
@@ -152,9 +180,6 @@ class PeopleInstructionsAndAgentWorkTest {
                     steps = AgentWork.Steps(done = 2, total = 5),
                     since = start,
                     runsOn = AgentWork.RunsOn(driver = "claudeAgent", label = "Claude", model = "Opus"),
-                    subtasks = listOf(
-                        AgentWork.Subtask(id = "s1", title = "Check dates", doing = "Reading calendar"),
-                    ),
                 ),
             ),
             finished = listOf(
@@ -170,7 +195,6 @@ class PeopleInstructionsAndAgentWorkTest {
         assertEquals("Claude · Opus", work.running.first().runsOn?.words)
         assertEquals(0.4, work.running.first().progress(now)!!, 0.001)
         assertEquals("Step 3 of 5 · 5 min", work.running.first().meta(now))
-        assertEquals(1, work.running.first().subtasks.size)
         assertTrue(work.finished.first().isDone)
         assertEquals("Done 2 min ago", work.finished.first().meta(now))
 

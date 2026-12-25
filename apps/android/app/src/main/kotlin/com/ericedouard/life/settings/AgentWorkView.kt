@@ -50,18 +50,25 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 import java.time.Instant
+import kotlinx.coroutines.delay
 
 /**
  * Calmer agent progress ring (`Spinner.swift` + `WorkRing`, `#5463`): rotates once every `AGENT_RING_TURN_MS` (1.8 s),
  * shows the provider's short mark inside, and closes in calm sage `ok` when finished.
  */
 @Composable
-internal fun WorkRing(work: AgentWork.Turn, diameter: Dp = 24.dp, modifier: Modifier = Modifier) {
+internal fun WorkRing(
+    work: AgentWork.Turn,
+    diameter: Dp = 24.dp,
+    now: Instant = Instant.now(),
+    modifier: Modifier = Modifier,
+) {
     val brand = Brand.current
     val isFinished = work.endedAt != null
+    val progress = if (isFinished) null else work.progress(now)
     val track = brand.muted.copy(alpha = 0.25f)
     val arcColor = if (isFinished && work.isDone) brand.ok else brand.ai
-    val angle = if (!isFinished) {
+    val angle = if (!isFinished && progress == null) {
         val transition = rememberInfiniteTransition(label = "agentRing")
         val animated by transition.animateFloat(
             initialValue = 0f,
@@ -81,10 +88,16 @@ internal fun WorkRing(work: AgentWork.Turn, diameter: Dp = 24.dp, modifier: Modi
         Canvas(Modifier.size(diameter)) {
             val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
             drawCircle(color = if (isFinished) arcColor.copy(alpha = 0.3f) else track, style = stroke)
-            if (isFinished) {
-                drawArc(color = arcColor, startAngle = 0f, sweepAngle = 360f, useCenter = false, style = stroke)
-            } else {
-                drawArc(color = arcColor, startAngle = -135f + angle, sweepAngle = 90f, useCenter = false, style = stroke)
+            when {
+                isFinished -> drawArc(color = arcColor, startAngle = 0f, sweepAngle = 360f, useCenter = false, style = stroke)
+                progress != null -> drawArc(
+                    color = arcColor,
+                    startAngle = -90f,
+                    sweepAngle = (progress * 360.0).toFloat().coerceIn(8f, 360f),
+                    useCenter = false,
+                    style = stroke,
+                )
+                else -> drawArc(color = arcColor, startAngle = -135f + angle, sweepAngle = 90f, useCenter = false, style = stroke)
             }
         }
         if (isFinished && work.isDone) {
@@ -128,7 +141,12 @@ internal fun AgentWorkPill(work: AgentWork, onOpen: () -> Unit, modifier: Modifi
 data object AgentWorkPage : Page {
     @Composable override fun Content(app: App) {
         val brand = Brand.current
-        LaunchedEffect(Unit) { app.store.agents.refreshWork() }
+        LaunchedEffect(Unit) {
+            while (true) {
+                app.store.agents.refreshWork()
+                delay(AGENT_WORK_POLL_MS)
+            }
+        }
         val work = app.store.agents.work
         val now = Instant.now()
         PageFrame(app, "Working on") { padding ->
@@ -160,7 +178,7 @@ private fun WorkRow(app: App, work: AgentWork.Turn, now: Instant) {
         .then(if (matterId != null) Modifier.clickable(role = Role.Button) { app.pages.open(MatterPage(matterId, work.title)) } else Modifier)
         .padding(vertical = 8.dp)
     Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        WorkRing(work, diameter = 30.dp, modifier = Modifier.padding(top = 2.dp))
+        WorkRing(work, diameter = 30.dp, now = now, modifier = Modifier.padding(top = 2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val heading = if (matterId != null) "${work.title}\u00A0↗" else work.title
             BasicText(
@@ -176,18 +194,8 @@ private fun WorkRow(app: App, work: AgentWork.Turn, now: Instant) {
             if (metaParts.isNotEmpty()) {
                 BasicText(metaParts.joinToString(" · "), style = small(brand.muted))
             }
-            if (work.subtasks.isNotEmpty()) {
-                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    work.subtasks.forEach { sub ->
-                        val subLine = listOfNotNull(
-                            sub.title,
-                            sub.doing?.takeIf { it.isNotBlank() && it != sub.title },
-                            sub.runsOn?.words?.ifBlank { null },
-                        ).joinToString(" · ")
-                        BasicText("• $subLine", style = small(brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
         }
     }
 }
+
+private const val AGENT_WORK_POLL_MS = 15_000L

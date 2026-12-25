@@ -1,6 +1,6 @@
 import type { Engine } from "../../core/engine";
 import { SOURCES } from "../../memory/units/sources";
-import type { Holding } from "../../sources/shared/contract";
+import type { Descriptor, Holding } from "../../sources/shared/contract";
 import type { OverviewAction, OverviewNode } from "../../wire/overview";
 import {
   archiveWhyOf,
@@ -77,28 +77,48 @@ export interface SourcesRead {
 
 interface MapSource {
   about: string;
+  googleAccount: boolean;
   group: number;
+  hasHistoryImport: boolean;
   icon: string;
   id: string;
+  imported: boolean;
+  kind: Descriptor["kind"];
   name: string;
   noun: string;
+  setupBy?: Descriptor["setupBy"];
 }
 
 /** Every source on the map (`Descriptor.onMap`), in the order he sees them. */
-export const MAP_SOURCES: readonly MapSource[] = SOURCES.flatMap(
-  ({ label, name: id, onMap }) =>
-    onMap === false ? [] : [{ icon: id, id, name: label, ...onMap }]
+export const MAP_SOURCES: readonly MapSource[] = SOURCES.flatMap((d) =>
+  d.onMap === false
+    ? []
+    : [
+        {
+          googleAccount: d.googleAccount === true,
+          hasHistoryImport: d.store?.historyImport !== undefined,
+          icon: d.name,
+          id: d.name,
+          imported: d.imported === true,
+          kind: d.kind,
+          name: d.label,
+          setupBy: d.setupBy,
+          ...d.onMap,
+        },
+      ]
 ).toSorted((a, b) => a.group - b.group || a.order - b.order);
 
-const IMPORTED = new Set(["chatgpt", "claude"]);
 /** Its count means nothing to him: Screen Time's stints, Health's readings. */
-const UNCOUNTED = new Set(["screen", "apple-health"]);
+const isUncounted = (s: MapSource) =>
+  s.kind === "screen" || s.kind === "physical";
 
 /** What no longer comes in, where "new" and its noun don't say it. */
-const NEW_WORDS: Record<string, string> = {
-  mail: "new mail",
-  screen: "your screen time",
-};
+const newWordsOf = (s: MapSource) =>
+  s.kind === "mail"
+    ? "new mail"
+    : s.kind === "screen"
+      ? "your screen time"
+      : `new ${s.noun}s`;
 
 type State = Pick<OverviewNode, "action" | "health" | "line" | "status">;
 const button = (words: string, does: OverviewAction) => ({ does, words });
@@ -145,13 +165,13 @@ function offStateOf({ i, isHeld, r, s }: One): State {
     status:
       isHeld === true ? "Off. What it saved is still here." : "Not connected",
   } as const;
-  if (IMPORTED.has(s.id)) {
+  if (s.imported) {
     return {
       ...was,
       action: button("Add a file", { kind: "import", source: s.id }),
     };
   }
-  if (s.id === "apple-health") {
+  if (s.setupBy === "phone") {
     return {
       action: null,
       health: "off",
@@ -160,7 +180,7 @@ function offStateOf({ i, isHeld, r, s }: One): State {
     };
   }
   if (
-    s.id === "gmail" &&
+    s.googleAccount &&
     r.google?.accounts.some((a) => a.valid || a.isUnchecked === true) !== true
   ) {
     return { ...was, action: page("Connect", "sources") };
@@ -247,9 +267,9 @@ function waitingStateOf(one: One): State {
     return {
       action: null,
       health: "off",
-      line: s.id === "photos" ? "No library" : "Not found",
+      line: s.kind === "photos" ? "No library" : "Not found",
       status:
-        s.id === "photos"
+        s.kind === "photos"
           ? "There is no Photos library on this Mac."
           : `There is no ${s.name} on this Mac.`,
     };
@@ -262,10 +282,10 @@ function waitingStateOf(one: One): State {
       status: `${s.name} needs its keys before you can sign in.`,
     };
   }
-  if (IMPORTED.has(s.id)) {
+  if (s.imported) {
     return offStateOf(one);
   }
-  if (s.id === "apple-health") {
+  if (s.setupBy === "phone") {
     return {
       action: null,
       health: "off",
@@ -288,7 +308,7 @@ function waitingStateOf(one: One): State {
           action,
           health: "broken",
           line: "No access",
-          status: `Life needs Full Disk Access to read ${NEW_WORDS[s.id] ?? `new ${s.noun}s`}.`,
+          status: `Life needs Full Disk Access to read ${newWordsOf(s)}.`,
         }
       : {
           action,
@@ -416,10 +436,10 @@ function pendantStateOf(one: One, speech: Integration | undefined): State {
 
 /** Today's amount as he counts it; undefined when it could not be read. */
 function amountOf(r: SourcesRead, s: MapSource): string | undefined {
-  if (s.id === "voice") {
+  if (s.kind === "voice") {
     return r.speech && (r.speech.ms > 0 ? durationWordsOf(r.speech.ms) : "");
   }
-  if (s.id === "screen") {
+  if (s.kind === "screen") {
     return r.screen && (r.screen.ms > 0 ? durationWordsOf(r.screen.ms) : "");
   }
   if (r.today === undefined || r.today.unreadable.includes(s.id)) {
@@ -429,11 +449,11 @@ function amountOf(r: SourcesRead, s: MapSource): string | undefined {
   if (count === 0) {
     return "";
   }
-  return s.id === "apple-health" ? "Updated" : countWordsOf(count, s.noun);
+  return s.kind === "physical" ? "Updated" : countWordsOf(count, s.noun);
 }
 
 function workingStateOf({ i, r, s }: One): State {
-  if (IMPORTED.has(s.id)) {
+  if (s.imported) {
     // On an import, this line is only there while Life can't read the file's format yet.
     return i.backfill === undefined
       ? {
@@ -450,15 +470,15 @@ function workingStateOf({ i, r, s }: One): State {
             "Life can’t read this file yet. It goes on by itself after an update.",
         };
   }
-  const own: Record<string, State["action"]> = {
-    ...(r.host.importsRecordings && {
-      voice: button("Import recordings", { kind: "import_recordings" }),
-    }),
-    whatsapp: button("Import older chats", { kind: "older_chats" }),
-  };
+  const action =
+    s.kind === "voice" && r.host.importsRecordings
+      ? button("Import recordings", { kind: "import_recordings" })
+      : s.hasHistoryImport
+        ? button("Import older chats", { kind: "older_chats" })
+        : null;
   const amount = amountOf(r, s);
   return {
-    action: own[s.id] ?? null,
+    action,
     health: "ok",
     line: amount === undefined ? "On" : amount || "Nothing today",
     status: "Working",
@@ -506,13 +526,13 @@ function stateOf(one: One, speech: Integration | undefined): State {
 /** How a source's reading goes, whether or not he hid it from memory. */
 function readStateOf(one: One, speech: Integration | undefined): State {
   const { i, s } = one;
-  if (s.id === "voice") {
+  if (s.kind === "voice") {
     return pendantStateOf(one, speech);
   }
   if (i.state === "off") {
     return offStateOf(one);
   }
-  const google = s.id === "gmail" ? googleStateOf(one) : undefined;
+  const google = s.googleAccount ? googleStateOf(one) : undefined;
   if (google) {
     return google;
   }
@@ -525,7 +545,7 @@ function readStateOf(one: One, speech: Integration | undefined): State {
   if (i.state === "working") {
     return workingStateOf(one);
   }
-  return IMPORTED.has(s.id)
+  return s.imported
     ? offStateOf(one)
     : {
         action: null,
@@ -540,10 +560,10 @@ function todayFactsOf(r: SourcesRead, s: MapSource): OverviewNode["facts"] {
   const value = amount === undefined ? "Unknown" : amount || "Nothing yet";
   const latest = r.today?.bySource.get(s.id)?.latest;
   const last =
-    latest === undefined || UNCOUNTED.has(s.id)
+    latest === undefined || isUncounted(s)
       ? []
       : [{ label: "Last received", value: hourOf(latest, r.now) }];
-  if (s.id === "voice") {
+  if (s.kind === "voice") {
     return [
       { label: "Speech today", value },
       ...(r.speech === undefined
@@ -554,7 +574,7 @@ function todayFactsOf(r: SourcesRead, s: MapSource): OverviewNode["facts"] {
   }
   return [
     { label: "Today", value },
-    ...(s.id === "screen" && r.screen && r.screen.devices > 0
+    ...(s.kind === "screen" && r.screen && r.screen.devices > 0
       ? [{ label: "Devices", value: String(r.screen.devices) }]
       : []),
     ...last,
@@ -567,7 +587,7 @@ function savedFactsOf(r: SourcesRead, s: MapSource): OverviewNode["facts"] {
     return [];
   }
   return [
-    ...(UNCOUNTED.has(s.id)
+    ...(isUncounted(s)
       ? []
       : [{ label: "Saved", value: countWordsOf(held.count, s.noun) }]),
     ...(held.earliest === null
@@ -592,10 +612,10 @@ const TRANSCRIBED = {
 
 function privacyOf(r: SourcesRead, s: MapSource) {
   const ai = aiWordsOf(r.engine);
-  if (s.id === "voice") {
+  if (s.kind === "voice") {
     return `${TRANSCRIBED[r.transcriber]} The text goes to ${ai}.`;
   }
-  return s.id === "photos"
+  return s.kind === "photos"
     ? `Your photos never leave this Mac. Only a written description goes to ${ai}.`
     : `It stays on this Mac. To understand it, Life sends what it reads to ${ai}.`;
 }
@@ -607,10 +627,10 @@ const integrationOf = (r: SourcesRead, id: string) =>
   );
 
 /** What arrived today, as the dot on the map counts it: conversations for the pendant, never its turns. */
-const arrivedOf = (r: SourcesRead, id: string) =>
-  id === "voice"
+const arrivedOf = (r: SourcesRead, s: MapSource) =>
+  s.kind === "voice"
     ? (r.speech?.conversations ?? 0)
-    : (r.today?.bySource.get(id)?.count ?? 0);
+    : (r.today?.bySource.get(s.id)?.count ?? 0);
 
 /**
  * Every source as a node, in map order. `listed`: the sources this computer can have, so that one with no integration
@@ -637,16 +657,16 @@ export function sourceNodesOf(
         : (r.holdings.get(id)?.count ?? 0) > 0;
     const state = stateOf({ i, isHeld: held, r, s }, speech);
     const isReading =
-      !IMPORTED.has(id) &&
+      !s.imported &&
       !r.hidden.includes(id) &&
       (state.health === "ok" ||
         state.health === "broken" ||
-        (id === "voice" && state.health === "unknown"));
+        (s.kind === "voice" && state.health === "unknown"));
     return [
       overviewNodeOf({
         ...base,
         ...state,
-        arrived: isReading ? arrivedOf(r, id) : 0,
+        arrived: isReading ? arrivedOf(r, s) : 0,
         facts: [
           ...(isReading ? todayFactsOf(r, s) : []),
           ...savedFactsOf(r, s),

@@ -176,18 +176,21 @@ val RequestForOwner.isBrokenSetup: Boolean get() = group == RequestForOwnerGroup
 /** Whether `option` starts an agent on the card's matter. */
 fun RequestForOwner.isHandOver(option: Option): Boolean = option.role == Role.START && group == YOUR_MOVE
 
-/** His own words: with the option he picked that takes them, else a request's note. A sign-in card takes none, anywhere:
- * a password typed as words would be an ordinary answer. */
+/** His own words: with the option he picked that takes them, else a request's note. Sign-in and admin cards take none,
+ * anywhere: a password typed as words would be an ordinary answer. */
 fun RequestForOwner.answer(words: String, option: String? = null): AnswerRequest? {
-    if (isSignIn) return null
+    if (isSignIn || isAdmin) return null
     val pick = options.firstOrNull { it.takes == Takes.NOTE && (group != AGENT_QUESTION || it.id == option) }
     if (pick == null && group != AGENT_QUESTION) return null
     return AnswerRequest(ref, listOfNotNull(pick?.id), cardVersion, note = words)
 }
 
-val RequestForOwner.takesOwnWords: Boolean get() = group == AGENT_QUESTION && !isSignIn
+val RequestForOwner.takesOwnWords: Boolean get() = group == AGENT_QUESTION && !isSignIn && !isAdmin
 
 val RequestForOwner.isSignIn: Boolean get() = needs.any { it.kind == Need.Kind.SIGNIN } || options.any { it.signsIn }
+
+/** An admin command card (an `admin` need, or its `runsAdmin` option). */
+val RequestForOwner.isAdmin: Boolean get() = needs.any { it.kind == Need.Kind.ADMIN } || options.any { it.runsAdmin }
 
 /** Life asks it itself, or he asked it through his own app: no agent hears his words on it. */
 val RequestForOwner.isLifesOwn: Boolean

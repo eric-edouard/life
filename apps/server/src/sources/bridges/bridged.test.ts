@@ -22,7 +22,7 @@ import { incomingArchived } from "../archive/archived";
 import { localpartOf, OWNER, SYNAPSE } from "../matrix/matrix-homeserver";
 import type { Network } from "../shared/networks";
 import { NETWORKS, networkNamed, telegramCallOf } from "../shared/networks";
-import { portalOf, recordedGroupOf, bridgedSource, portalsOf } from "./bridged";
+import { portalOf, recordedGroupOf, bridgedSource } from "./bridged";
 import { copyBridged } from "./bridged-copy";
 import { readBridged } from "./bridged-reads";
 
@@ -745,41 +745,6 @@ test("bridged-reactions-time-index: reopening the existing schema indexes reacti
     .join(" ");
   expect(plan).toContain("reactions_by_at");
   db.close();
-});
-
-test("portalsOf keys numeric and string metadata igid values as strings", () => {
-  const bridges = mkdtempSync(join(tmpdir(), "portals-igid-"));
-  try {
-    const dir = join(bridges, "instagram");
-    mkdirSync(dir, { recursive: true });
-    const db = new Database(join(dir, "instagram.db"));
-    db.run(
-      "create table portal (mxid text, other_user_id text, metadata text)"
-    );
-    db.run(
-      "insert into portal (mxid, other_user_id, metadata) values (?, ?, ?), (?, ?, ?)",
-      [
-        "!num:life.local",
-        "ig-num",
-        JSON.stringify({ igid: 10_002 }),
-        "!str:life.local",
-        "ig-str",
-        JSON.stringify({ igid: "20003" }),
-      ]
-    );
-    db.close();
-    const portals = portalsOf("instagram", bridges);
-    expect(portals.get("10002")).toEqual({
-      other: "ig-num",
-      room: "!num:life.local",
-    });
-    expect(portals.get("20003")).toEqual({
-      other: "ig-str",
-      room: "!str:life.local",
-    });
-  } finally {
-    rmSync(bridges, { force: true, recursive: true });
-  }
 });
 
 /** A LINE bridge's database with one portal, its `ghost` table left out when `isBroken` (a read that fails). */

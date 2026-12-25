@@ -235,7 +235,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
-    LaunchedEffect(Unit) { app.store.agents.refreshWork() }
+    LaunchedEffect(app.thread.pagesRead) { app.store.agents.refreshWork() }
     val agentWork = app.store.agents.work
     Box(
         Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }

@@ -48,6 +48,8 @@ data class RequestThreadItem(
         val withdrawn: Withdrawn? = null,
         /** What his answer's `adds` option made. */
         val added: AnswerResult.Outcome? = null,
+        /** How an approved admin command ended (`RequestThreadItem.Closed.Ran`). */
+        val ran: Ran? = null,
     ) {
         @Serializable data class Answer(val at: WireInstant? = null, val note: String? = null, val options: List<String> = emptyList())
         @Serializable data class Rate(val mark: RatingMark? = null)
@@ -55,6 +57,18 @@ data class RequestThreadItem(
         /** `line`: what the other side will see, when it deletes a sent message. */
         @Serializable data class Undo(val line: String? = null)
         @Serializable data class Withdrawn(val why: String? = null, val replacedBy: String? = null)
+        @Serializable data class Ran(
+            val result: Result = Result.UNKNOWN,
+            val lastLine: String? = null,
+            val error: String? = null,
+        ) {
+            @Serializable(with = Result.Reader::class)
+            enum class Result(override val wire: String) : WireWord {
+                DONE("done"), FAILED("failed"), NOTHING("nothing"), UNKNOWN("unknown");
+
+                object Reader : WireWordReader<Result>("Closed.Ran.Result", entries, UNKNOWN)
+            }
+        }
     }
 
     val title: String? get() = card?.title ?: closed?.title

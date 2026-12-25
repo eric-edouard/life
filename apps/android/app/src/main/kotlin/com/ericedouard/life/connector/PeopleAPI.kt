@@ -55,7 +55,7 @@ internal fun personNow(text: String): PersonNow? {
     /** An organization's: whom he knows there. */
     val people: List<Member> = emptyList(),
     /** Where things stand and the last days (row A265). */
-    val top: Top? = null,
+    @SerialName("personNow") val top: Top? = null,
     /** Picture, what they are like with him, and their years (row A264). */
     val portrait: Portrait? = null,
     /** Days in touch per year, counted by code. */

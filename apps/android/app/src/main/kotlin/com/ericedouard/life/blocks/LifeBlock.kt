@@ -5,6 +5,7 @@ import com.ericedouard.life.ui.Markdown
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -50,8 +51,14 @@ sealed interface LifeBlock {
         data class Offer(val key: String, val label: String)
     }
 
-    /** A page of its own; `fallback` says it in words. */
-    data class Visual(val html: String, val fallback: String, val title: String?, val refs: List<String>) : LifeBlock
+    /** A page of its own; `fallback` says it in words. Optional server SHA-256 `digest` checked before drawing. */
+    data class Visual(
+        val html: String,
+        val fallback: String,
+        val title: String?,
+        val refs: List<String>,
+        val digest: String? = null,
+    ) : LifeBlock
 
     companion object {
         private const val MAX_HTML_BYTES = 64_000
@@ -82,7 +89,9 @@ sealed interface LifeBlock {
                 "visual" -> {
                     val refs = if ("refs" in o) refs(o["refs"])?.takeIf { it.size <= MAX_REFS } ?: return null else emptyList()
                     val title = string("title")?.trim()?.also { if (it.length > MAX_TITLE) return null }
-                    Visual(string("html").within(MAX_HTML_BYTES) ?: return null, string("fallback").within(MAX_FALLBACK_BYTES) ?: return null, title, refs)
+                    // Explicit blank or non-string digest stays non-null ("") so SealedDigest fails closed to fallback.
+                    val digest = o["digest"]?.takeIf { it !is JsonNull }?.let { it.words()?.trim().orEmpty() }
+                    Visual(string("html").within(MAX_HTML_BYTES) ?: return null, string("fallback").within(MAX_FALLBACK_BYTES) ?: return null, title, refs, digest)
                 }
                 else -> null
             }
@@ -182,11 +191,15 @@ sealed interface AnswerPart {
             flush()
         }
 
-        /** Its words as he reads them, a visual's in place of it: what Copy takes and a notification says. */
+        /** Its words as he reads them, a visual's or contact's in place of it: what Copy takes and a notification says. */
         fun plainText(parts: List<AnswerPart>): String = parts.mapNotNull { part ->
             when (part) {
                 is Words -> Markdown.plainText(part.markdown)
-                is Block -> (part.block as? LifeBlock.Visual)?.let { Markdown.plainText(it.fallback) }
+                is Block -> when (val block = part.block) {
+                    is LifeBlock.Visual -> Markdown.plainText(block.fallback)
+                    is LifeBlock.Contact -> block.contacts.joinToString("\n") { "${it.name}: ${it.number}" }
+                    else -> null
+                }
             }
         }.filter { it.isNotEmpty() }.joinToString("\n\n")
 

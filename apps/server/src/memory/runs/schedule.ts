@@ -5,6 +5,7 @@ import type { Engine } from "../../core/engine";
 import { readJson, writeJson } from "../../core/files";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
+import type { Quota } from "../../models/contract/model-call";
 import {
   billingBasisOf,
   llmFor,
@@ -14,7 +15,6 @@ import {
   readEngineCheck,
   readMemoryLoginStamp,
 } from "../../models/llm";
-import type { Quota } from "../../models/model-call";
 import { OUT } from "../store/memory-paths";
 import { dayStart, localTime, wall } from "../time/zone-store";
 import type { Window } from "../time/zone-time";

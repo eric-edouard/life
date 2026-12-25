@@ -16,7 +16,7 @@ import {
 import * as readPeopleModule from "../memory/people/read-people";
 import { inputsOf, isDue } from "../memory/runs/run";
 import * as sources from "../memory/units/sources";
-import type { AskOnceOptions } from "../models/model-call";
+import type { AskOnceOptions } from "../models/contract/model-call";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { periodWorld } from "../test-data/period-world";
