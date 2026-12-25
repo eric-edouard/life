@@ -223,7 +223,17 @@ import Testing
         await setup.startVoice()
         #expect(setup.step != .voice && helper.asked.isEmpty)
 
-        helper.replay.integrations = [try fixtureIntegration("pendant", ["state": "working"])]
+        helper.replay.integrations = [
+            try fixtureIntegration(
+                "pendant",
+                [
+                    "state": "working",
+                    "requirements": [
+                        ["kind": "device", "what": "phone", "done": true],
+                        ["kind": "device", "what": "pendant", "done": true],
+                    ],
+                ])
+        ]
         await helper.replay.supervisor.refresh()
         setup.jump(to: .langs)
         await setup.startVoice()
