@@ -58,6 +58,7 @@ import com.ericedouard.life.ui.small
 fun PageFrame(
     app: App, title: String, isRoot: Boolean = false, under: String? = null, about: Pair<String, () -> Unit>? = null,
     titleFace: (@Composable () -> Unit)? = null,
+    actionsLeading: (@Composable RowScope.() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
     field: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
@@ -86,6 +87,7 @@ fun PageFrame(
                         }
                     },
                     actions = {
+                        actionsLeading?.invoke(this)
                         if (isRoot) PhoneActions(app)
                         actions?.invoke(this)
                     },
