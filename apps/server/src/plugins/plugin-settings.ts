@@ -361,7 +361,7 @@ export function preparePluginSettingChange(
       throw notDone(`\`plugin.${pluginId}._enabled\` expects a boolean.`);
     }
     const nextEnabled = value ?? true;
-    if (nextEnabled && plugin.pendingApproval === true) {
+    if (plugin.pendingApproval === true) {
       throw notDone(
         `plugin "${pluginId}" is pending approval; approve it via the approval card on your phone or run \`bun life plugin enable ${pluginId} --yes\`.`
       );

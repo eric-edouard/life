@@ -22,7 +22,7 @@ bun life plugin disable github-example
 bun life plugin remove github-example --purge-data
 
 # Manage per-plugin secrets (stored in SECRET_DIRS.pluginSecrets, mode 0700/0600, excluded from backups)
-bun life plugin secret set github-example GH_TOKEN
+bun life plugin secret set github-example GH_TOKEN --stdin
 bun life plugin secret list github-example
 bun life plugin secret unset github-example GH_TOKEN
 ```

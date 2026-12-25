@@ -4,7 +4,7 @@ A zero-dependency Life plugin (`id: "github-example"`, distinct from Life's buil
 
 ## Prerequisites
 
-- [GitHub CLI (`gh`)](https://cli.github.com/) installed and authenticated (`gh auth login`), or `GH_TOKEN` stored via `bun life plugin secret set github-example GH_TOKEN` (or set in the environment).
+- [GitHub CLI (`gh`)](https://cli.github.com/) installed and authenticated (`gh auth login`), or `GH_TOKEN` stored via `bun life plugin secret set github-example GH_TOKEN --stdin` (or set in the environment).
 
 ## Quick start
 
@@ -13,7 +13,7 @@ A zero-dependency Life plugin (`id: "github-example"`, distinct from Life's buil
 bun life plugin install examples/plugins/github --yes
 
 # Optional: store GH_TOKEN privately in SECRET_DIRS.pluginSecrets (excluded from backups)
-bun life plugin secret set github-example GH_TOKEN
+bun life plugin secret set github-example GH_TOKEN --stdin
 
 # Check installed status and declared permissions
 bun life plugin status

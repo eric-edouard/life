@@ -447,7 +447,17 @@ describe("plugin-settings read/write/reset & row projection", () => {
       )?.caption
     ).toBe("events, annotations");
 
-    // Strictly refuses enabling a plugin that is pendingApproval (both explicit true and null reset).
+    // Strictly refuses changing _enabled on a plugin that is pendingApproval (true, false, or null reset)
+    // so setting false cannot strip pendingApproval and unlock a subsequent enable.
+    expect(() =>
+      preparePluginSettingChange(
+        "plugin.pending-one._enabled",
+        false,
+        pluginsDir,
+        dataRoot
+      )
+    ).toThrow(/pending approval.*bun life plugin enable pending-one --yes/);
+
     expect(() =>
       preparePluginSettingChange(
         "plugin.pending-one._enabled",
