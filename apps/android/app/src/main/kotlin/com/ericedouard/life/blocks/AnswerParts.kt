@@ -180,7 +180,7 @@ private fun MultiChoiceQuestion(
         val isOn = answer.answer in ticked
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block))
-                .background(if (isOn) brand.tint else brand.card)
+                .background(if (isOn) brand.glass else brand.wash)
                 .clickable(role = Role.Checkbox) {
                     picked = if (isOn) picked - answer.answer else picked + answer.answer
                 }

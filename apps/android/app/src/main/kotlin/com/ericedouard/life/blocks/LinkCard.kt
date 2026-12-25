@@ -46,6 +46,7 @@ object LinkHost {
         val background: Long,
         val foreground: Long,
         val letter: String,
+        val drawable: Int? = null,
     )
 
     val kinds: List<Kind> = listOf(
@@ -72,8 +73,8 @@ object LinkHost {
         Kind(listOf("testflight.apple.com", "apps.apple.com"), "App Store", 0xFF0D84FF, 0xFFFFFFFF, "A"),
         Kind(listOf("ride.bolt.eu", "bolt.eu"), "Bolt", 0xFF34D186, 0xFFFFFFFF, "B"),
         Kind(listOf("grab.com"), "Grab", 0xFF00B14F, 0xFFFFFFFF, "G"),
-        Kind(listOf("github.com"), "GitHub", 0xFF24292F, 0xFFFFFFFF, "GH"),
-        Kind(listOf("t3.codes"), "T3 Code", 0xFF111214, 0xFFFFF8EA, "T3"),
+        Kind(listOf("github.com"), "GitHub", 0xFF24292F, 0xFFFFFFFF, "G", drawable = R.drawable.ic_github),
+        Kind(listOf("t3.codes"), "T3 Code", 0xFF262930, 0xFFFFF8EA, "T3"),
     )
 
     fun matches(rawUrl: String, entry: String): Boolean {
@@ -102,6 +103,13 @@ object LinkHost {
         return Kind(emptyList(), host, 0xFF2A2B31, 0xFFFFF8EA, letter)
     }
 
+    /** Quiet inline open wording for bare external URLs (e.g. Matter History): "Open in T3 Code" or "Open example.org". */
+    fun openLabel(rawUrl: String): String {
+        val kind = kindOf(rawUrl)
+        if (kind.hosts.isNotEmpty()) return "Open in ${kind.name}"
+        return if (kind.name == "link") "Open link" else "Open ${kind.name}"
+    }
+
     /** Returns the URL if `markdown` is a single standalone `http`/`https` link line; else null. */
     fun standaloneWebLink(markdown: String): String? {
         val trimmed = markdown.trim()
@@ -128,7 +136,7 @@ fun LinkCard(
     val brand = Brand.current
     val open = LocalOpenLink.current
     val kind = remember(url) { LinkHost.kindOf(url) }
-    val label = title?.let { "Open $it, ${kind.name}" } ?: "Open ${kind.name}"
+    val label = "Open " + listOfNotNull(title, keyFact, line, kind.name).filter { it.isNotBlank() }.joinToString(", ")
 
     Row(
         modifier
@@ -149,11 +157,20 @@ fun LinkCard(
                 .background(Color(kind.background)),
             contentAlignment = Alignment.Center,
         ) {
-            BasicText(
-                kind.letter,
-                style = body(Color(kind.foreground)).copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-            )
+            if (kind.drawable != null) {
+                Icon(
+                    painterResource(kind.drawable),
+                    contentDescription = null,
+                    tint = Color(kind.foreground),
+                    modifier = Modifier.size(22.dp),
+                )
+            } else {
+                BasicText(
+                    kind.letter,
+                    style = body(Color(kind.foreground)).copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                )
+            }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(kind.name, style = small(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -162,7 +179,7 @@ fun LinkCard(
             line?.let { BasicText(it, style = body(brand.ink), maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
         Icon(
-            painterResource(R.drawable.ic_full),
+            painterResource(R.drawable.ic_open),
             contentDescription = null,
             modifier = Modifier.size(18.dp),
             tint = brand.muted,

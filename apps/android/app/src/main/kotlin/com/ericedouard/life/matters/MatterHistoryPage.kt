@@ -39,15 +39,18 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
-import com.ericedouard.life.blocks.LinkCard
+import com.ericedouard.life.blocks.LinkHost
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DatedRow
+import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.RowWords
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.headline
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.PlaybackStore
@@ -115,6 +118,7 @@ private fun HistoryRow(
     evidence: @Composable (String) -> Unit,
 ) {
     val brand = Brand.current
+    val openLink = LocalOpenLink.current
     when (entry) {
         is MatterHistoryEntry.ClosedEntry -> {
             val closed = entry.closed
@@ -143,9 +147,25 @@ private fun HistoryRow(
         is MatterHistoryEntry.WorkerEntry -> {
             val spoken = listOfNotNull(entry.name, entry.stands).joinToString(". ")
             DatedRow(day = null, hasDayColumn = false, spokenDescription = spoken) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     RowWords(entry.name, entry.stands)
-                    entry.link?.let { link -> LinkCard(url = link) }
+                    entry.link?.let { link ->
+                        Row(
+                            Modifier
+                                .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                                .clickable(role = Role.Button) { openLink(link) },
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            BasicText(LinkHost.openLabel(link), style = heading(brand.ai))
+                            Icon(
+                                painterResource(R.drawable.ic_open),
+                                contentDescription = null,
+                                tint = brand.ai,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

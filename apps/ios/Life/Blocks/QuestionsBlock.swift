@@ -38,7 +38,6 @@ struct QuestionsBlock: View {
     private static let foldsAfter: Duration = .milliseconds(340)
     private static let singleTickSize: CGFloat = 16
     private static let chevronSize: CGFloat = 14
-    private static let confirmTickSize: CGFloat = 15
     private static let halfTurn: Double = 180
     private static let markSize: CGFloat = 18
     private static let summaryMarkSize: CGFloat = 15
@@ -172,6 +171,7 @@ struct QuestionsBlock: View {
         .buttonStyle(SpringPressStyle(pressedScale: Metrics.Question.pressed))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityValue(question.isSeveral ? (isOn ? "Selected" : "Not selected") : "")
         .accessibilityHint(question.isSeveral ? "Checkbox" : "Chooses this answer")
         .accessibilityFocused(
             $focused,
@@ -268,15 +268,10 @@ struct QuestionsBlock: View {
             }
             .buttonStyle(PillStyle(kind: .quiet, size: .compact, isCompactWidth: true))
         } else {
-            Button {
+            Button(ChoiceCheckbox.confirmLabel(count: picked.count)) {
                 turn.answer(asked.id, asked.question.words(ticked: picked))
-            } label: {
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Glyph(.tick, size: Self.confirmTickSize)
-                    Text(ChoiceCheckbox.confirmLabel(count: picked.count))
-                }
             }
-            .buttonStyle(PillStyle(kind: .done, size: .compact, isCompactWidth: true))
+            .buttonStyle(PillStyle(kind: .filled, size: .compact, isCompactWidth: true))
         }
     }
 

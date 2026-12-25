@@ -451,14 +451,14 @@ fun RequestCard(
             LaunchedEffect(ticked) { hasMultiSelectTicks = ticked.isNotEmpty() }
             val plainNos = offered.filter { it.plainNo }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state?.isRunning != true) BasicText(PICK_ONE_OR_MORE, style = small(brand.muted))
+                BasicText(PICK_ONE_OR_MORE, style = small(brand.muted))
                 rows.forEach { option ->
                     val isOn = option.id in ticked
                     val effect = card.effect(option, now, clock)
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(Brand.block))
-                            .background(if (isOn) brand.tint else brand.card)
+                            .background(if (isOn) brand.glass else brand.wash)
                             .clickable(enabled = state?.isRunning != true, role = Role.Checkbox) {
                                 ticked = if (isOn) ticked - option.id else ticked + option.id
                             }
@@ -470,7 +470,10 @@ fun RequestCard(
                     ) {
                         ChoiceCheckbox(isOn = isOn, modifier = Modifier.padding(top = 1.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            BasicText(option.label, style = heading(brand.ink))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                BasicText(option.label, Modifier.weight(1f, fill = false), style = heading(brand.ink))
+                                if (option.id == card.recommended) BasicText("Suggested", style = small(brand.ai))
+                            }
                             effect?.let { BasicText(it, style = small(brand.muted)) }
                         }
                     }
