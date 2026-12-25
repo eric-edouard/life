@@ -3,12 +3,13 @@ import { join } from "node:path";
 
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
-import { dataGit } from "../../../core/git";
+import { DATA_GIT_FLAGS, dataGitEnvOf } from "../../../core/git";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import type { ModelSelection } from "../../../core/model-selection";
 import { pathInside } from "../../../core/path-inside";
 import { PROJECT_WORK_FOLDERS } from "../../../core/paths";
+import { exec } from "../../../core/proc";
 import type { Agent, RunEnd, Usage } from "../../contracts/contract";
 import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
 import { isReadingThisLife } from "../connector-reads";
@@ -243,7 +244,7 @@ export async function prepareT3TurnHost(
 }
 
 /** Restored one-off project folders lack `.git` (exports skip it, life#1607); give one a fresh repo on start. */
-function ensureProjectGitRepo(folder: string): void {
+async function ensureProjectGitRepo(folder: string): Promise<void> {
   const rel = pathInside(PROJECT_WORK_FOLDERS, folder);
   if (
     rel === null ||
@@ -253,11 +254,18 @@ function ensureProjectGitRepo(folder: string): void {
   ) {
     return;
   }
-  const init = dataGit(folder, ["init", "-q"]);
-  if (init.exitCode !== 0) {
+  const init = await exec(
+    ["git", "-C", folder, ...DATA_GIT_FLAGS, "init", "-q"],
+    {
+      env: dataGitEnvOf(),
+      timeout: 10_000,
+    }
+  );
+  if (init.code !== 0 || init.timedOut) {
     log("agent-service.project-git-init", {
-      error: init.stderr.toString().trim(),
+      error: init.stderr.trim(),
       folder,
+      timedOut: init.timedOut,
     });
   }
 }
@@ -299,7 +307,7 @@ export async function dispatchT3TurnMessage(
     return;
   }
   if (!ctx.projects.has(ctx.projectId)) {
-    ensureProjectGitRepo(agentFolder);
+    await ensureProjectGitRepo(agentFolder);
     await ctx.client.createProject(
       ctx.projectId,
       ctx.projectTitle,

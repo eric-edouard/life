@@ -731,6 +731,28 @@ test("launching in a restored managed project folder without .git runs git init,
     expect(existsSync(join(custom, ".git"))).toBe(false);
     f2.run("id_1", "id_2", "completed");
     await run2.ended;
+
+    // Missing git binary on PATH must never block or abort launching a restored managed folder.
+    const managedNoGit = join(PROJECT_WORK_FOLDERS, "restored-no-git");
+    mkdirSync(managedNoGit, { recursive: true });
+    const prevPath = process.env.PATH;
+    try {
+      process.env.PATH = "";
+      const f3 = fakeT3();
+      const rt3 = t3RuntimeOf(f3.deps);
+      const run3 = await rt3.talk(
+        agent({ folder: managedNoGit, isMainSession: false }),
+        null,
+        "Continue without git",
+        () => undefined
+      );
+      f3.run("id_1", "id_2", "completed");
+      const end3 = await run3.ended;
+      expect(end3.ok).toBe(true);
+    } finally {
+      process.env.PATH = prevPath;
+      rmSync(managedNoGit, { force: true, recursive: true });
+    }
   } finally {
     rmSync(managed, { force: true, recursive: true });
     rmSync(custom, { force: true, recursive: true });
