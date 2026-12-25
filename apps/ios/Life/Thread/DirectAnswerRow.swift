@@ -76,7 +76,7 @@ struct DirectAnswerRow: View {
             if let answer = DirectAnswer(
                 words: nil,
                 answer:
-                    "Answered Maya's Life directly.\n\nAsked: When do you land on Sunday?\n\nReplied: At 18:40, terminal 2."
+                    "Answered Maya\u{27}s Life directly.\n\nAsked: When do you land on Sunday?\n\nReplied: At 18:40, terminal 2."
             ) {
                 DirectAnswerRow(answer: answer, at: .now).padding(Metrics.gutter)
             }
