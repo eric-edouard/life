@@ -10,6 +10,7 @@ import type { InstalledPluginInfo } from "../../plugins/plugin-state";
 import type { Admitted } from "./auth";
 import type { PluginActionRouteDeps } from "./plugin-action-route";
 import { pluginActionRoutes } from "./plugin-action-route";
+import { publicPortRoutes } from "./server";
 
 function makeApp(
   deps: PluginActionRouteDeps,
@@ -43,6 +44,17 @@ function installed(
 }
 
 describe("POST /plugins/propose-action", () => {
+  test("publicPortRoutes assembles cleanly with /plugins/propose-action admitted in PUBLIC_PORT_ROUTES and rejects unauthenticated requests with 401", async () => {
+    const routes = publicPortRoutes(undefined);
+    expect(routes).toBeDefined();
+    const unauth = await routes.request("/plugins/propose-action", {
+      body: JSON.stringify({ action: "create_issue", pluginId: "acme" }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(unauth.status).toBe(401);
+  });
+
   test("refuses non-phone and agent callers with 403", async () => {
     let proposed = 0;
     const action: RegisteredPluginAction = {

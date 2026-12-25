@@ -23,7 +23,7 @@ extension LifeStore {
             action: action.action,
             params: action.params
         )
-        await refreshItemsChecked(onlyNews: true)
+        _ = await refreshItemsChecked(onlyNews: true)
         return response
     }
 }

@@ -351,7 +351,7 @@ export function pollChatChanges(
     cursor: encode(to),
     events: events.map((data, i) => ({
       data,
-      eventId: `${CHAT_CHANGED}:${to.file}:${to.sync}:${to.marks}:${i}`,
+      eventId: `${CHAT_CHANGED}:${to.file}:${to.sync}:${to.marks}${to.annotations ? `:${to.annotations}` : ""}:${i}`,
       name: CHAT_CHANGED,
       timestamp: data.at,
     })),
