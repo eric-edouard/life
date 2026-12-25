@@ -56,6 +56,8 @@ function clipOneLine(text: string, max: number): string {
   return flat.length <= max ? flat : `${sliceWellFormedOf(flat, max - 1)}…`;
 }
 
+const MAX_APPROVAL_CONTEXT_CHARS = 1200;
+
 function approvalContextOf(info: InstalledPluginInfo): string {
   const id = info.id ?? info.dir;
   const caps =
@@ -69,7 +71,34 @@ function approvalContextOf(info: InstalledPluginInfo): string {
     `Capabilities: ${caps}`,
     `Permissions: ${formatPermissions(perms)}`,
   ];
-  return lines.join("\n");
+  const text = lines.join("\n");
+  return text.length <= MAX_APPROVAL_CONTEXT_CHARS
+    ? text
+    : `${sliceWellFormedOf(text, MAX_APPROVAL_CONTEXT_CHARS - 1)}…`;
+}
+
+/** Builds the plain phone `Ask` card payload for approving a plugin install/enable. */
+export function pluginApprovalAskOf(
+  info: InstalledPluginInfo,
+  verb: "enable" | "install",
+  now: Date
+) {
+  const pluginId = PluginId.parse(info.id ?? info.dir);
+  const label = info.name ?? pluginId;
+  return {
+    ask: clipOneLine(`Approve plugin ${pluginId} (${verb})`, 80),
+    context: approvalContextOf(info),
+    deadline: new Date(now.getTime() + APPROVAL_DEADLINE_MS).toISOString(),
+    onSilence: null,
+    options: [
+      { id: "allow", label: "Allow" },
+      { icon: "drop" as const, id: "deny", label: "Deny" },
+    ],
+    push: "now" as const,
+    question: `${clipOneLine(`Allow plugin "${label}" (${pluginId}) to run on this Mac`, 119)}?`,
+    recommended: "allow",
+    title: clipOneLine(`Allow plugin ${label}`, 80),
+  };
 }
 
 async function requestPluginApproval(
@@ -77,27 +106,10 @@ async function requestPluginApproval(
   verb: "enable" | "install"
 ): Promise<string> {
   const pluginId = PluginId.parse(info.id ?? info.dir);
-  const label = info.name ?? pluginId;
   const now = clock();
   const submitted = await submitOwnerRequest(
     OWNER_ASKER,
-    {
-      ask: clipOneLine(`Approve plugin ${pluginId} (${verb})`, 80),
-      context: approvalContextOf(info),
-      deadline: new Date(now.getTime() + APPROVAL_DEADLINE_MS).toISOString(),
-      onSilence: null,
-      options: [
-        { icon: "done", id: "allow", label: "Allow" },
-        { icon: "drop", id: "deny", label: "Deny" },
-      ],
-      push: "now",
-      question: clipOneLine(
-        `Allow plugin "${label}" (${pluginId}) to run on this Mac?`,
-        120
-      ),
-      recommended: "allow",
-      title: clipOneLine(`Allow plugin ${label}`, 80),
-    },
+    pluginApprovalAskOf(info, verb, now),
     now
   );
   setPluginPendingApproval(pluginId, submitted.id, now.toISOString());
