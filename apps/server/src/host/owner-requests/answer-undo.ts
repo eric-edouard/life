@@ -19,7 +19,7 @@ import {
   recordPartsDeleted,
   withdrawAnswer,
 } from "../../memory/owner-requests/owner-request-after-answer";
-import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
+import { hasOptionMarkWhere } from "../../memory/owner-requests/request-submission";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   eventIdsOf,
@@ -57,7 +57,14 @@ export const firstSentAtOf = (
 
 /** Whether `d`'s answer added an event Life can remove: written, in a calendar its `added` line names. */
 const isRemovableOf = ({ added }: SubmittedRequestForOwner) =>
-  Boolean(added?.eventId && added.calendar && added.account && !added.error);
+  added !== undefined &&
+  added.eventId !== undefined &&
+  added.eventId !== "" &&
+  added.calendar !== undefined &&
+  added.calendar !== "" &&
+  added.account !== undefined &&
+  added.account !== "" &&
+  (added.error === undefined || added.error === "");
 
 /**
  * What his Undo of his answer to `d` would do now, or null when there is none: an answered card whose answer did nothing
@@ -67,12 +74,17 @@ const isRemovableOf = ({ added }: SubmittedRequestForOwner) =>
  */
 export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
   const act = actDueOf(d);
+  const { answer } = d;
+  const picked = answer
+    ? d.options.filter((o) => answer.options.includes(o.id))
+    : [];
   // An act still running (its outcome line not in yet) holds the card: an Undo now would let it send or end twice. A
   // send runs only once its turn came (`send-started`): one still waiting its turn is undone, and never goes.
   const isRunning = isActRunningOf(d, act);
   if (
     d.state !== "answered" ||
     act === "run" ||
+    hasOptionMarkWhere(picked, (rule) => rule.undoPolicy === "never") ||
     isRunning ||
     d.end ||
     (d.added && !isRemovableOf(d)) ||
@@ -84,13 +96,17 @@ export function undoOf(d: SubmittedRequestForOwner, now = clock()) {
   if (send) {
     // Only its message (or the parts of it that went), deleted.
     const line =
-      send.eventId && draft
+      send.eventId !== undefined && send.eventId !== "" && draft !== undefined
         ? unsendLineOf(draft, firstSentAtOf({ ...d, send }), now)
         : undefined;
-    return line && !isTakenOf(d) ? { line } : null;
+    return line !== undefined && line !== "" && !isTakenOf(d) ? { line } : null;
   }
   // His sign-in started nothing outside Life: its Undo closes the browser whenever, even once the worker took the answer.
-  return isTakenOf(d) && !(d.answer && isSignedInBy(d.answer, d.options))
+  return isTakenOf(d) &&
+    !hasOptionMarkWhere(
+      picked,
+      (rule) => rule.undoPolicy === "even_after_taken"
+    )
     ? null
     : { line: null };
 }
@@ -200,7 +216,11 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
   }
   let unsent: string | undefined;
   const { added, draft, send } = d;
-  if (send?.eventId && draft) {
+  if (
+    send?.eventId !== undefined &&
+    send.eventId !== "" &&
+    draft !== undefined
+  ) {
     await unsendDraft(draft, {
       deleted: d.partsDeleted?.deleted,
       eventIds: eventIdsOf(send),
@@ -214,10 +234,10 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
   const line = await withdrawAndClose(ref, { removed, unsent });
   return {
     changed: {
-      deleted: Boolean(unsent),
+      deleted: unsent !== undefined,
       requestForOwner: ref,
       state: "open",
-      ...(removed ? { removed: true } : {}),
+      ...(removed !== undefined && removed !== "" ? { removed: true } : {}),
     },
     done: [line],
     kind: "agent question",

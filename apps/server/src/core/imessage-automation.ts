@@ -4,24 +4,17 @@ import { z } from "zod";
 
 import { keptReader } from "./file-read-cache";
 import { readJson, writeJson } from "./files";
+import { AUTOMATION_ACTS } from "./imessage-automation-acts";
 import { LIFE_STATE_DIR } from "./paths";
 import { IMESSAGE_CLI_VERSION } from "./pinned";
 import { isMac } from "./platform";
 
+export type { AutomationAct } from "./imessage-automation-acts";
+export { AUTOMATION_ACTS } from "./imessage-automation-acts";
+
 // iMessage automation (glossary): what its live test proved on this Mac (`proveAutomation`, `sources/imessage/imessage-automation-proof.ts`,
 // on his tap only), and the rows the test made, read here so memory leaves them out by id (`isLifeOutput`). Life's
 // state, not memory: only the test writes it, and his off (`life imessage-automation off`), which keeps `testRows`.
-
-/** What the live test proves, one by one: an act missing here never runs `imessage-cli`. */
-export const AUTOMATION_ACTS = [
-  "reaction",
-  "reply",
-  "edit",
-  "unsend",
-  "read",
-  "typing",
-] as const;
-export type AutomationAct = (typeof AUTOMATION_ACTS)[number];
 
 const ImessageAutomation = z
   .object({
