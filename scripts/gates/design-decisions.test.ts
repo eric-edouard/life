@@ -320,13 +320,20 @@ const checks: Record<string, () => void> = {
       "Thread/ThreadView",
       "DesignSystem/PageShell",
       "Messaging/ChatListScreen",
-      "Messaging/ChatPage",
     ]) {
       expect(app(screen)).toContain(
         ".scrollEdgeEffectStyle(.soft, for: .vertical)"
       );
       expect(app(screen)).not.toContain("scrollEdgeEffectHidden");
     }
+    // ChatPage keeps soft edge at the bottom and hides the top edge effect so interactive zoom-dismiss never flashes
+    // a top black gradient when cancelled (the owner, 25 Dec 2026).
+    expect(app("Messaging/ChatPage")).toContain(
+      ".scrollEdgeEffectStyle(.soft, for: .bottom)"
+    );
+    expect(app("Messaging/ChatPage")).toContain(
+      ".scrollEdgeEffectHidden(true, for: .top)"
+    );
     for (const screen of [
       "Settings/SettingsScroll",
       "Settings/Areas/SettingsPageScaffold",

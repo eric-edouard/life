@@ -173,10 +173,10 @@ struct AskField: View {
                     kind: .init(draftEdit), isBusy: isDraftEditBusy, quickEdits: draftEdit.quickEdits,
                     areEditsOff: !text.isEmpty, pickQuickEdit: pickQuickEdit, cancel: cancelDraftEdit
                 )
-                .transition(Motion.settlesIn)
+                .transition(.opacity)
             } else if let messageTarget {
                 FieldBar(kind: messageTarget, cancel: cancelMessageTarget)
-                    .transition(Motion.settlesIn)
+                    .transition(.opacity)
             }
             if !givenBack.wrappedValue.isEmpty {
                 GivenBackRows(rows: givenBack)
