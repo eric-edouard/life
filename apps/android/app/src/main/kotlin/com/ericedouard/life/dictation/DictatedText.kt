@@ -26,8 +26,10 @@ object DictatedText {
         if (caret == null || caret.text != text) return text.length to text.length
         val s = caret.selectionStart ?: return text.length to text.length
         val e = caret.selectionEnd ?: s
-        if (s < 0 || e < s || e > text.length) return text.length to text.length
-        return s to e
+        val low = minOf(s, e)
+        val high = maxOf(s, e)
+        if (low < 0 || high > text.length) return text.length to text.length
+        return low to high
     }
 
     private fun isPunctuation(c: Char): Boolean = when (Character.getType(c)) {

@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertArrayEquals
@@ -251,6 +252,7 @@ class DictationCoreTest {
                 recoveryTarget = "matter:m1",
                 liveDestination = { "matter:m1" },
                 nowMs = { now },
+                sampleEveryMs = Long.MAX_VALUE,
             )
 
             // Refused permission shows Refused problem without entering Listening.
@@ -305,6 +307,7 @@ class DictationCoreTest {
             failWith = null
             dictation.fix(openSettings = {})
             assertEquals("Book Friday", dictation.state.value.landed?.words)
+            dictation.confirmLanded(dictation.state.value.landed?.recoveryId)
 
             // Suspend preserves recovery on disk; onPairingChanged wipes everything.
             transcribeGate = CompletableDeferred()
@@ -322,6 +325,70 @@ class DictationCoreTest {
             assertEquals(0.0, Dictation.bar(0f, 0.0), 1e-6)
             assertEquals(1.0, Dictation.bar(1f, 0.0), 1e-6)
             assertEquals(0.5, Dictation.bar(0f, 1.0), 1e-6)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test fun timeoutsInCloseAndWriteNeverWedgeWritingPhase() = runBlocking {
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val recovery = DictationRecoveryStore(temp.newFolder("dictation-timeout"))
+            var hangFinish = true
+            var hangTranscribe = false
+            val finished = CompletableDeferred<Unit>()
+            val dictation = Dictation(
+                scope = testScope,
+                begin = {
+                    val rec = recovery.begin("thread", 1_000L, id = "to-rec")
+                    rec.pcmFile.writeBytes(byteArrayOf(7, 8, 9))
+                    DictationRun(
+                        level = { 0.2f },
+                        recoveryId = rec.recording.id,
+                        finish = {
+                            if (hangFinish) delay(5_000L)
+                            byteArrayOf(7, 8, 9)
+                        },
+                    )
+                },
+                transcribe = {
+                    if (hangTranscribe) delay(5_000L)
+                    finished.complete(Unit)
+                    Dictation.Written("done")
+                },
+                isPermissionRefused = { false },
+                recoveryStore = recovery,
+                recoveryTarget = "thread",
+                answerTimeoutMs = 50L,
+                sampleEveryMs = Long.MAX_VALUE,
+            )
+
+            // Timeout in closed() exits Writing and keeps recovery PCM for retry.
+            dictation.start()
+            dictation.pause()
+            delay(200L)
+            assertEquals(Dictation.Phase.Rest, dictation.state.value.phase)
+            assertEquals(
+                Dictation.Problem.NotWrittenRetry(byteArrayOf(7, 8, 9)),
+                dictation.state.value.problem,
+            )
+
+            // Timeout in write() exits Writing and surfaces LocalUnavailable with saved audio.
+            hangFinish = false
+            hangTranscribe = true
+            dictation.start()
+            dictation.pause()
+            delay(200L)
+            assertEquals(Dictation.Phase.Rest, dictation.state.value.phase)
+            assertEquals(
+                Dictation.Problem.LocalUnavailable(byteArrayOf(7, 8, 9)),
+                dictation.state.value.problem,
+            )
+            // Problem equality uses contentEquals; HostFailed trims trailing period.
+            assertEquals(
+                "Your computer could not write it: Busy right now.",
+                Dictation.Problem.HostFailed("Busy right now.", byteArrayOf(1)).line,
+            )
         } finally {
             testScope.cancel()
         }

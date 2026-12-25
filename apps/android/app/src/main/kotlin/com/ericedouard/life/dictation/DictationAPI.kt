@@ -143,6 +143,7 @@ class ComposerUpload(private val transport: DictationTransport) {
 class DictationAPI(private val pairing: Pairing, http: OkHttpClient) : DictationTransport {
     private val http = http.newBuilder()
         .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
 

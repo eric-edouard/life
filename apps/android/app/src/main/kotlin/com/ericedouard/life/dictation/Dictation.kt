@@ -8,11 +8,17 @@ import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** One microphone capture run (16 kHz mono Int16 PCM). Implemented in V1b using `AudioRecord`. */
@@ -83,12 +89,28 @@ class Dictation(
 
     sealed class Problem {
         data object Busy : Problem()
-        data class HostFailed(val reason: String, val audio: ByteArray) : Problem()
-        data class LocalUnavailable(val audio: ByteArray) : Problem()
-        data class NotReached(val audio: ByteArray) : Problem()
+        data class HostFailed(val reason: String, val audio: ByteArray) : Problem() {
+            override fun equals(other: Any?): Boolean =
+                this === other || (other is HostFailed && reason == other.reason && audio.contentEquals(other.audio))
+            override fun hashCode(): Int = 31 * reason.hashCode() + audio.contentHashCode()
+        }
+        data class LocalUnavailable(val audio: ByteArray) : Problem() {
+            override fun equals(other: Any?): Boolean =
+                this === other || (other is LocalUnavailable && audio.contentEquals(other.audio))
+            override fun hashCode(): Int = audio.contentHashCode()
+        }
+        data class NotReached(val audio: ByteArray) : Problem() {
+            override fun equals(other: Any?): Boolean =
+                this === other || (other is NotReached && audio.contentEquals(other.audio))
+            override fun hashCode(): Int = audio.contentHashCode()
+        }
         data object NotStarted : Problem()
         data object NotWritten : Problem()
-        data class NotWrittenRetry(val audio: ByteArray) : Problem()
+        data class NotWrittenRetry(val audio: ByteArray) : Problem() {
+            override fun equals(other: Any?): Boolean =
+                this === other || (other is NotWrittenRetry && audio.contentEquals(other.audio))
+            override fun hashCode(): Int = audio.contentHashCode()
+        }
         data object Refused : Problem()
         data object UnsupportedDevice : Problem()
         data object UnsupportedLanguage : Problem()
@@ -97,7 +119,7 @@ class Dictation(
         val line: String
             get() = when (this) {
                 is NotReached -> "Your computer did not answer."
-                is HostFailed -> "Your computer could not write it: $reason."
+                is HostFailed -> "Your computer could not write it: ${reason.trimEnd('.')}."
                 is LocalUnavailable -> "On-device dictation isn’t ready. Check your connection and try again."
                 NotWritten -> "Not written. Please say it again."
                 is NotWrittenRetry -> "Error during transcription.\nYour audio is saved."
@@ -142,7 +164,7 @@ class Dictation(
                 is LocalDictationError.UnsupportedLanguage -> UnsupportedLanguage
                 is LocalDictationError.ModelUnavailable -> LocalUnavailable(audio)
                 is LocalDictationError.TranscriptionFailed -> if (audio.isEmpty()) NotWritten else NotWrittenRetry(audio)
-                is SocketTimeoutException -> LocalUnavailable(audio)
+                is TimeoutCancellationException, is SocketTimeoutException -> LocalUnavailable(audio)
                 else -> if (audio.isEmpty()) NotWritten else NotWrittenRetry(audio)
             }
         }
@@ -195,40 +217,48 @@ class Dictation(
         runStartedMs = nowMs()
         sendDestination = null
         if (refused) {
-            _state.value = _state.value.copy(
-                problem = Problem.Refused,
-                levels = emptyList(),
-                isSending = false,
-                isRefused = true,
-            )
+            _state.update {
+                it.copy(
+                    problem = Problem.Refused,
+                    levels = emptyList(),
+                    isSending = false,
+                    isRefused = true,
+                )
+            }
             return
         }
-        _state.value = _state.value.copy(
-            phase = Phase.Starting,
-            problem = null,
-            levels = emptyList(),
-            isSending = false,
-            isRefused = false,
-        )
+        _state.update {
+            it.copy(
+                phase = Phase.Starting,
+                problem = null,
+                levels = emptyList(),
+                isSending = false,
+                isRefused = false,
+            )
+        }
         val ended: () -> Unit = { if (run == current) pause() }
         starting = scope.launch {
             try {
                 val active = begin(ended)
                 if (run != current) {
-                    runCatching { active.finish() }
+                    withContext(NonCancellable) {
+                        runCatching { active.finish() }
+                    }
                     active.recoveryId?.let { recoveryStore?.delete(it) }
                     return@launch
                 }
                 opened = active
                 if (_state.value.phase == Phase.Starting) {
-                    _state.value = _state.value.copy(
-                        phase = Phase.Listening,
-                        activeRecoveryId = active.recoveryId,
-                    )
+                    _state.update {
+                        it.copy(
+                            phase = Phase.Listening,
+                            activeRecoveryId = active.recoveryId,
+                        )
+                    }
                     startSampling(current)
                     startListenAhead(active, current)
                 } else {
-                    _state.value = _state.value.copy(activeRecoveryId = active.recoveryId)
+                    _state.update { it.copy(activeRecoveryId = active.recoveryId) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -236,12 +266,14 @@ class Dictation(
                 if (run != current) return@launch
                 val problem = (e as? DictationStartException)?.let { Problem.of(it.failure) } ?: Problem.NotStarted
                 sendDestination = null
-                _state.value = _state.value.copy(
-                    phase = Phase.Rest,
-                    problem = problem,
-                    isSending = false,
-                    isRefused = isPermissionRefused(),
-                )
+                _state.update {
+                    it.copy(
+                        phase = Phase.Rest,
+                        problem = problem,
+                        isSending = false,
+                        isRefused = isPermissionRefused(),
+                    )
+                }
             }
         }
     }
@@ -255,8 +287,8 @@ class Dictation(
         }
         if (opened != null) {
             _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
+            _state.update { it.copy(activeRecoveryId = null) }
         }
-        _state.value = _state.value.copy(activeRecoveryId = null)
         stopTasks()
     }
 
@@ -264,7 +296,7 @@ class Dictation(
         val phase = _state.value.phase
         if (phase != Phase.Starting && phase != Phase.Listening) return
         val current = run
-        _state.value = _state.value.copy(phase = Phase.Writing)
+        _state.update { it.copy(phase = Phase.Writing) }
         listeningAhead?.cancel()
         listeningAhead = null
         sampling?.cancel()
@@ -280,7 +312,7 @@ class Dictation(
         val phase = _state.value.phase
         if (phase != Phase.Starting && phase != Phase.Listening) return
         sendDestination = destination ?: liveDestination?.invoke()
-        _state.value = _state.value.copy(isSending = true)
+        _state.update { it.copy(isSending = true) }
         pause()
     }
 
@@ -289,7 +321,7 @@ class Dictation(
         sendDestination = null
         val landed = _state.value.landed
         if (landed != null && lastConsumedLandedId != landed.id) disarmedLandedId = landed.id
-        _state.value = _state.value.copy(isSending = false)
+        _state.update { it.copy(isSending = false) }
     }
 
     fun shouldSend(landed: Landed, to: Target = target): Boolean =
@@ -306,14 +338,14 @@ class Dictation(
     fun cancel() {
         _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
         recoveryTarget?.let { recoveryStore?.deleteAll(it) }
-        _state.value = _state.value.copy(problem = null, activeRecoveryId = null)
+        _state.update { it.copy(problem = null, activeRecoveryId = null) }
         stopTasks()
     }
 
     /** Suspends active capture on navigation WITHOUT deleting unlanded recovery audio on disk. */
     fun suspend(clearProblem: Boolean = false) {
         if (clearProblem) {
-            _state.value = _state.value.copy(problem = null, activeRecoveryId = null)
+            _state.update { it.copy(problem = null, activeRecoveryId = null) }
         }
         stopTasks()
     }
@@ -332,22 +364,22 @@ class Dictation(
         if (recoveryId == null) return
         recoveryStore?.delete(recoveryId)
         if (_state.value.activeRecoveryId == recoveryId) {
-            _state.value = _state.value.copy(activeRecoveryId = null)
+            _state.update { it.copy(activeRecoveryId = null) }
         }
     }
 
     /** Surfaces unlanded recovery audio after relaunch without ever auto-uploading it. */
     fun restorePendingRecovery(id: String, pcm: ByteArray) {
         if (_state.value.phase != Phase.Rest || _state.value.problem != null || pcm.isEmpty()) return
-        _state.value = _state.value.copy(activeRecoveryId = id, problem = Problem.NotWrittenRetry(pcm))
+        _state.update { it.copy(activeRecoveryId = id, problem = Problem.NotWrittenRetry(pcm)) }
     }
 
     fun clearUnsure() {
-        if (_state.value.problem == Problem.Unsure) _state.value = _state.value.copy(problem = null)
+        if (_state.value.problem == Problem.Unsure) _state.update { it.copy(problem = null) }
     }
 
     fun markUnsure() {
-        if (_state.value.phase == Phase.Rest) _state.value = _state.value.copy(problem = Problem.Unsure)
+        if (_state.value.phase == Phase.Rest) _state.update { it.copy(problem = Problem.Unsure) }
     }
 
     fun fix(openSettings: () -> Unit) {
@@ -362,7 +394,7 @@ class Dictation(
         }
         if (_state.value.phase != Phase.Rest) return
         val current = ++run
-        _state.value = _state.value.copy(phase = Phase.Writing, problem = null)
+        _state.update { it.copy(phase = Phase.Writing, problem = null) }
         writing = scope.launch { write(savedAudio, current, isRetry = true) }
     }
 
@@ -373,6 +405,13 @@ class Dictation(
         return try {
             val audio = withTimeout(answerTimeoutMs) { active.finish() }
             if (run == current) audio else null
+        } catch (_: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (run == current) {
+                val pcm = loadActiveRecoveryPcm()
+                fail(if (pcm != null) Problem.NotWrittenRetry(pcm) else Problem.NotWritten)
+            }
+            null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -390,11 +429,13 @@ class Dictation(
             val written = withTimeout(answerTimeoutMs) { transcribe(audio) }
             if (run != current) return
             land(written, audio, isRetry)
+        } catch (_: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (run == current) fail(Problem.LocalUnavailable(audio))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if (run != current) return
-            fail(Problem.forFailure(e, audio))
+            if (run == current) fail(Problem.forFailure(e, audio))
         }
     }
 
@@ -403,7 +444,7 @@ class Dictation(
             if (!isRetry && audio.size < QUIETLY_DROPPED_BYTES) {
                 _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
                 sendDestination = null
-                _state.value = _state.value.copy(phase = Phase.Rest, isSending = false, activeRecoveryId = null)
+                _state.update { it.copy(phase = Phase.Rest, isSending = false, activeRecoveryId = null) }
                 return
             }
             fail(if (audio.isEmpty()) Problem.NotWritten else Problem.NotWrittenRetry(audio))
@@ -418,17 +459,19 @@ class Dictation(
             sends = armed,
         )
         sendDestination = null
-        _state.value = _state.value.copy(
-            phase = Phase.Rest,
-            landed = landed,
-            problem = if (written.isUnsure) Problem.Unsure else null,
-            isSending = false,
-        )
+        _state.update {
+            it.copy(
+                phase = Phase.Rest,
+                landed = landed,
+                problem = if (written.isUnsure) Problem.Unsure else null,
+                isSending = false,
+            )
+        }
     }
 
     private fun fail(problem: Problem) {
         sendDestination = null
-        _state.value = _state.value.copy(phase = Phase.Rest, problem = problem, isSending = false)
+        _state.update { it.copy(phase = Phase.Rest, problem = problem, isSending = false) }
     }
 
     private fun loadActiveRecoveryPcm(): ByteArray? {
@@ -443,8 +486,7 @@ class Dictation(
             while (run == current) {
                 val raw = opened?.level?.invoke() ?: return@launch
                 last = bar(raw, last)
-                val next = (_state.value.levels + last).takeLast(SAMPLES_KEPT)
-                _state.value = _state.value.copy(levels = next)
+                _state.update { it.copy(levels = (it.levels + last).takeLast(SAMPLES_KEPT)) }
                 delay(sampleEveryMs)
             }
         }
@@ -458,7 +500,13 @@ class Dictation(
                 delay(aheadEveryMs)
                 if (run != current || _state.value.phase != Phase.Listening) return@launch
                 val heard = runCatching { audioSoFar() }.getOrNull() ?: continue
-                ahead(heard)
+                try {
+                    ahead(heard)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort preview: the next tick or final send tries again.
+                }
             }
         }
     }
@@ -480,7 +528,7 @@ class Dictation(
         if (active != null) {
             scope.launch { runCatching { active.finish() } }
         }
-        _state.value = _state.value.copy(phase = Phase.Rest, isSending = false)
+        _state.update { it.copy(phase = Phase.Rest, isSending = false) }
     }
 
     companion object {

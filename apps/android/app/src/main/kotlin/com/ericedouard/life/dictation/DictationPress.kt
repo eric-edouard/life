@@ -5,12 +5,13 @@ package com.ericedouard.life.dictation
  * Slide-to-send was removed on `main` (`#5340`): a tap starts/keeps a run going (second tap stops it), a hold talks
  * while held and stops on release, and a touch taken away by the system cancels a tap-start or stops an active run.
  */
-data class DictationPress(
-    private var downAtSeconds: Double? = null,
-    private var downWasRunning: Boolean = false,
-    var isHolding: Boolean = false,
-) {
+class DictationPress {
     enum class Act { Start, Stop, Cancel }
+
+    private var downAtSeconds: Double? = null
+    private var downWasRunning: Boolean = false
+    var isHolding: Boolean = false
+        private set
 
     val isDown: Boolean get() = downAtSeconds != null
 
