@@ -222,7 +222,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return status() == .requiresApproval
         }
-        if status() != .notRegistered {
+        let current = status()
+        if current != .notRegistered && current != .notFound {
             do {
                 try await unregister()
             } catch {

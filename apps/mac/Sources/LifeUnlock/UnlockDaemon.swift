@@ -29,6 +29,11 @@ struct UnlockDaemonClient: Sendable {
     }
 }
 
+/// Immutable CF `SecRequirement` pinned once at daemon startup so on-disk binary swaps cannot alter it.
+private struct PinnedRequirement: @unchecked Sendable {
+    let value: SecRequirement
+}
+
 /// Root LaunchDaemon (`life-unlock --daemon`, registered via `SMAppService.daemon`) that posts `.cghidEventTap`
 /// reveal/return events past macOS's Lock Screen Secure Event Input. Never receives text or passwords.
 enum UnlockDaemon {
@@ -49,6 +54,8 @@ enum UnlockDaemon {
     static func run() -> Never {
         let executablePath = Bundle.main.executablePath ?? CommandLine.arguments.first ?? ""
         let startupIdentity = UnlockDaemonProtocol.BinaryIdentity.capture(atPath: executablePath)
+        guard let requirement = copyTrustedPeerRequirement() else { exit(1) }
+        let pinned = PinnedRequirement(value: requirement)
 
         let dir = UnlockDaemonConstants.socketDirectory
         let path = UnlockDaemonConstants.socketPath
@@ -82,13 +89,17 @@ enum UnlockDaemon {
             return source
         }
 
+        let requestLock = NSLock()
         let checkRefresh: @Sendable () -> Void = {
             guard let startupIdentity else { return }
             let current = UnlockDaemonProtocol.BinaryIdentity.capture(atPath: executablePath)
             let replaced = UnlockDaemonProtocol.isBinaryReplaced(startup: startupIdentity, current: current) {
-                verifyOnDiskCodeSignature(atPath: executablePath)
+                verifyOnDiskCodeSignature(atPath: executablePath, requirement: pinned.value)
             }
-            if replaced { shutdown() }
+            if replaced {
+                requestLock.lock()
+                shutdown()
+            }
         }
 
         let refreshTimer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
@@ -104,7 +115,9 @@ enum UnlockDaemon {
                     if errno == EBADF || errno == EINVAL { break }
                     continue
                 }
-                handleOneConnection(clientFD)
+                requestLock.withLock {
+                    handleOneConnection(clientFD, requirement: pinned.value)
+                }
                 // Check for a Sparkle replacement only after finishing and closing the in-flight request.
                 checkRefresh()
             }
@@ -112,11 +125,11 @@ enum UnlockDaemon {
         shutdown()
     }
 
-    private static func handleOneConnection(_ fd: Int32) {
+    private static func handleOneConnection(_ fd: Int32, requirement: SecRequirement) {
         defer { Darwin.close(fd) }
         configureSocketTimeouts(fd)
 
-        guard let peerUID = authenticatedPeerUID(fd) else { return }
+        guard let peerUID = authenticatedPeerUID(fd, requirement: requirement) else { return }
         guard let line = readLine(fd, maxBytes: UnlockDaemonConstants.maxLineBytes),
             let action = UnlockDaemonProtocol.parseRequest(line)
         else {
@@ -154,8 +167,7 @@ enum UnlockDaemon {
         }
     }
 
-    private static func authenticatedPeerUID(_ fd: Int32) -> uid_t? {
-        guard let requirement = copyTrustedPeerRequirement() else { return nil }
+    private static func authenticatedPeerUID(_ fd: Int32, requirement: SecRequirement) -> uid_t? {
         var token = audit_token_t()
         var len = socklen_t(MemoryLayout<audit_token_t>.size)
         guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &len) == 0,
@@ -184,8 +196,7 @@ enum UnlockDaemon {
         return peerUID
     }
 
-    private static func verifyOnDiskCodeSignature(atPath path: String) -> Bool {
-        guard let requirement = copyTrustedPeerRequirement() else { return false }
+    private static func verifyOnDiskCodeSignature(atPath path: String, requirement: SecRequirement) -> Bool {
         var staticCode: SecStaticCode?
         let url = URL(fileURLWithPath: path) as CFURL
         guard SecStaticCodeCreateWithPath(url, [], &staticCode) == errSecSuccess,
