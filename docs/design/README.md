@@ -35,6 +35,7 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 | [Reminders](2026-12-23-reminders/index.html) | Approved (23 Dec): how reminders and notifications feel, in eleven stories to play. New parts, the two choices made and what differs from the plan in its [README](2026-12-23-reminders/README.md) |
 | [Home Screen widgets](2026-12-23-widgets/index.html) | Approved (23 Dec): the one thing that needs him, in three sizes and three states. What differs in the build: its [README](2026-12-23-widgets/README.md) |
 | [Questions in the chat](2026-12-23-questions-in-chat/index.html) | Built (23 Dec) on the owner's "end to end without me"; he judges it live. Every question shows, one is open, a tap folds it into one line. Decisions in its [README](2026-12-23-questions-in-chat/README.md) |
+| [Two Lives, connected](2026-12-25-peer-link/index.html) | Picked baseline (25 Dec): connecting two Lives end to end (95 scenes, dark and light). Owner picks recorded in its [README](2026-12-25-peer-link/README.md). |
 
 ## Parity
 
