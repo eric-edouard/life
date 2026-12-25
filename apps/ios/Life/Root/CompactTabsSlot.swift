@@ -52,7 +52,9 @@ struct CompactTabsSlot: View {
         .zIndex(-1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .motion(Motion.keyboard, value: isKept)
+        // Drop tab room immediately when the keyboard rises so UIKeyboardLayoutGuide lifts the composer
+        // monotonically with zero overshoot/bounce; animate smoothly when returning.
+        .motion(isKept ? Motion.keyboard : nil, value: isKept)
         .onChange(of: isKept, initial: true) { wasShown = isKept }
     }
 }

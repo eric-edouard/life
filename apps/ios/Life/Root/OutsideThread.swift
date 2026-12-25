@@ -186,8 +186,6 @@ extension OutsideThread: TabbedPage {
     /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
     /// (`ThreadView`). Zero once he said "Later".
     var interviewAsks = 0
-    /// The room `TabPager` leaves the keyboard, over both tabs.
-    var keyboardRoom: CGFloat = 0
     /// Screen-space center of the detached bottom-right Search button in `CompactTabs`, read by
     /// `CompactSearchZoomSource` inside each `NavigationStack` layer so native `.zoom` survives tab hiding.
     var compactSearchCenter: CGPoint?
@@ -297,14 +295,8 @@ extension OutsideThread: TabbedPage {
         _ what: OutsideThread, on tab: AppTab? = nil, animated: Bool = true, zoom: ZoomOrigin,
         closed: (() -> Void)? = nil
     ) {
-        if what.isPushed, keyboardRoom > 0 {
-            // The keyboard goes with every page opened, and its room before the push: resign first responder first so
-            // UIKit doesn't snapshot the departing field and pop the keyboard back up on return, and drop the room so
-            // a page resized in the middle of its transition never stays short over a blank band.
+        if what.isPushed {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            keyboardRoom = 0
-            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?
-                .layoutIfNeeded()
         }
         animate(animated) { pages.open(what, on: tab, zoomFrom: zoom.sourceID, closed: closed) }
     }
