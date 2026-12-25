@@ -1,0 +1,31 @@
+{
+  "capabilities": ["source", "tools", "actions"],
+  "command": ["bun", "server.ts"],
+  "id": "github-example",
+  "name": "GitHub",
+  "permissions": {
+    "dataDir": true,
+    "network": ["api.github.com"],
+    "secrets": ["GH_TOKEN"]
+  },
+  "settings": [
+    {
+      "caption": "owner/repo used by open_prs when repo is omitted.",
+      "key": "repo",
+      "label": "Default repository",
+      "type": "string"
+    },
+    {
+      "default": 20,
+      "key": "maxItems",
+      "label": "Max items per sync",
+      "type": "number"
+    },
+    {
+      "default": false,
+      "key": "includeRead",
+      "label": "Include read notifications",
+      "type": "boolean"
+    }
+  ]
+}

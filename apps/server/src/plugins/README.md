@@ -37,3 +37,7 @@ Owner-only lifecycle commands (`plugin` write verbs are in `OWNER_WRITES`, refus
 - Out-of-process plugins receive only `MODEL_ENV` + declared `permissions.secrets` (never undeclared host env vars), plus `LIFE_PLUGIN_ID` and `LIFE_PLUGIN_DATA_DIR` (`$LIFE_STATE_DIR/plugin-data/<id>`, omitted when `permissions.dataDir === false`).
 - Built-in backends (`money`), built-in sources, and built-in MCP tools cannot be overwritten; plugin payment payloads are parsed through `Payment`/`PaymentsSync`, plugin source events are parsed through `SourceEvent` with `event.source === plugin.id` enforced at the boundary, and both plugin MCP `tools` and card-gated `actions` (`actions.propose`, validated by `PluginActionProposalSchema`) are strictly read-only, namespaced `<plugin_id>_<name>`, and data-wrapped (`asDataOf`).
 - Life never fetches plugins over the network.
+
+## Reference example
+
+See [examples/plugins/github/README.md](../../../../examples/plugins/github/README.md) for a runnable, zero-dependency subprocess plugin implementing `source`, `tools`, `actions`, and declarative `settings`.

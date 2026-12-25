@@ -421,6 +421,8 @@ const config = {
     // Spawned by its race tests as a second process, by path.
     "apps/server/src/test-data/import-stopped-process.ts",
     "apps/server/src/test-data/owner-requests-second-process.ts",
+    // Reference plugin subprocess entrypoints executed via plugin.json command.
+    "examples/plugins/*/server.ts",
   ],
   ignoreUnresolvedImports: ["./tokens.css", "./cloud.js", "./plotly.js"],
   ignoreDependencies: [
