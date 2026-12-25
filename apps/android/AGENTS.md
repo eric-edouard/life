@@ -243,6 +243,9 @@ more case of `pageOf` (`App.kt`).
   already connected no longer advertises, so it couldn't be found for it. Paired means it answered (`PendantPairing`).
   A Limitless Pendant is bonded first (`bond`), as he picks it: Android alone shows and keeps that bond, and forgetting the pendant leaves it. `forgetPendant` is the phone's
   side alone: nothing is ever sent to the Omi, and what waits on the phone still uploads. `PendantLight` is the one table of its lights. A bond that is gone is ended the same way, by "Pair again".
+- `OmiUpdater` is an Omi's one firmware update, each step taken by the loop that owns the link: a whole copy, model, version and battery read on
+  that link (never remembered ones), the link let go of, `McuMgrUpload`, then the version on a new link. Only that version says how it ended.
+  An `OmiImage` exists only of the released bytes. The rules are in `OmiUpdate`; no way back exists, so in doubt it doesn't start.
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
 - `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on

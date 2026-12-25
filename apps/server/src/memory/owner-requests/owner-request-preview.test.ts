@@ -461,4 +461,18 @@ describe("option-role-matches-kit: payment preview and wire", () => {
       }
     }
   );
+
+  it("renders unregistered lowercase draft channels cleanly without crashing", () => {
+    const ask = baseAsk({
+      options: [{ id: "send", label: "Send", sends: true }],
+    });
+    const draft = {
+      body: "Checking in.",
+      channel: "work-mail",
+      styleDigest: "none",
+      subject: "Update",
+      to: "Ana",
+    };
+    expect(requestShownOf(ask, draft, "tap")).toContain("Work-mail");
+  });
 });

@@ -54,6 +54,7 @@ class GattEventsTest {
         val events = GattEvents(timeoutMillis = 1_000L)
         val taps = mutableListOf<List<Byte>>()
         events.listeners[OmiGatt.button] = { taps += it.toList() }
+        events.notificationCharacteristics.add(OmiGatt.storageControl)
         events.onNotification(byteArrayOf(1, 0, 0, 0), OmiGatt.button)
         events.onNotification(byteArrayOf(7), OmiGatt.storageControl)
         assertEquals(listOf(listOf<Byte>(1, 0, 0, 0)), taps)

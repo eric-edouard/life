@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 
-import { Engine } from "../core/engine";
+import { BUILTIN_ENGINES, Engine } from "../core/engine";
 import { setSettings, settings } from "../core/settings";
 import {
   buildMemoryCommand,
@@ -11,12 +11,12 @@ import type { ProcessingStepName } from "../host/night/processing-steps";
 import { PROCESSING_STEPS } from "../host/night/processing-steps";
 import { historyLimitOf, reserved, spareQuota } from "../memory/runs/schedule";
 import { TIERS } from "../models/contract/model-call";
-import { billingBasisOf, PROVIDERS } from "../models/llm";
+import { billingBasisOf, providerOf, PROVIDERS } from "../models/llm";
 import { claudeQuotaOf } from "../models/providers/claude";
 
 test("provider registration supplies every tier and spend basis without caller branches", (): void => {
   expect(Object.keys(PROVIDERS).sort()).toStrictEqual(
-    [...Engine.options].sort()
+    [...BUILTIN_ENGINES].sort()
   );
   for (const [engine, provider] of Object.entries(PROVIDERS)) {
     expect(Object.keys(provider.models).sort()).toStrictEqual(
@@ -25,11 +25,14 @@ test("provider registration supplies every tier and spend basis without caller b
     expect(billingBasisOf(engine)).toBe(provider.basis);
     expect(provider.integration).toBeDefined();
   }
+  expect(Engine.parse("local-ollama")).toBe("local-ollama");
+  expect(billingBasisOf("whisper")).toBeUndefined();
   expect(billingBasisOf("unknown")).toBeUndefined();
-  expect(Engine.options.filter((e) => historyLimitOf(e) === 1).sort()).toEqual([
-    "claude",
-    "codex",
-  ]);
+  expect(billingBasisOf("constructor")).toBeUndefined();
+  expect(() => providerOf("constructor")).toThrow(/unknown engine/);
+  expect(BUILTIN_ENGINES.filter((e) => historyLimitOf(e) === 1).sort()).toEqual(
+    ["claude", "codex"]
+  );
   const before = PROVIDERS.allmodels;
   PROVIDERS.allmodels = {
     ...before,

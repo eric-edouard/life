@@ -95,6 +95,8 @@ enum OutsideThread {
     case gallery
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork
+    /// Context-aware global search, reusing `AskComposer` (`SearchPage`).
+    case search(SearchPresentation)
 
     struct SetupStepOpening {
         /// `MacStep.id`.
@@ -140,7 +142,7 @@ extension OutsideThread: TabbedPage {
     var isPushed: Bool {
         switch self {
         case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
-            .settings(nil), .settingsPage:
+            .settings(nil), .settingsPage, .search:
             true
         default: false
         }
@@ -152,7 +154,7 @@ extension OutsideThread: TabbedPage {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock,
-            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
+            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet, .search,
             .voiceNamePicker:
             false
         default: true
@@ -165,7 +167,7 @@ extension OutsideThread: TabbedPage {
     /// Full-screen previews hide compact tabs and their own system tab bar.
     var hidesTabs: Bool {
         switch self {
-        case .file, .artifact: true
+        case .file, .artifact, .search: true
         default: false
         }
     }
@@ -413,6 +415,7 @@ struct OverlayPage: View {
             case .chatPage(let presentation): ChatPage(presentation: presentation)
             case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
             case .agentWork: AgentWorkPage()
+            case .search(let presentation): SearchPage(presentation: presentation)
             case .pendant: PendantView()
             case .settings(let initial): SettingsScreen(initial: initial, isPushed: true)
             case .settingsPage(let page): SettingsPageView(page: page)
@@ -587,7 +590,7 @@ private struct ModalLevel: ViewModifier {
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
-            .settingsPage, .confirm, .filesPicker, .photos:
+            .settingsPage, .confirm, .filesPicker, .photos, .search:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock, DAY } from "../core/clock";
-import { CHARS_PER_TOKEN, Engine } from "../core/engine";
+import type { BuiltinEngine } from "../core/engine";
+import { BUILTIN_ENGINES, CHARS_PER_TOKEN, Engine } from "../core/engine";
 import { readFileStamp } from "../core/file-stamp";
 import { readJson, writeJson } from "../core/files";
 import { digest } from "../core/hash";
@@ -94,7 +95,7 @@ export function llmFor(
   engine = readEngine(),
   { isTierPinned = false }: { isTierPinned?: boolean } = {}
 ): Llm {
-  const p = PROVIDERS[engine];
+  const p = requireProvider(engine);
   let resolvedTier = tier;
   if (
     !isTierPinned &&
@@ -130,7 +131,7 @@ export function mainSessionLlm(service = settings().agentService): Llm {
     picked?.model ??
     service?.instanceDefaults?.[picked?.instanceId ?? ""]?.model;
   const judge = llmFor("judge", engine);
-  return engine && model !== undefined && !llmOverride()
+  return engine !== undefined && model !== undefined && !llmOverride()
     ? { ...judge, model }
     : judge;
 }
@@ -149,16 +150,29 @@ export const stamp = (
 });
 
 /** Every model provider, one entry each. */
-export const PROVIDERS: Record<Engine, Provider> = {
+export const PROVIDERS: Record<BuiltinEngine, Provider> = {
   allmodels,
   claude,
   codex,
   openrouter,
 };
 
+const providerFor = (engine: string): Provider | undefined =>
+  Object.hasOwn(PROVIDERS, engine)
+    ? (PROVIDERS as Record<string, Provider>)[engine]
+    : undefined;
+
+const requireProvider = (engine: Engine): Provider => {
+  const p = providerFor(engine);
+  if (!p) {
+    throw new Error(`unknown engine: ${engine}`);
+  }
+  return p;
+};
+
 /** The T3 instances whose provider Life can also call by itself, and the engine that does. */
 const ENGINE_OF_INSTANCE = new Map<string, Engine>(
-  Engine.options.flatMap((engine) => {
+  BUILTIN_ENGINES.flatMap((engine) => {
     const id = PROVIDERS[engine].setupInstanceId;
     return id !== undefined ? [[id, engine] as const] : [];
   })
@@ -177,8 +191,8 @@ export const providerBySetupInstance = (
 
 /** Whether all required API keys for `engine` are configured (without making any network call). */
 export const hasRequiredKeys = (engine: Engine) =>
-  PROVIDERS[engine].keys
-    .filter((k) => k.optional !== true)
+  requireProvider(engine)
+    .keys.filter((k) => k.optional !== true)
     .every((k) => readRouterKey(k.name) !== undefined);
 
 // Detect changes of login directory or credential file without reading credentials. Only fresh probes admit work.
@@ -253,7 +267,7 @@ export async function quota(engine?: Engine) {
   const login = readMemoryLoginStamp(resolved);
   let q: Quota | undefined;
   try {
-    q = await PROVIDERS[resolved].quota?.();
+    q = await requireProvider(resolved).quota?.();
   } catch {
     // Unread.
   }
@@ -273,19 +287,33 @@ export async function quota(engine?: Engine) {
 }
 
 /** How many calls of `llm`'s engine run at once. */
-export const callsAtOnceOf = (llm: Llm) => PROVIDERS[llm.engine].callsAtOnce;
+export const callsAtOnceOf = (llm: Llm) =>
+  requireProvider(llm.engine).callsAtOnce;
 
 /** An engine's label and its terms as an integration, for the integration read. */
 export const providerOf = (engine: Engine) => {
-  const { integration, label, pricedAs } = PROVIDERS[engine];
-  return { integration, label, pricedAs };
+  const {
+    accountLabel,
+    defaultMemoryStatus,
+    hasSubscriptionTier,
+    integration,
+    isPrepaid,
+    label,
+    pricedAs,
+  } = requireProvider(engine);
+  return {
+    accountLabel,
+    defaultMemoryStatus,
+    hasSubscriptionTier,
+    integration,
+    isPrepaid,
+    label,
+    pricedAs,
+  };
 };
 
 /** A model engine's billing basis; an unknown log provider is not a model engine. */
-export const billingBasisOf = (name: string) => {
-  const parsed = Engine.safeParse(name);
-  return parsed.success ? PROVIDERS[parsed.data].basis : undefined;
-};
+export const billingBasisOf = (name: string) => providerFor(name)?.basis;
 
 /**
  * Characters of input one call of `llm` can take: its context less room for the answer (the API engines' cap, taken
@@ -293,14 +321,14 @@ export const billingBasisOf = (name: string) => {
  * to it, never to a number of its own.
  */
 export const callCharsOf = (llm: Llm) =>
-  (PROVIDERS[llm.engine].contextTokens - MAX_TOKENS) * CHARS_PER_TOKEN;
+  (requireProvider(llm.engine).contextTokens - MAX_TOKENS) * CHARS_PER_TOKEN;
 
 /**
  * Whether Life is online: `engine`'s provider (his main engine's, unless said) answers at all (any HTTP status) within
  * 5 s. Offline (travelling, a VPN down) nothing Life schedules can work. The request carries no key and no text.
  */
 export const isModelProviderReachable = (engine = llmFor("main").engine) =>
-  fetch(`https://${PROVIDERS[engine].host}`, {
+  fetch(`https://${requireProvider(engine).host}`, {
     method: "HEAD",
     signal: AbortSignal.timeout(5000),
   }).then(
@@ -315,7 +343,8 @@ export const isModelProviderReachable = (engine = llmFor("main").engine) =>
  * key, to the provider already in use.
  */
 export async function readEngineCheck(engine = readEngine()) {
-  const { check, host } = PROVIDERS[engine];
+  const p = requireProvider(engine);
+  const { check, host } = p;
   const met = await check?.();
   return {
     credits: met?.credits ?? null,
@@ -324,7 +353,7 @@ export async function readEngineCheck(engine = readEngine()) {
     ...(met?.isKeyRefused === true && { isKeyRefused: true as const }),
     ...(met?.isUnread === true && { isUnread: true as const }),
     // Each key it takes, the page where it is made, and whether it is set.
-    keys: PROVIDERS[engine].keys.map((k) => ({
+    keys: p.keys.map((k) => ({
       ...k,
       set: readRouterKey(k.name) !== undefined,
     })),
@@ -344,7 +373,7 @@ export const engineKeys = () =>
  * Codex plan); `quota` and `metered` read one only then. The others count only tokens.
  */
 export const hasQuota = (engine?: Engine) =>
-  PROVIDERS[llmFor("main", engine).engine].quota !== undefined;
+  requireProvider(llmFor("main", engine).engine).quota !== undefined;
 
 /**
  * Local photo calls use the fixed on-Mac vision provider and return its words with local timing, without remote dispatch.
@@ -401,7 +430,7 @@ export async function askOnce(
   const ms = () => Math.round(performance.now() - started);
   let fields: Answer["fields"];
   try {
-    const answer = await PROVIDERS[llm.engine].ask({
+    const answer = await requireProvider(llm.engine).ask({
       deadline:
         opts.timeoutMs === undefined ? undefined : started + opts.timeoutMs,
       dir,

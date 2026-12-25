@@ -59,6 +59,7 @@ revoke_paired_app(client,confirmed,said)
 save_owner_words_to_memory(asked,said)
 search(from,query,to)
 search_chat_messages(before,chat,includeHidden,limit,q,sources)
+search_phone(limit,query,tier)
 sleep_host(confirmed)
 submit_request_for_owner(acknowledgeRecentMail,answersAsk,ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,push,question,recommended,revises,subject,title,typed,visual,why,withdraw)`.split(
     "\n"

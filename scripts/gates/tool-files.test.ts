@@ -61,6 +61,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
     "read_people_and_organization_pictures",
     "read_places_visited",
     "search",
+    "search_phone",
   ],
   "messaging-tools.ts": [
     "act_in_chat",

@@ -21,13 +21,16 @@ minute per Mac, and holds one sign-up or domain change per Mac and 32 in all wai
 | `{"op":"challenge"}` | `{"challenge":"<base64>"}`: 8 bytes of the time in ms, then an HMAC over the time and the Mac's id under the relay's own secret. Nothing is stored; it holds 24 hours and only for the Mac it was made for. |
 | `{"op":"check","name":"…"}` (name at most 64 characters) | `{"status":"free"}`, `{"status":"taken","suggestions":[up to 3 free near names]}`, `{"status":"retired"}`, `{"status":"blocked","reason":"sign-in"}` (or `company`, `reserved`) or `{"status":"malformed"}` |
 | `{"op":"signup","accountUri":"…","attestation":"<base64>","challenge":"…","keyId":"<base64>","name":"…"?}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
+| `{"op":"signup","accountUri":"https://acme-v02.api.letsencrypt.org/acme/acct/1","kind":"android","chain":["<leaf>","<ca>"],"challenge":"…"}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
 | `{"op":"alias","original":"abcdef2345","name":"garden"}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
 | `{"op":"own-domain","domain":"…"}` | `{"domain":"<domain>"}`, or `{"error":"…"}` |
 
 `signup`: the `accountUri` must be a Let's Encrypt account. A Mac that already holds an address under that account gets
-its address back with no proof. Otherwise the challenge must be this Mac's, within its day, and the App Attest
-`attestation` (from the iPhone app, over the challenge, the Mac's id and the account) must verify. A returning Mac with a
-new account keeps its name, and its CAA record is moved to the new account. A new Mac takes `name` when it is free (else
+its address back with no proof. Otherwise the challenge must be this Mac's, within its day, and either the iPhone app's
+App Attest `attestation` or the Android app's hardware-backed Key Attestation `chain` (`kind: "android"`, chained to
+Google's pinned Hardware Attestation Root CAs, TEE/StrongBox generated key, locked Verified boot, matching package name
+and release signing certificate SHA-256 over the same `clientDataHash = sha256(challenge ‖ macId ‖ accountUri)`) must
+verify. A returning Mac with a new account keeps its name, and its CAA record is moved to the new account. A new Mac takes `name` when it is free (else
 `name not free`), or a random one; at most 10 new names a week in all (`too many new addresses, try later`), none while
 the kill switch has paused sign-ups (`signups paused`, checked before the proof). The name's CAA record, naming that
 Mac's account, is written before the name is stored; each new name is then mailed to the relay's operator (below).
@@ -105,6 +108,8 @@ names).
 | A challenge holds a day, for its Mac only; the attestation and account must verify | `relay-signup-proof` |
 | Attestation rules | `relay-attestation-rules` |
 | A malformed attestation never throws past its check | `relay-attestation-garbage` |
+| Android Key Attestation rules | `relay-android-attestation-rules` |
+| A malformed Android attestation never throws past its check | `relay-android-attestation-garbage` |
 | One additional name for the same live host, replayable without another allocation | `relay-alias` |
 | Aliases share the weekly limit | `relay-alias-cap` |
 | A taken, retired, blocked or malformed name is not free | `relay-signup-name-not-free` |

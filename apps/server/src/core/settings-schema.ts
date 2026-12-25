@@ -10,6 +10,7 @@ import {
   SelectionOption,
   SettingSelection,
 } from "./model-selection";
+import { PluginId } from "./plugin-id";
 import { Preferences } from "./preferences";
 import { SourceName } from "./source-name";
 
@@ -37,10 +38,6 @@ export const PayerRef = z.string().regex(/^(?:person|project):[\w.-]+$/);
 export const ScopeKey = z
   .string()
   .regex(/^(?:area|project):[a-z0-9]+(?:-[a-z0-9]+)*$/);
-
-/** A plugin's identifier (folder name and backend id): lowercase alphanumeric and hyphens, 1–40 chars. */
-export const PluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
-export type PluginId = z.infer<typeof PluginId>;
 
 /**
  * The apps he pays with (his yes of 28 Nov 2026): a payment card whose `amount` need is in an entry's currency, for its
@@ -118,7 +115,7 @@ export const Settings = z
     /** The model runner for imports and historical model backfills; absent, his `engine` (`readBackfillEngine`). */
     backfillEngine: Engine.optional(),
     /** Who draws the portraits on people's pages; absent, his `engine`, and only when that is Claude (`readPortraitEngine`). No other engine draws one. */
-    portraitEngine: Engine.extract(["claude"]).optional(),
+    portraitEngine: z.literal("claude").optional(),
     /**
      * The local day (`YYYY-MM-DD`) the backfill reads his history from: absent means no backfill. His pick of a range in
      * setup is the approval; the month's amount and the quota's reserve bound it (`host/night/backfill.ts`).

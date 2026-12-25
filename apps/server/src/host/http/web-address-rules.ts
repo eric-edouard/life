@@ -5,7 +5,7 @@ import {
 } from "node:crypto";
 
 import type { RelayAnswer } from "@life/web-relay/wire";
-import { AddressLabel, SignupRequest } from "@life/web-relay/wire";
+import { AddressLabel, Proof } from "@life/web-relay/wire";
 import { z } from "zod";
 
 import { clock, DAY } from "../../core/clock";
@@ -16,13 +16,8 @@ import { isConnectorOn } from "../../core/settings";
 /** Within this of its end, the certificate is a warning in the status. */
 const WARN_MS = 10 * DAY;
 
-/** The phone's App Attest proof: the sign-up's own fields, as the relay's wire has them. */
-export const Proof = SignupRequest.pick({
-  attestation: true,
-  challenge: true,
-  keyId: true,
-}).strict();
-export type Proof = z.infer<typeof Proof>;
+/** The phone's install proof (Apple App Attest or Android Keystore hardware attestation), from the relay's wire. */
+export { Proof };
 
 export const WebAddressState = z.object({
   accountUri: z.string().optional(),

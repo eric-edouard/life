@@ -86,7 +86,7 @@ class DictationV1cTest {
             val engine = Dictation(
                 scope = scope,
                 begin = {
-                    val rec = recovery.begin(recoveryTargetForTest, 1_000L, id = "rec-chat")
+                    val rec = recovery.begin(recoveryTargetForTest, System.currentTimeMillis(), id = "rec-chat")
                     rec.pcmFile.writeBytes(byteArrayOf(1, 2, 3))
                     DictationRun(level = { 0.3f }, recoveryId = rec.recording.id, finish = { byteArrayOf(1, 2, 3) })
                 },
@@ -139,7 +139,7 @@ class DictationV1cTest {
             val engine = Dictation(
                 scope = scope,
                 begin = {
-                    val rec = recovery.begin("chat:a", 1_000L, id = "r-${++recCounter}")
+                    val rec = recovery.begin("chat:a", System.currentTimeMillis(), id = "r-${++recCounter}")
                     rec.pcmFile.writeBytes(byteArrayOf(9, 8))
                     DictationRun(level = { 0.5f }, recoveryId = rec.recording.id, finish = { byteArrayOf(9, 8) })
                 },
@@ -230,7 +230,7 @@ class DictationV1cTest {
             val engine = Dictation(
                 scope = scope,
                 begin = {
-                    val rec = recovery.begin("chat:a", 1_000L, id = "priv-${++recCounter}")
+                    val rec = recovery.begin("chat:a", System.currentTimeMillis(), id = "priv-${++recCounter}")
                     rec.pcmFile.writeBytes(byteArrayOf(4, 5, 6))
                     DictationRun(level = { 0.5f }, recoveryId = rec.recording.id, finish = { byteArrayOf(4, 5, 6) })
                 },

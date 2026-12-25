@@ -56,9 +56,6 @@ var noCore = rlimit(rlim_cur: 0, rlim_max: 0)
 setrlimit(RLIMIT_CORE, &noCore)
 signal(SIGPIPE, SIG_IGN)
 
-// Root LaunchDaemon mode (`SMAppService.daemon`): must branch before `alarm(120)` and one-shot signal handlers.
-if CommandLine.arguments.dropFirst() == ["--daemon"] { UnlockDaemon.run() }
-
 // Watched by dispatch, so no code of ours runs inside a signal handler; ignored so that none ends the process.
 private let endings = [SIGTERM, SIGINT, SIGHUP].map { ending in
     let source = DispatchSource.makeSignalSource(signal: ending, queue: .global(qos: .userInitiated))

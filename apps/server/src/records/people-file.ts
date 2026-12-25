@@ -27,7 +27,11 @@ export const Handles = z
   .strict();
 
 /** His picture pick: whose picture shows for a person or an organization, Contacts' or a source's; `none`: no picture. Absent: the first they show. */
-export const PictureFrom = z.enum(["contacts", ...SourceName.options, "none"]);
+export const PictureFrom = z.union([
+  z.literal("contacts"),
+  z.literal("none"),
+  SourceName,
+]);
 
 /** A language as a BCP 47 tag: `en`, `fr-CA`, `zh-Hant`. */
 export const Bcp47 = z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z\d]{2,8})*$/);

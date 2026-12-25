@@ -49,6 +49,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_places_visited",
     "read_observation",
     "read_people_and_organization_pictures",
+    "search_phone",
     "read_life_status",
     "read_processing_runs",
     "read_memory_changes",
@@ -237,6 +238,7 @@ const PHONE_KEYS: Record<string, string[]> = {
   submit_request_for_owner: ["typed"],
   revoke_paired_app: ["client", "confirmed"],
   search_chat_messages: ["q", "before", "sources"],
+  search_phone: ["query", "tier", "limit"],
   adapt_message_to_chat_language: ["chat", "into", "text"],
 };
 

@@ -61,6 +61,9 @@ android {
     // The design basics (`design-basics.json`), the one copy every app reads.
     sourceSets.getByName("main").resources.directories += "../../ios/LifeWire/Sources/LifeWire/Resources"
 
+    // The Omi's firmware image, the one copy both phone apps carry.
+    sourceSets.getByName("main").assets.directories += "../../ios/Life/Pendant/OmiFirmware"
+
     // Compressed in the file, as people download it by hand.
     packaging.jniLibs.useLegacyPackaging = true
     // iroh's jar also carries its desktop libraries (65 MB): the phone's own come from its AAR.
@@ -93,6 +96,8 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
     implementation(libs.work)
+    // Read-only Health Connect sleep and workouts (O2a, C149, B29).
+    implementation(libs.health.connect)
     // Dead proxy for sealed WebViews (`sealedpage/SealedProxy`).
     implementation(libs.webkit)
     // Phone -> Wear OS Data Layer sync (`watch/WatchRelay`).
@@ -101,6 +106,8 @@ dependencies {
     implementation(libs.zxing.core)
     // On-device Hey Life wake-word detector (CPU only, telemetry disabled; binary audited for zero hosts).
     implementation(libs.onnxruntime.android)
+    // Nordic's, for the Omi's firmware update alone: MCUmgr over Bluetooth, no network of its own.
+    implementation(libs.mcumgr.ble)
     testImplementation(libs.junit)
     testImplementation(libs.onnxruntime.jvm)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.

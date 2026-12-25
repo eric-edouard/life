@@ -347,7 +347,7 @@ class WatchActingTest {
                 WatchCommand.AnswerCard("a4", "dec_1", "v1", WatchCommand.CardAction.Send),
             )
             assertTrue(rSend.ok)
-            assertEquals("Sent", rSend.outcome)
+            assertEquals("Sent.", rSend.outcome)
             assertEquals("Sent to Kit.", rSend.detail)
             assertEquals(1, settledCount)
 

@@ -388,8 +388,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
   the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
-    Let's Encrypt account URL, the names checked or picked (including a replacement), and once per pairing the phone app's App Attest proof
-    (Apple's certificate for the app's key: no person, no device name). Visitors' traffic to the address passes through it
+    Let's Encrypt account URL, the names checked or picked (including a replacement), and once per pairing the phone app's install proof:
+    on iPhone, Apple App Attest (Apple's certificate for the app's key: no person, no device name); on Android, Android Keystore
+    hardware-backed Key Attestation (no Play Integrity and no Google runtime call — verified offline by the relay against Google's
+    pinned Hardware Attestation Root CAs, requiring a TEE/StrongBox-generated key, locked Verified boot, and matching package name
+    and release signing certificate SHA-256; offline verification checks certificate validity and pinned roots without fetching
+    Google's revocation list at runtime). Visitors' traffic to the address passes through it
     encrypted: TLS ends on this Mac, which alone holds the certificate's key, so the relay sees which name was asked,
     IP addresses, when and how much, never content. The domain's owner could get a certificate for the address against
     its per-name CAA record; Cert Spotter below finds one within a day. The relay mails its operator each new name
@@ -943,8 +947,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   sealed (HPKE) to a key that `life-unlock`, a short-lived helper inside Life.app under its Accessibility permission, made
   in memory for that try: Life's server passes on bytes it can't open. On a Touch ID Mac, macOS hides the password field
   behind Secure Event Input; when `host.unlockFromPhone` is on, Life.app registers an embedded root `SMAppService.daemon`
-  (`com.ericedouard.life.unlock.daemon`, running `Contents/Helpers/life-unlock --daemon`, grouped under Life in Login
-  Items) that accepts only two fixed actions (`reveal` and `return`, never text or passwords) over `/var/run/life-unlock/unlock.sock`
+  (`com.ericedouard.life.unlock.daemon`, running `Contents/MacOS/Life --unlock-daemon`, grouped under Life in Login
+  Items and sharing `app.life.mac`'s own TCC identity) that accepts only two fixed actions (`reveal` and `return`, never text or passwords) over `/var/run/life-unlock/unlock.sock`
   from a validly signed `life-unlock` process owned by the active non-root console user, and only while that user's
   console screen is locked. The helper types the password into the lock screen's own
   field, submits once and exits, within 30 seconds. Nothing on the Mac stores the password, a key or a hash: only the

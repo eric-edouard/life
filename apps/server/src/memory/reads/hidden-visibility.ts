@@ -25,7 +25,7 @@ import {
   enabledSources,
   idPartsOfSource,
   isDirect,
-  sourceOf,
+  sourceByName,
 } from "../units/sources";
 import { UNKNOWN } from "../units/units";
 
@@ -187,9 +187,9 @@ export function personOfChatKey(
   messagingOf: MessagingLookup,
   now: Date
 ): string | null {
-  const parsed = SourceName.safeParse(channel);
-  if (!parsed.success) return null;
-  const source = parsed.data;
+  const descriptor = sourceByName(channel);
+  if (!descriptor) return null;
+  const source = descriptor.name;
   const m = messagingOf(source);
   const key = m ? m.readChatKeyOf()(rawChat) : rawChat;
   if (m) {
@@ -205,7 +205,7 @@ export function personOfChatKey(
     }
   }
   if (!isDirect(source, key, 1)) return null;
-  const handle = sourceOf(source).handleOf?.(key);
+  const handle = descriptor.handleOf?.(key);
   return handle !== undefined && handle !== ""
     ? people.resolve(handle, source)
     : null;

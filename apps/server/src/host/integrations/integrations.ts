@@ -40,7 +40,11 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { newestTurn } from "../../voice-server/voice-store";
-import type { IntegrationTerms, Requirement } from "../../wire/integration";
+import type {
+  IntegrationAppearance,
+  IntegrationTerms,
+  Requirement,
+} from "../../wire/integration";
 import { takesOwnKeys } from "../bridges/app-keys";
 import {
   isLinkedDevice,
@@ -373,6 +377,8 @@ export interface HowFarBack {
 
 /** An integration as every surface shows it: its terms, its state now, and why when it waits on him or is broken. */
 export interface Integration {
+  /** Optional visual metadata (accent colour and symbol) supplied by a built-in or plugin source. */
+  appearance?: IntegrationAppearance;
   /** The backfill's line for a source: "reading 2019, about 3 hours left", or its paused import's. */
   backfill?: string;
   /** On a messaging integration: whether its bridge or linked device holds an active session; none where this host can link neither. */
@@ -428,6 +434,7 @@ export function integrationOf(
 ): Integration {
   const h = integrationHealthOf(o.facts);
   return {
+    ...(o.appearance ? { appearance: o.appearance } : {}),
     ...(o.backfill ? { backfill: o.backfill } : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
     ...(o.canAddFromPhone ? { canAddFromPhone: true } : {}),
@@ -773,9 +780,11 @@ export const sourceIntegrationsOf = (
   linesFor: (d: Descriptor) => {
     backfill?: string;
     holds?: string;
-  } = () => ({})
+  } = () => ({}),
+  sources: readonly Descriptor[] = SOURCES
 ) =>
-  SOURCES.filter((d) => d.integration && !d.bridge && appHere(d))
+  sources
+    .filter((d) => d.integration && !d.bridge && appHere(d))
     .map((d) => ({ d, lines: linesFor(d) }))
     // A retired source shows only while on or while it still holds something of his.
     .filter(
@@ -785,6 +794,7 @@ export const sourceIntegrationsOf = (
     .map(({ d, lines }) =>
       integrationOf({
         ...lines,
+        ...(d.appearance ? { appearance: d.appearance } : {}),
         facts: integrationFactsOf(d, reads),
         group: d.kind === "voice" ? "voice" : "sources",
         icon: d.name,

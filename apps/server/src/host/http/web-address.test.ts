@@ -816,3 +816,80 @@ test("pre-pair custom choice stays local and a conflict leaves the proof for the
     await restoreAddress(saved);
   }
 });
+
+test("an Android hardware attestation proof provisions an address and drops only the refused Android proof", async () => {
+  const androidProof = {
+    chain: ["leaf-b64", "intermediate-b64"],
+    challenge: "android-challenge",
+    kind: "android" as const,
+  };
+  const verify: Verify = () =>
+    Promise.resolve({
+      clientId: "phone",
+      extra: { phone: true },
+      scopes: [SCOPE],
+    });
+  const mod = await import("./web-address");
+  const app = admittedPort(webAddressRoutes(), verify);
+  const saved = readWebAddressState();
+  try {
+    // 1. A refused Android proof is dropped cleanly via isSameProof.
+    writePrivate(statePath, JSON.stringify({ accountUri: ACCOUNT_URI }));
+    using refuseRelay = spyOn(mod, "askRelay").mockResolvedValue({
+      error: "attestation refused: challenge mismatch",
+    });
+    const refusedRes = await app.request("/web-address/proof", {
+      body: JSON.stringify(androidProof),
+      headers: { authorization: "Bearer his" },
+      method: "POST",
+    });
+    expect(refusedRes.status).toBe(200);
+    expect(await refusedRes.json()).toEqual({
+      refused: "attestation refused: challenge mismatch",
+    });
+    expect(readWebAddressState().proof).toBeUndefined();
+    expect(refuseRelay.mock.calls[0]?.[0]).toMatchObject({
+      op: "signup",
+      ...androidProof,
+    });
+    refuseRelay.mockRestore();
+
+    // 2. A valid Android proof provisions a random address and clears the stored proof.
+    writePrivate(statePath, JSON.stringify({ accountUri: ACCOUNT_URI }));
+    using okRelay = spyOn(mod, "askRelay").mockImplementation(async (req) => {
+      if (req.op === "signup" && typeof req.name === "string") {
+        return await Promise.resolve({
+          address: `${req.name}.hostedbyme.app`,
+          name: req.name,
+        });
+      }
+      return await Promise.resolve({ error: "unexpected" });
+    });
+    using _origin = spyOn(
+      await import("../../core/settings"),
+      "setSettings"
+    ).mockImplementation(() => undefined);
+    using _cert = spyOn(Client.prototype, "auto").mockResolvedValue(
+      "test cert"
+    );
+    using _reachable = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response()
+    );
+
+    const okRes = await app.request("/web-address/proof", {
+      body: JSON.stringify(androidProof),
+      headers: { authorization: "Bearer his" },
+      method: "POST",
+    });
+    expect(okRes.status).toBe(200);
+    const body = z.strictObject({ done: z.string() }).parse(await okRes.json());
+    expect(body.done).toMatch(/^https:\/\/[a-z2-7]{10}\.hostedbyme\.app$/);
+    expect(readWebAddressState().proof).toBeUndefined();
+    expect(okRelay.mock.calls[0]?.[0]).toMatchObject({
+      op: "signup",
+      ...androidProof,
+    });
+  } finally {
+    await restoreAddress(saved);
+  }
+});

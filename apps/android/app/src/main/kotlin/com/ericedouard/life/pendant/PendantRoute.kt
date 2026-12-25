@@ -52,11 +52,15 @@ data object PendantPage : Page {
         val context = LocalContext.current
         LifecycleResumeEffect(Unit) {
             store.nextCopy.isWatched.value = true
-            onPauseOrDispose { store.nextCopy.isWatched.value = false }
+            onPauseOrDispose {
+                store.nextCopy.isWatched.value = false
+                app.store.omiUpdater.seen()
+            }
         }
         val now = tickingNow()
         val reading = pendantReading(app, now)
-        KeepScreenOn(status.catchUp != null || status.isUploading && status.queued >= CatchUp.BACKLOG)
+        val update by app.store.omiUpdater.step.collectAsStateWithLifecycle()
+        KeepScreenOn(update.isRunning || status.catchUp != null || status.isUploading && status.queued >= CatchUp.BACKLOG)
 
         val syncNow = { SyncService.syncNow(context) }
         var isRefreshing by remember { mutableStateOf(false) }
@@ -85,6 +89,11 @@ data object PendantPage : Page {
                             app.pages.open(PairPendantPage)
                         },
                         replace = { app.pages.open(ReplacePendantPage) },
+                        update = update,
+                        updateNow = {
+                            SyncService.start(context)
+                            app.store.omiUpdater.ask(it)
+                        },
                     )
                 }
             }

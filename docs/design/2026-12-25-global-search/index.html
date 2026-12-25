@@ -1,0 +1,1112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Search, reusing the composer</title>
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&display=swap");
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 4px 0 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Controls above the phone */
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .seg-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--secondary, rgba(128,128,128,0.16));
+  }
+
+  .seg button {
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 560;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #8a867e);
+    padding: 6px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+    white-space: nowrap;
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--background, #000);
+    color: var(--foreground, #fff8ea);
+  }
+
+  .seg button:focus-visible {
+    outline: 2px solid #9aa8ec;
+    outline-offset: 1px;
+  }
+
+  .state-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .chip-btn {
+    font: inherit;
+    font-size: 12px;
+    font-weight: 540;
+    border: none;
+    background: var(--secondary, rgba(128,128,128,0.15));
+    color: var(--muted-foreground, #8a867e);
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .chip-btn[aria-pressed="true"] {
+    background: var(--foreground, #fff8ea);
+    color: var(--background, #000);
+  }
+
+  /* Stage: phone + concise rationale beside it on wide viewports */
+  .stage {
+    display: grid;
+    grid-template-columns: minmax(0, 390px) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  @media (max-width: 660px) {
+    .stage {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Life phone canvas (strict Life tokens) */
+  .phone {
+    --l-bg: #000000;
+    --l-fg: #fff8ea;
+    --l-card: #0b0c0e;
+    --l-tile: #111214;
+    --l-raised: #1a1c20;
+    --l-muted: #8a867e;
+    --l-faint: #6f6c66;
+    --l-flag: #f0896f;
+    --l-ai: #9aa8ec;
+    --l-ok: #78b88a;
+    --l-on: #000000;
+    --l-tint: rgba(255, 248, 234, 0.10);
+    --l-wash: rgba(255, 248, 234, 0.05);
+    --l-glass-bg: linear-gradient(155deg, rgba(255, 248, 234, 0.18), rgba(255, 248, 234, 0.08));
+    --l-glass-ring: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.75px rgba(255, 255, 255, 0.12);
+    --l-pill-active: rgba(255, 248, 234, 0.12);
+    --l-bubble: rgba(255, 248, 234, 0.11);
+    --l-edge-top: linear-gradient(to bottom, #000000 45%, rgba(0,0,0,0));
+    --l-edge-bot: linear-gradient(to top, #000000 58%, rgba(0,0,0,0));
+    --face-rose: #ee8fb1;
+    --face-amber: #f2ad5b;
+    --face-sage: #a7cf96;
+    --face-teal: #6cd0c4;
+    --face-sky: #86c5f0;
+    --face-orchid: #c59bf0;
+
+    width: 100%;
+    max-width: 390px;
+    height: 700px;
+    margin: 0 auto;
+    border-radius: 38px;
+    background: var(--l-bg);
+    color: var(--l-fg);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    font-size: 15px;
+    line-height: 1.38;
+    letter-spacing: -0.2px;
+    box-shadow: 0 0 0 1px rgba(128,128,128,0.22);
+  }
+
+  .phone[data-theme="light"] {
+    --l-bg: #f3f4f5;
+    --l-fg: #0d0e11;
+    --l-card: #e8e9eb;
+    --l-tile: #e8e9eb;
+    --l-raised: #ffffff;
+    --l-muted: #57544f;
+    --l-faint: #6c6964;
+    --l-flag: #b3412b;
+    --l-ai: #33468f;
+    --l-ok: #2c7a4b;
+    --l-on: #f3f4f5;
+    --l-tint: rgba(13, 14, 17, 0.08);
+    --l-wash: rgba(13, 14, 17, 0.04);
+    --l-glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.88), rgba(243, 244, 245, 0.68));
+    --l-glass-ring: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 0.75px rgba(13, 14, 17, 0.09);
+    --l-pill-active: rgba(13, 14, 17, 0.09);
+    --l-bubble: rgba(13, 14, 17, 0.08);
+    --l-edge-top: linear-gradient(to bottom, #f3f4f5 45%, rgba(243,244,245,0));
+    --l-edge-bot: linear-gradient(to top, #f3f4f5 58%, rgba(243,244,245,0));
+    --face-rose: #a3345e;
+    --face-amber: #8f5510;
+    --face-sage: #3f6b35;
+    --face-teal: #126e66;
+    --face-sky: #1f5f8b;
+    --face-orchid: #6a3ba6;
+  }
+
+  /* Subtle ambient glow on Life tab */
+  .ambient {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(240px 180px at 80% 10%, rgba(154, 168, 236, 0.11), transparent 72%),
+      radial-gradient(220px 180px at 18% 72%, rgba(255, 248, 234, 0.045), transparent 72%);
+  }
+  .phone[data-theme="light"] .ambient {
+    background:
+      radial-gradient(240px 180px at 80% 10%, rgba(51, 70, 143, 0.07), transparent 72%);
+  }
+
+  /* Top bar (Settings left, Pendant right, native glass wells) */
+  .phone-top {
+    position: relative;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 16px 10px;
+    background: var(--l-edge-top);
+  }
+
+  .glass-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: var(--l-glass-bg);
+    box-shadow: var(--l-glass-ring);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    color: var(--l-fg);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex: none;
+  }
+
+  .top-title {
+    font-family: "DM Sans", -apple-system, sans-serif;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+    color: var(--l-fg);
+  }
+
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Scrollable canvas */
+  .canvas {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 16px 148px;
+    scrollbar-width: none;
+  }
+  .canvas::-webkit-scrollbar { display: none; }
+
+  /* Background thread / chat list (visible behind Variant C or blurred behind Variant B) */
+  .bg-dim {
+    opacity: 0.24;
+    filter: blur(2px);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .user-bubble {
+    margin: 8px 0 16px auto;
+    max-width: 82%;
+    width: fit-content;
+    padding: 12px 16px;
+    border-radius: 22px;
+    background: var(--l-bubble);
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  .life-prose {
+    font-size: 16px;
+    line-height: 1.5;
+    margin: 0 0 18px;
+    color: var(--l-fg);
+  }
+
+  .life-prose .muted { color: var(--l-muted); font-size: 13.5px; display: block; margin-top: 6px; }
+
+  /* Section headings */
+  .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 16px 0 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--l-muted);
+    letter-spacing: -0.1px;
+  }
+  .sec-head:first-child { margin-top: 4px; }
+  .sec-head .tag {
+    font-weight: 500;
+    font-size: 11.5px;
+    color: var(--l-faint);
+  }
+
+  /* Search result rows: NO borders, NO hairlines, NO shadows */
+  .hit {
+    width: 100%;
+    text-align: left;
+    border: none;
+    background: transparent;
+    color: var(--l-fg);
+    padding: 10px 8px;
+    margin: 0 -8px;
+    width: calc(100% + 16px);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    transition: background 120ms ease;
+  }
+  .hit:hover, .hit:active { background: var(--l-wash); }
+
+  .face {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 650;
+    flex: none;
+    color: #000;
+  }
+  .phone[data-theme="light"] .face { color: #fff; }
+  .face.org { border-radius: 11px; }
+  .face.icon {
+    background: var(--l-tint);
+    color: var(--l-fg);
+    border-radius: 12px;
+  }
+  .face.icon.ai {
+    background: color-mix(in srgb, var(--l-ai) 16%, transparent);
+    color: var(--l-ai);
+  }
+
+  .hit-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .hit-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .hit-title {
+    font-size: 15.5px;
+    font-weight: 580;
+    color: var(--l-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hit-time {
+    font-size: 12px;
+    color: var(--l-muted);
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .hit-sub {
+    font-size: 13.5px;
+    color: var(--l-muted);
+    margin-top: 2px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .hit-sub mark {
+    background: transparent;
+    color: var(--l-fg);
+    font-weight: 620;
+  }
+
+  .net-badge {
+    display: inline-block;
+    font-size: 11.5px;
+    color: var(--l-faint);
+    margin-right: 5px;
+  }
+
+  /* Quiet tier loading row */
+  .tier-loading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 4px;
+    color: var(--l-muted);
+    font-size: 13.5px;
+  }
+
+  .spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid var(--l-tint);
+    border-top-color: var(--l-fg);
+    animation: spin 0.85s linear infinite;
+    flex: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Tier 3 Ask Life escalation */
+  .ask-escape {
+    margin-top: 10px;
+    width: 100%;
+    border: none;
+    background: var(--l-wash);
+    color: var(--l-ai);
+    padding: 13px 14px;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 580;
+    cursor: pointer;
+    text-align: left;
+  }
+  .ask-escape span { flex: 1; }
+  .ask-escape .arrow { opacity: 0.9; font-weight: 600; }
+
+  /* Empty / Offline / Error card */
+  .empty-box {
+    padding: 40px 16px 18px;
+    text-align: center;
+  }
+  .empty-title {
+    font-family: "DM Sans", -apple-system, sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    margin: 10px 0 6px;
+    color: var(--l-fg);
+  }
+  .empty-sub {
+    font-size: 14px;
+    color: var(--l-muted);
+    margin: 0 auto 14px;
+    max-width: 260px;
+  }
+
+  .notice-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: 16px;
+    background: var(--l-wash);
+    margin: 8px 0 12px;
+    font-size: 13px;
+    color: var(--l-muted);
+  }
+  .notice-pill b { color: var(--l-flag); font-weight: 600; }
+  .notice-pill .retry {
+    margin-left: auto;
+    border: none;
+    background: var(--l-tint);
+    color: var(--l-fg);
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 560;
+    cursor: pointer;
+    flex: none;
+  }
+
+  /* Variant C floating instant-matches tray above composer */
+  .c-tray {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 122px;
+    z-index: 5;
+    max-height: 410px;
+    overflow-y: auto;
+    scrollbar-width: none;
+    background: var(--l-raised);
+    border-radius: 24px;
+    padding: 10px 14px 12px;
+    box-shadow: var(--l-glass-ring);
+  }
+  .c-tray::-webkit-scrollbar { display: none; }
+
+  /* Floating bottom chrome (reused composer + bare compact tabs) */
+  .phone-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    padding: 16px 12px 12px;
+    background: var(--l-edge-bot);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Thumb-reachable scope chips (Variant B) */
+  .scope-row {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0 4px;
+  }
+  .scope-row::-webkit-scrollbar { display: none; }
+  .scope-chip {
+    border: none;
+    background: var(--l-tint);
+    color: var(--l-muted);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+    flex: none;
+  }
+  .scope-chip[aria-pressed="true"] {
+    background: var(--l-fg);
+    color: var(--l-on);
+  }
+
+  /* The reused AskComposer pill */
+  .composer-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .composer {
+    flex: 1;
+    min-height: 50px;
+    border-radius: 26px;
+    background: var(--l-glass-bg);
+    box-shadow: var(--l-glass-ring);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    padding: 6px 8px 6px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .composer input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--l-fg);
+    font: inherit;
+    font-size: 16px;
+    outline: none;
+  }
+  .composer input::placeholder { color: var(--l-muted); }
+
+  .key-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--l-fg);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex: none;
+  }
+  .key-btn.send {
+    background: var(--l-fg);
+    color: var(--l-on);
+  }
+  .key-btn.muted { color: var(--l-muted); }
+
+  /* Compact bare tabs + detached Search glass button */
+  .tabs-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px;
+    gap: 10px;
+  }
+
+  .bare-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 auto;
+  }
+
+  .bare-tab {
+    border: none;
+    background: transparent;
+    color: var(--l-muted);
+    padding: 7px 15px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 580;
+    cursor: pointer;
+  }
+  .bare-tab[aria-pressed="true"] {
+    background: var(--l-pill-active);
+    color: var(--l-fg);
+  }
+
+  .search-fab {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: var(--l-glass-bg);
+    box-shadow: var(--l-glass-ring);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    color: var(--l-fg);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex: none;
+  }
+  .search-fab[aria-pressed="true"] {
+    background: var(--l-fg);
+    color: var(--l-on);
+  }
+
+  /* Side notes panel */
+  .notes {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--foreground, #fff8ea);
+  }
+
+  .note-card {
+    background: var(--card, rgba(128,128,128,0.10));
+    border-radius: var(--radius, 16px);
+    padding: 14px 16px;
+  }
+
+  .note-card h3 {
+    font-family: "DM Sans", -apple-system, sans-serif;
+    font-size: 16px;
+    font-weight: 640;
+    margin: 0 0 6px;
+  }
+
+  .note-card p {
+    margin: 0 0 8px;
+    color: var(--muted-foreground, #9d9990);
+  }
+  .note-card p:last-child { margin-bottom: 0; }
+
+  .note-list {
+    margin: 6px 0 0;
+    padding-left: 16px;
+    color: var(--muted-foreground, #9d9990);
+  }
+  .note-list li { margin-bottom: 5px; }
+  .note-list strong { color: var(--foreground, #fff8ea); font-weight: 600; }
+
+  .toast {
+    position: absolute;
+    top: 62px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--l-glass-bg);
+    box-shadow: var(--l-glass-ring);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    color: var(--l-fg);
+    font-size: 13px;
+    font-weight: 560;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+  }
+  .toast.show { opacity: 1; }
+
+  svg { display: block; flex: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="controls">
+    <div class="seg-row">
+      <div class="seg" role="group" aria-label="Design variant">
+        <button data-v="A" aria-pressed="true">A. Morphing composer</button>
+        <button data-v="B" aria-pressed="false">B. Spotlight + thumb scopes</button>
+        <button data-v="C" aria-pressed="false">C. Unified Ask or Search</button>
+      </div>
+      <div class="seg" role="group" aria-label="Origin tab and theme">
+        <button data-ctx="life" aria-pressed="true">From Life</button>
+        <button data-ctx="messaging" aria-pressed="false">From Messaging</button>
+        <button id="themeBtn" aria-pressed="false">Light</button>
+      </div>
+    </div>
+    <div class="state-bar" role="group" aria-label="Search state">
+      <button class="chip-btn" data-s="empty" aria-pressed="false">Empty</button>
+      <button class="chip-btn" data-s="tier0" aria-pressed="false">0 ms on-device</button>
+      <button class="chip-btn" data-s="tier1" aria-pressed="false">Mac FTS loading</button>
+      <button class="chip-btn" data-s="full" aria-pressed="true">All tiers + transcripts</button>
+      <button class="chip-btn" data-s="offline" aria-pressed="false">Mac unreachable</button>
+      <button class="chip-btn" data-s="long" aria-pressed="false">Long query / no hits</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="phone" id="phone" data-theme="dark">
+      <div class="ambient"></div>
+      <div class="toast" id="toast"></div>
+      <div class="phone-top" id="phoneTop"></div>
+      <div class="canvas" id="canvas"></div>
+      <div id="traySlot"></div>
+      <div class="phone-bottom" id="phoneBottom"></div>
+    </div>
+
+    <div class="notes" id="notes"></div>
+  </div>
+</div>
+
+<script>
+const ico = (d, s = 19, sw = 1.9) =>
+  `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+const ICONS = {
+  gear: ico('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 18),
+  pendant: ico('<rect x="8" y="3" width="8" height="18" rx="4" transform="rotate(22 12 12)"/>', 18),
+  search: ico('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>', 18),
+  plus: ico('<path d="M12 5v14M5 12h14"/>', 19),
+  mic: ico('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/>', 18),
+  close: ico('<path d="M18 6 6 18M6 6l12 12"/>', 17),
+  arrowUp: ico('<path d="M12 19V5M5 12l7-7 7 7"/>', 18, 2.2),
+  life: ico('<path d="M7 5v14h10"/>', 16, 2.4),
+  bubble: ico('<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 20l1.2-5.1A8.5 8.5 0 1 1 21 11.5Z"/>', 16),
+  wave: ico('<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>', 17),
+  matter: ico('<path d="M12 3 4 7v6c0 4.5 3.4 7.7 8 8.9 4.6-1.2 8-4.4 8-8.9V7l-8-4Z"/>', 17),
+  spark: ico('<path d="M12 2q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10Z"/>', 17),
+};
+
+const DATA = {
+  people: [
+    { name: 'Maya Chen', sub: 'Product designer · Last chatted 2h ago', init: 'MC', color: 'var(--face-rose)', org: false },
+    { name: 'Kyoto Ryokan Kamo', sub: 'Organization · 2 emails, 1 booking', init: 'KR', color: 'var(--face-amber)', org: true },
+  ],
+  chats: [
+    { name: 'Maya Chen', init: 'MC', color: 'var(--face-rose)', net: 'WhatsApp', time: '14:22', sub: 'Sent the <mark>Kyoto</mark> hotel shortlist and train times' },
+    { name: 'Sam Rivera', init: 'SR', color: 'var(--face-teal)', net: 'iMessage', time: 'Yesterday', sub: 'Are we still booking <mark>Kyoto</mark> for late April?' },
+    { name: 'Autumn Trip Group', init: 'AT', color: 'var(--face-sage)', net: 'WhatsApp', time: 'Tue', sub: 'Priya: Found a great ramen spot near <mark>Kyoto</mark> Station' },
+  ],
+  life: [
+    { title: 'Kyoto flight prices & dates', time: '3d ago', sub: 'You asked Life to compare ANA and JAL nonstop options for April.' },
+  ],
+  matters: [
+    { title: 'Kyoto trip planning', time: 'Active', sub: '4 items · Ryokan deposit due Friday' },
+  ],
+  transcripts: [
+    { title: 'Walk with Sam · Pendant', time: 'Mon 18:10', sub: '“…if we do <mark>Kyoto</mark> first, we can take the early Shinkansen back…”' },
+    { title: 'Coffee at Atelier Nord · Pendant', time: 'Last week', sub: '“…Maya recommended that cedar ryokan north of the river…”' },
+  ],
+  settings: [
+    { title: 'Semantic search model', sub: 'Settings · AI · Search by meaning on Mac' },
+  ]
+};
+
+let state = {
+  variant: 'A',
+  ctx: 'life',
+  mode: 'full',
+  theme: 'dark',
+  scope: 'all',
+  query: 'kyoto'
+};
+
+let toastTimer;
+function flash(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function hitRow({ face, title, time = '', sub = '', net = '', action }) {
+  return `<button class="hit" onclick="flash('${action.replace(/'/g, "\\'")}')">
+    ${face}
+    <div class="hit-body">
+      <div class="hit-top">
+        <span class="hit-title">${title}</span>
+        ${time ? `<span class="hit-time">${time}</span>` : ''}
+      </div>
+      ${sub ? `<div class="hit-sub">${net ? `<span class="net-badge">${net}</span>` : ''}${sub}</div>` : ''}
+    </div>
+  </button>`;
+}
+
+function renderResults(compact = false) {
+  const { mode, ctx, scope, query } = state;
+  const q = query || (mode === 'long' ? 'quarterly tax receipt from 2024 accountant' : 'kyoto');
+
+  if (mode === 'empty') {
+    return `
+      <div class="sec-head"><span>Recent</span></div>
+      ${hitRow({ face: `<div class="face" style="background:var(--face-rose)">MC</div>`, title: 'Maya Chen', sub: 'WhatsApp · 2h ago', action: 'Opened chat with Maya Chen' })}
+      ${hitRow({ face: `<div class="face icon">${ICONS.matter}</div>`, title: 'Kyoto trip planning', sub: 'Matter · Ryokan deposit due Friday', action: 'Opened Kyoto trip planning' })}
+      ${hitRow({ face: `<div class="face icon">${ICONS.gear}</div>`, title: 'Semantic search model', sub: 'Settings · AI', action: 'Opened AI Settings' })}
+      <div class="empty-box" style="padding-top:26px">
+        <div class="empty-sub">Search people, messages, Life answers, transcripts, or settings.</div>
+      </div>`;
+  }
+
+  if (mode === 'long') {
+    return `
+      <div class="empty-box">
+        <div style="display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--l-tint);color:var(--l-muted)">${ICONS.search}</div>
+        <div class="empty-title">No direct matches</div>
+        <div class="empty-sub">Nothing matched “${q}” across chats, memory, or transcripts.</div>
+      </div>
+      <button class="ask-escape" onclick="flash('Sent query to Ask Life')">
+        ${ICONS.spark}
+        <span>Ask Life about “${q}”</span>
+        <span class="arrow">↗</span>
+      </button>`;
+  }
+
+  const show = (cat) => scope === 'all' || scope === cat;
+  const parts = [];
+
+  if (mode === 'offline') {
+    parts.push(`<div class="notice-pill">
+      <span><b>Mac unreachable</b> Showing on-device matches only.</span>
+      <button class="retry" onclick="flash('Retrying Mac connection')">Retry</button>
+    </div>`);
+  }
+
+  // Context ordering: Messaging puts Chats & Messages first; Life puts People + Matters + Chats + Life
+  const order = ctx === 'messaging'
+    ? ['chats', 'people', 'life', 'matters', 'transcripts', 'settings']
+    : ['people', 'chats', 'matters', 'life', 'transcripts', 'settings'];
+
+  const limit = compact ? 1 : 99;
+
+  for (const cat of order) {
+    if (!show(cat)) continue;
+
+    if (cat === 'people') {
+      parts.push(`<div class="sec-head"><span>People</span><span class="tag">On phone</span></div>`);
+      DATA.people.slice(0, limit).forEach(p => {
+        parts.push(hitRow({
+          face: `<div class="face ${p.org ? 'org' : ''}" style="background:${p.color}">${p.init}</div>`,
+          title: p.name, sub: p.sub, action: `Opened ${p.name}`
+        }));
+      });
+    }
+
+    if (cat === 'chats') {
+      const tag = mode === 'tier0' || mode === 'offline' ? 'Recent on phone' : 'All messages';
+      parts.push(`<div class="sec-head"><span>Chats & messages</span><span class="tag">${tag}</span></div>`);
+      const rows = (mode === 'tier0' || mode === 'offline') ? DATA.chats.slice(0, 1) : DATA.chats;
+      rows.slice(0, compact ? 2 : 99).forEach(c => {
+        parts.push(hitRow({
+          face: `<div class="face" style="background:${c.color}">${c.init}</div>`,
+          title: c.name, time: c.time, net: c.net, sub: c.sub,
+          action: `Jumped to hit in ${c.name} (${c.net})`
+        }));
+      });
+    }
+
+    if (cat === 'matters' && !compact) {
+      parts.push(`<div class="sec-head"><span>Matters</span></div>`);
+      DATA.matters.forEach(m => {
+        parts.push(hitRow({
+          face: `<div class="face icon">${ICONS.matter}</div>`,
+          title: m.title, time: m.time, sub: m.sub, action: `Opened matter: ${m.title}`
+        }));
+      });
+    }
+
+    if (cat === 'life' && mode !== 'tier0' && mode !== 'offline') {
+      parts.push(`<div class="sec-head"><span>Life thread</span></div>`);
+      DATA.life.slice(0, limit).forEach(l => {
+        parts.push(hitRow({
+          face: `<div class="face icon ai">${ICONS.life}</div>`,
+          title: l.title, time: l.time, sub: l.sub, action: `Jumped to Life turn: ${l.title}`
+        }));
+      });
+    }
+
+    if (cat === 'transcripts' && mode === 'full' && !compact) {
+      parts.push(`<div class="sec-head"><span>Spoken transcripts</span><span class="tag">Deep · Meaning</span></div>`);
+      DATA.transcripts.forEach(tr => {
+        parts.push(hitRow({
+          face: `<div class="face icon">${ICONS.wave}</div>`,
+          title: tr.title, time: tr.time, sub: tr.sub, action: `Opened recording: ${tr.title}`
+        }));
+      });
+    }
+
+    if (cat === 'settings' && !compact && ctx !== 'messaging') {
+      parts.push(`<div class="sec-head"><span>Settings</span></div>`);
+      DATA.settings.forEach(s => {
+        parts.push(hitRow({
+          face: `<div class="face icon">${ICONS.gear}</div>`,
+          title: s.title, sub: s.sub, action: `Opened setting: ${s.title}`
+        }));
+      });
+    }
+  }
+
+  if (mode === 'tier0') {
+    parts.push(`<div class="tier-loading"><span class="spinner"></span><span>Searching older messages and memory on Mac…</span></div>`);
+  } else if (mode === 'tier1') {
+    parts.push(`<div class="tier-loading"><span class="spinner"></span><span>Checking spoken transcripts and related meanings…</span></div>`);
+  }
+
+  if (state.variant !== 'C') {
+    parts.push(`<button class="ask-escape" onclick="flash('Handed “${q}” to Ask Life')">
+      ${ICONS.spark}
+      <span>Ask Life about “${q}”</span>
+      <span class="arrow">↗</span>
+    </button>`);
+  }
+
+  return parts.join('');
+}
+
+function renderBackgroundThread() {
+  if (state.ctx === 'messaging') {
+    return `<div class="bg-dim">
+      ${DATA.chats.map(c => hitRow({
+        face: `<div class="face" style="background:var(--face-sky)">${c.name.slice(0,2)}</div>`,
+        title: c.name, time: c.time, net: c.net, sub: c.sub, action: ''
+      })).join('')}
+    </div>`;
+  }
+  return `<div class="bg-dim">
+    <div class="user-bubble">What flights did Maya mention for April?</div>
+    <div class="life-prose">She sent two nonstop options on ANA and JAL for the third week of April. Both are still open.<span class="muted">WhatsApp · Maya Chen</span></div>
+    <div class="user-bubble">Remind me before the ryokan deposit is due</div>
+    <div class="life-prose">Set for Thursday morning at 9:00.</div>
+  </div>`;
+}
+
+function renderNotes() {
+  const copy = {
+    A: {
+      title: 'A. Morphing composer (Recommended)',
+      why: 'Zero second search bar. Tapping the detached Liquid Glass search button morphs the existing AskComposer pill in place: + becomes Search, dictation works identically, and a round Close button exits.',
+      points: [
+        '<strong>100% composer reuse:</strong> same glass pill, keyboard motion, and FieldDictationRun.',
+        '<strong>Context-biased automatically:</strong> from Messaging, Chats & messages rank first; from Life, everything ranks together.',
+        '<strong>Progressive without jumping:</strong> Tier 0 (0 ms) stays anchored at top while Tier 1 (Mac FTS) and Tier 2 (transcripts + meaning) append quietly below.'
+      ]
+    },
+    B: {
+      title: 'B. Spotlight sheet + thumb scopes',
+      why: 'Opens a focused Spotlight layer over the current tab using the same bottom composer pill, with one-tap scope chips right above your thumb (All, Chats, People, Life, Transcripts).',
+      points: [
+        '<strong>Best for narrow filtering:</strong> instant switch from Everything to Chats or Transcripts without reaching the top.',
+        '<strong>Keeps spatial context:</strong> the underlying tab stays softly visible when empty.',
+        '<strong>Trade-off:</strong> one extra row of chips above the composer compared to Variant A.'
+      ]
+    },
+    C: {
+      title: 'C. Unified Ask or Search composer',
+      why: 'No search button needed on the Life tab. Start typing in Ask Life and instant matches float up in a compact tray above the composer. Tap a hit to jump (0 ms), or hit Send to ask Life.',
+      points: [
+        '<strong>Zero mode switch:</strong> one box at the bottom for both finding and asking.',
+        '<strong>Cleanest chrome:</strong> nothing added to the Life tab bar.',
+        '<strong>Trade-off:</strong> less room for browsing long Tier 2 transcript lists unless you expand the tray; Messaging still needs a search pill.'
+      ]
+    }
+  }[state.variant];
+
+  document.getElementById('notes').innerHTML = `
+    <div class="note-card">
+      <h3>${copy.title}</h3>
+      <p>${copy.why}</p>
+      <ul class="note-list">${copy.points.map(p => `<li>${p}</li>`).join('')}</ul>
+    </div>
+    <div class="note-card">
+      <h3>How progressive tiers feel</h3>
+      <ul class="note-list">
+        <li><strong>0 ms (on phone):</strong> People, chat names, active matters, Settings, loaded Life turns.</li>
+        <li><strong>~150 ms (Mac FTS):</strong> Full chat history (chat-search.sqlite), mail, full Life thread.</li>
+        <li><strong>~1 s (Deep):</strong> Pendant transcripts + local EmbeddingGemma meaning search.</li>
+        <li><strong>Escalation:</strong> Bottom row hands the exact query straight to Ask Life.</li>
+      </ul>
+    </div>`;
+}
+
+function render() {
+  const phone = document.getElementById('phone');
+  phone.dataset.theme = state.theme;
+
+  const qVal = state.mode === 'empty' ? '' : (state.mode === 'long' ? 'quarterly tax receipt from 2024 accountant' : state.query);
+  const ctxPlaceholder = state.ctx === 'messaging' ? 'Search chats and Life' : 'Search Life';
+
+  // Top bar
+  document.getElementById('phoneTop').innerHTML = `
+    <button class="glass-btn" aria-label="Settings" onclick="flash('Opened Settings')">${ICONS.gear}</button>
+    <span class="top-title">${state.variant === 'C' ? (state.ctx === 'messaging' ? 'Messaging' : 'Life') : (state.ctx === 'messaging' ? 'Search Messaging' : 'Search')}</span>
+    <div class="top-right">
+      <button class="glass-btn" aria-label="Pendant" onclick="flash('Opened Pendant')">${ICONS.pendant}</button>
+    </div>`;
+
+  // Main canvas & Variant C tray
+  const canvas = document.getElementById('canvas');
+  const tray = document.getElementById('traySlot');
+  if (state.variant === 'C') {
+    canvas.innerHTML = renderBackgroundThread();
+    tray.innerHTML = state.mode === 'empty' ? '' : `<div class="c-tray">${renderResults(true)}</div>`;
+  } else {
+    tray.innerHTML = '';
+    canvas.innerHTML = renderResults(false);
+  }
+
+  // Scope row (Variant B only)
+  const scopes = [
+    ['all', 'All'],
+    ['chats', 'Chats'],
+    ['people', 'People'],
+    ['life', 'Life'],
+    ['transcripts', 'Transcripts'],
+    ['settings', 'Settings'],
+  ];
+  const scopeHtml = state.variant === 'B'
+    ? `<div class="scope-row">${scopes.map(([id, label]) =>
+        `<button class="scope-chip" aria-pressed="${state.scope === id}" onclick="setScope('${id}')">${label}</button>`
+      ).join('')}</div>`
+    : '';
+
+  // Reused composer pill
+  const leftIcon = state.variant === 'C' ? ICONS.plus : ICONS.search;
+  const placeholder = state.variant === 'C' ? 'Ask or search Life' : ctxPlaceholder;
+  const rightAction = state.variant === 'C'
+    ? `<button class="key-btn" aria-label="Voice" onclick="flash('Listening…')">${ICONS.mic}</button>
+       ${qVal ? `<button class="key-btn send" aria-label="Ask Life" onclick="flash('Sent to Ask Life')">${ICONS.arrowUp}</button>` : ''}`
+    : `<button class="key-btn" aria-label="Voice search" onclick="flash('Voice search listening…')">${ICONS.mic}</button>
+       <button class="key-btn muted" aria-label="Close search" onclick="flash('Exited search mode')">${ICONS.close}</button>`;
+
+  const tabsHtml = `
+    <div class="tabs-bar">
+      <div class="bare-tabs">
+        <button class="bare-tab" aria-pressed="${state.ctx === 'life'}" onclick="setCtx('life')">${ICONS.life}<span>Life</span></button>
+        <button class="bare-tab" aria-pressed="${state.ctx === 'messaging'}" onclick="setCtx('messaging')">${ICONS.bubble}<span>Messaging</span></button>
+      </div>
+      ${state.variant !== 'C' ? `<button class="search-fab" aria-pressed="true" aria-label="Search" onclick="flash('Toggled Search')">${ICONS.search}</button>` : ''}
+    </div>`;
+
+  document.getElementById('phoneBottom').innerHTML = `
+    ${scopeHtml}
+    <div class="composer-row">
+      <div class="composer">
+        <span style="color:var(--l-muted);display:grid;place-items:center">${leftIcon}</span>
+        <input id="qInput" type="text" value="${qVal.replace(/"/g, '&quot;')}" placeholder="${placeholder}" aria-label="${placeholder}">
+        ${rightAction}
+      </div>
+    </div>
+    ${tabsHtml}`;
+
+  const inp = document.getElementById('qInput');
+  if (inp) {
+    inp.addEventListener('input', (e) => {
+      state.query = e.target.value;
+      if (!state.query.trim()) {
+        state.mode = 'empty';
+      } else if (state.mode === 'empty' || state.mode === 'long') {
+        state.mode = 'full';
+      }
+      syncButtons();
+      render();
+      const again = document.getElementById('qInput');
+      if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+    });
+  }
+
+  renderNotes();
+}
+
+function setScope(id) { state.scope = id; render(); }
+function setCtx(c) { state.ctx = c; syncButtons(); render(); }
+
+function syncButtons() {
+  document.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === state.variant));
+  document.querySelectorAll('[data-ctx]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctx === state.ctx));
+  document.querySelectorAll('[data-s]').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === state.mode));
+  const tb = document.getElementById('themeBtn');
+  tb.setAttribute('aria-pressed', state.theme === 'light');
+  tb.textContent = state.theme === 'light' ? 'Dark' : 'Light';
+}
+
+document.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { state.variant = b.dataset.v; syncButtons(); render(); }));
+document.querySelectorAll('[data-ctx]').forEach(b => b.addEventListener('click', () => { state.ctx = b.dataset.ctx; syncButtons(); render(); }));
+document.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.s; syncButtons(); render(); }));
+document.getElementById('themeBtn').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; syncButtons(); render(); });
+
+render();
+</script>
+</body>
+</html>

@@ -465,29 +465,34 @@ class RecordingsTest {
             assertEquals(srcB.playbackID, rig.playback.playingID)
 
             // Re-pairing mid-download prevents playing stale clip and clears caller isFetching without setting failed.
-            val gateC = CompletableDeferred<Unit>()
-            val repairClips = ClipAudio(dir, pairingIdOf, { rig.activePairing }) { _, _ ->
-                gateC.await()
-                byteArrayOf(1, 2)
+            val repairDir = tempDir("clips-repair")
+            try {
+                val gateC = CompletableDeferred<Unit>()
+                val repairClips = ClipAudio(repairDir, pairingIdOf, { rig.activePairing }) { _, _ ->
+                    gateC.await()
+                    byteArrayOf(1, 2)
+                }
+                val repairCoordinator = RecordingPlayCoordinator(rig.playback, repairClips) { rig.activePairing?.let(pairingIdOf) }
+                val attemptC = repairCoordinator.claim()
+                var isFetchingC = true
+                var failedC = false
+                val taskC = async {
+                    val played = repairCoordinator.playClip(srcA, 0.0, attemptC, pairingIdOf(pairingA))
+                    isFetchingC = false
+                    if (!played && repairCoordinator.isCurrent(attemptC, pairingIdOf(pairingA))) failedC = true
+                    played
+                }
+                yield()
+                rig.activePairing = pairingB
+                rig.playback.forget()
+                gateC.complete(Unit)
+                assertFalse(withTimeout(2_000) { taskC.await() })
+                assertFalse("isFetching must clear when pairing changes mid-download", isFetchingC)
+                assertFalse("failed must stay false when pairing changes mid-download", failedC)
+                assertNull(rig.playback.playingID)
+            } finally {
+                repairDir.deleteRecursively()
             }
-            val repairCoordinator = RecordingPlayCoordinator(rig.playback, repairClips) { rig.activePairing?.let(pairingIdOf) }
-            val attemptC = repairCoordinator.claim()
-            var isFetchingC = true
-            var failedC = false
-            val taskC = async {
-                val played = repairCoordinator.playClip(srcA, 0.0, attemptC, pairingIdOf(pairingA))
-                isFetchingC = false
-                if (!played && repairCoordinator.isCurrent(attemptC, pairingIdOf(pairingA))) failedC = true
-                played
-            }
-            yield()
-            rig.activePairing = pairingB
-            rig.playback.forget()
-            gateC.complete(Unit)
-            assertFalse(withTimeout(2_000) { taskC.await() })
-            assertFalse("isFetching must clear when pairing changes mid-download", isFetchingC)
-            assertFalse("failed must stay false when pairing changes mid-download", failedC)
-            assertNull(rig.playback.playingID)
         } finally {
             rig.close()
             dir.deleteRecursively()

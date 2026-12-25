@@ -31,6 +31,12 @@ export type Requirement =
   | { kind: "install"; what: "claude_code" | "codex" }
   | { kind: "device"; what: "pendant" | "phone" };
 
+/** Optional visual metadata for an integration, sent over the wire so clients can render built-in or plugin sources without client-side changes. */
+export interface IntegrationAppearance {
+  accent?: string | { dark: string; light: string };
+  symbol?: string;
+}
+
 /** An integration's static terms, on its registry entry (a source's `Descriptor`, a `NETWORKS` entry, a `PROVIDERS` entry): what it is good for, what leaves the computer, and what it takes that no other field of the entry already says. */
 export interface IntegrationTerms {
   privacy: string;

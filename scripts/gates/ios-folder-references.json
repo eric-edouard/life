@@ -77,6 +77,7 @@
   "People": ["Root"],
   "Playback": ["Root", "Sync"],
   "Profile": ["Blocks", "Connector", "Items", "Root", "Settings", "Thread"],
+  "Search": ["Connector", "Field", "Messaging", "Profile", "Root", "Settings"],
   "Root": [
     "AgentWork",
     "ComputerScreen",
@@ -93,6 +94,7 @@
     "Pendant",
     "Playback",
     "Profile",
+    "Search",
     "Settings",
     "Sync",
     "Thread",

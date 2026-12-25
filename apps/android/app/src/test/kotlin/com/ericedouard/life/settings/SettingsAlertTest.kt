@@ -177,7 +177,7 @@ class SettingsAlertTest {
     @Test fun aStepAndroidCannotOpenIsNotCounted() {
         val steps = view(mapOf("health" to "needed", "interview" to "needed", "owner_voice" to "needed", "notifications" to "unknown", "power" to "needed"))
         assertEquals(listOf("owner_voice", "power"), facts(steps).setup()!!.left.map { it.id })
-        assertEquals(listOf("notifications", "owner_voice", "power"), facts(steps).copy(phone = mapOf("notifications" to false)).setup()!!.left.map { it.id })
+        assertEquals(listOf("owner_voice", "notifications", "power"), facts(steps).copy(phone = mapOf("notifications" to false)).setup()!!.left.map { it.id })
         assertEquals(1, facts(steps).copy(phone = mapOf("notifications" to true)).setup()!!.done)
         // `owner_voice` is now built on Android; `PhoneBackup` remains unbuilt.
         val voice = facts(view(mapOf("owner_voice" to "broken"))).alerts().single()

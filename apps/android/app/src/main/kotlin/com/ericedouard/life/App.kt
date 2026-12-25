@@ -51,6 +51,7 @@ import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FileTray
 import com.ericedouard.life.files.OPENED
+import com.ericedouard.life.health.HealthStep
 import com.ericedouard.life.home.HomeGlance
 import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.LocationStep
@@ -254,7 +255,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
     val setup: Setup = Setup(
-        listOf(NotificationsStep, PendantStep, LocationStep),
+        listOf(NotificationsStep, PendantStep, LocationStep, HealthStep),
         { store.setup.record },
         { store.setup.record = it },
         isDone = { it.isDone(this) },
@@ -698,6 +699,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
         viewModelScope.launch { laterVersion.read() }
+        store.proveWebAddress()
         return if (thread.refresh()) null else thread.problem
     }
 

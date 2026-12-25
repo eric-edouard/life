@@ -34,13 +34,16 @@ let package = Package(
         .executableTarget(
             name: "LifeApp",
             dependencies: [
-                "MacRecovery", "Sparkle", "LifeAppWire", "LifeAppCore",
+                "MacRecovery", "Sparkle", "LifeAppWire", "LifeAppCore", "UnlockRules",
                 .product(name: "LifeSettingsCore", package: "LifeSettingsUI"),
                 .product(name: "LifeSettingsUI", package: "LifeSettingsUI"),
             ],
             path: "Sources/LifeApp",
             swiftSettings: kSettings,
-            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
+                .linkedLibrary("bsm"),
+            ]),
         .testTarget(
             name: "HelperTests",
             dependencies: [
@@ -88,7 +91,7 @@ let package = Package(
         .target(name: "UnlockRules", path: "Sources/UnlockRules", swiftSettings: kSettings),
         .executableTarget(
             name: "LifeUnlock", dependencies: ["UnlockRules", .product(name: "LifeWire", package: "LifeWire")],
-            path: "Sources/LifeUnlock", swiftSettings: kSettings, linkerSettings: [.linkedLibrary("bsm")]),
+            path: "Sources/LifeUnlock", swiftSettings: kSettings),
         .testTarget(
             name: "UnlockRulesTests", dependencies: ["UnlockRules"], path: "Tests/UnlockRulesTests",
             swiftSettings: kSettings),
