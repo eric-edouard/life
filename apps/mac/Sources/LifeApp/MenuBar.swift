@@ -12,70 +12,28 @@ struct MenuBar: View {
     let openLife, quit: () -> Void
     @State private var checked = false
     @State private var didDiagnosticsFail = false
+    @State private var isRestarting = false
 
     private func retry(_ id: Supervisor.Failure.ID) { Task { await supervisor.retry(id) } }
 
+    private func restartLife() {
+        guard !isRestarting else { return }
+        isRestarting = true
+        Task {
+            defer { isRestarting = false }
+            await supervisor.restart()
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
-            ForEach(supervisor.handoffs) { handoff in
-                handoffRow(handoff)
-            }
-            if supervisor.loginItemNeedsApproval {
-                VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
-                    Text("Allow Life to open at login so it stays running after a restart.")
-                        .foregroundStyle(Brand.flag)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: Brand.Spacing.s) {
-                        Chip(words: "Open Login Items") { supervisor.onOpenLoginItems?() }
-                    }
-                }.menuRow()
-            } else if supervisor.unlockDaemonNeedsApproval {
-                VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
-                    Text("Allow Life in the background so your iPhone can unlock this Mac.")
-                        .foregroundStyle(Brand.flag)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: Brand.Spacing.s) {
-                        Chip(words: "Open Login Items") { supervisor.onOpenLoginItems?() }
-                    }
-                }.menuRow()
-            }
-            ForEach(supervisor.failures) { failure in
-                VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
-                    Text(failure.reason)
-                        .foregroundStyle(Brand.flag)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: Brand.Spacing.s) {
-                        if failure.canRetry { Chip(words: "Try again") { retry(failure.id) } }
-                        if failure.canDismiss { QuietChip(words: "Dismiss") { supervisor.dismiss(failure.id) } }
-                    }
-                }.menuRow()
-            }
-            if isLoadingIntegrations && supervisor.failures.isEmpty {
-                HStack(spacing: Brand.Spacing.row) {
-                    Spinner()
-                    Text(supervisor.info == nil ? "Starting Life…" : "Checking connections…")
-                        .font(Brand.sans(Brand.TextSize.heading))
-                        .foregroundStyle(Brand.muted)
-                }
-                .menuRow()
-            } else if rows.count > 5 {
-                ScrollView {
-                    integrationRowsList
-                }
-                .scrollIndicators(.automatic)
-                .frame(maxHeight: Brand.Size.menuListMaxHeight)
+            if supervisor.isFrozen {
+                frozenRow
+                Color.clear.frame(height: Brand.Spacing.compact)
+                frozenActions
             } else {
-                integrationRowsList
+                normalContent
             }
-            if let model = supervisor.embedderModel,
-                model.state == .downloading
-                    || (supervisor.embedderPausedInMenu && model.state == .disabled)
-                    || (supervisor.embedderResumedInMenu && model.state == .pending)
-            {
-                embedderRow(model)
-            }
-            Color.clear.frame(height: Brand.Spacing.compact)
-            actions
         }
         .padding(Brand.Spacing.compact)
         .frame(width: Brand.Size.menuWidth)
@@ -83,6 +41,95 @@ struct MenuBar: View {
         .foregroundStyle(Brand.fg)
         .onDisappear { checked = false }
         .task { await refreshOnOpen() }
+    }
+
+    @ViewBuilder
+    private var frozenRow: some View {
+        VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
+            HStack(spacing: Brand.Spacing.row) {
+                Circle()
+                    .fill(Brand.flag)
+                    .frame(width: Brand.Size.statusDot, height: Brand.Size.statusDot)
+                Text("Life isn’t responding")
+                    .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                    .foregroundStyle(Brand.flag)
+            }
+            HStack(spacing: Brand.Spacing.s) {
+                Chip(words: isRestarting ? "Restarting…" : "Restart Life") { restartLife() }
+                    .disabled(isRestarting)
+            }
+        }
+        .menuRow()
+    }
+
+    private var frozenActions: some View {
+        VStack(alignment: .leading, spacing: Brand.Spacing.none) {
+            diagnosticsAndQuitActions
+        }
+        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+    }
+
+    @ViewBuilder
+    private var normalContent: some View {
+        ForEach(supervisor.handoffs) { handoff in
+            handoffRow(handoff)
+        }
+        if supervisor.loginItemNeedsApproval {
+            VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
+                Text("Allow Life to open at login so it stays running after a restart.")
+                    .foregroundStyle(Brand.flag)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Brand.Spacing.s) {
+                    Chip(words: "Open Login Items") { supervisor.onOpenLoginItems?() }
+                }
+            }.menuRow()
+        } else if supervisor.unlockDaemonNeedsApproval {
+            VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
+                Text("Allow Life in the background so your iPhone can unlock this Mac.")
+                    .foregroundStyle(Brand.flag)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Brand.Spacing.s) {
+                    Chip(words: "Open Login Items") { supervisor.onOpenLoginItems?() }
+                }
+            }.menuRow()
+        }
+        ForEach(supervisor.failures) { failure in
+            VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
+                Text(failure.reason)
+                    .foregroundStyle(Brand.flag)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Brand.Spacing.s) {
+                    if failure.canRetry { Chip(words: "Try again") { retry(failure.id) } }
+                    if failure.canDismiss { QuietChip(words: "Dismiss") { supervisor.dismiss(failure.id) } }
+                }
+            }.menuRow()
+        }
+        if isLoadingIntegrations && supervisor.failures.isEmpty {
+            HStack(spacing: Brand.Spacing.row) {
+                Spinner()
+                Text(supervisor.info == nil ? "Starting Life…" : "Checking connections…")
+                    .font(Brand.sans(Brand.TextSize.heading))
+                    .foregroundStyle(Brand.muted)
+            }
+            .menuRow()
+        } else if rows.count > 5 {
+            ScrollView {
+                integrationRowsList
+            }
+            .scrollIndicators(.automatic)
+            .frame(maxHeight: Brand.Size.menuListMaxHeight)
+        } else {
+            integrationRowsList
+        }
+        if let model = supervisor.embedderModel,
+            model.state == .downloading
+                || (supervisor.embedderPausedInMenu && model.state == .disabled)
+                || (supervisor.embedderResumedInMenu && model.state == .pending)
+        {
+            embedderRow(model)
+        }
+        Color.clear.frame(height: Brand.Spacing.compact)
+        actions
     }
 
     @ViewBuilder
@@ -259,20 +306,25 @@ struct MenuBar: View {
             } else if let main = MainUpdate.script() {
                 MainUpdateRow(script: main)
             }
-            Button("Save diagnostics") { exportDiagnostics() }
-                .buttonStyle(.plain)
-                .menuRow()
-            if didDiagnosticsFail {
-                Text("Life couldn’t save diagnostics.")
-                    .font(Brand.sans(Brand.FontSize.small))
-                    .foregroundStyle(Brand.flag)
-                    .menuRow()
-            }
-            Button("Quit Life", action: quit)
-                .buttonStyle(.plain)
-                .menuRow()
+            diagnosticsAndQuitActions
         }
         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+    }
+
+    @ViewBuilder
+    private var diagnosticsAndQuitActions: some View {
+        Button("Save diagnostics") { exportDiagnostics() }
+            .buttonStyle(.plain)
+            .menuRow()
+        if didDiagnosticsFail {
+            Text("Life couldn’t save diagnostics.")
+                .font(Brand.sans(Brand.FontSize.small))
+                .foregroundStyle(Brand.flag)
+                .menuRow()
+        }
+        Button("Quit Life", action: quit)
+            .buttonStyle(.plain)
+            .menuRow()
     }
 
     private func exportDiagnostics() {
@@ -310,6 +362,7 @@ struct MenuBar: View {
     }
 
     private func refreshOnOpen() async {
+        supervisor.checkHeartbeat()
         await supervisor.refreshIntegrations()
         guard !Task.isCancelled else { return }
         checked = true
