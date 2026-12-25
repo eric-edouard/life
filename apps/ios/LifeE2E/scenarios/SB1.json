@@ -7,7 +7,7 @@
     {
       "reads": {
         "read_life_conversation": "e2e/opening/chat-quote.json",
-        "read_chat_list": "wire/life/read_chat_list_scrollable.json",
+        "read_chat_list": "e2e/read_chat_list_scrollable.json",
         "read_messaging_chat_page": "wire/life/read_messaging_chat_page.json"
       }
     }
