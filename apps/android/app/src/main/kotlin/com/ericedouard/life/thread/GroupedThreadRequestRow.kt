@@ -40,6 +40,7 @@ import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
