@@ -473,7 +473,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 send: { words, ask, speechEnd in
                     thread.sendHeyLifeWords(
                         words.text, ask: ask, speechEnd: speechEnd, audioStart: words.audioStart,
-                        audioEnd: words.audioEnd) != nil
+                        audioEnd: words.audioEnd, isPartlyUnconfirmed: words.isPartlyUnconfirmed) != nil
                 }))
     }
 
@@ -497,7 +497,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard let client = sync.client else { return .init(text: nil, why: "unpaired") }
         do {
             let verdict = try await client.heyLifeVerifiedWords(ogg, from: from, to: to, isContinuation: isContinuation)
-            return .init(text: verdict.text, why: verdict.why)
+            return .init(
+                text: verdict.text, why: verdict.why, isPartlyUnconfirmed: verdict.isPartlyUnconfirmed == true)
         } catch ServerClient.ClientError.server(_, let code?, _) {
             return .init(text: nil, why: code)
         } catch is CancellationError {

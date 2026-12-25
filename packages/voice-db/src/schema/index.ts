@@ -4,6 +4,7 @@ export { buttonPresses } from "./button-presses";
 export * from "./conversations-and-runs";
 export * from "./device-reports";
 export {
+  heyLifeCheckChoices,
   heyLifeTranscriberChoices,
   type MacEngine,
   macEngines,

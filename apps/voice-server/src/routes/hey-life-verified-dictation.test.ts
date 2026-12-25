@@ -110,11 +110,11 @@ const world = async (
 
 const postVerified = (
   services: ReturnType<typeof speechServices>,
-  { to = TO, token = OWNER_TOKEN } = {}
+  { partlyUnconfirmed = false, to = TO, token = OWNER_TOKEN } = {}
 ): Promise<Response> =>
   Promise.resolve(
     createApp(services).request(
-      `/dictation/hey-life/verified?from=${FROM}&to=${to}`,
+      `/dictation/hey-life/verified?from=${FROM}&to=${to}${partlyUnconfirmed ? "&partlyUnconfirmed=1" : ""}`,
       {
         body: new Blob([pendantOgg(SECONDS).slice()]),
         headers: {
@@ -268,6 +268,41 @@ describe("Hey Life verified words: the route", (): void => {
       expect(await postWake(services)).toStrictEqual({ accepted: false });
       await Bun.sleep(50);
       expect(speech.warms).toBe(1);
+    });
+  });
+
+  it("refuses partly-unconfirmed words unless the client opts in with partlyUnconfirmed=1", async (): Promise<void> => {
+    await world(async (env, speech, services): Promise<void> => {
+      enrolHim(env);
+      speech.heard = {
+        durationSeconds: SECONDS,
+        models: {},
+        turns: [
+          { end: 1.6, language: "en", scores: null, speaker: "0", start: 0 },
+          { end: 2.9, language: "en", scores: null, speaker: "1", start: 2.0 },
+        ],
+        words: [
+          spokenWord(0.1, "Hey"),
+          spokenWord(0.4, "Life"),
+          spokenWord(0.8, "text"),
+          spokenWord(1.2, "Ben"),
+          spokenWord(2.2, "hello"),
+        ],
+      };
+      const oldClient = await postVerified(services);
+      expect(oldClient.status).toBe(200);
+      expect(await oldClient.json()).toStrictEqual({
+        text: null,
+        why: "unsure_voice",
+      });
+      const newClient = await postVerified(services, {
+        partlyUnconfirmed: true,
+      });
+      expect(newClient.status).toBe(200);
+      expect(await newClient.json()).toStrictEqual({
+        isPartlyUnconfirmed: true,
+        text: "Hey Life text Ben hello",
+      });
     });
   });
 

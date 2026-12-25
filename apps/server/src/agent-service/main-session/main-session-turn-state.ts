@@ -17,7 +17,7 @@ import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { screenOf } from "../store/forwarded-ask-reads";
 import { keepThreadEntryAct } from "../store/thread-writes";
-import { askEntryOf, isRequestClosed, react } from "./thread-entries";
+import { askEntryOf, react, requestSendHoldOf } from "./thread-entries";
 
 // A running turn of his words on the main session (`main-session.ts`), as its agent tool server's acts read it: his words
 // (`hisWordsIn`), its acts in order, its thread entry and the durable refs of what it asks of the agent service.
@@ -281,10 +281,19 @@ export function sendHoldOf(
   );
   return () => {
     try {
-      return entries.length > 0 &&
-        entries.every((id) => id !== undefined && !isRequestClosed(db, id))
-        ? undefined
-        : TURNED_AWAY;
+      if (entries.length === 0) {
+        return TURNED_AWAY;
+      }
+      for (const id of entries) {
+        if (id === undefined) {
+          return TURNED_AWAY;
+        }
+        const why = requestSendHoldOf(db, id);
+        if (why !== undefined) {
+          return why;
+        }
+      }
+      return undefined;
     } catch {
       return TURNED_AWAY;
     }

@@ -552,6 +552,30 @@
     "needs": "pendant"
   },
   {
+    "key": "voice.heyLifeCheck",
+    "label": "Whose voice counts",
+    "section": "sources",
+    "default": "wake",
+    "choices": [
+      {
+        "label": "Hey Life in my voice",
+        "value": "wake"
+      },
+      {
+        "label": "Every word in my voice",
+        "value": "everything"
+      }
+    ],
+    "info": {
+      "title": "Whose voice counts",
+      "what": "Chooses how much of a “Hey Life” request must be in your voice before Life answers right away.",
+      "effect": "Hey Life in my voice answers as soon as Life hears your voice say “Hey Life”, while still cutting out anyone clearly not you. If someone near you adds words Life isn't sure about, Life never sends a message without your tap on Send. Every word in my voice checks every part of the request first, and waits for the full recording if any part is short or unsure.",
+      "default": "Hey Life in my voice, so your requests go through quickly even with people talking nearby."
+    },
+    "rules": ["typed"],
+    "needs": "pendant"
+  },
+  {
     "key": "voice.heyLifeTranscriber",
     "label": "Transcribe “Hey Life” with",
     "section": "pendant",

@@ -28,6 +28,7 @@ import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.connector.answerReminder
 import com.ericedouard.life.connector.askLife
+import com.ericedouard.life.connector.reactToEntry
 import com.ericedouard.life.connector.parseThread
 import com.ericedouard.life.connector.readLifeConversationText
 import com.ericedouard.life.thread.ThreadEntry.Phase
@@ -68,8 +69,11 @@ class ThreadModel(
     private val hasNetwork: () -> Boolean = { true },
     private val now: () -> Instant = Instant::now,
     private val pause: suspend (Long) -> Unit = { delay(it) },
+    private val onSettingChanged: suspend (pairingId: String) -> Boolean = { true },
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
+    private val appliedSettings = AppliedSettingTracker(records)
+    private val applyingSettings = mutableSetOf<String>()
     /** The newest page read: its entries and its cards. */
     var page by mutableStateOf<ThreadPage?>(null)
         private set
@@ -103,6 +107,20 @@ class ThreadModel(
     private val asks: List<ThreadEntry> get() = phone?.asks.orEmpty()
     /** The row of an ask of this phone that Life's record took over, by Life's number. */
     private var rows by mutableStateOf(emptyMap<Int, String>())
+    /** Confirmed write receipts keyed by `askKey`, kept until Life's record carries them (row A080). */
+    private var receipts by mutableStateOf(emptyMap<String, MemoryReceipt>())
+    /** Owner reactions given since the last read, by entry number (row A078). */
+    private var reacted by mutableStateOf(emptyMap<Int, String>())
+    /** Entries whose reaction the owner toggled off on screen (same emoji tapped again, row A078). */
+    private var clearedReactions by mutableStateOf(emptySet<Int>())
+    /** Per-entry monotonically increasing token so stale failures never roll back a newer reaction tap. */
+    private val reactionTokens = mutableMapOf<Int, Int>()
+
+    private fun ownerReactionFor(entryId: Int, base: String?): String? = when {
+        entryId in reacted -> reacted[entryId]
+        entryId in clearedReactions -> null
+        else -> base
+    }
 
     /** The answers under way, by row. */
     val live: Map<String, LiveAnswer> get() = streams
@@ -112,10 +130,19 @@ class ThreadModel(
     val entries: List<ThreadEntry> by derivedStateOf {
         val held = asks.mapNotNull { it.entry }.toSet()
         val recorded = history.entries.filter { it.follows == null && it.id !in held && asks.none { ask -> ask.isIn(it) } && phone?.hasRetired(it) != true }
-        (recorded.map { ThreadEntry.of(it, rowOf(it.id)).copy(matter = phone?.matters?.get(it.id)) } + asks).sortedBy { it.at }
+        (recorded.map {
+            val base = ThreadEntry.of(it, rowOf(it.id))
+            val receipt = base.memoryReceipt ?: it.askKey?.let { key -> receipts[key] }
+            base.copy(matter = phone?.matters?.get(it.id), memoryReceipt = receipt, ownerReaction = ownerReactionFor(it.id, base.ownerReaction))
+        } + asks.map { ask ->
+            ask.copy(ownerReaction = ask.entry?.let { num -> ownerReactionFor(num, ask.ownerReaction) } ?: ask.ownerReaction)
+        }).sortedBy { it.at }
     }
     private val lateReplies: Map<Int, List<ThreadEntry>> by derivedStateOf {
-        history.entries.filter { it.follows != null }.groupBy({ it.follows!! }) { ThreadEntry.of(it, rowOf(it.id)) }
+        history.entries.filter { it.follows != null }.groupBy({ it.follows!! }) {
+            val base = ThreadEntry.of(it, rowOf(it.id))
+            base.copy(ownerReaction = ownerReactionFor(it.id, base.ownerReaction))
+        }
     }
     val timeline: ThreadTimeline by derivedStateOf { ThreadTimeline.of(entries, lateReplies, page?.cards.orEmpty(), ZoneId.systemDefault()) }
 
@@ -216,8 +243,8 @@ class ThreadModel(
 
     private fun startOver() {
         page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false
-        history = History(); rows = emptyMap()
-        streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear()
+        history = History(); rows = emptyMap(); receipts = emptyMap(); reacted = emptyMap(); clearedReactions = emptySet(); reactionTokens.clear()
+        streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear(); applyingSettings.clear()
         suggestion = null; replyingTo = null; jump = null
         asksTaken = 0; asksHeld = 0; answersBegun = 0; answersLanded = 0; asksFailed = 0
         cursor = null; headCursor = null; unbroken = emptySet(); hasScrolledBack = false; isLoadingEarlier = false
@@ -345,9 +372,20 @@ class ThreadModel(
                 !it.words.isNullOrBlank() && it.askKey !in keys
         }.maxByOrNull { it.at }?.let { go(Jump.Target.Pin(rowOf(it.id))) }
 
+        // Authoritative receipts stored on Life's records win over local ones; cache by askKey so refreshes keep them.
+        val nextReceipts = receipts.toMutableMap()
+        for (record in read) {
+            val key = record.askKey
+            val receipt = record.memoryReceipt
+            if (key != null && receipt != null) nextReceipts[key] = receipt
+        }
+        receipts = nextReceipts
+
         for (ask in asks) {
             if (ask.id in flying) continue
             val record = read.firstOrNull { it.follows == null && (ask.isIn(it) || (it.id == ask.entry && (it.askKey == null || it.askKey == ask.key))) } ?: continue
+            // Match receipt strictly by askKey (or take Life's authoritative stored receipt).
+            val adoptedReceipt = record.memoryReceipt ?: record.askKey?.let { nextReceipts[it] }
             when {
                 ask.phase == Phase.Answered -> if (record.isSettled) take(ask, record.id)
                 // Life has it after all.
@@ -367,14 +405,53 @@ class ThreadModel(
                     }
                 }
                 ask.phase == Phase.Failed && record.error != null && (record.isBlocked || record.canContinue || record.failureAction != null) ->
-                    update(ask.id) { ThreadEntry.of(record, it.id).copy(at = it.at, key = it.key, screen = it.screen, matter = it.matter, continues = it.continues) }
-                else -> update(ask.id) { it.copy(handed = record.handed) }
+                    update(ask.id) { ThreadEntry.of(record, it.id).copy(at = it.at, key = it.key, screen = it.screen, matter = it.matter, continues = it.continues, memoryReceipt = adoptedReceipt) }
+                else -> update(ask.id) { it.copy(handed = record.handed, memoryReceipt = adoptedReceipt) }
             }
         }
         save()
     }
 
     /** Life's record holds `ask` now, as its entry `entry`, in the same row. */
+    /**
+     * Owner reaction on an answer or late reply (row A078): never queued behind asks.
+     * Resolves active pairing FIRST, searches both `entries` and `lateReplies`, rolls back on failure/refusal,
+     * and reconciles successes with an authoritative `refresh()`.
+     */
+    fun react(rowId: String, emoji: String) {
+        val api = current() ?: return
+        val target = entries.firstOrNull { it.id == rowId }
+            ?: lateReplies.values.asSequence().flatten().firstOrNull { it.id == rowId }
+            ?: return
+        val number = target.entry ?: return
+        val prevReacted = reacted[number]
+        val wasCleared = number in clearedReactions
+        val token = (reactionTokens[number] ?: 0) + 1
+        reactionTokens[number] = token
+        val next = toggleOwnerReaction(target.ownerReaction, emoji)
+        if (next == null) {
+            reacted = reacted - number
+            clearedReactions = clearedReactions + number
+        } else {
+            clearedReactions = clearedReactions - number
+            reacted = reacted + (number to next)
+        }
+        scope.launch {
+            if (!holds(api)) return@launch
+            val ok = api.reactToEntry(number, emoji)
+            if (!holds(api) || reactionTokens[number] != token) return@launch
+            if (!ok) {
+                reacted = if (prevReacted != null) reacted + (number to prevReacted) else reacted - number
+                clearedReactions = if (wasCleared) clearedReactions + number else clearedReactions - number
+                return@launch
+            }
+            val refreshed = refresh()
+            if (holds(api) && reactionTokens[number] == token && refreshed && next != null) {
+                reacted = reacted - number
+            }
+        }
+    }
+
     private fun take(ask: ThreadEntry, entry: Int) {
         rows = rows + (entry to ask.id)
         change { it.copy(asks = it.asks.filterNot { other -> other.id == ask.id }, matters = if (ask.matter == null) it.matters else it.matters + (entry to ask.matter)) }
@@ -437,10 +514,11 @@ class ThreadModel(
         current() ?: return null
         val said = words.trim()
         if (said.isEmpty() && files.isEmpty()) return null
-        val reply = replyingTo?.takeIf { from?.open == null && from?.title == null }
+        val normalizedFrom = from?.let { screenContextFor(it.open, it.tab, it.title) }
+        val reply = replyingTo?.takeIf { normalizedFrom?.open == null && normalizedFrom?.title == null }
         val row = begin(
-            if (from?.open != null && from.title != null && matter == null) "About ${from.title}" + (if (said.isEmpty()) "" else ": $said") else said,
-            if (reply?.entry == null) from else Composer.replying(from ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
+            if (normalizedFrom?.open != null && normalizedFrom.title != null && matter == null) "About ${normalizedFrom.title}" + (if (said.isEmpty()) "" else ": $said") else said,
+            if (reply?.entry == null) normalizedFrom else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
             key, matter, continues, files,
         ) ?: return null
         if (reply != null) replyingTo = null
@@ -476,7 +554,8 @@ class ThreadModel(
         val api = current() ?: return null
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
-            words = words, files = files, key = key, matter = matter, continues = continues, screen = screen,
+            words = words, files = files, key = key, matter = matter, continues = continues,
+            screen = screen?.let { screenContextFor(it.open, it.tab, it.title) },
         )
         suggestion = null
         change { it.copy(asks = it.asks + entry) }
@@ -519,9 +598,10 @@ class ThreadModel(
     private fun keyAgain(entry: ThreadEntry) = AskKey.again(entry.key.ifEmpty { history.entries.firstOrNull { it.id == entry.entry }?.askKey })
 
     private fun send(api: LifeAPI, row: String) {
-        go(Jump.Target.Pin(row))
-        // Words before it still wait for Life: it goes after them.
+        // Words before it still wait for Life: it goes after them and keeps the active request pinned (row A258).
         val isBehind = asks.any { it.id != row && it.isUnsettled && it.id !in flying && streams[it.id]?.isTaken != true }
+        val isAdding = isBehind || asks.any { it.id != row && it.phase == Phase.Sending && it.id in flying }
+        go(Jump.Target.Pin(row, isAdding = isAdding))
         if (isBehind) update(row) { it.copy(phase = if (it.mayHaveGone) Phase.Sending else Phase.Waiting) }
         if (asks.any { it.id == row && it.phase == Phase.Sending }) streams.getOrPut(row) { LiveAnswer() }
         save()
@@ -604,9 +684,10 @@ class ThreadModel(
         val sent = phone?.changes.orEmpty()
         val request = AskRequest(
             words = ask.words.ifEmpty { null }, files = ask.files.map { it.copy(size = null) }.ifEmpty { null },
-            wroteAt = ask.at, screen = ask.screen, matter = ask.matter, continues = ask.continues, phoneChanges = sent.ifEmpty { null },
+            wroteAt = ask.at, screen = ask.screen?.let { screenContextFor(it.open, it.tab, it.title) },
+            matter = ask.matter, continues = ask.continues, phoneChanges = sent.ifEmpty { null },
         )
-        val outcome: Result<AskResult> = coroutineScope {
+        val outcome: Result<Pair<AskResult, Boolean>> = coroutineScope {
             val lines = Channel<MainSessionLine>(Channel.UNLIMITED)
             val drawing = launch {
                 var position = 0
@@ -630,7 +711,8 @@ class ThreadModel(
                 }
             }
             try {
-                Result.success(AskResult.parse(api.askLife(request, ask.key) { lines.trySend(it) }))
+                val rawReply = api.askLife(request, ask.key) { lines.trySend(it) }
+                Result.success(AskResult.parse(rawReply) to AppliedSettingTracker.replyHasSettingAct(rawReply))
             } catch (e: LifeError) {
                 Result.failure(e)
             } finally {
@@ -641,32 +723,58 @@ class ThreadModel(
         flying -= row
         // Paired again, or he deleted it: nothing of it is drawn or kept.
         if (!holds(api) || streams[row] !== answer) return
-        settle(api, row, answer, outcome, sent, backoff, mayHaveGone = ask.mayHaveGone || answer.isTaken)
+        settle(api, row, ask.key, answer, outcome, sent, backoff, mayHaveGone = ask.mayHaveGone || answer.isTaken)
         if (asks.none { it.id == row && it.phase == Phase.Sending }) streams.remove(row)
         save()
         if (isInFront && asks.none { it.id == row && it.isUnsettled }) sendWaiting(api)
     }
 
+    /** Refreshes settings once for a confirmed reply setting act, marking applied only after refresh succeeds on the same pairing. */
+    private fun applySettingOnce(api: LifeAPI, changeId: String) {
+        if (changeId.isBlank() || !holds(api)) return
+        if (appliedSettings.hasApplied(api.pairingId, changeId)) return
+        val inFlightKey = "${api.pairingId}|$changeId"
+        if (!applyingSettings.add(inFlightKey)) return
+        scope.launch {
+            try {
+                val ok = onSettingChanged(api.pairingId)
+                if (ok && holds(api)) {
+                    appliedSettings.markApplied(api.pairingId, changeId)
+                }
+            } finally {
+                applyingSettings -= inFlightKey
+            }
+        }
+    }
+
     /** `mayHaveGone`: Life may have the ask whatever this try met. Only its own result, which names its entry, says it ended. */
     private fun settle(
-        api: LifeAPI, row: String, answer: LiveAnswer, outcome: Result<AskResult>, sent: List<PhoneChange>, backoff: Long, mayHaveGone: Boolean,
+        api: LifeAPI, row: String, askKey: String, answer: LiveAnswer, outcome: Result<Pair<AskResult, Boolean>>,
+        sent: List<PhoneChange>, backoff: Long, mayHaveGone: Boolean,
     ) {
         val wasStopped = asks.any { it.id == row && it.isStopping }
         update(row) { it.copy(isStopping = false) }
         val error = outcome.exceptionOrNull()
-        when (val result = outcome.getOrNull()) {
+        val parsed = outcome.getOrNull()
+        when (val result = parsed?.first) {
             is AskResult.Reply -> {
+                val receipt = MemoryReceipt.of(result.acts)
+                val askKey = asks.firstOrNull { it.id == row }?.key
+                if (receipt != null && askKey != null) receipts = receipts + (askKey to receipt)
                 // Answered on its own it keeps its answer; with none, it shares the earlier ask's.
                 update(row) {
                     it.copy(
                         phase = Phase.Answered, entry = result.entry, answer = result.text, mayHaveGone = false,
                         replyEntry = if (result.text.isEmpty()) it.replyEntry else null,
+                        memoryReceipt = receipt ?: it.memoryReceipt,
+                        lifeReaction = result.reaction ?: it.lifeReaction,
                     )
                 }
                 if (result.text.isNotEmpty()) began(answer, row)
                 if (asks.any { it.id == row && it.replyEntry == null }) answersLanded++
                 // Life has the changes it carried; one noted meanwhile goes with his next words.
                 change { it.copy(changes = it.changes - sent.toSet()) }
+                if (parsed.second) applySettingOnce(api, askKey)
                 scope.launch { refresh() }
             }
             is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped) {

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
@@ -70,7 +71,7 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                 if (app.people.hasNoPage(ref)) return@ScrollingColumn Evidence(app, ref)
                 if (name != null) Head(app, read?.party, name)
                 if (chatModel != null && chat != null) {
-                    SettingsRow("Chat settings", chat.subline) { isChatInfoOpen = true }
+                    SettingsRow("Chat settings", chat.networks.joinToString(" · ") { NetworkName.of(it) }.ifEmpty { null }) { isChatInfoOpen = true }
                 }
                 problem?.let {
                     QuietNote(it)

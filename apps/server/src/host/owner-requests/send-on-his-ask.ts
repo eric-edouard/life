@@ -12,7 +12,10 @@ import {
   requestInstructionsOf,
   withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
-import { TURNED_AWAY } from "../../memory/owner-requests/send-outcome";
+import {
+  PARTLY_UNCONFIRMED,
+  TURNED_AWAY,
+} from "../../memory/owner-requests/send-outcome";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   readAll,
@@ -131,7 +134,9 @@ export async function withAskedOutcomeOf<
   return isSend &&
     outcome.state === "open" &&
     (d?.voided ?? []).every(
-      (v) => v.notSent?.error === `not sent: ${TURNED_AWAY}`
+      (v) =>
+        v.notSent?.error === `not sent: ${TURNED_AWAY}` ||
+        v.notSent?.error === `not sent: ${PARTLY_UNCONFIRMED}`
     )
     ? { asked, isNew: false, isSendable: true }
     : { asked: { ...asked, ...outcome }, isNew: false, isSendable: false };

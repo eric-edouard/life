@@ -137,6 +137,30 @@ class Answers(
         }
     }
 
+    /**
+     * Confirms an inline biometric check during a live Ask Life answer (`InlineFaceID`, row A097).
+     * Never queues or auto-retries; sends `ownerVerified` strictly after `check` passes on the same pairing.
+     */
+    suspend fun confirmInline(ref: String, cardVersion: String): Boolean {
+        follow()
+        if (outOfReach.value || !leaving.add(ref)) return false
+        val target = pairing()
+        return try {
+            val outcome = check.check("Confirm it’s you")
+            if (outcome !is OwnerCheck.Outcome.Passed || pairing() != target || outOfReach.value) return false
+            val request = AnswerRequest(
+                ref = ref,
+                options = listOf("confirm"),
+                cardVersion = cardVersion,
+                ownerVerified = OwnerProof.from(outcome),
+            )
+            send(request, target, DeliveryMode.SEND_NOW, isSend = false)
+            runs[ref] is ActionState.Succeeded
+        } finally {
+            leaving -= ref
+        }
+    }
+
     /** `ask` as Life read it after his Check: an answer Life holds closes its card, so one still open with the same words
      * got none, and what he sent into silence is his to send again. The tap keeps its key, for a call that lands late. */
     fun checked(ask: RequestThreadItem): Job? {

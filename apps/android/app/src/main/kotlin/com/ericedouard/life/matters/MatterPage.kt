@@ -3,25 +3,30 @@ package com.ericedouard.life.matters
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +71,12 @@ import com.ericedouard.life.ui.SectionHeading
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
+import com.ericedouard.life.voice.ReadAlongPlayButton
+import com.ericedouard.life.voice.ReadAlongSource
+import com.ericedouard.life.voice.RecordingPlayCoordinator
+import com.ericedouard.life.voice.RecordingRef
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.net.URI
 import java.time.Instant
 
@@ -165,7 +176,9 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         asks.forEach { Told(it.words.ifEmpty { it.files.joinToString { file -> file.name } }, it.standing(app.thread::waitsFor)) }
     }
     if (matter.steps.isNotEmpty()) Section("Steps") { matter.steps.forEach { Step(it) } }
-    if (matter.sources.isNotEmpty()) Section("Evidence") { matter.sources.forEach { Source(it, it.about(clock, now)) { app.openRef(it.ref) } } }
+    if (matter.sources.isNotEmpty()) Section("Evidence") {
+        matter.sources.forEach { Source(app, it, it.about(clock, now)) { app.openRef(it.ref) } }
+    }
     if (matter.unknowns.isNotEmpty()) Section("Open questions") { matter.unknowns.forEach { BasicText("• $it", style = body(brand.muted)) } }
 }
 
@@ -285,19 +298,134 @@ private fun Step(step: Matter.Step) {
     }
 }
 
-/** Words quoted from a record, which a tap opens. */
+/** Verbatim evidence row (`MatterEvidenceRow.swift`): optional 48dp Play/Pause disc for pendant audio, quote, channel glyph, opens source on tap. */
 @Composable
-private fun Source(source: Matter.Source, about: String, onClick: () -> Unit) {
+private fun Source(app: App, source: Matter.Source, about: String, onClick: () -> Unit) {
     val brand = Brand.current
+    val scope = rememberCoroutineScope()
+    val clipSource = remember(source.audio, source.quote) {
+        source.audio?.let { audio ->
+            RecordingRef.normalizeUuid(audio.jobId)?.let { job ->
+                ReadAlongSource(
+                    audio = ReadAlongSource.Audio.Clip(job, audio.start, audio.end),
+                    text = source.quote.orEmpty(),
+                    words = null,
+                )
+            }
+        }
+    }
+    val playback = app.store.playback
+    val pairingId = app.store::currentVoicePairingId
+    val coordinator = app.store.recordingPlay
+    val playId = clipSource?.playbackID
+    val isCurrent = playId != null && playback.playingID == playId
+    val isPlaying = isCurrent && playback.isPlaying
+    var isFetching by remember(playId) { mutableStateOf(false) }
+    var showSpinner by remember(playId) { mutableStateOf(false) }
+    var failed by remember(playId) { mutableStateOf(false) }
+    var latestAttempt by remember(playId) { mutableStateOf(0L) }
+    var isAlive by remember(playId) { mutableStateOf(true) }
+
+    LaunchedEffect(isFetching) {
+        if (isFetching) {
+            delay(250L)
+            showSpinner = true
+        } else {
+            showSpinner = false
+        }
+    }
+
+    DisposableEffect(playId, coordinator) {
+        isAlive = true
+        onDispose {
+            isAlive = false
+            coordinator.cancel(playId)
+        }
+    }
+
+    val channelIcon = when (source.channel?.lowercase()) {
+        "gmail", "mail", "email" -> R.drawable.ic_mail
+        "voice", "pendant", "heard" -> R.drawable.ic_wave
+        null -> if (clipSource != null) R.drawable.ic_wave else null
+        else -> R.drawable.ic_chat
+    }
+
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.control)).clickable(onClickLabel = "Open the original", role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp).padding(vertical = 4.dp),
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        Modifier.fillMaxWidth(),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            source.quote?.trim()?.ifEmpty { null }?.let { BasicText("“$it”", style = body(brand.ink)) }
-                ?: BasicText("Open what Life read", style = body(brand.ink))
-            BasicText(about, style = small(brand.muted))
+        if (clipSource != null && playId != null) {
+            ReadAlongPlayButton(
+                isPlaying = isPlaying,
+                isFetching = isFetching,
+                showSpinner = showSpinner,
+                failed = failed,
+                ink = brand.ink,
+                discBackground = brand.card,
+                onClick = {
+                    when {
+                        isPlaying -> playback.pause()
+                        isCurrent -> scope.launch { playback.resume() }
+                        isFetching -> Unit
+                        else -> {
+                            val expectedPairing = pairingId()
+                            if (expectedPairing == null) {
+                                failed = true
+                            } else {
+                                val attempt = coordinator.claim()
+                                latestAttempt = attempt
+                                isFetching = true
+                                failed = false
+                                scope.launch {
+                                    val played = coordinator.playClip(clipSource, 0.0, attempt, expectedPairing) { isAlive }
+                                    if (!isAlive) return@launch
+                                    if (attempt == latestAttempt) isFetching = false
+                                    if (!played && attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) failed = true
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        }
+        Row(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(Brand.control))
+                .clickable(onClickLabel = "Open the original", role = Role.Button, onClick = onClick)
+                .heightIn(min = 48.dp)
+                .padding(vertical = 4.dp),
+            Arrangement.spacedBy(12.dp),
+            Alignment.Top,
+        ) {
+            if (clipSource == null) {
+                Box(
+                    Modifier
+                        .width(2.dp)
+                        .height(32.dp)
+                        .padding(top = 4.dp)
+                        .background(brand.muted, CircleShape),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                source.quote?.trim()?.ifEmpty { null }?.let { BasicText("“$it”", style = body(brand.ink)) }
+                    ?: BasicText("Open what Life read", style = body(brand.ink))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (channelIcon != null) {
+                        Icon(
+                            painterResource(channelIcon),
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            tint = brand.muted,
+                        )
+                    }
+                    BasicText(about, style = small(brand.muted))
+                }
+            }
         }
     }
 }
