@@ -49,6 +49,34 @@ function readStoredObject(path: string): Record<string, unknown> {
   }
 }
 
+/**
+ * Reads a plugin's optional per-chat opt-in allowlist (`_chats` in settings.json).
+ * Returns `null` when unrestricted (absent or empty), or a deduplicated non-empty list of chat refs.
+ */
+export function readPluginAllowedChats(
+  id: string,
+  dataRoot = defaultDataRoot()
+): string[] | null {
+  const stored = readStoredObject(pluginSettingsPath(id, dataRoot));
+  const raw = stored._chats;
+  let items: string[];
+  if (typeof raw === "string") {
+    items = raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  } else if (Array.isArray(raw)) {
+    items = raw
+      .filter((item): item is string => typeof item === "string")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  } else {
+    return null;
+  }
+  const unique = [...new Set(items)];
+  return unique.length > 0 ? unique : null;
+}
+
 /** Reads and validates persisted plugin settings, merged with manifest defaults. */
 export function readPluginSettings(
   id: string,

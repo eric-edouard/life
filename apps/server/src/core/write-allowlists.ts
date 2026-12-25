@@ -42,8 +42,8 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   pair: true,
   // Peer pairing, trust widening, pause/resume and unpairing belong to the owner alone.
   peer: true,
-  // Installing, toggling or removing local plugins belongs to the owner alone.
-  plugin: ["install", "enable", "disable", "remove"],
+  // Installing, toggling, managing secrets or removing local plugins belongs to the owner alone.
+  plugin: ["install", "enable", "disable", "remove", "secret"],
   settings: [
     "choose",
     "set",

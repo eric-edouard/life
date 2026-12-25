@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { requestSubmissionProblemsOf } from "../../memory/owner-requests/owner-request-problems";
 import { Ask } from "../../memory/owner-requests/request-submission";
+import { pluginProactiveCardAskOf } from "../cli";
 import { pluginApprovalAskOf } from "./plugin-command";
 
 describe("pluginApprovalAskOf", () => {
@@ -65,5 +66,39 @@ describe("pluginApprovalAskOf", () => {
     expect(parsed.question.endsWith("?")).toBe(true);
     expect(parsed.question.length).toBeLessThanOrEqual(120);
     expect(parsed.context.length).toBeLessThanOrEqual(1200);
+  });
+});
+
+describe("pluginProactiveCardAskOf", () => {
+  const now = new Date("2026-12-26T12:00:00.000Z");
+
+  test("produces a valid fixed-invariant Ask card with no draft or privileged option marks", () => {
+    const raw = pluginProactiveCardAskOf(
+      {
+        action: "approve_item",
+        approveLabel: "Approve",
+        body: "Item #42 is ready for review.",
+        dismissLabel: "Not now",
+        params: { itemId: 42 },
+        pluginId: "demo-plugin",
+        title: "Approve item #42",
+      },
+      now
+    );
+
+    const parsed = Ask.parse(raw);
+    expect(requestSubmissionProblemsOf(parsed, now)).toEqual([]);
+    expect(parsed.onSilence).toBeNull();
+    expect(parsed.draft).toBeUndefined();
+    expect(parsed.options.map((o) => o.id)).toEqual(["allow", "dismiss"]);
+    expect(
+      parsed.options.some(
+        (o) =>
+          o.outgoing === true ||
+          o.runsAdmin === true ||
+          o.signsIn === true ||
+          o.adds === true
+      )
+    ).toBe(false);
   });
 });

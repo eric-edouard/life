@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
 
+import { sliceWellFormedOf } from "../core/clip-words";
+import { clock, HOUR } from "../core/clock";
 import { drainReporting } from "../core/developer-reporting";
 import { ENGINE_CHOICES } from "../core/engine";
 import { ROLE_ASKERS } from "../core/life-names";
@@ -17,6 +19,7 @@ import { isSourceHidden } from "../memory/corrections/hidden-sources";
 import { integrity, loadTruth } from "../memory/identity/read-truth";
 import { readObservationsForDays } from "../memory/index/memory-reads";
 import { readOpenMatters } from "../memory/matters/matter-index-reads";
+import { submitOwnerRequest } from "../memory/needs-owner/submit-owner-request";
 import { peopleReadsOf } from "../memory/people/people-reads";
 import {
   nameable,
@@ -26,9 +29,19 @@ import {
 import { readObservation } from "../memory/reads/changes";
 import { day as readDay } from "../memory/reads/memory-holdings";
 import { dayNow, dayRange } from "../memory/time/zone-store";
-import type { PluginHostReader, PluginMemoryScope } from "../plugins/contract";
-import { registerPluginHostReader } from "../plugins/host-rpc";
+import type {
+  PluginCardSubmission,
+  PluginCardSubmitter,
+  PluginHostReadContext,
+  PluginHostReader,
+  PluginMemoryScope,
+} from "../plugins/contract";
+import {
+  registerPluginCardSubmitter,
+  registerPluginHostReader,
+} from "../plugins/host-rpc";
 import { closePlugins, loadPlugins } from "../plugins/loader";
+import { registerPendingPluginAction } from "../plugins/plugin-actions";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
 import type { SettingChange } from "../wire/settings/setting-definitions";
@@ -80,6 +93,7 @@ import { pair } from "./connector/oauth";
 import { gateway } from "./gateway";
 import { waitForEvents } from "./http/event-poll";
 import { askLifeMainSession } from "./http/tools/agent-tools";
+import { createPluginMessagingReader } from "./messaging/plugin-messaging-read";
 import { duration } from "./outputs/report";
 import { hostPlatform } from "./platform/host-platform";
 import {
@@ -683,18 +697,82 @@ export async function runCli(
 }
 
 const DAY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const PLUGIN_CARD_DEADLINE_MS = 24 * HOUR;
 
 const clampLimit = (value: unknown, fallback: number, max: number): number =>
   typeof value === "number" && Number.isFinite(value)
     ? Math.min(Math.max(1, Math.floor(value)), max)
     : fallback;
 
+function clipOneLine(text: string, max: number): string {
+  const flat = text.replaceAll(/\s+/g, " ").trim();
+  return flat.length <= max ? flat : `${sliceWellFormedOf(flat, max - 1)}…`;
+}
+
+/** Builds the fixed-invariant `Ask` payload for a proactive plugin approval card (`host.submitCard`). */
+export function pluginProactiveCardAskOf(
+  card: PluginCardSubmission,
+  now: Date
+) {
+  const title = clipOneLine(card.title, 80);
+  const rawQuestion = clipOneLine(card.title, 119);
+  const question = rawQuestion.endsWith("?") ? rawQuestion : `${rawQuestion}?`;
+  const rawContext =
+    card.body ?? `Plugin "${card.pluginId}" requested action "${card.action}".`;
+  const context =
+    rawContext.length <= 1200
+      ? rawContext
+      : `${sliceWellFormedOf(rawContext, 1199)}…`;
+  return {
+    ask: title,
+    context,
+    deadline: new Date(now.getTime() + PLUGIN_CARD_DEADLINE_MS).toISOString(),
+    onSilence: null,
+    options: [
+      { id: "allow", label: card.approveLabel ?? "Allow" },
+      {
+        icon: "drop" as const,
+        id: "dismiss",
+        label: card.dismissLabel ?? "Dismiss",
+      },
+    ],
+    push: "good_moment" as const,
+    question,
+    recommended: "allow",
+    title,
+  };
+}
+
+const pluginCardSubmitter: PluginCardSubmitter = {
+  async submit(card: PluginCardSubmission): Promise<{ id: string }> {
+    const now = clock();
+    const submitted = await submitOwnerRequest(
+      `plugin:${card.pluginId}`,
+      pluginProactiveCardAskOf(card, now),
+      now
+    );
+    registerPendingPluginAction(submitted.id, {
+      actionName: card.action,
+      payload: card.params,
+      pluginId: card.pluginId,
+      requestedAt: now.toISOString(),
+    });
+    return { id: submitted.id };
+  },
+};
+
+const pluginMessagingReader = createPluginMessagingReader();
+
 const pluginHostReader: PluginHostReader = {
   async read(
     scope: PluginMemoryScope,
-    query: Record<string, unknown>
+    query: Record<string, unknown>,
+    ctx?: PluginHostReadContext
   ): Promise<unknown> {
     switch (scope) {
+      case "chat": {
+        return await pluginMessagingReader.readChat(query, ctx);
+      }
       case "day": {
         const date =
           typeof query.date === "string" && DAY_DATE_RE.test(query.date)
@@ -717,6 +795,9 @@ const pluginHostReader: PluginHostReader = {
             ...(m.openedAt === undefined ? {} : { openedAt: m.openedAt }),
             ...(m.title === undefined ? {} : { title: m.title }),
           }));
+      }
+      case "messages": {
+        return await pluginMessagingReader.readMessages(query, ctx);
       }
       case "observations": {
         if (typeof query.id === "string") {
@@ -806,6 +887,7 @@ export async function main(
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
   registerPluginHostReader(pluginHostReader);
+  registerPluginCardSubmitter(pluginCardSubmitter);
   // Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`): errors are logged and skipped, never fatal.
   await loadPlugins();
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.

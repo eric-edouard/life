@@ -74,6 +74,10 @@ export const SECRET_DIRS = {
    */
   peers: join(LIFE_STATE_DIR, "peers"),
   /**
+   * Per-plugin secret stores (`plugins/plugin-secrets.ts`): mode 0700/0600, excluded from every export and backup.
+   */
+  pluginSecrets: join(LIFE_STATE_DIR, "plugin-secrets"),
+  /**
    * The web address (`host/http/web-address.ts`): its ACME account key, its TLS key, its certificate and its state. It
    * stays on this Mac: TLS ends here, so no one else, the web relay included, can read what passes; a new Mac gets a new
    * address (`docs/use/move.md`).

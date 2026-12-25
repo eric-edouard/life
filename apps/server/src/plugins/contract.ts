@@ -39,20 +39,45 @@ export interface PluginDomainEvent {
 }
 
 export const PluginMemoryScope = z.enum([
+  "chat",
   "day",
   "matters",
+  "messages",
   "observations",
   "people",
   "places",
 ]);
 export type PluginMemoryScope = z.infer<typeof PluginMemoryScope>;
 
+/** Context passed to `PluginHostReader.read` for per-plugin access controls (e.g. `allowedChats`). */
+export interface PluginHostReadContext {
+  allowedChats?: readonly string[] | null;
+  pluginId: PluginId;
+}
+
 /** Read-only memory reader injected by the host so `plugins/` never imports `memory/reads/` directly. */
 export interface PluginHostReader {
   read: (
     scope: PluginMemoryScope,
-    query: Record<string, unknown>
+    query: Record<string, unknown>,
+    ctx?: PluginHostReadContext
   ) => Promise<unknown>;
+}
+
+/** Validated proactive approval card request submitted by a plugin via `host.submitCard`. */
+export interface PluginCardSubmission {
+  action: string;
+  approveLabel?: string;
+  body?: string;
+  dismissLabel?: string;
+  params: Record<string, unknown>;
+  pluginId: PluginId;
+  title: string;
+}
+
+/** Host-injected card submitter so `plugins/` never imports `memory/needs-owner/` directly. */
+export interface PluginCardSubmitter {
+  submit: (card: PluginCardSubmission) => Promise<{ id: string }>;
 }
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);

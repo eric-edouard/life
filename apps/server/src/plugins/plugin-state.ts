@@ -22,6 +22,7 @@ import { PluginId } from "../core/plugin-id";
 import { SOURCE_NAMES } from "../core/source-name";
 import { PluginManifest } from "./contract";
 import { purgePendingPluginActions } from "./plugin-actions";
+import { removePluginSecrets } from "./plugin-secrets";
 
 const PendingApprovalSchema = z
   .object({
@@ -391,10 +392,15 @@ export function installPluginFromDir(
   };
 }
 
-/** Removes an installed plugin folder, clears its disabled and pending-approval entries, and optionally purges its data dir. */
+/** Removes an installed plugin folder, clears its disabled, pending-approval and secret entries, and optionally purges its data dir. */
 export function removeInstalledPlugin(
   id: string,
-  opts?: { dataDir?: string; dir?: string; purgeData?: boolean }
+  opts?: {
+    dataDir?: string;
+    dir?: string;
+    purgeData?: boolean;
+    secretsDir?: string;
+  }
 ): boolean {
   const pluginId = PluginId.parse(id);
   const pluginsDir = opts?.dir ?? defaultPluginsDir();
@@ -418,6 +424,7 @@ export function removeInstalledPlugin(
     setPluginEnabled(pluginId, true, pluginsDir);
   }
   purgePendingPluginActions(pluginId, pluginsDir);
+  removePluginSecrets(pluginId, opts?.secretsDir);
   if (opts?.purgeData === true) {
     const dataRoot = opts.dataDir ?? join(LIFE_STATE_DIR, "plugin-data");
     const pluginDataDir = join(dataRoot, pluginId);
