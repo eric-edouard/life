@@ -271,13 +271,7 @@ describe("transcription Mac step", () => {
     const prev = Bun.env.OPENROUTER_API_KEY;
     try {
       Bun.env.OPENROUTER_API_KEY = "sk-or-test";
-      for (const transcriber of [
-        undefined,
-        "speech",
-        "scribe",
-        "local",
-        "hybrid",
-      ]) {
+      for (const transcriber of [undefined, "local", "hybrid"] as const) {
         // Without "voice" in sources, even a capable Mac is needed.
         const withoutVoice = Settings.parse({ voice: { transcriber } });
         expect(
