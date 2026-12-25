@@ -1,4 +1,4 @@
-import { constants, copyFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 import { z } from "zod";
 
@@ -177,15 +177,5 @@ export function writeT3Settings(file: string, life?: T3LifeSettings) {
     }
   }
   const next = t3SettingsOf(current, life);
-  if (
-    next.fallbackModelSelection !==
-    storedSettings.safeParse(current).data?.fallbackModelSelection
-  ) {
-    copyFileSync(
-      file,
-      `${file}.before-flash-${crypto.randomUUID()}`,
-      constants.COPYFILE_EXCL
-    );
-  }
   writePrivate(file, `${JSON.stringify(next, null, 2)}\n`);
 }

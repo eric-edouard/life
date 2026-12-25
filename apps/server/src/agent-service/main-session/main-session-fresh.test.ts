@@ -5,7 +5,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
-import { readMainBrief } from "../assignments/agent-packet";
+import { rulesOf } from "../assignments/agent-packet";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,
@@ -114,7 +114,9 @@ describe.each([
     );
     const next = await asked("Continue");
     expect(next.ref).toBe(first.ref);
-    expect(next.rules).toBe(readMainBrief());
+    expect(next.rules).toBe(
+      rulesOf({ brief: "", id: "main", role: "main" }, true)
+    );
     expect(next.message).not.toContain(CARRIED);
     expect(t.fake.stopped).toEqual([]);
   });

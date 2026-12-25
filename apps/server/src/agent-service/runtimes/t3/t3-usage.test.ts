@@ -153,8 +153,9 @@ test("a new thread launches and accounts for tokens on the chosen backup", async
   await rt.stop(run.ref);
 });
 
-test("an incompatible OpenRouter backup cannot hide other T3 accounts or authorize a switch", async () => {
-  const other = { instanceId: "pi", model: "openrouter/other" };
+test("an invalid T3 backup or selection cannot hide other T3 accounts or authorize a switch, while a user-chosen OpenRouter model is preserved", async () => {
+  const invalid = { instanceId: "pi", model: "   " };
+  const otherOpenRouter = { instanceId: "pi", model: "openrouter/other" };
   const accounts = [
     { instanceId: "codex", limit },
     {
@@ -169,10 +170,31 @@ test("an incompatible OpenRouter backup cannot hide other T3 accounts or authori
       ],
     },
   ];
-  for (const selection of [null, other]) {
+  for (const picked of [null, invalid]) {
     const result = await readT3Usage({
-      rpc: () => Promise.resolve({ accounts, limit, backup: other, selection }),
+      rpc: () =>
+        Promise.resolve({
+          accounts,
+          limit,
+          backup: invalid,
+          selection: picked,
+        }),
     });
     expect(result).toEqual({ accounts, limit, backup: null, selection: null });
   }
+  const allowed = await readT3Usage({
+    rpc: () =>
+      Promise.resolve({
+        accounts,
+        limit,
+        backup: otherOpenRouter,
+        selection: otherOpenRouter,
+      }),
+  });
+  expect(allowed).toEqual({
+    accounts,
+    limit,
+    backup: otherOpenRouter,
+    selection: otherOpenRouter,
+  });
 });

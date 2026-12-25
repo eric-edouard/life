@@ -24,7 +24,7 @@ import { insertAgent } from "../store/agent-session-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { seeding } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { readMainBrief } from "./agent-packet";
+import { readMainBrief, rulesOf } from "./agent-packet";
 import { openAssignment } from "./assignment-writes";
 import {
   readWorkerBrief,
@@ -144,10 +144,12 @@ test("case agent-service-runtime-selector-isolation: the main session uses readM
   if (!(a && w)) {
     throw new Error("no agents");
   }
-  expect(sessionAgentFor(agentService.db, a)).toMatchObject({
+  const mainSession = sessionAgentFor(agentService.db, a);
+  expect(mainSession).toMatchObject({
     isMainSession: true,
-    rules: readMainBrief(),
+    rules: rulesOf(a, true),
   });
+  expect(mainSession.rules).toStartWith(readMainBrief());
   const high = sessionAgentFor(agentService.db, {
     ...a,
     options: JSON.stringify([{ id: "effort", value: "high" }]),
