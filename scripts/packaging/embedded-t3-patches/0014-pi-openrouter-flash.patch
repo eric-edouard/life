@@ -30,7 +30,7 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/pr
 diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 --- a/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 +++ b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
-@@ -1047,8 +1047,30 @@
+@@ -1047,7 +1047,31 @@
      assert.equal(result?.[key], 32_768);
      assert.strictEqual(result?.messages, payload.messages);
 -    assert.strictEqual(result?.tools, payload.tools);

@@ -93,7 +93,7 @@
     {
       "file": "0014-pi-openrouter-flash.patch",
       "purpose": "Enforce zero-retention routing (excluding Anthropic and OpenAI hosts) and enable OpenRouter ZDR web search on full Pi turns (disabled on read-only threads) for any selected OpenRouter model. Remove when the T3 provider supports host routing restrictions directly.",
-      "sha256": "2015cb3ad815bfd2c77eb56e693d322f7fd6162175cbe7fdfb15292fbe60e1de"
+      "sha256": "29ae16cceeb82e8f457401d666d543f66468d3bc2db118f4d6d259fa72d13582"
     },
     {
       "file": "0015-warm-host-mcp-gateway.patch",
