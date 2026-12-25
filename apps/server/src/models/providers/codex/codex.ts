@@ -537,6 +537,7 @@ export const codex: Provider = {
   isSetupSubscription: (type) => type === "chatgpt",
   keys: [],
   label: "Codex",
+  loginFile: () => join(CODEX_HOME, "auth.json"),
   get models(): Record<Tier, string> {
     const model = managedModelOf();
     return model === SOL.main

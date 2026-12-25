@@ -124,6 +124,7 @@ export const openrouter: Provider = {
   defaultMemoryStatus: "DeepSeek Flash 1214",
   defaultMonthlyBudgetUsd: 20,
   hasSpeedRouting: true,
+  modelFor: (tier) => openRouterRouteFor(tier),
   pricedAs: OPENROUTER_DEEPSEEK,
 };
 
@@ -177,7 +178,7 @@ interface PiRoute {
  * Resolve the OpenRouter route string for `tier` from his `openrouter` settings. `judge` always stays pinned to the
  * baseline model/hosts so evals never drift; when `openrouter` is unset, returns the static `OPENROUTER_MODELS[tier]`.
  */
-export const openRouterRouteFor = (
+const openRouterRouteFor = (
   tier: Tier,
   cfg: Settings["openrouter"] = settings().openrouter
 ): string => {

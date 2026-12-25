@@ -45,17 +45,15 @@ import {
 } from "./t3-catalog";
 import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, T3CallFailed, t3ClientOf } from "./t3-client";
+import type { AccountActDone } from "./t3-provider-account-acts";
+import { runAccountAct } from "./t3-provider-account-acts";
+import { runProviderSetup } from "./t3-provider-setup";
 import type {
   ProviderRow,
-  AccountActDone,
   ProviderSetupAsk,
   SignInStep,
-} from "./t3-provider-setup";
-import {
-  isAccountAct,
-  runAccountAct,
-  runProviderSetup,
-} from "./t3-provider-setup";
+} from "./t3-provider-setup-view";
+import { isAccountAct } from "./t3-provider-setup-view";
 import type { T3LifeSettings, T3Server } from "./t3-server";
 import {
   REAL_T3_SERVER_DEPS,

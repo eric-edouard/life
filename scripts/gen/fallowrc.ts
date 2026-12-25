@@ -183,7 +183,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
   [
     "agent-service-runtimes",
     words("apps/server/src/agent-service/runtimes/**"),
-    [...AGENT_SERVICE_BASE, ...HOST_ZONES, ...words("host-http wire")],
+    [...AGENT_SERVICE_BASE, ...words("host-connector host-platform wire")],
   ],
   [
     "agent-service-owner-requests",

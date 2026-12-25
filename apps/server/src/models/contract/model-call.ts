@@ -194,6 +194,10 @@ export interface Provider {
   keys: { name: string; opens: string; optional?: true }[];
   /** What he calls it. */
   label: string;
+  /** Credential file whose path and stamp identify the active subscription login (without reading its contents). */
+  loginFile?: () => string;
+  /** Dynamic model/route resolver when runtime settings can vary a tier's model; defaults to `models[tier]`. */
+  modelFor?: (tier: Tier) => string;
   models: Record<Tier, string>;
   /** The price row (`core/prices.ts`) an estimate of its spend is priced at; absent on a subscription. */
   pricedAs?: string;
