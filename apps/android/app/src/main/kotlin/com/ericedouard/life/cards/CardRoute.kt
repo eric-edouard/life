@@ -55,6 +55,8 @@ import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
+import com.ericedouard.life.thread.ThreadRequestPresentation
+import com.ericedouard.life.thread.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietLinkRow
@@ -251,6 +253,8 @@ fun CardRow(
     onLater: (() -> Unit)? = null,
     onCopyTitle: ((String) -> Unit)? = null,
     onHide: (() -> Unit)? = null,
+    verb: ThreadRequestPresentation.Verb? = null,
+    isSoloOpen: Boolean = false,
     onClick: () -> Unit,
 ) {
     val brand = Brand.current
@@ -261,19 +265,28 @@ fun CardRow(
     var menuOpen by remember(ask.ref) { mutableStateOf(false) }
     val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null || onHide != null
     Box {
-        Column(
+        Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
                 .combinedClickable(
-                    onClickLabel = "Open",
+                    onClickLabel = verb?.label ?: "Open",
                     onClick = onClick,
                     onLongClick = if (hasMenu) ({ menuOpen = true }) else null,
                 )
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            BasicText(title, style = heading(brand.ink))
-            rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), queued.any { it.request.ref == ask.ref }, unsure, hisClock(), isDiscarded)?.let {
-                BasicText(it.words, style = small(if (it.isProblem) brand.flag else brand.muted), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BasicText(title, style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), queued.any { it.request.ref == ask.ref }, unsure, hisClock(), isDiscarded)?.let {
+                    BasicText(it.words, style = small(if (it.isProblem) brand.flag else brand.muted), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (verb != null && ask.isAnswerable) {
+                ThreadRequestVerbPill(verb = verb, isPrimary = isSoloOpen)
             }
         }
         if (hasMenu) {

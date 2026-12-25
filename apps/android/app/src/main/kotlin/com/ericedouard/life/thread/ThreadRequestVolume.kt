@@ -91,7 +91,37 @@ sealed interface ThreadRequestPresentation {
 
     data object Row : ThreadRequestPresentation
 
+    /** Action verb pill for collapsed or non-inline requests in the thread (`2026-12-25-thread-requests-vs-inline`, Variant A). */
+    enum class Verb(val label: String) {
+        START("Start"),
+        CHOOSE("Choose"),
+        REVIEW("Review"),
+        ANSWER("Answer"),
+        CHECK("Check"),
+    }
+
     companion object {
+        fun verb(ask: RequestThreadItem, presentation: ThreadRequestPresentation): Verb = when (presentation) {
+            is InlineDraft -> Verb.REVIEW
+            is InlineAction -> when (presentation.kind) {
+                InlineAction.Kind.EVENT -> Verb.REVIEW
+                InlineAction.Kind.PAYMENT -> Verb.CHECK
+                InlineAction.Kind.CHOICE,
+                InlineAction.Kind.LINK,
+                InlineAction.Kind.PLACE,
+                InlineAction.Kind.CALL,
+                -> Verb.CHOOSE
+            }
+            Row -> {
+                val card = ask.card
+                when {
+                    card == null -> Verb.CHECK
+                    card.isAboutWho -> Verb.ANSWER
+                    card.draft != null -> Verb.REVIEW
+                    else -> Verb.CHECK
+                }
+            }
+        }
         const val MAX_IMMEDIATE_CHARACTERS = 280
         const val MAX_IMMEDIATE_BUBBLES = 2
         const val MAX_IMMEDIATE_NEWLINES = 4
@@ -161,11 +191,10 @@ sealed interface ThreadRequestPresentation {
             ) return Row
 
             val draftAnswers = DraftAnswers(card.options, card.askAgainAt, card.isPayment)
-            val shownIds = setOfNotNull(draftAnswers.send?.id, draftAnswers.discard?.id)
+            val shownIds = setOfNotNull(draftAnswers.send?.id, draftAnswers.discard?.id, draftAnswers.closes?.id) +
+                draftAnswers.others.map { it.id } +
+                draftAnswers.menu.map { it.id }
             val hasHiddenOption = draftAnswers.send == null ||
-                draftAnswers.closes != null ||
-                draftAnswers.others.isNotEmpty() ||
-                draftAnswers.menu.isNotEmpty() ||
                 card.options.any { option ->
                     !option.isPutOff &&
                         !(option.role == Option.Role.NOT_YET && (option.askAgainAt ?: card.askAgainAt) == null) &&
@@ -327,6 +356,7 @@ object ThreadRequestVolume {
         val header: Header,
         val relationship: Relationship?,
         val estimatedHeight: Double,
+        val isSoloOpen: Boolean = false,
     )
 
     private data class Urgency(
@@ -427,6 +457,7 @@ object ThreadRequestVolume {
             }
         }
         val headers = assignHeaders(candidates, modes, isIndependentRun)
+        val openCount = candidates.count { it.item.ask.isAnswerable } + otherRowsCount
         return candidates.map { candidate ->
             val mode = modes[candidate.index]
             Entry(
@@ -436,6 +467,7 @@ object ThreadRequestVolume {
                 header = headers[candidate.index],
                 relationship = candidate.relationship,
                 estimatedHeight = if (mode is Mode.Expanded) candidate.expandedHeight else candidate.compactHeight,
+                isSoloOpen = candidate.item.ask.isAnswerable && openCount == 1,
             )
         }
     }

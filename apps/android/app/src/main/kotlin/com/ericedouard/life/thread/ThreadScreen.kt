@@ -425,6 +425,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                     isBusy = isBusy,
                                     laterEffect = later,
                                     onDismiss = onDismiss,
+                                    isSoloOpen = planned.isSoloOpen,
                                 )
                             } else {
                                 CardRow(
@@ -439,6 +440,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                         app.toasts.say("Copied")
                                     },
                                     onHide = onDismiss,
+                                    verb = if (card.isAnswerable) ThreadRequestPresentation.verb(card, ThreadRequestPresentation.Row) else null,
+                                    isSoloOpen = planned?.isSoloOpen == true,
                                 ) { app.pages.open(app.cardPage(card.ref)) }
                             }
                         }

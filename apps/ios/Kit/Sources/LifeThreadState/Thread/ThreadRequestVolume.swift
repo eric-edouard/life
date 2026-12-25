@@ -77,6 +77,8 @@ public enum ThreadRequestVolume {
         public let header: Header
         public let relationship: Relationship?
         public let estimatedHeight: Double
+        /// True when this request is the only open request in its run or block (its verb pill renders cream/primary).
+        public let isSoloOpen: Bool
 
         public init(
             ref: String,
@@ -84,7 +86,8 @@ public enum ThreadRequestVolume {
             mode: Mode,
             header: Header,
             relationship: Relationship?,
-            estimatedHeight: Double
+            estimatedHeight: Double,
+            isSoloOpen: Bool = false
         ) {
             self.ref = ref
             self.presentation = presentation
@@ -92,6 +95,7 @@ public enum ThreadRequestVolume {
             self.header = header
             self.relationship = relationship
             self.estimatedHeight = estimatedHeight
+            self.isSoloOpen = isSoloOpen
         }
     }
 
@@ -205,6 +209,7 @@ public enum ThreadRequestVolume {
             isIndependentRun: isIndependentRun
         )
 
+        let openCount = candidates.filter { $0.item.ask.isAnswerable }.count + otherRowsCount
         return candidates.map { candidate in
             let mode = modes[candidate.index]
             let height: Double =
@@ -215,7 +220,8 @@ public enum ThreadRequestVolume {
                 mode: mode,
                 header: headers[candidate.index],
                 relationship: candidate.relationship,
-                estimatedHeight: height
+                estimatedHeight: height,
+                isSoloOpen: candidate.item.ask.isAnswerable && openCount == 1
             )
         }
     }

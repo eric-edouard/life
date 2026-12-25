@@ -100,19 +100,43 @@ struct ThreadRequestDismissButton: View {
     }
 }
 
+/// Action verb pill drawn inside a collapsed or non-inline thread request row (`Start`, `Choose`, `Review`, `Answer`,
+/// `Check`). Cream (`Palette.fg`) when it is the turn's only open request, quiet (`Palette.tint`) otherwise.
+/// Drawn as pure label content inside the row's single button so VoiceOver reads title, detail, then verb as one target.
+struct ThreadRequestVerbPill: View {
+    let verb: ThreadRequestPresentation.Verb
+    var isPrimary = false
+
+    var body: some View {
+        Text(verb.rawValue)
+            .font(.lineStrong)
+            .foregroundStyle(isPrimary ? Palette.on : Palette.fg)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 14)
+            .frame(minWidth: 64, minHeight: 32)
+            .background(Capsule().fill(isPrimary ? Palette.fg : Palette.tint))
+    }
+}
+
 /// Shared collapsible header row for compact inline drafts and actions, with optional visible per-item dismiss.
+/// Uses a cream (`Palette.fg`) title and a trailing verb pill that cross-fades smoothly into the fold mark when open.
 struct ThreadRequestCompactHeader<MenuContent: View>: View {
     let ref: String
     let face: ItemFace?
     let faceSize: CGFloat
     let heading: String
     let subtitle: String?
+    var verb: ThreadRequestPresentation.Verb?
+    var isPrimaryVerb = false
     let isExpanded: Bool
     let isToggleDisabled: Bool
     var isOnTheirMatter = false
     let onToggle: () -> Void
     let onDismiss: (() -> Void)?
     @ViewBuilder let menu: () -> MenuContent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .center, spacing: Metrics.Spacing.s) {
@@ -124,22 +148,24 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
                     }
                     VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                         Text(heading)
-                            .font(isOnTheirMatter ? .rowTitle : .threadBody)
-                            .foregroundStyle(isOnTheirMatter ? Palette.fg : Palette.ai)
+                            .font(.rowTitle)
+                            .foregroundStyle(Palette.fg)
                             .accessibleLineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(.line)
                                 .foregroundStyle(Palette.muted)
-                                .accessibleLineLimit(1)
+                                .accessibleLineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if dynamicTypeSize.isAccessibilitySize, let verb, !isExpanded {
+                            ThreadRequestVerbPill(verb: verb, isPrimary: isPrimaryVerb)
+                                .padding(.top, Metrics.Spacing.xs)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Glyph(.fold, size: 16)
-                        .foregroundStyle(Palette.muted)
-                        .rotationEffect(.degrees(isExpanded ? 0 : 180))
-                        .accessibilityHidden(true)
+                    trailingAffordance
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
                 .frame(minHeight: Metrics.tapTarget)
@@ -155,6 +181,24 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
                 ThreadRequestDismissButton(ref: ref, action: onDismiss)
             }
         }
+    }
+
+    /// Trailing verb pill when collapsed, cross-fading smoothly into the fold chevron when open (no layout blink).
+    private var trailingAffordance: some View {
+        ZStack(alignment: .trailing) {
+            if let verb, !dynamicTypeSize.isAccessibilitySize {
+                ThreadRequestVerbPill(verb: verb, isPrimary: isPrimaryVerb)
+                    .opacity(isExpanded ? 0 : 1)
+                    .scaleEffect(isExpanded && !reduceMotion ? 0.9 : 1)
+                    .accessibilityHidden(isExpanded)
+            }
+            Glyph(.fold, size: 16)
+                .foregroundStyle(Palette.muted)
+                .rotationEffect(.degrees(isExpanded ? 0 : 180))
+                .opacity(verb == nil || dynamicTypeSize.isAccessibilitySize || isExpanded ? 1 : 0)
+                .accessibilityHidden(true)
+        }
+        .motion(Motion.standard, value: isExpanded)
     }
 }
 
@@ -240,6 +284,10 @@ struct ThreadRequestView: View {
         .id(liveAsk.ref)
     }
 
+    private var isSoloOpen: Bool {
+        volume?.isSoloOpen ?? liveAsk.isAnswerable
+    }
+
     @ViewBuilder private func contentView(perItemDismiss: (() -> Void)?) -> some View {
         switch presentation {
         case .inlineDraft(let info):
@@ -249,6 +297,7 @@ struct ThreadRequestView: View {
                     card: card,
                     info: info,
                     plannedMode: effectiveMode,
+                    isSoloOpen: isSoloOpen,
                     onDismiss: perItemDismiss
                 )
             } else {
@@ -261,6 +310,7 @@ struct ThreadRequestView: View {
                     card: card,
                     info: info,
                     plannedMode: effectiveMode,
+                    isSoloOpen: isSoloOpen,
                     onDismiss: perItemDismiss
                 )
             } else {
@@ -277,11 +327,11 @@ struct ThreadRequestView: View {
         }
         if let perItemDismiss {
             HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                ItemRow(ask: liveAsk)
+                ItemRow(ask: liveAsk, isSoloOpen: isSoloOpen)
                 ThreadRequestDismissButton(ref: liveAsk.ref, action: perItemDismiss)
             }
         } else {
-            ItemRow(ask: liveAsk)
+            ItemRow(ask: liveAsk, isSoloOpen: isSoloOpen)
         }
     }
 

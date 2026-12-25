@@ -1,6 +1,6 @@
 # Requests in the thread, beside inline links
 
-Proposal, 25 December 2026. Not picked, not built. All people, chats and amounts are made up.
+Picked (Variant A, the verb row), 25 December 2026. All people, chats and amounts are made up.
 
 `index.html` stands alone: today's look and three structures, side by side or all four at once, dark and light. Tap inside the phones. A scene has its own address: `index.html?s=many&v=A&theme=light&view=all`.
 

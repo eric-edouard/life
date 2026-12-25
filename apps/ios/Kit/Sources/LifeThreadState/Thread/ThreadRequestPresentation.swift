@@ -52,6 +52,67 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
     case inlineAction(InlineAction)
     case row
 
+    /// Action verb shown on the trailing pill of a collapsed or non-inline request in the Life thread
+    /// (picked design `2026-12-25-thread-requests-vs-inline`, Variant A). Tapping only opens or expands; never sends.
+    public enum Verb: String, Equatable, Sendable {
+        case start = "Start"
+        case choose = "Choose"
+        case review = "Review"
+        case answer = "Answer"
+        case check = "Check"
+    }
+
+    /// Picks the verb for a thread request from its presentation and card shape.
+    public static func verb(for ask: RequestThreadItem, presentation: Self) -> Verb {
+        switch presentation {
+        case .inlineDraft:
+            return .review
+        case .inlineAction(let info):
+            switch info.kind {
+            case .event: return .review
+            case .payment: return .check
+            case .choice, .link, .place, .call: return .choose
+            }
+        case .row:
+            guard let card = ask.requestForOwner else { return .check }
+            if card.isAboutWho { return .answer }
+            if card.draft != nil { return .review }
+            return .check
+        }
+    }
+
+    /// One-line plain summary of what happened on a settled request (no strikethrough on the title).
+    public static func settledSummary(for ask: RequestThreadItem) -> String? {
+        guard let closed = ask.closed else {
+            return ask.state == .settled ? "Done" : nil
+        }
+        if closed.sent != nil { return "Sent" }
+        if let withdrawn = closed.withdrawn {
+            if let why = withdrawn.why?.trimmingCharacters(in: .whitespacesAndNewlines), !why.isEmpty {
+                return why
+            }
+            return "No longer needed"
+        }
+        if let ran = closed.ran {
+            switch ran.result {
+            case .done: return "Done"
+            case .failed: return ran.error ?? "Failed"
+            case .nothing, .unknown: return "Finished"
+            }
+        }
+        if let answer = closed.answer {
+            let pickedIDs = Set(answer.options)
+            let options = closed.options ?? ask.asked?.options ?? []
+            let labels = options.filter { pickedIDs.contains($0.id) }.map(\.label)
+            if !labels.isEmpty { return labels.joined(separator: ", ") }
+            if let note = answer.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
+                return note
+            }
+            return "Answered"
+        }
+        return ask.state == .settled ? "Done" : nil
+    }
+
     /// Standalone inline threshold: short drafts act in place immediately; longer drafts expand in place first.
     public static let maxImmediateCharacters = 280
     public static let maxImmediateBubbles = 2
@@ -119,16 +180,18 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             !card.options.contains(where: { $0.verifiesOwner == true || $0.unlocksHost == true || $0.takes != nil })
         else { return .row }
 
-        // Inline drafts render via `DraftCard(context: .matter)`, which shows only Send, Discard, and Later.
-        // Any extra option (`no-reply`, `drop`, `plainNo`, custom choices, or duplicate outgoing/discard) stays on detail.
+        // Inline drafts render via `DraftCard(context: .matter)`, which shows Send, Discard, Later, and up to two
+        // extra quiet non-outgoing answers (or ••• when more than two). Only duplicate outgoing options or options
+        // requiring unsupported input (`takes != nil`) stay on detail.
         let draftAnswers = DraftAnswers(
             options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isPayment)
-        let shownDraftOptionIDs = Set([draftAnswers.send?.id, draftAnswers.discard?.id].compactMap(\.self))
+        let shownDraftOptionIDs = Set(
+            [draftAnswers.send?.id, draftAnswers.discard?.id, draftAnswers.closes?.id].compactMap(\.self)
+                + draftAnswers.others.map(\.id)
+                + draftAnswers.menu.map(\.id)
+        )
         let hasHiddenDraftOption =
             draftAnswers.send == nil
-            || draftAnswers.closes != nil
-            || !draftAnswers.others.isEmpty
-            || !draftAnswers.menu.isEmpty
             || card.options.contains { option in
                 !option.isPutOff
                     && !(option.role == .notYet && (option.askAgainAt ?? card.askAgainAt) == nil)

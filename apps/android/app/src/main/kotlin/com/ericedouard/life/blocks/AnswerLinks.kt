@@ -28,6 +28,7 @@ import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.voice.VoicesPage
 import com.ericedouard.life.voice.VoicesRow
 import com.ericedouard.life.voice.openVoiceRefs
@@ -109,15 +110,22 @@ internal fun ItemsBlock(app: App, refs: List<String>) {
         for (ref in listed) if (ref != "voices" && page?.card(ref) == null && app.matters[ref] == null) app.matters.read(ref)
     }
     if (listed.isEmpty()) return QuietNote("What Life lists here isn’t on this phone.")
+    val isSoloOpen = listed.size == 1
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (ref in listed) {
             if (ref == "voices") {
-                VoicesRow(voiceCount) { app.pages.open(VoicesPage()) }
+                VoicesRow(voiceCount, isSoloOpen = isSoloOpen) { app.pages.open(VoicesPage()) }
                 continue
             }
             // An ending check goes by its matter's ref: held, it is the card.
             val card = page?.card(ref)
-            if (card != null) CardRow(card, app.store.answers, card.isDiscarded(gone)) { app.pages.open(CardPage(ref)) }
+            if (card != null) CardRow(
+                card,
+                app.store.answers,
+                card.isDiscarded(gone),
+                verb = if (card.isAnswerable) ThreadRequestPresentation.verb(card, ThreadRequestPresentation.Row) else null,
+                isSoloOpen = isSoloOpen,
+            ) { app.pages.open(CardPage(ref)) }
             else MatterRow(app, ref, app.matters[ref]?.name)
         }
     }

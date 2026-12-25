@@ -1,5 +1,11 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -7,9 +13,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -64,6 +72,31 @@ internal fun ThreadRequestGroupHeader(header: ThreadRequestVolume.Header) {
     )
 }
 
+/** Action verb pill drawn inside a collapsed or non-inline thread request row (`2026-12-25-thread-requests-vs-inline`, Variant A). */
+@Composable
+internal fun ThreadRequestVerbPill(
+    verb: ThreadRequestPresentation.Verb,
+    isPrimary: Boolean = false,
+) {
+    val brand = Brand.current
+    val fill = if (isPrimary) brand.ink else brand.tint
+    val textColor = if (isPrimary) brand.page else brand.ink
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 64.dp, minHeight = 32.dp)
+            .clip(CircleShape)
+            .background(fill)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = verb.label,
+            style = small(textColor),
+            maxLines = 1,
+        )
+    }
+}
+
 /**
  * Inline or compact expandable thread row for safe drafts and everyday non-draft decisions (`#5466`, `#5489`).
  * Reuses [RequestCard] directly so send checks, proof gates, and confirmation rules stay single-sourced.
@@ -78,6 +111,7 @@ internal fun GroupedThreadRequestRow(
     isBusy: Boolean,
     laterEffect: String?,
     onDismiss: (() -> Unit)?,
+    isSoloOpen: Boolean = false,
 ) {
     val card = ask.card ?: return
     val context = LocalContext.current
@@ -122,7 +156,9 @@ internal fun GroupedThreadRequestRow(
         ThreadRequestPresentation.Row -> ""
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val verb = ThreadRequestPresentation.verb(ask, presentation)
+
+    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showsCompactHeader) {
             Box {
                 Row(
@@ -133,7 +169,7 @@ internal fun GroupedThreadRequestRow(
                         .background(brand.card)
                         .combinedClickable(
                             role = Role.Button,
-                            onClickLabel = if (isExpanded) "Collapse" else "Expand",
+                            onClickLabel = if (isExpanded) "Collapse" else verb.label,
                             onClick = {
                                 rowState = rowState.toggleCompact(plannedMode, isBusy, hasLocalState)
                             },
@@ -144,12 +180,16 @@ internal fun GroupedThreadRequestRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        BasicText(title, style = heading(brand.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(title, style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (!subtitle.isNullOrBlank()) {
                             BasicText(subtitle, style = small(brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    BasicText(if (isExpanded) "Hide" else "Open", style = small(brand.muted))
+                    if (isExpanded) {
+                        BasicText("Hide", style = small(brand.muted))
+                    } else {
+                        ThreadRequestVerbPill(verb = verb, isPrimary = isSoloOpen)
+                    }
                 }
                 CardRowMenu(
                     expanded = menuOpen,
@@ -163,7 +203,12 @@ internal fun GroupedThreadRequestRow(
             }
         }
 
-        if (isExpanded) {
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (requiresExpandGate) {
                 Column(
                     Modifier
@@ -220,6 +265,7 @@ internal fun GroupedThreadRequestRow(
                         Pill("Hide", primary = false, onClick = onDismiss)
                     }
                 }
+            }
             }
         }
     }

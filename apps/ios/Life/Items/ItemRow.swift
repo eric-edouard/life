@@ -3,22 +3,40 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// An ask as a text-first link in the thread (`ChatLinkRow`: its state's dot, the title and its inline chevron);
-/// a tap zooms into `CardFullScreenView`, or into his computer's screen when that is all it asks.
+/// An ask row: inside the Life thread renders as the verb row (cream title, muted detail, trailing verb pill when
+/// open; tick and what happened with no strikethrough when settled), and on other surfaces as `ChatLinkRow`.
+/// A tap zooms into `CardFullScreenView`, or into his computer's screen when that is all it asks.
 struct ItemRow: View {
     let ask: RequestThreadItem
     /// On its matter's page: the row's title is its question (the page's title is the matter's name).
     var isOnTheirMatter = false
+    /// True when this is the turn's only open request (draws its verb pill in cream/primary).
+    var isSoloOpen = false
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.isInThread) private var isInThread
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @State private var row = UUID()
 
     private var look: AskLook? { ask.requestForOwner.map(AskLook.init) }
 
     private var title: String {
         isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
+    }
+
+    private var subtitle: String? {
+        if let card = ask.requestForOwner {
+            if let deadline = card.deadline {
+                return "Due \(deadline.relativeDay(now: life.now()))"
+            }
+            if let reason = card.leadContext(beside: title), !reason.isEmpty { return reason }
+            let q = card.question.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !q.isEmpty && q != title { return q }
+            if let matterName = card.shownMatter?.name, !matterName.isEmpty { return matterName }
+        }
+        return nil
     }
 
     /// What a tap opens: the app its draft goes through, a person to confirm, its own icon, its matter's, else a bubble.
@@ -30,6 +48,12 @@ struct ItemRow: View {
             return .icon(key)
         }
         return .mark(.bubble)
+    }
+
+    private func openAsk() {
+        let screen = cards.isQueued(ask.ref) ? nil : ask.computerScreen(isOutOfReach: life.isOutOfReach)
+        door?.open(
+            screen.map { .computerScreen($0) } ?? .ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
     }
 
     /// Long press on any row: Later (with its server-chosen return time when `askAgainAt` is present; works online and
@@ -50,25 +74,99 @@ struct ItemRow: View {
     }
 
     var body: some View {
+        let marker = ask.marker(isQueued: cards.isQueued(ask.ref))
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ChatLinkRow(
-                title: title,
-                marker: ask.marker(isQueued: cards.isQueued(ask.ref)),
-                face: face,
-                isFaded: ask.state == .outdated,
-                accessibilityID: AID.askRow(ask.ref)
-            ) {
-                // All it asks is on his computer: the tap goes straight there.
-                let screen = cards.isQueued(ask.ref) ? nil : ask.computerScreen(isOutOfReach: life.isOutOfReach)
-                door?.open(
-                    screen.map { .computerScreen($0) } ?? .ask(.ref(ask.ref)), zoom: .from(zoomID(row)))
+            if isInThread && !isOnTheirMatter && marker == .settled {
+                settledThreadRow
+            } else if isInThread && !isOnTheirMatter && ask.isAnswerable && marker == .bullet {
+                verbThreadRow
+            } else {
+                ChatLinkRow(
+                    title: title,
+                    marker: marker,
+                    face: face,
+                    isFaded: ask.state == .outdated,
+                    accessibilityID: AID.askRow(ask.ref),
+                    onOpen: openAsk
+                )
             }
-            .contextMenu { menu }
-            .pageZoomSource(zoomID(row))
         }
+        .contextMenu { menu }
+        .pageZoomSource(zoomID(row))
         // In the thread and on screen, its ref goes with his next words, so Life knows which card he means; an overlay's
         // rows never count.
         .trackThreadCardVisibility(ask.ref, row: row, isInThread: isInThread, cards: cards)
         .id(ask.ref)
+    }
+
+    private var verbThreadRow: some View {
+        let verb = ThreadRequestPresentation.verb(for: ask, presentation: .row)
+        return Button(action: openAsk) {
+            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                ItemDisc(face: face, bare: faceSize)
+                    .frame(width: faceSize + 2)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text(title)
+                        .font(.rowTitle)
+                        .foregroundStyle(Palette.fg)
+                        .accessibleLineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                            .accessibleLineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if dynamicTypeSize.isAccessibilitySize {
+                        ThreadRequestVerbPill(verb: verb, isPrimary: isSoloOpen)
+                            .padding(.top, Metrics.Spacing.xs)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    ThreadRequestVerbPill(verb: verb, isPrimary: isSoloOpen)
+                }
+            }
+            .padding(.vertical, Metrics.Spacing.xs)
+            .frame(minHeight: Metrics.tapTarget)
+            .contentShape(.rect)
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .identified(AID.askRow(ask.ref))
+    }
+
+    /// Settled request in the thread: calm tick and what happened, with no strikethrough on the title.
+    private var settledThreadRow: some View {
+        let summary = ThreadRequestPresentation.settledSummary(for: ask)
+        return Button(action: openAsk) {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                Glyph(.tick, size: faceSize)
+                    .foregroundStyle(ask.closed?.sent != nil ? Palette.ok : Palette.muted)
+                    .frame(width: faceSize + 2)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text(title)
+                        .font(.threadBody)
+                        .foregroundStyle(Palette.muted)
+                        .accessibleLineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let summary, !summary.isEmpty {
+                        Text(summary)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                            .accessibleLineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, Metrics.Spacing.xs)
+            .frame(minHeight: Metrics.tapTarget)
+            .contentShape(.rect)
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .accessibilityValue(UICopy.settled)
+        .identified(AID.askRow(ask.ref))
     }
 }
