@@ -213,11 +213,20 @@ export async function withPhoneParts(read: string | Record<string, unknown>) {
   if (typeof read === "string" || !now.success) {
     return read;
   }
-  const people = await readPeople();
-  const personNow = await personNowOfRead(now.data, people);
   const exchangeCounts = exchangeYearsOf(
     readExchangeCounts()?.people[now.data.ref] ?? []
   );
+  let people: People;
+  try {
+    people = await readPeople();
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "fetch.person-phone-parts" });
+    return {
+      ...read,
+      ...(exchangeCounts ? { exchangeCounts } : {}),
+    };
+  }
+  const personNow = await personNowOfRead(now.data, people);
   const portrait = await readPersonPortraitNow(now.data.ref, people);
   return {
     ...read,
