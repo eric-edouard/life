@@ -270,7 +270,7 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     data object KeyUnusable : LifeError("This phone cannot use its key for your computer. Try again, or pair again.")
     data object WrongCode : LifeError("That pairing code did not match, or it expired.")
     /** Life answered `isError`: the text is why. `isInvalid`: what the phone sent does not fit, so the text is technical. */
-    class Refused(why: String, val isInvalid: Boolean = false) : LifeError(why)
+    class Refused(why: String, val isInvalid: Boolean = false, val isAlreadyRemoved: Boolean = false) : LifeError(why)
     /** A 5xx (`status`), a JSON-RPC error, an answer that is not what was asked. `hasGone` false: the call itself never
      * left this phone, so nothing ran. */
     class Failed(why: String, val status: Int? = null, val hasGone: Boolean = true) : LifeError(why) {
@@ -285,6 +285,8 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     data object TimedOut : LifeError("Life did not answer in time.")
 
     companion object {
+        const val ALREADY_REMOVED = "Already removed from memory"
+
         fun of(error: IOException): LifeError = when (error) {
             is MacLinkNotPaired -> UnknownPhone
             is MacLinkKeyUnusable -> KeyUnusable

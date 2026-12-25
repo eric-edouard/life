@@ -1,6 +1,12 @@
 package com.ericedouard.life.thread
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -10,9 +16,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -96,7 +105,8 @@ internal fun Turn(
     val entry = line.entry
     val response = line.response
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
-        if (line.hasQuestion) Question(entry, app, isLatest)
+        val liveReaction = response?.let { app.thread.live[it.id]?.reaction }
+        if (line.hasQuestion) Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction)
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest)
         else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) {
             Answer(response, app, isLatest, isNewest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished, drawn)
@@ -125,7 +135,7 @@ internal fun dayName(day: LocalDate, today: LocalDate, pattern: String, locale: 
 }
 
 @Composable
-private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean) {
+private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: String?) {
     val brand = Brand.current
     val design = LocalDesign.current
     val haptics = LocalHapticFeedback.current
@@ -149,6 +159,19 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean) {
                     .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
                 style = questionStyle(),
             )
+            // Life's reaction badge on the bubble's top-start corner (row A079, `ThreadTurnQuestion.swift`).
+            androidx.compose.animation.AnimatedVisibility(
+                visible = reaction != null,
+                modifier = Modifier.align(Alignment.TopStart).offset(x = (-10).dp, y = (-10).dp),
+                enter = scaleIn(initialScale = 0.2f) + fadeIn(),
+            ) {
+                Box(
+                    Modifier.size(26.dp).clip(CircleShape).background(brand.card),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(reaction.orEmpty(), style = small(brand.ink))
+                }
+            }
             DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                 fun item(run: () -> Unit) = { isMenuOpen = false; run() }
                 DropdownMenuItem({ Text("Copy") }, item { copy(entry.words) })
@@ -217,6 +240,9 @@ private fun Answer(
             )
         }
         if (live == null) {
+            if (entry.answer.isNullOrBlank()) {
+                entry.memoryReceipt?.takeIf { !it.isEmpty }?.let { WriteReceiptRow(it, app) }
+            }
             entry.reminder?.let { ReminderAnswers(it, app) }
             Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
             HandedRows(entry.handed)
@@ -245,17 +271,25 @@ internal fun ExampleTurn(question: String, answer: String) {
     }
 }
 
-/** An answer that ended, with Copy and Reply under it. Life knows an answer by its number: one with none yet can't be named. */
+/** An answer that ended, with its write receipt, owner reaction, Copy, Reply, Share and React under it (rows A078, A080, A259). */
 @Composable
 private fun SettledWords(entry: ThreadEntry, app: App, isNewest: Boolean) {
+    val context = LocalContext.current
     val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }
     val words = remember(parts) { AnswerPart.plainText(parts) }
     val canAnswer by remember(entry) { derivedStateOf { app.thread.canAnswerQuestion(entry) } }
-    Column {
+    var isReactOpen by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        entry.memoryReceipt?.takeIf { !it.isEmpty }?.let { receipt ->
+            WriteReceiptRow(receipt, app)
+        }
         AnswerParts(
             app, parts, say = if (isNewest) { said -> app.thread.ask(said, key = AskKey.tapped()) != null } else null,
             answer = if (canAnswer) { said -> app.thread.answerQuestion(entry, said) } else null,
         )
+        entry.ownerReaction?.let { mine ->
+            BasicText(mine, style = body(Brand.current.ink))
+        }
         UnderWords {
             if (words.isNotEmpty()) CopyButton(words, "Copy the answer")
             if (entry.entry != null) {
@@ -263,7 +297,45 @@ private fun SettledWords(entry: ThreadEntry, app: App, isNewest: Boolean) {
                     Icon(painterResource(R.drawable.ic_reply), contentDescription = "Reply to this answer", tint = Brand.current.muted)
                 }
             }
+            if (words.isNotEmpty()) {
+                IconButton({ shareAnswerText(context, words) }) {
+                    Icon(painterResource(R.drawable.ic_share), contentDescription = "Share the answer", tint = Brand.current.muted)
+                }
+            }
+            if (entry.entry != null) {
+                Box {
+                    IconButton({ isReactOpen = true }) {
+                        Icon(painterResource(R.drawable.ic_react), contentDescription = "React to this answer", tint = Brand.current.muted)
+                    }
+                    DropdownMenu(isReactOpen, { isReactOpen = false }) {
+                        Reaction.rating.forEach { reaction ->
+                            DropdownMenuItem(
+                                text = { Text(reaction.raw) },
+                                onClick = {
+                                    isReactOpen = false
+                                    app.thread.react(entry.id, reaction.raw)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+/** Shares an answer's plain words via Android's share sheet (row A259). */
+internal fun shareAnswerText(context: Context, words: String): Boolean {
+    if (words.isBlank()) return false
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, words)
+    }
+    return try {
+        context.startActivity(Intent.createChooser(intent, null))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 }
 
