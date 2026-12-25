@@ -1,8 +1,9 @@
-# Focused Computer Screen for CAPTCHAs & Desktop Steps [REVIEWING]
+# Focused Computer Screen for CAPTCHAs & Desktop Steps [DONE]
 
 Created: 2026-12-25
 Updated: 2026-12-25
 Branch: t3/captcha-assistance-plan
+PRs: https://github.com/eric-edouard/life/pull/5742
 Work-Outcome: An agent stuck on a CAPTCHA or desktop browser check can open the owner's phone straight onto the zoomed-in widget in one tap, let the owner solve it with full multi-touch pan/zoom, and finish via 1-tap Done or automatic dismissal when the agent sees it clear.
 
 ## Goal & Observable Success
@@ -56,7 +57,7 @@ Upgrade Life's existing `showsComputer` card flow across server, iOS, Android, a
 - [x] Plan review · M1
 - [x] Server contract, wire & web-automation skill · M2
 - [x] iOS & Android wire models + UI/UX (Opus 5.6) · M3
-- [ ] Verification, independent PR review & landing · M4
+- [x] Verification, independent PR review & landing · M4
 
 ## Checks That Would Expose a Wrong Result
 
