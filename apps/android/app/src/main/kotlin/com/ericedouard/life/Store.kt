@@ -106,6 +106,8 @@ import com.ericedouard.life.thread.SystemRingAlarmScheduler
 import com.ericedouard.life.thread.Told
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.pendant.attempt
+import com.ericedouard.life.unlock.UnlockStore
+import com.ericedouard.life.unlock.asUnlockTransport
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
@@ -201,10 +203,16 @@ class Store(private val context: Context) {
     }
 
     val settingsModel by lazy {
-        SettingsModel(::api, scope) { view ->
-            settings.follow(view)
-            pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
-        }
+        SettingsModel(
+            api = ::api,
+            scope = scope,
+            follow = { view ->
+                settings.follow(view)
+                pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
+            },
+            beforeRead = { unlockStore.beginRead() },
+            afterRead = { view, token -> unlockStore.read(view, token as? UnlockStore.ReadToken) },
+        )
     }
     val instructions by lazy { InstructionsModel(::api, scope) }
     val automation by lazy { AutomationModel(settingsModel, scope) }
@@ -291,7 +299,7 @@ class Store(private val context: Context) {
         scope.launch { reminderRinger.forget() }
         signIns.forget()
         adminRuns.forget()
-        macPassword.sweep(keeping = pairedMacLink())
+        unlockStore.paired(pairedMacLink())
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
@@ -458,7 +466,7 @@ class Store(private val context: Context) {
     /** Android's prompt that it is him, over `MainActivity`. */
     val ownerPrompt = OwnerPrompt()
 
-    /** His answers, for as long as the app lives. Unlocking his computer from this phone is not built: it never passes. */
+    /** His answers, for as long as the app lives. */
     val answers by lazy {
         Answers(
             call = { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
@@ -466,7 +474,7 @@ class Store(private val context: Context) {
             pairing = { pairing.load()?.pairingId },
             scope = scope,
             check = ownerPrompt,
-            unlock = { HostUnlock.Outcome.Cancelled },
+            unlock = HostUnlock { unlockHost() },
             submitTyped = { card, pairingId -> LifeAPI(client, pairingId).submitTypedMessage(card) },
         )
     }
@@ -499,17 +507,39 @@ class Store(private val context: Context) {
         )
     }
 
+    /** Computer unlock state machine sharing `macPassword` over the Mac link (C3). */
+    val unlockStore by lazy {
+        UnlockStore(
+            passwords = macPassword,
+            prefs = prefs,
+            scope = scope,
+            biometry = { PhoneBiometry.current(context) },
+            stayAwake = { SignInWorker.start(context) },
+        )
+    }
+
+    /** One try at unlocking his computer (from Settings > Computer or a card's `unlocksHost` option). */
+    suspend fun unlockHost(): HostUnlock.Outcome {
+        if (settingsModel.view == null) settingsModel.refresh()
+        return unlockStore.run(
+            api = api()?.asUnlockTransport(),
+            isOutOfReach = answers.isOutOfReach.value,
+            state = unlockStore.state(settingsModel.view),
+            onUnlocked = { settingsModel.refresh() },
+        )
+    }
+
     /** Hardware-backed sealed backup recovery keys (survive unpairing so a dead computer's backup still opens). */
     val backupKeys by lazy { BackupKeys(prefs, KeystoreSeal("backup-key")) }
 
-    // After `pushToken`, `ownerPrompt` and `macPassword`: it runs at once.
+    // After `pushToken`, `ownerPrompt`, `macPassword` and `unlockStore`: it runs at once.
     init {
         syncVoicePairingId()
-        if (Half.Life !in pairing.status.value.unread) macPassword.sweep(keeping = pairedMacLink())
+        if (Half.Life !in pairing.status.value.unread) unlockStore.paired(pairedMacLink())
         scope.launch {
             pairing.status.collect { status ->
                 syncVoicePairingId()
-                if (Half.Life !in status.unread) macPassword.sweep(keeping = pairedMacLink())
+                if (Half.Life !in status.unread) unlockStore.paired(pairedMacLink())
                 settlePushToken()
             }
         }
@@ -523,6 +553,7 @@ class Store(private val context: Context) {
             scope = scope,
             passwords = macPassword,
             stayAwake = { SignInWorker.start(context) },
+            onRefused = { unlockStore.adminRefused() },
         )
     }
 

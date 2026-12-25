@@ -40,6 +40,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.unlock.UnlockPage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -77,7 +78,11 @@ fun SettingEditorOf(
             TryAgain(app, "Check again")
         }
         !setting.isKnown(shown) -> Said(if (setting.isVoiceUnavailable) Setting.VOICE_UNAVAILABLE else Setting.CANT_TELL)
-        setting.key == SettingsMap.UNLOCK_FROM_PHONE && !shown.isOn -> Said("Android can’t unlock your computer yet.")
+        setting.key == SettingsMap.UNLOCK_FROM_PHONE -> Pill(
+            if (shown.isOn) "Manage Unlock" else "Set up Unlock",
+            primary = !shown.isOn,
+            Modifier.inset.padding(vertical = 4.dp),
+        ) { app.pages.open(UnlockPage) }
         else -> Control(app, setting, shown, onPick)
     }
     setting.notYet?.let { Said(it) }

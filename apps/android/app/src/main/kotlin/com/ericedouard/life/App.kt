@@ -18,6 +18,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.DraftEditStore
+import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.MatterHoldLease
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
@@ -953,6 +954,14 @@ class App(application: Application) : AndroidViewModel(application) {
             is LinkAction.Screen -> open(action.screen)
             LinkAction.Pair, LinkAction.Ignore -> {}
         }
+    }
+
+    /** One explicit tap to unlock his computer over the Mac link (C3). */
+    suspend fun unlockHost(): HostUnlock.Outcome = store.unlockHost()
+
+    /** Starts an unlock on `store.scope` so closing the screen mid-unlock never drops `LeftTyped` or `Wrong`. */
+    fun launchUnlockHost() {
+        store.scope.launch { store.unlockHost() }
     }
 
     /** A `life:` ref tapped in Life's words, or linked. */
