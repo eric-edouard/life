@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 
 import { boundPeerAskOf } from "../../agent-service-reads/peer-reads";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { clock, DAY } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { redact } from "../../core/redact";
@@ -129,7 +130,7 @@ export function peerToolsOf(
         text: z.string().trim().min(1).max(16_000),
       }),
       name: "reply_to_peer",
-      run: async ({ askOwner, text }, s, turn) => {
+      run: async ({ askOwner, text }, s) => {
         const binding = boundPeerAskOf(agentService.db, s.id);
         if (!binding) {
           throw notDone("this turn is not bound to an active peer ask.");
@@ -166,23 +167,30 @@ export function peerToolsOf(
             },
             dir
           );
-          if (turn !== undefined && turn !== null) {
-            markTurnHeard(agentService.db, turn.id, "finished");
-          }
+          markTurnHeard(agentService.db, s, "finished");
           closeOpenAssignment(agentService.db, s.id, { outcome: "replied" });
           return { delivered: true, exchangeId, mode: "direct" };
         }
 
         // `ask_first` (default) or escalated `direct`: submit a valid strict `Ask` card with code-owned `send`/`decline`
-        // options showing the exact redacted reply text, then close this assignment immediately so `pollAnswers` never
-        // wakes a second LLM turn.
+        // options showing the exact redacted reply text in fenced blocks (so numbered lists, internal terms, or long
+        // peer text cannot trigger `requestSubmissionProblemsOf` rejections), then close this assignment immediately.
         const inbound = findInboundExchange(exchangeId, dir);
+        const safeFence = (raw: string, maxChars?: number) => {
+          const clipped =
+            maxChars !== undefined && raw.length > maxChars
+              ? `${sliceWellFormedOf(raw, maxChars - 1)}…`
+              : raw;
+          return `\`\`\`text\n${clipped.replaceAll("```", "'''")}\n\`\`\``;
+        };
         const deadline = new Date(now.getTime() + DAY).toISOString();
         const submitted = await submitCard(AGENT_SERVICE_ID, {
           ask: `Approve reply to ${peer.name}'s Life`,
           context: [
-            inbound ? `${peer.name}'s Life asked:\n${inbound.text}` : "",
-            `Proposed reply:\n${redacted}`,
+            inbound
+              ? `${peer.name}'s Life asked:\n${safeFence(inbound.text, 500)}`
+              : "",
+            `Proposed reply:\n${safeFence(redacted)}`,
           ]
             .filter(Boolean)
             .join("\n\n"),
@@ -208,9 +216,7 @@ export function peerToolsOf(
           },
           dir
         );
-        if (turn !== undefined && turn !== null) {
-          markTurnHeard(agentService.db, turn.id, "finished");
-        }
+        markTurnHeard(agentService.db, s, "finished");
         closeOpenAssignment(agentService.db, s.id, {
           outcome: "approval_requested",
         });

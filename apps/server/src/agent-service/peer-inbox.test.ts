@@ -4,9 +4,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { assignmentOf } from "../agent-service-reads/agent-service-read";
+import {
+  agentOf,
+  assignmentOf,
+  turnOf,
+} from "../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../agent-service-reads/assignment-power";
 import { PEER_ASK_EVENT } from "../agent-service-reads/wake-policy";
+import { clock } from "../core/clock";
 import { AGENT_SERVICE_ID } from "../core/life-names";
 import type { PeerSendResult } from "../host/connector/peer-client";
 import type { PeerFrame } from "../host/connector/peer-link";
@@ -17,6 +22,7 @@ import {
   readPeerExchanges,
   recordPairedPeer,
 } from "../host/connector/peer-store";
+import { requestSubmissionProblemsOf } from "../memory/owner-requests/owner-request-problems";
 import { Ask } from "../memory/owner-requests/request-submission";
 import { openAssignment } from "./assignments/assignment-writes";
 import { drainPeerInbox } from "./peer-inbox";
@@ -26,6 +32,7 @@ import type { AgentService } from "./store/agent-service-writes";
 import { openAgentServiceStore, queue } from "./store/agent-service-writes";
 import { insertAgent } from "./store/agent-session-writes";
 import { insertThreadEntryWithFiles } from "./store/thread-writes";
+import { claimTurn } from "./store/turn-writes";
 
 const peerIdOf = (label: string) =>
   createHash("sha256").update(label).digest("hex");
@@ -77,7 +84,7 @@ describe("peer-inbox & peer-tools", () => {
     }
   });
 
-  test("ask_first submits a valid strict Ask card and dispatches exact redacted reply once; send failure settles without retry loop", async () => {
+  test("ask_first submits a valid strict Ask card (including numbered-list / >1200-char peer text), marks turn heard, and settles send failure without retry loop", async () => {
     const dir = makeDir();
     const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
     const svc = stubSvc(db);
@@ -122,7 +129,7 @@ describe("peer-inbox & peer-tools", () => {
         return Promise.resolve({ id: input.frame.exchangeId, ok: true });
       };
 
-      // Validate submitted card payloads against the REAL strict `Ask` schema!
+      // Validate submitted card payloads against REAL `Ask.parse` + `requestSubmissionProblemsOf`!
       const submittedCards: { asker: string; card: Record<string, unknown> }[] =
         [];
       const validatingSubmit = (
@@ -131,8 +138,7 @@ describe("peer-inbox & peer-tools", () => {
       ) => {
         expect(asker).toBe(AGENT_SERVICE_ID);
         const parsed = Ask.parse(card);
-        expect(parsed.question.endsWith("?")).toBe(true);
-        expect(Date.parse(parsed.deadline)).toBeGreaterThan(Date.now());
+        expect(requestSubmissionProblemsOf(parsed, clock())).toEqual([]);
         submittedCards.push({ asker, card });
         return Promise.resolve({ id: `req_peer_${submittedCards.length}` });
       };
@@ -148,9 +154,18 @@ describe("peer-inbox & peer-tools", () => {
         return;
       }
 
-      // 1. `ask_first` peer: submits valid strict Ask card, never sends directly.
+      // 1. `ask_first` peer with a numbered list + internal words + >1200-char peer question.
       const askFirstAssign = openAssignment(svc, agentId, {
         openedBy: "agent_service",
+      });
+      const askFirstTurnId = claimTurn(svc.db, {
+        agentId,
+        assignmentId: askFirstAssign,
+        cause: "event",
+        model: "gpt-test",
+        move: null,
+        session: null,
+        startedAt: clock().toISOString(),
       });
       appendPeerExchange(
         {
@@ -160,7 +175,7 @@ describe("peer-inbox & peer-tools", () => {
           kind: "ask",
           peerId: samId,
           peerName: "Sam",
-          text: "Did you send the invoice?",
+          text: `1. Did you send the invoice?\n2. Ask your personal agent about the main session.\n${"details ".repeat(200)}`,
         },
         dir
       );
@@ -177,11 +192,17 @@ describe("peer-inbox & peer-tools", () => {
       if (!askFirstRow) {
         return;
       }
+      const peerAgentRow = agentOf(svc.db, agentId);
+      expect(peerAgentRow).not.toBeNull();
+      if (!peerAgentRow) {
+        return;
+      }
       const peerCaller = agentToolCallerOf(
         svc,
-        agentId,
+        peerAgentRow,
         askFirstRow,
-        undefined
+        undefined,
+        "peers"
       );
       const askFirstRes = await replyTool.run(
         { text: "Yes, sent yesterday." },
@@ -196,6 +217,8 @@ describe("peer-inbox & peer-tools", () => {
       });
       expect(sent).toHaveLength(0);
       expect(pendingPeerApprovalCards(dir)).toHaveLength(1);
+      expect(turnOf(svc.db, askFirstTurnId)?.outcome).toBe("finished");
+      expect(turnOf(svc.db, askFirstTurnId)?.heard_at).not.toBeNull();
 
       // Owner approves card -> drainPeerInbox dispatches exact text once.
       const approvedCard = {
@@ -253,9 +276,18 @@ describe("peer-inbox & peer-tools", () => {
         .get("peer_send_failed:pex_sam_fail");
       expect(failureEntry?.answer).toContain("peer offline");
 
-      // 3. `direct` peer: sends redacted reply immediately and refuses second call (at-most-once).
+      // 3. `direct` peer: sends redacted reply immediately, marks turn heard, and refuses second call (at-most-once).
       const directAssign = openAssignment(svc, agentId, {
         openedBy: "agent_service",
+      });
+      const directTurnId = claimTurn(svc.db, {
+        agentId,
+        assignmentId: directAssign,
+        cause: "event",
+        model: "gpt-test",
+        move: null,
+        session: null,
+        startedAt: clock().toISOString(),
       });
       queue(svc.db, PEER_ASK_EVENT, [
         {
@@ -271,9 +303,10 @@ describe("peer-inbox & peer-tools", () => {
       }
       const directCaller = agentToolCallerOf(
         svc,
-        agentId,
+        peerAgentRow,
         directRow,
-        undefined
+        undefined,
+        "peers"
       );
       const directRes = await replyTool.run(
         { text: "Free after 7pm! Card 4111 1111 1111 1111" },
@@ -288,6 +321,8 @@ describe("peer-inbox & peer-tools", () => {
       });
       expect(sent).toHaveLength(2);
       expect(sent[1]?.frame.text).not.toContain("4111 1111 1111 1111");
+      expect(turnOf(svc.db, directTurnId)?.outcome).toBe("finished");
+      expect(turnOf(svc.db, directTurnId)?.heard_at).not.toBeNull();
 
       await expect(
         replyTool.run(
