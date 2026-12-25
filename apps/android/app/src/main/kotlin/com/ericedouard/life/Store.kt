@@ -677,8 +677,8 @@ class Store(private val context: Context) {
     fun syncHeyLifeEntries(entries: List<HeyLifeThreadUpdate>, activePairingId: String?) =
         liveAudio.syncThreadEntries(entries, activePairingId)
 
-    /** Flushes persisted wake cancellations before pendant batch audio uploads. */
-    suspend fun flushPendingHeyLifeCancels() = liveAudio.flushPendingCancelsNow()
+    /** Flushes persisted wake cancellations before pendant batch audio uploads. True only when none remain pending. */
+    suspend fun flushPendingHeyLifeCancels(): Boolean = liveAudio.flushPendingCancelsNow()
 
     /** Live "Hey Life" coordinator wired to the pendant wake detector, silence clock, live words, cues, and Thread UI. */
     val heyLife: HeyLifeLiveCoordinator get() = liveAudio.heyLife

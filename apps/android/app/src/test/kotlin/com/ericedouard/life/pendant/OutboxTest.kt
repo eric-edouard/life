@@ -305,6 +305,75 @@ class OutboxTest {
         assertEquals(listOf(500, 100, 1), Uploader.batches(pages.asSequence()).map { it.size }.toList())
     }
 
+    @Test fun pendingWakeCancellationsDeferAudioUploadBeforeEachFile() = runBlocking {
+        val outbox = Outbox(folder.newFolder())
+        val got = mutableListOf<String>()
+        var cancelsClear = false
+        var flushChecks = 0
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { exchange ->
+                exchange.requestBody.readBytes()
+                val path = exchange.requestURI.path
+                got += path
+                // Simulate a manual cancel arriving mid-backlog after file 1 lands.
+                if (got.size == 1) cancelsClear = false
+                val body = """{"highestPage":99,"labeledUntil":null}""".toByteArray()
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            }
+            start()
+        }
+        try {
+            val uploader = Uploader(
+                Pairing("http://127.0.0.1:${server.address.port}", "test"),
+                outbox,
+                folder.root,
+                LifeOAuth.defaultHttp,
+                NO_CLOCK,
+                Presses(FakePreferences()),
+                flushWakeCancels = {
+                    flushChecks++
+                    cancelsClear
+                },
+            ) { error("Unexpected reband") }
+            outbox.put(page(1))
+            outbox.put(page(2))
+
+            // While pending cancels remain unacknowledged, zero audio files upload.
+            var deferred = false
+            try {
+                uploader.upload()
+            } catch (_: IOException) {
+                deferred = true
+            }
+            assertTrue("upload must defer when wake cancels fail to flush", deferred)
+            assertEquals(emptyList<String>(), got)
+            assertEquals(2L, outbox.count)
+
+            // Once cancels clear, file 1 uploads; a new unacknowledged cancel defers file 2.
+            cancelsClear = true
+            deferred = false
+            try {
+                uploader.upload()
+            } catch (_: IOException) {
+                deferred = true
+            }
+            assertTrue("second file must defer when a new wake cancel is pending", deferred)
+            assertEquals(1, got.size)
+            assertEquals(1L, outbox.count)
+
+            // Once the second cancel clears, file 2 uploads cleanly.
+            cancelsClear = true
+            assertEquals(true, uploader.upload())
+            assertEquals(2, got.size)
+            assertEquals(0L, outbox.count)
+            assertTrue(flushChecks >= 4)
+        } finally {
+            server.stop(0)
+        }
+    }
+
     private companion object {
         val SOURCE = Uploader.sourceOf("C0:FF:EE:00:00:01")
         val NO_CLOCK = LimitlessClock(PendantStore(FakePreferences()))
