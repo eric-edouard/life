@@ -434,7 +434,8 @@ function sameLineMattersOf(
       ended: {
         as: m.closed?.ending,
         at: m.closed?.at,
-        quotes: m.closed?.refs.flatMap((r) => r.quote ?? []),
+        // A `done` verdict must cite one of these.
+        refs: m.closed?.refs.map(({ at, quote, ref }) => ({ at, quote, ref })),
         // Closed for silence: nothing showed it was done.
         why: m.closed?.why,
       },

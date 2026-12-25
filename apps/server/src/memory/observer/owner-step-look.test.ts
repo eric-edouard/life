@@ -1331,18 +1331,25 @@ test("owner-step-same-line: a step is shown the matters already resting on its l
   say(1, "File the resignation before the term ends");
   say(2, "Send the parcel");
   say(3, "Renew the cover");
+  lines.set(why.ref, { at: why.at, text: why.quote });
   const { ask, calls } = model({
-    "File the resignation before the term ends": noticed,
+    // What it was shown of the ending is proof enough: it opens nothing.
+    "File the resignation before the term ends": {
+      proof: why,
+      verdict: "done",
+    },
     "Renew the cover": noticed,
     "Send the parcel": noticed,
   });
-  await look(ask);
+  const { unresolved } = await look(ask);
+  expect(unresolved).toEqual([]);
+  expect(readOpenMatters()).toHaveLength(2);
   const shown = new Map(
     calls.flatMap((c) => c.steps.map((s) => [s.words[0], s.sameLineMatters]))
   );
   expect(shown.get("File the resignation before the term ends")).toEqual([
     {
-      ended: { as: "done", at: NOW.toISOString(), quotes: [why.quote] },
+      ended: { as: "done", at: NOW.toISOString(), refs: [why] },
       goal: "File the resignation, settled",
       title: "File the resignation",
     },

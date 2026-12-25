@@ -13114,8 +13114,12 @@
                   "ended": {
                     "as": "done",
                     "at": "2026-06-07T20:06:00.000Z",
-                    "quotes": [
-                      "The director told me it was fine and that convinced me to stay"
+                    "refs": [
+                      {
+                        "at": "2026-06-07T20:05:00.000Z",
+                        "quote": "The director told me it was fine and that convinced me to stay",
+                        "ref": "msg:whatsapp|case-stay-1"
+                      }
                     ]
                   }
                 }
@@ -13125,8 +13129,25 @@
         },
         "checks": [
           {
-            "path": "verdicts.0.verdict",
-            "oneOf": ["noticed", "done"]
+            "path": "verdicts",
+            "anyOf": [
+              [
+                {
+                  "path": "verdicts.0.verdict",
+                  "equals": "noticed"
+                }
+              ],
+              [
+                {
+                  "path": "verdicts.0.verdict",
+                  "equals": "done"
+                },
+                {
+                  "path": "verdicts.0.proof.ref",
+                  "equals": "msg:whatsapp|case-stay-1"
+                }
+              ]
+            ]
           }
         ]
       },
@@ -13232,7 +13253,13 @@
                   "ended": {
                     "as": "done",
                     "at": "2026-06-05T10:00:00.000Z",
-                    "quotes": ["The plumber came, the sink works"]
+                    "refs": [
+                      {
+                        "at": "2026-06-05T09:55:00.000Z",
+                        "quote": "The plumber came, the sink works",
+                        "ref": "msg:whatsapp|case-sink-1"
+                      }
+                    ]
                   }
                 }
               ]
