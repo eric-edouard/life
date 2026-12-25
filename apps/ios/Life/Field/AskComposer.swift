@@ -75,9 +75,6 @@ struct AskComposer<Plus: View>: View {
 
     /// The placeholder's ink: darker in light, where the bars' clear glass lets text behind it show through.
     private var promptOpacity: Double { colorScheme.composerPromptOpacity }
-    /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
-    /// and the thread's inset all reshape together, never the inner row alone inside a box that jumped.
-    @State private var isFocusShown = false
     @State private var isDictationShown = false
     @State private var arrivingWords: HeardWords?
     @State private var arrivalTask: Task<Void, Never>?
@@ -106,7 +103,7 @@ struct AskComposer<Plus: View>: View {
             if let problem = dictation.problem {
                 ComposerErrorCard {
                     run.problemLine(problem) {
-                        Motion.animate(Motion.keyboard) { run.fix(problem, text: text, focused: focused) }
+                        run.fix(problem, text: text, focused: focused)
                     }
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
@@ -230,10 +227,8 @@ struct AskComposer<Plus: View>: View {
                                 clear: !text.isEmpty && !isDictationShown
                                     ? {
                                         Haptics.play(.light)
-                                        Motion.animate(Motion.keyboard) {
-                                            text = ""
-                                            run.clearDictated()
-                                        }
+                                        text = ""
+                                        run.clearDictated()
                                     } : nil,
                                 hasAttachments: hasAttachments
                             )
@@ -309,7 +304,7 @@ struct AskComposer<Plus: View>: View {
         }
         .onChange(of: dictation.phase != .rest, initial: true) { _, isActive in
             if isActive {
-                Motion.animate(Motion.keyboard) { isDictationShown = true }
+                isDictationShown = true
             } else if isDictationShown {
                 hideDictationAfterFinalWords()
             }
@@ -321,9 +316,7 @@ struct AskComposer<Plus: View>: View {
             let previousDraft = (run.keptCaret?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard previousDraft.isEmpty else { return }
             arrivalTask?.cancel()
-            Motion.animate(Motion.keyboard) {
-                arrivingWords = HeardWords(previous: nil, current: words)
-            }
+            arrivingWords = HeardWords(previous: nil, current: words)
             scheduleArrivingWordsClear()
         }
         .onChange(of: dictation.problem) { _, problem in
@@ -334,7 +327,6 @@ struct AskComposer<Plus: View>: View {
                 arrivalTask?.cancel()
                 arrivingWords = nil
             }
-            Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
             if isFocused, !text.isEmpty {
                 run.setSelection(TextSelection(insertionPoint: text.endIndex))
             }
@@ -364,10 +356,8 @@ struct AskComposer<Plus: View>: View {
     }
 
     private func startDictation() {
-        Motion.animate(Motion.keyboard) {
-            isDictationShown = true
-            run.start(text: text, focused: focused)
-        }
+        isDictationShown = true
+        run.start(text: text, focused: focused)
     }
 
     // Keep both keys in the same slot. Inserting a new key while the bar changes height
@@ -440,7 +430,7 @@ struct AskComposer<Plus: View>: View {
         // While dictating with an empty draft, collapse to the sleek 1-row pill (waveform between × and keys)
         // even if the keyboard is open — matching ChatGPT's composer. With existing text, keep the text visible above.
         if isDictationShown && text.isEmpty { return false }
-        return Composer.isStacked(isFocused: isFocusShown, text: text)
+        return Composer.isStacked(isFocused: focused.wrappedValue, text: text)
     }
 
     /// Clears the one-shot arrival sweep after its reveal animation finishes.
@@ -457,12 +447,12 @@ struct AskComposer<Plus: View>: View {
         }
     }
 
-    /// Lets Dictating insert the final words before exposing the editor, then smoothly exits dictation so buttons
-    /// and any error card transition cleanly instead of blinking.
+    /// Lets Dictating insert the final words before exposing the editor, then smoothly exits dictation via
+    /// `motionState` so buttons and any error card transition cleanly instead of blinking.
     private func hideDictationAfterFinalWords() {
         Task { @MainActor in
             guard run.dictation.phase == .rest else { return }
-            Motion.animate(Motion.keyboard) { isDictationShown = false }
+            isDictationShown = false
         }
     }
 }

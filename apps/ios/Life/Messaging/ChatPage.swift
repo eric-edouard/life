@@ -98,46 +98,49 @@ struct ChatPage: View {
 
     var body: some View {
         // Stacked, so only what is inside comes and goes: the page's own background and composer never fade with it.
-        ZStack { content }
-            .background(Palette.bg.ignoresSafeArea())
-            .modifier(FollowsDraftReply(target: presentation.target))
-            .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
-            // Under the bar, or the composer would lose its own.
-            .accessibilityIdentifier(AID.chatPage)
-            .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
-            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                VStack(spacing: Metrics.Spacing.zero) {
-                    ChatComposer(target: presentation.target, review: $review)
-                    CompactTabsSlot(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
-                }
-                .padding(.top, Metrics.Spacing.l)
+        ZStack(alignment: .bottom) {
+            content
+            BottomTabBlurOverlay(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
+        }
+        .background(Palette.bg.ignoresSafeArea())
+        .modifier(FollowsDraftReply(target: presentation.target))
+        .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
+        // Under the bar, or the composer would lose its own.
+        .accessibilityIdentifier(AID.chatPage)
+        .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            VStack(spacing: Metrics.Spacing.zero) {
+                ChatComposer(target: presentation.target, review: $review)
+                CompactTabsSlot(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
             }
-            // Over the composer too, or it would cover the menu's foot.
-            .overlay { lifted }
-            .overlay {
-                if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
-            }
-            .transformPreference(ChatInteraction.self) {
-                [isTopLayer, isReviewing = focus != nil || review != nil] value in
-                if !isTopLayer { value = .idle } else if isReviewing { value = .reviewing }
-            }
-            .background { UIViewRefAnchor { [place] in place.pageView = $0 } }
-            .task {
-                page.isMessageVisible = { [place] in place.isVisible($0) }
-                // Back from another tab, or from another page of this chat: the store is still open.
-                guard !didOpen || !page.isOpen else { return }
-                didOpen = true
-                await page.open(around: presentation.around)
-                guard let around = presentation.around else { return }
-                if page.isMissing(around) { return door.swap(pageID, for: .ask(.evidence(around.description))) }
-                await land(on: around)
-            }
-            .task(id: pictureIDs) {
-                await parties.pictures.want(pictureIDs)
-            }
-            // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
-            .onDisappear { messaging.closePages(notIn: door.openChatTargets) }
-            .timesFirstRender("chatPage", ready: canDraw, rows: page.shown.count)
+            .padding(.top, Metrics.Spacing.l)
+        }
+        // Over the composer too, or it would cover the menu's foot.
+        .overlay { lifted }
+        .overlay {
+            if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
+        }
+        .transformPreference(ChatInteraction.self) {
+            [isTopLayer, isReviewing = focus != nil || review != nil] value in
+            if !isTopLayer { value = .idle } else if isReviewing { value = .reviewing }
+        }
+        .background { UIViewRefAnchor { [place] in place.pageView = $0 } }
+        .task {
+            page.isMessageVisible = { [place] in place.isVisible($0) }
+            // Back from another tab, or from another page of this chat: the store is still open.
+            guard !didOpen || !page.isOpen else { return }
+            didOpen = true
+            await page.open(around: presentation.around)
+            guard let around = presentation.around else { return }
+            if page.isMissing(around) { return door.swap(pageID, for: .ask(.evidence(around.description))) }
+            await land(on: around)
+        }
+        .task(id: pictureIDs) {
+            await parties.pictures.want(pictureIDs)
+        }
+        // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
+        .onDisappear { messaging.closePages(notIn: door.openChatTargets) }
+        .timesFirstRender("chatPage", ready: canDraw, rows: page.shown.count)
     }
 
     // MARK: Content

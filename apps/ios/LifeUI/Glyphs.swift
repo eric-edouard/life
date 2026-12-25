@@ -11,15 +11,19 @@ extension Glyph {
     /// text around it. `crop` keeps only the middle of its box (a mark drawn small inside its 24 grid, like `.open`), so a
     /// line of text keeps its height.
     @MainActor public static func image(_ mark: Mark, size: CGFloat = 22, crop: CGFloat? = nil) -> Image {
+        Image(uiImage: uiImage(mark, size: size, crop: crop))
+    }
+
+    @MainActor public static func uiImage(_ mark: Mark, size: CGFloat = 22, crop: CGFloat? = nil) -> UIImage {
         let key = ImageKey(mark: mark, size: size, crop: crop)
-        if let drawn = images[key] { return Image(uiImage: drawn) }
+        if let drawn = images[key] { return drawn }
         let renderer = ImageRenderer(
             content: Glyph(mark, size: size).frame(width: crop ?? size, height: crop ?? size).foregroundStyle(.black))
         renderer.scale = 3
-        guard let image = renderer.uiImage else { return Image(uiImage: UIImage()) }
+        guard let image = renderer.uiImage else { return UIImage() }
         let drawn = image.withRenderingMode(.alwaysTemplate)
         images[key] = drawn
-        return Image(uiImage: drawn)
+        return drawn
     }
 
     /// Each mark drawn once per size: a menu's body runs on every keystroke of the field it sits in.

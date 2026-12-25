@@ -241,7 +241,7 @@
   },
   "owner.background": {
     "description": "Bubble background: none, a palette name, or #RRGGBB/#RRGGBB (light/dark)",
-    "default": "tint",
+    "default": "#E3EFFA/#18405E",
     "choices": [
       "none",
       "tint",

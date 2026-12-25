@@ -4,6 +4,7 @@ import LifeWire
 import LifeUI
 import Sharing
 import SwiftUI
+import UIKit
 
 extension EnvironmentValues {
     /// Puts words in the persistent `AskField` and focuses it: his question to edit and send again, or the words he
@@ -162,12 +163,13 @@ struct AskField: View {
         owner == .thread && draftEdit == nil && messageTarget == nil && contextPrompt == nil && !isWorking
     }
 
-    /// Single unified animation key for all `AskField` chrome banners above `AskComposer`.
+    /// Single unified animation key for all `AskField` chrome banners & attachments above `AskComposer`.
     private struct ChromeMotionState: Equatable {
         let hasDraftEdit: Bool
         let messageTarget: FieldBar.Kind?
         let givenBackCount: Int
         let pendantNoticeID: UUID?
+        let attachmentIDs: [UUID]
     }
 
     private var chromeMotionState: ChromeMotionState {
@@ -175,7 +177,8 @@ struct AskField: View {
             hasDraftEdit: draftEdit != nil,
             messageTarget: messageTarget,
             givenBackCount: givenBack.wrappedValue.count,
-            pendantNoticeID: pendantNotice?.id
+            pendantNoticeID: pendantNotice?.id,
+            attachmentIDs: isAttaching ? attachments.map(\.id) : []
         )
     }
 
@@ -270,108 +273,68 @@ struct AskField: View {
         Task { @MainActor in isFocused.wrappedValue = true }
     }
 
-    /// The plus before the words: the system's menu of where a photo or file comes from (the camera, the screen he is on
-    /// while Developer tools' Screen capture in composer is on, his photos, his files), each with its mark.
+    /// The plus before the words: a standalone UIKit `UIButton` menu anchor over the Liquid Glass `+` disc so iOS 26
+    /// presents the contextual menu from the `+` button alone instead of morphing the entire enclosing `ComposerGlass`
+    /// pill into the popup menu.
     private var attachMenu: some View {
-        Menu {
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button {
-                    let (startPairing, startOwner, target) = (
-                        cards.pairing, owner, life.pairedLife
-                    )
-                    door.open(
-                        .camera { image in
-                            Task {
-                                do {
-                                    add(
-                                        [try await AskAttachment.photo(image)], pairing: startPairing,
-                                        owner: startOwner, target: target)
-                                } catch {
-                                    say(error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t add that photo")
+        let (startPairing, startOwner, target) = (cards.pairing, owner, life.pairedLife)
+        return Glyph(.plus, size: 20).foregroundStyle(Palette.fg)
+            .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+            .glassEffect(Glass.bar.interactive(), in: .circle)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .overlay {
+                AttachMenuButton(
+                    hasCamera: UIImagePickerController.isSourceTypeAvailable(.camera),
+                    hasCurrentScreen: settings.value?.isComposerScreenCaptureOn == true,
+                    onCamera: {
+                        door.open(
+                            .camera { image in
+                                Task {
+                                    do {
+                                        add(
+                                            [try await AskAttachment.photo(image)], pairing: startPairing,
+                                            owner: startOwner, target: target)
+                                    } catch {
+                                        say(error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t add that photo")
+                                    }
                                 }
-                            }
-                        }, zoom: .system)
-                } label: {
-                    Label {
-                        Text("Camera")
-                    } icon: {
-                        Glyph.image(.camera)
-                    }
-                }
-            }
-            if settings.value?.isComposerScreenCaptureOn == true {
-                currentScreenButton
-            }
-            Button {
-                let (startPairing, startOwner, target) = (
-                    cards.pairing, owner, life.pairedLife
-                )
-                door.open(
-                    .photos { photos in
-                        add(photos, pairing: startPairing, owner: startOwner, target: target)
-                    }, zoom: .system)
-            } label: {
-                Label {
-                    Text(PhoneCopy.photos)
-                } icon: {
-                    Glyph.image(.photo)
-                }
-            }
-            Button {
-                let (startPairing, startOwner, target) = (
-                    cards.pairing, owner, life.pairedLife
-                )
-                door.open(
-                    .filesPicker(types: [.item]) { result in
+                            }, zoom: .system)
+                    },
+                    onCurrentScreen: {
+                        // The menu closes first, so the picture is the screen he was on, not the menu.
                         Task {
-                            let urls: [URL]
-                            do { urls = try result.get() } catch {
-                                if error.isOutOfSpace { say(PhoneCopy.phoneIsFull) }
-                                return
-                            }
-                            let read = await AskAttachment.files(at: urls)
-                            add(read.attachments, pairing: startPairing, owner: startOwner, target: target)
-                            say(read, of: urls.count, orElse: "Couldn’t read all of those files")
+                            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                            add(
+                                [await AskAttachment.currentScreen()].compactMap(\.self), pairing: startPairing,
+                                owner: startOwner, target: target)
                         }
-                    }, zoom: .system)
-            } label: {
-                Label {
-                    Text("Files")
-                } icon: {
-                    Glyph.image(.clip)
-                }
+                    },
+                    onPhotos: {
+                        door.open(
+                            .photos { photos in
+                                add(photos, pairing: startPairing, owner: startOwner, target: target)
+                            }, zoom: .system)
+                    },
+                    onFiles: {
+                        door.open(
+                            .filesPicker(types: [.item]) { result in
+                                Task {
+                                    let urls: [URL]
+                                    do { urls = try result.get() } catch {
+                                        if error.isOutOfSpace { say(PhoneCopy.phoneIsFull) }
+                                        return
+                                    }
+                                    let read = await AskAttachment.files(at: urls)
+                                    add(read.attachments, pairing: startPairing, owner: startOwner, target: target)
+                                    say(read, of: urls.count, orElse: "Couldn’t read all of those files")
+                                }
+                            }, zoom: .system)
+                    }
+                )
             }
-        } label: {
-            Glyph(.plus, size: 20).foregroundStyle(Palette.fg)
-                .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                .glassEffect(Glass.bar.interactive(), in: .circle)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                .contentShape(.rect)
-        }
-        .menuOrder(.fixed)
-        .accessibilityLabel("Add photos or files")
-    }
-
-    /// Current screen: a picture of the screen he is on.
-    private var currentScreenButton: some View {
-        Button {
-            let (startPairing, startOwner, target) = (
-                cards.pairing, owner, life.pairedLife
-            )
-            // The menu closes first, so the picture is the screen he was on, not the menu.
-            Task {
-                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
-                add(
-                    [await AskAttachment.currentScreen()].compactMap(\.self), pairing: startPairing,
-                    owner: startOwner, target: target)
-            }
-        } label: {
-            Label {
-                Text("Current screen")
-            } icon: {
-                Glyph.image(.full)
-            }
-        }
+            .contentShape(.rect)
     }
 
     /// Takes what he picked and starts each upload at once — dropping completions whose
@@ -392,9 +355,7 @@ struct AskField: View {
         guard pairing == cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return false
         }
-        Motion.animate(Motion.keyboard) {
-            attachments.append(contentsOf: picked)
-        }
+        attachments.append(contentsOf: picked)
         let isChat = if case .chat = startOwner { true } else { false }
         picked.forEach { life.upload($0, for: target, isChat: isChat, chat: chat) }
         return true
@@ -430,5 +391,62 @@ struct AskField: View {
 
     private func say(_ title: String) {
         toasts.post(Toast(mark: .clip, title: title), about: .notice("share"), stay: .seconds(5))
+    }
+}
+
+private struct AttachMenuButton: UIViewRepresentable {
+    let hasCamera: Bool
+    let hasCurrentScreen: Bool
+    let onCamera: () -> Void
+    let onCurrentScreen: () -> Void
+    let onPhotos: () -> Void
+    let onFiles: () -> Void
+
+    final class Coordinator {
+        var hasCamera = false
+        var hasCurrentScreen = false
+        var onCamera: () -> Void = {}
+        var onCurrentScreen: () -> Void = {}
+        var onPhotos: () -> Void = {}
+        var onFiles: () -> Void = {}
+        var didBuildMenu = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.showsMenuAsPrimaryAction = true
+        button.backgroundColor = .clear
+        button.accessibilityLabel = "Add photos or files"
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.onCamera = onCamera
+        coordinator.onCurrentScreen = onCurrentScreen
+        coordinator.onPhotos = onPhotos
+        coordinator.onFiles = onFiles
+        guard
+            !coordinator.didBuildMenu
+                || coordinator.hasCamera != hasCamera
+                || coordinator.hasCurrentScreen != hasCurrentScreen
+        else { return }
+        coordinator.didBuildMenu = true
+        coordinator.hasCamera = hasCamera
+        coordinator.hasCurrentScreen = hasCurrentScreen
+        var actions: [UIAction] = []
+        if hasCamera {
+            actions.append(UIAction(title: "Camera", image: Glyph.uiImage(.camera)) { _ in coordinator.onCamera() })
+        }
+        if hasCurrentScreen {
+            actions.append(
+                UIAction(title: "Current screen", image: Glyph.uiImage(.full)) { _ in coordinator.onCurrentScreen() }
+            )
+        }
+        actions.append(UIAction(title: PhoneCopy.photos, image: Glyph.uiImage(.photo)) { _ in coordinator.onPhotos() })
+        actions.append(UIAction(title: "Files", image: Glyph.uiImage(.clip)) { _ in coordinator.onFiles() })
+        button.menu = UIMenu(children: actions)
     }
 }
