@@ -437,6 +437,7 @@ class App(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) {
             store.reads.dropOthers()
             store.files.dropOthers()
+            store.clipAudio.clear()
             store.homeGlance.clear()
             HomeWidget.refresh(getApplication())
         }
