@@ -203,7 +203,7 @@ class ChatsTest {
         assertEquals("cleared cursor must stop further requests", 2, asked.size)
 
         // Cyclic cursor (c2 -> c3 -> c2) with new rows stops once c2 repeats.
-        val cyclic = ChatListModel(api) { ChatListShape() }
+        val cyclic = ChatListModel(api, isArchived = false) { ChatListShape() }
         answers { before, _ ->
             when (before) {
                 null -> page(0..1, "c2")
