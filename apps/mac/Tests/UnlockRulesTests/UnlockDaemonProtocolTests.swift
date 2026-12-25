@@ -13,6 +13,8 @@ struct UnlockDaemonProtocolTests {
             let line = encoded.dropLast()
             #expect(UnlockDaemonProtocol.parseRequest(Data(line)) == action)
         }
+        #expect(UnlockDaemonProtocol.parseRequest(Data(" { \"action\" : \"reveal\" } ".utf8)) == .reveal)
+        #expect(UnlockDaemonProtocol.parseRequest(Data("{\"action\": \"return\"}".utf8)) == .pressReturn)
     }
 
     @Test("rejects invalid, extra-key, oversized, NUL, and non-UTF8 requests")
@@ -39,9 +41,11 @@ struct UnlockDaemonProtocolTests {
         let okLine = Data(UnlockDaemonProtocol.encodeReply(ok: true).dropLast())
         let failLine = Data(UnlockDaemonProtocol.encodeReply(ok: false).dropLast())
         #expect(UnlockDaemonProtocol.parseReply(okLine))
+        #expect(UnlockDaemonProtocol.parseReply(Data(" { \"ok\" : true } ".utf8)))
         #expect(!UnlockDaemonProtocol.parseReply(failLine))
         #expect(!UnlockDaemonProtocol.parseReply(Data()))
         #expect(!UnlockDaemonProtocol.parseReply(Data("{\"ok\":\"yes\"}".utf8)))
+        #expect(!UnlockDaemonProtocol.parseReply(Data("{\"ok\":true,\"extra\":1}".utf8)))
         #expect(!UnlockDaemonProtocol.parseReply(Data("garbage".utf8)))
     }
 
