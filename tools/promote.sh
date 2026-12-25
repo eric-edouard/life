@@ -162,14 +162,14 @@ release)
   # Only the agent the owner said "release" to runs this: his word is the approval of this tag's release-tags jobs
   # (his ruling, 21 Dec 2026). Bounded waits; a stop leaves the run pending on GitHub.
   V=$(jq -r .version "$COMMON/life-release/pending.json") || exit 1
-  print "Waiting for the $V tag, then approving its release-tags jobs until the run ends (up to ~4 h: run this in the background or with a long timeout). If this stops: tools/promote.sh release-approve $V"
-  cd $TRUSTED && bun "$R/scripts/release/release-run.ts" approve "$V" ;;
+  print "Releasing $V across macOS, Windows, Android and iOS TestFlight (waiting for tag & approving release-tags jobs; if stopped: tools/promote.sh release-approve $V)"
+  cd $TRUSTED && bun "$R/scripts/release/release-run.ts" approve "$V" --on-ready-step "$ST/promote.sh" ;;
 release-approve)
   # Resumes the approval of a release the owner said "release" for; never for a release he did not ask for.
   [[ $2 == v<->.<->.0 ]] || { print "usage: promote.sh release-approve vX.Y.0" >&2; exit 1 }
   ready || { print "could not prepare the production checkout" >&2; exit 1 }
   R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
-  cd $TRUSTED && bun "$R/scripts/release/release-run.ts" approve "$2" ;;
+  cd $TRUSTED && bun "$R/scripts/release/release-run.ts" approve "$2" --on-ready-step "$ST/promote.sh" ;;
 release-notes)
   (( $# >= 3 )) || { print "usage: promote.sh release-notes <version> <file> --audit safe --token <token>" >&2; exit 1 }
   NOTES_FILE=${3:A}

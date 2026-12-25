@@ -185,8 +185,10 @@ interface ApprovalIo {
   approve: (runId: number, environmentIds: number[]) => void;
   log: (line: string) => void;
   now: () => number;
+  onReady?: (reason: "completed" | "prepare") => void;
   readPendingDeployments: (runId: number) => PendingDeployment[];
   readRemoteTagDetails: (version: string) => RemoteTagDetails | undefined;
+  readRunJobs?: (runId: number) => RunJob[];
   readTagRuns: (version: string) => TagRun[];
   sleep: (ms: number) => Promise<void>;
 }
@@ -238,6 +240,18 @@ const approvePending = (io: ApprovalIo, run: TagRun): number => {
   return pending.length;
 };
 
+const notifyReady = (
+  io: Pick<ApprovalIo, "log" | "onReady">,
+  reason: "completed" | "prepare"
+): void => {
+  if (io.onReady === undefined) return;
+  try {
+    io.onReady(reason);
+  } catch (error: unknown) {
+    io.log(`Could not kick follow-up step (${reason}): ${String(error)}`);
+  }
+};
+
 /**
  * The owner said "release": approve every release-tags deployment of the tag's own run until the run completes.
  * Throws on a refusal or a timeout; GitHub hiccups are retried until the deadline.
@@ -258,6 +272,7 @@ const approveTagRun = async (
   io.log(`Tag ${version} on ${commit} carries the safe audit.`);
   const deadline = io.now() + limits.runWaitMs;
   let approved = 0;
+  let notifiedPrepare = false;
   for (;;) {
     try {
       const lookup = tagRunOf(io.readTagRuns(version), { commit, version });
@@ -273,7 +288,17 @@ const approveTagRun = async (
             `Approved ${count} ${RELEASE_ENVIRONMENT} job(s) of ${run.url ?? run.id}.`
           );
         }
+        if (
+          !notifiedPrepare &&
+          io.onReady !== undefined &&
+          io.readRunJobs !== undefined &&
+          isPrepareSucceeded(lookup, io.readRunJobs(run.id))
+        ) {
+          notifiedPrepare = true;
+          notifyReady(io, "prepare");
+        }
         if (run.status === "completed") {
+          notifyReady(io, "completed");
           return {
             approved,
             conclusion: run.conclusion ?? "unknown",
@@ -296,7 +321,16 @@ const approveTagRun = async (
   }
 };
 
-const realApprovalIo = (cwd: string): ApprovalIo => ({
+const kickStepDetached = (scriptPath: string): void => {
+  const child = Bun.spawn(["/bin/zsh", scriptPath, "step"], {
+    stderr: "ignore",
+    stdin: "ignore",
+    stdout: "ignore",
+  });
+  child.unref();
+};
+
+const realApprovalIo = (cwd: string, onReadyStep?: string): ApprovalIo => ({
   approve: (runId: number, environmentIds: number[]): void => {
     const res = execSyncResult(
       [
@@ -326,6 +360,13 @@ const realApprovalIo = (cwd: string): ApprovalIo => ({
     process.stdout.write(`${line}\n`);
   },
   now: (): number => clock().getTime(),
+  ...(onReadyStep !== undefined && onReadyStep !== ""
+    ? {
+        onReady: () => {
+          kickStepDetached(onReadyStep);
+        },
+      }
+    : {}),
   readPendingDeployments: (runId: number): PendingDeployment[] =>
     z
       .array(PendingDeploymentSchema)
@@ -342,20 +383,28 @@ const realApprovalIo = (cwd: string): ApprovalIo => ({
       ),
   readRemoteTagDetails: (version: string): RemoteTagDetails | undefined =>
     readRemoteTagDetailsIn(cwd, version),
+  readRunJobs: (runId: number): RunJob[] => readRunJobsIn(cwd, runId),
   readTagRuns: (version: string): TagRun[] => readTagRunsIn(cwd, version),
   sleep: (ms: number): Promise<void> => Bun.sleep(ms),
 });
 
 if (import.meta.main) {
-  const { positionals } = parseScriptArgs({
+  const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
-    usage: "usage: bun scripts/release/release-run.ts approve vX.Y.0",
+    options: { "on-ready-step": { type: "string" } },
+    usage:
+      "usage: bun scripts/release/release-run.ts approve vX.Y.0 [--on-ready-step <promote.sh>]",
   });
   const [action, version] = positionals;
   if (action !== "approve" || version === undefined) {
-    throw new Error("usage: bun scripts/release/release-run.ts approve vX.Y.0");
+    throw new Error(
+      "usage: bun scripts/release/release-run.ts approve vX.Y.0 [--on-ready-step <promote.sh>]"
+    );
   }
-  const result = await approveTagRun(realApprovalIo("."), version);
+  const result = await approveTagRun(
+    realApprovalIo(".", values["on-ready-step"]),
+    version
+  );
   process.stdout.write(
     `Release run ${result.runId} for ${version} ended: ${result.conclusion}; ${result.approved} release-tags job(s) approved.\n`
   );
