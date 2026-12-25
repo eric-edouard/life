@@ -81,6 +81,7 @@ import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.phone.CRASH_OUTBOX_DIR
 import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
 import com.ericedouard.life.settings.privacy.BackupKeys
@@ -164,6 +165,7 @@ class Store(private val context: Context) {
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
+        runCatching { File(context.noBackupFilesDir, CRASH_OUTBOX_DIR).deleteRecursively() }
         namedVoices.clear()
     }, left = ::left)
     val network = PhoneNetwork(context)
@@ -312,6 +314,7 @@ class Store(private val context: Context) {
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
+        runCatching { File(context.noBackupFilesDir, CRASH_OUTBOX_DIR).deleteRecursively() }
         namedVoices.clear()
     }
 
