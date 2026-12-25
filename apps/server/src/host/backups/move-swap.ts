@@ -12,6 +12,7 @@ import { pathInside } from "../../core/path-inside";
 import { EMBEDDED_T3_BASE, LIFE_STATE_DIR } from "../../core/paths";
 import { slashed } from "../../core/platform";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
+import { isEmpty } from "../setup/init";
 import type { Install } from "./restore";
 
 // Move swap & atomic rollback helpers for both parked-return swaps and fresh-install restores:
@@ -132,14 +133,18 @@ function restoreParkedStateDir(
   }
 }
 
-function moveVoiceEntries(fromDir: string, toDir: string): void {
+function moveVoiceEntries(
+  fromDir: string,
+  toDir: string,
+  renameFn: typeof renameSync = renameSync
+): void {
   for (const name of VOICE_FILES_TO_SWAP) {
     const src = join(fromDir, name);
     if (!existsSync(src)) {
       continue;
     }
     mkdirSync(toDir, { recursive: true });
-    whileBusy(() => renameSync(src, join(toDir, name)));
+    whileBusy(() => renameFn(src, join(toDir, name)));
   }
 }
 
@@ -181,12 +186,15 @@ export interface MoveSwapHandle {
  */
 export async function beginMoveSwap(
   install: Install,
-  parked: boolean
+  parked: boolean,
+  renameFn: typeof renameSync = renameSync
 ): Promise<MoveSwapHandle> {
   const preserved = preservedStatePathsOf(install.state);
   let voiceSupportDir: string | undefined;
 
   if (!parked) {
+    const hadArchive = !isEmpty(install.archive);
+    const hadData = !isEmpty(install.data);
     return {
       dispose: () => Promise.resolve(),
       parkVoice: (supportDir: string) => {
@@ -198,12 +206,12 @@ export async function beginMoveSwap(
           cleanVoiceEntries(voiceSupportDir);
         }
         cleanNonPreservedState(install.state, preserved);
-        if (existsSync(install.data)) {
+        if (!hadData && existsSync(install.data)) {
           whileBusy(() =>
             rmSync(install.data, { force: true, recursive: true })
           );
         }
-        if (existsSync(install.archive)) {
+        if (!hadArchive && existsSync(install.archive)) {
           whileBusy(() =>
             rmSync(install.archive, { force: true, recursive: true })
           );
@@ -217,6 +225,8 @@ export async function beginMoveSwap(
   const archiveAside = await stageBeside(install.archive);
   let voiceAside: Awaited<ReturnType<typeof stageBeside>> | undefined;
   let touchedVoice = false;
+  let stateParkDone = false;
+  let voiceParkDone = false;
 
   const dispose = async () => {
     await dataAside[Symbol.asyncDispose]();
@@ -227,10 +237,16 @@ export async function beginMoveSwap(
 
   const rollback = () => {
     if (touchedVoice && voiceAside && voiceSupportDir !== undefined) {
-      cleanVoiceEntries(voiceSupportDir);
+      // Only wipe target voice entries if parkVoice finished (so newly imported files may exist);
+      // on a mid-park failure, keep un-parked originals (e.g. audio/) untouched and move parked ones back.
+      if (voiceParkDone) {
+        cleanVoiceEntries(voiceSupportDir);
+      }
       moveVoiceEntries(voiceAside.path, voiceSupportDir);
     }
-    cleanNonPreservedState(install.state, preserved);
+    if (stateParkDone) {
+      cleanNonPreservedState(install.state, preserved);
+    }
     restoreParkedStateDir(stateAside.path, install.state);
     restoreSingleTarget(dataAside.path, "data", install.data);
     restoreSingleTarget(archiveAside.path, "archive", install.archive);
@@ -246,6 +262,7 @@ export async function beginMoveSwap(
       );
     }
     parkNonPreservedState(install.state, stateAside.path, preserved);
+    stateParkDone = true;
   } catch (error) {
     // Roll back anything already moved; only dispose staging dirs if rollback succeeded cleanly.
     let rolledBack = false;
@@ -268,9 +285,10 @@ export async function beginMoveSwap(
       }
       voiceSupportDir = supportDir;
       voiceAside = await stageBeside(supportDir);
-      // Mark touched BEFORE moving the first entry so a partial EBUSY failure still rolls back moved entries.
+      // Mark touched BEFORE moving the first entry so a partial EBUSY failure moves parked entries back without deleting un-parked originals.
       touchedVoice = true;
-      moveVoiceEntries(supportDir, voiceAside.path);
+      moveVoiceEntries(supportDir, voiceAside.path, renameFn);
+      voiceParkDone = true;
     },
     rollback,
   };

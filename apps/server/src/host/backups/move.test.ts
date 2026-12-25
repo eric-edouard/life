@@ -34,6 +34,7 @@ import {
   writeParkedState,
 } from "./move-lease";
 import { restoreFromMove } from "./move-restore";
+import { beginMoveSwap } from "./move-swap";
 import type { Install } from "./restore";
 
 const temps: string[] = [];
@@ -954,5 +955,99 @@ describe("restoreFromMove", () => {
     } finally {
       rmSync(join(MACHINE_DIR, "move-parked.json"), { force: true });
     }
+  });
+
+  test("fresh-install rollback never wipes a pre-existing occupied archive", async () => {
+    const cloud = makeTemp("life-cloud-archive-");
+    const repo = repositoryPathOf(cloud);
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, "config"), "{}", "utf8");
+    const lifeExport = makeTemp("life-exp-archive-");
+    makeFakeLifeExport(lifeExport, "fresh-data");
+
+    const machineDir = makeTemp("life-machine-archive-");
+    const targetRoot = makeTemp("life-target-archive-");
+    const install: Install = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    mkdirSync(install.archive, { recursive: true });
+    writeFileSync(
+      join(install.archive, "deleted-messages.sqlite"),
+      "precious-archive",
+      "utf8"
+    );
+    const { fakeExec } = makeFakeResticExec({
+      lifeExportDir: lifeExport,
+      validKey: "my-key",
+    });
+
+    await expect(
+      restoreFromMove(
+        { folder: cloud, key: "my-key" },
+        {
+          exec: fakeExec,
+          install,
+          isSetUp: () => false,
+          machineDir,
+          platform: "darwin",
+          resticBin: "restic",
+          restore: () =>
+            Promise.reject(new Error("archive holds other files: refused")),
+        }
+      )
+    ).rejects.toThrow(/refused/);
+
+    expect(
+      readFileSync(join(install.archive, "deleted-messages.sqlite"), "utf8")
+    ).toBe("precious-archive");
+  });
+
+  test("mid-parkVoice failure moves parked entries back without deleting un-parked audio/", async () => {
+    const targetRoot = makeTemp("life-mid-voice-");
+    const install: Install = {
+      archive: join(targetRoot, "archive"),
+      data: join(targetRoot, "data"),
+      state: join(targetRoot, "state"),
+    };
+    const voiceSupport = join(targetRoot, "voice");
+    mkdirSync(install.data, { recursive: true });
+    mkdirSync(install.archive, { recursive: true });
+    mkdirSync(install.state, { recursive: true });
+    mkdirSync(join(voiceSupport, "audio"), { recursive: true });
+    writeFileSync(join(voiceSupport, "archive.sqlite"), "voice-db", "utf8");
+    writeFileSync(
+      join(voiceSupport, "archive.sqlite-wal"),
+      "voice-wal",
+      "utf8"
+    );
+    writeFileSync(
+      join(voiceSupport, "audio", "clip.ogg"),
+      "precious-audio",
+      "utf8"
+    );
+
+    const swap = await beginMoveSwap(install, true, (from, to) => {
+      if (String(from).endsWith("archive.sqlite-wal")) {
+        throw new Error("simulated EACCES mid-parkVoice");
+      }
+      cpSync(from, to, { recursive: true });
+      rmSync(from, { force: true, recursive: true });
+    });
+
+    await expect(swap.parkVoice(voiceSupport)).rejects.toThrow(/EACCES/);
+    swap.rollback();
+    await swap.dispose();
+
+    expect(readFileSync(join(voiceSupport, "archive.sqlite"), "utf8")).toBe(
+      "voice-db"
+    );
+    expect(readFileSync(join(voiceSupport, "archive.sqlite-wal"), "utf8")).toBe(
+      "voice-wal"
+    );
+    expect(readFileSync(join(voiceSupport, "audio", "clip.ogg"), "utf8")).toBe(
+      "precious-audio"
+    );
   });
 });
