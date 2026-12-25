@@ -184,7 +184,7 @@ export function peerToolsOf(
               peerName: peer.name,
               replied: redacted,
             },
-            refs: [],
+            refs: peer.personRef ? [peer.personRef] : [],
           });
           markTurnHeard(agentService.db, s, "finished");
           closeOpenAssignment(agentService.db, s.id, { outcome: "replied" });
@@ -222,6 +222,7 @@ export function peerToolsOf(
           push: "good_moment",
           question: `Send this reply to ${peer.name}'s Life?`,
           recommended: "send",
+          ...(peer.personRef ? { subject: peer.personRef } : {}),
           title: `Reply to ${peer.name}'s Life`,
         });
         appendPeerExchange(

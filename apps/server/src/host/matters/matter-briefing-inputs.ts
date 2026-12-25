@@ -126,6 +126,7 @@ export function matterBriefingInputOf(
   return {
     shownUnder: {
       hiddenSources: [...hiddenSourcesNow()],
+      hiddenSubjects: vis.stamp,
       requestRefs: requests.map((r) => r.ref),
     },
     told: {
@@ -203,10 +204,11 @@ export async function writeMatterBriefingsNow({
 export function matterBriefingPartsOf(
   view: MatterView | undefined,
   open: readonly RequestForOwner[],
-  people: Pick<People, "partyOf"> & Partial<Pick<People, "canon" | "resolve">>
+  people: Pick<People, "partyOf"> & Partial<Pick<People, "canon" | "resolve">>,
+  visibility?: MatterBriefingVisibility
 ) {
   try {
-    const input = view && matterBriefingInputOf(view, open, people);
+    const input = view && matterBriefingInputOf(view, open, people, visibility);
     const briefing = input && readMatterBriefing(view.id, input);
     if (!briefing) {
       return {};

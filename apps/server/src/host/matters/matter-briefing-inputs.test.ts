@@ -242,6 +242,26 @@ test("excludes hidden people and hidden chat steps from matter briefing inputs",
     expect(input?.told.allowedRefs).not.toContain(
       "life:chat:whatsapp|secret_chat"
     );
+
+    // Pre-cached briefing is suppressed immediately on read when a hidden subject is added.
+    if (prevMarks === null) {
+      rmSync(marksPath, { force: true });
+    } else {
+      writeFileSync(marksPath, prevMarks);
+    }
+    await write();
+    expect((await read()).matterBriefing?.headline).toBe(
+      "One call, then the piano can move."
+    );
+    writeJson(marksPath, {
+      changed: [],
+      chats: { "chat:whatsapp|secret_chat": { hiddenInLife: true } },
+      filters: [],
+      people: { "person:rowan": { hiddenInLife: true } },
+      seq: 2,
+      sources: {},
+    });
+    expect((await read()).matterBriefing).toBeUndefined();
   } finally {
     if (prevMarks === null) {
       rmSync(marksPath, { force: true });

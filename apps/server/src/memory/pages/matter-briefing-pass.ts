@@ -45,7 +45,11 @@ export interface MatterBriefingInput {
     requests: ToldRequest[];
   };
   /** What decides whether a text written earlier may still show, never told. */
-  shownUnder: { hiddenSources: string[]; requestRefs: string[] };
+  shownUnder: {
+    hiddenSources: string[];
+    hiddenSubjects?: string;
+    requestRefs: string[];
+  };
 }
 
 const Words = z.string().trim();
@@ -76,6 +80,7 @@ const KeptBriefing = z.object({
   schemaVersion: z.literal(2),
   shownUnder: z.object({
     hiddenSources: z.array(z.string()),
+    hiddenSubjects: z.string().optional(),
     requestRefs: z.array(z.string()),
   }),
 });
@@ -135,6 +140,8 @@ export function readMatterBriefing(
   }
   if (
     !isSame(shownUnder.hiddenSources, input.shownUnder.hiddenSources) ||
+    (shownUnder.hiddenSubjects ?? "") !==
+      (input.shownUnder.hiddenSubjects ?? "") ||
     hasDeletedSince(new Date(kept.readAt))
   ) {
     return undefined;
