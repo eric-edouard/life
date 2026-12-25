@@ -184,6 +184,26 @@ export interface PluginTool {
   run: (args: Record<string, unknown>) => Promise<PluginToolAnswer>;
 }
 
+/** Validated read-only card draft returned by a plugin action's `propose()`. */
+export const PluginActionProposalSchema = z
+  .object({
+    confirmLabel: z.string().min(1).max(60).optional(),
+    details: z.string().min(1).max(2000).optional(),
+    summary: z.string().min(1).max(600),
+    title: z.string().min(1).max(120),
+  })
+  .strict();
+
+export type PluginActionProposal = z.infer<typeof PluginActionProposalSchema>;
+
+/** Card-gated action proposal contributed by a plugin (read-only; executes nothing). */
+export interface PluginAction {
+  description: string;
+  input?: Record<string, PluginToolParam>;
+  name: string;
+  propose: (args: Record<string, unknown>) => Promise<PluginActionProposal>;
+}
+
 /** Validates a plugin tool's return payload at the runtime boundary. */
 export function parsePluginToolAnswer(
   name: string,
@@ -204,6 +224,7 @@ export function parsePluginToolAnswer(
 
 /** Runtime module contract exported as `default` or `plugin` by a plugin's entry module. */
 export interface LifePlugin {
+  actions?: readonly PluginAction[];
   id: PluginId;
   name: string;
   payments?: PaymentsBackend;

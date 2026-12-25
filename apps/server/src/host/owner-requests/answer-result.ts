@@ -50,6 +50,7 @@ import {
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
+import { settlePluginApproval } from "../../plugins/plugin-state";
 import {
   addDirectoryEntryByHisWord,
   addOrganizationPersonByHisWord,
@@ -460,6 +461,14 @@ function createAnswerStepReporter(
   };
 }
 
+function settlePluginApprovalSafe(ref: string, options: readonly string[]) {
+  try {
+    settlePluginApproval(ref, options);
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "plugins.settle-approval" });
+  }
+}
+
 async function answer(
   ref: string,
   a: OwnerAnswer & { approvedEdit?: string },
@@ -593,6 +602,7 @@ async function answer(
     startAgent,
   }).finally(() => endCardSendInFlight(ref, answerId));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
+    settlePluginApprovalSafe(ref, asRead.options);
     if (
       known !== undefined &&
       doneSeenByOf(known) === "access" &&

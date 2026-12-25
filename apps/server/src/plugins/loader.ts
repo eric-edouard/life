@@ -19,6 +19,8 @@ import {
 } from "../wire/integration";
 import type {
   LifePlugin,
+  PluginAction,
+  PluginActionProposal,
   PluginCapability,
   PluginSource,
   PluginSourceKind,
@@ -28,6 +30,7 @@ import type {
 import {
   HoldingSchema,
   NewestSchema,
+  PluginActionProposalSchema,
   PluginManifest,
   PluginSourceKindSchema,
   PluginToolMetaSchema,
@@ -45,9 +48,18 @@ export interface RegisteredPluginTool {
   run: (args: Record<string, unknown>) => Promise<PluginToolAnswer>;
 }
 
+export interface RegisteredPluginAction {
+  description: string;
+  input: z.ZodObject;
+  name: string;
+  pluginId: string;
+  propose: (args: Record<string, unknown>) => Promise<PluginActionProposal>;
+}
+
 const EMPTY_TOOL_INPUT = z.object({}).strict();
 const activeSubprocesses = new Set<{ close: () => void }>();
 const pluginTools = new Map<string, RegisteredPluginTool>();
+const pluginActions = new Map<string, RegisteredPluginAction>();
 let exitHookRegistered = false;
 
 /** Registered read-only MCP tools contributed by loaded plugins. */
@@ -55,13 +67,18 @@ export const registeredPluginTools = (): readonly RegisteredPluginTool[] => [
   ...pluginTools.values(),
 ];
 
-/** Cleanly terminates all spawned out-of-process plugin child processes and clears registered plugin tools. */
+/** Registered read-only card-draft action proposals contributed by loaded plugins. */
+export const registeredPluginActions =
+  (): readonly RegisteredPluginAction[] => [...pluginActions.values()];
+
+/** Cleanly terminates all spawned out-of-process plugin child processes and clears registered plugin tools and actions. */
 export function closePlugins(): void {
   for (const handle of activeSubprocesses) {
     handle.close();
   }
   activeSubprocesses.clear();
   pluginTools.clear();
+  pluginActions.clear();
 }
 
 interface PluginLoadResult {
@@ -182,6 +199,44 @@ function parsePluginTools(raw: unknown): PluginTool[] {
   });
 }
 
+const isPluginActionShape = (
+  value: unknown
+): value is {
+  description?: unknown;
+  input?: unknown;
+  name?: unknown;
+  propose: (args: Record<string, unknown>) => unknown;
+} => isObject(value) && typeof value.propose === "function";
+
+function parsePluginActions(raw: unknown): PluginAction[] {
+  if (!Array.isArray(raw)) {
+    throw new TypeError("plugin actions must be an array");
+  }
+  if (raw.length > 20) {
+    throw new Error("plugin may declare at most 20 actions");
+  }
+  return raw.map((item) => {
+    if (!isPluginActionShape(item)) {
+      throw new TypeError(
+        "each plugin action must be an object with a propose() function"
+      );
+    }
+    const meta = PluginToolMetaSchema.parse({
+      description: item.description,
+      ...(item.input === undefined ? {} : { input: item.input }),
+      name: item.name,
+    });
+    const rawPropose = item.propose;
+    return {
+      description: meta.description,
+      ...(meta.input === undefined ? {} : { input: meta.input }),
+      name: meta.name,
+      propose: async (args) =>
+        PluginActionProposalSchema.parse(await rawPropose(args)),
+    };
+  });
+}
+
 function compileToolInput(input: PluginTool["input"]): z.ZodObject {
   if (input === undefined) {
     return EMPTY_TOOL_INPUT;
@@ -211,14 +266,14 @@ function compileToolInput(input: PluginTool["input"]): z.ZodObject {
 
 function preparePluginTools(
   pluginId: string,
-  tools: readonly PluginTool[]
+  tools: readonly PluginTool[],
+  seen: Set<string>
 ): RegisteredPluginTool[] {
   const prefix = pluginId.replaceAll("-", "_");
-  const seen = new Set<string>();
   const prepared: RegisteredPluginTool[] = [];
   for (const tool of tools) {
     const name = `${prefix}_${tool.name}`;
-    if (pluginTools.has(name) || seen.has(name)) {
+    if (pluginTools.has(name) || pluginActions.has(name) || seen.has(name)) {
       throw new Error(`plugin tool "${name}" is already registered`);
     }
     seen.add(name);
@@ -228,6 +283,30 @@ function preparePluginTools(
       name,
       pluginId,
       run: tool.run,
+    });
+  }
+  return prepared;
+}
+
+function preparePluginActions(
+  pluginId: string,
+  actions: readonly PluginAction[],
+  seen: Set<string>
+): RegisteredPluginAction[] {
+  const prefix = pluginId.replaceAll("-", "_");
+  const prepared: RegisteredPluginAction[] = [];
+  for (const action of actions) {
+    const name = `${prefix}_${action.name}`;
+    if (pluginTools.has(name) || pluginActions.has(name) || seen.has(name)) {
+      throw new Error(`plugin action "${name}" is already registered`);
+    }
+    seen.add(name);
+    prepared.push({
+      description: action.description,
+      input: compileToolInput(action.input),
+      name,
+      pluginId,
+      propose: action.propose,
     });
   }
   return prepared;
@@ -250,11 +329,14 @@ function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
       "plugin payments must provide between, readSync and integration"
     );
   }
+  const actions =
+    raw.actions === undefined ? undefined : parsePluginActions(raw.actions);
   const source =
     raw.source === undefined ? undefined : parsePluginSource(raw.source);
   const tools =
     raw.tools === undefined ? undefined : parsePluginTools(raw.tools);
   return {
+    ...(actions === undefined ? {} : { actions }),
     id: expectedId,
     name: raw.name,
     ...(raw.payments === undefined ? {} : { payments: raw.payments }),
@@ -280,6 +362,7 @@ function assertDeclaredCapabilities(
   }
   const allowed = new Set<PluginCapability>(manifest.capabilities);
   const attempted: PluginCapability[] = [];
+  if (plugin.actions !== undefined) attempted.push("actions");
   if (plugin.payments !== undefined) attempted.push("payments");
   if (plugin.source !== undefined) attempted.push("source");
   if (plugin.tools !== undefined) attempted.push("tools");
@@ -288,6 +371,33 @@ function assertDeclaredCapabilities(
     throw new Error(
       `plugin "${manifest.id}" registers undeclared capability: ${undeclared.join(", ")}`
     );
+  }
+}
+
+function registerLoadedPlugin(
+  plugin: LifePlugin,
+  preparedTools: readonly RegisteredPluginTool[],
+  preparedActions: readonly RegisteredPluginAction[],
+  handle: { close: () => void } | undefined
+): void {
+  if (plugin.payments !== undefined) {
+    registerPaymentsBackend(plugin.id, plugin.payments);
+  }
+  if (plugin.source !== undefined) {
+    registerSource(descriptorOf(plugin.id, plugin.source));
+  }
+  for (const tool of preparedTools) {
+    pluginTools.set(tool.name, tool);
+  }
+  for (const action of preparedActions) {
+    pluginActions.set(action.name, action);
+  }
+  if (handle !== undefined) {
+    activeSubprocesses.add(handle);
+    if (!exitHookRegistered) {
+      exitHookRegistered = true;
+      process.once("exit", closePlugins);
+    }
   }
 }
 
@@ -333,27 +443,17 @@ async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
   try {
     const plugin = asLifePlugin(raw, manifest.id);
     assertDeclaredCapabilities(manifest, plugin);
+    const seenNames = new Set<string>();
     const preparedTools =
       plugin.tools === undefined
         ? []
-        : preparePluginTools(plugin.id, plugin.tools);
+        : preparePluginTools(plugin.id, plugin.tools, seenNames);
+    const preparedActions =
+      plugin.actions === undefined
+        ? []
+        : preparePluginActions(plugin.id, plugin.actions, seenNames);
     configureFn?.({ dataDir, settings: resolvedSettings });
-    if (plugin.payments !== undefined) {
-      registerPaymentsBackend(plugin.id, plugin.payments);
-    }
-    if (plugin.source !== undefined) {
-      registerSource(descriptorOf(plugin.id, plugin.source));
-    }
-    for (const tool of preparedTools) {
-      pluginTools.set(tool.name, tool);
-    }
-    if (handle !== undefined) {
-      activeSubprocesses.add(handle);
-      if (!exitHookRegistered) {
-        exitHookRegistered = true;
-        process.once("exit", closePlugins);
-      }
-    }
+    registerLoadedPlugin(plugin, preparedTools, preparedActions, handle);
     return plugin.id;
   } catch (error) {
     handle?.close();
@@ -376,8 +476,11 @@ export async function loadPlugins(
 
   let dirs: string[];
   let disabled: Set<string>;
+  let pendingApproval: Set<string>;
   try {
-    disabled = new Set(readPluginState(dir).disabled);
+    const state = readPluginState(dir);
+    disabled = new Set(state.disabled);
+    pendingApproval = new Set(Object.keys(state.pendingApproval ?? {}));
     const entries = readdirSync(dir, { withFileTypes: true }).toSorted((a, b) =>
       a.name.localeCompare(b.name)
     );
@@ -398,6 +501,12 @@ export async function loadPlugins(
   }
 
   for (const dirName of dirs) {
+    if (pendingApproval.has(dirName)) {
+      const reason = "pending approval";
+      log("plugins.skip", { dir: dirName, reason });
+      skipped.push({ dir: dirName, reason });
+      continue;
+    }
     if (disabled.has(dirName)) {
       const reason = "disabled";
       log("plugins.skip", { dir: dirName, reason });
