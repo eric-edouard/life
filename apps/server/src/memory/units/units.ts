@@ -265,14 +265,12 @@ export const isLifeOutput = (
   (kindOf(m.source) === "mail" && isLifeMail(m.sender, m.chatName ?? "")) ||
   isAutomationTestRow(m.id);
 
-export { callSpanOf } from "./call-line";
 export { LIFE_MAIL } from "./life-mail";
 export {
   SaveOwnerWordsToMemoryInput,
   isSavedLineRef,
   savedLineRefOf,
 } from "./told-life";
-export { turnsWithDeletedTwin } from "./twin-deletions";
 export { dayUnitId } from "./unit-ids";
 
-export { readLiveUnits, readUnitDays } from "./read-units";
+export { readUnitDays } from "./read-units";

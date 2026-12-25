@@ -7,6 +7,7 @@ import {
   readNamingQueue,
   voiceKey,
 } from "../../voice-server/voice-server-speakers";
+import type { VoiceTurn } from "../../voice-server/voice-turns";
 import { turnRef } from "../../voice-server/voice-turns";
 import { wordsOf } from "../pages/page-format";
 import { exchangesOf } from "../people/exchanges";
@@ -26,8 +27,17 @@ import {
 import { readCallsToday } from "../runs/run-log";
 import { isLocked } from "../store/memory-lock";
 import { READ_REPLIES } from "../store/memory-paths";
+import type { Built } from "../units/units";
 import { voiceOfKey } from "../units/voice-units";
-import type { RecentVoice } from "./arrival-intake";
+
+/** What arrival intake reads of voice from one read-only pass over the watcher's store (`readRecentVoice`). */
+export interface RecentVoice {
+  built: Built[];
+  /** The conversations the voice server has closed (`closedConversations`). */
+  closed: ReadonlySet<string>;
+  /** Each unit's turns, by unit id: who spoke and when, as the same read saw them. */
+  turns: ReadonlyMap<string, VoiceTurn[]>;
+}
 
 // The voice naming on arrival (docs/glossary.md, "voice naming"): the watcher's daytime pass of the night's voice naming,
 // his yes of 21 Nov 2026 to a third daytime model step. It asks during a conversation (a voice group said

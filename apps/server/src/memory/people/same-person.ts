@@ -1,6 +1,6 @@
 import { nameKey } from "../identity/unit-names";
 import { latestInUseOf } from "../refs/ref-kinds";
-import type { People } from "./read-people";
+import type { People } from "./people-types";
 
 // The likely matches the folds leave (life#727): a guess Life uses and someone else going by its whole name, or someone
 // he knows whom Life already knows by the guess's name, never joined by a fact. Asked as one card ("Are these the same

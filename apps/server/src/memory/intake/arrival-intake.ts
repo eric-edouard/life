@@ -1,7 +1,6 @@
 import { daysBefore } from "../../core/clock";
 import { firstNameOf, ownerIn } from "../../records/people-file";
 import { readStore, withStore } from "../../voice-server/voice-store";
-import type { VoiceTurn } from "../../voice-server/voice-turns";
 import type { Truth } from "../identity/read-truth";
 import { closedConversations } from "../observations/extract";
 import { dayStart } from "../time/zone-store";
@@ -11,6 +10,7 @@ import { voiceUnitId } from "../units/unit-ids";
 import { applyRules } from "../units/unit-rules";
 import type { Built } from "../units/units";
 import { turnsByDayOf } from "../units/voice-units";
+import type { RecentVoice } from "./voice-naming-on-arrival";
 
 // Stage 0 deterministic arrival intake helpers shared by watch, archive, cli,
 // voice naming on arrival, and the matter observer.
@@ -46,15 +46,6 @@ export function readableVoiceOf(
   );
 }
 
-/** What arrival intake reads of voice from one read-only pass over the watcher's store (`readRecentVoice`). */
-export interface RecentVoice {
-  built: Built[];
-  /** The conversations the voice server has closed (`closedConversations`). */
-  closed: ReadonlySet<string>;
-  /** Each unit's turns, by unit id: who spoke and when, as the same read saw them. */
-  turns: ReadonlyMap<string, VoiceTurn[]>;
-}
-
 /**
  * The voice units of yesterday and today as gather builds them (code rules applied, chapter units left out),
  * the conversations the voice server has closed, and each unit's turns, all from one read-only read of the
@@ -81,4 +72,5 @@ export const readRecentVoice = (
   }, readStore);
 
 export { HOME_ARRIVAL, readHomeArrival } from "./arrival-home";
+export type { RecentVoice } from "./voice-naming-on-arrival";
 export { nameVoicesOnArrival } from "./voice-naming-on-arrival";
