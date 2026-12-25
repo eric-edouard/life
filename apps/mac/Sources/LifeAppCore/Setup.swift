@@ -190,7 +190,7 @@ public final class Setup {
     // Move Life between computers (`Setup+Move.swift`).
     public internal(set) var moveSources: [MoveSource] = []
     public internal(set) var moveSourcesLoaded = false
-    public var moveMode: MoveMode = .arrive
+    public var moveMode: MoveMode?
     public var moveFolder = ""
     public var moveKey = ""
     public internal(set) var moveBusy: MoveBusyState?
@@ -341,8 +341,9 @@ public final class Setup {
             if target == .voice, let info = supervisor.info, let key = Self.unsavedKeyPage(info) {
                 (target, afterKey) = (key, .voice)
             }
+            if target == .move { moveMode = nil }
             if supervisor.info?.started != true {
-                if !fullDiskAccess, let target, target != .computer {
+                if !fullDiskAccess, let target, target != .computer, target != .move {
                     closingState = nil
                     explicit = nil
                     inSourceFlow = false

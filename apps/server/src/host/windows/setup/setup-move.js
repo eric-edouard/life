@@ -31,6 +31,7 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  *   S: MoveUiState,
  *   command: (args: string[], input?: string) => Promise<{ code: number, error?: string, out: string }>,
  *   draw: () => void,
+ *   nextStepAfterRestore: () => string,
  *   readApp: () => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>
  * }} MoveActionDeps
@@ -148,9 +149,11 @@ export function welcomeMoveHtml(S) {
  */
 export function movePageHtml(S) {
   const mode =
-    S.app?.moveParked === true
-      ? "resting"
-      : (S.moveMode ?? (S.app?.started === true ? "leave" : "arrive"));
+    S.moveMode === "arrive"
+      ? "arrive"
+      : S.app?.moveParked === true
+        ? "resting"
+        : (S.moveMode ?? (S.app?.started === true ? "leave" : "arrive"));
 
   if (mode === "resting") {
     const busy = S.moveBusy === "resuming";
@@ -229,8 +232,14 @@ export function movePageHtml(S) {
   const canRestore =
     selected.trim().length > 0 && (S.moveKey ?? "").trim().length > 0;
 
+  const backToResting =
+    S.app?.moveParked === true && !busy
+      ? `<div class="chips chips-start"><button type="button" class="chip sm quiet" data-move-open="resting">Back to resting screen</button></div>`
+      : "";
+
   return `${mark()}<h2 class="q">Move your Life here</h2>
     <p class="lead">Life brings back your memory, archive and voice recordings from your encrypted backup, then walks you through only what belongs to this PC.</p>
+    ${backToResting}
     ${busy ? `${movePictureHtml("arrive", pct)}${stageListHtml(ARRIVE_STAGES, stage)}` : sourceCards}
     ${
       busy
@@ -269,7 +278,14 @@ function parseMoveJson(out) {
  * Creates the Windows Move Life actions wired to `command`, `readApp`, `readState`, `draw`.
  * @param {MoveActionDeps} deps
  */
-export function createMoveActions({ command, draw, readApp, readState, S }) {
+export function createMoveActions({
+  command,
+  draw,
+  nextStepAfterRestore,
+  readApp,
+  readState,
+  S,
+}) {
   /**
    * @param {string | undefined} [extraFolder]
    * @param {{ silent?: boolean }} [opts]
@@ -367,8 +383,11 @@ export function createMoveActions({ command, draw, readApp, readState, S }) {
       }
       await readApp();
       await readState();
+      S.moveMode = undefined;
       S.explicitStep = "";
       S.current = "pair";
+      sessionStorage.removeItem("explicitStep");
+      sessionStorage.setItem("step", "pair");
     } finally {
       S.moveBusy = "";
       draw();
@@ -411,9 +430,13 @@ export function createMoveActions({ command, draw, readApp, readState, S }) {
       S.moveKey = "";
       await readApp();
       await readState();
-      // Hand off to existing onboarding pages — restored steps are automatically skipped (Pick #3 B).
+      // Hand off to existing onboarding pages after welcome — restored steps are skipped automatically (Pick #3 B).
+      const nextStep = nextStepAfterRestore();
+      S.moveMode = undefined;
       S.explicitStep = "";
-      S.current = "ai";
+      S.current = nextStep;
+      sessionStorage.removeItem("explicitStep");
+      sessionStorage.setItem("step", nextStep);
     } finally {
       clearInterval(timer);
       S.moveBusy = "";

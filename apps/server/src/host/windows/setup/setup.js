@@ -423,7 +423,14 @@ const messaging = messagingStep({
     question: whatsappQuestion(whatsapp.view),
   }),
 });
-const move = createMoveActions({ command, draw, readApp, readState, S });
+const move = createMoveActions({
+  command,
+  draw,
+  nextStepAfterRestore: () => live().find((id) => id !== "computer") ?? "pair",
+  readApp,
+  readState,
+  S,
+});
 const STEPS_UI = createStepsUI({
   ...stepContext,
   computerScreenPage: computerScreen.page,
@@ -1127,8 +1134,12 @@ async function start() {
       await readAgents(true);
     }
   }
-  // A finished install (the tray's "Set up Life…") opens on the closing screen; "Pair an app…" names its step.
-  if (
+  // Parked computer always opens on the resting Move screen; otherwise a finished install opens on the closing screen.
+  if (S.app?.moveParked === true) {
+    S.done = false;
+    S.explicitStep = "move";
+    S.current = "move";
+  } else if (
     !pairing &&
     !accounts &&
     (sessionStorage.getItem("explicitStep") ?? "") === "" &&

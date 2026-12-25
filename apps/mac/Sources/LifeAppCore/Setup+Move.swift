@@ -142,8 +142,9 @@ extension Setup {
         await supervisor.refresh()
         await readSettings(refreshVoice: false)
         explicit = nil
-        // Jump into existing onboarding — restored steps are skipped automatically.
-        jump(to: live.first ?? .pair)
+        moveMode = nil
+        // Jump into existing onboarding after welcome — restored steps are skipped automatically (Pick #3 B).
+        jump(to: live.first { $0 != .computer } ?? .pair)
         return true
     }
 }

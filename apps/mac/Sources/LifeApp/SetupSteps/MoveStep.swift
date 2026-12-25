@@ -28,8 +28,10 @@ struct MoveStep: View {
     ]
 
     private var effectiveMode: MoveMode {
+        if setup.moveMode == .arrive { return .arrive }
         if setup.supervisor.info?.moveParked == true { return .resting }
-        return setup.moveMode
+        if let explicit = setup.moveMode { return explicit }
+        return setup.supervisor.info?.started == true ? .leave : .arrive
     }
 
     var body: some View {
@@ -144,6 +146,11 @@ struct MoveStep: View {
                 Part(at: 3) { MovePictureView(isLeaving: false, progress: pct) }
                 Part(at: 4) { MoveStageListView(stages: Self.arriveStages, current: setup.moveStage) }
             } else {
+                if setup.supervisor.info?.moveParked == true {
+                    QuietChip(words: "Back to resting screen") {
+                        setup.moveMode = .resting
+                    }
+                }
                 Part(at: 3) { sourcesSection }
                 Part(at: 4) { unlockSection }
                 if setup.moveErrorCode == "active_elsewhere" {

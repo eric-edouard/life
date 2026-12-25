@@ -758,12 +758,15 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.openStep !== undefined && data.openStep !== "") {
+      if (data.openStep === "move") {
+        S.moveMode = undefined;
+      }
       openExplicitStep(data.openStep);
       if (data.openStep === "backup") {
         void actions.readFolders();
       } else if (data.openStep === "langs") {
         void actions.readVoiceKey().then(draw);
-      } else if (data.openStep === "move") {
+      } else if (data.openStep === "move" && S.app?.started !== true) {
         void ctx.move?.discover();
       }
       return;
