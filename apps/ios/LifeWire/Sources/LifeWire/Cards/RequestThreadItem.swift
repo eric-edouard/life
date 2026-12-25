@@ -265,7 +265,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
             case unknown
         }
         private enum CodingKeys: String, CodingKey {
-            case kind, since, estimateMs, running, doing, matter, provider, matterStatus, activity, waitReason,
+            case kind, since, estimateMs, running, doing, matter, provider, matterStatus, activity, waiting,
                 waitUntil
             case subject = "title"
         }
@@ -285,8 +285,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         /// Current Matter status when known (`open`, `waiting_on_someone`, `closed`, etc.).
         public var matterStatus: String?
         public var activity: String?
-        /// Readable wait reason when the assignment paused with an explicit wait.
-        public var waitReason: String?
+        /// Whether the assignment paused with an explicit wait.
+        public var waiting: Bool?
         /// Next scheduled check instant for an explicit wait.
         public var waitUntil: Date?
 
@@ -316,19 +316,12 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
             }
         }
 
-        /// Plain subtitle for an explicit wait: next check time first when in the future, plus the wait reason when
-        /// it adds detail beyond the row title.
+        /// Plain one-line subtitle for an explicit wait: next check time when in the future, else "Waiting".
         private func waitLine(at now: Date?, calendar: Calendar) -> String? {
-            let reason = waitReason?.wordsOrNil.flatMap { $0 == title ? nil : $0 }
-            let check = now.flatMap { current in
-                waitUntil.flatMap { Self.nextCheckText($0, now: current, calendar: calendar) }
+            if let now, let until = waitUntil, let check = Self.nextCheckText(until, now: now, calendar: calendar) {
+                return check
             }
-            switch (check, reason) {
-            case let (check?, reason?): return "\(check) · \(reason)"
-            case let (check?, nil): return check
-            case let (nil, reason?): return reason
-            case (nil, nil): return waitReason?.wordsOrNil != nil || (now == nil && waitUntil != nil) ? "Waiting" : nil
-            }
+            return waiting == true || (now == nil && waitUntil != nil) ? "Waiting" : nil
         }
 
         private static func nextCheckText(_ until: Date, now: Date, calendar: Calendar) -> String? {

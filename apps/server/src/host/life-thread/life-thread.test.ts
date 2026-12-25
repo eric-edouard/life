@@ -450,7 +450,7 @@ it("handed work carries a readable title and explicit wait details even without 
     [at]
   );
   db.run(
-    "update assignment set wait_reason = 'Waiting for the build to land', wait_until = ?, wait_is_default = 0 where id = 'asg_p'",
+    "update assignment set wait_reason = 'Tell him when entry_0123456789ab is live: T3 98765432', wait_until = ?, wait_is_default = 0 where id = 'asg_p'",
     [waitUntil]
   );
   db.run(
@@ -465,24 +465,43 @@ it("handed work carries a readable title and explicit wait details even without 
     items: z.array(
       z.object({
         handed: z.array(
-          z.object({
-            doing: z.string().nullable(),
-            running: z.boolean(),
-            title: z.string().optional(),
-            waitReason: z.string().optional(),
-            waitUntil: z.string().optional(),
-          })
+          z
+            .object({
+              doing: z.string().nullable(),
+              running: z.boolean(),
+              title: z.string().optional(),
+              waiting: z.boolean().optional(),
+              waitUntil: z.string().optional(),
+            })
+            .strict()
         ),
       })
     ),
   });
-  const readHanded = async () =>
-    HandedPage.parse(await readLifeConversation()).items[0]?.handed[0];
+  const readHanded = async () => {
+    const raw = (await readLifeConversation()) as {
+      items: Array<{ handed: Array<Record<string, unknown>> }>;
+    };
+    expect(raw.items[0]?.handed[0]).not.toHaveProperty("waitReason");
+    return HandedPage.parse({
+      items: raw.items.map((item) => ({
+        handed: item.handed.map(
+          ({ doing, running, title, waiting, waitUntil: until }) => ({
+            doing,
+            running,
+            ...(title === undefined ? {} : { title }),
+            ...(waiting === undefined ? {} : { waiting }),
+            ...(until === undefined ? {} : { waitUntil: until }),
+          })
+        ),
+      })),
+    }).items[0]?.handed[0];
+  };
   expect(await readHanded()).toMatchObject({
     doing: null,
     running: false,
     title: "Watching for the fix to go live",
-    waitReason: "Waiting for the build to land",
+    waiting: true,
     waitUntil,
   });
   // Explicit agent name takes priority over the quiet line.
@@ -493,13 +512,13 @@ it("handed work carries a readable title and explicit wait details even without 
     "update assignment set wait_reason = 'first turn', wait_is_default = 0 where id = 'asg_p'"
   );
   const firstTurn = await readHanded();
-  expect(firstTurn?.waitReason).toBeUndefined();
+  expect(firstTurn?.waiting).toBeUndefined();
   expect(firstTurn?.waitUntil).toBeUndefined();
   db.run(
     "update assignment set wait_reason = 'default wait: idle', wait_is_default = 1 where id = 'asg_p'"
   );
   const defaultWait = await readHanded();
-  expect(defaultWait?.waitReason).toBeUndefined();
+  expect(defaultWait?.waiting).toBeUndefined();
   expect(defaultWait?.waitUntil).toBeUndefined();
 });
 

@@ -249,8 +249,8 @@ data class Handed(
     val matter: String? = null,
     val matterStatus: String? = null,
     val activity: String? = null,
-    /** Readable wait reason when paused with an explicit wait. */
-    val waitReason: String? = null,
+    /** Whether the assignment paused with an explicit wait. */
+    val waiting: Boolean = false,
     /** Next scheduled check instant for an explicit wait. */
     val waitUntil: WireInstant? = null,
     val since: WireInstant? = null,
@@ -311,16 +311,8 @@ data class Handed(
     }
 
     private fun waitLine(now: Instant, zone: java.time.ZoneId): String? {
-        val rawReason = waitReason?.trim()?.ifEmpty { null }
-        val reason = rawReason?.takeUnless { it == title }
         val check = waitUntil?.takeIf { it.isAfter(now) }?.let { nextCheckText(it, now, zone) }
-        return when {
-            check != null && reason != null -> "$check · $reason"
-            check != null -> check
-            reason != null -> reason
-            rawReason != null -> "Waiting"
-            else -> null
-        }
+        return check ?: if (waiting) "Waiting" else null
     }
 
     private fun nextCheckText(until: Instant, now: Instant, zone: java.time.ZoneId): String {

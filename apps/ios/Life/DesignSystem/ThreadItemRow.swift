@@ -91,8 +91,7 @@ struct ThreadItemRow<Detail: View>: View {
                 // Past the default text sizes both wrap whole, so no words are cut.
                 Text(title).font(isOpen ? .header : .rowTitle).multilineTextAlignment(.leading)
                     .lineLimit(isOpen || isLargeText ? nil : 2)
-                // Queued/waiting handed rows can carry a readable reason and check time (up to 2 lines); other subtitles stay on 1 line.
-                lineView.lineLimit(isLargeText ? nil : (state == .queued ? 2 : 1))
+                lineView.lineLimit(isLargeText ? nil : 1)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

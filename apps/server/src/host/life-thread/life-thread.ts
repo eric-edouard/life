@@ -417,9 +417,9 @@ export const threadErrorOf = (
 const storedRefsOf = (e: Pick<ThreadEntryRow, "refs">) =>
   JSON.parse(e.refs) as string[];
 
-/** Readable wait reason and wake time when an open assignment set an explicit wait (never internal defaults). */
+/** Explicit wait state and next wake time when an open assignment paused intentionally (never internal defaults or raw wake memos). */
 function explicitWaitOf(s: ReturnType<typeof assignmentOf>): {
-  waitReason?: string;
+  waiting?: true;
   waitUntil?: string;
 } {
   if (!s || s.closed_at !== null || s.wait_is_default === 1) {
@@ -429,15 +429,16 @@ function explicitWaitOf(s: ReturnType<typeof assignmentOf>): {
   if (rawReason === "first turn" || rawReason.startsWith("default wait:")) {
     return {};
   }
-  const waitReason =
-    rawReason === "" ? undefined : clippedLineOf(rawReason, 120);
   const rawUntil = s.wait_until?.trim() ?? "";
   const waitUntil =
     rawUntil !== "" && Number.isFinite(Date.parse(rawUntil))
       ? rawUntil
       : undefined;
+  if (rawReason === "" && waitUntil === undefined) {
+    return {};
+  }
   return {
-    ...(waitReason === undefined ? {} : { waitReason }),
+    waiting: true,
     ...(waitUntil === undefined ? {} : { waitUntil }),
   };
 }
@@ -529,7 +530,6 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
           a?.name?.trim(),
           line?.doing,
           s?.said?.trim(),
-          wait.waitReason,
         ].find((v) => v !== undefined && v !== "");
         const provider = driverOfAssignment(db, h.assignment_id, choices);
         return {
