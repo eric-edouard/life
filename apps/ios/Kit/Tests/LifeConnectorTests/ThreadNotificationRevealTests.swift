@@ -130,7 +130,7 @@ private func entryJSON(
             .status("Agent run failed"),
             nil,
         ])
-    // Explicit wait without a Matter shows its readable title, next check time, and wait reason.
+    // Explicit wait without a Matter shows its title and one clean next-check line (never internal wait memos).
     let waitJSON = """
         {
           "items": [{
@@ -139,8 +139,12 @@ private func entryJSON(
             "handed": [{
               "kind": "other", "running": false, "matter": null,
               "title": "Watching for the fix to go live",
-              "waitReason": "Waiting for the tapped-answer fix to be merged",
+              "waiting": true,
               "waitUntil": "2026-12-25T16:30:00Z"
+            }, {
+              "kind": "other", "running": false, "matter": null,
+              "title": "Waiting on reply",
+              "waiting": true
             }],
             "reactions": [], "refs": []
           }]
@@ -148,15 +152,17 @@ private func entryJSON(
         """
     let waitRead = try ThreadRead.parsed(waitJSON)
     let waitHanded = try #require(waitRead.entries.first?.handed.first)
+    let eventWaitHanded = try #require(waitRead.entries.first?.handed.last)
     #expect(waitHanded.title == "Watching for the fix to go live")
     var utc = Calendar(identifier: .gregorian)
     utc.timeZone = TimeZone(secondsFromGMT: 0)!
     let now = try #require(ISO8601DateFormatter().date(from: "2026-12-25T15:45:00Z"))
     if case .waiting(let line) = waitHanded.presentation(at: now, calendar: utc) {
-        #expect(line.hasPrefix("Next check ") && line.contains("Waiting for the tapped-answer fix to be merged"))
+        #expect(line.hasPrefix("Next check ") && !line.contains("·"))
     } else {
         Issue.record("Expected explicit wait presentation")
     }
+    #expect(eventWaitHanded.presentation(at: now, calendar: utc) == .waiting("Waiting"))
 }
 
 private func threadNotificationRead(answer: String = "null", error: String = "null", key: String = "null") throws

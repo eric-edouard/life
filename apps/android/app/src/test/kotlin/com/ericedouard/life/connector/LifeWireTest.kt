@@ -70,11 +70,12 @@ class LifeWireTest {
         val utc = java.time.ZoneId.of("UTC")
         val waiting = Handed(
             kind = "other", running = false, subject = "Watching for the fix to go live",
-            waitReason = "Waiting for the build", waitUntil = Instant.parse("2026-12-25T16:30:00Z"),
+            waiting = true, waitUntil = Instant.parse("2026-12-25T16:30:00Z"),
         )
         assertEquals("Watching for the fix to go live", waiting.title)
-        assertTrue(waiting.standing(now, utc)!!.contains("Waiting for the build"))
         assertTrue(waiting.standing(now, utc)!!.startsWith("Next check "))
+        assertTrue(!waiting.standing(now, utc)!!.contains("·"))
+        assertEquals("Waiting", Handed(kind = "other", running = false, waiting = true).standing(now, utc))
         assertEquals("Follow-up", Handed(kind = "other", running = false).title)
         assertEquals("Starting soon", Handed(kind = "other", running = false).standing(now, utc))
     }
