@@ -93,6 +93,7 @@ import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.CrashOutbox
 import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.settings.phone.HeartbeatSchedule
+import com.ericedouard.life.settings.phone.LatestTurnsAPI
 import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
 import com.ericedouard.life.settings.phone.VoiceReportAPI
@@ -450,6 +451,15 @@ class Store(private val context: Context) {
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+
+    /** Latest transcribed passages (`GET /turns/latest`), under the pairing held now. */
+    fun latestTurns(): LatestTurnsAPI? = pairing.pairing?.let { LatestTurnsAPI(it, macLink.client(it.macLink)) }
+
+    /** Latest turns API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
+    fun latestTurnsFor(expectedPairingId: String?): LatestTurnsAPI? =
+        expectedPairingId?.let { expected ->
+            pairing.pairing?.takeIf { voicePairingId(it) == expected }?.let { LatestTurnsAPI(it, macLink.client(it.macLink)) }
+        }
 
     /** Cited recording lookups (`/turns/clip`, `/conversations/{id}`, `/transcripts/{id}/audio`), under the active voice pairing. */
     fun recordings(): RecordingsAPI? = pairing.pairing?.let { RecordingsAPI(it, macLink.client(it.macLink)) }

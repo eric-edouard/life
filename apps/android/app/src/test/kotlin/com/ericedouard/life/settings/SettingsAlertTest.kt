@@ -176,13 +176,13 @@ class SettingsAlertTest {
     /** One only another phone or a later version of this one can do is not counted: his "3 steps left" are three he can do here. */
     @Test fun aStepAndroidCannotOpenIsNotCounted() {
         val steps = view(mapOf("health" to "needed", "interview" to "needed", "owner_voice" to "needed", "notifications" to "unknown", "power" to "needed"))
-        assertEquals(listOf("power"), facts(steps).setup()!!.left.map { it.id })
-        assertEquals(listOf("notifications", "power"), facts(steps).copy(phone = mapOf("notifications" to false)).setup()!!.left.map { it.id })
+        assertEquals(listOf("owner_voice", "power"), facts(steps).setup()!!.left.map { it.id })
+        assertEquals(listOf("notifications", "owner_voice", "power"), facts(steps).copy(phone = mapOf("notifications" to false)).setup()!!.left.map { it.id })
         assertEquals(1, facts(steps).copy(phone = mapOf("notifications" to true)).setup()!!.done)
-        // An alert it can't fix here says so, and has no button to a page that isn't there.
+        // `owner_voice` is now built on Android; `PhoneBackup` remains unbuilt.
         val voice = facts(view(mapOf("owner_voice" to "broken"))).alerts().single()
-        assertFalse(voice.landing.isBuilt)
-        assertTrue("isn’t on Android yet. Use Life on an iPhone." in voice.line(null, null) { "" })
+        assertTrue(voice.landing.isBuilt)
+        assertFalse(SettingsPath.Phone(PhonePage.PhoneBackup).isBuilt)
     }
 
     /** Every step the server lists has a place here, or is named as one Android doesn't have. */
