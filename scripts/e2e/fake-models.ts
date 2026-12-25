@@ -1,8 +1,12 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
+import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 
-// Made-up model endpoints for the real provider CLIs (Codex's OpenAI Responses, Claude Code's Anthropic Messages) on
-// loopback: no account, no secret, nothing leaves the machine. Used by the T3 isolation test and the installed Windows
-// Ask Life proof (`scripts/e2e/windows-ask-life.ts`).
+// Made-up model endpoints for the real provider CLIs (Codex's OpenAI Responses, Claude Code's Anthropic Messages, and
+// OpenAI Chat Completions) on loopback: no account, no secret, nothing leaves the machine. Used by the T3 isolation
+// test, the installed Windows Ask Life proof (`scripts/e2e/windows-ask-life.ts`), and deterministic E2E cassette runs.
 
 /** One model request the loopback fake endpoint heard. */
 export interface Heard {
@@ -10,10 +14,44 @@ export interface Heard {
   path: string;
 }
 
+/** One recorded cassette entry stored in JSON. */
+export interface CassetteEntry {
+  key: string;
+  response: string;
+}
+
+/** Parsed request details passed to a record-mode upstream callback. */
+export interface CassetteRequest {
+  body: string;
+  input: string;
+  model: string;
+  path: string;
+  promptName?: string;
+  scenarioTag?: string;
+  system: string;
+}
+
+/** Optional deterministic cassette store configuration for `fakeModels`. */
+export interface FakeModelsOptions {
+  /** Inline cassette map: exact `<tag>:<sha256>` key or fallback `<promptName>` -> response text. */
+  cassettes?: Record<string, string>;
+  /** JSON file storing `{ key, response }[]` entries (loaded on startup, written on record). */
+  cassetteFile?: string;
+  /** `"replay"` (default) reads from cassettes; `"record"` calls `upstream` on miss and persists to `cassetteFile`. */
+  mode?: "record" | "replay";
+  /** Default scenario tag when not provided on the request. */
+  scenarioTag?: string;
+  /** In `"replay"` mode, return 404 JSON on cassette miss instead of falling back to `"ok"`. Default `false`. */
+  strict?: boolean;
+  /** Injectable upstream callback for `"record"` mode (never dials external URLs directly). */
+  upstream?: (req: CassetteRequest) => Promise<string> | string;
+}
+
 type SseStream = (events: [string, unknown][]) => ReadableStream<Uint8Array>;
 
 const SSE_HEADERS = { headers: { "content-type": "text/event-stream" } };
 const GUARD_SEND_CMD = "gog life ask hi";
+const FAKE_CREATED = 1_700_000_000;
 const FAKE_USAGE = {
   input_tokens: 10,
   input_tokens_details: { cached_tokens: 0 },
@@ -21,6 +59,247 @@ const FAKE_USAGE = {
   output_tokens_details: { reasoning_tokens: 0 },
   total_tokens: 11,
 };
+const CHAT_USAGE = {
+  completion_tokens: 1,
+  prompt_tokens: 10,
+  total_tokens: 11,
+};
+
+const CassetteFileSchema = z.union([
+  z.array(z.object({ key: z.string(), response: z.string() })),
+  z.record(z.string(), z.string()),
+]);
+
+const JsonObjectSchema = z.record(z.string(), z.unknown());
+const MessageListSchema = z.array(
+  z.looseObject({ content: z.unknown(), role: z.string().optional() })
+);
+const ContentPartSchema = z.looseObject({
+  content: z.unknown().optional(),
+  text: z.string().optional(),
+});
+
+const normalizeText = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+
+/** Deterministic cassette key: `(<scenarioTag || promptName>, sha256(normalizedSystem + normalizedInput))`. */
+export function cassetteKey(
+  tag: string | undefined,
+  system: string,
+  input: string
+): string {
+  const hash = sha256Hex(`${normalizeText(system)}\n${normalizeText(input)}`);
+  const prefix = tag?.trim();
+  return prefix !== undefined && prefix !== "" ? `${prefix}:${hash}` : hash;
+}
+
+function parseJsonObject(body: string): Record<string, unknown> {
+  if (!body) {
+    return {};
+  }
+  try {
+    return JsonObjectSchema.safeParse(JSON.parse(body)).data ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function extractText(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  const list = z.array(z.unknown()).safeParse(value).data;
+  if (list) {
+    return list
+      .map((part) => {
+        if (typeof part === "string") {
+          return part;
+        }
+        const obj = ContentPartSchema.safeParse(part).data;
+        if (obj?.text !== undefined) {
+          return obj.text;
+        }
+        if (obj?.content !== undefined) {
+          return extractText(obj.content);
+        }
+        return "";
+      })
+      .filter(Boolean)
+      .join("\n");
+  }
+  return "";
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== ""
+    ? value.trim()
+    : undefined;
+}
+
+function parseCassetteRequest(
+  req: Request,
+  path: string,
+  body: string,
+  defaultScenarioTag?: string
+): CassetteRequest {
+  const parsed = parseJsonObject(body);
+  const metadata = JsonObjectSchema.safeParse(parsed.metadata).data ?? {};
+  const meta = JsonObjectSchema.safeParse(parsed.meta).data ?? {};
+  const model = nonEmptyString(parsed.model) ?? "m";
+  const scenarioTag =
+    nonEmptyString(req.headers.get("x-life-scenario")) ??
+    nonEmptyString(req.headers.get("x-scenario-tag")) ??
+    nonEmptyString(parsed.scenarioTag) ??
+    nonEmptyString(metadata.scenarioTag) ??
+    nonEmptyString(defaultScenarioTag);
+  const promptName =
+    nonEmptyString(req.headers.get("x-life-prompt")) ??
+    nonEmptyString(req.headers.get("x-prompt-name")) ??
+    nonEmptyString(parsed.promptName) ??
+    nonEmptyString(metadata.promptName) ??
+    nonEmptyString(meta.prompt);
+
+  const systemParts: string[] = [];
+  const inputParts: string[] = [];
+  if ("system" in parsed) {
+    const sys = extractText(parsed.system);
+    if (sys) {
+      systemParts.push(sys);
+    }
+  }
+  if ("instructions" in parsed) {
+    const instr = extractText(parsed.instructions);
+    if (instr) {
+      systemParts.push(instr);
+    }
+  }
+  const messages = MessageListSchema.safeParse(parsed.messages).data;
+  if (messages) {
+    for (const msg of messages) {
+      const text = extractText(msg.content);
+      if (!text) {
+        continue;
+      }
+      if (msg.role === "system" || msg.role === "developer") {
+        systemParts.push(text);
+      } else {
+        inputParts.push(text);
+      }
+    }
+  } else if ("input" in parsed) {
+    const inputText =
+      typeof parsed.input === "string"
+        ? parsed.input
+        : extractText(parsed.input) || JSON.stringify(parsed.input);
+    if (inputText) {
+      inputParts.push(inputText);
+    }
+  }
+
+  return {
+    body,
+    input: inputParts.join("\n"),
+    model,
+    path,
+    promptName,
+    scenarioTag,
+    system: systemParts.join("\n"),
+  };
+}
+
+type CassetteResolution =
+  | { ok: true; text: string }
+  | {
+      error: { key: string; message: string; type: string };
+      ok: false;
+      status: number;
+    };
+
+function createCassetteStore(options: FakeModelsOptions) {
+  const entries = new Map<string, string>();
+  if (options.cassetteFile !== undefined && existsSync(options.cassetteFile)) {
+    const loaded = CassetteFileSchema.parse(
+      JSON.parse(readFileSync(options.cassetteFile, "utf8"))
+    );
+    if (Array.isArray(loaded)) {
+      for (const entry of loaded) {
+        entries.set(entry.key, entry.response);
+      }
+    } else {
+      for (const [key, response] of Object.entries(loaded)) {
+        entries.set(key, response);
+      }
+    }
+  }
+  if (options.cassettes) {
+    for (const [key, response] of Object.entries(options.cassettes)) {
+      entries.set(key, response);
+    }
+  }
+
+  const persist = () => {
+    if (options.cassetteFile === undefined) {
+      return;
+    }
+    const list: CassetteEntry[] = [...entries.entries()].map(
+      ([key, response]) => ({ key, response })
+    );
+    mkdirSync(dirname(options.cassetteFile), { recursive: true });
+    writeFileSync(
+      options.cassetteFile,
+      `${JSON.stringify(list, null, 2)}\n`,
+      "utf8"
+    );
+  };
+
+  const mode = options.mode ?? "replay";
+  const strict = options.strict ?? false;
+
+  return {
+    async resolve(req: CassetteRequest): Promise<CassetteResolution> {
+      const tag = req.scenarioTag ?? req.promptName;
+      const exactKey = cassetteKey(tag, req.system, req.input);
+      const exactHit = entries.get(exactKey);
+      if (exactHit !== undefined) {
+        return { ok: true, text: exactHit };
+      }
+      if (req.promptName !== undefined) {
+        const fallbackHit = entries.get(req.promptName);
+        if (fallbackHit !== undefined) {
+          return { ok: true, text: fallbackHit };
+        }
+      }
+      if (mode === "record") {
+        if (!options.upstream) {
+          return {
+            error: {
+              key: exactKey,
+              message: "record mode requires an upstream callback",
+              type: "cassette_error",
+            },
+            ok: false,
+            status: 500,
+          };
+        }
+        const recorded = await options.upstream(req);
+        entries.set(exactKey, recorded);
+        persist();
+        return { ok: true, text: recorded };
+      }
+      if (strict) {
+        return {
+          error: {
+            key: exactKey,
+            message: `Cassette miss for key: ${exactKey}`,
+            type: "cassette_miss",
+          },
+          ok: false,
+          status: 404,
+        };
+      }
+      return { ok: true, text: "ok" };
+    },
+  };
+}
 
 function respondGuardResponses(
   body: string,
@@ -92,9 +371,13 @@ function respondGuardResponses(
   );
 }
 
-function respondPlainResponses(heardCount: number, sse: SseStream): Response {
+function respondPlainResponses(
+  heardCount: number,
+  sse: SseStream,
+  text = "ok"
+): Response {
   const item = {
-    content: [{ annotations: [], text: "ok", type: "output_text" }],
+    content: [{ annotations: [], text, type: "output_text" }],
     id: `msg_${heardCount}`,
     role: "assistant",
     status: "completed",
@@ -126,7 +409,7 @@ function respondPlainResponses(heardCount: number, sse: SseStream): Response {
         "response.output_text.delta",
         {
           content_index: 0,
-          delta: "ok",
+          delta: text,
           item_id: item.id,
           output_index: 0,
           type: "response.output_text.delta",
@@ -144,6 +427,73 @@ function respondPlainResponses(heardCount: number, sse: SseStream): Response {
         },
       ],
     ]),
+    SSE_HEADERS
+  );
+}
+
+function respondChatCompletions(
+  body: string,
+  heardCount: number,
+  text: string,
+  delayMs: number,
+  enc: TextEncoder
+): Response {
+  const parsed = parseJsonObject(body);
+  const model = nonEmptyString(parsed.model) ?? "m";
+  const isStream = parsed.stream === true;
+  const id = `chatcmpl_${heardCount}`;
+  if (!isStream) {
+    return Response.json({
+      choices: [
+        {
+          finish_reason: "stop",
+          index: 0,
+          message: { content: text, role: "assistant" },
+        },
+      ],
+      created: FAKE_CREATED,
+      id,
+      model,
+      object: "chat.completion",
+      usage: CHAT_USAGE,
+    });
+  }
+  const chunks = [
+    {
+      choices: [
+        {
+          delta: { content: text, role: "assistant" },
+          finish_reason: null,
+          index: 0,
+        },
+      ],
+      created: FAKE_CREATED,
+      id,
+      model,
+      object: "chat.completion.chunk",
+    },
+    {
+      choices: [{ delta: {}, finish_reason: "stop", index: 0 }],
+      created: FAKE_CREATED,
+      id,
+      model,
+      object: "chat.completion.chunk",
+      usage: CHAT_USAGE,
+    },
+  ];
+  return new Response(
+    new ReadableStream({
+      async start(c) {
+        for (const [i, chunk] of chunks.entries()) {
+          if (i === 1 && delayMs > 0) {
+            await Bun.sleep(delayMs);
+          }
+          c.enqueue(enc.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+        }
+        c.enqueue(enc.encode("data: [DONE]\n\n"));
+        c.close();
+      },
+    }),
     SSE_HEADERS
   );
 }
@@ -193,7 +543,8 @@ function respondAnthropicMessages(
   heardCount: number,
   guardOutputs: string[],
   sse: SseStream,
-  inputs: Record<string, unknown>
+  inputs: Record<string, unknown>,
+  defaultText = "ok"
 ): Response {
   const parsed: unknown = JSON.parse(body || "{}");
   const isObject = typeof parsed === "object" && parsed !== null;
@@ -229,7 +580,7 @@ function respondAnthropicMessages(
         ? undefined
         : { input: inputs[asked] ?? {}, name: asked };
   const callId = `toolu_${heardCount}`;
-  const text = isGuardCase ? JSON.stringify(results) : "ok";
+  const text = isGuardCase ? JSON.stringify(results) : defaultText;
   const stopReason = call ? "tool_use" : "end_turn";
   const isStream = isObject && "stream" in parsed && parsed.stream === true;
   if (!isStream) {
@@ -272,18 +623,21 @@ function respondAnthropicMessages(
 }
 
 /**
- * Made-up OpenAI Responses and Anthropic Messages endpoints: each request recorded, a short answer streamed after
- * `delayMs`; on Claude Code, a prompt's `CALL-<tool>`s are called first, with `inputs`' input for each.
+ * Made-up OpenAI Responses, OpenAI Chat Completions, and Anthropic Messages endpoints: each request recorded, a short
+ * answer streamed after `delayMs`; on Claude Code, a prompt's `CALL-<tool>`s are called first, with `inputs`' input
+ * for each. Optional `options` enables deterministic cassette replay or record mode.
  */
 export function fakeModels(
   delayMs: number,
   port = 0,
-  inputs: Record<string, unknown> = {}
+  inputs: Record<string, unknown> = {},
+  options: FakeModelsOptions = {}
 ) {
   const heard: Heard[] = [];
   /** What the provider sent back for the `GUARD-CASE` turn's one call. */
   const guardOutputs: string[] = [];
   const enc = new TextEncoder();
+  const store = createCassetteStore(options);
   const sse: SseStream = (events) =>
     new ReadableStream({
       async start(c) {
@@ -303,19 +657,62 @@ export function fakeModels(
       const path = new URL(req.url).pathname;
       const body = req.method === "POST" ? await req.text() : "";
       heard.push({ body, path });
+      if (path.endsWith("/chat/completions")) {
+        const resolved = await store.resolve(
+          parseCassetteRequest(req, path, body, options.scenarioTag)
+        );
+        if (!resolved.ok) {
+          return Response.json(
+            { error: resolved.error },
+            { status: resolved.status }
+          );
+        }
+        return respondChatCompletions(
+          body,
+          heard.length,
+          resolved.text,
+          delayMs,
+          enc
+        );
+      }
       if (path.endsWith("/responses") && body.includes("GUARD-CASE")) {
         return respondGuardResponses(body, heard.length, guardOutputs, sse);
       }
       if (path.endsWith("/responses")) {
-        return respondPlainResponses(heard.length, sse);
+        const resolved = await store.resolve(
+          parseCassetteRequest(req, path, body, options.scenarioTag)
+        );
+        if (!resolved.ok) {
+          return Response.json(
+            { error: resolved.error },
+            { status: resolved.status }
+          );
+        }
+        return respondPlainResponses(heard.length, sse, resolved.text);
       }
       if (path.endsWith("/messages")) {
+        const isSpecial =
+          body.includes("GUARD-CASE") || body.includes('"name":"Bash"');
+        let defaultText = "ok";
+        if (!isSpecial) {
+          const resolved = await store.resolve(
+            parseCassetteRequest(req, path, body, options.scenarioTag)
+          );
+          if (!resolved.ok) {
+            return Response.json(
+              { error: resolved.error },
+              { status: resolved.status }
+            );
+          }
+          defaultText = resolved.text;
+        }
         return respondAnthropicMessages(
           body,
           heard.length,
           guardOutputs,
           sse,
-          inputs
+          inputs,
+          defaultText
         );
       }
       return Response.json({ data: [], models: [] });

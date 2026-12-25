@@ -60,9 +60,14 @@ jobs:
             scripts/e2e/phone-backup.test.ts \
             scripts/e2e/simulator.test.ts \
             scripts/e2e/drift-sweeper.test.ts \
+            scripts/e2e/fake-models.test.ts \
+            scripts/e2e/snapshot.test.ts \
+            scripts/e2e/anonymize-dataset.test.ts \
+            apps/server/src/models/mock-url.test.ts \
             apps/voice-server/src/onboarding-voice-handoff.test.ts
       - name: Run drift sweeper
-        run: bun scripts/e2e/drift-sweeper.ts --markdown
+        run: |
+          bun scripts/e2e/drift-sweeper.ts --markdown | tee -a "$GITHUB_STEP_SUMMARY"
 
   windows-e2e:
     name: Windows E2E
@@ -175,7 +180,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Write summary table and telemetry JSON
+      - name: Restore rolling flake ledger
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/nightly-e2e-ledger.jsonl
+          key: nightly-e2e-ledger-${{ github.run_id }}
+          restore-keys: |
+            nightly-e2e-ledger-
+      - name: Write summary table and rolling flake ledger
         env:
           SERVER_RESULT: ${{ needs.server-e2e.result }}
           WINDOWS_RESULT: ${{ needs.windows-e2e.result }}
@@ -183,17 +195,10 @@ jobs:
           APPLE_RESULT: ${{ needs.apple-e2e.result }}
           SUITE_INPUT: ${{ inputs.suite || 'all' }}
         run: |
-          cat <<EOF >> "$GITHUB_STEP_SUMMARY"
-          ## Nightly E2E Summary
-
-          | Suite | Result |
-          | --- | --- |
-          | server-e2e | \`$SERVER_RESULT\` |
-          | windows-e2e | \`$WINDOWS_RESULT\` |
-          | android-e2e | \`$ANDROID_RESULT\` |
-          | apple-e2e | \`$APPLE_RESULT\` |
-          EOF
-          jq -n \
+          LEDGER="$RUNNER_TEMP/nightly-e2e-ledger.jsonl"
+          SUMMARY_JSON="$RUNNER_TEMP/nightly-e2e-summary.json"
+          jq -nc \
+            --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg runId "$GITHUB_RUN_ID" \
             --arg sha "$GITHUB_SHA" \
             --arg ref "$GITHUB_REF" \
@@ -204,6 +209,7 @@ jobs:
             --arg android "$ANDROID_RESULT" \
             --arg apple "$APPLE_RESULT" \
             '{
+              at: $at,
               runId: $runId,
               sha: $sha,
               ref: $ref,
@@ -215,10 +221,37 @@ jobs:
                 "android-e2e": $android,
                 "apple-e2e": $apple
               }
-            }' > "$RUNNER_TEMP/nightly-e2e-summary.json"
+            }' | tee "$SUMMARY_JSON" >> "$LEDGER"
+          tail -n 90 "$LEDGER" > "$LEDGER.tmp" && mv "$LEDGER.tmp" "$LEDGER"
+          LEDGER_ROWS=$(jq -rs '
+            ["server-e2e", "windows-e2e", "android-e2e", "apple-e2e"][] as $s |
+            ([.[] | .results[$s] | select(. == "success" or . == "failure")]) as $runs |
+            ($runs | length) as $n |
+            ([$runs[] | select(. == "success")] | length) as $ok |
+            ([range(1; $n) | select($runs[.] != $runs[. - 1])] | length) as $flips |
+            "| \($s) | \($ok)/\($n) | \($flips) |"
+          ' "$LEDGER")
+          {
+            echo "## Nightly E2E Summary"
+            echo ""
+            echo "| Suite | Result |"
+            echo "| --- | --- |"
+            echo "| server-e2e | \`$SERVER_RESULT\` |"
+            echo "| windows-e2e | \`$WINDOWS_RESULT\` |"
+            echo "| android-e2e | \`$ANDROID_RESULT\` |"
+            echo "| apple-e2e | \`$APPLE_RESULT\` |"
+            echo ""
+            echo "### Rolling Flake Ledger (last 90 runs)"
+            echo ""
+            echo "| Suite | Pass / Executed | Status Flips |"
+            echo "| --- | --- | --- |"
+            echo "$LEDGER_ROWS"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nightly-e2e-summary
-          path: ${{ runner.temp }}/nightly-e2e-summary.json
+          path: |
+            ${{ runner.temp }}/nightly-e2e-summary.json
+            ${{ runner.temp }}/nightly-e2e-ledger.jsonl
           retention-days: 14
           if-no-files-found: error

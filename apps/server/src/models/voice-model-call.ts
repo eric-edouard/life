@@ -15,6 +15,7 @@ import { cliEnv } from "../core/cli-env";
 import { checkCodexHome, memoryCodexHome } from "../core/codex-login";
 import { isThere } from "../core/files";
 import { exec } from "../core/proc";
+import { fetchMockCompletion, resolveMockLlmUrl } from "./mock-url";
 import { OPENROUTER_MODELS, openrouter } from "./providers/api-engines";
 import { askRoutes, readRouterKey, ROUTERS } from "./providers/api-routes";
 import { claudeEnvOf, readClaudeLoginDir } from "./providers/claude";
@@ -273,6 +274,91 @@ const OpenRouterVoiceFields = z.object({
     .optional(),
 });
 
+async function runMockVoiceCall(
+  mockUrl: string,
+  call: VoiceModelCall
+): Promise<VoiceModelOutput> {
+  const stop = new AbortController();
+  const timeout = AbortSignal.timeout(call.timeoutMs);
+  running.add(stop);
+  try {
+    const result = await fetchMockCompletion(
+      mockUrl,
+      {
+        max_tokens: call.maxTokens,
+        messages: [
+          { content: call.system, role: "system" },
+          { content: call.prompt, role: "user" },
+        ],
+        meta: { engine: call.engine, schema: call.schema },
+        model: call.model,
+      },
+      AbortSignal.any([stop.signal, timeout])
+    );
+    if (!result.ok) {
+      return {
+        status: result.status,
+        stderr: result.detail,
+        stdout: "",
+        timedOut: false,
+      };
+    }
+    const { inputTokens, outputTokens, text } = result;
+    if (call.engine === "openrouter") {
+      return {
+        status: 0,
+        stderr: "",
+        stdout: JSON.stringify({ inputTokens, outputTokens, text }),
+        timedOut: false,
+      };
+    }
+    if (call.engine === "codex") {
+      return {
+        final: text,
+        status: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          type: "turn.completed",
+          usage: {
+            input_tokens: inputTokens,
+            output_tokens: outputTokens,
+          },
+        }),
+        timedOut: false,
+      };
+    }
+    return {
+      status: 0,
+      stderr: "",
+      stdout: JSON.stringify({
+        is_error: false,
+        result: text,
+        usage: {
+          input_tokens: inputTokens,
+          output_tokens: outputTokens,
+        },
+      }),
+      timedOut: false,
+    };
+  } catch (error) {
+    if (timeout.aborted) {
+      return {
+        status: 1,
+        stderr: "mock LLM timed out",
+        stdout: "",
+        timedOut: true,
+      };
+    }
+    if (stop.signal.aborted) {
+      return { status: 1, stderr: "stopped", stdout: "", timedOut: false };
+    }
+    const why = error instanceof Error ? error.message : String(error);
+    return refused(why);
+  } finally {
+    running.delete(stop);
+  }
+}
+
 /** Runs one call to its end. Never throws: a run that could not start says why. Nothing of it stays on disk. */
 export async function runVoiceModelCall(
   call: VoiceModelCall,
@@ -284,6 +370,16 @@ export async function runVoiceModelCall(
     verify = verifyCodexBinary,
   }: Partial<CodexParts> & { claude?: string | null } = {}
 ): Promise<VoiceModelOutput> {
+  let mockUrl: string | null;
+  try {
+    mockUrl = resolveMockLlmUrl();
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    return refused(why);
+  }
+  if (mockUrl !== null) {
+    return await runMockVoiceCall(mockUrl, call);
+  }
   if (call.engine === "openrouter") {
     try {
       return await runOpenRouter(call);

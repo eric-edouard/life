@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { clock, DAY } from "../core/clock";
+import { clock, DAY, MIN } from "../core/clock";
 import type { BuiltinEngine } from "../core/engine";
 import { BUILTIN_ENGINES, CHARS_PER_TOKEN, Engine } from "../core/engine";
 import { readFileStamp } from "../core/file-stamp";
@@ -25,7 +25,8 @@ import type {
   Quota,
   Tier,
 } from "./contract/model-call";
-import { extractJson, failureOf } from "./contract/model-call";
+import { extractJson, failureOf, leftMs } from "./contract/model-call";
+import { fetchMockCompletion, resolveMockLlmUrl } from "./mock-url";
 import { promptNameOf, promptText } from "./prompt-parts";
 import { allmodels, openrouter } from "./providers/api-engines";
 import { MAX_TOKENS, readRouterKey } from "./providers/api-routes";
@@ -388,6 +389,87 @@ export const hasQuota = (engine?: Engine) =>
  * not, is one `model.run` line, with what it read (`reads`, by source: a call that names none is refused before it is
  * made) and, through a router, what each router it tried took (`spentByRouter`: dollars, tokens, whether every try was priced).
  */
+async function askMockPhoto(
+  mockUrl: string,
+  { input: image, prompt }: LocalPhotoCall
+): Promise<string> {
+  const result = await fetchMockCompletion(
+    mockUrl,
+    {
+      messages: [{ content: prompt, role: "user" }],
+      meta: { imageBytes: image.byteLength, imagesCount: 1, prompt },
+      metadata: { promptName: prompt },
+      model: "local-photo",
+    },
+    AbortSignal.timeout(5 * MIN)
+  );
+  if (!result.ok) {
+    throw new Error(result.detail);
+  }
+  const text = result.text.trim();
+  if (!text) {
+    throw new Error("the describer gave no words");
+  }
+  return text;
+}
+
+async function askMockLlm(
+  mockUrl: string,
+  {
+    deadline,
+    images,
+    input,
+    llm,
+    prompt,
+    system,
+  }: {
+    deadline?: number;
+    images: string[];
+    input: unknown;
+    llm: Llm;
+    prompt: string;
+    system: string;
+  }
+): Promise<Answer> {
+  const signal = AbortSignal.timeout(leftMs({ deadline }));
+  let result: Awaited<ReturnType<typeof fetchMockCompletion>>;
+  try {
+    result = await fetchMockCompletion(
+      mockUrl,
+      {
+        messages: [
+          { content: system, role: "system" },
+          {
+            content: typeof input === "string" ? input : JSON.stringify(input),
+            role: "user",
+          },
+        ],
+        meta: { imagesCount: images.length, prompt },
+        metadata: { promptName: prompt },
+        model: llm.model,
+      },
+      signal
+    );
+  } catch (error) {
+    if (signal.aborted) {
+      return {
+        failure: "timed_out",
+        refusal: "mock LLM timed out",
+        text: "",
+      };
+    }
+    throw error;
+  }
+  if (!result.ok) {
+    return {
+      failure: `http_${result.status}`,
+      refusal: result.detail,
+      text: "",
+    };
+  }
+  return { text: result.text };
+}
+
 export function askOnce(opts: LocalPhotoCall): Promise<string>;
 export function askOnce(
   opts: AskOnceOptions,
@@ -397,8 +479,11 @@ export async function askOnce(
   opts: AskOnceOptions | LocalPhotoCall,
   retried = false
 ): Promise<unknown> {
+  const mockUrl = resolveMockLlmUrl();
   if ("kind" in opts) {
-    return await timedLocalModel("describer", 1, () => askLocalPhoto(opts));
+    return await timedLocalModel("describer", 1, () =>
+      mockUrl === null ? askLocalPhoto(opts) : askMockPhoto(mockUrl, opts)
+    );
   }
   const { llm, reads } = opts;
   const dir = opts.ephemeral === true ? undefined : opts.dir;
@@ -433,15 +518,25 @@ export async function askOnce(
   const ms = () => Math.round(performance.now() - started);
   let fields: Answer["fields"];
   try {
-    const answer = await requireProvider(llm.engine).ask({
-      deadline:
-        opts.timeoutMs === undefined ? undefined : started + opts.timeoutMs,
-      dir,
-      images: opts.images ?? [],
-      input: opts.input,
-      llm,
-      system,
-    });
+    const answer = await (mockUrl === null
+      ? requireProvider(llm.engine).ask({
+          deadline:
+            opts.timeoutMs === undefined ? undefined : started + opts.timeoutMs,
+          dir,
+          images: opts.images ?? [],
+          input: opts.input,
+          llm,
+          system,
+        })
+      : askMockLlm(mockUrl, {
+          deadline:
+            opts.timeoutMs === undefined ? undefined : started + opts.timeoutMs,
+          images: opts.images ?? [],
+          input: opts.input,
+          llm,
+          prompt: opts.prompt,
+          system,
+        }));
     ({ fields } = answer);
     if (answer.refusal) {
       throw failureOf(answer.failure ?? "refused", answer.refusal);

@@ -10,6 +10,7 @@ A model gets words and gives words back. It has no tools here and does nothing b
 | `prompt-parts.ts`     | Puts a prompt together from its written parts.                               |
 | `providers/`          | One file or folder per provider. Nothing outside this folder reaches in.       |
 | `runtime-auth.ts`     | What the rest of Life may know of the providers: who is signed in, to what.  |
+| `mock-url.ts`         | Loopback mock LLM resolver and client (`LIFE_LLM_MOCK_URL`), measured copies only. |
 | `llm.ts`              | The front door: every step of the memory asks through it.                    |
 | `voice-model-call.ts` | The voice server's own door, the one file here it may use.           |
 | `describer.ts`        | The one model that runs on the computer itself: it says what a photo shows.  |

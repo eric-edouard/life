@@ -43,8 +43,8 @@ Deliver a fast, non-flaky, zero-AI-cost, cross-platform E2E testing pipeline acr
 - [x] Phase 1A: Unified nightly-e2e.yml + CI simulator support + nightly-qa yield/flake · M1A
 - [x] Phase 1B: Refresh floorplan (architecture/links/look) + mechanical drift-sweeper · M1B
 - [ ] Phase 1 PR review, land on main, and independent intent-verifier check · V1
-- [ ] Phase 2A: resolveMockLlmUrl + fake-models cassettes + askOnce/voice-model-call seam · M2A
-- [ ] Phase 2B: snapshot.ts + scrub-check external scanner + anonymize-dataset.ts · M2B
+- [x] Phase 2A: resolveMockLlmUrl + fake-models cassettes + askOnce/voice-model-call seam · M2A
+- [x] Phase 2B: snapshot.ts + scrub-check external scanner + anonymize-dataset.ts · M2B
 - [ ] Phase 2 PR review, land on main, and independent intent-verifier check · V2
 - [ ] Owner approval gate: agree on exact E2E suite flows (using refreshed floorplan + drift-sweeper output) · G3
 - [ ] Phase 3A: Unified argent e2e Golden Flows + Bun/Zod schema test · M3A
