@@ -1,5 +1,6 @@
 package com.ericedouard.life.ui
 
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -72,6 +74,20 @@ fun body(color: Color) = TextStyle(fontFamily = Brand.sans, fontSize = 17.sp, li
 fun small(color: Color) = TextStyle(fontFamily = Brand.sans, fontSize = 14.sp, lineHeight = 20.sp, color = color)
 fun heading(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = color)
 fun title(color: Color) = TextStyle(fontFamily = Brand.sans, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, color = color)
+
+/** Large DM Sans headline (`>= 24 pt`, true brand display type). */
+fun headline(color: Color) = TextStyle(
+    fontFamily = Brand.display,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 29.sp,
+    lineHeight = 34.sp,
+    letterSpacing = (-0.5).sp,
+    color = color,
+)
+
+/** True when Android's animator scale is 0 (Remove animations / reduced motion). */
+val isReducedMotion: Boolean
+    @Composable get() = Settings.Global.getFloat(LocalContext.current.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** `size` points with `spacing` more between lines than the system's own, as the design catalog counts them. */
 fun TextStyle.sized(size: Float, spacing: Float, weight: Float) =

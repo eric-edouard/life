@@ -59,9 +59,12 @@ import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.DatedRow
 import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.RowDay
+import com.ericedouard.life.ui.RowWords
 import com.ericedouard.life.ui.SectionHeading
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
@@ -268,23 +271,20 @@ private fun WhereThingsStand(top: PersonNow.Top) {
 private fun RecentDays(top: PersonNow.Top) {
     val brand = Brand.current
     var uncovered by remember(top.lately) { mutableStateOf(emptySet<PersonNow.Top.RecentDay>()) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         BasicText("Lately", Modifier.semantics { heading() }, style = heading(brand.ink))
         top.lately.forEach { day ->
             val isCovered = day.isPrivate && day !in uncovered
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
+            val rowDay = RowDay(day.number(), day.month().takeIf { top.spansMonths && it.isNotBlank() }, day.spoken(isCovered))
+            DatedRow(
+                day = rowDay,
+                hasDayColumn = true,
+                spokenDescription = if (isCovered) null else day.spoken(isCovered = false),
             ) {
-                Column(Modifier.width(48.dp)) {
-                    BasicText(day.number(), style = heading(brand.muted))
-                    if (top.spansMonths) BasicText(day.month(), style = small(brand.muted))
-                }
-                Spacer(Modifier.width(12.dp))
                 if (isCovered) {
                     Box(
                         Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .clickable(role = Role.Button) { uncovered = uncovered + day }
                             .clearAndSetSemantics { contentDescription = day.spoken(isCovered = true) },
@@ -293,13 +293,7 @@ private fun RecentDays(top: PersonNow.Top) {
                         BasicText(PersonNow.Top.RecentDay.COVER, style = small(brand.muted))
                     }
                 } else {
-                    Column(
-                        Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = day.spoken(isCovered = false) },
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        BasicText(day.title, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
-                        if (day.text.isNotBlank()) BasicText(day.text, style = small(brand.muted))
-                    }
+                    RowWords(day.title, day.text)
                 }
             }
         }

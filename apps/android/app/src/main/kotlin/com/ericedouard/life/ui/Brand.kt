@@ -4,8 +4,10 @@ import com.ericedouard.life.R
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -38,6 +40,11 @@ class Brand(dark: Boolean) {
         val block = 18.dp
         val panel = 22.dp
         val sans = FontFamily.Default
+        @OptIn(ExperimentalTextApi::class)
+        val display = FontFamily(
+            Font(R.font.dm_sans, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+            Font(R.font.dm_sans, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+        )
         val mono = FontFamily(
             Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
             Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
