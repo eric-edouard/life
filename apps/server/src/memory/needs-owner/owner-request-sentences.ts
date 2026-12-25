@@ -20,7 +20,7 @@ import { parseRef } from "../refs/refs";
 import type { SourceLine } from "../units/quote-check";
 import { locate } from "../units/quote-check";
 import { readUnitsFor } from "../units/read-units";
-import { kindOf, sourceOf } from "../units/sources";
+import { kindOf, sourceByName, sourceOf } from "../units/sources";
 import { unitLines } from "../units/unit-lines";
 import { readEach, spokenLines } from "../units/unit-words";
 import { isFrozen } from "../units/units";
@@ -251,7 +251,7 @@ export function stepQuoteOf(
     text: step.quote,
     where: [
       step.by && byOf(people, step.by),
-      source && sourceOf(source).label,
+      source && sourceByName(source)?.label,
       plain(step.day),
     ]
       .filter(Boolean)

@@ -100,6 +100,9 @@ export function earliestOf(source: Descriptor): string | null {
 export const listening = () => readySources().some((s) => s.kind === "voice");
 
 const BY_NAME = new Map(SOURCES.map((s) => [s.name, s]));
+/** Looks up a registered source descriptor by name, or undefined when not registered. */
+export const sourceByName = (name: string): Descriptor | undefined =>
+  BY_NAME.get(name);
 /** A stored source name's descriptor: every name has one (`sources.test.ts`). */
 export const sourceOf = (name: SourceName) => BY_NAME.get(name) as Descriptor;
 export const kindOf = (name: SourceName) => sourceOf(name).kind;
@@ -108,17 +111,25 @@ export const isWithPeople = (kind: Descriptor["kind"]) =>
   kind === "chat" || kind === "mail";
 /** Whether a chat is 1:1: not a group by its id (its source's `group`), or, for a source that cannot tell, one other sender at most and no bridge record of a group. */
 export const isDirect = (name: SourceName, chat: string, others: number) => {
-  const { group, isPortalGroup } = sourceOf(name);
+  const descriptor = BY_NAME.get(name);
+  if (!descriptor) {
+    return false;
+  }
+  const { group, isPortalGroup } = descriptor;
   return group ? !group(chat) : others <= 1 && isPortalGroup?.(chat) !== true;
 };
 /** The link that opens a chat in its network's app: the first of `handles` (the chat's own, then a sender's) its network opens (`chatLinkOf`; a WhatsApp `@lid` opens nothing); none when none does. */
 export const chatOpenUrlOf = (
   name: SourceName,
   handles: readonly (string | undefined)[]
-) =>
-  handles
-    .map((h) => h && sourceOf(name).chatLinkOf?.(h))
-    .find((url): url is string => Boolean(url));
+) => {
+  const linkOf = BY_NAME.get(name)?.chatLinkOf;
+  return linkOf
+    ? handles
+        .map((h) => h && linkOf(h))
+        .find((url): url is string => Boolean(url))
+    : undefined;
+};
 
 /** A source whose events show their files as lines, as the ledger has them now. */
 const withFiles =

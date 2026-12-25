@@ -158,7 +158,9 @@ export const PROVIDERS: Record<BuiltinEngine, Provider> = {
 };
 
 const providerFor = (engine: string): Provider | undefined =>
-  (PROVIDERS as Record<string, Provider>)[engine];
+  Object.hasOwn(PROVIDERS, engine)
+    ? (PROVIDERS as Record<string, Provider>)[engine]
+    : undefined;
 
 const requireProvider = (engine: Engine): Provider => {
   const p = providerFor(engine);

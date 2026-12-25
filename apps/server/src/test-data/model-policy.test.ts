@@ -11,7 +11,7 @@ import type { ProcessingStepName } from "../host/night/processing-steps";
 import { PROCESSING_STEPS } from "../host/night/processing-steps";
 import { historyLimitOf, reserved, spareQuota } from "../memory/runs/schedule";
 import { TIERS } from "../models/contract/model-call";
-import { billingBasisOf, PROVIDERS } from "../models/llm";
+import { billingBasisOf, providerOf, PROVIDERS } from "../models/llm";
 import { claudeQuotaOf } from "../models/providers/claude";
 
 test("provider registration supplies every tier and spend basis without caller branches", (): void => {
@@ -28,6 +28,8 @@ test("provider registration supplies every tier and spend basis without caller b
   expect(Engine.parse("local-ollama")).toBe("local-ollama");
   expect(billingBasisOf("whisper")).toBeUndefined();
   expect(billingBasisOf("unknown")).toBeUndefined();
+  expect(billingBasisOf("constructor")).toBeUndefined();
+  expect(() => providerOf("constructor")).toThrow(/unknown engine/);
   expect(BUILTIN_ENGINES.filter((e) => historyLimitOf(e) === 1).sort()).toEqual(
     ["claude", "codex"]
   );
