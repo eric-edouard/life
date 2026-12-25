@@ -154,20 +154,20 @@ export const LLAMA_WINDOWS: Pin = {
   url: "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-win-cpu-x64.zip",
 };
 
-const LLAMA_WINDOWS_EXACT = new Set([
-  "llama-server.exe",
-  "llama-server-impl.dll",
-  "llama-common.dll",
-  "llama.dll",
-  "mtmd.dll",
-  "ggml.dll",
-  "ggml-base.dll",
-  "libomp.dll",
-]);
+const LLAMA_WINDOWS_EXACT: Record<string, true> = {
+  "ggml-base.dll": true,
+  "ggml.dll": true,
+  "libomp.dll": true,
+  "llama-common.dll": true,
+  "llama-server-impl.dll": true,
+  "llama-server.exe": true,
+  "llama.dll": true,
+  "mtmd.dll": true,
+};
 
 /** Whether an unpacked file from `LLAMA_WINDOWS` is `llama-server.exe` or a runtime DLL it loads from beside it. */
 export const isWindowsLlamaRuntimeFile = (name: string): boolean =>
-  LLAMA_WINDOWS_EXACT.has(name) ||
+  Object.hasOwn(LLAMA_WINDOWS_EXACT, name) ||
   (name.startsWith("ggml-cpu-") && name.endsWith(".dll"));
 
 /** What the bundles keep of the release: the server and the libraries it loads from beside it (@loader_path). */
