@@ -728,6 +728,7 @@ const main = (): void => {
           files,
           headRefOid,
           isBaseShaStaticRed: staticReader.isBaseShaStaticRed,
+          mergeBaseOid,
           readVerdictForHead: staticReader.readVerdictForHead,
         })
       );

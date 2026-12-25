@@ -127,21 +127,39 @@ export const isShaStaticRedOf = (
   runs: StaticGateRun[],
   readJobs: (runId: number) => StaticGateJob[] | undefined,
   sha: string
-): boolean =>
-  runs.some((run): boolean => {
+): boolean => {
+  let hasFailure = false;
+  for (const run of runs) {
     if (!isTrustedUnfilteredRun(run, sha)) {
-      return false;
+      continue;
     }
     const jobs = readJobs(run.id);
-    return (
-      jobs?.some(
+    if (jobs === undefined) {
+      continue;
+    }
+    if (
+      jobs.some(
+        (job): boolean =>
+          job.name === STATIC_JOB_NAME &&
+          job.status === "completed" &&
+          job.conclusion === "success"
+      )
+    ) {
+      return false;
+    }
+    if (
+      jobs.some(
         (job): boolean =>
           job.name === STATIC_JOB_NAME &&
           job.status === "completed" &&
           job.conclusion === "failure"
-      ) === true
-    );
-  });
+      )
+    ) {
+      hasFailure = true;
+    }
+  }
+  return hasFailure;
+};
 
 const hasInheritedBypass = (body: string): boolean =>
   unfencedLines(body).some((line): boolean => {
@@ -158,6 +176,7 @@ export interface StaticCheckMergeInput {
   files: string[];
   headRefOid: string;
   isBaseShaStaticRed: (baseOid: string) => boolean | undefined;
+  mergeBaseOid: string;
   readVerdictForHead: (headRefOid: string) => StaticRunVerdict | undefined;
 }
 
@@ -177,8 +196,10 @@ export const checkStaticCheckForMerge = (
     return [];
   }
   if (hasInheritedBypass(input.body)) {
+    // Only trust `Base / Static checks (Linux)` from the PR run when its merge-base is the current `origin/main` tip.
     const isRed =
-      verdict.isBaseRed || input.isBaseShaStaticRed(input.baseOid) === true;
+      (input.mergeBaseOid === input.baseOid && verdict.isBaseRed) ||
+      input.isBaseShaStaticRed(input.baseOid) === true;
     if (isRed) {
       return [];
     }

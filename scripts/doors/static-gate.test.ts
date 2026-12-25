@@ -10,6 +10,7 @@ import {
 
 const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
+const OLD_BASE = "c".repeat(40);
 
 const run = (overrides: Partial<StaticGateRun> = {}): StaticGateRun => ({
   display_title: "Life CI [scoped-branch]",
@@ -111,6 +112,16 @@ describe("isShaStaticRedOf", () => {
         BASE
       )
     ).toBe(false);
+    // A later green run on the same baseOid clears an earlier transient failure.
+    expect(
+      isShaStaticRedOf(
+        [run({ head_sha: BASE, id: 101 }), run({ head_sha: BASE, id: 102 })],
+        (id) => [
+          job("Static checks (Linux)", id === 101 ? "failure" : "success"),
+        ],
+        BASE
+      )
+    ).toBe(false);
   });
 });
 
@@ -127,6 +138,7 @@ describe("checkStaticCheckForMerge", () => {
           called = true;
           return false;
         },
+        mergeBaseOid: BASE,
         readVerdictForHead: () => {
           called = true;
           return undefined;
@@ -144,6 +156,7 @@ describe("checkStaticCheckForMerge", () => {
         files: ["apps/server/src/x.ts"],
         headRefOid: HEAD,
         isBaseShaStaticRed: () => false,
+        mergeBaseOid: BASE,
         readVerdictForHead: () => ({ isBaseRed: false, isGreen: false }),
       })[0]
     ).toContain('Main requires passing "Static checks (Linux)"');
@@ -155,12 +168,13 @@ describe("checkStaticCheckForMerge", () => {
         files: ["apps/server/src/x.ts"],
         headRefOid: HEAD,
         isBaseShaStaticRed: () => false,
+        mergeBaseOid: BASE,
         readVerdictForHead: () => undefined,
       })[0]
     ).toContain("Could not verify");
   });
 
-  test("allows Static-check-inherited only when base is proven red and ignores fenced examples", () => {
+  test("allows Static-check-inherited only when current baseOid is proven red and ignores stale or fenced bypasses", () => {
     expect(
       checkStaticCheckForMerge({
         baseOid: BASE,
@@ -168,9 +182,23 @@ describe("checkStaticCheckForMerge", () => {
         files: ["apps/server/src/x.ts"],
         headRefOid: HEAD,
         isBaseShaStaticRed: () => false,
+        mergeBaseOid: BASE,
         readVerdictForHead: () => ({ isBaseRed: true, isGreen: false }),
       })
     ).toEqual([]);
+
+    // Stale Base / Static checks failure from OLD_BASE must NOT bypass a green current BASE.
+    expect(
+      checkStaticCheckForMerge({
+        baseOid: BASE,
+        body: "Static-check-inherited: main was red when I branched",
+        files: ["apps/server/src/x.ts"],
+        headRefOid: HEAD,
+        isBaseShaStaticRed: () => false,
+        mergeBaseOid: OLD_BASE,
+        readVerdictForHead: () => ({ isBaseRed: true, isGreen: false }),
+      })[0]
+    ).toContain("Static-check-inherited refused");
 
     expect(
       checkStaticCheckForMerge({
@@ -179,6 +207,7 @@ describe("checkStaticCheckForMerge", () => {
         files: ["apps/server/src/x.ts"],
         headRefOid: HEAD,
         isBaseShaStaticRed: () => true,
+        mergeBaseOid: OLD_BASE,
         readVerdictForHead: () => ({ isBaseRed: false, isGreen: false }),
       })
     ).toEqual([]);
@@ -190,6 +219,7 @@ describe("checkStaticCheckForMerge", () => {
         files: ["apps/server/src/x.ts"],
         headRefOid: HEAD,
         isBaseShaStaticRed: () => false,
+        mergeBaseOid: BASE,
         readVerdictForHead: () => ({ isBaseRed: false, isGreen: false }),
       })[0]
     ).toContain("Static-check-inherited refused");
@@ -201,6 +231,7 @@ describe("checkStaticCheckForMerge", () => {
         files: ["apps/server/src/x.ts"],
         headRefOid: HEAD,
         isBaseShaStaticRed: () => true,
+        mergeBaseOid: BASE,
         readVerdictForHead: () => ({ isBaseRed: true, isGreen: false }),
       })[0]
     ).toContain('Main requires passing "Static checks (Linux)"');
