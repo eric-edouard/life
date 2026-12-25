@@ -1,5 +1,6 @@
 import Foundation
 import LifeWire
+import Wire
 
 /// Pure logic for context-biased global search across Life: section ordering by origin tab, case/diacritic-folded
 /// substring matching, and snippet cleanup (`\u{0002}`/`\u{0003}` markers from `chat-search.sqlite`).
