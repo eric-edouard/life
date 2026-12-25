@@ -55,6 +55,7 @@ import com.ericedouard.life.thread.MainSessionLine
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.FixStore
+import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -141,6 +142,8 @@ import com.ericedouard.life.unlock.UnlockStore
 import com.ericedouard.life.unlock.asUnlockTransport
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.watch.DataLayerWatchTransport
+import com.ericedouard.life.watch.WatchCommandHandler
+import com.ericedouard.life.watch.WatchPendantControl
 import com.ericedouard.life.watch.WatchRelay
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
@@ -207,6 +210,7 @@ class Store(private val context: Context) {
     private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }.resetWith { clear() }
     private val computerNotice = SystemComputerNotice(context).resetWith { clear() }
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
+    val locationSwitch = LocationSwitch(prefs).resetWith { reset() }
     private val _voicePairingId = MutableStateFlow<String?>(null)
     /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
     val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
@@ -219,6 +223,7 @@ class Store(private val context: Context) {
     }, moved = {
         syncVoicePairingId()
         fixes.clear()
+        locationSwitch.reset()
         playbackOrNull?.forget()
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
@@ -1029,7 +1034,7 @@ class Store(private val context: Context) {
             },
             dismiss = { tag ->
                 if (tag == AndroidLiveNotificationSink.TAG) {
-                    liveNotifications.clear()
+                    liveNotifications.dismissCurrent()
                 } else {
                     notices.remove(tag)
                     standIns.take { it.pushId != null && tag.endsWith("/${it.pushId}") }
@@ -1067,6 +1072,38 @@ class Store(private val context: Context) {
         CardTaps(
             answers, { pairing.load()?.pairingId }, { (api() ?: throw LifeError.NotPaired).readLifeConversation() }, cardNotices, cardNotices::clock,
             isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
+        )
+    }
+
+    /** Live Wear OS watch commands (C145 pause/resume & C148 non-sensitive card answers). */
+    val watchCommands by lazy {
+        WatchCommandHandler(
+            pairing = { pairing.load()?.pairingId },
+            pendant = object : WatchPendantControl {
+                override val hasPendant get() = pendant.chosen.value != null
+                override val kind get() = pendant.kind
+                override val isSyncOn get() = pendant.isSyncOn
+                override val status get() = pendant.status
+                override fun askRecording(toRecord: Boolean) {
+                    pendant.recordingAsked.trySend(toRecord)
+                }
+            },
+            answers = answers,
+            readConversation = { (api() ?: throw LifeError.NotPaired).readLifeConversation() },
+            clock = cardNotices::clock,
+            onCardSettled = {
+                val activeId = pairing.load()?.pairingId ?: return@WatchCommandHandler
+                if (showsHiddenInLife()) return@WatchCommandHandler
+                scope.launch(Dispatchers.IO) {
+                    val page = attempt { (api() ?: throw LifeError.NotPaired).readLifeConversation() }.getOrNull() ?: return@launch
+                    val hidden = showsHiddenInLife()
+                    if (hidden) return@launch
+                    val now = System.currentTimeMillis()
+                    com.ericedouard.life.watch.WatchSnapshotBuilder.cardsOf(page, now, hidden)?.let { (readAt, count, items) ->
+                        watchRelay.updateCards(activeId, readAt, count, items, hidden)
+                    }
+                }
+            },
         )
     }
 

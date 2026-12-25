@@ -583,6 +583,29 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch { store.savedLogins.offerOn(toasts, viewModelScope) }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
+        // Live voice asks (Listening, Transcribing, pre-entry Answering) publish directly to the live notification.
+        viewModelScope.launch {
+            var lastAskId: String? = null
+            store.heyLife.state.collect { ask ->
+                val pairingId = store.pairing.load()?.pairingId
+                if (ask == null || pairingId == null) {
+                    val previous = lastAskId
+                    if (previous != null && pairingId != null) store.liveNotifications.clearIfShowing(pairingId, previous)
+                    lastAskId = null
+                    return@collect
+                }
+                val nowMs = System.currentTimeMillis()
+                lastAskId = ask.id
+                store.liveNotifications.publish(
+                    LiveNotificationSnapshot.fromAsk(
+                        pairingId = pairingId,
+                        ask = ask,
+                        lastUpdatedMs = nowMs,
+                        nowMs = nowMs,
+                    ),
+                )
+            }
+        }
         viewModelScope.launch {
             snapshotFlow { store.agents.work to store.agents.workPairingId }.collect { (work, workPairingId) ->
                 val w = work ?: return@collect
