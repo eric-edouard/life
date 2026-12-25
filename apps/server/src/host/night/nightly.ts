@@ -45,8 +45,8 @@ import {
 } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
 import { enabledSources, keptStores } from "../../memory/units/sources";
+import type { Quota } from "../../models/contract/model-call";
 import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
-import type { Quota } from "../../models/model-call";
 import { installCodex } from "../../models/runtime-auth";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { checks } from "../../todo-list/backend";

@@ -12,6 +12,8 @@ import os
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceObservers: [any NSObjectProtocol] = []
     private var loginChange: Task<Void, Never>?
+    private var unlockDaemonChange: Task<Void, Never>?
+    private static let unlockDaemonPlist = "com.ericedouard.life.unlock.daemon.plist"
     let supervisor: Supervisor
     let updates = MacUpdates.release()
     /// The window opened before the helper said whether setup is finished: the first answer corrects it.
@@ -76,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Apply launch settings after the first successful read, including a retry.
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
+        supervisor.onUnlockFromPhone = { [weak self] on in self?.applyUnlockDaemonSetting(on) }
         supervisor.onOpenLoginItems = { SMAppService.openSystemSettingsLoginItems() }
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
         let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
@@ -184,6 +187,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func applyUnlockDaemonSetting(_ on: Bool) {
+        let previous = unlockDaemonChange
+        unlockDaemonChange = Task {
+            await previous?.value
+            guard (supervisor.info?.unlockFromPhone ?? false) == on else { return }
+            let service = SMAppService.daemon(plistName: Self.unlockDaemonPlist)
+            let needsApproval = await Self.syncLoginItem(
+                enabled: on,
+                status: { service.status },
+                register: { try service.register() },
+                unregister: { try await service.unregister() })
+            supervisor.unlockDaemonNeedsApproval = needsApproval
+        }
+    }
+
     /// Registers or unregisters the macOS Login Item and reports whether user approval in Login Items is needed.
     /// Development/unsigned builds (`.notFound`) log registration failures without showing bogus Login Items approval prompts.
     internal static func syncLoginItem(
@@ -204,7 +222,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return status() == .requiresApproval
         }
-        if status() != .notRegistered {
+        let current = status()
+        if current != .notRegistered && current != .notFound {
             do {
                 try await unregister()
             } catch {

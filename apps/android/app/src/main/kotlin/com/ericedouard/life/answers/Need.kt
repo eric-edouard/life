@@ -43,12 +43,17 @@ data class Need(
     val appleMapsUrl: String? = null,
     val boltUrl: String? = null,
     val steps: List<AccessStep>? = null,
+    /** An admin command as Life wrote it, quoted, the computer it runs on, what it affects, and mutable files it uses. */
+    val commandLine: String? = null,
+    val computer: String? = null,
+    val affects: String? = null,
+    val uses: List<Use>? = null,
 ) {
     @Serializable(with = Kind.Reader::class)
     enum class Kind(override val wire: String) : WireWord {
         ACCESS("access"), ACCOUNT("account"), AMOUNT("amount"), SIGNIN("signin"), APP("app"), CALL("call"), EVENT("event"),
         LINK("link"), PLACE("place"), TEXT("text"), QR("qr"),
-        /** A command to run as administrator on his Mac: not built here, the card shows its words. */
+        /** A command to run as administrator on his Mac (C5, Vault plan section 4). */
         ADMIN("admin"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<Kind>("Need.Kind", entries, UNKNOWN)
@@ -65,6 +70,9 @@ data class Need(
     /** An access card's step, as Life read it on his computer. */
     @Serializable data class AccessStep(val text: String, val check: String, val freeGb: Double? = null, val status: String? = null)
 
+    /** A file or folder an admin command uses that other programs can change. */
+    @Serializable data class Use(val path: String)
+
     object Reader : FieldByFieldReader<Need>("Need", { o ->
         Need(
             kind = o.orNull("kind") ?: Kind.UNKNOWN,
@@ -76,6 +84,8 @@ data class Need(
             source = o.orNull("source"), account = o.orNull("account"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
             ref = o.orNull("ref"), googleMapsUrl = o.orNull("googleMapsUrl"), appleMapsUrl = o.orNull("appleMapsUrl"),
             boltUrl = o.orNull("boltUrl"), steps = o.orNull("steps"),
+            commandLine = o.orNull("commandLine"), computer = o.orNull("computer"),
+            affects = o.orNull("affects"), uses = o.orNull("uses"),
         )
     })
 
@@ -135,6 +145,17 @@ data class Need(
         )
     }
 
+    /** The one command he approves (`admin`), when Life sent the whole of it. */
+    val adminCommand: AdminCommand? get() {
+        val cmd = commandLine?.wordsOrNull()?.takeIf { kind == Kind.ADMIN } ?: return null
+        return AdminCommand(
+            commandLine = cmd,
+            computer = computer?.wordsOrNull() ?: "your computer",
+            affects = affects?.wordsOrNull(),
+            uses = uses.orEmpty().map { it.path },
+        )
+    }
+
     /** A sign-in's site as he reads it: its host and own port, https only. In small letters, as a capital i passes for an l. */
     val signInSite: String? get() {
         val site = url?.takeIf { kind == Kind.SIGNIN && httpsHost(it) != null }?.let(::uriOf) ?: return null
@@ -163,6 +184,15 @@ data class Need(
             if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.ROOT, "%.2f", value)
     }
 }
+
+/** A command Life runs as administrator on his yes, as its box draws it (`Need.adminCommand`). */
+data class AdminCommand(
+    val commandLine: String,
+    val computer: String,
+    /** The asker's words, never Life's. */
+    val affects: String? = null,
+    val uses: List<String> = emptyList(),
+)
 
 /** A phone call only he can make, as its box draws it. */
 data class Call(val name: String, val number: String, val role: String?, val source: String, val url: String)

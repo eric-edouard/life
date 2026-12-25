@@ -49,7 +49,7 @@ fun HandEditDraftBar(
     val brand = Brand.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(edit.ref, edit.bubble) {
-        runCatching { focus.requestFocus() }
+        runCatching { focus.requestFocus() }.getOrNull()
     }
     val canSave = canDone && !isOutOfReach
     Column(

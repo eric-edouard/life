@@ -6,6 +6,7 @@ import type { Entry, ZipFile } from "yauzl";
 import { openPromise } from "yauzl";
 
 import { cloneFileAtomically } from "../../core/files";
+import type { SourceName } from "../../core/source-name";
 import { exportFilesOf, firstFormat, isIoError } from "./assistants-exports";
 import type { Assistant } from "./assistants-parse";
 import { FORMATS } from "./assistants-parse";
@@ -20,7 +21,9 @@ export class ExportRefused extends Error {
 }
 
 /** What he calls the assistant. */
-export const assistantLabelOf = (source: Assistant) => FORMATS[source].label;
+export const assistantLabelOf = (source: SourceName) =>
+  (FORMATS as Partial<Record<SourceName, { label: string }>>)[source]?.label ??
+  source;
 
 export const UNREADABLE_EXPORT =
   "This isn’t an export Life can read. Choose the .zip you got by email.";
@@ -140,7 +143,7 @@ export function exportRefusalOf(error: unknown): ExportRefused {
 export async function unpackExport(
   path: string,
   into: string,
-  asked?: Assistant
+  asked?: SourceName
 ): Promise<Assistant> {
   let source: Assistant | undefined;
   try {

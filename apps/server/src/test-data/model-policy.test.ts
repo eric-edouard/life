@@ -10,8 +10,8 @@ import * as spending from "../host/health/spending";
 import type { ProcessingStepName } from "../host/night/processing-steps";
 import { PROCESSING_STEPS } from "../host/night/processing-steps";
 import { historyLimitOf, reserved, spareQuota } from "../memory/runs/schedule";
+import { TIERS } from "../models/contract/model-call";
 import { billingBasisOf, PROVIDERS } from "../models/llm";
-import { TIERS } from "../models/model-call";
 import { claudeQuotaOf } from "../models/providers/claude";
 
 test("provider registration supplies every tier and spend basis without caller branches", (): void => {

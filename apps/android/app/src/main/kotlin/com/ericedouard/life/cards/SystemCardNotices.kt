@@ -7,6 +7,14 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
 import android.net.Uri
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -16,21 +24,32 @@ import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.CardNotification
+import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
+import com.ericedouard.life.answers.payCode
 import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.push.StandIns
+import com.ericedouard.life.ui.qrSquares
 import java.time.ZoneId
 
 /**
- * The cards' notifications in Android's shade: a tap opens the card, a button answers it (`CardTapReceiver`). The one with the
+ * The cards' notifications in Android's shade: a tap opens the card, a button answers it (`CardTapReceiver`). The one with
  * buttons never makes a sound nor pops up, whatever its channel: a banner cuts the words to one line and still draws
  * every button under them, its own layout given or not. What alerts is a second one beside it, with no button, gone in seconds.
  */
-class SystemCardNotices(private val context: Context, private val standIns: StandIns, private val pairing: () -> LifeCredentials?) : CardNotices {
+class SystemCardNotices(
+    private val context: Context,
+    private val standIns: StandIns,
+    private val wording: NotificationWordingStore? = null,
+    private val faceBitmap: (Party) -> Bitmap? = { null },
+    private val pairing: () -> LifeCredentials?,
+) : CardNotices {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     fun clock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(context))
@@ -39,18 +58,49 @@ class SystemCardNotices(private val context: Context, private val standIns: Stan
         val card = ask.card ?: return
         val level = ask.pushLevel ?: return
         val credentials = pairing() ?: return
+        val isDraftReady = CardNotification.isDraftReady(card)
+        val template = if (isDraftReady) {
+            wording?.read(PushKind.CARD.wire, credentials.endpoint.origin, credentials.endpoint.clientId, isDraftReady = true)
+        } else null
+        val usualTitle = CardNotification.title(card)
+        val title = CardNotification.displayTitle(card, template?.titleOf(usualTitle))
         val body = CardNotification.body(card)
+        val isWhole = fits(body)
+        val summary = CardNotification.summary(card, isWhole)
+        val openIntent = open(card.ref, credentials)
         val stack = STACK + (card.matter?.id ?: "life-requests-for-owner")
-        val post = builder(level, stack, open(card.ref, credentials))
-            .setContentTitle(CardNotification.title(card))
+        val qrBitmap = card.payCode?.takeIf { isWhole }?.let { renderQrBitmap(it.payload) }
+        val style: Notification.Style = if (qrBitmap != null) {
+            Notification.BigPictureStyle().bigPicture(qrBitmap).setBigContentTitle(title).apply {
+                if (summary != null) setSummaryText(summary)
+            }
+        } else {
+            Notification.BigTextStyle().bigText(body).apply {
+                if (summary != null) setSummaryText(summary)
+            }
+        }
+        val post = builder(level, stack, openIntent)
+            .setContentTitle(title)
             .setSubText(CardNotification.subtitle(card, clock()).ifEmpty { null })
             .setContentText(body)
-            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setStyle(style)
+        // C165: show already-cached face picture for the single person/organization this card concerns.
+        CardNotification.concernedParty(card)?.let { party ->
+            faceBitmap(party)?.let { raw ->
+                shapedFace(raw, isOrganization = party.kind == Party.Kind.ORGANIZATION)?.let(post::setLargeIcon)
+            }
+        }
         ask.at?.let { post.setWhen(it.toEpochMilli()).setShowWhen(true) }
         post.extras.putString(VERSION, card.cardVersion)
         post.extras.putString(PUSH_ID, card.pushId)
-        for (action in CardNotification.actions(card, isWhole = fits(body))) {
-            post.addAction(button(action, CardTap(credentials.pairingId, card.ref, card.cardVersion, action.id)))
+        CardNotification.draftReadyKept(card)?.let { kept ->
+            post.extras.putString(
+                DraftReadyNotification.KEPT_KEY,
+                """{"digest":"${kept.digest}","isSendable":${kept.isSendable && isWhole}}""",
+            )
+        }
+        for (action in CardNotification.actions(card, isWhole = isWhole).take(MOST_ACTIONS)) {
+            post.addAction(button(action, CardTap(credentials.pairingId, card.ref, card.cardVersion, action.id), openIntent))
         }
         // Its push was heard already, in fixed words.
         val isHeard = standIns.take { it.kind == PushKind.CARD && it.pushId == card.pushId }
@@ -58,7 +108,7 @@ class SystemCardNotices(private val context: Context, private val standIns: Stan
         if (alerts && !isHeard && level > PushLevel.PASSIVE) {
             manager.notify(
                 ALERT + card.ref, 0,
-                builder(level, open(card.ref, credentials)).setContentTitle(CardNotification.title(card)).setContentText(body).setTimeoutAfter(ALERT_MILLIS).build(),
+                builder(level, openIntent).setContentTitle(title).setContentText(body).setTimeoutAfter(ALERT_MILLIS).build(),
             )
         }
     }
@@ -114,7 +164,10 @@ class SystemCardNotices(private val context: Context, private val standIns: Stan
 
     private fun channel(level: PushLevel) = cardChannel(manager, level)
 
-    private fun button(action: CardNotification.Action, tap: CardTap): Notification.Action {
+    private fun button(action: CardNotification.Action, tap: CardTap, openIntent: PendingIntent): Notification.Action {
+        if (action.id == CardNotification.FIX) {
+            return Notification.Action.Builder(null, action.label, openIntent).build()
+        }
         val intent = Intent(context, CardTapReceiver::class.java).setData(tap.uri)
         val isReply = action.id == CardNotification.REPLY
         // Android writes his words into the intent, so that one alone may change.
@@ -149,6 +202,51 @@ class SystemCardNotices(private val context: Context, private val standIns: Stan
         return drawn.lineCount <= MOST_LINES && drawn.height <= px(TypedValue.COMPLEX_UNIT_DIP, 180f)
     }
 
+    /** Black-on-white payment QR for `BigPictureStyle` (dark mode safe). */
+    private fun renderQrBitmap(payload: String): Bitmap? {
+        val matrix = qrSquares(payload) ?: return null
+        val quiet = 4
+        val scale = 8
+        val width = (matrix.width + quiet * 2) * scale
+        val height = (matrix.height + quiet * 2) * scale
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.WHITE)
+        val paint = Paint().apply { color = Color.BLACK }
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                if (matrix[x, y]) {
+                    val left = ((x + quiet) * scale).toFloat()
+                    val top = ((y + quiet) * scale).toFloat()
+                    canvas.drawRect(left, top, left + scale, top + scale, paint)
+                }
+            }
+        }
+        return bitmap
+    }
+
+    /** Person faces are clipped round; organization faces keep rounded corners (`Face.outline` parity). */
+    private fun shapedFace(source: Bitmap, isOrganization: Boolean): Bitmap? {
+        val side = minOf(source.width, source.height, FACE_PIXELS)
+        if (side <= 0) return null
+        val output = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rect = RectF(0f, 0f, side.toFloat(), side.toFloat())
+        if (isOrganization) {
+            val radius = side * 0.22f
+            canvas.drawRoundRect(rect, radius, radius, paint)
+        } else {
+            canvas.drawOval(rect, paint)
+        }
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        val cropSide = minOf(source.width, source.height)
+        val srcLeft = (source.width - cropSide) / 2
+        val srcTop = (source.height - cropSide) / 2
+        canvas.drawBitmap(source, Rect(srcLeft, srcTop, srcLeft + cropSide, srcTop + cropSide), Rect(0, 0, side, side), paint)
+        return output
+    }
+
     companion object {
         const val WORDS = "words"
         private const val CARD = "card/"
@@ -159,6 +257,8 @@ class SystemCardNotices(private val context: Context, private val standIns: Stan
         private const val VERSION = "life.cardVersion"
         private const val PUSH_ID = "life.pushId"
         private const val MOST_LINES = 8
+        private const val MOST_ACTIONS = 3
+        private const val FACE_PIXELS = 216
     }
 }
 

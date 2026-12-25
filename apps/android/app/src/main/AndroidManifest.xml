@@ -9,6 +9,8 @@
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Exact alarms for self-ringing reminders (T3a): falls back to inexact when denied, never reported held. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- Where he was, a fix every five minutes (`LocationRecorder`): asked only once a pendant is paired. -->
@@ -94,8 +96,10 @@
 
         <!-- The buttons of a card's notification. -->
         <receiver android:name=".cards.CardTapReceiver" android:exported="false" />
-        <!-- The buttons of a reminder's notification, and the words he types on one of the thread's: never another app's to call. -->
+        <!-- The buttons of a reminder's notification, local ring alarms, Stop/Remove actions, and the words he types on one of the thread's: never another app's to call. -->
         <receiver android:name=".thread.ReminderTapReceiver" android:exported="false" />
+        <receiver android:name=".thread.ThreadActionReceiver" android:exported="false" />
+        <receiver android:name=".thread.RingAlarmReceiver" android:exported="false" />
         <activity android:name=".thread.ReplyActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
             android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" />
 

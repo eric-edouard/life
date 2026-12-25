@@ -1,6 +1,7 @@
 package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AdminCommand
 import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.DraftAnswers
@@ -22,6 +23,7 @@ import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.createsOrganizationBySheet
 import com.ericedouard.life.answers.heldAnswerWords
 import com.ericedouard.life.answers.isHandEdited
+import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
@@ -29,7 +31,6 @@ import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
 import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.picked
-import com.ericedouard.life.answers.requiresProofReview
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock
@@ -65,10 +66,15 @@ fun cardLoadPhase(
 }
 
 /** Tickable options on a multi-select card (never `plainNo`, which stays a single tap). */
-fun RequestForOwner.multiSelectRows(isOutOfReach: Boolean): List<Option> =
+fun RequestForOwner.multiSelectRows(
+    isOutOfReach: Boolean,
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
+): List<Option> =
     if (!multiSelect) emptyList() else optionsInOrder.filter { option ->
-        !option.plainNo && option.takes == null && !option.signsIn && !option.unlocksHost &&
-            !option.showsComputer && !option.adds && !requiresProofReview(option) &&
+        !option.plainNo && option.takes == null && !option.signsIn && !option.runsAdmin && !option.unlocksHost &&
+            !option.showsComputer && !option.adds &&
+            !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
             !(isOutOfReach && SendTap.isOutwardAction(option, this))
     }
 
@@ -111,9 +117,10 @@ fun submitOwnWords(
     return submit(request)
 }
 
-/** Whether a completed answer shows a confirmed tick and auto-returns. Never true for uncertain (`MayHaveGone`) sends. */
+/** Whether a completed answer shows a confirmed tick and auto-returns. Never true for uncertain (`MayHaveGone`) sends or answers that leave the draft open (hand edits, Later, revision). */
 fun shouldAutoReturn(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): Boolean {
     if (state !is ActionState.Succeeded || card == null || given == null) return false
+    if (given.leavesOpen || state.result?.keepsDraftOpen == true) return false
     return state.isConfirmed(card.isSend(given))
 }
 
@@ -134,7 +141,7 @@ fun pageAutoReturnTick(
 
 /** Active visual for this card, suppressed once the owner hand-edits the draft (mirrors Swift `RequestForOwner.activeVisual`). */
 val RequestForOwner.activeVisual: LifeBlock.Visual?
-    get() = if (isHandEdited) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs) }
+    get() = if (isHandEdited) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs, it.digest) }
 
 /** Matter label for a card when attached to one or more matters. */
 fun RequestForOwner.matterLine(): String? =
@@ -150,28 +157,53 @@ fun ThreadPage?.cardToAnswer(ref: String): RequestForOwner? = this?.card(ref)?.t
 
 /** Whether the card draws all this option needs: an answer that takes more (a person, words, several ticks), or one
  * this phone cannot carry out yet, waits for the iPhone or the Mac. Life sends only a draft exactly as he saw it. */
-private fun RequestForOwner.isOneTapHere(option: Option): Boolean =
+private fun RequestForOwner.isOneTapHere(
+    option: Option,
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
+): Boolean =
     (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME) &&
-        !option.signsIn && !option.unlocksHost && !option.showsComputer && !option.adds &&
-        !requiresProofReview(option) &&
-        !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) && (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS))
+        !option.signsIn && !option.runsAdmin && !option.unlocksHost && !option.showsComputer && !option.adds &&
+        !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
+        !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) &&
+        (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, loadedReviewFileIDs))
 
-val RequestForOwner.oneTapOptions: List<Option> get() = optionsInOrder.filter(::isOneTapHere)
+val RequestForOwner.oneTapOptions: List<Option> get() = oneTapOptions()
+
+fun RequestForOwner.oneTapOptions(
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
+): List<Option> = optionsInOrder.filter { isOneTapHere(it, failedReviewFileIDs, loadedReviewFileIDs) }
 
 /** The sign-in this phone makes: its option and what it needs. The card's form answers it, never a tap. */
 val RequestForOwner.signInHere: Pair<Option, Need>?
     get() = options.firstOrNull { it.signsIn }?.let { option -> needs.firstOrNull { it.signInSite != null }?.let { option to it } }
 
+/** The admin command this phone approves (`POST /admin/run`): its option and command box. Never answered by a plain tap. */
+val RequestForOwner.adminHere: Pair<Option, AdminCommand>?
+    get() = options.firstOrNull { it.runsAdmin }?.let { option -> needs.firstNotNullOfOrNull { it.adminCommand }?.let { option to it } }
+
 /** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves none,
  * so no other answer takes its place. */
-val RequestForOwner.primaryOption: Option?
-    get() = (recommended ?: optionsInOrder.firstOrNull()?.id).let { pick -> oneTapOptions.firstOrNull { it.id == pick } }
+val RequestForOwner.primaryOption: Option? get() = primaryOption()
+
+fun RequestForOwner.primaryOption(
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
+): Option? = (recommended ?: optionsInOrder.firstOrNull()?.id).let { pick ->
+    oneTapOptions(failedReviewFileIDs, loadedReviewFileIDs).firstOrNull { it.id == pick }
+}
 
 /** The one-tap answers he may give now, his last one standing as `state`: no outward act while Life is out of reach, and
  * none that may have gone already, or once it went in part. */
 fun RequestForOwner.offered(
-    state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>, isOutOfReach: Boolean,
-): List<Option> = if (isSentInPart(state, given)) emptyList() else oneTapOptions.filter { option ->
+    state: ActionState?,
+    given: AnswerRequest?,
+    unsureSends: Map<String, UnsureSend>,
+    isOutOfReach: Boolean,
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
+): List<Option> = if (isSentInPart(state, given)) emptyList() else oneTapOptions(failedReviewFileIDs, loadedReviewFileIDs).filter { option ->
     !(isOutOfReach && SendTap.isOutwardAction(option, this)) &&
         answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } != true
 }

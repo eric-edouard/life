@@ -1,9 +1,9 @@
 // What every model runner shares: the call it gets, the answer it gives, the tokens it spent, the JSON in its reply,
 // and the shape of a provider's entry.
-import { MIN } from "../core/clock";
-import type { Engine } from "../core/engine";
-import type { SourceName } from "../core/source-name";
-import type { IntegrationTerms } from "../wire/integration";
+import { MIN } from "../../core/clock";
+import type { Engine } from "../../core/engine";
+import type { SourceName } from "../../core/source-name";
+import type { IntegrationTerms } from "../../wire/integration";
 
 /** The fullest unexpired subscription window, expressed by its own provider. */
 export interface Quota {
@@ -35,7 +35,7 @@ export function extractJson(text: string): unknown {
     try {
       return JSON.parse(last ?? "");
     } catch (e) {
-      throw failureOf("not_json", (e as Error).message);
+      throw failureOf("not_json", e instanceof Error ? e.message : String(e));
     }
   }
 }

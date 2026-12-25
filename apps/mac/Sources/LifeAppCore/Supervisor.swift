@@ -102,7 +102,9 @@ public final class Supervisor {
     /// A backup's recovery key is being made or is on setup's page unsaved: stopping the app now would lose it.
     var isRecoveryKeyWaiting = false
     public var loginItemNeedsApproval = false
+    public var unlockDaemonNeedsApproval = false
     public var onOpenAtLogin: ((Bool) -> Void)?
+    public var onUnlockFromPhone: ((Bool) -> Void)?
     public var onOpenLoginItems: (() -> Void)?
     /// `life voice export|import`'s exit when its place already holds something (`RECORDINGS_OCCUPIED`,
     /// voice-recordings-export.ts).
@@ -151,7 +153,7 @@ public final class Supervisor {
     }
 
     public var isBroken: Bool {
-        !failures.isEmpty || !handoffs.isEmpty || loginItemNeedsApproval
+        !failures.isEmpty || !handoffs.isEmpty || loginItemNeedsApproval || unlockDaemonNeedsApproval
             || integrations.contains { $0.state == .broken }
     }
 
@@ -257,6 +259,11 @@ public final class Supervisor {
                     || (loaded.openAtLogin && loginItemNeedsApproval)
                 {
                     onOpenAtLogin?(loaded.openAtLogin)
+                }
+                let prevUnlock = previous?.unlockFromPhone ?? false
+                let nextUnlock = loaded.unlockFromPhone ?? false
+                if first || prevUnlock != nextUnlock || (nextUnlock && unlockDaemonNeedsApproval) {
+                    onUnlockFromPhone?(nextUnlock)
                 }
                 if first || previous?.updateChecks != loaded.updateChecks { onUpdateChecks?(loaded.updateChecks) }
                 let changed = startHelpers(previous: previous)

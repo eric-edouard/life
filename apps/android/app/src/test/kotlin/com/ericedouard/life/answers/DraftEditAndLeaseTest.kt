@@ -1,5 +1,6 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.cards.shouldAutoReturn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +35,7 @@ class DraftEditAndLeaseTest {
         matter: String? = null,
         cardVersion: String? = "v1",
         bubble: Int = 0,
-    ) = DraftEdit(ref = ref, title = "Reply", matter = matter, original = original, cardVersion = cardVersion, bubble = bubble)
+    ) = DraftEdit(ref = ref, matter = matter, original = original, cardVersion = cardVersion, bubble = bubble)
 
     @After
     fun tearDown() {
@@ -243,11 +244,33 @@ class DraftEditAndLeaseTest {
         val holder = lease()
         val edits = store(holder)
 
-        // Done
+        // Done with changes keeps the lease held until saveSettled so holdMatter(false) never races editDraft.
         edits.begin(byHand("dec_1", listOf("A"), matter = "mat_1"))
         edits.setWords("A!")
         assertNotNull(edits.commit())
-        assertEquals(listOf("mat_1" to true, "mat_1" to false), holds)
+        assertEquals(listOf("mat_1" to true), holds)
+        edits.saveSettled("dec_1", isTaken = true, madeVersion = "v2")
+        assertEquals(listOf("mat_1" to true), holds)
+        assertFalse(holder.isTaking("mat_1"))
+
+        // Refused save reopens and keeps/reacquires lease; when another draft is open it sets aside and releases.
+        holds.clear()
+        edits.begin(byHand("dec_1", listOf("A"), matter = "mat_1"))
+        edits.setWords("A!")
+        assertNotNull(edits.commit())
+        edits.saveSettled("dec_1", isTaken = false)
+        assertEquals("dec_1", edits.activeEdit()?.ref)
+        assertTrue(holder.isTaking("mat_1"))
+        assertEquals(listOf("mat_1" to true), holds)
+
+        holds.clear()
+        edits.begin(byHand("dec_1", listOf("A"), matter = "mat_1"))
+        edits.setWords("A!")
+        assertNotNull(edits.commit())
+        edits.begin(byHand("dec_2", listOf("B"), matter = "mat_2"))
+        edits.saveSettled("dec_1", isTaken = false)
+        assertEquals("dec_2", edits.activeEdit()?.ref)
+        assertEquals(listOf("mat_2" to true, "mat_1" to false), holds)
 
         // ✕ (cancel bubble)
         holds.clear()
@@ -350,5 +373,112 @@ class DraftEditAndLeaseTest {
         waiter.join()
         handBackJob.cancel()
         assertTrue(waiterDone)
+    }
+
+    @Test
+    fun truncationPreservesOwnerEditedTrailingBubbles() {
+        val edits = store()
+        edits.begin(byHand("dec_1", listOf("One", "Two", "Three"), cardVersion = "v1"))
+        edits.selectBubble(0)
+        edits.setWords("One edited")
+        edits.selectBubble(2)
+        edits.setWords("Three edited")
+
+        edits.draftShown("dec_1", listOf("Server one"), "v2")
+        val submission = edits.captureSubmission()
+        assertNotNull(submission)
+        assertEquals("v2", submission?.edit?.cardVersion)
+        assertEquals(listOf("One edited\nThree edited"), submission?.words)
+    }
+
+    @Test
+    fun reopeningSameDraftCancelsPendingReleaseWithoutSpuriousHandBack() = runBlocking {
+        val takeGate = CompletableDeferred<Boolean>()
+        var handBacks = 0
+        val holder = lease { _, isHis ->
+            if (isHis) takeGate.await() else {
+                handBacks++
+                true
+            }
+        }
+        val edits = store(holder)
+        edits.begin(byHand("dec_1", listOf("A"), matter = "mat_1"))
+        edits.setWords("A!")
+        edits.cancel()
+        // Release is still awaiting takeGate: reopening the same draft must reuse/take over without handBack.
+        edits.begin(byHand("dec_1", listOf("A"), matter = "mat_1"))
+        takeGate.complete(true)
+        assertEquals(0, handBacks)
+        assertEquals("A!", edits.activeWords())
+    }
+
+    @Test
+    fun cancelledReleaseDoesNotClearTakesOrCallHandBack() = runBlocking {
+        val takeGate = CompletableDeferred<Boolean>()
+        var handBacks = 0
+        val holder = lease { _, isHis ->
+            if (isHis) takeGate.await() else {
+                handBacks++
+                true
+            }
+        }
+        val take = holder.take("mat_1", "mac-1") { true }
+        holder.release(take, "mat_1") { false }
+        holder.startOver()
+        takeGate.complete(true)
+        assertEquals(0, handBacks)
+        assertFalse(holder.isTaking("mat_1"))
+    }
+
+    @Test
+    fun handEditNeverAutoReturnsAndClearsOnNewerRead() = runBlocking {
+        val call = ScriptedCall({ fixture("answer_request_for_owner_edited.json") })
+        val answers = Answers(
+            call, MemoryRecords(), { pairing }, scope,
+            { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled },
+            now = { t0 }, pause = {},
+        )
+        val draftCard = card(
+            """[{"id":"send","label":"Send","outgoing":true}]""",
+            """"draft":{"to":"Kit","channel":"whatsapp","text":"Hi"}""",
+            ref = "dec_000000000001",
+            version = "0000000000000000",
+        )
+        val request = AnswerRequest.editing("dec_000000000001", listOf(AnswerRequest.Edit.Bubble(0, "Updated")), "0000000000000000")
+        val state = answers.editDraft(request)
+        assertTrue(state is ActionState.Succeeded)
+        assertFalse(shouldAutoReturn(state, request, draftCard))
+
+        val readStarted = answers.beginRead()
+        answers.saw(
+            listOf(RequestThreadItem("dec_000000000001", state = RequestThreadItem.State.NEEDS_YOU, card = draftCard.copy(cardVersion = "0000000000000001"))),
+            readStarted = readStarted,
+        )
+        assertEquals(ActionState.Idle, answers.states.value["dec_000000000001"] ?: ActionState.Idle)
+    }
+
+    @Test
+    fun editDraftRejectsInvalidArgsAndBusyCard() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val call = ScriptedCall({
+            gate.await()
+            fixture("answer_request_for_owner_edited.json")
+        })
+        val answers = Answers(
+            call, MemoryRecords(), { pairing }, scope,
+            { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled },
+            now = { t0 }, pause = {},
+        )
+        val bad = AnswerRequest("dec_1", listOf("send"), "v1")
+        val badState = answers.editDraft(bad) as ActionState.Failed
+        assertFalse(badState.failure.isRetryAllowed)
+        assertTrue(call.requests.isEmpty())
+
+        val valid = AnswerRequest.editing("dec_1", listOf(AnswerRequest.Edit.Bubble(0, "Updated")), "v1")
+        val first = scope.launch { answers.editDraft(valid) }
+        val busy = answers.editDraft(valid)
+        assertEquals(ActionState.anotherAnswerRunning, busy)
+        gate.complete(Unit)
+        first.join()
     }
 }

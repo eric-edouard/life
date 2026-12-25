@@ -75,10 +75,20 @@ class Answers(
      * gone or went in part, an outward act while Life is out of reach, or a tap on this card still on its way. `cardNow`
      * is the card as he could answer it at that moment (null: he can't): a check of him counts only for the very card he
      * tapped. */
-    fun answer(request: AnswerRequest, card: RequestForOwner, drawn: Set<String>, cardNow: () -> RequestForOwner? = { null }): Job? {
+    fun answer(
+        request: AnswerRequest,
+        card: RequestForOwner,
+        drawn: Set<String>,
+        cardNow: () -> RequestForOwner? = { null },
+        failedReviewFileIDs: Set<String> = emptySet(),
+        loadedReviewFileIDs: Set<String>? = null,
+    ): Job? {
         follow()
         val isSend = card.isSend(request)
-        if (!isOfCard(request, card) || (isSend && !card.canSend(drawn)) || card.requiresProofReview(request)) return null
+        if (!isOfCard(request, card) ||
+            (isSend && !card.canSend(drawn, failedReviewFileIDs, loadedReviewFileIDs)) ||
+            card.requiresProofReview(request, failedReviewFileIDs, loadedReviewFileIDs)
+        ) return null
         val delivery = SendTap.delivery(request, card)
         if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
         if (card.mayHaveGone(request, runs[request.ref], given[request.ref], unsure.value)) return null
@@ -178,8 +188,10 @@ class Answers(
             val shouldClear = if (closed != null) {
                 closed.sent != null || closed.options.any { it.isDiscard && last.options == listOf(it.id) }
             } else {
-                ask.isOpen && ask.card != null && ask.card.options.any { it.isDiscard && last.options == listOf(it.id) } &&
-                    readStarted != null && succeededAt[ask.ref]?.let { readStarted > it } == true
+                val isFreshRead = readStarted != null && succeededAt[ask.ref]?.let { readStarted > it } == true
+                ask.isOpen && ask.card != null && isFreshRead && (
+                    last.edit != null || ask.card.options.any { it.isDiscard && last.options == listOf(it.id) }
+                )
             }
             if (!shouldClear) continue
             given -= ask.ref
@@ -203,9 +215,13 @@ class Answers(
     /** Saves a hand edit to a draft's words now, without sending or queuing offline (`AnswerRequest.editing`, A161). */
     suspend fun editDraft(request: AnswerRequest): ActionState {
         follow()
-        if (request.edit == null || request.options.isNotEmpty() || outOfReach.value) {
+        if (request.edit == null || request.options.isNotEmpty()) {
+            return ActionState.Failed(ActionFailure("That edit couldn’t be sent.", isRetryAllowed = false, kind = CallError.UNSENT))
+        }
+        if (outOfReach.value) {
             return ActionState.Failed(ActionFailure("Your computer isn’t answering right now.", isRetryAllowed = true, kind = CallError.UNSENT))
         }
+        if (runs[request.ref]?.isRunning == true) return ActionState.anotherAnswerRunning
         val target = pairing() ?: return ActionState.notPaired
         return sendAndWait(request, target, DeliveryMode.SEND_NOW, isSend = false)
     }

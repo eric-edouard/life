@@ -75,7 +75,9 @@ extension LifeStore {
             cardsByRef: preHideSnapshot.cardsByRef,
             cardsByPushId: preHideSnapshot.cardsByPushId,
             entriesById: preHideSnapshot.entriesById)
-        // Purge lists/thread/notification caches & fence pre-hide in-flight reads without blanking an open detail page.
+        // Purge lists/thread/notification/person disk caches & fence pre-hide in-flight reads without blanking an open
+        // detail page; note hidden content so in-memory detail pages still purge on next background even after pop.
+        hiddenContent.noteHiddenRead()
         purgeHiddenMemoryAndDisk(clearDetailPages: false)
         await refreshAfterVisibilityChange(includeSettings: false)
         updateBadge()
@@ -187,6 +189,8 @@ extension LifeStore {
         hiddenResetEpoch &+= 1
         messaging.purgeHiddenCaches(closeOpenPages: false, includeLists: false)
         personStore.startOver()
+        personReachStore.startOver()
+        personCache?.clear()
         mattersStore.startOver()
         linksStore.startOver()
         cards.trimMatterChecks(to: [])
@@ -200,6 +204,8 @@ extension LifeStore {
         hiddenResetEpoch &+= 1
         messaging.purgeHiddenCaches(closeOpenPages: false, includeLists: true)
         peopleStore.startOver()
+        personReachStore.startOver()
+        personCache?.clear()
         agentWorkStore.startOver()
         cards.clearRevealedReads()
         thread.clearRevealedHistory()

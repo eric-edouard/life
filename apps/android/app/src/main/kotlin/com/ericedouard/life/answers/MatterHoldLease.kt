@@ -1,11 +1,13 @@
 package com.ericedouard.life.answers
 
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -66,7 +68,14 @@ class MatterHoldLease(
     fun release(take: Take, matter: String, isTakenOver: () -> Boolean) {
         val releaseToken = UUID.randomUUID().toString()
         val job = scope.launch {
-            val acquired = runCatching { take.task.await() }.getOrDefault(false)
+            val acquired = try {
+                take.task.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            }
+            if (!coroutineContext.isActive) return@launch
             if (releases[matter]?.token == releaseToken) releases.remove(matter)
             if (!isTakenOver() && takes[matter]?.token == take.token) takes.remove(matter)
             if (!acquired || isTakenOver() || take.pairing != pairing()) return@launch
@@ -82,7 +91,7 @@ class MatterHoldLease(
         val active = ActiveHandBack(token)
         handBacks[matter] = active
         try {
-            hold(matter, false)
+            hold(matter, false).let { }
         } finally {
             if (handBacks[matter]?.token == token) {
                 handBacks.remove(matter)

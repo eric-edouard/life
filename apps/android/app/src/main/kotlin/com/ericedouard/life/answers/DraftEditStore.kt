@@ -3,12 +3,10 @@ package com.ericedouard.life.answers
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.util.UUID
 
 /** Metadata for a draft hand edit (`DraftEdit`, `DraftEdit.swift`). */
 data class DraftEdit(
     val ref: String,
-    val title: String,
     val matter: String?,
     val original: List<String>,
     val cardVersion: String? = null,
@@ -19,7 +17,6 @@ data class DraftEdit(
 
 /** Snapshot of an in-progress or submitted hand edit across all bubbles (`DraftEditSubmission`). */
 data class DraftEditSubmission(
-    val sessionId: String,
     val edit: DraftEdit,
     val words: List<String>,
 ) {
@@ -64,7 +61,6 @@ class DraftEditStore(
     private val pairing: () -> String? = { null },
 ) {
     private class Active(
-        val sessionId: String,
         var edit: DraftEdit,
         val words: MutableList<String>,
         val userEdited: MutableSet<Int> = mutableSetOf(),
@@ -127,14 +123,13 @@ class DraftEditStore(
         val clampedBubble = edit.bubble.coerceIn(0, (edit.bubbleCount - 1).coerceAtLeast(0))
         val session = if (existing != null) {
             applyServerUpdate(existing, edit.original, edit.cardVersion)
-            existing.edit = existing.edit.copy(bubble = clampedBubble, title = edit.title)
+            existing.edit = existing.edit.copy(bubble = clampedBubble)
             existing.isSetAside = false
             existing.saving = false
             existing
         } else {
             val initial = if (edit.original.isEmpty()) mutableListOf("") else edit.original.toMutableList()
             Active(
-                sessionId = UUID.randomUUID().toString(),
                 edit = edit.copy(bubble = clampedBubble),
                 words = initial,
             ).also { sessions[edit.ref] = it }
@@ -166,16 +161,16 @@ class DraftEditStore(
     /** Snapshot of the current active edit without committing or closing. */
     fun captureSubmission(): DraftEditSubmission? {
         val session = activeSession() ?: return null
-        return DraftEditSubmission(session.sessionId, session.edit, session.words.toList())
+        return DraftEditSubmission(session.edit, session.words.toList())
     }
 
     /**
-     * Done: validates all bubbles are non-blank, marks saving, hands back the matter lease, and returns the
-     * `AnswerRequest.editing(...)` (or null if blank or unchanged; unchanged cleanly closes editing and releases lease).
+     * Done: validates all bubbles are non-blank, marks saving, keeps the matter lease held so `holdMatter(false)`
+     * never races `editDraft`, and returns the submission (or null if blank or unchanged; unchanged releases lease).
      */
     fun commit(): DraftEditSubmission? {
         val session = activeSession() ?: return null
-        val submission = DraftEditSubmission(session.sessionId, session.edit, session.words.toList())
+        val submission = DraftEditSubmission(session.edit, session.words.toList())
         if (!submission.isComplete) return null
         if (submission.changed.isEmpty()) {
             finishSession(session.edit.ref, remove = true)
@@ -184,7 +179,6 @@ class DraftEditStore(
         session.saving = true
         session.savedMadeVersion = null
         activeRef = null
-        releaseLease(session)
         bump()
         return submission
     }
@@ -254,15 +248,30 @@ class DraftEditStore(
         val session = sessions[ref] ?: return
         if (isTaken) {
             session.savedMadeVersion = madeVersion
+            val matter = session.edit.matter
+            val take = session.leaseTake
+            session.leaseTake = null
+            if (matter != null && take != null) lease?.keep(matter, take.token)
             bump()
         } else {
             session.saving = false
             session.savedMadeVersion = null
-            session.isSetAside = false
-            // If another draft isn't already open in the field, reopen this edit with the owner's words.
-            if (activeRef == null) activeRef = ref
+            // Reopen and reacquire lease if no other draft is open in the field.
+            if (activeRef == null) {
+                activeRef = ref
+                session.isSetAside = false
+                acquireLease(session)
+            } else {
+                session.isSetAside = true
+                releaseLease(session)
+            }
             bump()
         }
+    }
+
+    /** Waits for any in-flight hand-back of `matter` before sending a committed edit. */
+    suspend fun waitForHandBack(matter: String?) {
+        lease?.waitForHandBack(matter)
     }
 
     /**
@@ -323,6 +332,15 @@ class DraftEditStore(
                 }
             }
             if (session.words.size > nextOriginal.size) {
+                val last = nextOriginal.lastIndex
+                val overflow = (nextOriginal.size until session.words.size)
+                    .filter { it in session.userEdited && session.words[it].isNotBlank() }
+                    .map { session.words[it] }
+                if (overflow.isNotEmpty() && last >= 0) {
+                    val base = session.words[last].trimEnd()
+                    session.words[last] = (listOfNotNull(base.takeIf { it.isNotEmpty() }) + overflow).joinToString("\n")
+                    session.userEdited += last
+                }
                 val kept = session.words.take(nextOriginal.size).toMutableList()
                 session.words.clear()
                 session.words.addAll(kept)
@@ -357,7 +375,7 @@ class DraftEditStore(
         val take = session.leaseTake ?: return
         session.leaseTake = null
         holder.release(take, matter) {
-            sessions.values.any { it !== session && it.edit.matter == matter && it.leaseTake?.token == take.token }
+            sessions.values.any { !it.isSetAside && !it.saving && it.edit.matter == matter && it.leaseTake?.token == take.token }
         }
     }
 
