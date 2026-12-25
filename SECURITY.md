@@ -388,8 +388,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
   the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
-    Let's Encrypt account URL, the names checked or picked (including a replacement), and once per pairing the phone app's App Attest proof
-    (Apple's certificate for the app's key: no person, no device name). Visitors' traffic to the address passes through it
+    Let's Encrypt account URL, the names checked or picked (including a replacement), and once per pairing the phone app's install proof:
+    on iPhone, Apple App Attest (Apple's certificate for the app's key: no person, no device name); on Android, Android Keystore
+    hardware-backed Key Attestation (no Play Integrity and no Google runtime call — verified offline by the relay against Google's
+    pinned Hardware Attestation Root CAs, requiring a TEE/StrongBox-generated key, locked Verified boot, and matching package name
+    and release signing certificate SHA-256; offline verification checks certificate validity and pinned roots without fetching
+    Google's revocation list at runtime). Visitors' traffic to the address passes through it
     encrypted: TLS ends on this Mac, which alone holds the certificate's key, so the relay sees which name was asked,
     IP addresses, when and how much, never content. The domain's owner could get a certificate for the address against
     its per-name CAA record; Cert Spotter below finds one within a day. The relay mails its operator each new name
