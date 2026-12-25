@@ -151,7 +151,7 @@ export async function readOpenRouterKeyUsage(
   | { limit?: number | null; limitReset?: string | null; usageMonthly: number }
   | undefined
 > {
-  if (!key) {
+  if (key === undefined || key === "") {
     return undefined;
   }
   try {
@@ -187,7 +187,7 @@ const Credits = z.object({
 export async function readCredits(
   key: string | undefined = readRouterKey(ROUTERS.openrouter.key)
 ): Promise<Partial<ProviderCheck> & { credits: number | null }> {
-  if (!key) {
+  if (key === undefined || key === "") {
     return { credits: null };
   }
   try {
@@ -232,7 +232,10 @@ const openRouterRouteFor = (
   tier: Tier,
   cfg: Settings["openrouter"] = settings().openrouter
 ): string => {
-  if (tier === "judge" || (!cfg?.speed && !cfg?.model)) {
+  if (
+    tier === "judge" ||
+    (cfg?.speed === undefined && (cfg?.model === undefined || cfg.model === ""))
+  ) {
     return OPENROUTER_MODELS[tier];
   }
   const model = cfg.model ?? DEFAULT_OPENROUTER_MODEL;
@@ -293,7 +296,10 @@ export const missingFirstRouteKeyOf = (
   const [first] = Object.hasOwn(ROUTERS, llm.engine)
     ? routesOf(llm.model, llm.engine)
     : [];
-  return first && !readRouterKey(ROUTERS[first.router].key, env)
+  const routerKey = first
+    ? readRouterKey(ROUTERS[first.router].key, env)
+    : undefined;
+  return first && (routerKey === undefined || routerKey === "")
     ? { key: ROUTERS[first.router].key, router: first.router }
     : undefined;
 };

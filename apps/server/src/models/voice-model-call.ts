@@ -200,7 +200,8 @@ async function runCodex(
 }
 
 async function runOpenRouter(call: VoiceModelCall): Promise<VoiceModelOutput> {
-  if (!readRouterKey(ROUTERS.openrouter.key)) {
+  const routerKey = readRouterKey(ROUTERS.openrouter.key);
+  if (routerKey === undefined || routerKey === "") {
     return waits("OpenRouter API key is not set.");
   }
   const model = openrouter.modelFor?.("main") ?? OPENROUTER_MODELS.main;
@@ -212,13 +213,14 @@ async function runOpenRouter(call: VoiceModelCall): Promise<VoiceModelOutput> {
     llm: { effort: call.effort, engine: "openrouter", model },
     system,
   });
-  if (answer.refusal) {
+  if (answer.refusal !== undefined && answer.refusal !== "") {
     if (answer.failure === "timed_out") {
       return { status: 1, stderr: answer.refusal, stdout: "", timedOut: true };
     }
-    const status = answer.failure?.startsWith("http_")
-      ? Number(answer.failure.slice(5))
-      : undefined;
+    const status =
+      answer.failure?.startsWith("http_") === true
+        ? Number(answer.failure.slice(5))
+        : undefined;
     if (
       answer.failure === "no_key" ||
       status === 401 ||

@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 import { z } from "zod";
 
@@ -169,8 +169,7 @@ const PhoneBuild = z
 const Platform = z.enum(["ios", "android", "macos", "windows"]);
 type Platform = z.infer<typeof Platform>;
 const PhonePlatform = z.enum(["ios", "android"]).optional();
-const HOST_PLATFORM: "macos" | "windows" =
-  process.platform === "win32" ? "windows" : "macos";
+const HOST_PLATFORM: "macos" | "windows" = sep === "\\" ? "windows" : "macos";
 
 const UiSurface = z.enum([
   "pairing",
@@ -435,7 +434,8 @@ const captureOf = (
   const hostUpdate = HostUpdateEvent.safeParse(report);
   if (
     !(
-      consent &&
+      consent !== undefined &&
+      consent !== false &&
       at >= consent[1] &&
       (isDiagnostic ||
         Features.safeParse(report).success ||
@@ -467,7 +467,7 @@ const captureOf = (
   const extraContext =
     isFailure && parsedContext?.data
       ? {
-          ...(parsedContext.data.phoneBuild
+          ...(parsedContext.data.phoneBuild !== undefined
             ? { phoneBuild: parsedContext.data.phoneBuild }
             : {}),
           ...(parsedContext.data.httpStatus !== undefined

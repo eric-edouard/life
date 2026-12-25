@@ -248,7 +248,11 @@ export function reportUiFailure(surface, action) {
     return;
   }
   const prevSurface =
-    lastUiSurface && lastUiSurface !== surface ? lastUiSurface : undefined;
+    lastUiSurface !== undefined &&
+    lastUiSurface !== "" &&
+    lastUiSurface !== surface
+      ? lastUiSurface
+      : undefined;
   lastUiSurface = surface;
   const current = uiFailureAttempts.get(surface) ?? 0;
   const attempt =
@@ -261,7 +265,7 @@ export function reportUiFailure(surface, action) {
       action,
       attempt,
       event: "ui_failure",
-      ...(prevSurface ? { prevSurface } : {}),
+      ...(prevSurface !== undefined ? { prevSurface } : {}),
       surface,
     }),
     headers: {
@@ -269,7 +273,7 @@ export function reportUiFailure(surface, action) {
       "content-type": "application/json",
     },
     method: "POST",
-  }).catch(() => {});
+  }).catch(() => undefined);
 }
 
 /** @param {string} surface */
