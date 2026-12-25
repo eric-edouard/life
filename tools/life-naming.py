@@ -699,6 +699,7 @@ def main():
     }
     # Tools added after plan/2026-12-12-life-naming.md (which keeps its frozen 35/37 inventory).
     added_tools = {
+        "act_on_signed_in_site",
         "answer_follow_up",
         "ask_owner_to_unlock_host",
         "change_ai_account",
