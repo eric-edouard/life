@@ -71,9 +71,11 @@ export function refreshMainSessionHealth(
     let old: Reach[] = [];
     if (windowsLink !== null) {
       const source = enabled.find((s) => s.bridge?.hasOwnArchive)?.name;
-      const failure = source && readLinkFailure(windowsLink);
-      if (source && failure) {
-        old = [{ source, ...failure, reads: null }];
+      if (source !== undefined && source.length > 0) {
+        const failure = readLinkFailure(windowsLink);
+        if (failure !== undefined) {
+          old = [{ source, ...failure, reads: null }];
+        }
       }
     }
     const sources = enabled
