@@ -259,7 +259,7 @@ function Wait-Migration {
       }
       if ($mig -and $mig.stage -eq 'verifying') { return 'validate' }
       try {
-        if ((Healthy $t.target) -and !$mig) { return 'validate' }
+        if ((!$t.targetShape -or $t.targetShape -ceq $t.shape) -and (Healthy $t.target) -and !$mig) { return 'validate' }
       } catch { }
       if ($now -ge $preflightUntil) { return 'rollback' }
     } elseif ($t.phase -eq 'migrating') {
