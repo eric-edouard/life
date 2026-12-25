@@ -209,10 +209,10 @@ export function excerptSampler(
   let lastOkAt: string | null = null;
   let lastError: string | null = null;
 
-  // A wake job's embeddings asked for while MAI still hears it (`ahead`), by range: reused only where the stored
-  // transcript wants exactly that range (the service embeds each range alone, so the same range gives the same
-  // vector), the rest embedded as usual. Only the latest wake's: a wake job that never completes (failed for good)
-  // leaves nothing behind once the next wake comes.
+  // Embeddings asked for while MAI still hears a job (`ahead`), by range: reused only where the stored transcript
+  // wants exactly that range (the service embeds each range alone, so the same range gives the same vector), the rest
+  // embedded as usual. Bounded so abandoned jobs never grow memory.
+  const EARLY_MAX = 8;
   const early = new Map<string, Promise<Map<string, Embedded> | null>>();
 
   // Nothing more to cut from this job: marked, so the tick leaves it.
@@ -395,9 +395,14 @@ export function excerptSampler(
     );
   }
 
-  // The wake job's clean turns as its local words alone draw them, embedded at interactive priority while MAI hears
-  // the job, so his ask's voice is known as its transcript is stored (`embedWanted`). Same checks as `cut`.
-  async function ahead(jobId: string, predicted: ParsedTranscript) {
+  // A job's clean turns as its local words alone draw them, embedded while MAI hears the job (at interactive
+  // priority for wakes, ordinary for hybrid jobs so wakes and dictation stay ahead), so its voices are known as its
+  // transcript is stored (`embedWanted`). Same checks as `cut`.
+  async function ahead(
+    jobId: string,
+    predicted: ParsedTranscript,
+    isWake: boolean
+  ) {
     const cuttable = audioToCut(db, jobId);
     if (
       !(speechServiceSet(config) && switches().transcription) ||
@@ -435,7 +440,7 @@ export function excerptSampler(
       ogg,
       ranges,
       () => heldBack(db, cuttable) !== null,
-      "interactive"
+      isWake ? "interactive" : "ordinary"
     );
     return result && "embeddings" in result
       ? new Map(
@@ -466,21 +471,27 @@ export function excerptSampler(
     isOn: () => speechServiceSet(config),
     // After a transcript is stored.
     job: (jobId: string, isWake = false) => queue.enqueue(jobId, isWake, false),
-    // The wake job heard locally, before MAI: its voices start now (`ahead`).
-    ahead(jobId: string, predicted: ParsedTranscript) {
-      // A requeued wake job (MAI busy) keeps what it already has: nothing is embedded twice.
+    // A job heard locally, before MAI (wake or hybrid): its voices start now (`ahead`).
+    ahead(jobId: string, predicted: ParsedTranscript, isWake = true) {
+      // A requeued job (MAI busy) keeps what it already has: nothing is embedded twice.
       const already = early.get(jobId);
       if (already) {
         return already.then(() => undefined);
       }
-      early.clear();
-      const embedded = ahead(jobId, predicted).catch((error: unknown) => {
-        record(db, "excerpts.ahead_failed", {
-          error: String(error),
-          job: jobId,
-        });
-        return null;
-      });
+      while (early.size >= EARLY_MAX) {
+        const oldest = early.keys().next().value;
+        if (oldest === undefined) break;
+        early.delete(oldest);
+      }
+      const embedded = ahead(jobId, predicted, isWake).catch(
+        (error: unknown) => {
+          record(db, "excerpts.ahead_failed", {
+            error: String(error),
+            job: jobId,
+          });
+          return null;
+        }
+      );
       early.set(jobId, embedded);
       return embedded.then(() => undefined);
     },

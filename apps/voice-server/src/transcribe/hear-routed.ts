@@ -62,7 +62,9 @@ export async function hearFirst(
       message: "Local speech is unavailable",
     };
   }
-  const said = await transcribeBlock(config, bytes, signal, priority);
+  const said = await transcribeBlock(config, bytes, signal, priority, {
+    languages: mode !== "local",
+  });
   if ("error" in said) {
     return said;
   }
