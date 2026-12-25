@@ -70,6 +70,8 @@ nonisolated enum AppGroup {
         static let pendantSnapshot = "pendantSnapshot"
         /// `RecordingGlance` as the Watch last received it.
         static let recordingGlance = "recordingGlance"
+        /// `WatchSnapshot` (waiting cards, next event, active work) as the Watch last received it.
+        static let watchSnapshot = "watchSnapshot"
         /// The Watch face's note (`FaceNote`).
         static let faceNote = "faceNote"
         /// Events the notification extension recorded, waiting for the app (`keep`).

@@ -1,11 +1,12 @@
-import Wire
 import Foundation
 import Glance
 import Observation
 import WatchConnectivity
 import WidgetKit
+import Wire
 
-/// The Watch's side of WatchConnectivity: the glance the iPhone sends, and the pauses and resumes sent back. The Watch never hears from the Pendant itself, so all it can say is what the iPhone last knew.
+/// The Watch's side of WatchConnectivity: the Pendant glance and sanitized Watch snapshot the iPhone sends, and live
+/// pause/resume and non-sensitive card answers sent back (never queued).
 @Observable
 final class PhoneLink: NSObject {
     /// A pause or resume on its way to the iPhone, which answers once the Pendant confirmed it or it stopped waiting.
@@ -19,12 +20,15 @@ final class PhoneLink: NSObject {
     static let shared = PhoneLink()
 
     private(set) var glance = RecordingGlance.stored()
+    private(set) var snapshot: WatchSnapshot?
     private(set) var control = Control.idle
 
+    @ObservationIgnored private var lastAcceptedSnapshot = WatchSnapshot.stored()
     @ObservationIgnored private let session = WCSession.default
 
     /// `live` false (previews) leaves WatchConnectivity alone.
     private init(live: Bool = true) {
+        snapshot = lastAcceptedSnapshot.flatMap { $0.cleared ? nil : $0 }
         super.init()
         guard live else { return }
         session.delegate = self
@@ -32,10 +36,13 @@ final class PhoneLink: NSObject {
     }
 
     #if DEBUG
-        /// Previews: what the iPhone last sent, and a moment or a pause in some state, with no iPhone behind it.
-        static func preview(_ glance: RecordingGlance?, control: Control = .idle) -> PhoneLink {
+        /// Previews: what the iPhone last sent, with no iPhone behind it.
+        static func preview(
+            _ glance: RecordingGlance?, snapshot: WatchSnapshot? = nil, control: Control = .idle
+        ) -> PhoneLink {
             let link = PhoneLink(live: false)
             link.glance = glance
+            link.snapshot = snapshot
             link.control = control
             return link
         }
@@ -54,6 +61,34 @@ final class PhoneLink: NSObject {
             control = (reply[WatchMessage.error] as? String).map(Control.failed) ?? .idle
         } catch {
             control = .failed("Your iPhone didn’t answer in time. The status above is what it last knew.")
+        }
+    }
+
+    /// Answers a non-sensitive card live on the iPhone (never queued). The iPhone re-verifies non-sensitive and
+    /// `cardVersion` against live server state before acting.
+    func answer(_ card: WatchCard, action: WatchCardAction, replyText: String? = nil) async -> WatchActionReply {
+        guard !card.isSensitive else {
+            return WatchActionReply(ok: false, outcome: "Open phone", detail: "Confirm this on your phone.")
+        }
+        guard await reachable() else {
+            return WatchActionReply(
+                ok: false, outcome: "No phone", detail: "Your iPhone isn’t in reach, so nothing was sent.")
+        }
+        let payload = WatchCardAnswer(
+            ref: card.ref, cardVersion: card.cardVersion, action: action, replyText: replyText)
+        guard let data = try? JSONEncoder().encode(payload) else {
+            return WatchActionReply(ok: false, outcome: "Not done", detail: "Couldn’t send that request.")
+        }
+        do {
+            let reply = try await send([WatchMessage.answerCard: data])
+            if let replyData = reply[WatchMessage.actionReply] as? Data,
+                let decoded = try? JSONDecoder.json().decode(WatchActionReply.self, from: replyData)
+            {
+                return decoded
+            }
+            return WatchActionReply(ok: false, outcome: "Not sure", detail: "Open Life on your iPhone to check.")
+        } catch {
+            return WatchActionReply(ok: false, outcome: "No answer", detail: "Your iPhone didn’t answer in time.")
         }
     }
 
@@ -81,7 +116,7 @@ final class PhoneLink: NSObject {
         }
     }
 
-    private func receive(_ data: Data?) {
+    private func receiveGlance(_ data: Data?) {
         guard let data, let new = try? JSONDecoder.json().decode(RecordingGlance.self, from: data),
             RecordingGlance.shouldAccept(new, over: glance)
         else {
@@ -93,6 +128,24 @@ final class PhoneLink: NSObject {
         // The complication shows no sound; newer evidence keeps its reading confirmed.
         guard change == .state || change == .evidence else { return }
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func receiveSnapshot(_ data: Data?) {
+        guard let data, let incoming = try? JSONDecoder.json().decode(WatchSnapshot.self, from: data),
+            WatchSnapshot.shouldAccept(incoming, over: lastAcceptedSnapshot)
+        else {
+            return
+        }
+        lastAcceptedSnapshot = incoming
+        incoming.store()
+        if incoming.cleared {
+            snapshot = nil
+            glance = nil
+            AppGroup.defaults.removeObject(forKey: AppGroup.Key.recordingGlance)
+            WidgetCenter.shared.reloadAllTimelines()
+        } else {
+            snapshot = incoming
+        }
     }
 
     /// Whether WatchConnectivity still holds something for this wake.
@@ -108,18 +161,31 @@ extension PhoneLink: WCSessionDelegate {
     nonisolated func session(
         _ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: (any Error)?
     ) {
-        let data = session.receivedApplicationContext[WatchMessage.glance] as? Data
-        Task { @MainActor in receive(data) }
+        let context = session.receivedApplicationContext
+        let glanceData = context[WatchMessage.glance] as? Data
+        let snapshotData = context[WatchMessage.snapshot] as? Data
+        Task { @MainActor in
+            receiveGlance(glanceData)
+            receiveSnapshot(snapshotData)
+        }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
-        let data = context[WatchMessage.glance] as? Data
-        Task { @MainActor in receive(data) }
+        let glanceData = context[WatchMessage.glance] as? Data
+        let snapshotData = context[WatchMessage.snapshot] as? Data
+        Task { @MainActor in
+            receiveGlance(glanceData)
+            receiveSnapshot(snapshotData)
+        }
     }
 
     /// The complication's transfers, which wake the Watch to redraw.
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
-        let data = userInfo[WatchMessage.glance] as? Data
-        Task { @MainActor in receive(data) }
+        let glanceData = userInfo[WatchMessage.glance] as? Data
+        let snapshotData = userInfo[WatchMessage.snapshot] as? Data
+        Task { @MainActor in
+            receiveGlance(glanceData)
+            receiveSnapshot(snapshotData)
+        }
     }
 }

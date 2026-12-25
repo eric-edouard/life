@@ -1,4 +1,5 @@
 import Foundation
+import Glance
 import LifeReadState
 import LifeThreadState
 import LifeUI
@@ -12,23 +13,37 @@ extension LifeStore {
     func publishHomeCards() {
         guard let target = pairedTarget, let read = cards.read.value, let readAt = cards.read.loadedAt else { return }
         let at = now()
-        let waiting = HomeGlance.waiting(in: read) { item in
-            let card = cards.ask(item.ref)?.requestForOwner ?? item.requestForOwner
-            if let card, isCardHiddenInLife(card) { return true }
+        let isGone: (RequestThreadItem) -> Bool = { item in
+            let card = self.cards.ask(item.ref)?.requestForOwner ?? item.requestForOwner
+            if let card, self.isCardHiddenInLife(card) { return true }
             let isDiscarded =
-                card.map { isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) } ?? false
-            return cards.isQueued(item.ref) || isDiscarded || cards.ask(item.ref)?.isAnswerable == false
-        } make: {
+                card.map { self.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) } ?? false
+            return self.cards.isQueued(item.ref) || isDiscarded || self.cards.ask(item.ref)?.isAnswerable == false
+        }
+        let waiting = HomeGlance.waiting(in: read, isGone: isGone) {
             Self.homeCard($0, for: target, now: at)
         }
         homeGlance.publish(for: target, now: at) { $0.cards = .init(readAt: readAt, cards: waiting) }
+        if let watchCards = WatchSnapshotBuilder.cards(
+            in: read, readAt: readAt, showsHiddenInLife: showsHiddenInLife, isGone: isGone)
+        {
+            watch?.updateCards(
+                readAt: watchCards.readAt, waitingCount: watchCards.waitingCount, cards: watchCards.cards, now: at)
+        } else {
+            watch?.clearContent(now: at)
+        }
     }
 
     func publishHomeWork() {
         guard let target = pairedTarget, let work = agentWork.value, let readAt = agentWork.loadedAt else { return }
+        let at = now()
         let visible = hiddenInLife.visibleRunningWork(in: work)
-        homeGlance.publish(for: target, now: now()) {
-            $0.work = .init(readAt: readAt, doing: visible.map { $0.doing ?? $0.title })
+        let lines = visible.map { $0.doing ?? $0.title }
+        homeGlance.publish(for: target, now: at) {
+            $0.work = .init(readAt: readAt, doing: lines)
+        }
+        if !showsHiddenInLife {
+            watch?.updateWork(readAt: readAt, doing: WatchSnapshotBuilder.workLines(from: lines), now: at)
         }
     }
 
@@ -38,10 +53,13 @@ extension LifeStore {
         guard let target = pairedTarget, homeGlance.isEventDue(for: target, now: asked),
             case .success(let read)? = await parties.generation.answer({ try await api.readNextCalendarEvent() })
         else { return }
-        homeGlance.publish(for: target, now: now()) {
-            $0.nextEvent = .init(
-                readAt: asked,
-                event: read.event.map { .init(title: $0.title, startsAt: $0.startsAt, location: $0.location) })
+        let at = now()
+        let event = read.event.map { HomeGlance.Event(title: $0.title, startsAt: $0.startsAt, location: $0.location) }
+        homeGlance.publish(for: target, now: at) {
+            $0.nextEvent = .init(readAt: asked, event: event)
+        }
+        if !showsHiddenInLife {
+            watch?.updateEvent(readAt: asked, event: WatchSnapshotBuilder.event(from: event), now: at)
         }
     }
 
@@ -77,6 +95,62 @@ extension LifeStore {
         guard let event = pairedTarget.flatMap(homeGlance.nextEvent(for:)) else { return }
         let way = forDirections ? event.directionsURL : nil
         if let url = way ?? event.calendarURL { await UIApplication.shared.open(url) }
+    }
+
+    /// Live card answer from the Apple Watch (never queued): re-verifies pairing, live server card state,
+    /// non-sensitive filter, `cardVersion`, and untruncated draft send guard before routing through `answer(_:)`.
+    func answerFromWatch(_ command: WatchCardAnswer) async -> WatchActionReply {
+        restoreProtectedCachesIfNeeded()
+        guard let paired = pairedLife else {
+            return WatchActionReply(ok: false, outcome: "Not paired", detail: "Open Life on your phone.")
+        }
+        let isSend = command.action == .send
+        let notDone = isSend ? "Not sent" : "Not done"
+        guard await refreshItemsChecked(sparingResults: true) == .succeeded else {
+            return WatchActionReply(
+                ok: false, outcome: notDone, detail: "Your computer isn’t answering. Open Life on your phone.")
+        }
+        guard pairedLife?.generation == paired.generation else {
+            return WatchActionReply(ok: false, outcome: "Not paired", detail: "Pairing changed.")
+        }
+        guard let item = cards.read.value?.waiting.first(where: { $0.ref == command.ref }),
+            item.isAnswerable, let card = item.requestForOwner, !isCardHiddenInLife(card)
+        else {
+            return WatchActionReply(ok: false, outcome: "Gone", detail: "This card is no longer waiting.")
+        }
+        // Hard wall: sensitive cards never execute from the Watch, even on a forged command.
+        if WatchSnapshotBuilder.isSensitiveCard(card) {
+            return WatchActionReply(ok: false, outcome: "Open phone", detail: "Confirm this on your phone.")
+        }
+        if command.action != .later, command.cardVersion.isEmpty || card.cardVersion != command.cardVersion {
+            return WatchActionReply(ok: false, outcome: "Changed", detail: "It changed. Open Life on your phone.")
+        }
+        if isSend, !WatchSnapshotBuilder.canSendOnWatch(card) {
+            return WatchActionReply(
+                ok: false, outcome: "Open phone", detail: "Open Life on your phone to send this.")
+        }
+        let actionID =
+            switch command.action {
+            case .send: OwnerRequestNotification.send
+            case .reply: OwnerRequestNotification.reply
+            case .later: OwnerRequestNotification.later
+            }
+        guard let request = OwnerRequestNotification.answer(actionID, typed: command.replyText, to: card) else {
+            return WatchActionReply(
+                ok: false, outcome: "Open phone", detail: "Open Life on your phone to answer this.")
+        }
+        // Watch taps are never queued.
+        let outcome = await answer(request, for: paired, delivery: .sendNow)
+        let said = outcome.notificationOutcome(for: card, request: request)
+        let ok: Bool =
+            if isSend {
+                DraftDelivery(outcome) == .sent
+            } else if case .succeeded = outcome {
+                true
+            } else {
+                false
+            }
+        return WatchActionReply(ok: ok, outcome: said.word, detail: said.line)
     }
 
     /// A card as the widget says it: its own title, and its person, app or icon.

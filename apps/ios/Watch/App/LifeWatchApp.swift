@@ -35,18 +35,27 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
     }
 }
 
-/// A remote for the Pendant, through the iPhone: status and battery on top, then Record or Pause as one big control
-/// showing the confirmed state. Sized for the smallest Watch, with no Crown needed.
-/// A complication's tap lands here with what the face showed, and is sent at once.
+/// Life on Apple Watch: Pendant status, battery, and Record/Pause on top, followed by waiting cards (non-sensitive
+/// answerable live via iPhone), upcoming calendar event, and active agent work.
 struct RemoteView: View {
     @Environment(PhoneLink.self) private var phone
 
     var body: some View {
-        // Redrawn when the evidence goes out of date, so it never reads fresher than it is.
-        TimelineView(.explicit([Date.now] + (phone.glance?.changeDates ?? []))) { context in
-            Remote(glance: phone.glance, now: context.date)
+        // Redrawn when evidence or snapshot freshness ages out, so it never reads fresher than it is.
+        let schedule =
+            [Date.now]
+            + (phone.glance?.changeDates ?? [])
+            + (phone.snapshot?.changeDates(after: .now) ?? [])
+        NavigationStack {
+            TimelineView(.explicit(schedule)) { context in
+                Remote(glance: phone.glance, snapshot: phone.snapshot, now: context.date)
+            }
+            .containerBackground(Palette.bg.gradient, for: .navigation)
+            .navigationDestination(for: WatchCard.self) { card in
+                WatchCardDetailView(card: card)
+                    .containerBackground(Palette.bg.gradient, for: .navigation)
+            }
         }
-        .containerBackground(Palette.bg.gradient, for: .navigation)
         .onOpenURL { url in
             phone.request(RecordingGlance.Request(url: url))
         }
@@ -56,11 +65,17 @@ struct RemoteView: View {
 private struct Remote: View {
     @Environment(PhoneLink.self) private var phone
     let glance: RecordingGlance?
+    let snapshot: WatchSnapshot?
     let now: Date
 
     var body: some View {
+        let waitingCount = snapshot?.visibleWaitingCount(now: now)
+        let cards = snapshot?.visibleCards(now: now) ?? []
+        let nextEvent = snapshot?.visibleEvent(now: now)
+        let work = snapshot?.visibleWork(now: now) ?? []
+
         ScrollView {
-            VStack(spacing: Metrics.Spacing.s) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 if let glance {
                     StatusLine(glance: glance, now: now)
                 }
@@ -68,6 +83,24 @@ private struct Remote: View {
                 Outcome(control: phone.control)
                 if let sound = glance?.soundLine {
                     Text(sound).font(.footnote).foregroundStyle(.secondary)
+                }
+
+                if let waitingCount {
+                    WaitingHeader(count: waitingCount, snapshot: snapshot, now: now)
+                    ForEach(cards) { card in
+                        NavigationLink(value: card) {
+                            WatchCardRow(card: card)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                if let nextEvent {
+                    WatchEventCard(event: nextEvent)
+                }
+
+                if !work.isEmpty {
+                    WatchWorkCard(lines: work)
                 }
             }
         }
@@ -177,12 +210,214 @@ private struct Outcome: View {
     let control: PhoneLink.Control
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            if case .failed(let reason) = control { Text(reason) }
+        if case .failed(let reason) = control {
+            Text(reason)
+                .font(.footnote)
+                .foregroundStyle(Palette.flag)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+    }
+}
+
+private struct WaitingHeader: View {
+    let count: Int
+    let snapshot: WatchSnapshot?
+    let now: Date
+
+    var body: some View {
+        let base = count == 0 ? "Nothing’s waiting" : "\(count) waiting"
+        let stale =
+            (snapshot?.isCardsStale(now: now) == true)
+            ? (snapshot?.cardsReadAt.map { " · As of \($0.moment)" } ?? "")
+            : ""
+        Text(base + stale)
+            .font(AccessoryType.small)
+            .foregroundStyle(Palette.muted)
+            .padding(.top, Metrics.Spacing.xs)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct WatchCardRow: View {
+    let card: WatchCard
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            Text(card.title)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Palette.fg)
+                .lineLimit(2)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
+        .padding(.horizontal, Metrics.Spacing.m)
+        .padding(.vertical, Metrics.Spacing.row)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Metrics.Radius.control))
+    }
+
+    private var subtitle: String? {
+        if card.isSensitive { return "Open on phone" }
+        if let preview = card.draftPreview { return preview }
+        if card.hasDraft { return "Draft ready" }
+        return nil
+    }
+}
+
+private struct WatchEventCard: View {
+    let event: WatchEvent
+
+    var body: some View {
+        let line = [event.startsAt.moment, event.place].compactMap(\.self).joined(separator: " · ")
+        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+            Text("Next up")
+                .font(AccessoryType.small)
+                .foregroundStyle(Palette.muted)
+            Text(event.title)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Palette.fg)
+                .lineLimit(2)
+            Text(line)
+                .font(.caption2)
+                .foregroundStyle(Palette.muted)
+                .lineLimit(1)
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Metrics.Spacing.m)
+        .padding(.vertical, Metrics.Spacing.row)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Metrics.Radius.control))
+    }
+}
+
+private struct WatchWorkCard: View {
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            Text("Working")
+                .font(AccessoryType.small)
+                .foregroundStyle(Palette.muted)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.fg)
+                    .lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Metrics.Spacing.m)
+        .padding(.vertical, Metrics.Spacing.row)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Metrics.Radius.control))
+    }
+}
+
+/// Detail screen for one waiting card. Sensitive cards show no draft and no actions (phone-only).
+private struct WatchCardDetailView: View {
+    @Environment(PhoneLink.self) private var phone
+    @Environment(\.dismiss) private var dismiss
+    let card: WatchCard
+
+    @State private var busyLabel: String?
+    @State private var feedback: WatchActionReply?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                Text(card.title)
+                    .font(.headline)
+                    .foregroundStyle(Palette.fg)
+                    .accessibilityAddTraits(.isHeader)
+
+                if card.isSensitive {
+                    Text("Confirm this on your phone.")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.muted)
+                } else {
+                    if let recipient = card.recipient {
+                        Text("To \(recipient)")
+                            .font(.caption2)
+                            .foregroundStyle(Palette.muted)
+                    }
+                    if let preview = card.draftPreview {
+                        Text(preview)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.fg)
+                    } else if card.hasDraft {
+                        Text("Draft ready on your phone.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.muted)
+                    }
+                }
+
+                if let deadline = card.deadline {
+                    Text("By \(deadline.moment)")
+                        .font(.caption2)
+                        .foregroundStyle(Palette.muted)
+                }
+
+                if let busyLabel {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Spinner(size: .small)
+                        Text(busyLabel).font(.footnote)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                    .background(Palette.tint, in: Capsule())
+                } else if !card.isSensitive {
+                    if card.canSend {
+                        Button {
+                            run(.send, label: "Sending…")
+                        } label: {
+                            Text("Send").frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                        }
+                        .buttonStyle(.glassProminent)
+                    }
+                    if card.canReply {
+                        TextFieldLink(prompt: Text("Speak or type reply")) {
+                            Text("Reply").frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                        } onSubmit: { text in
+                            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !trimmed.isEmpty else { return }
+                            run(.reply, label: "Replying…", replyText: trimmed)
+                        }
+                    }
+                    if card.canLater {
+                        Button {
+                            run(.later, label: "Saving…")
+                        } label: {
+                            Text("Later").frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                        }
+                    }
+                }
+
+                if let feedback, busyLabel == nil {
+                    Text(feedback.detail ?? feedback.outcome)
+                        .font(.footnote)
+                        .foregroundStyle(feedback.ok ? Palette.ok : Palette.flag)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sensoryFeedback(.success, trigger: feedback?.ok) { _, new in new == true }
+        .sensoryFeedback(.error, trigger: feedback?.ok) { _, new in new == false }
+    }
+
+    private func run(_ action: WatchCardAction, label: String, replyText: String? = nil) {
+        guard busyLabel == nil, !card.isSensitive else { return }
+        busyLabel = label
+        feedback = nil
+        Task {
+            let reply = await phone.answer(card, action: action, replyText: replyText)
+            busyLabel = nil
+            feedback = reply
+            if reply.ok {
+                try? await Task.sleep(for: .milliseconds(900))
+                dismiss()
+            }
+        }
     }
 }
 
@@ -194,7 +429,25 @@ private struct Outcome: View {
     private let recording = RecordingGlance(
         connected: true, microphone: .recording, reportedAt: .now, currentUntil: .now + 300, battery: 82)
 
-    #Preview(GlanceCopy.recording) { remote(.preview(recording)) }
+    private let sampleSnapshot = WatchSnapshot(
+        sequence: 1,
+        sentAt: .now,
+        cardsReadAt: .now,
+        waitingCount: 2,
+        cards: [
+            WatchCard(
+                ref: "req-1", title: "Reply to Nora", cardVersion: "v1", hasDraft: true,
+                recipient: "Nora on WhatsApp", draftPreview: "On my way, 10 min.",
+                canSend: true, canReply: true, canLater: true),
+            WatchCard(ref: "req-2", title: "Sign in to bank", isSensitive: true),
+        ],
+        nextEventReadAt: .now,
+        nextEvent: WatchEvent(title: "Dinner with Jonas", startsAt: .now + 3600, place: "Bistro"),
+        workReadAt: .now,
+        working: ["Checking flight times"]
+    )
+
+    #Preview(GlanceCopy.recording) { remote(.preview(recording, snapshot: sampleSnapshot)) }
     #Preview(GlanceCopy.paused) {
         remote(
             .preview(
