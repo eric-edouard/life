@@ -203,13 +203,21 @@ export function insertLateReplyEntry(
     assignmentId: string | null;
     at: string;
     follows: number;
+    kind?: string | null;
     refs: readonly string[];
   }
 ) {
   const r = runWrite(
     db,
-    "insert into thread_entry (asked_at, answer, refs, answered_at, follows, turn_id) select ?1, ?2, ?3, ?1, id, (select id from turn where assignment_id = ?5 and ended_at is null) from thread_entry where id = ?4 and deleted_at is null",
-    [e.at, e.answer, JSON.stringify(e.refs), e.follows, e.assignmentId]
+    "insert into thread_entry (asked_at, answer, refs, answered_at, follows, kind, turn_id) select ?1, ?2, ?3, ?1, id, ?6, (select id from turn where assignment_id = ?5 and ended_at is null) from thread_entry where id = ?4 and deleted_at is null",
+    [
+      e.at,
+      e.answer,
+      JSON.stringify(e.refs),
+      e.follows,
+      e.assignmentId,
+      e.kind ?? null,
+    ]
   );
   return r.changes > 0 ? Number(r.lastInsertRowid) : null;
 }

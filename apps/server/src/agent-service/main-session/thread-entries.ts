@@ -408,13 +408,15 @@ export const followEntry = (
   db: AgentService["db"],
   entry: number,
   checked: { refs: string[]; text: string },
-  assignment: string | null = null
+  assignment: string | null = null,
+  kind: string | null = null
 ) =>
   insertLateReplyEntry(db, {
     answer: checked.text,
     assignmentId: assignment,
     at: clock().toISOString(),
     follows: entry,
+    kind,
     refs: checked.refs,
   });
 

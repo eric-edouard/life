@@ -369,11 +369,32 @@ export const owePushIfAway = (
   entry: number,
   kind: UnsentThreadPush["kind"],
   pushEntry = entry
-): void => {
+): boolean => {
+  let owed = false;
   const asks = asksOf.get(db)?.values() ?? [];
   for (const ask of asks) {
     if (ask.entry === entry && ask.hearers.size === 0) {
       oweThreadPush(db, kind, pushEntry, clock());
+      owed = true;
+    }
+  }
+  return owed;
+};
+
+/** Streams `line` to every phone currently watching ask `entry`, and keeps it in the ask's replay buffer. */
+export const sayOnAsk = (
+  db: AgentService["db"],
+  entry: number,
+  line: MainSessionLine
+): void => {
+  const asks = asksOf.get(db)?.values() ?? [];
+  for (const ask of asks) {
+    if (ask.entry !== entry) {
+      continue;
+    }
+    ask.lines.push(line);
+    for (const hearer of ask.hearers) {
+      hearer(line);
     }
   }
 };

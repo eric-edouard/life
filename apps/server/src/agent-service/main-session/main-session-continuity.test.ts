@@ -30,6 +30,7 @@ import { answerFollowUp, deliverPart } from "./follow-up-answers";
 import { askLife, stopMainSession } from "./main-session";
 import { carriedOf } from "./main-session-fresh";
 import { STOPPED } from "./main-turn-end";
+import { followEntry } from "./thread-entries";
 
 // A long comparison of two made-up offers stays open while the owner keeps talking. Every case runs with requests-only
 // mode on, then off.
@@ -321,13 +322,17 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     const compare = await comparing(t);
     const rootEntry = entryOf(t, COMPARE)?.id ?? 0;
 
-    // Phone is watching: delivering Part 1 persists a follows entry under the opening ask without queueing a push.
+    // Phone is watching: delivering Part 1 persists a follows entry under the opening ask, streams it live to hearers, and queues no push.
     const part1 = await deliverPart(
       t.agentService,
       compare.turn,
       "Part 1: Alder costs 120."
     );
     expect(entryOf(t, COMPARE)?.answered_at).toBeNull();
+    expect(compare.lines).toContainEqual({
+      kind: "words",
+      text: "Part 1: Alder costs 120.",
+    });
     const followed1 = stored(t).find((e) => e.id === part1.delivered);
     expect(followed1).toMatchObject({
       answer: "Part 1: Alder costs 120.",
@@ -368,10 +373,19 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
       deliverPart(t.agentService, compare.turn, "Too late.")
     ).rejects.toThrow("Not done");
 
-    // Fresh-session carry labels main-session delivered parts as answered, never postedByAgent.
+    // Fresh-session carry labels main-session delivered parts as answered, never postedByAgent,
+    // while untrusted peer replies (kind = null, turn_id = null) stay postedByAgent.
+    followEntry(
+      t.agentService.db,
+      rootEntry,
+      { refs: [], text: "Untrusted peer reply." },
+      null
+    );
     const carried = carriedOf(t.agentService.db, Number.MAX_SAFE_INTEGER);
     expect(carried).toContain('"answered":"Part 1: Alder costs 120."');
     expect(carried).not.toContain('"postedByAgent":"Part 1: Alder costs 120."');
+    expect(carried).toContain('"postedByAgent":"Untrusted peer reply."');
+    expect(carried).not.toContain('"answered":"Untrusted peer reply."');
   });
 
   test("deliverPart refuses delivery after his Stop", async () => {

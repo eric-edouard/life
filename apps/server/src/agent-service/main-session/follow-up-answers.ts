@@ -6,11 +6,12 @@ import type { MainSessionAnswer } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { oweThreadPush } from "../store/thread-push-queue";
-import { owePushIfAway } from "./main-session";
+import { owePushIfAway, sayOnAsk } from "./main-session";
 import { checkedTextOf } from "./main-session-lines";
 import { turnsIn } from "./main-session-turn-state";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import { answerEntry, followEntry } from "./thread-entries";
+import { startThreadPushRetries } from "./thread-pushes";
 
 // An answer to one of his asks steered into a running turn, given before that turn ends (`answer_follow_up`): written on
 // that ask's own entry once, so it is there on a replay, while the turn's shared work and its one final reply go on.
@@ -95,22 +96,28 @@ export async function deliverPart(
     ) {
       return null;
     }
-    const id = followEntry(db, state.entry, checked, null);
+    const id = followEntry(db, state.entry, checked, null, "delivered_part");
     if (id === null) {
       return null;
     }
+    let owedPush = false;
     if (state.words[0]?.isSpoken === true) {
       oweThreadPush(db, "thread.answered", id, clock());
+      owedPush = true;
     } else {
-      owePushIfAway(db, state.entry, "thread.answered", id);
+      owedPush = owePushIfAway(db, state.entry, "thread.answered", id);
     }
-    return id;
+    return { id, owedPush };
   });
   if (delivered === null) {
     throw notDone("this ask no longer waits for an answer.");
   }
+  sayOnAsk(db, state.entry, { kind: "words", text: checked.text });
+  if (delivered.owedPush) {
+    startThreadPushRetries(db, delivered.id);
+  }
   return {
-    delivered,
+    delivered: delivered.id,
     next: "It reached the thread under the ask. Keep working on the rest; your final reply need not repeat it.",
   };
 }
