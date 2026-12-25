@@ -4,7 +4,7 @@ import Observation
 
 /// Today on his computer's screen, one level under "Remember the screen": what Life read, the time he chooses to forget,
 /// and the apps he excludes. The Mac's panel and the phone's page draw the same one.
-@MainActor @Observable
+@preconcurrency @MainActor @Observable
 public final class ScreenTodayStore {
     /// Where forgetting stands. `unsure`: nothing said whether they are gone, and asking again is safe.
     public enum Forgetting: Equatable, Sendable { case idle, running, unsure, done }
@@ -16,7 +16,7 @@ public final class ScreenTodayStore {
         /// Leaves an app out (true, by its name) or reads it again (false, by the entry that left it out); why it couldn't.
         let exclude: @MainActor (_ name: String, _ isExcluded: Bool) async -> String?
 
-        public init(
+        @preconcurrency public init(
             read: @escaping @MainActor () async -> ScreenToday?,
             forget: @escaping @MainActor (_ from: Date, _ to: Date) async -> Bool,
             exclude: @escaping @MainActor (_ name: String, _ isExcluded: Bool) async -> String?
@@ -42,7 +42,7 @@ public final class ScreenTodayStore {
     private let now: @MainActor () -> Date
 
     /// `today`: what is already held, shown while the first read runs.
-    public init(way: Way, today: ScreenToday? = nil, now: @escaping @MainActor () -> Date = { .now }) {
+    @preconcurrency public init(way: Way, today: ScreenToday? = nil, now: @escaping @MainActor () -> Date = { .now }) {
         (self.way, self.today, self.now) = (way, today, now)
         time = now()
     }
