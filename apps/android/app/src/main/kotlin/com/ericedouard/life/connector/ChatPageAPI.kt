@@ -205,7 +205,8 @@ data class ChatPageDraft(
 
 /** The chat of a page: who it is with, and its chats when it is several (`merged`). */
 @Serializable data class PageChat(
-    val ref: String? = null, val person: String? = null, val name: String, val isGroup: Boolean = false, val members: Int = 0,
+    val ref: String? = null, val person: String? = null, val name: String, val isGroup: Boolean = false,
+    val memberNames: List<String>? = null, val members: Int = 0,
     val merged: List<Member>? = null, val partyKind: String? = null, val picture: ChatPicture? = null, val marks: ChatRow.Marks = ChatRow.Marks(),
     val signals: Receipts? = null, val takes: ChatTakes? = null, val personNotify: PersonNotify? = null, val open: ChatOpen? = null,
     val sendVia: List<String>? = null, val networkReach: NetworkReach? = null,

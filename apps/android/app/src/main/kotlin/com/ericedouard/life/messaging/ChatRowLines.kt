@@ -105,6 +105,35 @@ fun ListedNetwork.reconnectAction(integrations: List<Integration>?, pinCardRef: 
 }
 
 /**
+ * Resolves reach for `source`, preferring the open page's `chat.networkReach` for its head network
+ * (`chat.ref` or `chat.merged.first()`) when absent from or fresher than the list (#5339).
+ */
+fun effectiveNetworkReach(
+    source: String,
+    chat: PageChat?,
+    pageLoadedAt: Instant?,
+    listNetworks: List<ListedNetwork>,
+    listLoadedAt: Instant?,
+): ListedNetwork? {
+    val listed = listNetworks.firstOrNull { it.source == source }
+    val pageReach = chat?.networkReach
+    val head = chat?.headNetwork
+    val listIsNewer = listLoadedAt != null && (pageLoadedAt == null || !pageLoadedAt.isAfter(listLoadedAt))
+    if (source == head && pageReach != null && (!listIsNewer || listed == null)) {
+        return ListedNetwork(
+            source = source,
+            label = listed?.label ?: networkName(source),
+            state = pageReach.state,
+            why = pageReach.why,
+            reads = pageReach.reads,
+            unread = listed?.unread ?: 0,
+            notify = listed?.notify,
+        )
+    }
+    return listed
+}
+
+/**
  * Networks shown in `ChatInfo`, preferring the page's own `chat.networkReach` for its head network when the list is
  * absent or older than the page read (matches Swift's `ChatPageStore.networkReach` / `networkNotices`).
  */
@@ -113,28 +142,10 @@ fun chatInfoNetworks(
     pageLoadedAt: Instant?,
     listNetworks: List<ListedNetwork>,
     listLoadedAt: Instant?,
-): List<ListedNetwork> {
-    val bySource = listNetworks.associateBy { it.source }
-    val head = chat.headNetwork
-    val pageReach = chat.networkReach
-    val listIsNewer = listLoadedAt != null && (pageLoadedAt == null || !pageLoadedAt.isAfter(listLoadedAt))
-    return chat.networks.mapNotNull { source ->
-        val listed = bySource[source]
-        if (source == head && pageReach != null && (!listIsNewer || listed == null)) {
-            ListedNetwork(
-                source = source,
-                label = listed?.label ?: networkName(source),
-                state = pageReach.state,
-                why = pageReach.why,
-                reads = pageReach.reads,
-                unread = listed?.unread ?: 0,
-                notify = listed?.notify,
-            )
-        } else {
-            listed
-        }
+): List<ListedNetwork> =
+    chat.networks.mapNotNull { source ->
+        effectiveNetworkReach(source, chat, pageLoadedAt, listNetworks, listLoadedAt)
     }
-}
 
 /** Notice title/detail adjusted when the matching integration is missing macOS Full Disk Access. */
 fun ListedNetwork.noticeFor(integrations: List<Integration>?): Pair<String, String>? {
