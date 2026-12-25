@@ -80,22 +80,19 @@ class ThreadPolishT2cTest {
         assertNull(LinkHost.standaloneWebLink("life:matter_0123456789ab"))
     }
 
-    /** A095 — `LifeBlock.Settings` decodes optional `keys` and `offer` cleanly. */
-    @Test fun settingsBlockDecodesKeysAndOffer() {
+    /** A095 — `LifeBlock.Settings` decodes optional `keys` and ignores retired `offer` fields cleanly. */
+    @Test fun settingsBlockDecodesKeysAndIgnoresRetiredOffer() {
         val empty = LifeBlock.of("settings", "{}") as LifeBlock.Settings
         assertNull(empty.keys)
-        assertNull(empty.offer)
 
-        val withOffer = LifeBlock.of(
+        val withKeys = LifeBlock.of(
             "settings",
-            """{"keys":["phone.appearance","quietHours"],"offer":{"key":"quiet","label":"Turn on quiet hours"}}""",
+            """{"keys":["phone.appearance","quietHours"]}""",
         ) as LifeBlock.Settings
-        assertEquals(listOf("phone.appearance", "quietHours"), withOffer.keys)
-        assertEquals(LifeBlock.Settings.Offer("quiet", "Turn on quiet hours"), withOffer.offer)
+        assertEquals(listOf("phone.appearance", "quietHours"), withKeys.keys)
 
-        val partialOffer = LifeBlock.of("settings", """{"keys":["a"],"offer":{"key":"only-key"}}""") as LifeBlock.Settings
-        assertEquals(listOf("a"), partialOffer.keys)
-        assertNull(partialOffer.offer)
+        val legacyOffer = LifeBlock.of("settings", """{"keys":["a"],"offer":{"key":"only-key"}}""") as LifeBlock.Settings
+        assertEquals(listOf("a"), legacyOffer.keys)
     }
 
     /** A095 — `SettingsBlockItem.resolve` maps phone-only page keys to `PhonePage` destinations and keeps setting keys. */
