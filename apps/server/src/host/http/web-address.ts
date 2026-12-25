@@ -157,7 +157,6 @@ const isSameProof = (a: Proof | undefined, b: Proof | undefined): boolean => {
     return (
       "kind" in a &&
       "kind" in b &&
-      a.kind === b.kind &&
       a.challenge === b.challenge &&
       a.chain.length === b.chain.length &&
       a.chain.every((cert, i) => cert === b.chain[i])
