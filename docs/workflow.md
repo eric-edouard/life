@@ -222,6 +222,7 @@ in its final message, and the thread settles.
 | 22 Dec | Suites run on hosted CI, busy Mac or not: optional hosted CI left the Mac at load 780 with ten jobs queued. Branches can use all five hosted Macs. | `CONTRIBUTING.md` |
 | 24 Dec | The owner: no builds or tests on his MacBook unless he asks; agents stay on it. | `CONTRIBUTING.md` |
 | 23 Dec | The owner: finish the work first, test once when the PR is submitted. Agents had started 249 branch runs in under two hours; 158 were cancelled and 1 passed. | `CONTRIBUTING.md` |
+| 26 Dec | The owner: gate `main` merges on the fast ~90s `Static checks (Linux)` (`scripts/doors/static-gate.ts`) for non-direct PRs, while slow Mac/Windows/Voice/Server suites still never block `main`. Direct-only PRs skip CI; red-`main` repair PRs can pass `Static-check-inherited: <reason>` only when `main` itself is proven red. | `scripts/doors/static-gate.ts`, `AGENTS.md` |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

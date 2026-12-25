@@ -2,11 +2,11 @@
 
 ## Landing on main: read this before you hold anything back
 
-Main is the dev branch and it is allowed to be red. Before landing, ask one question: **does this change add value?** If yes, land it now.
+Main is the dev branch, gated on fast `Static checks (Linux)` (~90s: `lint`, `types`, `design types`, `fallow`, `dupes`, `identity test`, `naming retirement`, `openapi`, `py compile`, `what leaves`) for non-direct PRs so trivial breakages never pile into 4–6 promotion repair rounds (the owner, 26 Dec 2026). Before landing, ask one question: **does this change add value?** If yes and `Static checks (Linux)` is green, land it now.
 
-- A failing test, build, lint or hosted run on your PR, new or inherited, never holds a landing on main. Name it in the proof and land; the promoter's repair cycle fixes it before production ([how code moves](docs/workflow.md)).
-- Only these hold a landing: an invariant broken (privacy, security, his data, sends), the door refusing, a required review not clear, or the change not delivering its value.
-- Never stop to fix an unrelated failure, never wait on CI, never re-review for small things.
+- Slow suites (Voice, Server, Swift, Windows), new or inherited, never hold a landing on main. Name any known failure in the proof and land; the promoter's repair cycle fixes it before production ([how code moves](docs/workflow.md)).
+- Only these hold a landing: an invariant broken (privacy, security, his data, sends), `Static checks (Linux)` not green on the exact head (unless `origin/main` itself is proven red and the PR carries `Static-check-inherited: <reason>`), the door refusing, a required review not clear, or the change not delivering its value.
+- Never stop to fix an unrelated slow failure, never wait on slow CI suites, never re-review for small things.
 
 ## Development phase
 

@@ -76,6 +76,7 @@ const RELEASE_FILES = new Set([
   "tools/merge-pr.sh",
   "tools/push-main.sh",
   "scripts/doors/merge-pr.ts",
+  "scripts/doors/static-gate.ts",
   "scripts/doors/door-helpers.ts",
   "scripts/doors/merge-trace.ts",
   "scripts/doors/commit-credits.ts",

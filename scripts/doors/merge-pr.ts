@@ -34,6 +34,10 @@ import {
   runOrExit,
 } from "./door-helpers";
 import { doorMergeMessageOf, reviewedLandingMessageOf } from "./merge-trace";
+import {
+  checkStaticCheckForMerge,
+  createGitHubStaticGateReader,
+} from "./static-gate";
 
 export interface PrMergeInput {
   baseOid: string;
@@ -714,6 +718,19 @@ const main = (): void => {
     retiringIssues = retiring.issues;
     if (canRaiseBaselines(files)) {
       errors.push(...checkBaselinesMerge(baseOid, tree));
+    }
+    if (baseRefName === "main" && !ignoreBase) {
+      const staticReader = createGitHubStaticGateReader(repository);
+      errors.push(
+        ...checkStaticCheckForMerge({
+          baseOid,
+          body,
+          files,
+          headRefOid,
+          isBaseShaStaticRed: staticReader.isBaseShaStaticRed,
+          readVerdictForHead: staticReader.readVerdictForHead,
+        })
+      );
     }
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error));
