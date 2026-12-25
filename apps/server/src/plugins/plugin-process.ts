@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { dirname, isAbsolute, resolve } from "node:path";
 
 import { z } from "zod";
 
@@ -20,6 +20,7 @@ import {
 import type {
   LifePlugin,
   PluginAction,
+  PluginCapability,
   PluginManifest,
   PluginPermissions,
   PluginSource,
@@ -119,9 +120,11 @@ const MAX_BACKOFF_MS = 30_000;
 
 class PluginProcess implements SubprocessHandle {
   private backoffUntilMs = 0;
+  private readonly capabilities: readonly PluginCapability[] | undefined;
   private readonly cmd: string[];
   private crashCount = 0;
   private readonly cwd: string;
+  private readonly dataRoot: string;
   private readonly defaultTimeoutMs: number;
   private readonly env: Record<string, string | undefined>;
   private readonly id: string;
@@ -142,7 +145,9 @@ class PluginProcess implements SubprocessHandle {
     env: Record<string, string | undefined>,
     defaultTimeoutMs: number,
     initParams: unknown,
-    permissions: PluginPermissions | undefined
+    permissions: PluginPermissions | undefined,
+    capabilities: readonly PluginCapability[] | undefined,
+    dataRoot: string
   ) {
     this.id = id;
     this.cmd = cmd;
@@ -151,6 +156,8 @@ class PluginProcess implements SubprocessHandle {
     this.defaultTimeoutMs = defaultTimeoutMs;
     this.initParams = initParams;
     this.permissions = permissions;
+    this.capabilities = capabilities;
+    this.dataRoot = dataRoot;
   }
 
   private recordCrash(): void {
@@ -253,7 +260,9 @@ class PluginProcess implements SubprocessHandle {
         this.id,
         this.permissions,
         method,
-        params
+        params,
+        this.capabilities,
+        this.dataRoot
       );
       reply({ result });
     } catch (error) {
@@ -583,7 +592,9 @@ export async function createSubprocessPlugin(
       id: manifest.id,
       settings,
     },
-    manifest.permissions
+    manifest.permissions,
+    manifest.capabilities,
+    dirname(dataDir)
   );
 
   try {

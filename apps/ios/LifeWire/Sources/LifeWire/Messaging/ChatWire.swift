@@ -524,6 +524,25 @@ public struct LinkPreview: Decodable, Sendable, Equatable {
     public let image: String?
 }
 
+/// A quiet, read-only annotation attached to an entity by an owner-installed plugin.
+public struct PluginAnnotation: Codable, Hashable, Sendable {
+    public enum Tone: String, Codable, Hashable, Sendable, UnknownTolerant {
+        case neutral, info, caution, warning, unknown
+    }
+
+    public let pluginId: String
+    public let label: String
+    public let tone: Tone
+    public let symbol: String?
+    public let detail: String?
+
+    public init(
+        pluginId: String, label: String, tone: Tone = .neutral, symbol: String? = nil, detail: String? = nil
+    ) {
+        (self.pluginId, self.label, self.tone, self.symbol, self.detail) = (pluginId, label, tone, symbol, detail)
+    }
+}
+
 /// A message as its chat page shows it (glossary "chat message"), his deletions already applied.
 public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     public var senderRef: String { fromMe ? "me" : sender?.ref ?? sender?.name ?? "" }
@@ -619,6 +638,8 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     public let translation: Translation?
     /// Nil: all of it can be shown.
     public let unavailable: Unavailable?
+    /// Quiet annotations attached to this message by enabled plugins; nil when none.
+    public let annotations: [PluginAnnotation]?
     /// His hide in Life: shown only when "Show hidden messages" is on.
     public var hidden: Bool
 

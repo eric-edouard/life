@@ -17,6 +17,7 @@ import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
 import { filesReadSince } from "../../memory/units/gather";
 import { enabledSources, idPartsOfSource } from "../../memory/units/sources";
+import { annotationsForEntities } from "../../plugins/plugin-annotations";
 import type { SourceEvent } from "../../records/source";
 import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
@@ -556,6 +557,10 @@ function shownOf(
             fold.people.resolve(handle, source)
           )
       : undefined;
+  const messageIds = taken.map(({ m, stream }) =>
+    messageRefOf(stream.source, m.id)
+  );
+  const annotationsByMessage = annotationsForEntities("message", messageIds);
   return taken.flatMap((read) => {
     const { m, stream } = read;
     const [shown] = chatMessagesShownOf(stream.source, [m], fold.deletions);
@@ -569,9 +574,12 @@ function shownOf(
     const isCall = stream.key.startsWith("calls:");
     const chat = isCall ? pageChat : stream.key;
     const parentId = isCall ? null : shown.replyTo;
-    const translation = translations.get(messageRefOf(stream.source, shown.id));
+    const msgId = messageRefOf(stream.source, shown.id);
+    const translation = translations.get(msgId);
+    const annotations = annotationsByMessage.get(msgId) ?? [];
     return [
       {
+        ...(annotations.length > 0 ? { annotations } : {}),
         at: shown.at,
         call: shown.call,
         chat,
@@ -581,7 +589,7 @@ function shownOf(
         files: filesOf(m, shown, facts),
         fromMe: shown.fromMe,
         hidden: (fold.marks[chat]?.hidden ?? []).includes(shown.id),
-        id: messageRefOf(stream.source, shown.id),
+        id: msgId,
         kind: shown.kind,
         link: shown.link,
         reactions: reactionsOf(shown, nameOf(stream.source), isHiddenSender),

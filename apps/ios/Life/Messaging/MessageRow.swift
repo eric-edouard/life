@@ -115,6 +115,10 @@ struct MessageRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             content
+            if let annotations = message.annotations, !annotations.isEmpty {
+                annotationRow(annotations)
+                    .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
+            }
             MessageCaption(
                 status: isNewest && isMine && !isLine && !isCall
                     ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
@@ -125,6 +129,43 @@ struct MessageRow: View {
         }
         .padding(.top, opensRun ? Metrics.Spacing.row : (hasLinkCard ? Metrics.Spacing.xs : Metrics.Spacing.optical))
         .task(id: message.id) { await readThumbnails() }
+    }
+
+    private func annotationRow(_ annotations: [PluginAnnotation]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Metrics.Spacing.xs) {
+                ForEach(Array(annotations.enumerated()), id: \.offset) { _, annotation in
+                    let colors = Self.annotationColors(for: annotation.tone)
+                    Button {
+                        door.open(.pluginAnnotation(annotation), zoom: .system)
+                    } label: {
+                        HStack(spacing: Metrics.Spacing.xs) {
+                            if let symbol = annotation.symbol, UIImage(systemName: symbol) != nil {
+                                Image(systemName: symbol).font(.meta)
+                            }
+                            Text(annotation.label).font(.meta).lineLimit(1)
+                        }
+                        .foregroundStyle(colors.fg)
+                        .padding(.horizontal, Metrics.Spacing.s)
+                        .padding(.vertical, Metrics.Spacing.xs)
+                        .background(colors.bg, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(annotation.label)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+        }
+        .padding(.top, Metrics.Spacing.xs)
+    }
+
+    private static func annotationColors(for tone: PluginAnnotation.Tone) -> (fg: Color, bg: Color) {
+        switch tone {
+        case .info: (Palette.ai, Palette.ai.opacity(Metrics.Opacity.wash))
+        case .caution: (Palette.warn, Palette.warn.opacity(Metrics.Opacity.wash))
+        case .warning: (Palette.flag, Palette.flag.opacity(Metrics.Opacity.wash))
+        case .neutral, .unknown: (Palette.muted, Palette.wash)
+        }
     }
 
     /// The message over its caption: its network's mark and sender where they stand, its face, its kind's view.

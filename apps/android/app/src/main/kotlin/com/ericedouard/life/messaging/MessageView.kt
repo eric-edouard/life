@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,11 +28,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -76,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
+import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.LocalOpenLink
@@ -234,6 +239,13 @@ internal fun MessageView(
                 BasicText("May have been unsent", Modifier.padding(horizontal = 4.dp, vertical = 2.dp), style = small(Brand.current.flag))
             }
             if (message.reactions.isNotEmpty()) Reactions(message.reactions, onTapReaction)
+            if (message.annotations.isNotEmpty()) {
+                var selectedAnnotation by remember(message.id) { mutableStateOf<PluginAnnotation?>(null) }
+                AnnotationPills(message.annotations) { selectedAnnotation = it }
+                selectedAnnotation?.let { annotation ->
+                    PluginAnnotationSheet(annotation) { selectedAnnotation = null }
+                }
+            }
             val statusWord = if (message.fromMe && message.deleted == null) deliveryCaption(delivery) else null
             val showEdited = message.edited != null && message.deleted == null
             if (statusWord != null || showEdited) {
@@ -496,6 +508,69 @@ internal fun UnreadDivider(modifier: Modifier = Modifier) {
         Box(Modifier.weight(1f).size(height = 1.dp, width = 1.dp).background(brand.ai.copy(alpha = 0.35f)))
         BasicText("New messages", style = small(brand.ai).copy(fontWeight = FontWeight.SemiBold))
         Box(Modifier.weight(1f).size(height = 1.dp, width = 1.dp).background(brand.ai.copy(alpha = 0.35f)))
+    }
+}
+
+@Composable
+private fun AnnotationPills(annotations: List<PluginAnnotation>, onTap: (PluginAnnotation) -> Unit) {
+    val brand = Brand.current
+    Row(
+        Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        annotations.forEach { annotation ->
+            val (fg, bg) = when (annotation.tone) {
+                "info" -> brand.ai to brand.ai.copy(alpha = 0.14f)
+                "caution" -> brand.flag to brand.flag.copy(alpha = 0.12f)
+                "warning" -> brand.flag to brand.flag.copy(alpha = 0.18f)
+                else -> brand.muted to brand.wash
+            }
+            val iconRes = pluginSymbolDrawable(annotation.symbol)
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(bg)
+                    .clickable(role = Role.Button, onClickLabel = annotation.label) { onTap(annotation) }
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (iconRes != null) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                        tint = fg,
+                    )
+                }
+                BasicText(
+                    annotation.label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = small(fg),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PluginAnnotationSheet(annotation: PluginAnnotation, onDismiss: () -> Unit) {
+    val brand = Brand.current
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = brand.page) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BasicText(annotation.label, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+            BasicText(annotation.pluginId, style = small(brand.muted))
+            val detail = annotation.detail
+            if (!detail.isNullOrBlank()) {
+                BasicText(detail, style = body(brand.ink))
+            }
+        }
     }
 }
 
