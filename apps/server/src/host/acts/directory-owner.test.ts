@@ -681,22 +681,18 @@ test("voice-unconfigured-preserves-mode: startup/reconcile with unset, legacy sp
     setSettings({ voice: { ...settings().voice, transcriber: undefined } });
     expect(await reconcileVoiceSwitches(settings(), { tries: 1 })).toBe(true);
     expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "local" });
-    const legacySpeech = Settings.parse({
-      ...settings(),
-      voice: { ...settings().voice, transcriber: "speech" },
-    });
-    const legacyScribe = Settings.parse({
-      ...settings(),
-      voice: { ...settings().voice, transcriber: "scribe" },
-    });
-    expect([
-      legacySpeech.voice?.transcriber,
-      legacyScribe.voice?.transcriber,
-    ]).toStrictEqual([undefined, undefined]);
-    expect(await reconcileVoiceSwitches(legacySpeech, { tries: 1 })).toBe(true);
-    expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "local" });
-    expect(await reconcileVoiceSwitches(legacyScribe, { tries: 1 })).toBe(true);
-    expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "local" });
+    expect(
+      Settings.safeParse({
+        ...settings(),
+        voice: { ...settings().voice, transcriber: "speech" },
+      }).success
+    ).toBe(false);
+    expect(
+      Settings.safeParse({
+        ...settings(),
+        voice: { ...settings().voice, transcriber: "scribe" },
+      }).success
+    ).toBe(false);
     setSettings({ voice: { ...settings().voice, transcriber: "hybrid" } });
     expect(
       await reconcileVoiceSwitches(settings(), { capable: false, tries: 1 })

@@ -512,17 +512,19 @@ test("settings-child-off-switch: child writes refuse while their switch is off, 
 });
 
 describe("settings-voice-legacy-normalize", (): void => {
-  it("normalizes legacy speech/scribe to undefined on read", (): void => {
+  it("refuses legacy speech/scribe at runtime (handled by one-time migration) and resolves effective transcribers", (): void => {
+    expect(
+      SettingsSchema.safeParse({ voice: { transcriber: "speech" } }).success
+    ).toBe(false);
+    expect(
+      SettingsSchema.safeParse({ voice: { transcriber: "scribe" } }).success
+    ).toBe(false);
     expect([
-      SettingsSchema.parse({ voice: { transcriber: "speech" } }).voice
-        ?.transcriber,
-      SettingsSchema.parse({ voice: { transcriber: "scribe" } }).voice
-        ?.transcriber,
       effectiveVoiceTranscriberOf(undefined, true),
       effectiveVoiceTranscriberOf("hybrid", true),
       effectiveVoiceTranscriberOf("hybrid", false),
       effectiveVoiceTranscriberOf("mai", false),
-    ]).toStrictEqual([undefined, undefined, "local", "hybrid", "local", "mai"]);
+    ]).toStrictEqual(["local", "hybrid", "local", "mai"]);
   });
 });
 
@@ -804,7 +806,10 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
   await cycle("agentService");
   await cycle("backup");
   await cycle("connector");
-  expect(SettingsSchema.parse({ connector: false }).connector).toStrictEqual({
+  expect(SettingsSchema.safeParse({ connector: false }).success).toBe(false);
+  expect(
+    SettingsSchema.parse({ connector: { off: true } }).connector
+  ).toStrictEqual({
     off: true,
   });
   expect(isConnectorOn(SettingsSchema.parse({}))).toBe(true);

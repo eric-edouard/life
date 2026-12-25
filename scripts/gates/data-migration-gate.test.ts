@@ -427,6 +427,33 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     );
   });
 
+  test.each(["scribe", "speech"] as const)(
+    "legacy connector: false and voice.transcriber (%s) convert once behind a dated backup",
+    (transcriber) => {
+      using dir = testWorkspace();
+      const path = join(dir.path, "settings.json");
+      const frozen = {
+        connector: false,
+        voice: { speakers: true, transcriber },
+      };
+      writeFileSync(path, JSON.stringify(frozen));
+      expect(() => readSettings(path)).toThrow();
+      const migrated = migrateSettingsFile(path, dir.path);
+      expect(migrated.changed).toBe(true);
+      const copies = readdirSync(dir.path).filter((f) =>
+        f.startsWith("settings.json.before-")
+      );
+      expect(copies.length).toBe(1);
+      expect(readSettings(path)).toEqual(
+        Settings.parse({
+          connector: { off: true },
+          voice: { speakers: true },
+        })
+      );
+      expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
+    }
+  );
+
   // Regression case dictation-has-no-choice (it was dictation-names-no-maker): each value ever stored is dropped.
   test.each(["apple", "phone", "host", "remote"])(
     "where dictation was heard (%s) is dropped once, and a dated copy keeps it",
