@@ -108,6 +108,11 @@ struct MenuBar: View {
                 UiFailureReporter.shared.record("host_start", action: "shown") { _ = await Helper.run($0) }
             }
         }
+        .onChange(of: supervisor.failures.isEmpty) { _, isEmpty in
+            if isEmpty && supervisor.info?.started == true && supervisor.integrationsLoaded {
+                UiFailureReporter.shared.clear("host_start")
+            }
+        }
         if isLoadingIntegrations && supervisor.failures.isEmpty {
             HStack(spacing: Brand.Spacing.row) {
                 Spinner()

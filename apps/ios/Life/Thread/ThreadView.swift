@@ -1245,6 +1245,9 @@ private struct EntryView: View {
         .onChange(of: live?.hasStreamedContent == true, initial: true) { _, hasStreamed in
             if hasStreamed { wasStreamed = true }
         }
+        .onChange(of: live == nil && entry.answer != nil && isLatestAsk, initial: true) { _, answered in
+            if answered { life.clearUiFailure("ask_life") }
+        }
     }
     private func react(_ reaction: String) { Task { await thread.react(entry.id, with: reaction) } }
 

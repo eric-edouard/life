@@ -82,6 +82,9 @@ struct UpdatesPage: View {
                             .foregroundStyle(Palette.fg)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .onChange(of: updates.needsRecoveryAttention) { _, needs in
+                        if !needs && !updates.isInProgress && updates.status != nil { life.clearUiFailure("updates") }
+                    }
                     Text(supportingCopy)
                         .font(.threadBody)
                         .foregroundStyle(updates.needsRecoveryAttention && !isDataSafe ? Palette.flag : Palette.muted)

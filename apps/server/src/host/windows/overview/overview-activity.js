@@ -248,11 +248,13 @@ export function createActivity({ back, read }) {
       lines = [...lines, ...got.lines.filter((line) => !known.has(line.id))];
       ({ cursor } = got);
       hasRead = true;
+      clearUiFailure("activity");
     } catch {
       if (mine !== turn) {
         return;
       }
       hasFailed = true;
+      reportUiFailure("activity", "shown");
     }
     isReading = false;
     draw();

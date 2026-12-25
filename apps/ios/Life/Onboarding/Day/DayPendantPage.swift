@@ -58,6 +58,7 @@ struct DayPendantPage: View {
         .onChange(of: pairing) { _, pairing in
             switch pairing {
             case .paired:
+                onboarding.reporter.clearUiFailure("pendant_pair")
                 pairingSince = nil
                 if onboarding.record.hasNoPendant { onboarding.setNoPendant(false) }
             case .failed:
