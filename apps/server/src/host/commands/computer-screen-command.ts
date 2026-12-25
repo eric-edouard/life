@@ -3,12 +3,12 @@ import { Command } from "commander";
 import { clock, MIN } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import { screenWordsRefOf } from "../../memory/refs/refs";
-import { readScreenWordsDaySummary } from "../../memory/search/search";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { deletionThreadReads } from "../life-thread/life-thread";
 import { hostPlatform } from "../platform/host-platform";
 import type { ScreenCheck } from "../platform/host-platform-contract";
 import { isValidBcp47Tag } from "../platform/screen-windows";
+import { readScreenWordsToday } from "../status/screen-words-today";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 
@@ -52,7 +52,7 @@ export function buildComputerScreenCommand(slot: ExitSlot): Command {
     })
   );
   addSub(cmd, "today", slot, () =>
-    refusingCommand(() => printJson(readScreenWordsDaySummary()))
+    refusingCommand(() => printJson(readScreenWordsToday()))
   );
   addSub(cmd, "forget <minutes>", slot, (raw: string) =>
     refusingCommand(async () => {

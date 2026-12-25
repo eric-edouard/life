@@ -57,8 +57,15 @@ test("screen-words-gate: the read door opens for his search, his fetch and his d
     "memory/deletion-targets.ts",
     "memory/search/screen-words-read.ts",
   ]);
-  expect(naming(/\breadScreenWordsDaySummary\b/)).toEqual([
+  // His own Settings: Life's window on this computer, and his phone with his own token.
+  expect(naming(/\breadScreenWordsToday\b/)).toEqual([
     "host/commands/computer-screen-command.ts",
+    "host/http/tools/life-status-tools.ts",
+    "host/status/read-overview.ts",
+    "host/status/screen-words-today.ts",
+  ]);
+  expect(naming(/\breadScreenWordsDaySummary\b/)).toEqual([
+    "host/status/screen-words-today.ts",
     "memory/search/screen-words-read.ts",
     "memory/search/search.ts",
   ]);

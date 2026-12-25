@@ -163,18 +163,24 @@ const isPrivateBrowserWindow = (look: ScreenLook) => {
   return PRIVATE_TITLE_MARKERS.some((marker) => title.includes(marker));
 };
 
-const isLeftOut = (look: ScreenLook, leftOut: readonly string[]) => {
+/** The entry of `leftOut` that leaves this app out, as it is written there. */
+export const leftOutAs = (
+  look: Pick<ScreenLook, "app" | "appName">,
+  leftOut: readonly string[]
+) => {
   const app = look.app.toLowerCase();
   const name = look.appName.toLowerCase();
-  return (
-    app === "" ||
-    LIFES_PAGE.test(look.title) ||
-    isPrivateBrowserWindow(look) ||
-    leftOut
-      .map((x) => x.toLowerCase())
-      .some((x) => app === x || app.startsWith(`${x}.`) || name === x)
-  );
+  return leftOut.find((entry) => {
+    const x = entry.toLowerCase();
+    return app === x || app.startsWith(`${x}.`) || name === x;
+  });
 };
+
+const isLeftOut = (look: ScreenLook, leftOut: readonly string[]) =>
+  look.app === "" ||
+  LIFES_PAGE.test(look.title) ||
+  isPrivateBrowserWindow(look) ||
+  leftOutAs(look, leftOut) !== undefined;
 
 /** A line as the same line read again: its letters and digits alone, since a second reading moves spaces and marks. */
 const keyOf = (line: string) =>

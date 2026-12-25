@@ -343,6 +343,7 @@ const V0_14_0_HOST_CONTRACT: Record<
     paged: true,
   },
   read_registered_agents: { args: ["ifNot"], paged: false },
+  read_screen_words_today: { args: [], paged: false },
   read_settings: { args: ["ifNot", "key", "section"], paged: false },
   read_system_resource_samples: { args: [], paged: false },
   read_voice_note_transcript: { args: ["message"], paged: false },

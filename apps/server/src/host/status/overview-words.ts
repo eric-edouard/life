@@ -110,6 +110,14 @@ export const onThisComputer = (
   computer: HostPlatform["computerWord"]
 ) => (computer === "Mac" ? words : words.replace(MAC, `$1 ${computer}`));
 
+/** A language's name in English by its tag, its country left out: "French" for `fr-CA`. */
+export const languageNameOf = (tag?: string) =>
+  (tag === undefined
+    ? undefined
+    : new Intl.DisplayNames(["en"], { type: "language" }).of(
+        tag.split("-")[0] ?? tag
+      )) ?? "your language";
+
 /** A node with nothing to say yet: each builder names only what it has. */
 export const overviewNodeOf = (
   own: Partial<OverviewNode> &

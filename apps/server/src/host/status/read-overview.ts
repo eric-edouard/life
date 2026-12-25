@@ -87,9 +87,11 @@ import {
 import { headlineOf } from "./overview-headline";
 import {
   durationWordsOf,
+  languageNameOf,
   nodeOnThisComputer,
   overviewNodeOf,
 } from "./overview-words";
+import { readScreenWordsToday } from "./screen-words-today";
 import type { OverviewHost } from "./source-nodes";
 import { sourceNodesOf } from "./source-nodes";
 import { readPaidThisMonth } from "./spending-read";
@@ -449,6 +451,19 @@ export const OVERVIEW_READS = {
     settings().screen?.remembersWords === true
       ? (await hostPlatform.screenAccess.read()).screen_recording === "done"
       : true,
+  screenWindows: () =>
+    settings().screen?.remembersWords === true
+      ? readScreenWordsToday().count
+      : undefined,
+  /** The language this PC can't read the screen in, while he has it on. */
+  unreadLanguage: async () => {
+    const { ocrStatus } = hostPlatform.screenAccess;
+    if (settings().screen?.remembersWords !== true || !ocrStatus) {
+      return undefined;
+    }
+    const { language, ok } = await ocrStatus();
+    return ok ? undefined : languageNameOf(language);
+  },
   engines: readReadyEngines,
   /** Whose hold it is, read with whether there is one: apart, a hold just lifted would be blamed on another app. */
   power: async () => {
@@ -559,6 +574,16 @@ export function createOverview(
     power: factWithin("power", reads.power, kept(15 * S)),
     // Read at each ask: a control just turned on says at once that macOS still has to allow it.
     screenAccess: factWithin("screen access", reads.screenAccess, kept(0)),
+    screenWindows: factWithin(
+      "screen windows",
+      reads.screenWindows,
+      kept(15 * S)
+    ),
+    unreadLanguage: factWithin(
+      "text reading",
+      reads.unreadLanguage,
+      kept(30 * S)
+    ),
     spending: factWithin("spending", reads.spending, kept(MIN, 10 * MIN)),
     today: factWithin("today", reads.today, kept(30 * S)),
     waiting: factWithin("waiting", reads.waiting, kept(15 * S)),
@@ -583,6 +608,8 @@ export function createOverview(
       people,
       power,
       isScreenAllowed,
+      screenWindows,
+      unreadLanguage,
       spending,
       today,
       work,
@@ -604,6 +631,8 @@ export function createOverview(
       facts.people(),
       facts.power(),
       facts.screenAccess(),
+      facts.screenWindows(),
+      facts.unreadLanguage(),
       facts.spending(),
       facts.today(),
       facts.work(),
@@ -730,7 +759,9 @@ export function createOverview(
       host,
       ...(isScreenAllowed !== undefined && { isScreenAllowed }),
       ...(power && { power }),
+      ...(screenWindows !== undefined && { screenWindows }),
       settings: saved,
+      ...(unreadLanguage !== undefined && { unreadLanguage }),
     };
     const lifeControls: Record<string, ReturnType<typeof aiControlsOf>> = {
       ai: isNew ? [] : aiControlsOf(controls),
