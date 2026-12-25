@@ -44,8 +44,8 @@ create table if not exists meta (key text primary key, value text not null)`;
 const SEMANTIC_WINDOW_DAYS = 90;
 /** Maximum unembedded recent rows embedded per semantic query pass (keeps latency bounded). */
 const SEMANTIC_BATCH_LIMIT = 32;
-/** Minimum cosine similarity for a semantic screen-word hit. */
-const SEMANTIC_MIN_SIMILARITY = 0.55;
+/** Minimum cosine similarity for a semantic screen-word hit (calibrated for EmbeddingGemma 300M asymmetric query/document cosine scores). */
+const SEMANTIC_MIN_SIMILARITY = 0.38;
 
 export interface IndexedScreenRow {
   app: string;
