@@ -25,7 +25,7 @@ import { localDate } from "../../memory/time/zone-store";
 import type { Run } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import {
-  fingerprintOf,
+  toldPrintOf,
   situationDigestOf,
   ToldSituation,
 } from "./main-session-situation";
@@ -121,13 +121,13 @@ export const digestOf = (rows: readonly RunningMatter[], before?: Lines) => {
   const left = known.flatMap(([id]) => (running.has(id) ? [] : [id]));
   const lines = [
     ...named.flatMap(([id, line]) => 
-      before?.get(id) === fingerprintOf(line) ? [] : [line]
+      before?.get(id) === toldPrintOf(line) ? [] : [line]
     ),
     ...(left.length > 0 ? [JSON.stringify({ noLongerRunning: left })] : []),
   ];
   const holds: Lines = new Map([
     ...known.filter(([id]) => running.has(id)),
-    ...named.map(([id, line]) => [id, fingerprintOf(line)] as const),
+    ...named.map(([id, line]) => [id, toldPrintOf(line)] as const),
   ]);
   if (lines.length === 0) {
     return { holds, text: "" };

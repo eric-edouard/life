@@ -7,7 +7,7 @@ type Page = Awaited<ReturnType<typeof callOwnerSituation>>;
 type Entry = readonly [number, string];
 
 /** What stands for told words, so the words themselves are never kept. */
-export const fingerprintOf = (text: string): string =>
+export const toldPrintOf = (text: string): string =>
   Bun.hash(text).toString(36);
 
 /** The page as last told: each paragraph's id and fingerprint, and the whole page's. */
@@ -23,7 +23,7 @@ export function situationDigestOf(
   { built, text }: Page,
   before?: ToldSituation
 ) {
-  if (before ? fingerprintOf(text) === before.page : !text) {
+  if (before ? toldPrintOf(text) === before.page : !text) {
     return { holds: before, text: "" };
   }
   if (!text) {
@@ -37,7 +37,7 @@ export function situationDigestOf(
   const entries = text
     .split("\n\n")
     .map((words): Entry => [
-      known.get(fingerprintOf(words))?.shift()?.[0] ?? next++,
+      known.get(toldPrintOf(words))?.shift()?.[0] ?? next++,
       words,
     ]);
   const start = before?.next ?? 1;
@@ -56,10 +56,10 @@ export function situationDigestOf(
     holds: {
       entries: entries.map(([id, words]): [number, string] => [
         id,
-        fingerprintOf(words),
+        toldPrintOf(words),
       ]),
       next,
-      page: fingerprintOf(text),
+      page: toldPrintOf(text),
     },
     text: delta !== undefined && delta.length < whole.length ? delta : whole,
   };
