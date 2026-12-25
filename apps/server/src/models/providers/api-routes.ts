@@ -203,6 +203,14 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         role: "user",
       },
     ],
+    ...(call.schema === undefined
+      ? {}
+      : {
+          response_format: {
+            json_schema: { name: "output", schema: call.schema },
+            type: "json_schema" as const,
+          },
+        }),
     stream: true,
     stream_options: { include_usage: true },
   };
