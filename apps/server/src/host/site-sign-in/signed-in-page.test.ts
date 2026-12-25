@@ -117,10 +117,10 @@ describe("signed-in-page interactive guards", () => {
       actOnSite(offSitePage, { kind: "click", ref: "e1" })
     ).rejects.toBeInstanceOf(OffSite);
 
-    let pressed = false;
-    const refusedPage = makePage((method) => {
-      if (method === "Input.dispatchKeyEvent") {
-        pressed = true;
+    let pressedParams: Record<string, unknown> | undefined;
+    const refusedPage = makePage((method, params) => {
+      if (method === "Input.dispatchKeyEvent" && pressedParams === undefined) {
+        pressedParams = params;
         return {};
       }
       if (method === "Runtime.evaluate") {
@@ -132,7 +132,9 @@ describe("signed-in-page interactive guards", () => {
               text: "",
               title: "",
               truncated: false,
-              url: pressed ? "chrome-error://chromewebdata/" : `${ORIGIN}/ok`,
+              url: pressedParams
+                ? "chrome-error://chromewebdata/"
+                : `${ORIGIN}/ok`,
             },
           },
         };
@@ -143,6 +145,11 @@ describe("signed-in-page interactive guards", () => {
       key: "Enter",
       kind: "press",
     }).catch((e: unknown) => e);
+    expect(pressedParams).toMatchObject({
+      key: "Enter",
+      text: "\r",
+      type: "keyDown",
+    });
     expect(err).toBeInstanceOf(Error);
     expect(err).not.toBeInstanceOf(OffSite);
     expect((err as Error).message).toContain("Life refused");

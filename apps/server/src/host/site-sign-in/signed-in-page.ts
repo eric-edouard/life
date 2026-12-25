@@ -316,6 +316,7 @@ const typeFocusCheckScript = (origin: string, ref: string): string => `(() => {
   if (document.activeElement !== el) return { error: "focus moved away from " + ref + " before typing" };
   el.value = "";
   el.dispatchEvent(new Event("input", { bubbles: true }));
+  if (location.origin !== origin || document.activeElement !== el) return { error: "focus moved away from " + ref + " before typing" };
   return { ok: true };
 })()`;
 
@@ -389,7 +390,8 @@ const actOnSite = async (p: SignedInPage, act: SiteAct): Promise<ShownPage> => {
         {
           code,
           key: act.key,
-          type: "rawKeyDown",
+          ...(act.key === "Enter" ? { text: "\r" } : {}),
+          type: act.key === "Enter" ? "keyDown" : "rawKeyDown",
           windowsVirtualKeyCode: keyCode,
         },
         p.session

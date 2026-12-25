@@ -214,9 +214,15 @@ struct AskActionsSection: View {
         let signInHere: [AnswerPills.Answer] =
             signInNetwork == nil ? [] : [.init(id: AppPillID.signInHere, label: PhoneCopy.signInHere)]
         let signInPicks: [SignInPick] = SignInPick.all(inProgress.signInMatches, inProgress.savedLogins)
+        let signInNeed = requestForOwner.needs?.first { $0.kind == .signin }
         let showsOuterSignInPicks: Bool =
-            !inProgress.isSigningIn && ask.isAnswerable
-            && requestForOwner.needs?.contains { $0.kind == .signin } == true
+            !inProgress.isSigningIn && ask.isAnswerable && signInNeed != nil
+        if showsOuterSignInPicks, signInNeed?.interactive == true {
+            Text("Signing in lets Life act on \(signInNeed?.signInSite ?? "the site") for this task.")
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         if showsOuterSignInPicks, !signInPicks.isEmpty {
             let pickFill: PillStyle.Kind =
                 SiteSignIn.Flow().savedPickEmphasis(pickCount: signInPicks.count) == .primary ? .filled : .quiet

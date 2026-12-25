@@ -4,7 +4,7 @@ Created: 2026-12-25
 Updated: 2026-12-25
 Branch: t3/airbnb-confirmation-autonomy
 Thread: b4da337e-ba85-47f8-bc65-63dbdcff7dab
-PRs: pending
+PRs: https://github.com/eric-edouard/life/pull/5567
 
 ## Objective
 
