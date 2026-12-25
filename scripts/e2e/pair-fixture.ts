@@ -103,9 +103,16 @@ const bindPhone = async (): Promise<Endpoint> => {
 const prove = async (
   phone: Endpoint,
   link: PairLink,
-  addresses: string[]
+  addresses: string[],
+  timeoutMs = STEP_MS
 ): Promise<boolean> => {
-  const connection = await dialHost(phone, link, addresses, PAIR_ALPN);
+  const connection = await dialHost(
+    phone,
+    link,
+    addresses,
+    PAIR_ALPN,
+    timeoutMs
+  );
   try {
     return await within(
       "the pairing proof",
@@ -140,14 +147,16 @@ function dialHost(
   phone: Endpoint,
   link: PairLink,
   addresses: string[],
-  alpn: number[]
+  alpn: number[],
+  timeoutMs = STEP_MS
 ): Promise<Connection> {
   return within(
     `dialing the host at ${addresses.join(", ")}`,
     phone.connect(
       new EndpointAddr(EndpointId.fromString(link.mac), null, addresses),
       alpn
-    )
+    ),
+    timeoutMs
   );
 }
 
@@ -230,11 +239,12 @@ export interface PairedPhone {
  */
 export async function proveCode(
   link: string,
-  addresses: string[]
+  addresses: string[],
+  timeoutMs = STEP_MS
 ): Promise<boolean> {
   const phone = await bindPhone();
   try {
-    return await prove(phone, parsePairLink(link), addresses);
+    return await prove(phone, parsePairLink(link), addresses, timeoutMs);
   } finally {
     await within("closing the phone", phone.close()).catch(() => undefined);
   }

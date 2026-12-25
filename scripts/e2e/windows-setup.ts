@@ -350,14 +350,14 @@ const pairStep = async (
     `gateway ${gateway.pid}: ${gateway.addresses.length} direct addresses\n`
   );
 
-  // A stopped gateway: killed outright, then dialed where it was before the supervisor starts another.
+  // A stopped gateway: killed outright, then dialed where it was before the supervisor starts another (5 s backoff).
   const kill = execSyncResult(["taskkill", "/F", "/PID", String(gateway.pid)], {
     timeout: 10_000,
   });
   if (kill.code !== 0) {
     failures.push(`a stopped gateway: taskkill exited ${kill.code}`);
   }
-  const refused = await proveCode(first, gateway.addresses).then(
+  const refused = await proveCode(first, gateway.addresses, 2500).then(
     (ok) => `answered ${ok ? "ok" : "refused"}`,
     (error: unknown) => (error instanceof Error ? error.message : String(error))
   );
