@@ -7,7 +7,7 @@ import {
   isServiceOn,
   SERVICE_DEFAULTS,
   Settings,
-} from "../../core/settings";
+} from "../../core/settings-schema";
 import { FIXED_MAC_STEPS } from "./mac-step-catalog";
 import { editorOf } from "./setting-editor";
 import ROWS from "./setting-rows.json" with { type: "json" };

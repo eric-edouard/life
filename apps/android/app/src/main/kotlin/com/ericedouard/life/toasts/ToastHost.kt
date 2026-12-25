@@ -78,8 +78,19 @@ fun ToastRoom(toasts: Toasts) {
     Spacer(Modifier.fillMaxWidth().height(height).background(Brand.current.page))
 }
 
-/** One toast: a tap opens its second line; a swipe up or sideways puts it away; news goes by itself, its time stopped
- * while he holds it or reads its second line, and longer when his accessibility settings ask for more. */
+/** Pure swipe-exit rule matching Swift `ToastSwipe` (`#5384`): upward clears transient toasts together; sideways clears one. */
+internal object ToastSwipe {
+    enum class Exit { UP, SIDEWAYS }
+
+    fun exit(dx: Float, dy: Float, threshold: Float, isTransient: Boolean): Exit? = when {
+        abs(dx) > abs(dy) -> if (abs(dx) > threshold) Exit.SIDEWAYS else null
+        isTransient && dy < -threshold -> Exit.UP
+        else -> null
+    }
+}
+
+/** One toast: a tap opens its second line; a swipe up clears temporary toasts together, sideways puts one away; news goes by
+ * itself, its time stopped while he holds it or reads its second line, and longer when his accessibility settings ask for more. */
 @Composable
 private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
     val brand = Brand.inverse
@@ -104,7 +115,7 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
     Column(
         Modifier
             .offset { IntOffset(offset.value.x.roundToInt(), offset.value.y.roundToInt()) }
-            .pointerInput(entry.subject) {
+            .pointerInput(entry.subject, entry.isTransient) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     isHeld = true
@@ -120,13 +131,21 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
                         scope.launch { offset.snapTo(moved.copy(y = moved.y.coerceAtMost(0f))) }
                     } while (event.changes.any { it.pressed })
                     isHeld = false
-                    if (moved.y < -SWIPE.toPx() || abs(moved.x) > SWIPE.toPx()) toasts.dismiss(entry.subject)
-                    else scope.launch { offset.animateTo(Offset.Zero) }
+                    when (ToastSwipe.exit(moved.x, moved.y, SWIPE.toPx(), entry.isTransient)) {
+                        ToastSwipe.Exit.UP -> toasts.dismissAllTransient()
+                        ToastSwipe.Exit.SIDEWAYS -> toasts.dismiss(entry.subject)
+                        null -> scope.launch { offset.animateTo(Offset.Zero) }
+                    }
                 }
             }
             .semantics {
                 liveRegion = LiveRegionMode.Polite
-                customActions = listOf(CustomAccessibilityAction("Dismiss") { toasts.dismiss(entry.subject); true })
+                customActions = buildList {
+                    add(CustomAccessibilityAction("Dismiss") { toasts.dismiss(entry.subject); true })
+                    if (entry.isTransient && toasts.stack.transientCount > 1) {
+                        add(CustomAccessibilityAction("Dismiss all temporary") { toasts.dismissAllTransient(); true })
+                    }
+                }
             }
             .widthIn(max = 560.dp)
             .clip(RoundedCornerShape(Brand.panel))

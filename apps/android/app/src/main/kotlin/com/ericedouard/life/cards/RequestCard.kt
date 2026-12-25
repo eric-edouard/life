@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardWord
@@ -66,6 +67,7 @@ import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.ownWordsTitle
+import com.ericedouard.life.answers.phoneSignInNetwork
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
@@ -104,6 +106,8 @@ fun RequestCard(
     api: () -> LifeAPI? = { null },
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
+    onLocalActivityChanged: ((Boolean) -> Unit)? = null,
+    onSignInNetwork: ((String) -> Unit)? = null,
     draftEdits: DraftEditStore? = null,
     onCommitEdit: (() -> Unit)? = null,
 ) {
@@ -121,10 +125,17 @@ fun RequestCard(
     val clock = hisClock()
     val openLink = LocalOpenLink.current
     val now = Instant.now()
-    var tappedId by remember(ask.ref) { mutableStateOf<String?>(null) }
-    var ownWords by remember(ask.ref) { mutableStateOf("") }
-    var moreOpen by remember(ask.ref) { mutableStateOf(false) }
-    var isPickingPerson by remember(ask.ref) { mutableStateOf(false) }
+    var tappedId by remember(ask.ref, card?.cardVersion) { mutableStateOf<String?>(null) }
+    var ownWords by remember(ask.ref, card?.cardVersion) { mutableStateOf("") }
+    var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    var isPickingPerson by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (state is ActionState.Failed) tappedId = null
+    }
+    LaunchedEffect(ownWords, isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks) {
+        onLocalActivityChanged?.invoke(ownWords.isNotEmpty() || isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks)
+    }
     val pairingId = api()?.pairingId
     var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
@@ -344,6 +355,8 @@ fun RequestCard(
                         val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
                         if (answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) {
                             onSubmitted?.invoke()
+                        } else {
+                            tappedId = null
                         }
                     }
                 }
@@ -359,12 +372,14 @@ fun RequestCard(
                     isPickingPerson = false
                     card.answer(Naming.Person(party.ref))?.let {
                         if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
+                    else tappedId = null
                     }
                 },
                 onCreate = { name ->
                     isPickingPerson = false
                     card.answer(Naming.Name(name))?.let {
                         if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
+                    else tappedId = null
                     }
                 },
                 onBack = {
@@ -377,6 +392,10 @@ fun RequestCard(
         fun label(option: Option): String =
             if (state?.isRunning == true && tappedId == option.id) runningLabel(option.outgoing)
             else card.buttonLabel(option, state, given)
+        val phoneSignIn = card.phoneSignInNetwork
+        if (phoneSignIn != null && onSignInNetwork != null && !isOutOfReach) {
+            Pill("Sign in here", primary = true, Modifier.fillMaxWidth()) { onSignInNetwork(phoneSignIn) }
+        }
         fun optionAlpha(option: Option): Float = if (isHoldingSend && option.outgoing) 0.45f else 1f
         signIn?.let { (option, need) ->
             SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null, refresh)
@@ -396,6 +415,7 @@ fun RequestCard(
         if (card.multiSelect) {
             val rows = card.multiSelectRows(isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
             var ticked by remember(ask.ref, card.cardVersion) { mutableStateOf(card.initialTicks(rows)) }
+            LaunchedEffect(ticked) { hasMultiSelectTicks = ticked.isNotEmpty() }
             val plainNos = offered.filter { it.plainNo }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 rows.forEach { option ->
@@ -431,6 +451,7 @@ fun RequestCard(
                 if (doneEnabled) card.answer(ticked)?.let {
                     tappedId = MULTI_SELECT_DONE_ID
                     if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
+                    else tappedId = null
                 }
             }
             if (plainNos.isNotEmpty()) {

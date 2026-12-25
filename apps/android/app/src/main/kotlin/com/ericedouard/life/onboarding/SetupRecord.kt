@@ -22,8 +22,22 @@ data class SetupRecord(
     val hasNoPendant: Boolean = false,
     /** He answered the setup interview's question, or left it. */
     val isInterviewDone: Boolean = false,
+    /** The Day walk finished ("Open Life") for this computer. */
+    val hasCompletedFlow: Boolean = false,
+    /** The computer this setup record belongs to (Mac link key or origin). */
+    val computer: String? = null,
 ) {
-    fun begun() = if (isBegun) this else copy(isBegun = true, isOpen = true)
+    /** A pairing with `on` began setup. Switching to a different computer starts fresh; same computer keeps its state. */
+    fun begun(on: String? = null): SetupRecord {
+        if (computer != null && on != null && computer != on && ("://" in computer) == ("://" in on)) {
+            return SetupRecord(isBegun = true, isOpen = true, hasNoPendant = hasNoPendant, computer = on)
+        }
+        return if (isBegun) {
+            if (computer == null && on != null) copy(computer = on) else this
+        } else {
+            copy(isBegun = true, isOpen = true, computer = on ?: computer)
+        }
+    }
 
     /** His "Not now" on `step`. The pendant's "Finish later" is never for good: only "I don't have one" ends that. */
     fun left(step: String) = if (isAgain && step != PENDANT) copy(dismissed = dismissed + step) else copy(later = later + step)
@@ -40,9 +54,27 @@ data class SetupRecord(
     }
 }
 
+/**
+ * Pairing-bound walk cursor (resumed page and pages deferred during this walk). Kept under `KEY`, which is listed in
+ * `PairingStore.OF_PAIRING` so unpair and re-pair wipe it atomically with the pairing.
+ */
+@Serializable
+data class SetupWalkCursor(
+    val page: String? = null,
+    val laterPages: List<String> = emptyList(),
+) {
+    companion object {
+        const val KEY = "setupWalk.cursor"
+    }
+}
+
 class SetupStore(private val prefs: SharedPreferences) {
     /** An unreadable value starts over. */
     var record: SetupRecord
         get() = prefs.getString("setup", null)?.let { runCatching { Json.decodeFromString<SetupRecord>(it) }.getOrNull() } ?: SetupRecord()
         set(value) = prefs.edit(commit = true) { putString("setup", Json.encodeToString(value)) }
+
+    var cursor: SetupWalkCursor
+        get() = prefs.getString(SetupWalkCursor.KEY, null)?.let { runCatching { Json.decodeFromString<SetupWalkCursor>(it) }.getOrNull() } ?: SetupWalkCursor()
+        set(value) = prefs.edit(commit = true) { putString(SetupWalkCursor.KEY, Json.encodeToString(value)) }
 }

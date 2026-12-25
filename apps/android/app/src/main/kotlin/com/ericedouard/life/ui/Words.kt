@@ -6,6 +6,7 @@ import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -49,7 +50,7 @@ fun copier(isSecret: Boolean = false): (String) -> Unit {
 @Composable
 fun CopyButton(words: String, label: String = "Copy", isSecret: Boolean = false) {
     val copy = copier(isSecret)
-    IconButton({ copy(words) }) { Icon(painterResource(R.drawable.ic_copy), contentDescription = label, tint = Brand.current.muted) }
+    IconButton({ copy(words) }) { Icon(painterResource(R.drawable.ic_copy), contentDescription = label, modifier = Modifier.size(18.dp), tint = Brand.current.muted) }
 }
 
 /** A run of words, where it leads when it is a link, and that said beside it when the words are not the address itself. */

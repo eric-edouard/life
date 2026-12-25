@@ -277,7 +277,8 @@ snapshot must date it and mark it stale, and where it is stored is a separate de
 # The menu bar and the setup window
 
 Life.app's menu bar and setup window (`apps/mac/Sources/LifeApp/`), native SwiftUI, read the integrations
-(`/status/integrations`), read and toggle on-demand semantic search model download progress (`GET /status/embedder`,
+(`/status/integrations`), read and change settings (`GET /status/settings` from `setup/settings-view.ts`,
+`POST /status/settings` through `settings-gate.ts` with `from: "tap"` and optional `confirmed: true`), read and toggle on-demand semantic search model download progress (`GET /status/embedder`,
 `POST /status/embedder` through `settings-gate.ts` with `by: "tap"`, status derived purely from disk state in
 `host/processes/embedder-model.ts`), watch and acknowledge computer handoffs (`/status/handoffs`,
 `POST /status/handoffs/ack`, `POST /status/handoffs/open`, `POST /status/handoffs/dismiss`), read the [host activity](#host-activity), run local messaging bridge sign-ins

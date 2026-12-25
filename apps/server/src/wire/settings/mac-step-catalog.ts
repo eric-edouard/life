@@ -1,5 +1,5 @@
-import type { AutomationAct } from "../../core/imessage-automation";
-import { AUTOMATION_ACTS } from "../../core/imessage-automation";
+import type { AutomationAct } from "../../core/imessage-automation-acts";
+import { AUTOMATION_ACTS } from "../../core/imessage-automation-acts";
 import WORDS from "./mac-step-words.json";
 import { MESSAGING_WORDS } from "./messaging-words";
 import type { SettingSection } from "./setting-sections";
