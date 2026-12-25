@@ -9,6 +9,7 @@ import {
   entriesOfCards,
   readThreadVisualFromStore,
 } from "../../../agent-service-reads/thread-reads";
+import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone, refusalOfWords } from "../../../core/refused";
 import { readAccessStatuses } from "../../../memory/asks/access";
 import { deletionsNow } from "../../../memory/corrections/corrections";
@@ -77,6 +78,7 @@ import { withRequestChatFiles } from "../../open-requests/owner-request-chat-fil
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchPhone } from "../../search/phone-search";
 import { searchInWorker } from "../../search/search-in-worker";
+import { SCREEN_HINT_FILE } from "../../search/search-worker";
 import type { LifeServer } from "../mcp-tool";
 import { Day, connectorTool } from "../mcp-tool";
 
@@ -426,6 +428,11 @@ function readPeopleAndOrganizationPictures(ids: readonly string[]) {
 export const MEMORY_READ_TOOLS = [
   connectorTool({
     access: "read",
+    // One-time empty-search discovery hint and derived screen-words search index: Life-side state, not a write.
+    effects: [
+      SCREEN_HINT_FILE,
+      join(LIFE_STATE_DIR, "screen-words-search.sqlite"),
+    ],
     input: z.object({ query: z.string().min(2).max(500), ...range }),
     name: "search",
     run: ({ query, ...rest }, call) =>
@@ -688,6 +695,8 @@ export const MEMORY_READ_TOOLS = [
   }),
   connectorTool({
     access: "read",
+    // Derived screen-words search index (`screen-words-index.ts`): Life-side state, not a write.
+    effects: [join(LIFE_STATE_DIR, "screen-words-search.sqlite")],
     input: z.object({
       limit: z.int().min(1).max(30).optional(),
       query: z.string().max(500),
