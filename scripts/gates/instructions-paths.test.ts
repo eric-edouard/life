@@ -185,7 +185,7 @@ describe("instructions-paths 5", () => {
   });
 });
 
-/** A rule glob has to match a tracked file, except the one rule for generated state. */
+/** Every rule frontmatter glob must match at least one tracked file. */
 const RulePaths = z.array(z.string()).min(1);
 const unmatchedRuleGlobs = (text: string, files: string[]): string[] => {
   const paths = RulePaths.safeParse(parseFrontmatter(text)?.data?.paths);
@@ -205,15 +205,11 @@ describe("rule frontmatter", () => {
       const rules = tracked(".claude/rules/*.md");
       expect(rules.length).toBeGreaterThan(0);
       const failures = await Promise.all(
-        rules.map(async (file): Promise<string[]> => {
-          const files =
-            file === ".claude/rules/derived.md"
-              ? [...allTracked, "derived/settings.json"] // generated state is deliberately not tracked
-              : allTracked;
-          return unmatchedRuleGlobs(await Bun.file(file).text(), files).map(
+        rules.map(async (file): Promise<string[]> =>
+          unmatchedRuleGlobs(await Bun.file(file).text(), allTracked).map(
             (path) => `${file}: ${path}`
-          );
-        })
+          )
+        )
       );
       expect(failures.flat()).toStrictEqual([]);
       const fixture = '---\npaths: ["apps/server/**", "apps/gone/**"]\n---\n';

@@ -2,7 +2,7 @@
 
 Reference: Life's foundation layer — zero imports from higher server folders.
 
-Everything above `core/` (plus `apps/voice-server`) builds on these shared primitives.
+Everything above this folder (plus `apps/voice-server`) builds on these shared primitives.
 
 | Area | Key files | What it does |
 | --- | --- | --- |
