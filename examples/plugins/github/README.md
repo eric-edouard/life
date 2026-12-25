@@ -16,9 +16,9 @@ bun life plugin install examples/plugins/github --yes
 bun life plugin status
 
 # Configure declarative settings (also editable in Settings -> Developer)
-bun life setting set plugin.github-example.repo octocat/hello-world
-bun life setting set plugin.github-example.maxItems 20
-bun life setting set plugin.github-example.includeRead false
+bun life settings set plugin.github-example.repo octocat/hello-world --said "set default GitHub repo"
+bun life settings set plugin.github-example.maxItems 20 --said "set GitHub maxItems"
+bun life settings set plugin.github-example.includeRead false --said "set GitHub includeRead"
 
 # Remove the plugin and its persisted settings/data
 bun life plugin remove github-example --purge-data

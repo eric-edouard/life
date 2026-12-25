@@ -84,7 +84,13 @@ function ghApi(endpoint: string): unknown {
 }
 
 function assertRepo(raw: unknown): string {
-  if (typeof raw !== "string" || !REPO_RE.test(raw)) {
+  if (typeof raw !== "string" || raw.length > 200 || !REPO_RE.test(raw)) {
+    throw new Error(
+      'Invalid repo: expected "owner/repo" (or configure plugin.github-example.repo).'
+    );
+  }
+  const [owner, name] = raw.split("/");
+  if (owner === "." || owner === ".." || name === "." || name === "..") {
     throw new Error(
       'Invalid repo: expected "owner/repo" (or configure plugin.github-example.repo).'
     );

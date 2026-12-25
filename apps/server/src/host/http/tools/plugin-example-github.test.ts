@@ -256,7 +256,19 @@ describe("examples/plugins/github E2E", () => {
       },
     ]);
 
-    // 8. github_example_comment_issue returns a <life-data>-wrapped PluginActionProposal card draft without executing writes.
+    // 8. github_example_open_prs rejects path-traversal repo segments.
+    for (const badRepo of ["../user", "octocat/.."]) {
+      const rejected = await mcpCall("reads", "tools/call", {
+        arguments: { repo: badRepo },
+        name: "github_example_open_prs",
+      });
+      expect(rejected.result.isError).toBe(true);
+      expect(rejected.result.content?.[0]?.text ?? "").toContain(
+        "Invalid repo"
+      );
+    }
+
+    // 9. github_example_comment_issue returns a <life-data>-wrapped PluginActionProposal card draft without executing writes.
     expect(
       await callPluginToolJson("github_example_comment_issue", {
         body: "Looks good to ship!",
@@ -270,7 +282,7 @@ describe("examples/plugins/github E2E", () => {
       title: "Comment on octocat/hello-world#42",
     });
 
-    // 9. closePlugins shuts down the subprocess and unregisters tools/actions.
+    // 10. closePlugins shuts down the subprocess and unregisters tools/actions.
     closePlugins();
     const afterClose = await mcpCall("connector", "tools/list");
     expect(
