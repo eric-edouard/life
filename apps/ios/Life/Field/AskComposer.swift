@@ -51,10 +51,6 @@ struct AskComposer<Plus: View>: View {
     var recoveryTarget: String = "composer:thread"
     /// Isolates the underlying text field when entering or leaving draft-edit mode so draft text never bleeds back.
     internal var textFieldID: String = "composer"
-    /// Single-line search mode: keeps the leading icon inline when focused, uses `.search` return key, and shows close.
-    var isSearchMode = false
-    /// Called when the search close/clear key is tapped (clears non-empty text first, then closes).
-    var onCloseSearch: (() -> Void)? = nil
 
     var beganComposing: (() -> Void)?
     /// Set once to start listening with no tap, as soon as the app is in front; taken back here.
@@ -106,31 +102,13 @@ struct AskComposer<Plus: View>: View {
                     .allowsHitTesting(!isPendantActive)
                 // Keep the editor mounted, with only the visible surface accepting touches.
                 ZStack(alignment: isStacked ? .topLeading : .leading) {
-                    Group {
-                        if isSearchMode {
-                            TextField(
-                                "", text: $text, selection: run.selectionBinding,
-                                prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
-                            )
-                            .submitLabel(.search)
-                            .onSubmit { submit(text) }
-                        } else {
-                            TextField(
-                                "", text: $text, selection: run.selectionBinding,
-                                prompt: offeredSuggestion == nil && !isPendantActive
-                                    ? Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
-                                    : Text(""),
-                                axis: .vertical
-                            )
-                            .lineLimit(
-                                isStacked
-                                    ? Composer.stackedLineRange
-                                    : (dynamicTypeSize.isAccessibilitySize
-                                        ? Composer.accessibilityLineRange
-                                        : Composer.inlineLineRange)
-                            )
-                        }
-                    }
+                    TextField(
+                        "", text: $text, selection: run.selectionBinding,
+                        prompt: offeredSuggestion == nil && !isPendantActive
+                            ? Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
+                            : Text(""),
+                        axis: .vertical
+                    )
                     .contentTransition(.identity)
                     .id(textFieldID)
                     .transition(.identity)
@@ -139,6 +117,13 @@ struct AskComposer<Plus: View>: View {
                         offeredSuggestion.map { "\($0), Space to use" } ?? spokenPrompt ?? prompt
                     )
                     .focused(focused)
+                    .lineLimit(
+                        isStacked
+                            ? Composer.stackedLineRange
+                            : (dynamicTypeSize.isAccessibilitySize
+                                ? Composer.accessibilityLineRange
+                                : Composer.inlineLineRange)
+                    )
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(hidesTextField || arrivingWords != nil ? 0 : 1)
                     .motion(nil, value: hidesTextField)
@@ -207,25 +192,6 @@ struct AskComposer<Plus: View>: View {
                                 stop: keys == .stop ? stop : nil,
                                 sparkle: sparkle, act: act, network: network
                             )
-                            if isSearchMode, let onCloseSearch {
-                                Button {
-                                    if !text.isEmpty {
-                                        text = ""
-                                    } else {
-                                        onCloseSearch()
-                                    }
-                                } label: {
-                                    Glyph(.close, size: 15)
-                                        .foregroundStyle(Palette.muted)
-                                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                                        .background(Circle().fill(Palette.tint))
-                                        .frame(width: Metrics.ratingMark, height: Metrics.tapTarget)
-                                        .contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                                .padding(.trailing, Metrics.Spacing.xs)
-                                .accessibilityLabel(text.isEmpty ? "Close search" : "Clear search")
-                            }
                         }
                         .transition(.opacity)
                     }
@@ -425,8 +391,7 @@ struct AskComposer<Plus: View>: View {
     }
 
     private var isStacked: Bool {
-        guard !isSearchMode else { return false }
-        return isPendantActive
+        isPendantActive
             || Composer.isStacked(isFocused: isFocusShown, text: text)
     }
 

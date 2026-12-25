@@ -28,37 +28,37 @@ struct SearchPage: View {
     private var tokens: [String] { GlobalSearch.tokens(of: trimmed) }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                if trimmed.isEmpty {
-                    emptyRecents
-                } else {
-                    if life.isOutOfReach || store.failedRemote {
-                        offlineNotice
+        VStack(spacing: Metrics.Spacing.zero) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    if trimmed.isEmpty {
+                        emptyRecents
+                    } else {
+                        if life.isOutOfReach || store.failedRemote {
+                            offlineNotice
+                        }
+                        resultSections
+                        tierStatus
+                        askLifeRow
                     }
-                    resultSections
-                    tierStatus
-                    askLifeRow
                 }
+                .padding(.horizontal, Metrics.Spacing.l)
+                .padding(.top, Metrics.Spacing.s)
+                .padding(.bottom, Metrics.Spacing.m)
             }
-            .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.top, Metrics.Spacing.s)
-            .padding(.bottom, Metrics.Spacing.xl)
+            .scrollDismissesKeyboard(.interactively)
+
+            searchComposer
+                .padding(.horizontal, Metrics.Spacing.s)
+                .padding(.top, Metrics.Spacing.xs)
+                .padding(.bottom, Metrics.Spacing.s)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.bg.ignoresSafeArea())
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(presentation.origin == .messaging ? "Search Messaging" : "Search")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleDisplayMode(.inline)
         .stationaryNavigationBar()
-        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-            searchComposer
-                .padding(.top, Metrics.Spacing.s)
-        }
         .task {
-            try? await Task.sleep(for: .milliseconds(180))
+            try? await Task.sleep(for: .milliseconds(120))
             isFocused = true
         }
         .onDisappear {
@@ -70,28 +70,40 @@ struct SearchPage: View {
     }
 
     private var searchComposer: some View {
-        AskComposer(
-            prompt: presentation.origin == .messaging ? "Search chats and Life" : "Search Life",
-            text: $query,
-            focused: $isFocused,
-            keys: .send(isLit: false),
-            send: { words, _ in
-                let q = words.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !q.isEmpty else { return }
-                escalateToAskLife(q)
-            },
-            stop: {},
-            plus: Glyph(.search, size: 18)
-                .foregroundStyle(Palette.muted)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget),
-            recoveryTarget: "composer:search",
-            textFieldID: "search-composer",
-            isSearchMode: true,
-            onCloseSearch: { closeSearch() }
-        )
-        .composerGlassRow(hasLeadingKey: true)
-        .padding(.horizontal, Metrics.Spacing.s)
-        .padding(.bottom, Metrics.Spacing.s)
+        ComposerGlass {
+            HStack(spacing: Metrics.Spacing.s) {
+                Glyph(.search, size: 18)
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                DictationField(
+                    prompt: presentation.origin == .messaging ? "Search chats and Life" : "Search Life",
+                    text: $query,
+                    axis: .horizontal,
+                    focused: $isFocused
+                )
+                .submitLabel(.search)
+                .onSubmit {
+                    guard !trimmed.isEmpty else { return }
+                    escalateToAskLife(trimmed)
+                }
+                Button {
+                    if !query.isEmpty {
+                        query = ""
+                    } else {
+                        closeSearch()
+                    }
+                } label: {
+                    Glyph(.close, size: 15)
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                        .background(Circle().fill(Palette.tint))
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(query.isEmpty ? "Close search" : "Clear search")
+            }
+            .composerGlassRow(hasLeadingKey: true)
+        }
     }
 
     // MARK: - Tier 0 (0 ms on-device)
