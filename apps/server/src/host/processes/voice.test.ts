@@ -926,3 +926,31 @@ it("voice-jobs-replaced-by-a-test-run: only Life.app's helper changes voice's li
   await fromHelperOnly(act, true)("voice-server");
   expect(acted).toStrictEqual(["voice-server"]);
 });
+
+it("voiceRun server creates the voice support and audio folders before spawning when voiceStart never ran", async (): Promise<void> => {
+  const base = mkdtempSync(join(tmpdir(), "life-voice-run-"));
+  const freshAt: VoicePaths = {
+    helpers: "/app/Helpers",
+    resources: "/app/Resources",
+    serverEnv: join(base, "voice", "server.env"),
+    support: join(base, "voice"),
+  };
+  let audioExistedAtLaunch = false;
+  const runSpy = spyOn(hostPlatform, "runChild").mockImplementation(() => {
+    audioExistedAtLaunch = existsSync(join(freshAt.support, "audio"));
+    return Promise.resolve(0);
+  });
+  try {
+    expect(existsSync(freshAt.support)).toBe(false);
+    const result = await voiceRun("server", freshAt, () =>
+      Promise.resolve(inputs({ at: freshAt, windows: true }))
+    );
+    expect(result).toStrictEqual({ code: 0, state: "exited" });
+    expect(audioExistedAtLaunch).toBe(true);
+    expect(existsSync(freshAt.support)).toBe(true);
+    expect(existsSync(join(freshAt.support, "audio"))).toBe(true);
+  } finally {
+    runSpy.mockRestore();
+    rmSync(base, { force: true, recursive: true });
+  }
+});
