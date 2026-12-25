@@ -1293,6 +1293,90 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
       await speech.server.stop(true);
     }
   });
+
+  it("embeds an open turn once it reaches the embedder's 30 s cap", async () => {
+    const { at, speech } = world();
+    speech.heard = heardOf(
+      [turn("0", 0, 35)],
+      [
+        ...said(0, "Hey Life, keep talking through a long request"),
+        ...said(30, "past thirty seconds"),
+      ]
+    );
+    try {
+      await prepareVerifiedHeyLife(
+        at,
+        pendantOgg(35),
+        [FROM + 10, FROM + 45_000],
+        35
+      );
+      expect(speech.ranges).toEqual([[[0, 35]]]);
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
+
+  it("skips VoxLingua language scoring in local mode and forwards abort signals to embedRanges", async () => {
+    const { at, speech } = world();
+    try {
+      setSwitches(at.db, { transcriber: "local" });
+      speech.cut = () => ({
+        durationSeconds: 6,
+        embedding: HIS,
+      });
+      await hearVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [FROM + 20, FROM + 34_000],
+        undefined,
+        () => voices("him and clara")
+      );
+      expect(speech.languages).toEqual([false]);
+
+      setSwitches(at.db, { transcriber: "hybrid" });
+      const hybridConfig = {
+        ...at.config,
+        LIFE_CLOUD_SPEECH_SCOPE: "hybrid" as const,
+        OPENROUTER_API_KEY: "test-key",
+      };
+      await hearVerifiedHeyLife(
+        { config: hybridConfig, db: at.db },
+        pendantOgg(14),
+        [FROM + 21, FROM + 35_000],
+        undefined,
+        () => voices("him and clara")
+      );
+      expect(speech.languages).toEqual([false, true]);
+
+      // Aborting while /embed-ranges is in flight cancels the check cleanly instead of waiting.
+      setSwitches(at.db, { transcriber: "local" });
+      const abort = new AbortController();
+      const rangesBefore = speech.ranges.length;
+      let releaseEmbed = () => {};
+      const holdEmbed = new Promise<void>((resolve) => {
+        releaseEmbed = resolve;
+      });
+      speech.meanwhileEmbed = () => {
+        abort.abort();
+        return holdEmbed;
+      };
+      const aborted = await hearVerifiedHeyLife(
+        at,
+        pendantOgg(14),
+        [FROM + 22, FROM + 36_000],
+        abort.signal,
+        () => voices("him and clara")
+      );
+      releaseEmbed();
+      expect(speech.ranges.length).toBe(rangesBefore + 1);
+      expect(aborted).toMatchObject({ error: "identity_unavailable" });
+      expect("message" in aborted ? aborted.message : "").toContain(
+        "AbortError"
+      );
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
 });
 
 describe("hey-life-verified: wake mode (his Hey Life is enough)", () => {

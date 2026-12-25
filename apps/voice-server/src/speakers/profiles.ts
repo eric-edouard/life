@@ -6,6 +6,7 @@ import type { Clip, EvidenceRow, Sample } from "../store/index";
 import {
   evidenceRows,
   modelKey,
+  profileCacheToken,
   samplesOf,
   strangerRows,
   voiceId,
@@ -103,8 +104,25 @@ export function closeProfilePairs(
   return [...best.values()].sort((a, b) => b.score - a.score);
 }
 
-export const readProfiles = (db: Db): ProfilesByModel =>
-  weighProfiles(evidenceRows(db), strangerRows(db));
+const cachedProfilesByDb = new WeakMap<
+  Db,
+  { profiles: ProfilesByModel; token: string }
+>();
+
+export const readProfiles = (db: Db): ProfilesByModel => {
+  const token = profileCacheToken(db);
+  if (token !== null) {
+    const hit = cachedProfilesByDb.get(db);
+    if (hit?.token === token) {
+      return hit.profiles;
+    }
+  }
+  const profiles = weighProfiles(evidenceRows(db), strangerRows(db));
+  if (token !== null) {
+    cachedProfilesByDb.set(db, { profiles, token });
+  }
+  return profiles;
+};
 
 // One queue build shares decoded samples and profiles between suggestions, clips and projection.
 export function readSpeakerProfiles(db: Db, profiles = readProfiles(db)) {

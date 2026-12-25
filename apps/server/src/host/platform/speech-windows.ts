@@ -38,8 +38,15 @@ export const isSpeechModel = (value: unknown): value is Model =>
 export type Choice = Model | "recognition";
 const isChoice = (value: unknown): value is Choice =>
   value === "recognition" || isSpeechModel(value);
+/** Pinned Parakeet folders under `model/`, matching `apps/voice-identity/app.py` `PARAKEET_ONNX`. */
+export const PARAKEET_FOLDERS: Record<Model, string> = {
+  ultra: "parakeet-ultra-b21e41758e4fdcfeb90a7a9020db8728aa3a9b6d",
+  v3: "parakeet-v3-12905fe4f1766394867ef901b8ef4673a1f4fe2b",
+};
+const normalizeModelPath = (file: string) => file.replaceAll("\\", "/");
 /** The two Parakeets share the folder with the models both use. */
-const isShared = (file: string) => !file.startsWith("parakeet-");
+const isShared = (file: string) =>
+  !normalizeModelPath(file).startsWith("parakeet-");
 
 export function speechPaths(
   root = dirname(process.execPath),
@@ -163,6 +170,27 @@ function removeSupersededEnvironments(at: Paths) {
   }
 }
 
+function removeSupersededParakeetFolders(root: string, choice: Choice) {
+  if (choice === "recognition") {
+    return;
+  }
+  const active = PARAKEET_FOLDERS[choice];
+  const prefix = `parakeet-${choice}-`;
+  try {
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (
+        entry.isDirectory() &&
+        entry.name.startsWith(prefix) &&
+        entry.name !== active
+      ) {
+        rmSync(join(root, entry.name), { recursive: true, force: true });
+      }
+    }
+  } catch {
+    // An older helper may still hold a previous revision open. Retry at the next activation.
+  }
+}
+
 export function speechEnvironment(
   at: Paths,
   choice: Choice,
@@ -232,7 +260,7 @@ export function installedSpeech(mode: SpeechMode, at = speechPaths()) {
  * language and diarization models, or the speaker model alone. The release's speech check reads `ultra`'s line. */
 const DOWNLOAD_BYTES: Record<Choice, number> = {
   recognition: SPEAKER_BYTES,
-  ultra: 3_077_583_961,
+  ultra: 1_290_740_501,
   v3: 3_080_179_139,
 };
 
@@ -247,15 +275,19 @@ const NEEDS: Record<
 > = {
   recognition: {
     freeGb: 4,
-    owns: (file) => file.startsWith("mect-b2"),
+    owns: (file) => normalizeModelPath(file).startsWith("mect-b2"),
   },
   ultra: {
     freeGb: 12,
-    owns: (file) => isShared(file) || file.startsWith("parakeet-ultra-"),
+    owns: (file) =>
+      isShared(file) ||
+      normalizeModelPath(file).startsWith(`${PARAKEET_FOLDERS.ultra}/`),
   },
   v3: {
     freeGb: 12,
-    owns: (file) => isShared(file) || file.startsWith("parakeet-v3-"),
+    owns: (file) =>
+      isShared(file) ||
+      normalizeModelPath(file).startsWith(`${PARAKEET_FOLDERS.v3}/`),
   },
 };
 
@@ -303,16 +335,12 @@ function isSpeechModelCached(
   choice: Choice,
   damaged: boolean
 ): boolean {
-  return (
-    !damaged &&
-    existsSync(at.python) &&
-    existsSync(root) &&
-    readdirSync(root).some((name) =>
-      name.startsWith(
-        choice === "recognition" ? "mect-b2" : `parakeet-${choice}-`
-      )
-    )
-  );
+  if (damaged || !existsSync(at.python) || !existsSync(root)) {
+    return false;
+  }
+  const target =
+    choice === "recognition" ? "mect-b2" : PARAKEET_FOLDERS[choice];
+  return existsSync(join(root, target));
 }
 
 async function syncAndDownloadSpeech(
@@ -399,8 +427,9 @@ function collectSpeechFiles(
     )
     .map((file) => [file, statSync(join(root, file)).size] as const)
     .filter(([, size]) => size > 0);
-  const own = choice === "recognition" ? "mect-b2" : `parakeet-${choice}-`;
-  if (!files.some(([name]) => name.startsWith(own))) {
+  const own =
+    choice === "recognition" ? "mect-b2" : `${PARAKEET_FOLDERS[choice]}/`;
+  if (!files.some(([name]) => normalizeModelPath(name).startsWith(own))) {
     throw new Error("Life couldn’t find the speech files. Try again.");
   }
   return files;
@@ -504,6 +533,7 @@ async function installLocked(
     );
   }
   writeJson(receipt, { build: at.build, files, model: choice });
+  removeSupersededParakeetFolders(root, choice);
   removeSupersededEnvironments(at);
   removePackageCache(at);
 }

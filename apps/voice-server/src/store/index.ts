@@ -271,6 +271,7 @@ export {
   ensureOwnerPerson,
   type EvidenceRow,
   evidenceRows,
+  profileCacheToken,
   profileInputsChanged,
   readOwnerEvidence,
   readOwnerIds,

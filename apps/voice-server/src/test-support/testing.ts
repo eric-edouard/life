@@ -341,6 +341,7 @@ export function fakeSpeechService() {
     cutOff: boolean;
     failing: boolean;
     meanwhile: () => void | Promise<void>;
+    meanwhileEmbed?: () => void | Promise<void>;
     cut: (range: [number, number]) => {
       durationSeconds: number;
       embedding: number[];
@@ -412,6 +413,7 @@ export function fakeSpeechService() {
         const ranges = JSON.parse(req.headers.get("X-Ranges") ?? "[]");
         fake.rangePriorities.push(req.headers.get("X-Priority") ?? "ordinary");
         fake.ranges.push(ranges);
+        await fake.meanwhileEmbed?.();
         return Response.json({
           embeddings: ranges.map(fake.cut),
           modelId: "test/ecapa",
