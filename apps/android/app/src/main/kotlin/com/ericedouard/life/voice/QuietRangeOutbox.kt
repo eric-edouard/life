@@ -28,11 +28,17 @@ data class QuietRangeEntry(
     val endMs: Long,
     val finalized: Boolean,
     val sessionId: String,
+    val source: String = SOURCE_PLAYBACK,
 ) {
     val span: QuietSpan get() = QuietSpan(startMs, endMs)
 
     fun isDue(nowMs: Long, activeSessionId: String): Boolean =
         finalized || nowMs >= endMs || sessionId != activeSessionId
+
+    companion object {
+        const val SOURCE_PLAYBACK = "playback"
+        const val SOURCE_DICTATION = "dictation"
+    }
 }
 
 /** Local durable outbox for quiet ranges (mirroring iOS `LibraryStore` + `UploadDriver`). */
@@ -65,11 +71,29 @@ interface QuietRangeOutbox {
         return true
     }
 
-    suspend fun flushEntry(entry: QuietRangeEntry, writer: QuietRangeWriter): Boolean {
+    suspend fun flushEntry(entry: QuietRangeEntry, writer: QuietRangeWriter): Boolean =
+        flushEntryWithSource(entry) { id, span, pairingId, _ -> writer.write(id, span, pairingId) }
+
+    suspend fun flushDueWithSource(
+        pairingId: String,
+        nowMs: Long,
+        activeSessionId: String,
+        writer: suspend (id: String, span: QuietSpan, pairingId: String, source: String) -> Boolean,
+    ): Boolean {
+        for (entry in due(pairingId, nowMs, activeSessionId)) {
+            if (!flushEntryWithSource(entry, writer)) return false
+        }
+        return true
+    }
+
+    suspend fun flushEntryWithSource(
+        entry: QuietRangeEntry,
+        writer: suspend (id: String, span: QuietSpan, pairingId: String, source: String) -> Boolean,
+    ): Boolean {
         for (piece in PlaybackQuiet.pieces(entry.span)) {
             val pieceId = PlaybackQuiet.pieceId(entry.id, piece)
             val ok = try {
-                writer.write(pieceId, piece, entry.pairingId)
+                writer(pieceId, piece, entry.pairingId, entry.source)
             } catch (_: Exception) {
                 false
             }

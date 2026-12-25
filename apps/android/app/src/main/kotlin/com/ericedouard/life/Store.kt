@@ -31,6 +31,10 @@ import com.ericedouard.life.thread.answerReminderResult
 import com.ericedouard.life.thread.askLife
 import com.ericedouard.life.cards.setAppointmentKept
 import com.ericedouard.life.thread.ringing
+import com.ericedouard.life.dictation.ComposerUpload
+import com.ericedouard.life.dictation.DictationAPI
+import com.ericedouard.life.dictation.DictationCapture
+import com.ericedouard.life.dictation.DictationRecoveryStore
 import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
@@ -356,6 +360,32 @@ class Store(private val context: Context) {
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
+
+    /** Crash-safe dictation PCM recovery journal (`no_backup.xml` excluded), wiped on unpair. */
+    val dictationRecovery by lazy { DictationRecoveryStore(File(context.filesDir, "dictation-recovery")) }
+
+    /** Captures 16 kHz mono Int16 PCM once, reserves a dictation quiet range, and encodes to Ogg Opus. */
+    val dictationCapture by lazy {
+        DictationCapture(context, dictationRecovery, quietOutbox, ::currentVoicePairingId)
+    }
+
+    @Volatile private var uploaderPair: Pair<String, ComposerUpload>? = null
+
+    /** Incremental `POST /dictation/composer` uploader bound to the current voice pairing. */
+    fun composerUpload(): ComposerUpload? {
+        val active = pairing.pairing ?: return null
+        val key = voicePairingId(active)
+        uploaderPair?.takeIf { it.first == key }?.let { return it.second }
+        return ComposerUpload(DictationAPI(active, macLink.client(active.macLink))).also {
+            uploaderPair = key to it
+        }
+    }
+
+    suspend fun resetComposerUpload() {
+        val old = uploaderPair?.second
+        uploaderPair = null
+        old?.reset()
+    }
 
     /** The app's one shared audio player, keyed on the **voice server** pairing identity (not Life's connector pairing). */
     val playback by lazy {

@@ -1,0 +1,191 @@
+package com.ericedouard.life.dictation
+
+import com.ericedouard.life.voice.FileQuietRangeOutbox
+import com.ericedouard.life.voice.QuietRangeEntry
+import com.ericedouard.life.voice.QuietSpan
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * Pure JVM unit tests for Order V1b: RFC 3533 Ogg Opus framing & CRC-32, `QuietRangeOutbox` with `source = "dictation"`,
+ * `DictationCapture.rmsOf`, and `DictationHost` (`ComposerOwner` continuity `#5342` + pairing reset isolation).
+ */
+class DictationV1bTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    @Test fun oggOpusWriterEmitsValidHeadersGranulesLacingAndCrc() {
+        val writer = OggOpusWriter(serial = 42, sampleRate = 16_000, channels = 1, preSkip = 312, vendor = "life-android")
+        val smallPacket = byteArrayOf(0xf8.toByte(), 1, 2, 3)
+        val bigPacket = ByteArray(300) { (it and 0xff).toByte() }
+        writer.writePacket(smallPacket, samples48k = 960L)
+        writer.writePacket(bigPacket, samples48k = 960L, isLast = true)
+        val bytes = writer.finish()
+
+        val pages = parseOggPages(bytes)
+        assertEquals(4, pages.size) // OpusHead, OpusTags, packet 1, packet 2 (EOS)
+
+        // Page 0: BOS + OpusHead (19 bytes).
+        assertEquals(OggOpusWriter.FLAG_BOS, pages[0].headerType)
+        assertEquals(0, pages[0].sequence)
+        assertEquals(0L, pages[0].granule)
+        assertEquals(42, pages[0].serial)
+        assertEquals("OpusHead", pages[0].payload.copyOfRange(0, 8).decodeToString())
+        assertEquals(19, pages[0].payload.size)
+        assertEquals(1, pages[0].payload[9].toInt()) // mono
+
+        // Page 1: OpusTags.
+        assertEquals(1, pages[1].sequence)
+        assertEquals("OpusTags", pages[1].payload.copyOfRange(0, 8).decodeToString())
+
+        // Page 2 & 3: advancing 48 kHz granule + multi-segment lacing for 300-byte packet + EOS.
+        assertEquals(960L, pages[2].granule)
+        assertEquals(1920L, pages[3].granule)
+        assertEquals(OggOpusWriter.FLAG_EOS, pages[3].headerType)
+        assertEquals(listOf(255, 45), pages[3].lacing.map { it.toInt() and 0xff })
+
+        // Verify RFC 3533 CRC-32 on every page with CRC field zeroed.
+        for (page in pages) {
+            val zeroed = page.raw.copyOf()
+            zeroed[22] = 0; zeroed[23] = 0; zeroed[24] = 0; zeroed[25] = 0
+            assertEquals("CRC mismatch on page ${page.sequence}", page.crc, OggOpusWriter.oggCrc32(zeroed))
+        }
+    }
+
+    @Test fun quietRangeOutboxPersistsDictationSourceAndDefaultsLegacyEntriesToPlayback() = runBlocking {
+        val file = File(temp.newFolder("quiet"), FileQuietRangeOutbox.FILE_NAME)
+        val legacyJson = """[{"id":"old-1","pairingId":"p1","startMs":100,"endMs":5000,"finalized":true,"sessionId":"s0"}]"""
+        file.writeText(legacyJson)
+
+        val outbox = FileQuietRangeOutbox(file)
+        assertEquals(QuietRangeEntry.SOURCE_PLAYBACK, outbox.all().single().source)
+
+        outbox.save(
+            QuietRangeEntry(
+                id = "dic-1",
+                pairingId = "p1",
+                startMs = 10_000L,
+                endMs = 16_000L,
+                finalized = true,
+                sessionId = "s1",
+                source = QuietRangeEntry.SOURCE_DICTATION,
+            ),
+        )
+        val seen = mutableListOf<Pair<String, QuietSpan>>()
+        assertTrue(
+            outbox.flushDueWithSource("p1", nowMs = 20_000L, activeSessionId = "s1") { _, span, _, source ->
+                seen += source to span
+                true
+            },
+        )
+        assertEquals(listOf("playback", "dictation"), seen.map { it.first })
+        assertTrue(outbox.all().isEmpty())
+
+        // Verify RMS helper clamps silence to 0 and computes full-scale sine/square cleanly.
+        assertEquals(0f, DictationCapture.rmsOf(ByteArray(0), 0), 1e-6f)
+        assertEquals(0f, DictationCapture.rmsOf(ByteArray(64), 64), 1e-6f)
+        val halfScale = ByteArray(4) { i -> if (i % 2 == 0) 0 else 0x40 } // 0x4000 = 16384 = 0.5
+        assertEquals(0.5f, DictationCapture.rmsOf(halfScale, 4), 1e-3f)
+    }
+
+    @Test fun dictationHostPreservesMatterToThreadWhileDisarmingSendAndResetsOnPairingChange() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val recovery = DictationRecoveryStore(temp.newFolder("host-rec"))
+            var uploadResets = 0
+            val engine = Dictation(
+                scope = scope,
+                begin = {
+                    val rec = recovery.begin("matter:m1", 1_000L, id = "m-rec")
+                    rec.pcmFile.writeBytes(byteArrayOf(1, 2, 3))
+                    DictationRun(level = { 0.4f }, recoveryId = rec.recording.id, finish = { byteArrayOf(1, 2, 3) })
+                },
+                transcribe = { Dictation.Written("Check with Ana", isUnsure = false) },
+                isPermissionRefused = { false },
+                recoveryStore = recovery,
+                sampleEveryMs = Long.MAX_VALUE,
+            )
+            val host = DictationHost(engine, scope) { uploadResets++ }
+
+            // Start on Matter and tap Send to arm auto-send.
+            host.focus(ComposerOwner.Matter("m1", resolved = true), "matter:m1", "matter:m1")
+            engine.start()
+            assertEquals(Dictation.Phase.Listening, engine.state.value.phase)
+            engine.send("matter:m1")
+            val landed = engine.state.value.landed!!
+            assertTrue(engine.shouldSend(landed, Dictation.Target.Composer))
+
+            // Navigate Matter -> Thread (`#5342`): owner switches, dictation survives, auto-send is disarmed.
+            host.focus(ComposerOwner.Thread, "thread", "thread")
+            assertEquals(ComposerOwner.Thread, host.owner)
+            assertFalse(engine.shouldSend(landed, Dictation.Target.Composer))
+
+            // Pairing change stops everything, resets uploader, resets owner to Thread, and wipes recovery.
+            engine.start()
+            assertEquals(Dictation.Phase.Listening, engine.state.value.phase)
+            host.onPairingChanged()
+            assertEquals(Dictation.Phase.Rest, engine.state.value.phase)
+            assertEquals(ComposerOwner.Thread, host.owner)
+            assertEquals(1, uploadResets)
+            assertTrue(recovery.pending().isEmpty())
+            assertTrue(Json.encodeToString(QuietRangeEntry("x", "p", 0, 1, true, "s", "dictation")).contains("dictation"))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private data class OggPage(
+        val headerType: Int,
+        val granule: Long,
+        val serial: Int,
+        val sequence: Int,
+        val crc: Int,
+        val lacing: ByteArray,
+        val payload: ByteArray,
+        val raw: ByteArray,
+    )
+
+    private fun parseOggPages(bytes: ByteArray): List<OggPage> {
+        val pages = mutableListOf<OggPage>()
+        var offset = 0
+        while (offset < bytes.size) {
+            assertEquals("OggS", bytes.copyOfRange(offset, offset + 4).decodeToString())
+            val buf = ByteBuffer.wrap(bytes, offset, 27).order(ByteOrder.LITTLE_ENDIAN)
+            buf.position(5)
+            val headerType = buf.get().toInt() and 0xff
+            val granule = buf.getLong()
+            val serial = buf.getInt()
+            val sequence = buf.getInt()
+            val crc = buf.getInt()
+            val segmentCount = buf.get().toInt() and 0xff
+            val lacing = bytes.copyOfRange(offset + 27, offset + 27 + segmentCount)
+            val payloadSize = lacing.sumOf { it.toInt() and 0xff }
+            val payloadStart = offset + 27 + segmentCount
+            val payloadEnd = payloadStart + payloadSize
+            pages += OggPage(
+                headerType = headerType,
+                granule = granule,
+                serial = serial,
+                sequence = sequence,
+                crc = crc,
+                lacing = lacing,
+                payload = bytes.copyOfRange(payloadStart, payloadEnd),
+                raw = bytes.copyOfRange(offset, payloadEnd),
+            )
+            offset = payloadEnd
+        }
+        return pages
+    }
+}
