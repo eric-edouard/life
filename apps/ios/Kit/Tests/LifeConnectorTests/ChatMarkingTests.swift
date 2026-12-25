@@ -176,7 +176,6 @@ private func whatsappIs(_ state: String) throws -> String {
 
     let inReach = store.list.acts(of: row)
     #expect(inReach.isEnabled)
-    #expect(inReach.leadingSwipe.count == 1)
     #expect(inReach.trailingSwipe == [.tap(.archive), .mute, .tap(.pin)])
     #expect(inReach.menu.contains(.mute))
     var pinned = store.list.marks(of: row)
@@ -186,8 +185,7 @@ private func whatsappIs(_ state: String) throws -> String {
 
     isOut = true
     let out = store.list.acts(of: row)
-    #expect(out.leadingSwipe.isEmpty)  // the leading swipe doesn't open
-    #expect(out.trailingSwipe.isEmpty)  // nor the trailing one: no Mute, no Archive
+    #expect(out.trailingSwipe.isEmpty)  // the row doesn't swipe: no Mute, no Archive
     #expect(!out.isEnabled)  // every menu entry off, Mute's menu itself with them
     #expect(out.menu == inReach.menu)
 }

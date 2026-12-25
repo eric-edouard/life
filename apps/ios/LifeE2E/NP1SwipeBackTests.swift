@@ -47,11 +47,26 @@ import XCTest
     /// Pages that push plainly, with no row to zoom back into: the system refuses their swipe if its Back is hidden.
     internal func testASettingsPageClosesByASwipe() {
         launch("SE1", open: "life://open?screen=settings")
+        // Settings home has a Back of its own: its tile, gone and back again, tells the two pages apart.
+        let tile: XCUIElement = element(AID.settingsArea("automation"))
         for start in Self.starts {
             tap(AID.settingsArea("automation"))
-            appears(back, "the settings page")
+            vanishes(tile, "Settings home, under its page")
             swipeRight(from: start)
-            vanishes(back, "the settings page, swiped away from \(start)")
+            appears(tile, "Settings home, its page swiped away from \(start)")
+        }
+    }
+
+    /// One a link opens pushes plainly: its header is its own, with no system bar to carry the swipe, and goes with it.
+    internal func testALinkedChatClosesByASwipeWithItsHeader() {
+        let ref: String = MS3ChatWireTests.ben.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        for start in Self.starts {
+            launch("MS3", open: "life://open?ref=\(ref)")
+            appears(element(AID.chatPage), "the chat page")
+            appears(back, "its header")
+            swipeRight(from: start)
+            vanishes(element(AID.chatPage), "the chat, swiped away from \(start)")
+            vanishes(back, "its header, gone with it")
         }
     }
 

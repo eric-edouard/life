@@ -87,6 +87,8 @@ struct RootView: View {
     @State private var voiceRefusalNoticeID: UUID? = nil
     /// The native controls stay put while the navigation title can move with the scroll.
     @State private var settingsCenterY: CGFloat?
+    /// Where the Life tab starts under the screen's top.
+    @State private var lifeTabTop: CGFloat = 0
     /// Whether the main session pill is expanded in place.
     @State private var isSessionPillExpanded = false
     /// Active setup-line notice, observed without mounting a zero-height top `safeAreaBar`.
@@ -129,6 +131,11 @@ struct RootView: View {
                 }
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
+                .gesture(
+                    TabSwipe(isOn: swipesBetweenTabs, selected: door.selectedTab) {
+                        door.selectOrReselect($0, animated: false)
+                    }
+                )
                 // One native bar lets iOS soften scrolling content behind the tabs, even without a composer.
                 // TabView keeps the bar's inset for itself, so each page still reserves its slot.
                 .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }
@@ -474,12 +481,23 @@ struct RootView: View {
                     isExpanded: $isSessionPillExpanded
                 )
             )
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).minY
+            } action: {
+                lifeTabTop = $0
+            }
+    }
+
+    /// What stands between the pill and the words resting under it: on the rail, as much as between the screen's top and
+    /// the pill (the owner, 25 Dec 2026).
+    private var roomUnderPill: CGFloat {
+        sideBar == nil ? Metrics.Spacing.m : lifeTabTop + MainSessionPillHost.railTop
     }
 
     private var lifeStack: some View {
         PageRouter(path: Bindable(door).lifePath) {
             ZStack(alignment: .bottom) {
-                ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
+                ThreadView(thread: thread, isInterviewShown: $isInterviewShown, topRoom: roomUnderPill)
                     .id(parties.generation.current)
                     .toastsUnderHeader()
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
@@ -558,7 +576,7 @@ struct RootView: View {
                 if sideBar != nil {
                     // On Duo's vertical rail the nav bar has no horizontal items; reserve the session pill's room so
                     // iOS renders the native `.soft` top scroll edge blur behind it.
-                    Color.clear.frame(height: Metrics.tapTarget + Metrics.Spacing.s)
+                    Color.clear.frame(height: MainSessionPillHost.railTop + Metrics.tapTarget)
                 }
                 if let setupLine {
                     SetupLineView(shown: setupLine)
@@ -1212,6 +1230,11 @@ struct RootView: View {
             && door.tabsShown(
                 isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
             ) == .compact
+    }
+    /// At a tab's root while he isn't typing, where nothing else answers a sideways swipe.
+    private var swipesBetweenTabs: Bool {
+        door.isTopLayer(nil, in: door.selectedTab) && !isKeyboardUp && !isFocusedWithoutKeyboard
+            && !isSessionPillExpanded && !isPhraseShown
     }
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
     private var systemTabBar: Visibility { isTabBarAtBottom || chatInteraction == .reviewing ? .hidden : .automatic }

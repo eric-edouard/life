@@ -111,7 +111,7 @@ import XCTest
         poll("the held poll") { self.calls().contains { $0["poll"] != nil } }
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "fetch" }, "never read as evidence")
         appears(element(AID.messagingTab), "the tabs remain available in the conversation")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        back.tap()
         appears(element(AID.messagingList), "the chat list, under the chat page")
     }
 

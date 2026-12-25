@@ -1,65 +1,17 @@
 import LifeWire
 import LifeUI
 import SwiftUI
+import UIKit
 
-/// A chat page's bar: who it is with, leading; each of its networks' own app, trailing, several in one glass.
+/// A chat page's own header, over its scroll: Back, who it is with, then each of its networks' own app, several in one
+/// glass. Part of the page, not of the system's bar: it slides and zooms away with the page, and its glass is the
+/// composer's (the owner, 25 Dec 2026).
 struct ChatPageBar: ViewModifier {
     let head: ChatPageHead
     var zoomFrom: String?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
-    @Environment(\.pageZoom) private var zoom
-    /// The page's width, and where the head's words begin and must end, all as the bar laid them out: on the Duo the
-    /// clock and the island share its row, which no width says.
-    @State private var width = Self.windowWidth
-    @State private var start: CGFloat?
-    @State private var end: Measured?
-    /// The name's room on this page, by how the bar is laid out: the name opens in it, and only ever gives some back.
-    @State private var rooms: [[CGFloat]: CGFloat] = [:]
-    /// The room found, by the page's width and how many apps stand beside it: the next chat opens with it.
-    @MainActor private static var known: [[CGFloat]: CGFloat] = [:]
-    private var key: [CGFloat] { [width, CGFloat(opens.count)] }
-    /// A place in the bar, good only while the bar is as it was then: folded or turned, the Duo lays out another one.
-    nonisolated private struct Measured: Equatable {
-        let at: CGFloat
-        let key: [CGFloat]
-    }
-
-    private var wordsRoom: CGFloat { rooms[key] ?? Self.known[key] ?? expected }
-
-    private var fitted: ChatPageHead {
-        var head = head
-        head.wordsRoom = wordsRoom
-        return head
-    }
-
-    /// What the bar leaves the name between Back and the apps, right from the first frame: a long name never opens cut and
-    /// then grows (the owner, 23 Dec 2026). On a page wider than any iPhone but the Duo's, less by what may share its
-    /// row: the bar folds apps it has no room for into "…", and then says no more where they stood.
-    private var expected: CGFloat {
-        let edges = 2 * Metrics.Spacing.l + Metrics.tapTarget + Metrics.Spacing.m
-        let shared = width > Self.widestPlain ? Metrics.tapTarget + Metrics.Spacing.m : 0
-        let taken = edges + (opens.isEmpty ? 0 : ChatOpenButtons.width(of: opens.count) + Self.gap) + shared
-        return max(width - taken - ChatPageHead.besideWords, 0)
-    }
-
-    /// From the head's leading edge to the apps, past a small gap; nil before the bar is laid out.
-    private var room: CGFloat? {
-        let apps = end?.key == key ? end?.at : nil
-        guard let start, let end = opens.isEmpty ? width - Metrics.Spacing.l : apps, end > start else { return nil }
-        return max(end - start - (opens.isEmpty ? 0 : Self.gap) - ChatPageHead.besideWords, 0)
-    }
-    /// The least between the head's glass and the apps'.
-    private static let gap = Metrics.Spacing.l
-    /// The widest iPhone's page, the Duo's aside.
-    private static let widestPlain: CGFloat = 440
-
-    private static let rest = Duration.milliseconds(300)
-
-    /// Before the page is laid out, its window's.
-    private static var windowWidth: CGFloat {
-        UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.width
-            ?? 0
-    }
 
     /// The networks whose app is on the phone; one whose link isn't read yet keeps its place.
     private var opens: [ChatNetworkOpen] {
@@ -69,51 +21,154 @@ struct ChatPageBar: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: {
-            width = $0
-        }
-        // Sliding or zooming in, the bar's parts say where they pass, not where they stand.
-        .task(id: key + [room ?? 0]) {
-            guard let room, (try? await Task.sleep(for: Self.rest)) != nil else { return }
-            Self.known[key] = room
-            // Less than it opened with: the apps would fold away. More: the next chat's, this one's name stands still.
-            if room < wordsRoom - 1 { Motion.animate(Motion.standard) { rooms[key] = room } }
-        }
-        .onChange(of: key, initial: true) { rooms[key] = wordsRoom }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                fitted.onGeometryChange(for: CGFloat.self) {
-                    $0.frame(in: .global).minX.rounded()
-                } action: {
-                    start = $0
+        content
+            // The Duo's rail is the system's, and holds its Back.
+            .toolbar(hasTrailingSideBar ? .visible : .hidden, for: .navigationBar)
+            .background { if !hasTrailingSideBar { SwipesBackWithoutBar() } }
+            .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
+                HStack(spacing: Metrics.Spacing.s) {
+                    if !hasTrailingSideBar { back }
+                    head.pageZoomSource(zoomFrom)
+                    Spacer(minLength: Metrics.Spacing.zero)
+                    if !opens.isEmpty { ChatOpenButtons(opens: opens) }
                 }
+                .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.s)
             }
-            .fillingItsGlass()
-            .sharedBackgroundVisibility(head.followsLogo ? .hidden : .automatic)
-            .matchedZoom(zoomFrom, in: zoom)
-            if !opens.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ChatOpenButtons(opens: opens).onGeometryChange(for: Measured.self) { [key] in
-                        Measured(at: $0.frame(in: .global).minX.rounded(), key: key)
-                    } action: {
-                        end = $0
-                    }
-                }
-                .fillingItsGlass()
-                .staysOnTop()
+    }
+
+    private var back: some View {
+        Button {
+            dismiss()
+        } label: {
+            Glyph(.back).foregroundStyle(Palette.fg)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.bar.interactive(), in: .circle)
+        .accessibilityLabel("Back")
+    }
+}
+
+/// The system refuses its swipe back on a page whose bar is hidden: this page's bar is its own, so it keeps the edge
+/// pop enabled and, for plain-pushed pages without a zoom transition, lets a mid-screen rightward swipe pop too.
+private struct SwipesBackWithoutBar: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        private var allowances: [SwipeAllowance] = []
+        private var midScreenPop: MidScreenPop?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard allowances.isEmpty, let navigationController else { return }
+            allowances = [
+                navigationController.interactivePopGestureRecognizer,
+                navigationController.interactiveContentPopGestureRecognizer,
+            ].compactMap(\.self).map {
+                SwipeAllowance(swipe: $0, pages: navigationController)
             }
+            if navigationController.topViewController?.preferredTransition == nil, midScreenPop == nil {
+                midScreenPop = MidScreenPop(pages: navigationController)
+            }
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            for allowance in allowances { allowance.giveBack() }
+            allowances = []
+            midScreenPop?.remove()
+            midScreenPop = nil
         }
     }
 }
 
-/// His apps with them, side by side in one glass: closer than the bar sets its own buttons, so the name has the room.
+/// A rightward horizontal swipe from the middle of a plain-pushed chat pops it when the system's content pop is
+/// withheld behind a hidden navigation bar.
+private final class MidScreenPop: NSObject, UIGestureRecognizerDelegate {
+    private let pan = UIPanGestureRecognizer()
+    private weak var pages: UINavigationController?
+
+    init(pages: UINavigationController) {
+        self.pages = pages
+        super.init()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = self
+        pan.addTarget(self, action: #selector(handle(_:)))
+        pages.view.addGestureRecognizer(pan)
+    }
+
+    func remove() { pan.view?.removeGestureRecognizer(pan) }
+
+    @objc private func handle(_ recognizer: UIPanGestureRecognizer) {
+        guard recognizer.state == .ended, let pages, pages.viewControllers.count > 1,
+            pages.transitionCoordinator == nil
+        else { return }
+        let moved = recognizer.translation(in: pages.view).x
+        let speed = recognizer.velocity(in: pages.view).x
+        if moved > 60 || speed > 400 { pages.popViewController(animated: true) }
+    }
+
+    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard let pages, pages.viewControllers.count > 1, pages.transitionCoordinator == nil,
+            let pan = recognizer as? UIPanGestureRecognizer
+        else { return false }
+        // Let the system's interactive edge pop own the left edge.
+        guard pan.location(in: pages.view).x >= 30 else { return false }
+        let speed = pan.velocity(in: pages.view)
+        return speed.x > 0 && abs(speed.x) > 1.5 * abs(speed.y)
+    }
+
+    func gestureRecognizer(
+        _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+        other is UIPanGestureRecognizer && other.view is UIScrollView
+    }
+}
+
+/// Stands before one swipe's own delegate and answers whether it may begin while the system bar is hidden.
+private final class SwipeAllowance: NSObject, UIGestureRecognizerDelegate {
+    private let swipe: UIGestureRecognizer
+    private let before: (any UIGestureRecognizerDelegate)?
+    private weak var pages: UINavigationController?
+
+    init(swipe: UIGestureRecognizer, pages: UINavigationController) {
+        self.swipe = swipe
+        self.pages = pages
+        before = swipe.delegate
+        super.init()
+        swipe.isEnabled = true
+        swipe.delegate = self
+    }
+
+    func giveBack() {
+        if swipe.delegate === self { swipe.delegate = before }
+    }
+
+    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive _: UITouch) -> Bool {
+        true
+    }
+
+    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard (pages?.viewControllers.count ?? 0) > 1, pages?.transitionCoordinator == nil else { return false }
+        guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+        let speed = pan.velocity(in: pan.view)
+        return speed.x > 0 && abs(speed.x) > abs(speed.y)
+    }
+
+    func gestureRecognizer(
+        _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+        other is UIPanGestureRecognizer && other.view is UIScrollView
+    }
+}
+
+/// His apps with them, side by side in one glass: close together, so the name has the room.
 private struct ChatOpenButtons: View {
     let opens: [ChatNetworkOpen]
 
-    /// One alone is the bar's own round button; several share a capsule.
-    static func width(of count: Int) -> CGFloat {
+    /// One alone is a round button; several share a capsule.
+    private static func width(of count: Int) -> CGFloat {
         count == 1 ? Metrics.tapTarget : CGFloat(count) * each + 2 * end
     }
     private static let each: CGFloat = 38
@@ -127,6 +182,7 @@ private struct ChatOpenButtons: View {
         }
         .padding(.horizontal, opens.count == 1 ? 0 : Self.end)
         .frame(width: Self.width(of: opens.count), height: Metrics.tapTarget)
+        .glassEffect(.bar.interactive(), in: .capsule)
     }
 }
 
@@ -153,25 +209,3 @@ private struct ChatOpenButton: View {
 }
 
 private let kOpenMark: CGFloat = 22
-
-extension ToolbarContent {
-    /// In the top bar on every pose: on the Duo's rail, with Back, Pendant and Settings, they fell into its "…".
-    @ToolbarContentBuilder fileprivate func staysOnTop() -> some ToolbarContent {
-        if #available(iOS 27.1, *) { axisBehavior(.horizontalOnly) } else { self }
-    }
-
-    /// Its view reaches the glass's edge, so a face can sit concentric with it (iOS 27); before, the bar's own margins stay.
-    @ToolbarContentBuilder fileprivate func fillingItsGlass() -> some ToolbarContent {
-        if #available(iOS 27.0, *) { contentMarginsRemoved() } else { self }
-    }
-
-    @ToolbarContentBuilder fileprivate func matchedZoom(_ source: String?, in zoom: Namespace.ID?)
-        -> some ToolbarContent
-    {
-        if let source, let zoom {
-            matchedTransitionSource(id: source, in: zoom)
-        } else {
-            self
-        }
-    }
-}

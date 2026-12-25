@@ -433,7 +433,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   AI still signs in at the computer.
 - Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are two small icons centred under the field, the chosen one on a flat quiet pill that turns
-  to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. On the Duo open
+  to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. At their roots a swipe left on Life brings
+  Messaging in under the finger and a swipe right brings Life back. On the Duo open
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
   the Pendant and Settings above them; anywhere else Settings is at the top left of each tab and the Pendant at the top
   right. It opens on Life after a
@@ -458,14 +459,15 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   listed again when it gets a message that is something else, or when Life can't read it within 15 minutes. With every
   filter off nothing is read. Chats kept out can still get drafted replies while Draft my replies is on (only a chat he
   archived himself stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
-  in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
+  in Life only: Archive, Mute and Pin from a swipe left and the menu, Read and Unread from the menu; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A row's picture carries the marks of up to four apps that person is on, stacked, the newest one on
   top. The filters are round glass; under them, and under the tabs, the list softens in iOS's own scroll edge.
   Hide in Life on a person covers linked direct chats. Hiding one chat leaves the person's other chats alone.
   A hidden Matter can still need a decision. Review hidden items in Settings → Privacy → Hidden, show one again
   or reveal them temporarily until Life goes into the background. Temporary reveal keeps alerts quiet.
   Life still captures the source and can answer direct questions. Existing prose and unlinked mentions can include a name.
-  A direct chat's header fits its name. A group shows its own photo or a group icon and one muted line of members
+  A chat's header (Back, who, its apps) is the page's own, in the composer's glass: it stays over the scroll and leaves
+  with the page. A direct chat's header fits its name. A group shows its own photo or a group icon and one muted line of members
   separated by a comma and space. Typing temporarily replaces the names. Both leave room before the apps' marks, each of which
   opens the chat in its app. "New messages" stands over what came since he last read or answered, on any device. A
   forwarded message shows its own words only. A chat page shows every kind of message, reactions, "Edited" versions and others' typing,

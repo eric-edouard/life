@@ -19,21 +19,17 @@ struct ChatPageHead: View {
     /// A tap opens a person's or an organization's page, not the chat's info.
     var hasPage = false
     var tap: () -> Void = {}
-    /// The widest its name runs: what the bar has left (`ChatPageBar`).
-    var wordsRoom = firstWords
 
     private static let height = Metrics.tapTarget
     private static let inset = Metrics.Spacing.xs
     private static let face = height - 2 * inset
-    /// The most room its name takes before the bar is measured.
-    static let firstWords: CGFloat = 168
-    /// What the capsule holds beside its name.
-    static let besideWords: CGFloat = height + Metrics.Spacing.s + Metrics.Spacing.content
     private static let typing = "typing…"
 
-    /// An organization's logo is square: the glass takes its corners, out by the gap between them, in place of the bar's
+    /// An organization's logo is square: the glass takes its corners, out by the gap between them, in place of a
     /// capsule (the owner, 23 Dec 2026).
-    var followsLogo: Bool { avatar.kind == .organization }
+    private var outline: AnyShape {
+        avatar.kind == .organization ? AnyShape(.rect(cornerRadius: Self.logoCorner)) : AnyShape(.capsule)
+    }
     private static let logoCorner = face * Metrics.organizationCorner + inset
 
     private var typingText: String { avatar.typingLine(typingNames) ?? Self.typing }
@@ -43,16 +39,13 @@ struct ChatPageHead: View {
             HStack(spacing: Metrics.Spacing.s) {
                 avatar.drawn(size: Self.face)
                 words
-                    // The bar proposes the item next to no width: it takes its name's own, up to a cap.
-                    .frame(maxWidth: wordsRoom, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.leading, Self.inset).padding(.trailing, Metrics.Spacing.content)
             .frame(height: Self.height)
-            .contentShape(followsLogo ? AnyShape(.rect(cornerRadius: Self.logoCorner)) : AnyShape(.capsule))
+            .contentShape(outline)
         }
         .buttonStyle(.plain)
-        .glassEffect(followsLogo ? .regular.interactive() : .identity, in: .rect(cornerRadius: Self.logoCorner))
+        .glassEffect(.bar.interactive(), in: outline)
         // The bar keeps one height, as the system's own titles do: a long press shows the name large.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityShowsLargeContentViewer { Text(name) }
@@ -89,19 +82,18 @@ struct ChatPageHead: View {
                 // A long name draws a little smaller before it is cut.
                 .minimumScaleFactor(0.85)
                 .offset(y: isTyping ? -Metrics.Spacing.s : 0)
+            // The least the line needs.
+            if isTyping { Text(Self.typing).font(.meta).hidden() }
+        }
+        .overlay(alignment: .leading) {
             if isTyping {
-                // The least the line needs.
-                Text(Self.typing).font(.meta).hidden()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .leading) {
-                        ViewThatFits(in: .horizontal) {
-                            Text(typingText)
-                            Text(Self.typing)
-                        }
-                        .font(.meta).foregroundStyle(Palette.ai).accessibleLineLimit(1, accessibility: 1)
-                    }
-                    .offset(y: Metrics.Spacing.row)
-                    .appears(Motion.fade)
+                ViewThatFits(in: .horizontal) {
+                    Text(typingText)
+                    Text(Self.typing)
+                }
+                .font(.meta).foregroundStyle(Palette.ai).accessibleLineLimit(1, accessibility: 1)
+                .offset(y: Metrics.Spacing.row)
+                .appears(Motion.fade)
             }
         }
         .motion(Motion.standard, value: isTyping)

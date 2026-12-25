@@ -722,6 +722,9 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `step-titled-asks-and-selection` | approved | A your move ask titled by its step (Mark as done ends that step; the whole matter closes on the Matter page), no who-moves-next bar on the Ask screen, Life's words selectable in place with native menus, Life's reaction on his bubble's corner. | [SelectableText](../../apps/ios/LifeUI/SelectableText.swift) |
 | `native-answer-blocks` | approved | Every answer block, place and question included, is its own SwiftUI view with Life's tokens; the app has no A2UI renderer. | [PlaceBlock](../../apps/ios/LifeUI/PlaceBlock.swift) |
 | `home-three-parts` | superseded by `no-inbox` | Home greets him, then Life's parts in order (now, questions, done), each its sentence, at most 3 rows and an "N more" pill unfolding in place | [ThreadView](../../apps/ios/Life/Thread/ThreadView.swift) |
+| `chat-header-in-page` | approved | A chat page's header (Back, who, its apps) is part of the page: over its scroll, in the composer's glass, gone with it on Back and swipe; on the Duo's rail Back is the system's | [ChatPageBar](../../apps/ios/Life/Messaging/ChatPageBar.swift) |
+| `swipe-between-tabs` | approved | At a tab's root a sideways swipe goes to the other tab under the finger; a chat row swipes left only (Archive, Mute, Pin), Read and Unread in its menu | [TabSwipe](../../apps/ios/Life/Root/TabSwipe.swift) |
+| `sent-under-pill` | approved | A sent bubble pinned at the top rests under the session pill, by the pill's own distance to the screen's top on the Duo | [ThreadView](../../apps/ios/Life/Thread/ThreadView.swift) |
 | `native-push-pages` | approved | Ask, Matter and Person pages pushed on the root `NavigationStack` (system push, back button, swipe back), each with the `AskField` | [OutsideThread](../../apps/ios/Life/Root/OutsideThread.swift) |
 | `zoom-from-row` | approved | A page opened from a row grows from it and shrinks back into it: the system's zoom (`pageZoomSource`, `.navigationTransition(.zoom)`); Back, edge swipe and drag down | [OutsideThread](../../apps/ios/Life/Root/OutsideThread.swift) |
 | `plain-bullets` | approved | An open ask's or matter's row has one plain dot, never coloured; ticks and clocks stay muted | [ChatLinkRow](../../apps/ios/Life/Items/ChatLinkRow.swift) |
@@ -1006,3 +1009,9 @@ Reversed later:
 ### 23 Dec 2026
 
 - **The phone's setup is one day:** after pairing, from the night to the evening, each page switches one moment on, then the day plays back with what is still off (the owner's "Yes, to all, let's go", 23 Dec 2026; [design](2026-12-23-phone-onboarding/README.md)). "We have sequential, staggered appearing transitions, same for disappearing, and felt really super smooth": every page keeps that motion. <!-- picks: phone-setup-day -->
+
+### 25 Dec 2026
+
+- **The chat's header is the page's:** Back, who and the apps' marks stand over the chat's own scroll in the composer's glass (`Glass.bar`), and slide away with the page; the name never waits to be measured ("I want it to be fixed inside", owner, 25 Dec 2026). The Duo's rail keeps the system's Back. <!-- picks: chat-header-in-page -->
+- **Swipe between the tabs:** at their roots a swipe left on Life brings Messaging in under the finger, a swipe right brings Life back. A chat row keeps its swipe left (Archive, Mute, Pin); Read and Unread are in its long press alone ("let's nuke it", owner, 25 Dec 2026). <!-- picks: swipe-between-tabs -->
+- **Sent words rest under the session pill:** as far below it as it stands below the screen's top on the Duo (owner, 25 Dec 2026). Copy, Reply and Share are drawn at 15 pt, a little smaller. <!-- picks: sent-under-pill -->
