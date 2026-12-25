@@ -1,7 +1,6 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.blocks.AnswerPart
-import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.Reminder
 import com.ericedouard.life.connector.ThreadPage
@@ -107,53 +106,9 @@ object ThreadNotification {
         return Preview("thread.heard", entry.id, "Life heard you", "On it.", askKey = entry.askKey)
     }
 
-    /** Renders `contact` blocks cleanly (#5410) and strips other fenced blocks, tables and lightweight Markdown. */
-    internal fun plainPreview(markdown: String): String {
-        val parts = AnswerPart.of(markdown)
-        val hasContact = parts.any { (it as? AnswerPart.Block)?.block is LifeBlock.Contact }
-        if (hasContact) {
-            return parts.mapNotNull { part ->
-                when (part) {
-                    is AnswerPart.Words -> plainMarkdown(part.markdown)
-                    is AnswerPart.Block -> when (val block = part.block) {
-                        is LifeBlock.Contact -> block.contacts.joinToString(", ") { "${it.name}: ${it.number}" }
-                        is LifeBlock.Visual -> plainMarkdown(block.fallback)
-                        else -> null
-                    }
-                }
-            }.filter { it.isNotEmpty() }.joinToString(" ")
-        }
-        return plainMarkdown(markdown)
-    }
-
-    private fun plainMarkdown(markdown: String): String {
-        val lines = mutableListOf<String>()
-        var inFence = false
-        for (raw in markdown.split('\n')) {
-            val trimmed = raw.trim()
-            if (trimmed.startsWith("|")) continue
-            if (trimmed.startsWith("```")) {
-                inFence = !inFence
-                continue
-            }
-            if (inFence || trimmed.isEmpty()) continue
-            var text = trimmed
-            while (true) {
-                val open = text.indexOf('[')
-                val close = if (open >= 0) text.indexOf("](", open) else -1
-                val paren = if (close >= 0) text.indexOf(')', close + 2) else -1
-                if (open < 0 || close < 0 || paren < 0) break
-                val label = text.substring(open + 1, close)
-                text = text.replaceRange(open, paren + 1, label)
-            }
-            text = text.replace("**", "").replace("__", "").replace("`", "")
-            while (text.startsWith("#") || text.startsWith(">") || text.startsWith("- ") || text.startsWith("* ")) {
-                text = text.drop(if (text.startsWith("- ") || text.startsWith("* ")) 2 else 1).trim()
-            }
-            if (text.isNotEmpty()) lines += text
-        }
-        return lines.joinToString(" ").split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
-    }
+    /** Renders `contact` blocks cleanly (#5410) and strips Markdown via `AnswerPart.plainText` collapsed to one line. */
+    internal fun plainPreview(markdown: String): String =
+        AnswerPart.plainText(AnswerPart.of(markdown)).split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
 
     private fun handedSummary(entry: WireEntry): String? {
         val work = entry.handed.firstOrNull() ?: return null

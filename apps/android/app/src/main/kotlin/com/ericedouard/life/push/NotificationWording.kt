@@ -63,15 +63,8 @@ class NotificationWordingStore(private val prefs: SharedPreferences) {
     )
 
     @Synchronized
-    fun follow(view: SettingsView, origin: String, clientId: String) {
-        val fields = NotificationWording.fieldsOf(view)
-        if (fields.isEmpty()) {
-            clear()
-            return
-        }
-        val cache = Cache(origin, clientId, fields)
-        prefs.edit(commit = true) { putString(KEY, Json.encodeToString(cache)) }
-    }
+    fun follow(view: SettingsView, origin: String, clientId: String) =
+        save(NotificationWording.fieldsOf(view), origin, clientId)
 
     @Synchronized
     fun save(fields: Map<String, NotificationWording>, origin: String, clientId: String) {
@@ -97,7 +90,7 @@ class NotificationWordingStore(private val prefs: SharedPreferences) {
         prefs.edit(commit = true) { remove(KEY) }
     }
 
-    companion object {
-        const val KEY = "notificationWording"
+    internal companion object {
+        internal const val KEY = "notificationWording"
     }
 }

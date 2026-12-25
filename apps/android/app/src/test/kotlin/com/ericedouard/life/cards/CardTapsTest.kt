@@ -188,6 +188,8 @@ class CardTapsTest {
                 """[{"id":"fix","label":"Fix"}]""",
                 more = """"isWaitingOnOwner":true""",
                 group = "fix",
+                ref = "dec_fix",
+                version = "v1",
             ),
         )
         assertEquals("Not done Open Life to answer it.", said(fix, CardTap("mac", "dec_fix", "v1", "fix")))

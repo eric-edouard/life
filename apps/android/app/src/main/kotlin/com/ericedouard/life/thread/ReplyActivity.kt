@@ -43,8 +43,8 @@ class ReplyStore(private val prefs: SharedPreferences) {
         prefs.edit(commit = true) { remove(KEY) }
     }
 
-    companion object {
-        private const val KEY = "pendingNotificationReply"
+    internal companion object {
+        internal const val KEY = "pendingNotificationReply"
     }
 }
 
