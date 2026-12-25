@@ -20,7 +20,9 @@ internal object ReminderEnvironmentAction {
     val ALL = setOf(BOOT_COMPLETED, USER_UNLOCKED, MY_PACKAGE_REPLACED, TIMEZONE_CHANGED, TIME_SET, EXACT_ALARM_CHANGED)
 
     fun shouldSync(action: String?): Boolean = action in ALL
-    fun isUnlock(action: String?): Boolean = action == USER_UNLOCKED
+
+    // `ACTION_USER_UNLOCKED` is registered-only; for non-directBootAware apps `BOOT_COMPLETED` arrives once CE storage unlocks.
+    fun shouldCheckLockedBoot(action: String?): Boolean = action == BOOT_COMPLETED || action == USER_UNLOCKED
 }
 
 /**
@@ -32,11 +34,12 @@ class ReminderSystemReceiver : BroadcastReceiver() {
         val action = intent.action
         if (!ReminderEnvironmentAction.shouldSync(action)) return
         val store = Store.of(context)
+        store.refreshExactAlarmState()
         val creds = store.pairing.load() ?: return
         val ringPairing = RingPairing(creds.pairingId, creds.endpoint.origin, creds.endpoint.clientId)
-        val isUnlock = ReminderEnvironmentAction.isUnlock(action)
+        val checkLockedBoot = ReminderEnvironmentAction.shouldCheckLockedBoot(action)
         runAwake(context, store.scope) {
-            if (isUnlock) store.postLockedBootRingsIfDue(creds.pairingId)
+            if (checkLockedBoot) store.postLockedBootRingsIfDue(creds.pairingId)
             store.reminderRinger.onEnvironmentChanged(ringPairing, now = Instant.now(), zone = ZoneId.systemDefault())
         }
     }

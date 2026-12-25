@@ -70,6 +70,12 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
     SettingsPath.ChatFilters -> ChatFiltersContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
+    SettingsPath.AiScopes -> SettingsFrame(app, "Different AI for one thing", "Use another AI for Ask Life, an area or a project.", SettingsAsk.of(SettingsArea.AiUsage)) {
+        AiScopesRows(app, it)
+    }
+    SettingsPath.Preferences -> SettingsFrame(app, "Preferences", "Tell Life what you prefer, or edit the words it uses here.") {
+        PreferencesRows(app)
+    }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
 }
@@ -200,12 +206,24 @@ internal fun Found(app: App, view: SettingsView?, found: List<SettingsFind>) {
 }
 
 @Composable
-private fun DeveloperRows(app: App, view: SettingsView) {
+private fun PreferencesRows(app: App) {
     val store = app.store.settings
     var isShown by remember { mutableStateOf(store.isDeveloperShown) }
-    SwitchRow("Show Developer", isOn = isShown) {
+    SettingsHeading("How Life responds")
+    SettingsRow("Your instructions", "Personality, replies and defaults") {
+        app.pages.open(OwnWordsPage(null))
+    }
+    SettingsHeading("For building Life")
+    SwitchRow("Developer mode", isOn = isShown) {
         isShown = it
         store.isDeveloperShown = it
     }
+    if (isShown) {
+        SettingsRow(app, SettingsPath.Developer, "Developer", "Building and testing")
+    }
+}
+
+@Composable
+private fun DeveloperRows(app: App, view: SettingsView) {
     SettingGroups(app, view, SettingsMap.groups(null, view))
 }

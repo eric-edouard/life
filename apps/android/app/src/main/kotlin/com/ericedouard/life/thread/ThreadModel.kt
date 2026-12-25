@@ -856,13 +856,22 @@ class ThreadModel(
             ReminderAnswer.Word.STOP -> Reminder.State.STOPPED
             ReminderAnswer.Word.UNDO -> if (reminder.skipped != null) Reminder.State.WAITING else reminder.state
         }
+        val isUndo = answer.answer == ReminderAnswer.Word.UNDO
         history = history.copy(entries = history.entries.map { entry ->
             val updatedRing = if (entry.reminder?.id == reminder.id && entry.reminder.ring == reminder.ring) {
-                entry.reminder.copy(state = state, skipped = if (answer.answer == ReminderAnswer.Word.UNDO) null else entry.reminder.skipped)
+                entry.reminder.copy(
+                    state = state,
+                    skipped = if (isUndo) null else entry.reminder.skipped,
+                    undo = if (isUndo) null else entry.reminder.undo,
+                )
             } else entry.reminder
             val updatedList = entry.reminders.map { row ->
                 if (row.id == reminder.id && row.ring == reminder.ring) {
-                    row.copy(state = state, skipped = if (answer.answer == ReminderAnswer.Word.UNDO) null else row.skipped)
+                    row.copy(
+                        state = state,
+                        skipped = if (isUndo) null else row.skipped,
+                        undo = if (isUndo) null else row.undo,
+                    )
                 } else row
             }
             entry.copy(reminder = updatedRing, reminders = updatedList)

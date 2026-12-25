@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,11 +35,18 @@ import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.launch
+
+private val BRACED_TIME = Regex("\\{(\\d{1,2}):(\\d{2})\\}")
 
 /** Pure row wording and action rules for reminders (`ReminderRows.swift`, `#5247` `skipped` + `"Not done?"` Undo). */
 internal object ReminderRowRules {
+    fun isActive(reminder: Reminder): Boolean =
+        reminder.state == Reminder.State.WAITING || reminder.state == Reminder.State.SET || reminder.state == Reminder.State.LATER
+
     fun isStruck(reminder: Reminder): Boolean =
         reminder.state == Reminder.State.DONE || reminder.state == Reminder.State.STOPPED
 
@@ -48,22 +56,34 @@ internal object ReminderRowRules {
     /** A ring Life skipped on proof it was done asks `"Not done?"`; every other undo says `"Undo"`. */
     fun undoLabel(reminder: Reminder): String = if (reminder.skipped != null) "Not done?" else "Undo"
 
+    /** Formats `{HH:mm}` tokens in repeating `when` schedules to match the phone's 12h/24h clock. */
+    fun formatWhen(raw: String, clock: HisClock): String = BRACED_TIME.replace(raw) { match ->
+        val hour = match.groupValues[1].toIntOrNull()
+        val minute = match.groupValues[2].toIntOrNull()
+        if (hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
+            match.value
+        } else {
+            // Neutral UTC day so DST never skips the hour while preserving `clock.is24Hour`.
+            clock.copy(zone = ZoneOffset.UTC).time(LocalDate.of(2001, 1, 1).atTime(hour, minute).toInstant(ZoneOffset.UTC))
+        }
+    }
+
     fun rowLine(reminder: Reminder, now: Instant, clock: HisClock): String? = when (reminder.state) {
         Reminder.State.WAITING -> {
             if (reminder.late == true && reminder.due != null) {
-                listOfNotNull("Late, was ${clock.back(reminder.due, now).removePrefix("Back ")}", reminder.line)
+                listOfNotNull("Late, was ${clock.nearMoment(reminder.due, now)}", reminder.line)
                     .joinToString(" · ")
             } else {
-                reminder.line ?: reminder.due?.let { clock.back(it, now).removePrefix("Back ") }
+                reminder.line ?: reminder.due?.let { clock.nearMoment(it, now) }
             }
         }
         Reminder.State.DONE -> reminder.skipped
-            ?: reminder.answeredAt?.let { "Done ${clock.back(it, now).removePrefix("Back ")}" }
+            ?: reminder.answeredAt?.let { "Done ${clock.nearMoment(it, now)}" }
             ?: "Done"
         Reminder.State.LATER -> reminder.laterLine(now, clock)
         Reminder.State.STOPPED -> "Stopped"
         Reminder.State.SET, Reminder.State.OVER, Reminder.State.UNKNOWN ->
-            reminder.`when` ?: reminder.next?.let { clock.back(it, now).removePrefix("Back ") }
+            reminder.`when`?.let { formatWhen(it, clock) } ?: reminder.next?.let { clock.nearMoment(it, now) }
     }
 
     /** Exact wire call for Undo: names `answeredAt` so a newer answer is never undone. */
@@ -82,7 +102,8 @@ internal fun ReminderRows(reminders: List<Reminder>, app: App, isLatest: Boolean
     if (reminders.isEmpty()) return
     val context = LocalContext.current
     val clock = remember(context) { HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(context)) }
-    val showExactPrompt = !app.store.canScheduleExactAlarms()
+    val exactAllowed by app.store.exactAlarmsAllowed.collectAsState()
+    val showExactPrompt = !exactAllowed && reminders.any(ReminderRowRules::isActive)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (reminder in reminders) {
             ReminderRow(reminder = reminder, app = app, isLatest = isLatest, clock = clock)

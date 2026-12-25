@@ -54,6 +54,11 @@ private func opened(_ sealed: Data, with key: Curve25519.KeyAgreement.PrivateKey
 // No core file may ever hold the password.
 var noCore = rlimit(rlim_cur: 0, rlim_max: 0)
 setrlimit(RLIMIT_CORE, &noCore)
+signal(SIGPIPE, SIG_IGN)
+
+// Root LaunchDaemon mode (`SMAppService.daemon`): must branch before `alarm(120)` and one-shot signal handlers.
+if CommandLine.arguments.dropFirst() == ["--daemon"] { UnlockDaemon.run() }
+
 // Watched by dispatch, so no code of ours runs inside a signal handler; ignored so that none ends the process.
 private let endings = [SIGTERM, SIGINT, SIGHUP].map { ending in
     let source = DispatchSource.makeSignalSource(signal: ending, queue: .global(qos: .userInitiated))
@@ -62,7 +67,6 @@ private let endings = [SIGTERM, SIGINT, SIGHUP].map { ending in
     signal(ending, SIG_IGN)
     return source
 }
-signal(SIGPIPE, SIG_IGN)
 // Whatever stalls, SIGALRM's own default ends the helper: here before anything is filled, below soon after.
 alarm(120)
 

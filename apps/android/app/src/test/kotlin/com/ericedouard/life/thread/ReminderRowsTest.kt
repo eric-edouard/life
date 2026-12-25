@@ -1,9 +1,11 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.clock24
 import com.ericedouard.life.connector.Reminder
 import com.ericedouard.life.connector.ReminderAnswer
 import java.time.Instant
+import java.time.ZoneOffset
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,12 +61,16 @@ class ReminderRowsTest {
             state = Reminder.State.SET,
             title = "Call bank",
             undo = true,
-            `when` = "Weekdays at 10:00",
+            `when` = "Weekdays at {10:00}",
         )
         assertFalse(ReminderRowRules.canUndo(set, isLatest = false))
         assertTrue(ReminderRowRules.canUndo(set, isLatest = true))
         assertEquals("Weekdays at 10:00", ReminderRowRules.rowLine(set, now, clock24))
+        assertEquals("Weekdays at 10:00 AM", ReminderRowRules.rowLine(set, now, HisClock(ZoneOffset.UTC, is24Hour = false)))
+        assertEquals("Weekdays at {25:00}", ReminderRowRules.formatWhen("Weekdays at {25:00}", clock24))
         assertEquals(ReminderAnswer.Word.STOP, ReminderRowRules.stopAnswer(set).answer)
+        assertTrue(ReminderRowRules.isActive(set))
+        assertFalse(ReminderRowRules.isActive(done))
     }
 
     @Test fun reminderWireDecodesSkippedUndoStoppedAndSetStates() {
@@ -89,6 +95,9 @@ class ReminderRowsTest {
         )
         assertEquals("Late, was today 08:00 · Ask for Friday", ReminderRowRules.rowLine(late, now, clock24))
         assertFalse(ReminderRowRules.isStruck(late))
+        assertTrue(ReminderRowRules.isActive(late))
+        val far = late.copy(late = false, line = null, due = Instant.parse("2027-01-05T08:00:00Z"))
+        assertEquals("5 Jan 08:00", ReminderRowRules.rowLine(far, now, clock24))
     }
 
     @Test fun alarmChannelRoutesUsageAlarmAndRespectsFullScreenIntentFallback() {
@@ -121,8 +130,12 @@ class ReminderRowsTest {
         for (action in expected) {
             assertTrue("expected sync for $action", ReminderEnvironmentAction.shouldSync(action))
         }
-        assertTrue(ReminderEnvironmentAction.isUnlock(ReminderEnvironmentAction.USER_UNLOCKED))
-        assertFalse(ReminderEnvironmentAction.isUnlock(ReminderEnvironmentAction.BOOT_COMPLETED))
+        assertTrue(ReminderEnvironmentAction.shouldCheckLockedBoot(ReminderEnvironmentAction.USER_UNLOCKED))
+        assertTrue(ReminderEnvironmentAction.shouldCheckLockedBoot(ReminderEnvironmentAction.BOOT_COMPLETED))
+        assertFalse(ReminderEnvironmentAction.shouldCheckLockedBoot(ReminderEnvironmentAction.TIMEZONE_CHANGED))
+        assertFalse(ReminderEnvironmentAction.shouldCheckLockedBoot(ReminderEnvironmentAction.TIME_SET))
+        assertFalse(ReminderEnvironmentAction.shouldCheckLockedBoot(ReminderEnvironmentAction.MY_PACKAGE_REPLACED))
+        assertFalse(ReminderEnvironmentAction.shouldCheckLockedBoot(ReminderEnvironmentAction.EXACT_ALARM_CHANGED))
         assertFalse(ReminderEnvironmentAction.shouldSync("android.intent.action.AIRPLANE_MODE"))
         assertFalse(ReminderEnvironmentAction.shouldSync(null))
         assertNull(ReminderRowRules.rowLine(Reminder("r", 1, 0, Reminder.State.UNKNOWN, "t"), now, clock24))

@@ -51,8 +51,15 @@ import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.UnsureSend
+import com.ericedouard.life.answers.isProofBlocked
+import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.DraftBlock
+import com.ericedouard.life.cards.RequestMediaGallery
+import com.ericedouard.life.cards.RequestMediaGalleryView
+import com.ericedouard.life.cards.RequestMediaLoadState
+import com.ericedouard.life.cards.RequestMediaPagerPage
+import com.ericedouard.life.cards.RequestReviewFilesView
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.ChatPageDraft
 import com.ericedouard.life.connector.PageChat
@@ -181,9 +188,21 @@ internal fun ChatPageSends(
                     }
                     val stored = draft.draft
                     if (stored != null) {
+                        val pairingId = app.store.api()?.pairingId
+                        var failedReviewFileIDs by remember(ref, draft.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
+                        var loadedReviewFileIDs by remember(ref, draft.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
+                        var reviewReloadAttempt by remember(ref) { mutableStateOf(0) }
+                        val activeLoadedReviewIDs: Set<String>? = if (draft.reviewFiles.isEmpty()) emptySet() else loadedReviewFileIDs
                         val draftChannel = if (stored.isMail) null else stored.channel
                         val draftNetworks = app.chats.networksForReach(activeTarget, draftChannel)
-                        val whyNotSend = draft.whyNotSend(DRAWN_DRAFT_FIELDS, isLifeOutOfReach, sendsFromHere, draftNetworks)
+                        val whyNotSend = draft.whyNotSend(
+                            DRAWN_DRAFT_FIELDS,
+                            isLifeOutOfReach,
+                            sendsFromHere,
+                            draftNetworks,
+                            failedReviewFileIDs,
+                            activeLoadedReviewIDs,
+                        )
                         val shownCard = draft.toRequestForOwner(chat?.name.orEmpty())
                         val appLink = draftChannel?.let { ch ->
                             chat?.merged?.firstOrNull { sourceOf(it.ref) == ch }?.open ?: chat?.open
@@ -209,10 +228,53 @@ internal fun ChatPageSends(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             horizontalAlignment = Alignment.End,
                         ) {
+                            if (shownCard.reviewFiles.isNotEmpty()) {
+                                RequestReviewFilesView(
+                                    card = shownCard,
+                                    api = app.store::api,
+                                    isOutOfReach = isLifeOutOfReach,
+                                    reloadAttempt = reviewReloadAttempt,
+                                    failedFileIDs = failedReviewFileIDs,
+                                    onFileStateChanged = { fileID, loadState ->
+                                        when (loadState) {
+                                            RequestMediaLoadState.LOADED -> {
+                                                failedReviewFileIDs = failedReviewFileIDs - fileID
+                                                loadedReviewFileIDs = loadedReviewFileIDs + fileID
+                                            }
+                                            RequestMediaLoadState.FAILED -> {
+                                                failedReviewFileIDs = failedReviewFileIDs + fileID
+                                                loadedReviewFileIDs = loadedReviewFileIDs - fileID
+                                            }
+                                            RequestMediaLoadState.LOADING -> {
+                                                failedReviewFileIDs = failedReviewFileIDs - fileID
+                                                loadedReviewFileIDs = loadedReviewFileIDs - fileID
+                                            }
+                                        }
+                                    },
+                                    onRetry = {
+                                        failedReviewFileIDs = emptySet()
+                                        loadedReviewFileIDs = emptySet()
+                                        reviewReloadAttempt++
+                                        app.refresh()
+                                    },
+                                    onOpen = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
+                                )
+                            }
                             val shownDraft = if (slot.active != null && slot.active.words != stored.bubbleWords) {
                                 stored.copy(text = slot.active.words.singleOrNull(), bubbles = slot.active.words.takeIf { it.size > 1 })
                             } else stored
                             DraftBlock(shownDraft, shownCard, clock, delivery)
+                            val draftGallery = remember(ref, shownDraft.files) {
+                                RequestMediaGallery.draftPhotos(ref, shownDraft.files)
+                            }
+                            if (!draftGallery.isEmpty) {
+                                RequestMediaGalleryView(
+                                    gallery = draftGallery,
+                                    api = app.store::api,
+                                    reloadToken = if (isLifeOutOfReach) "offline" else "online",
+                                    onOpen = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
+                                )
+                            }
 
                             if (!(slot.active != null && (barState == DraftBarState.Sending || barState == DraftBarState.Done))) {
                                 DraftControlRow(
@@ -242,6 +304,10 @@ internal fun ChatPageSends(
                                         revisingRef = if (revisingRef == ref) null else ref
                                     },
                                     onSend = { option, isRetry ->
+                                        if (whyNotSend != null ||
+                                            shownCard.unavailableProofReason(option.id, failedReviewFileIDs) != null ||
+                                            shownCard.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)
+                                        ) return@DraftControlRow
                                         val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion)
                                         val request = if (isRetry) base.retriedAfter(action) else base
                                         tappedByRef[ref] = option.id

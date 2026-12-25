@@ -21,15 +21,21 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
-/** A page of his thread as Life wrote it, for a phone that keeps it: the newest, or the one before `before`. */
-suspend fun LifeAPI.readLifeConversationText(before: HistoryCursor? = null): String =
+/** A page of his thread as Life wrote it, for a phone that keeps it: the newest, or the one before `before`,
+ * or the single exchange matched by a push's opaque `pushId`. */
+suspend fun LifeAPI.readLifeConversationText(before: HistoryCursor? = null, pushId: String? = null): String =
     call("read_life_conversation", buildJsonObject {
         before?.let { put("before", it.before) }
         before?.beforeId?.let { put("beforeId", it) }
+        pushId?.let { put("pushId", it) }
     })
 
 /** The newest page of his thread. */
 suspend fun LifeAPI.readLifeConversation(): ThreadPage = LifeAPI.parseThread(readLifeConversationText())
+
+/** The exchange a thread push's opaque `pushId` names (including `#5207` `told_now` entries). */
+suspend fun LifeAPI.readLifeConversation(pushId: String): ThreadPage =
+    LifeAPI.parseThread(readLifeConversationText(pushId = pushId))
 
 fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError {
     val root = wireJson.parseToJsonElement(text).jsonObject
@@ -45,6 +51,7 @@ fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError
         suggestion = root.orNull("promptSuggestion"),
         openQuestions = root.orNull<Set<Int>>("openQuestions").orEmpty(),
         setupTurnedOff = root.orNull<Set<String>>("setupTurnedOff").orEmpty(),
+        matchedEntryId = root.orNull("matchedEntryId"),
     )
 }
 
@@ -60,6 +67,8 @@ data class ThreadPage(
     val openQuestions: Set<Int> = emptySet(),
     /** Setup fix refs that ended because he switched them off: the top line leaves quietly without saying "Working again". */
     val setupTurnedOff: Set<String> = emptySet(),
+    /** Set when queried by `pushId`: the exact `thread_entry.id` matched by that push (`told_now` included). */
+    val matchedEntryId: Int? = null,
 ) {
     private val byRef = cards.associateBy { it.ref }
 

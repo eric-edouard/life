@@ -3,9 +3,11 @@ package com.ericedouard.life
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
+import android.graphics.Bitmap
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.Party
 import com.ericedouard.life.cards.CardTaps
 import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.cards.OwnerPrompt
@@ -13,6 +15,7 @@ import com.ericedouard.life.cards.SystemCardNotices
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.SystemComputerNotice
+import com.ericedouard.life.connector.AskRequest
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
@@ -22,9 +25,11 @@ import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.connector.ReminderAnswered
 import com.ericedouard.life.connector.answerReminderResult
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.connector.askLife
 import com.ericedouard.life.connector.submitTypedMessage
 import com.ericedouard.life.connector.hostUpdate
 import com.ericedouard.life.connector.readLifeConversation
+import com.ericedouard.life.connector.setAppointmentKept
 import com.ericedouard.life.connector.ringing
 import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.home.HomeGlanceStore
@@ -46,12 +51,15 @@ import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.push.FirebaseToken
 import com.ericedouard.life.push.NewsWorker
+import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushToken
 import com.ericedouard.life.push.PushTokenWorker
 import com.ericedouard.life.push.PushWake
 import com.ericedouard.life.push.SystemStandIns
 import com.ericedouard.life.push.hasPlayServices
 import com.ericedouard.life.push.tellNews
+import com.ericedouard.life.push.tellPushedAppointment
+import com.ericedouard.life.push.tellPushedEntry
 import com.ericedouard.life.settings.PairedApps
 import com.ericedouard.life.settings.ChatFiltersModel
 import com.ericedouard.life.settings.AutomationModel
@@ -76,10 +84,13 @@ import com.ericedouard.life.thread.ReminderRinger
 import com.ericedouard.life.thread.ReminderRingerStore
 import com.ericedouard.life.thread.ReminderRingingAPI
 import com.ericedouard.life.thread.Reply
-import com.ericedouard.life.thread.SystemRingAlarmScheduler
+import com.ericedouard.life.thread.ReplyStore
 import com.ericedouard.life.thread.SystemThreadNotices
+import com.ericedouard.life.thread.ThreadActions
+import com.ericedouard.life.thread.SystemRingAlarmScheduler
 import com.ericedouard.life.thread.Told
 import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.pendant.attempt
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
@@ -111,9 +122,12 @@ class Store(private val context: Context) {
     /** Eagerly constructed before `PairingStore` so `knownAlarmIds` is seeded before `OF_PAIRING` can wipe `prefs`. */
     val reminderRingerStore = ReminderRingerStore(prefs)
 
-    val standIns = SystemStandIns(context)
-    private val cardNotices = SystemCardNotices(context, standIns) { pairing.load() }
-    private val notices = SystemThreadNotices(context, standIns) { pairing.load()?.pairingId }
+    val wording = NotificationWordingStore(prefs)
+    /** Already-cached face bitmap lookup supplied by `App` while running (C165); never blocks. */
+    @Volatile var faceBitmap: ((Party) -> Bitmap?)? = null
+    val standIns = SystemStandIns(context, wording) { pairing.load() }
+    private val cardNotices = SystemCardNotices(context, standIns, wording, faceBitmap = { faceBitmap?.invoke(it) }) { pairing.load() }
+    private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }
     private val computerNotice = SystemComputerNotice(context)
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
     private val _voicePairingId = MutableStateFlow<String?>(null)
@@ -146,8 +160,9 @@ class Store(private val context: Context) {
     val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
     val cardsTold = CardsTold(prefs, pairing, cardNotices)
+    val replyStore = ReplyStore(prefs)
     /** Words he typed on a notification, until the app sends them (`App.replied`). */
-    val reply = MutableStateFlow<Reply?>(null)
+    val reply = MutableStateFlow<Reply?>(replyStore.load())
     val settings = SettingsStore(prefs)
 
     /** Work that outlives a screen: a turned one never loses his change. */
@@ -163,7 +178,12 @@ class Store(private val context: Context) {
         }
     }
 
-    val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
+    val settingsModel by lazy {
+        SettingsModel(::api, scope) { view ->
+            settings.follow(view)
+            pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
+        }
+    }
     val instructions by lazy { InstructionsModel(::api, scope) }
     val automation by lazy { AutomationModel(settingsModel, scope) }
     val networks by lazy { NetworksModel(::api, scope) }
@@ -195,11 +215,17 @@ class Store(private val context: Context) {
             permission = ringScheduler,
             store = reminderRingerStore,
             markTold = { pairingId, reminder -> told.markRingTold(pairingId, reminder) },
+            onInexactFallbackOnce = { refreshExactAlarmState() },
+            onPromptExactAlarm = { refreshExactAlarmState() },
         )
     }
 
-    /** Whether exact alarms are currently granted (`SCHEDULE_EXACT_ALARM`). */
-    fun canScheduleExactAlarms(): Boolean = ringScheduler.canScheduleExact()
+    private val _exactAlarmsAllowed by lazy { MutableStateFlow(ringScheduler.canScheduleExact()) }
+    /** Reactive `SCHEDULE_EXACT_ALARM` state refreshed on resume, environment broadcasts, and sync fallbacks. */
+    val exactAlarmsAllowed: StateFlow<Boolean> get() = _exactAlarmsAllowed.asStateFlow()
+
+    fun refreshExactAlarmState(): Boolean =
+        ringScheduler.canScheduleExact().also { _exactAlarmsAllowed.value = it }
 
     /** Posts a locally sounded reminder notification after `onRingFired` already marked it told. */
     fun postLocalRing(ring: LocalRing, note: String? = null) {
@@ -232,8 +258,12 @@ class Store(private val context: Context) {
 
     /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
     private fun left() {
+        standIns.clear()
         notices.clear()
         cardNotices.clear()
+        wording.clear()
+        replyStore.clear()
+        reply.value = null
         scope.launch { reminderRinger.forget() }
         signIns.forget()
         computerNotice.clear()
@@ -344,6 +374,32 @@ class Store(private val context: Context) {
         PushWake(
             standIns, cardNotices, { pushToken.isOfPairing() }, { showInFront?.invoke() == true },
             { api()?.let { tellNews(it).isSuccess } == true }, { NewsWorker.start(context) }, scope,
+            readPush = { push -> api()?.let { tellPushedEntry(it, push) } == true },
+            readAppointment = { push -> api()?.let { tellPushedAppointment(it, push) } == true },
+        )
+    }
+
+    /** Stop on a running ask (C113) and Remove on an added appointment (C114). */
+    val threadActions by lazy {
+        ThreadActions(
+            pairing = { pairing.load()?.pairingId },
+            isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
+            stopRun = { askKey ->
+                val api = api() ?: return@ThreadActions false
+                attempt { api.askLife(AskRequest(stop = true), askKey) }.isSuccess
+            },
+            removeAppointment = { appointmentId ->
+                val api = api() ?: return@ThreadActions false
+                attempt { api.setAppointmentKept(appointmentId, isOn = false) }.isSuccess
+            },
+            dismiss = { tag ->
+                notices.remove(tag)
+                standIns.take { it.pushId != null && tag.endsWith("/${it.pushId}") }
+            },
+            failed = { tag, why ->
+                notices.actionFailed(tag, why)
+                android.util.Log.d("LifeThreadActions", why)
+            },
         )
     }
 
