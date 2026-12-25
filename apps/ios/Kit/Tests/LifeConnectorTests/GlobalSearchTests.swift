@@ -66,3 +66,33 @@ import Testing
     let reply = try ChatMessageSearchReply.parsed(wireText("life/search_chat_messages.json"))
     #expect(!reply.hits.isEmpty)
 }
+
+@Test func globalSearchMergesScreenHitsDeduplicatingNearbyStints() {
+    let fast = [
+        PhoneSearchHit(
+            id: "screen-words:10", kind: .screen, title: "Energy Journal", snippet: "Cathode",
+            at: "2026-12-10T10:02:00.000Z", appName: "Arc", screenRef: "screen-words:10")
+    ]
+    let deep = [
+        // Exact id duplicate
+        PhoneSearchHit(
+            id: "screen-words:10", kind: .screen, title: "Energy Journal", snippet: "dup id",
+            at: "2026-12-10T10:02:00.000Z", appName: "Arc", screenRef: "screen-words:10"),
+        // Different span ref & timestamp within 10 min for same (appName, title) -> deduped
+        PhoneSearchHit(
+            id: "screen-words:2026-12-10T10:00:00Z/2026-12-10T10:05:00Z/com.example.arc",
+            kind: .screen, title: "Energy Journal", snippet: "nearby stint",
+            at: "2026-12-10T10:05:00Z", appName: "Arc",
+            screenRef: "screen-words:2026-12-10T10:00:00Z/2026-12-10T10:05:00Z/com.example.arc"),
+        // Same (appName, title) two hours later -> distinct stint, kept
+        PhoneSearchHit(
+            id: "screen-words:40", kind: .screen, title: "Energy Journal", snippet: "later stint",
+            at: "2026-12-10T12:05:00Z", appName: "Arc", screenRef: "screen-words:40"),
+        // Different app at same time -> kept
+        PhoneSearchHit(
+            id: "screen-words:41", kind: .screen, title: "Energy Journal", snippet: "safari",
+            at: "2026-12-10T10:03:00Z", appName: "Safari", screenRef: "screen-words:41"),
+    ]
+    let merged = GlobalSearch.mergeScreenHits(fast: fast, deep: deep)
+    #expect(merged.map(\.id) == ["screen-words:10", "screen-words:40", "screen-words:41"])
+}

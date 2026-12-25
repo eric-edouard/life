@@ -75,10 +75,13 @@ final class SearchStore {
             return
         }
         Motion.animate {
-            if let foundMessages { messages = foundMessages.hits }
+            messages = foundMessages?.hits ?? []
             if let foundTurns {
                 turns = foundTurns.hits.filter { $0.kind == .lifeTurn }
                 screen = foundTurns.hits.filter { $0.kind == .screen }
+            } else {
+                turns = []
+                screen = []
             }
         }
         let foundDeep = await searchPhone(query, tier: .deep, limit: Self.deepLimit, api: api)
@@ -86,9 +89,14 @@ final class SearchStore {
         Motion.animate {
             if let foundDeep {
                 transcripts = foundDeep.hits.filter { $0.kind == .transcript }
-                let seen = Set(screen.map(\.id))
-                screen += foundDeep.hits.filter { $0.kind == .screen && !seen.contains($0.id) }
+                screen = GlobalSearch.mergeScreenHits(
+                    fast: screen,
+                    deep: foundDeep.hits.filter { $0.kind == .screen }
+                )
                 notices = foundDeep.notices ?? []
+            } else {
+                transcripts = []
+                notices = []
             }
             isSearching = false
         }
