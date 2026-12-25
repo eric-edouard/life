@@ -2,7 +2,7 @@
 # heavy.sh <cmd...>: run heavy local jobs (check, tests, xcodebuild, simulator) across the Mac:
 # one heavy job at a time, whether default, sim or mac (the owner's Mac, 23 Dec: three at once), and one per other lane
 # (land, light, release, push) beside it.
-# First come, first served in that one queue (HEAVY_PRIORITY=1 jumps ahead, backwards-compatible with sort -n).
+# First come, first served in that one queue (HEAVY_PRIORITY=1 and mac jump ahead; sorted numerically per dot-separated field).
 # A default or sim job starts whenever memory/swap are safe and no release build or landing is running (never gated on vm.loadavg,
 # which a booted iOS Simulator inflates to 300+).
 # Fast commands (bun check, bun lint, or bun test on 1-10 explicit test files) auto-route to light when HEAVY_LANE is unset;
@@ -268,7 +268,7 @@ else
   trap 'rm -f "$me"; release_lock' EXIT
   until [ -n "$L" ]; do
     first=""
-    for f in $(ls "$Q" | sort -n); do
+    for f in $(ls "$Q" | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n); do
       kill -0 "${f##*.}" 2>/dev/null && { first="$Q/$f"; break; } || rm -f "$Q/$f"
     done
     if [ "$first" = "$me" ]; then
