@@ -196,7 +196,7 @@ class App(application: Application) : AndroidViewModel(application) {
             val now = System.currentTimeMillis()
             lastHomeThreadRead.value = Triple(pairingId, page, now)
         }
-        val inFront = pages.isThreadInFront && !setup.record.isOpen
+        val inFront = pages.isThreadInFront && !setup.isShowing
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
             if (inFront) {
@@ -208,17 +208,26 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     /** A push came: he reads it here, when his thread is in front. */
     private val showInFront: suspend () -> Boolean = {
-        withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.record.isOpen }
+        withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.isShowing }
     }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
     val setup: Setup = Setup(
-        listOf(NotificationsStep, PendantStep, LocationStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
+        listOf(NotificationsStep, PendantStep, LocationStep),
+        { store.setup.record },
+        { store.setup.record = it },
+        isDone = { it.isDone(this) },
+        loadCursor = { store.setup.cursor },
+        saveCursor = { store.setup.cursor = it },
     )
 
-    /** Setup fills the screen. A pairing link followed from it is answered on its own page instead. */
-    fun isInSetup(pairedWith: PairingStatus) = pairedWith.life != null && setup.record.isOpen && pairing.offer == null
+    /** Setup fills the screen; only chat sign-in (`ReconnectNetwork`) punches through while setup is open. */
+    fun isInSetup(pairedWith: PairingStatus): Boolean {
+        val top = pages.top.page
+        val isChatSignIn = top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork
+        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !isChatSignIn
+    }
 
     private val fields = FieldWords(store.askRecords)
 
@@ -261,7 +270,7 @@ class App(application: Application) : AndroidViewModel(application) {
     /** "Ask Life" on the app's icon: his thread, its field under the keyboard. Unpaired or in setup, only the app. */
     fun ask() {
         setup.makeWay()
-        if (store.pairing.status.value.life == null || setup.record.isOpen) return
+        if (store.pairing.status.value.life == null || setup.isShowing) return
         pages.closeAll(Tab.Life)
         wantsField = true
     }
@@ -291,7 +300,7 @@ class App(application: Application) : AndroidViewModel(application) {
         toasts.post(Toast(if (isFull) "This phone is full." else "Life couldn’t save it.", tone = Toast.Tone.Problem))
     }
 
-    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.record.isOpen, pairing.offer, hasUnsavedWordingEdit)
+    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.isShowing, pairing.offer, hasUnsavedWordingEdit)
 
     private fun takeShares() {
         if (canTakeShares) store.shares.moveTo(draft(""), fields::keep) { tray.put(it, "") }
@@ -439,7 +448,7 @@ class App(application: Application) : AndroidViewModel(application) {
             store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
         }
         viewModelScope.launch {
-            combine(store.pairing.status, snapshotFlow { Triple(setup.record.isOpen, pairing.offer, hasUnsavedWordingEdit) }) { _, _ -> }.collect {
+            combine(store.pairing.status, snapshotFlow { Triple(setup.isShowing, pairing.offer, hasUnsavedWordingEdit) }) { _, _ -> }.collect {
                 tray.open()
                 takeShares()
             }
@@ -527,7 +536,8 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
-        setup.begin()
+        val computer = store.pairing.load()?.endpoint?.let { it.macLink?.mac ?: it.origin }
+        setup.begin(on = computer)
         forget(kept = PairPage)
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
@@ -579,6 +589,7 @@ class App(application: Application) : AndroidViewModel(application) {
         voice.forget()
         store.playback.forget()
         sleptComputer.forget()
+        setup.resetWalk()
         store.pairedApps.forget()
         store.profileChanges.forget()
         withContext(Dispatchers.IO) {
