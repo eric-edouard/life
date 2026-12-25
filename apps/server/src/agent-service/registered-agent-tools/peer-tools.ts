@@ -24,6 +24,7 @@ import {
   closeOpenAssignment,
   markTurnHeard,
 } from "../store/agent-service-writes";
+import { insertToldNowEntry } from "../store/thread-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
 
@@ -167,6 +168,19 @@ export function peerToolsOf(
             },
             dir
           );
+          const inboundDirect = findInboundExchange(exchangeId, dir);
+          insertToldNowEntry(agentService.db, {
+            answer: [
+              `Answered ${peer.name}'s Life directly.`,
+              inboundDirect ? `Asked: ${inboundDirect.text}` : "",
+              `Replied: ${redacted}`,
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+            at: nowIso,
+            key: `peer_direct:${exchangeId}`,
+            refs: [],
+          });
           markTurnHeard(agentService.db, s, "finished");
           closeOpenAssignment(agentService.db, s.id, { outcome: "replied" });
           return { delivered: true, exchangeId, mode: "direct" };
@@ -198,6 +212,7 @@ export function peerToolsOf(
           options: [
             { id: "send", label: "Send answer", outgoing: true },
             { id: "decline", label: "Don't share" },
+            { icon: "later", id: "later", label: "Later" },
           ],
           push: "good_moment",
           question: `Send this reply to ${peer.name}'s Life?`,
