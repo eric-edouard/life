@@ -81,6 +81,7 @@ import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.privacy.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.phone.LatestTurnsAPI
 import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
 import com.ericedouard.life.settings.privacy.BackupKeys
@@ -338,6 +339,9 @@ class Store(private val context: Context) {
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+
+    /** Latest transcribed passages (`GET /turns/latest`), under the pairing held now. */
+    fun latestTurns(): LatestTurnsAPI? = pairing.pairing?.let { LatestTurnsAPI(it, macLink.client(it.macLink)) }
 
     /** Cited recording lookups (`/turns/clip`, `/conversations/{id}`, `/transcripts/{id}/audio`), under the active voice pairing. */
     fun recordings(): RecordingsAPI? = pairing.pairing?.let { RecordingsAPI(it, macLink.client(it.macLink)) }

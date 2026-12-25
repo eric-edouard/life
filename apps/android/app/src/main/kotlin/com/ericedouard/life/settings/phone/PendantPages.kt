@@ -138,10 +138,11 @@ internal fun pendantLight(light: Setting, isOff: Boolean, shown: JsonElement?): 
     return 0.22f + 0.78f * (level.toFloat() / 100f).coerceIn(0f, 1f) to null
 }
 
-/** The two rows on top of the pendant's More; its other settings follow. */
+/** The top rows of the pendant's More; its other settings follow. */
 @Composable
 internal fun PendantMoreRows(app: App, view: SettingsView) {
     WhileInFront { app.voice.readStatus() }
+    SettingsRow(app, SettingsPath.OwnerVoice, "Hey Life", "Readiness, sound’s journey, and just heard")
     SettingsRow(
         app, SettingsPath.VoiceRecognition, "Voice recognition",
         when (app.voice.status?.isConfirmed) { true -> "Knows your voice"; false -> "Not confirmed"; null -> null },
