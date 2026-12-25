@@ -104,6 +104,7 @@ import {
   presentThreadFailure,
   receiptOfStored,
   remindersOfActs,
+  stoppedOutcomeOf,
 } from "../../wire/main-session-wire";
 import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
 import { turnedOffSetupOf } from "../integrations/integrations";
@@ -548,6 +549,9 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
           ...wait,
           ...(activity !== "running" && activity !== "assigned"
             ? { activity }
+            : {}),
+          ...(activity === "stopped"
+            ? { outcome: stoppedOutcomeOf(h.kind) }
             : {}),
           since: h.handed_at,
         };

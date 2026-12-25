@@ -231,7 +231,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   spoken words or through an agent and a `confirm` or `leaves`-widening one without his "Are you sure?"; his token, the
   main session, or a registered worker quoting the words he gave its assignment, never a paired agent app or an agent's shell, recorded in `owner-changes.jsonl` and undoable; his phone's own
   settings (`phone.*`) the same way, carried out by his phone from its next read). No phone setting gates a send
-- `ask_life` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
+- `ask_life` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `stop: true` and `handed: { entry, kind }`, stops that entry's open handed work of that kind and returns `{ done, outcome, why }`; with `matter`, his words told by code to
   that matter's worker; with `wakeStart`, a "Hey Life" wake's words his phone sent, verbatim: the live words by his tap in its bubble, or by itself at his
   speech end only the words the paired computer verified as his (`POST /dictation/hey-life/verified`, the owner's rulings of 21 Dec 2026), asked once per wake, his phone only: the pendant's asks of
   what he said from that wake to that send then open no entry, and what he said after it is asked on its own); with `opened` alone, his phone only, his app opened on the thread (a cold launch or back from the background, his field and thread at rest: `LifeThread.opened`): writes at most one entry in his day (`ownerDayAt`: from his first opening or ask after a rest, not midnight),

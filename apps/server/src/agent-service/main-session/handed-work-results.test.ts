@@ -16,6 +16,7 @@ import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import {
   handedActivityOf,
   handedWorkOfEntry,
+  isHandedWorkRunning,
   threadEntriesAskedIn,
 } from "../../agent-service-reads/thread-reads";
 import { MIN } from "../../core/clock";
@@ -24,6 +25,7 @@ import { WORK_REPORTED } from "../../events/events";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { LEDGER } from "../../memory/store/memory-paths";
+import { MainSessionAsk } from "../../wire/main-session-wire";
 import {
   closeAssignment,
   endTurnsCutByRestart,
@@ -53,6 +55,7 @@ import {
 import { wakeDue } from "../wakes/wake-due";
 import { askLife } from "./main-session";
 import { carriedOf } from "./main-session-fresh";
+import { stopHandedWork } from "./main-session-handed-work";
 import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // Two made-up supplier offers: Alder's agent answers for the whole comparison, Birch's reports to it. Every case runs
@@ -859,5 +862,98 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
         (p) => p.entryId === reply?.id
       )
     ).toHaveLength(1);
+  });
+
+  test("stopHandedWork stops an under-way handed booking by entry and kind, exposes the stopped outcome in the thread read, and is idempotent", async () => {
+    expect(
+      MainSessionAsk.safeParse({
+        handed: { entry: 1, kind: "booking" },
+        stop: true,
+      }).success
+    ).toBe(true);
+    expect(
+      MainSessionAsk.safeParse({
+        handed: { entry: 1, kind: "booking" },
+      }).success
+    ).toBe(false);
+    expect(
+      MainSessionAsk.safeParse({
+        handed: { entry: 1, kind: "booking" },
+        stop: true,
+        wakeStart: "2026-12-25T10:00:00.000Z",
+      }).success
+    ).toBe(false);
+
+    const c = opened(isRequestsOnly);
+    const { alder, t } = c;
+    const words = "Book a physio near home";
+    await asked(
+      c,
+      words,
+      async (main) => {
+        await said(t, main, "forward_owner_ask_to_agent", {
+          agent: alder,
+          kind: "booking",
+          said: words,
+        });
+      },
+      "On it."
+    );
+    await tick(t);
+    const { db } = t.agentService;
+    const entry = stored(t)[0]?.id ?? 0;
+    const assignmentId = workOf(t, alder);
+    expect(statesOf(t)).toEqual(["running"]);
+    expect(isHandedWorkRunning(db, entry, "2020-01-01T00:00:00.000Z")).toBe(
+      true
+    );
+
+    // Mismatched kind or missing entry is refused.
+    expect(await stopHandedWork(t.agentService, entry, "research")).toEqual({
+      why: "Nothing matching is under way.",
+    });
+    expect(await stopHandedWork(t.agentService, 999_999, "booking")).toEqual({
+      why: "Nothing matching is under way.",
+    });
+
+    // Stopping the running booking closes the assignment, stops the run, and clears owed work.
+    const stopped = await stopHandedWork(t.agentService, entry, "booking");
+    expect(stopped).toEqual({ outcome: "Stopped, nothing booked" });
+    expect(assignmentOf(db, assignmentId)?.closed_at).not.toBeNull();
+    expect(assignmentOf(db, assignmentId)?.outcome).toBe("stopped by owner");
+    expect(t.fake.stopped.length).toBeGreaterThanOrEqual(1);
+    expect(undeliveredWork(db)).toEqual([]);
+    expect(isHandedWorkRunning(db, entry, "2020-01-01T00:00:00.000Z")).toBe(
+      false
+    );
+    expect(statesOf(t)).toEqual(["stopped"]);
+
+    // Repeating the stop is idempotent.
+    expect(await stopHandedWork(t.agentService, entry, "booking")).toEqual({
+      outcome: "Stopped, nothing booked",
+    });
+  });
+
+  test("stopHandedWork refuses already-reported handed work", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, t } = c;
+    const words = "Look up the train times";
+    await asked(c, words, async (main) => {
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        kind: "lookup",
+        said: words,
+      });
+    });
+    await tick(t);
+    await said(t, alder, "report_work_result", {
+      text: "Next train at 14:10.",
+    });
+    await said(t, alder, "finish_assignment", { outcome: "done" });
+    await endTurn(t, alder);
+    const entry = stored(t)[0]?.id ?? 0;
+    expect(await stopHandedWork(t.agentService, entry, "lookup")).toEqual({
+      why: "That work has already finished.",
+    });
   });
 });

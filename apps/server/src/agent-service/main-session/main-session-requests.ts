@@ -19,6 +19,7 @@ import {
   STOP_NEEDS_KEY,
   stopMainSession,
 } from "./main-session";
+import { stopHandedWork } from "./main-session-handed-work";
 import { tapReminder } from "./reminders";
 
 // The main session's path on the agent tool server's port (`agent-tool-port.ts`).
@@ -75,6 +76,17 @@ export async function mainSessionFetch(
           ask.data.wroteAt,
           ask.data.speechStart,
           ask.data.cancelReason
+        );
+      } else if (ask.data.handed !== undefined) {
+        const res = await stopHandedWork(
+          agentService,
+          ask.data.handed.entry,
+          ask.data.handed.kind
+        );
+        return Response.json(
+          "why" in res
+            ? { done: false, why: res.why }
+            : { done: true, outcome: res.outcome }
         );
       } else {
         why =

@@ -249,6 +249,8 @@ data class Handed(
     val matter: String? = null,
     val matterStatus: String? = null,
     val activity: String? = null,
+    /** Plain outcome line when stopped by the owner (e.g. `"Stopped, nothing booked"`). */
+    val outcome: String? = null,
     /** Whether the assignment paused with an explicit wait. */
     val waiting: Boolean = false,
     /** Next scheduled check instant for an explicit wait. */
@@ -294,6 +296,7 @@ data class Handed(
 
     fun standing(now: Instant, zone: java.time.ZoneId): String? {
         if (running) return "Under way"
+        if (activity == "stopped") return outcome?.trim()?.ifEmpty { null } ?: "Stopped"
         if (activity == "reported") return null
         if (activity == "failed") return "Agent run failed"
         val status = matterStatus?.trim()?.ifEmpty { null }

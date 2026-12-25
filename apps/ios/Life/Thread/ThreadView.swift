@@ -971,6 +971,10 @@ private struct EntryView: View {
     @State private var wasStreamed = false
     /// Why the sign-in step he tapped didn't open on his computer.
     @State private var stepFailure: String?
+    /// Handed work kinds currently being stopped from this entry's under-way rows.
+    @State private var undoingHanded: Set<ThreadWireEntry.Handed.Kind> = []
+    /// Why stopping one handed work kind failed.
+    @State private var handedFailure: [ThreadWireEntry.Handed.Kind: String] = [:]
 
     private var handedItems: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.presentation != nil } }
     private var hasRunningHanded: Bool {
@@ -983,21 +987,46 @@ private struct EntryView: View {
     @ViewBuilder
     private func handedRow(_ work: ThreadWireEntry.Handed, offset: Int) -> some View {
         if let presentation = work.presentation(at: reachability.now()) {
+            let isUndoing = undoingHanded.contains(work.kind)
             let style: (state: ItemState, line: String?) =
-                switch presentation {
-                case .underWay: (.underWay(progress: line(of: work).0, estimate: line(of: work).1), nil)
-                case .assigned: (.queued, "Starting soon")
-                case .waiting(let label): (.queued, label)
-                case .waitingOnSomeone(let label): (.waitingOnSomeone, label)
-                case .settled(let label): (.settled, label)
-                case .status(let label): (.needsYou, label)
+                if isUndoing {
+                    (.looking, UICopy.undoing)
+                } else {
+                    switch presentation {
+                    case .underWay: (.underWay(progress: line(of: work).0, estimate: line(of: work).1), nil)
+                    case .assigned: (.queued, "Starting soon")
+                    case .waiting(let label): (.queued, label)
+                    case .waitingOnSomeone(let label): (.waitingOnSomeone, label)
+                    case .settled(let label): (.settled, label)
+                    case .stopped(let outcome): (.undone(outcome), nil)
+                    case .status(let label): (.needsYou, label)
+                    }
                 }
-            ThreadItemRow(
-                title: work.title, state: style.state, icon: icon(of: work),
-                face: work.provider.map { .provider($0) }, line: style.line,
-                canFold: false, isInteractive: work.matter != nil,
-                toggle: { open(work, from: offset) }, detail: { EmptyView() }
-            ).pageZoomSource(zoomID(zoomScope, "\(offset)"))
+            let canUndo = !isUndoing && presentation == .underWay && entry.entry != nil && work.kind != .unknown
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                ThreadItemRow(
+                    title: work.title, state: style.state, icon: icon(of: work),
+                    face: work.provider.map { .provider($0) }, line: style.line,
+                    canFold: false, isInteractive: work.matter != nil,
+                    trailingAction: canUndo
+                        ? (
+                            GlanceCopy.undo,
+                            {
+                                undoingHanded.insert(work.kind)
+                                handedFailure.removeValue(forKey: work.kind)
+                                Task {
+                                    let why = await thread.stopHanded(entry.id, kind: work.kind)
+                                    undoingHanded.remove(work.kind)
+                                    if let why { handedFailure[work.kind] = why }
+                                }
+                            }
+                        ) : nil,
+                    toggle: { open(work, from: offset) }, detail: { EmptyView() }
+                ).pageZoomSource(zoomID(zoomScope, "\(offset)"))
+                if let failure = handedFailure[work.kind] {
+                    SettingsFailure(text: failure)
+                }
+            }
         }
     }
 

@@ -109,6 +109,35 @@ export const markToldByCard = (
   }
 };
 
+/** Marks every handed ask of `(entry, assignment, kind)` stopped by the owner so no result is owed and the thread reads it as stopped. */
+export const markHandedStopped = (
+  db: Database,
+  entry: number,
+  assignment: string,
+  kind: string
+): void => {
+  const at = clock().toISOString();
+  const rows = db
+    .query<{ ask: string; record: string | null }, [number, string, string]>(
+      `select h.ask, c.value as record from handed_work h
+        left join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
+        where h.entry_id = ?1 and h.assignment_id = ?2 and h.kind = ?3`
+    )
+    .all(entry, assignment, kind);
+  for (const { ask, record } of rows) {
+    const parsed: HandedRecord =
+      record === null ? { ask } : (JSON.parse(record) as HandedRecord);
+    saveRecord(db, {
+      entry,
+      record: {
+        ...parsed,
+        deliveredAt: parsed.deliveredAt ?? at,
+        stoppedAt: parsed.stoppedAt ?? at,
+      },
+    });
+  }
+};
+
 /** Where a result went: the assignments that answer for the whole, the cards left to bring it, the reply in his conversation. */
 export interface DeliveredTo {
   assignments: string[];

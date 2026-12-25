@@ -2188,6 +2188,39 @@ public final class LifeThread {
         _ = try? await api.askLife(.react(entry: number, with: emoji), answerKey: nil) { _ in }
     }
 
+    /// Stops one under-way handed work row by entry and kind (`ask_life` `stop` + `handed`). Returns nil on success,
+    /// or a plain error message when Life refused or could not be reached.
+    public func stopHanded(_ id: UUID, kind: ThreadWireEntry.Handed.Kind) async -> String? {
+        let pairing = currentPairing
+        guard let number = entries.first(where: { $0.id == id })?.entry else {
+            return "Couldn't stop it."
+        }
+        do {
+            let text = try await api.askLife(.stopHanded(entry: number, kind: kind), answerKey: nil) { _ in }
+            let result = try JSONDecoder.wire.decode(MainSessionRequest.HandedStopResult.self, from: Data(text.utf8))
+            guard pairing == currentPairing else { return nil }
+            if result.done {
+                let outcome = result.outcome ?? "Stopped"
+                update(id) { entry in
+                    guard var handed = entry.handed else { return }
+                    for i in handed.indices where handed[i].kind == kind {
+                        handed[i].running = false
+                        handed[i].activity = "stopped"
+                        handed[i].outcome = outcome
+                        handed[i].waiting = nil
+                        handed[i].waitUntil = nil
+                    }
+                    entry.handed = handed
+                }
+                save()
+                return nil
+            }
+            return result.why ?? "Couldn't stop it."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     @ObservationIgnored private var lastPresence: (pairing: (Int, Int), at: Date)?
 
     /// Foreground, typing and dictation can arrive together. Only empty presence goes ahead of Send.

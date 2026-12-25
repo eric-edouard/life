@@ -41,6 +41,8 @@ data class AskRequest(
     val continues: Int? = null,
     val phoneChanges: List<PhoneChange>? = null,
     val stop: Boolean? = null,
+    /** Only with `stop = true`: stops one handed work row by entry and kind. */
+    val handed: HandedStop? = null,
     val cancelReason: String? = null,
     val opened: Boolean? = null,
     /** Spoken Hey Life wake identity and closure metadata (`main-session-wire.ts`). */
@@ -56,7 +58,15 @@ data class AskRequest(
     val react: Reaction? = null,
 ) {
     @Serializable data class Reaction(val entry: Int, val with: String)
+    @Serializable data class HandedStop(val entry: Int, val kind: String)
 }
+
+/** Life's reply to stopping handed work (`{done, outcome, why}`). */
+@Serializable data class HandedStopResult(
+    val done: Boolean = false,
+    val outcome: String? = null,
+    val why: String? = null,
+)
 
 /** His Done, Later, Stop or Undo on one ring, matching `main-session-wire.ts`. */
 @Serializable data class ReminderAnswer(
@@ -182,6 +192,12 @@ suspend fun LifeAPI.reactToEntry(entry: Int, emoji: String): Boolean = try {
     failingAsLifeError { (wireJson.parseToJsonElement(text).jsonObject["done"] as? JsonPrimitive)?.booleanOrNull == true }
 } catch (_: LifeError) {
     false
+}
+
+/** Stops one under-way handed work row by entry and kind (`ask_life` `stop` + `handed`). */
+suspend fun LifeAPI.stopHandedWork(entry: Int, kind: String): HandedStopResult {
+    val text = askLife(AskRequest(stop = true, handed = AskRequest.HandedStop(entry, kind)))
+    return failingAsLifeError { wireJson.decodeFromString<HandedStopResult>(text) }
 }
 
 /** A line the session streams before its answer, as far as this phone draws them. */
