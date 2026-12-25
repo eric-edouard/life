@@ -628,6 +628,24 @@ export default {
       )
     ).rejects.toThrow(/no draft/);
 
+    // Refused: keep / withdraw / typed cannot bind a plugin action to an existing or typed card
+    for (const extra of [
+      { keep: "dec_existing0001" },
+      { withdraw: "dec_existing0001" },
+      { typed: true },
+    ]) {
+      await expect(
+        SUBMIT_REQUEST_FOR_OWNER.run(
+          {
+            ...baseCard,
+            ...extra,
+            pluginActionProposalId: mint(),
+          },
+          fakeCaller
+        )
+      ).rejects.toThrow(/no draft\/keep\/withdraw\/typed/);
+    }
+
     // Refused: privileged option marks (outgoing, runsAdmin, signsIn, adds)
     for (const mark of ["outgoing", "runsAdmin", "signsIn", "adds"] as const) {
       await expect(

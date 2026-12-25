@@ -126,6 +126,9 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       request.onSilence !== null ||
       !options.some((o) => o.id === "allow") ||
       request.draft !== undefined ||
+      request.keep !== undefined ||
+      request.withdraw !== undefined ||
+      request.typed !== undefined ||
       options.some(
         (o) =>
           o.outgoing === true ||
@@ -135,7 +138,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       )
     ) {
       throw notDone(
-        "plugin action cards require onSilence: null, an `allow` option, no draft, and no outgoing/runsAdmin/signsIn/adds option marks."
+        "plugin action cards require onSilence: null, an `allow` option, no draft/keep/withdraw/typed, and no outgoing/runsAdmin/signsIn/adds option marks."
       );
     }
     const consumed = consumePluginActionProposal(pluginActionProposalId);
