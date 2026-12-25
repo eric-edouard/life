@@ -365,5 +365,13 @@
     "match": "plugins->memory-units",
     "path": ".fallowrc.json",
     "reason": "Plugin SDK: loader registers validated plugin sources via registerSource; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "host-search->plugins",
+    "path": ".fallowrc.json",
+    "reason": "Plugin SDK: search worker loads owner-installed plugins at worker boot so worker-backed search sees plugin sources; keep until main baseline records the edge"
   }
 ]

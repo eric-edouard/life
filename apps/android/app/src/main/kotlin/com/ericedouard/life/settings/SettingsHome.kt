@@ -1,14 +1,67 @@
 package com.ericedouard.life.settings
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import com.ericedouard.life.settings.privacy.DataRecipient
 import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.settings.agents.RegisteredAgents
+
+/** Optional visual metadata for an integration, sent over the wire so clients can render built-in or plugin sources. */
+@Serializable data class IntegrationAppearance(
+    @Serializable(with = AccentSerializer::class)
+    val accent: Accent? = null,
+    val symbol: String? = null,
+) {
+    sealed interface Accent {
+        data class Solid(val hex: String) : Accent
+        data class Pair(val light: String, val dark: String) : Accent
+    }
+
+    object AccentSerializer : KSerializer<Accent> {
+        override val descriptor: SerialDescriptor = JsonElement.serializer().descriptor
+
+        override fun deserialize(decoder: Decoder): Accent {
+            val element = (decoder as JsonDecoder).decodeJsonElement()
+            if (element is JsonPrimitive && element.isString) {
+                return Accent.Solid(element.content)
+            }
+            if (element is JsonObject) {
+                val light = (element["light"] as? JsonPrimitive)?.contentOrNull
+                val dark = (element["dark"] as? JsonPrimitive)?.contentOrNull
+                if (light != null && dark != null) {
+                    return Accent.Pair(light = light, dark = dark)
+                }
+            }
+            throw SerializationException("Expected accent hex string or { light, dark } object")
+        }
+
+        override fun serialize(encoder: Encoder, value: Accent) {
+            val json = encoder as JsonEncoder
+            val element = when (value) {
+                is Accent.Solid -> JsonPrimitive(value.hex)
+                is Accent.Pair -> buildJsonObject {
+                    put("light", JsonPrimitive(value.light))
+                    put("dark", JsonPrimitive(value.dark))
+                }
+            }
+            json.encodeJsonElement(element)
+        }
+    }
+}
 
 /** Something he connects to Life (`read_integrations`), as far as Settings reads it. */
 @Serializable data class Integration(
@@ -27,6 +80,8 @@ import com.ericedouard.life.settings.agents.RegisteredAgents
     val canAddFromPhone: Boolean? = null,
     /** History range choices offered during setup for `ai`. */
     val howFarBack: HowFarBack? = null,
+    /** Optional visual metadata for built-in or plugin sources. */
+    val appearance: IntegrationAppearance? = null,
 ) {
     @Serializable data class HowFarBack(val choices: List<Choice> = emptyList(), val picked: String? = null) {
         @Serializable data class Choice(
