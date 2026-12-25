@@ -305,13 +305,26 @@ export function spendsOfVoice(v: VoiceSpending): Spend[] {
         transcriptionSpend(n.at, n.billableSeconds, NOTE_BILLERS.get(n.route))
       ),
     ...v.modelRuns.map((r): Spend => {
-      const runtime = r.provider === "codex" ? "codex" : "claude";
       // ponytail: Voice keeps no cache split (its input excludes cache reads), so this is an approximation; split cache reads in Voice if it matters.
       const tokens = {
         cached: 0,
         input: r.inputTokens,
         output: r.outputTokens,
       };
+      if (r.provider === "openrouter") {
+        return {
+          at: r.at,
+          basis: "meteredUsageCost",
+          calls: 1,
+          hasCompleteCostData: r.costUsd !== undefined,
+          kind: "voice",
+          ms: r.latencyMs ?? undefined,
+          provider: "openrouter",
+          tokens,
+          ...(r.costUsd === undefined ? {} : { usd: r.costUsd }),
+        };
+      }
+      const runtime = r.provider === "codex" ? "codex" : "claude";
       return {
         at: r.at,
         basis: "estimatedListPriceCost",

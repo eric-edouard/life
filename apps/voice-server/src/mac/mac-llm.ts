@@ -164,6 +164,22 @@ function codex(
   return failure(detail);
 }
 
+function openrouter(stdout: string, stderr: string, status: number): MacAnswer {
+  const output = parse(stdout);
+  if (status === 0 && output && typeof output.text === "string") {
+    const costUsd =
+      typeof output.costUsd === "number" ? output.costUsd : undefined;
+    return {
+      ...(costUsd === undefined ? {} : { costUsd }),
+      inputTokens: count(output.inputTokens),
+      ok: true,
+      outputTokens: count(output.outputTokens),
+      text: output.text,
+    };
+  }
+  return failure(stderr || stdout, status);
+}
+
 export function macAnswer(engine: MacEngine, output: ModelOutput): MacAnswer {
   if ("unrun" in output) {
     return {
@@ -178,6 +194,9 @@ export function macAnswer(engine: MacEngine, output: ModelOutput): MacAnswer {
       ok: false,
       reason: "timeout",
     };
+  }
+  if (engine === "openrouter") {
+    return openrouter(output.stdout, output.stderr, output.status);
   }
   return engine === "codex"
     ? codex(output.stdout, output.final ?? "", output.stderr, output.status)

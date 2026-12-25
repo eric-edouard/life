@@ -71,4 +71,4 @@ export function unsettledModels(db: Db, from: Date, to: Date) {
 
 export const PENDING_RUNS = ["running", "waiting"] as const;
 
-export const MAC_PROVIDERS = ["claude-code", "codex"] as const;
+export const MAC_PROVIDERS = ["claude-code", "codex", "openrouter"] as const;

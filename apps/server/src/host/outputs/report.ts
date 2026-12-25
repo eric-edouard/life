@@ -477,7 +477,7 @@ async function byMail(keys: string[], mail: Mail, to: string) {
   }
   const res = await fetch("https://api.resend.com/emails", {
     body: JSON.stringify({
-      from: `Claude <${LIFE_MAIL.from}>`,
+      from: `Life <${LIFE_MAIL.from}>`,
       to: [to],
       ...mail,
     }),

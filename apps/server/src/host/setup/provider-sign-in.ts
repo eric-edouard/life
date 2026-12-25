@@ -68,6 +68,7 @@ export const authUrlOf = (parts: {
   url.searchParams.set("code_challenge", parts.challenge);
   url.searchParams.set("code_challenge_method", "S256");
   url.searchParams.set("limit", "20");
+  url.searchParams.set("usage_limit_type", "monthly");
   url.searchParams.set("key_label", "Life");
   return url.toString();
 };

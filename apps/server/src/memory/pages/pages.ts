@@ -116,7 +116,7 @@ export function ownerHold(me: Truth["me"]) {
 }
 
 function inferredHold(p: PersonOutsideDirectory) {
-  return `${quote(`**${p.name}** · ${p.relation}`)}\n\n_Inferred by Life from messages (confidence ${p.confidence}), not in truth/: it may be wrong. Tell Claude who this is and it is recorded._`;
+  return `${quote(`**${p.name}** · ${p.relation}`)}\n\n_Inferred by Life from messages (confidence ${p.confidence}), not in truth/: it may be wrong. Tell Life who this is and it is recorded._`;
 }
 
 /** An area page's hold: his underway projects in full (each capped), the parked or done ones counted. */

@@ -865,6 +865,7 @@
           "items": {
             "kind": "boolean"
           },
+          "kind": "map",
           "keys": [
             "voice",
             "line",
@@ -887,8 +888,7 @@
             "chatgpt",
             "told-life",
             "agent"
-          ],
-          "kind": "map"
+          ]
         },
         "kind": "page"
       },
@@ -913,6 +913,7 @@
           "items": {
             "kind": "boolean"
           },
+          "kind": "map",
           "keys": [
             "voice",
             "line",
@@ -935,8 +936,7 @@
             "chatgpt",
             "told-life",
             "agent"
-          ],
-          "kind": "map"
+          ]
         },
         "kind": "page"
       },
@@ -2224,8 +2224,16 @@
           "value": null
         },
         {
+          "label": "OpenRouter",
+          "value": "openrouter"
+        },
+        {
           "label": "Claude",
           "value": "claude"
+        },
+        {
+          "label": "Codex",
+          "value": "codex"
         }
       ],
       "control": {
@@ -2234,9 +2242,9 @@
       "default": null,
       "hasLiveDefault": true,
       "info": {
-        "default": "Same as AI, so portraits are drawn only when your memory provider is Claude.",
-        "effect": "Only Claude draws portraits, with its strongest model and your Claude plan, whatever Subscription memory says. It stops at your plan’s reserve.",
-        "note": "Claude reads the monthly summaries, quotes, story and description Life holds of each person it draws.",
+        "default": "Same as AI, so portraits use your memory provider.",
+        "effect": "Runs on your chosen provider’s deep model, whatever Subscription memory says. Stops at your plan’s reserve or monthly limit.",
+        "note": "Reads the monthly summaries, quotes, story and description Life holds of each person it draws.",
         "title": "Portrait provider",
         "what": "The AI that draws the portrait on a person’s page: one picture, what they are like with you, and your years."
       },

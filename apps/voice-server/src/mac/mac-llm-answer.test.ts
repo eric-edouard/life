@@ -136,3 +136,40 @@ test("a Codex answer needs a completed turn and keeps its usage", () => {
     answer('{"type":"turn.failed","error":{"message":"usage limit reached"}}')
   ).toMatchObject({ ok: false, reason: "limit" });
 });
+
+test("an OpenRouter answer parses its JSON text, tokens, costUsd, and failures", () => {
+  const ok = macAnswer("openrouter", {
+    status: 0,
+    stderr: "",
+    stdout: JSON.stringify({
+      costUsd: 0.0012,
+      inputTokens: 400,
+      outputTokens: 80,
+      text: '{"title":"Walk"}',
+    }),
+    timedOut: false,
+  });
+  expect(ok).toEqual({
+    costUsd: 0.0012,
+    inputTokens: 400,
+    ok: true,
+    outputTokens: 80,
+    text: '{"title":"Walk"}',
+  });
+  expect(
+    macAnswer("openrouter", {
+      status: 429,
+      stderr: "openrouter 429: rate limit",
+      stdout: "",
+      timedOut: false,
+    })
+  ).toMatchObject({ ok: false, reason: "limit" });
+  expect(
+    macAnswer("openrouter", {
+      status: 401,
+      stderr: "openrouter 401: invalid api key",
+      stdout: "",
+      timedOut: false,
+    })
+  ).toMatchObject({ ok: false, reason: "auth" });
+});

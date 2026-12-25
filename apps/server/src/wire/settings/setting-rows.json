@@ -1130,17 +1130,25 @@
         "value": null
       },
       {
+        "label": "OpenRouter",
+        "value": "openrouter"
+      },
+      {
         "label": "Claude",
         "value": "claude"
+      },
+      {
+        "label": "Codex",
+        "value": "codex"
       }
     ],
     "rules": ["leaves"],
     "info": {
       "title": "Portrait provider",
       "what": "The AI that draws the portrait on a person’s page: one picture, what they are like with you, and your years.",
-      "effect": "Only Claude draws portraits, with its strongest model and your Claude plan, whatever Subscription memory says. It stops at your plan’s reserve.",
-      "default": "Same as AI, so portraits are drawn only when your memory provider is Claude.",
-      "note": "Claude reads the monthly summaries, quotes, story and description Life holds of each person it draws."
+      "effect": "Runs on your chosen provider’s deep model, whatever Subscription memory says. Stops at your plan’s reserve or monthly limit.",
+      "default": "Same as AI, so portraits use your memory provider.",
+      "note": "Reads the monthly summaries, quotes, story and description Life holds of each person it draws."
     },
     "hasLiveDefault": true
   },

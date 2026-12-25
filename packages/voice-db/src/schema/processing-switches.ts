@@ -16,7 +16,7 @@ export const heyLifeTranscriberChoices = ["local", "mai"] as const;
 // Whose voice counts on a live Hey Life send (`voice.heyLifeCheck`): `wake` (default: once his voice said "Hey Life",
 // other clear voices are cut and unsure words wait for his Send on messages) or `everything` (every word must be his).
 export const heyLifeCheckChoices = ["wake", "everything"] as const;
-export const macEngines = ["claude", "codex"] as const;
+export const macEngines = ["claude", "codex", "openrouter"] as const;
 export type MacEngine = (typeof macEngines)[number];
 
 // The owner's switches, one row (switches.ts). Transcription: local speech, optional MAI cloud

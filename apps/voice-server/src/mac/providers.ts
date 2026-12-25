@@ -2,6 +2,7 @@
 // on the owner's subscription, and nothing else. Only transcript text, speaker names, capture
 // times and the owner's title are sent (docs/providers.md). Tests pass a fake Mac model.
 
+import { FLASH_MODEL } from "@life/server/src/core/model-selection";
 import type { MacEngine } from "@voice/db/schema";
 
 import { switches } from "../store/index";
@@ -9,16 +10,21 @@ import type { MacRunner } from "./mac-types";
 import { MacGone } from "./mac-types";
 
 const MAX_OUTPUT_TOKENS = 16_000;
-// Sonnet for every call (owner, October 11: one
-// model for titles, recaps and who's who; Haiku named people too unreliably).
+// Sonnet for Claude, GPT-6.1 Sol for Codex, DeepSeek Flash 1214 (ZDR) for OpenRouter.
 const MAC_MODELS = {
   claude: "claude-sonnet-5-5",
   codex: "gpt-6.1-sol",
+  openrouter: FLASH_MODEL,
 } as const;
 const CODEX_EFFORT = "medium";
 const macProvenance = (engine: MacEngine) => ({
   model: MAC_MODELS[engine],
-  name: engine === "codex" ? ("codex" as const) : ("claude-code" as const),
+  name:
+    engine === "codex"
+      ? ("codex" as const)
+      : engine === "openrouter"
+        ? ("openrouter" as const)
+        : ("claude-code" as const),
   reasoningEffort: engine === "codex" ? CODEX_EFFORT : null,
 });
 

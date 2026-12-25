@@ -46,9 +46,9 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   Omi's ADVANCE goes to `DrainedRun.advanceTo`, past what `OmiDrain` fsync'd). A page ACKed before it is safe is gone
   for good.
 - **Never wipe the archive, the Pendant or its pairing, and never factory-reset as a fix.** They hold the only copy.
-- **Model calls run on the owner's ChatGPT or Claude subscription, or they wait.** The server runs them itself, through
+- **Model calls run on the owner's ChatGPT or Claude subscription, or OpenRouter with zero data retention enforced (owner ruling of 25 Dec 2026), or they wait.** The server runs them itself, through
   `apps/server/src/models/voice-model-call.ts` alone: with Life's `core/`, the one part of Life's code it imports. No paid
-  API credits, no paid fallback, no button for one.
+  fallback when a subscription engine is chosen.
 - **Search by meaning runs on the Mac.** Life.app's voice runs the embedder (`embedder` job, llama.cpp on 127.0.0.1);
   voice's search and Life's memory both use it through `core/embedder.ts`. No text goes out for embeddings.
 - **Paid work happens once.** A Pendant page is in at most one speech fragment and one job that isn't failed
