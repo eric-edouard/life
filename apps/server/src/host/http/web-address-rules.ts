@@ -17,7 +17,7 @@ import { isConnectorOn } from "../../core/settings";
 const WARN_MS = 10 * DAY;
 
 /** The phone's install proof (Apple App Attest or Android Keystore hardware attestation), from the relay's wire. */
-export { Proof };
+export { Proof } from "@life/web-relay/wire";
 
 export const WebAddressState = z.object({
   accountUri: z.string().optional(),

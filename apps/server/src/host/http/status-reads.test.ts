@@ -53,13 +53,14 @@ const reads = createStatusReads(
 );
 const req = (path: string, init: RequestInit & { host?: string } = {}) => {
   const { host, headers, ...rest } = init;
+  const merged = new Headers(headers);
+  if (host && !merged.has("host")) {
+    merged.set("host", host);
+  }
   return reads.request(
     new Request(`http://${host ?? `127.0.0.1:${LOCAL_PORT}`}${path}`, {
       ...rest,
-      headers: {
-        ...(host ? { host } : {}),
-        ...(headers as Record<string, string> | undefined),
-      },
+      headers: merged,
     })
   );
 };
@@ -948,15 +949,26 @@ test("GET and POST /status/settings serve SettingsView, enforce tap confirmation
     expect(pubGet.status).toBe(404);
 
     // 2. GET /status/settings returns SettingsView with sections, settings, and info.
+    const SettingsView = z.object({
+      sections: z.array(z.object({ id: z.string(), title: z.string() })),
+      settings: z.array(
+        z.object({
+          info: z
+            .object({
+              default: z.string(),
+              effect: z.string(),
+              title: z.string(),
+              what: z.string(),
+            })
+            .optional(),
+          key: z.string(),
+        })
+      ),
+    });
+    const ErrorBody = z.object({ error: z.string() });
     const viewRes = await req("/status/settings", { headers: auth });
     expect(viewRes.status).toBe(200);
-    const view = (await viewRes.json()) as {
-      sections: { id: string; title: string }[];
-      settings: {
-        info?: { default: string; effect: string; title: string; what: string };
-        key: string;
-      }[];
-    };
+    const view = SettingsView.parse(await viewRes.json());
     expect(view.sections.length).toBeGreaterThan(0);
     expect(view.settings.length).toBeGreaterThan(0);
     const interruptRow = view.settings.find(
@@ -988,7 +1000,7 @@ test("GET and POST /status/settings serve SettingsView, enforce tap confirmation
       changes: [{ key: "reporting.diagnostics", value: true }],
     });
     expect(unconfirmed.status).toBe(400);
-    const unconfirmedBody = (await unconfirmed.json()) as { error: string };
+    const unconfirmedBody = ErrorBody.parse(await unconfirmed.json());
     expect(unconfirmedBody.error).toContain("reporting.diagnostics");
     expect(unconfirmedBody.error).toContain('needs his "Are you sure?"');
     expect(settings().reporting?.diagnostics).toBe(false);
@@ -1058,7 +1070,7 @@ test("GET and POST /status/settings serve SettingsView, enforce tap confirmation
       changes: [{ key: "definitely.not.a.real.setting", value: true }],
     });
     expect(unknownKey.status).toBe(400);
-    const unknownKeyBody = (await unknownKey.json()) as { error: string };
+    const unknownKeyBody = ErrorBody.parse(await unknownKey.json());
     expect(unknownKeyBody.error).toContain(
       "Not done: no setting `definitely.not.a.real.setting`"
     );
