@@ -1,23 +1,39 @@
 package com.ericedouard.life.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.isLargeText
+import com.ericedouard.life.ui.small
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
@@ -32,7 +48,7 @@ private val ask = SettingsAsk.of(SettingsArea.AiUsage)
 @Composable
 internal fun AiChoiceContent(app: App, page: AiPage) = when (page) {
     AiPage.Memory -> SettingsFrame(app, "Memory AI", "Which AI builds your memory?", ask) { MemoryChoice(app, it) }
-    AiPage.Agents -> SettingsFrame(app, "Agent AI", "Which AI answers and works for you?", ask) { AgentChoice(app, it) }
+    AiPage.Agents -> SettingsFrame(app, "AI models", "Which AI runs Life?", ask) { AgentChoice(app, it) }
     AiPage.SpendingLimit -> {
         WhileInFront { app.store.spending.refresh() }
         SettingsFrame(app, "Spending limit", "How much can Life spend each month?", ask) { SpendingLimit(app, it) }
@@ -103,6 +119,11 @@ private fun MemoryChoice(app: App, view: SettingsView) {
     view.setting(SettingsMap.MEMORY_EFFORT)?.let { SettingEditorOf(app, view, it, isNamed = true) }
 }
 
+/**
+ * One AI screen (`AgentAIPage.swift` + `OneAIPick.swift`):
+ * Tap an account card to move everything (`Ask Life`, every agent, every project) to it, then pick its real model
+ * and thinking effort (no Fast/Normal/Deep presets, per `#5477`). Separate overrides live under `"Different AI for one thing"`.
+ */
 @Composable
 private fun AgentChoice(app: App, view: SettingsView) {
     val model = app.store.settingsModel
@@ -111,26 +132,241 @@ private fun AgentChoice(app: App, view: SettingsView) {
     val setting = view.setting(SettingsMap.AGENT_AI)
     val shown = model.known(setting)
     val choices = setting?.choices.orEmpty()
+    val switch = app.store.agentSwitch
+    val acts = app.store.aiAccounts
+    var askOpenRouter by remember { mutableStateOf(false) }
+    var openRouterNotice by remember { mutableStateOf<String?>(null) }
+
     if (setting == null || shown == null) {
         NotKnown(app)
     } else {
-        val inUse = AISelection.of(shown)?.instanceId ?: overview?.agents?.instanceId
-        val accounts = agentAccounts(choices, overview, inUse)
+        val pick = OneAIPick(
+            choices = choices,
+            value = shown,
+            accountDefaults = view.setting(SettingsMap.ACCOUNT_DEFAULTS)?.let(model::shown) ?: JsonNull,
+            running = overview?.agents?.instanceId,
+        )
+        val accounts = agentAccounts(choices, overview, pick.instanceId)
+        val shares = overview?.let { AccountShare.all(it, app.store.spending.now, choices) }.orEmpty()
+        val hasOpenRouter = hasOpenRouterAccount(choices)
+        val openRouterBusy = acts.busy == AiAccountAct.OPEN_ROUTER
+        val openRouterUnsure = acts.unsure(AiAccountAct.OPEN_ROUTER)
+
         if (accounts.isEmpty()) Said("No AI account is signed in on your computer.", isLarge = true)
-        else PickAi(accounts, inUse, setting.value, app.store.agentSwitch, visit) { AISelection.account(it) }
+        OneAiAccountTiles(
+            accounts = accounts,
+            selectedId = pick.instanceId,
+            shares = shares,
+            showOpenRouterTurnOn = !hasOpenRouter,
+            openRouterBusy = openRouterBusy,
+            enabled = !switch.isBusy && !openRouterBusy,
+            onPickAccount = { account ->
+                if (account.id != pick.instanceId) {
+                    switch.use(pick.valueForAccount(account.id), account.name, visit)
+                }
+            },
+            onTurnOnOpenRouter = {
+                if (openRouterUnsure == null) askOpenRouter = true
+            },
+        )
+        SwitchOutcome(switch, visit)
+        openRouterUnsure?.let { Said(it, isProblem = true) }
+        acts.refusal(AiAccountAct.OPEN_ROUTER)?.let { Said(it, isProblem = true) }
+        openRouterNotice?.let { Said(it, isProblem = true) }
+
+        if (askOpenRouter) {
+            AreYouSure(
+                "Turn on OpenRouter?",
+                "Agents you move there send your words to OpenRouter, with the key your computer already has.",
+                "Turn on",
+                isDestructive = false,
+            ) { isYes ->
+                askOpenRouter = false
+                if (isYes) {
+                    openRouterNotice = null
+                    acts.turnOnOpenRouter(setting.readFrom) {
+                        val updatedChoices = app.store.settingsModel.view?.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
+                        if (!hasOpenRouterAccount(updatedChoices)) {
+                            openRouterNotice = "OpenRouter isn’t ready yet. Set it up in Life on your computer."
+                        }
+                    }
+                }
+            }
+        }
+
+        if (accounts.isNotEmpty() && pick.instanceId != null) {
+            val menu = AgentMenu.of(choices, shown)
+            ModelChoices(menu) { next ->
+                val chosen = next.selected
+                    ?: (if (next.model != menu.model) next.model?.let(pick::valueForModel) else null)
+                    ?: next.draft
+                if (chosen != null && chosen != shown) {
+                    val label = AISelection.of(chosen)?.words(choices, withAccount = false) ?: "it"
+                    switch.use(chosen, label, visit)
+                }
+            }
+        }
+    }
+
+    val askLifeSetting = view.setting(SettingsMap.ASK_LIFE_AI)
+    val askLifeCustom = askLifeSetting?.let(model::shown)?.takeIf(askLifeSetting::isKnown)
+        ?.let(AISelection::of)?.words(choices)
+    val scopeCount = countCustomAgentScopes(view.setting("agentService.scopes")?.let(model::shown))
+    SettingsRow(
+        app,
+        SettingsPath.AiScopes,
+        "Different AI for one thing",
+        differentAiSummary(askLifeCustom, scopeCount),
+    )
+    view.setting(SettingsMap.MEMORY_AI)?.let { memory ->
+        SettingsRow(app, SettingsPath.Ai(AiPage.Memory), memory.label, memory.now(model.shown(memory)))
+    }
+    if (overview != null) {
+        PlainRow(
+            "When it runs out",
+            overview.backup?.let { "$it takes over" } ?: "Nobody takes over",
+        )
     }
     overview?.let(::agentNotes)?.forEach { Said(it) }
     SignIns(app, view, "agents")
-    if (setting != null) {
-        val words = shown?.let { AISelection.of(it)?.words(choices, withAccount = false) ?: overview?.agents?.words }
-        SettingsRow("Model and effort", words) { app.pages.open(SettingDetailPage("Model and effort", listOf(setting.key))) }
+}
+
+@Composable
+private fun OneAiAccountTiles(
+    accounts: List<AiChoice>,
+    selectedId: String?,
+    shares: List<AccountShare>,
+    showOpenRouterTurnOn: Boolean,
+    openRouterBusy: Boolean,
+    enabled: Boolean,
+    onPickAccount: (AiChoice) -> Unit,
+    onTurnOnOpenRouter: () -> Unit,
+) {
+    val entries = accounts.map { account ->
+        val isRouter = account.id == AiAccountAct.OPEN_ROUTER
+        val share = shares.firstOrNull { it.id == account.id }
+        val line = share?.left?.let { left ->
+            if (share.isUsedUp) "Used up" else "${AccountShare.percent(left)}% left"
+        } ?: if (isRouter) "Pay as you go" else "Limit unknown"
+        Triple(account.id, if (isRouter) "OpenRouter" else account.name, line)
+    } + if (showOpenRouterTurnOn) {
+        listOf(Triple(AiAccountAct.OPEN_ROUTER, "OpenRouter", if (openRouterBusy) "Turning on" else "Turn on"))
+    } else emptyList()
+
+    val columns = if (isLargeText) 1 else minOf(3, entries.size.coerceAtLeast(1))
+    Column(Modifier.fillMaxWidth().inset.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        entries.chunked(columns).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowItems.forEach { (id, name, line) ->
+                    val isSelected = id == selectedId && !(showOpenRouterTurnOn && id == AiAccountAct.OPEN_ROUTER)
+                    val isRouterTurnOn = showOpenRouterTurnOn && id == AiAccountAct.OPEN_ROUTER
+                    val onClick = if (isRouterTurnOn) onTurnOnOpenRouter else ({
+                        accounts.firstOrNull { it.id == id }?.let(onPickAccount)
+                    })
+                    OneAiTile(
+                        name = name,
+                        line = line,
+                        isSelected = isSelected,
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        onClick = onClick,
+                    )
+                }
+                repeat(columns - rowItems.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
-    view.setting(SettingsMap.ASK_LIFE_AI)?.let { own ->
-        SettingsRow(own.label, own.now(model.shown(own))) { app.openSettings(SettingsMap.openingOf(own)) }
+}
+
+@Composable
+private fun OneAiTile(
+    name: String,
+    line: String,
+    isSelected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val brand = Brand.current
+    val bg = if (isSelected) brand.ink else brand.card
+    val fg = if (isSelected) brand.page else brand.ink
+    val sub = if (isSelected) brand.page else brand.muted
+    Column(
+        modifier
+            .heightIn(min = 84.dp)
+            .clip(RoundedCornerShape(Brand.block))
+            .background(bg)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 14.dp)
+            .semantics(mergeDescendants = true) {
+                selected = isSelected
+                contentDescription = "$name, $line"
+            },
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BasicText(name, style = body(fg).copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center))
+        BasicText(line, style = small(sub).copy(textAlign = TextAlign.Center))
     }
-    if (overview != null) {
-        SettingsHeading("Backup AI")
-        PlainRow(overview.backup ?: "None", "When the usual account reaches its limit, agents continue on this one. Choose it in T3 on your computer.")
+}
+
+/** Separate overrides for Ask Life and per-project/area scopes (`AIScopesSheet` in Swift). */
+@Composable
+internal fun AiScopesRows(app: App, view: SettingsView) {
+    val model = app.store.settingsModel
+    val askSetting = view.setting(SettingsMap.ASK_LIFE_AI)
+    val askChoices = askSetting?.choices.orEmpty().filter { it.value != JsonNull }
+    SettingsHeading("Ask Life")
+    if (askSetting != null && askChoices.isNotEmpty()) {
+        val stored = model.known(askSetting) ?: JsonNull
+        var edited by remember(stored, askChoices) { mutableStateOf<AgentMenu?>(null) }
+        val menu = edited ?: remember(stored, askChoices) { AgentMenu.of(askChoices, stored) }
+        Column(Modifier.selectableGroup()) {
+            ChoiceRow("Same as the rest", menu.account == null) { edited = AgentMenu(askChoices) }
+            menu.accounts.forEach { choice ->
+                val id = choice.agent?.instanceId ?: return@forEach
+                ChoiceRow(choice.agent.account, id == menu.account) { edited = menu.chooseAccount(id) }
+            }
+        }
+        if (menu.account != null) ModelChoices(menu) { edited = it }
+        val draftMenu = edited
+        if (draftMenu != null) {
+            val next = if (draftMenu.account == null) JsonNull else draftMenu.draft?.let(AISelection::forAskLife)
+            if (next != null && next != stored) {
+                Save { model.change(askSetting, next, isConfirmed = true) }
+            }
+        }
+        Standing(app, view, askSetting)
+    } else {
+        Said("Unknown")
+    }
+
+    val scopesSetting = view.setting("agentService.scopes")
+    if (scopesSetting != null) {
+        val scopesValue = model.known(scopesSetting)
+        val count = countCustomAgentScopes(scopesValue)
+        SettingsHeading(scopesSetting.label)
+        if (count == 0) {
+            Said("Every area and project uses your usual AI.")
+        } else {
+            var askReset by remember { mutableStateOf(false) }
+            PlainRow(if (count == 1) "1 project has its own AI" else "$count projects have their own AI")
+            Pill("Same for every project", primary = false, Modifier.inset.padding(vertical = 4.dp)) { askReset = true }
+            if (askReset) {
+                AreYouSure(
+                    "Same AI for every project?",
+                    "Each area and project goes back to your usual AI, and every AI may see its work.",
+                    "Use default",
+                    isDestructive = true,
+                ) { isYes ->
+                    askReset = false
+                    if (isYes) model.change(scopesSetting, JsonNull, isConfirmed = true)
+                }
+            }
+        }
+        Standing(app, view, scopesSetting)
     }
 }
 

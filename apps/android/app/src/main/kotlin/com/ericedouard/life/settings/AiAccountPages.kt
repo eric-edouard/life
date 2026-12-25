@@ -27,8 +27,48 @@ data object AiAccountsPage : SettingsPlace {
         WhileInFront { spending.refresh() }
         SettingsFrame(app, "AI accounts", ask = SettingsAsk.of(SettingsArea.AiUsage)) { view ->
             val shares = app.shares(view, all = true)
+            val agentSetting = view.setting(SettingsMap.AGENT_AI)
+            val acts = app.store.aiAccounts
+            var askOpenRouter by remember { mutableStateOf(false) }
+            var openRouterNotice by remember { mutableStateOf<String?>(null) }
             if (shares.isEmpty()) Said("Accounts unknown.", isLarge = true)
             shares.forEach { SettingsRow(it.name, it.summary) { app.pages.open(AiAccountPage(it.id)) } }
+            if (agentSetting != null && !hasOpenRouterAccount(agentSetting.choices.orEmpty())) {
+                val isBusy = acts.busy == AiAccountAct.OPEN_ROUTER
+                val unsure = acts.unsure(AiAccountAct.OPEN_ROUTER)
+                SettingsRow(
+                    "OpenRouter",
+                    when {
+                        isBusy -> "Turning on…"
+                        unsure != null -> unsure
+                        else -> "Turn on"
+                    },
+                    isFlagged = unsure != null,
+                ) {
+                    if (!isBusy && unsure == null) askOpenRouter = true
+                }
+                acts.refusal(AiAccountAct.OPEN_ROUTER)?.let { Said(it, isProblem = true) }
+                openRouterNotice?.let { Said(it, isProblem = true) }
+            }
+            if (askOpenRouter) {
+                AreYouSure(
+                    "Turn on OpenRouter?",
+                    "Agents you move there send your words to OpenRouter, with the key your computer already has.",
+                    "Turn on",
+                    isDestructive = false,
+                ) { isYes ->
+                    askOpenRouter = false
+                    if (isYes) {
+                        openRouterNotice = null
+                        acts.turnOnOpenRouter(agentSetting?.readFrom) {
+                            val updatedChoices = app.store.settingsModel.view?.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
+                            if (!hasOpenRouterAccount(updatedChoices)) {
+                                openRouterNotice = "OpenRouter isn’t ready yet. Set it up in Life on your computer."
+                            }
+                        }
+                    }
+                }
+            }
             view.macSteps.filter { it.section == "ai" || it.section == "agents" }.forEach { StepRow(app, view, it) }
             Said("Sign in to more accounts on your computer.")
         }
