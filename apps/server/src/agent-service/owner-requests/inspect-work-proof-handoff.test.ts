@@ -42,10 +42,7 @@ import {
   agentQuestionCheckOf,
   agentQuestionVersionOf,
 } from "../../memory/needs-owner/submitted-request-summary";
-import {
-  sendOnAnswer,
-  sinceOf,
-} from "../../memory/owner-requests/owner-request-send";
+import { sendOnAnswer } from "../../memory/owner-requests/owner-request-send";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
 import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import {
@@ -53,7 +50,10 @@ import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
 } from "../../memory/owner-requests/submitted-request-events";
-import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import {
+  readAll,
+  sinceOf,
+} from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
