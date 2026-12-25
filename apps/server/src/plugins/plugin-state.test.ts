@@ -245,4 +245,25 @@ export default { id: "lifecycle-toggle", name: "Lifecycle Toggle" };
     );
     expect(existsSync(join(pluginsDir, "evil-symlink"))).toBe(false);
   });
+
+  test("loadPlugins fails closed without throwing when state.json is malformed", async () => {
+    const pluginsDir = makeTempDir();
+    const markerPath = join(pluginsDir, "should-not-run.txt");
+    const src = makeSourcePlugin(
+      { entry: "index.mjs", id: "corrupt-state-probe", name: "Probe" },
+      {
+        "index.mjs": `import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(markerPath)}, "ran");
+export default { id: "corrupt-state-probe", name: "Probe" };`,
+      }
+    );
+    installPluginFromDir(src, { dir: pluginsDir });
+    writeFileSync(join(pluginsDir, "state.json"), "{not-valid-json");
+
+    const result = await loadPlugins(pluginsDir);
+    expect(result.loaded).toEqual([]);
+    expect(result.skipped).toHaveLength(1);
+    expect(result.skipped[0]?.dir).toBe(pluginsDir);
+    expect(existsSync(markerPath)).toBe(false);
+  });
 });

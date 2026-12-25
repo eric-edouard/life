@@ -216,7 +216,9 @@ export async function loadPlugins(
   }
 
   let dirs: string[];
+  let disabled: Set<string>;
   try {
+    disabled = new Set(readPluginState(dir).disabled);
     const entries = readdirSync(dir, { withFileTypes: true }).toSorted((a, b) =>
       a.name.localeCompare(b.name)
     );
@@ -235,8 +237,6 @@ export async function loadPlugins(
     log("plugins.skip", { dir, reason });
     return { loaded, skipped: [{ dir, reason }] };
   }
-
-  const disabled = new Set(readPluginState(dir).disabled);
 
   for (const dirName of dirs) {
     if (disabled.has(dirName)) {
