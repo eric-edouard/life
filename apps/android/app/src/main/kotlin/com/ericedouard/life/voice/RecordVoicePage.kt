@@ -78,6 +78,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 
+internal const val VOICE_SAMPLE_DIR = "voice-sample"
+
 /**
  * Thin `MediaRecorder` wrapper capturing mono 16 kHz Ogg Opus into a temporary cache file that is read into memory
  * and deleted immediately on stop, cancel, error, or dispose (never kept on disk).
@@ -85,11 +87,13 @@ import kotlinx.serialization.json.JsonPrimitive
 internal class OggOpusRecorder(private val context: Context) {
     private var recorder: MediaRecorder? = null
     private var tempFile: File? = null
+    @Volatile private var maxDurationReached = false
 
-    private fun sampleDir(): File = File(context.cacheDir, SAMPLE_DIR).apply { mkdirs() }
+    private fun sampleDir(): File = File(context.cacheDir, VOICE_SAMPLE_DIR).apply { mkdirs() }
 
-    @Synchronized fun start(maxMs: Long, onLimit: () -> Unit): Boolean {
+    @Synchronized fun start(maxMs: Long, onLimit: () -> Unit, onError: () -> Unit): Boolean {
         cancel()
+        maxDurationReached = false
         // Clear any leftover sample file from an interrupted prior process.
         sampleDir().listFiles()?.forEach { runCatching { it.delete() } }
         val file = File(sampleDir(), "${UUID.randomUUID()}.ogg")
@@ -102,10 +106,15 @@ internal class OggOpusRecorder(private val context: Context) {
             mr.setAudioChannels(1)
             mr.setAudioEncodingBitRate(24_000)
             mr.setOutputFile(file.absolutePath)
-            mr.setMaxDuration(maxMs.toInt())
+            // Cushion beyond pollJob's stop at maxMs so MediaRecorder doesn't race stop() at the limit.
+            mr.setMaxDuration((maxMs + MAX_DURATION_CUSHION_MS).toInt())
             mr.setOnInfoListener { _, what, _ ->
-                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onLimit()
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
+                    maxDurationReached = true
+                    onLimit()
+                }
             }
+            mr.setOnErrorListener { _, _, _ -> onError() }
             mr.prepare()
             mr.start()
             recorder = mr
@@ -129,14 +138,16 @@ internal class OggOpusRecorder(private val context: Context) {
     @Synchronized fun stopAndRead(): ByteArray? {
         val mr = recorder
         val file = tempFile
+        val hitLimit = maxDurationReached
         recorder = null
         tempFile = null
+        maxDurationReached = false
         if (mr == null || file == null) {
             runCatching { file?.delete() }
             return null
         }
         return try {
-            mr.stop()
+            if (hitLimit) mr.reset() else mr.stop()
             if (file.exists()) file.readBytes() else null
         } catch (_: RuntimeException) {
             null
@@ -152,6 +163,7 @@ internal class OggOpusRecorder(private val context: Context) {
         val file = tempFile
         recorder = null
         tempFile = null
+        maxDurationReached = false
         if (mr != null) {
             runCatching { mr.stop() }
             runCatching { mr.release() }
@@ -160,7 +172,7 @@ internal class OggOpusRecorder(private val context: Context) {
     }
 
     private companion object {
-        const val SAMPLE_DIR = "voice-sample"
+        const val MAX_DURATION_CUSHION_MS = 2_000L
     }
 }
 
@@ -340,35 +352,54 @@ data class RecordVoicePage(
                 return
             }
             syncUi()
-            val started = recorder.start(mode.maxMs) {
-                scope.launch { finishCapture(runId) }
-            }
-            if (!started) {
-                session.interrupted(runId)
+            workJob = scope.launch {
+                val started = withContext(Dispatchers.IO) {
+                    recorder.start(
+                        maxMs = mode.maxMs,
+                        onLimit = { scope.launch { finishCapture(runId) } },
+                        onError = {
+                            scope.launch {
+                                pollJob?.cancel()
+                                pollJob = null
+                                recorder.cancel()
+                                trace.clear()
+                                session.interrupted(runId)
+                                syncUi()
+                            }
+                        },
+                    )
+                }
+                if (session.runId != runId) {
+                    if (started) withContext(Dispatchers.IO) { recorder.cancel() }
+                    return@launch
+                }
+                if (!started) {
+                    session.interrupted(runId)
+                    syncUi()
+                    return@launch
+                }
+                val startMs = SystemClock.elapsedRealtime()
+                if (!session.onListening(runId, startMs, app.store.currentVoicePairingId())) {
+                    withContext(Dispatchers.IO) { recorder.cancel() }
+                    syncUi()
+                    return@launch
+                }
                 syncUi()
-                return
-            }
-            val startMs = SystemClock.elapsedRealtime()
-            if (!session.onListening(runId, startMs, app.store.currentVoicePairingId())) {
-                recorder.cancel()
-                syncUi()
-                return
-            }
-            syncUi()
-            pollJob = scope.launch {
-                while (session.runId == runId && session.phase is VoiceSampleSession.Phase.Listening) {
-                    val now = SystemClock.elapsedRealtime()
-                    val delta = (now - startMs).coerceAtLeast(0L)
-                    elapsedMs = delta
-                    soundAtMs = delta
-                    val raw = recorder.maxAmplitude()
-                    levelSmooth = max(raw, levelSmooth * 0.72f)
-                    trace.hear(levelSmooth, delta)
-                    if (delta >= mode.maxMs) {
-                        finishCapture(runId)
-                        break
+                pollJob = scope.launch {
+                    while (session.runId == runId && session.phase is VoiceSampleSession.Phase.Listening) {
+                        val now = SystemClock.elapsedRealtime()
+                        val delta = (now - startMs).coerceAtLeast(0L)
+                        elapsedMs = delta
+                        soundAtMs = delta
+                        val raw = recorder.maxAmplitude()
+                        levelSmooth = max(raw, levelSmooth * 0.72f)
+                        trace.hear(levelSmooth, delta)
+                        if (delta >= mode.maxMs) {
+                            finishCapture(runId)
+                            break
+                        }
+                        delay(SoundTrace.EVERY_MS)
                     }
-                    delay(SoundTrace.EVERY_MS)
                 }
             }
         }
@@ -416,7 +447,7 @@ data class RecordVoicePage(
             workJob = scope.launch {
                 val ok = playback.playBytes(playbackId, sound)
                 isLoadingPlayback = false
-                if (!ok) {
+                if (!ok && session.phase is VoiceSampleSession.Phase.Review) {
                     session.onCouldNotPlay()
                     syncUi()
                 }
@@ -425,6 +456,7 @@ data class RecordVoicePage(
 
         fun onSaveSample() {
             val active = app.store.currentVoicePairingId()
+            val expectedLifePairingId = app.store.pairing.load()?.pairingId
             val (runId, sound) = session.beginSave(active) ?: return
             stopAllPlayback()
             syncUi()
@@ -443,8 +475,14 @@ data class RecordVoicePage(
                         if (session.onPhraseSaved(runId, reply, app.store.currentVoicePairingId())) {
                             if (reply.state == OwnerVoiceStatus.State.Ready) {
                                 app.voice.updateStatus(reply)
-                                enableHeyLifeIfOff(app, pinnedPairingId)
                             }
+                            syncUi()
+                            if (reply.state == OwnerVoiceStatus.State.Ready && expectedLifePairingId != null) {
+                                app.store.scope.launch {
+                                    enableHeyLifeIfOff(app, pinnedPairingId, expectedLifePairingId)
+                                }
+                            }
+                            return@launch
                         }
                     } else {
                         val reply = api.saveWakeSeed(sound)
@@ -494,18 +532,28 @@ data class RecordVoicePage(
             }
         }
 
-        // Releasing the microphone immediately if the app leaves the foreground while recording.
-        DisposableEffect(lifecycleOwner) {
+        // Release the mic when backgrounded, and clear Refused if mic permission was granted in phone settings.
+        DisposableEffect(lifecycleOwner, session) {
             val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP && session.isRecording) {
-                    pollJob?.cancel()
-                    pollJob = null
-                    workJob?.cancel()
-                    workJob = null
-                    recorder.cancel()
-                    trace.clear()
-                    session.interrupted()
-                    syncUi()
+                when (event) {
+                    Lifecycle.Event.ON_STOP -> if (session.isRecording) {
+                        pollJob?.cancel()
+                        pollJob = null
+                        workJob?.cancel()
+                        workJob = null
+                        recorder.cancel()
+                        trace.clear()
+                        session.interrupted()
+                        syncUi()
+                    }
+                    Lifecycle.Event.ON_RESUME -> if (
+                        session.phase == VoiceSampleSession.Phase.Refused &&
+                        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        session.discard()
+                        syncUi()
+                    }
+                    else -> Unit
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
@@ -741,10 +789,14 @@ private fun TimeRemainingBar(elapsedMs: Long, maxMs: Long) {
     }
 }
 
-/** Row C64: saving a ready voice sample also switches on instant Hey Life feedback when it is off on the same pairing. */
-private suspend fun enableHeyLifeIfOff(app: App, expectedVoicePairingId: String) {
+/** Row C64: saving a ready voice sample also switches on instant Hey Life feedback when it is off on the same pairings. */
+private suspend fun enableHeyLifeIfOff(app: App, expectedVoicePairingId: String, expectedLifePairingId: String) {
     if (app.store.currentVoicePairingId() != expectedVoicePairingId) return
+    if (app.store.pairing.load()?.pairingId != expectedLifePairingId) return
     val model = app.store.settingsModel
+    if (model.view == null) model.refresh()
+    if (app.store.currentVoicePairingId() != expectedVoicePairingId) return
+    if (app.store.pairing.load()?.pairingId != expectedLifePairingId) return
     val setting = model.view?.setting(SettingsMap.HEY_LIFE) ?: return
     if (setting.notYet != null) return
     if (model.shown(setting)?.isOn == true) return

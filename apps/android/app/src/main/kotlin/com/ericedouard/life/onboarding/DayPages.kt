@@ -510,7 +510,7 @@ fun VoicePage(
         val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
         WhileInFront { app.voice.readStatus() }
         val status = app.voice.status
-        val isReady = isLit || status?.isConfirmed == true
+        val isReady = isLit || status?.state == OwnerVoiceStatus.State.Ready
         val isUnavailable = status?.state == OwnerVoiceStatus.State.Unavailable ||
             status?.state == OwnerVoiceStatus.State.Busy ||
             status?.canRecord == false

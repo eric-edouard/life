@@ -360,7 +360,7 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
         ) {
             app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
         }
-    } else if (status?.isConfirmed == null) {
+    } else if (status?.isConfirmed == null && !(status == null && voice.problem != null)) {
         Pill("Check again", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
             scope.launch {
                 voice.readStatus()
