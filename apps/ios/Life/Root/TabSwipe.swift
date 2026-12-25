@@ -43,6 +43,7 @@ struct TabSwipe: UIGestureRecognizerRepresentable {
         var swipe: TabSwipe
         /// The tabs as they stand under the finger, from the swipe's start until they rest.
         private var travel: Travel?
+        private var isSettling = false
         private var tabs: UITabBarController?
 
         init(swipe: TabSwipe) { self.swipe = swipe }
@@ -68,17 +69,21 @@ struct TabSwipe: UIGestureRecognizerRepresentable {
         func move(to moved: CGFloat) { travel?.place(at: moved) }
 
         func letGo(at moved: CGFloat, speed: CGFloat) {
-            guard let travel else { return }
+            guard let travel, !isSettling else { return }
             self.travel = nil
+            isSettling = true
             let isKept = travel.isKept(at: moved, speed: speed)
             let select = swipe.select
             travel.finish(isKept: isKept, speed: speed) {
                 if !isKept { select(travel.from) }
+            } onCleanedUp: { [weak self] in
+                self?.isSettling = false
             }
         }
 
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard swipe.isOn, travel == nil, let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view
+            guard swipe.isOn, travel == nil, !isSettling, let pan = recognizer as? UIPanGestureRecognizer,
+                let view = pan.view
             else { return false }
             let speed = pan.velocity(in: nil)
             guard abs(speed.x) > 1.5 * abs(speed.y), swipe.selected.isBeside(speed.x) else { return false }
@@ -133,7 +138,9 @@ struct TabSwipe: UIGestureRecognizerRepresentable {
             return fast > 300 || (far > width / 3 && fast > -300)
         }
 
-        func finish(isKept: Bool, speed: CGFloat, atRest: @escaping () -> Void) {
+        func finish(
+            isKept: Bool, speed: CGFloat, atRest: @escaping () -> Void, onCleanedUp: @escaping () -> Void
+        ) {
             let end = isKept ? way * width : 0
             let left = abs(end - picture.transform.tx)
             let duration: TimeInterval = UIAccessibility.isReduceMotionEnabled ? 0 : 0.35
@@ -148,6 +155,7 @@ struct TabSwipe: UIGestureRecognizerRepresentable {
                 DispatchQueue.main.async {
                     self.stage.layer.sublayerTransform = CATransform3DIdentity
                     self.picture.removeFromSuperview()
+                    onCleanedUp()
                 }
             }
         }

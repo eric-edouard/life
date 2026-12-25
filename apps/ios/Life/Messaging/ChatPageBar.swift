@@ -54,6 +54,7 @@ struct ChatPageBar: ViewModifier {
 private struct SwipesBackWithoutBar: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) {}
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) { controller.tearDown() }
 
     final class Controller: UIViewController {
         private var allowances: [SwipeAllowance] = []
@@ -75,6 +76,10 @@ private struct SwipesBackWithoutBar: UIViewControllerRepresentable {
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
+            tearDown()
+        }
+
+        func tearDown() {
             for allowance in allowances { allowance.giveBack() }
             allowances = []
             midScreenPop?.remove()
@@ -117,6 +122,13 @@ private final class MidScreenPop: NSObject, UIGestureRecognizerDelegate {
         guard pan.location(in: pages.view).x >= 30 else { return false }
         let speed = pan.velocity(in: pages.view)
         return speed.x > 0 && abs(speed.x) > 1.5 * abs(speed.y)
+    }
+
+    func gestureRecognizer(
+        _: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer
+    ) -> Bool {
+        guard let pages, other !== pan, other is UIPanGestureRecognizer, let view = other.view else { return false }
+        return view !== pages.view && view.isDescendant(of: pages.view) && !(view is UIScrollView)
     }
 
     func gestureRecognizer(
