@@ -15,6 +15,7 @@ import {
   MatterDelivery,
   OWNER_STEP_KEY,
   RawRef,
+  sourcesOfMatter,
   titleOfMatter,
 } from "../../records/matter-event";
 import type { Observation } from "../../records/observation";
@@ -412,7 +413,11 @@ interface Look {
 /** The steps of one call by the short id a call names them by. */
 type ShownSteps = ReadonlyMap<string, ShownStep>;
 
-/** The newest matters that rest on a step's own line: one line can hold several obligations, so the model judges. */
+/**
+ * The matters that rest on a step's own line, open ones kept first: a line can hold several obligations, so the model
+ * judges. shortcut: a matter keeps its opening line, its steps' and its latest update's; index every event's refs once
+ * a line of an older update is opened again.
+ */
 const SAME_LINE_MATTERS = 5;
 function sameLineMattersOf(
   { line }: ShownStep,
@@ -421,7 +426,7 @@ function sameLineMattersOf(
 ) {
   const key = refKeyOf(line.ref);
   const isOnLine = (m: MatterNow) =>
-    [m.primary, ...m.steps.flatMap((s) => s.refs)].some(
+    [...sourcesOfMatter(m), ...m.steps.flatMap((s) => s.refs)].some(
       (r) => refKeyOf(r.ref) === key
     );
   const all = [
@@ -430,6 +435,8 @@ function sameLineMattersOf(
         as: m.closed?.ending,
         at: m.closed?.at,
         quotes: m.closed?.refs.flatMap((r) => r.quote ?? []),
+        // Closed for silence: nothing showed it was done.
+        why: m.closed?.why,
       },
       goal: m.goal,
       title: titleOfMatter(m),

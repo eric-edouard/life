@@ -1310,10 +1310,30 @@ test("owner-step-same-line: a step is shown the matters already resting on its l
     ],
     { evidence: new Map([[why.ref, { at: why.at, text: why.quote }]]) }
   );
+  // A later line that only updated a matter is on it too.
+  const news = {
+    at: `${DAY}T09:15:00.000Z`,
+    quote: "Renew the cover",
+    ref: "msg:whatsapp|m3",
+  };
+  appendMatterEvents(
+    [
+      {
+        at: NOW.toISOString(),
+        by: "model",
+        kind: "revised",
+        matterId: "matter_0000000000c1",
+        refs: [news],
+      },
+    ],
+    { evidence: new Map([[news.ref, { at: news.at, text: news.quote }]]) }
+  );
   say(1, "File the resignation before the term ends");
   say(2, "Send the parcel");
+  say(3, "Renew the cover");
   const { ask, calls } = model({
     "File the resignation before the term ends": noticed,
+    "Renew the cover": noticed,
     "Send the parcel": noticed,
   });
   await look(ask);
@@ -1327,6 +1347,13 @@ test("owner-step-same-line: a step is shown the matters already resting on its l
       title: "File the resignation",
     },
     { goal: "Pay the school, settled", matter: "m2", title: "Pay the school" },
+  ]);
+  expect(shown.get("Renew the cover")).toEqual([
+    {
+      goal: "Renew the insurance, settled",
+      matter: "m1",
+      title: "Renew the insurance",
+    },
   ]);
   expect(shown.get("Send the parcel")).toBeUndefined();
 });
