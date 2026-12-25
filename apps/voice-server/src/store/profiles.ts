@@ -14,6 +14,76 @@ import type { Vector } from "../shared/index";
 import { coveredByRow, speakerSample } from "./assignments";
 import { logChange } from "./change-log";
 
+const profileCacheConnections = new WeakSet<Db>();
+
+const isInTransaction = (db: Db): boolean => {
+  if (!("$client" in db)) {
+    return true;
+  }
+  const { $client } = db;
+  return (
+    typeof $client === "object" &&
+    $client !== null &&
+    "inTransaction" in $client &&
+    $client.inTransaction === true
+  );
+};
+
+// Connection-scoped temp triggers bump a version counter on every profile-input write (including
+// in-place updates and deletes outside change_log). Combined with PRAGMA data_version, cross-
+// connection writes also invalidate; open transactions and read-only connections bypass caching.
+const PROFILE_CACHE_SETUP = [
+  "create temp table if not exists _profile_cache_version (id integer primary key check (id = 1), v integer not null)",
+  "insert or ignore into _profile_cache_version (id, v) values (1, 0)",
+  ...[
+    ["people", "insert"],
+    ["people", "update"],
+    ["people", "delete"],
+    ["owner_voice", "insert"],
+    ["owner_voice", "update"],
+    ["owner_voice", "delete"],
+    ["voice_profiles", "insert"],
+    ["voice_profiles", "update"],
+    ["voice_profiles", "delete"],
+    ["speaker_assignments", "insert"],
+    ["speaker_assignments", "update"],
+    ["speaker_assignments", "delete"],
+    ["voice_samples", "update"],
+    ["voice_samples", "delete"],
+  ].map(
+    ([table, op]) =>
+      `create temp trigger if not exists _profile_cache_${table}_${op} after ${op} on ${table} begin update temp._profile_cache_version set v = v + 1 where id = 1; end`
+  ),
+  "create temp trigger if not exists _profile_cache_voice_samples_stranger_insert after insert on voice_samples when exists (select 1 from speaker_assignments where source = 'owner' and status = 'unknown' and candidates is null and job_id = new.job_id) begin update temp._profile_cache_version set v = v + 1 where id = 1; end",
+  "create temp trigger if not exists _profile_cache_change_log_person after insert on change_log when new.kind = 'person' begin update temp._profile_cache_version set v = v + 1 where id = 1; end",
+];
+
+export function profileCacheToken(db: Db): string | null {
+  if (isInTransaction(db)) {
+    return null;
+  }
+  try {
+    if (!profileCacheConnections.has(db)) {
+      for (const stmt of PROFILE_CACHE_SETUP) {
+        db.run(sql.raw(stmt));
+      }
+      profileCacheConnections.add(db);
+    }
+    const [row] = db.all<{ v: number }>(
+      sql`select v from temp._profile_cache_version where id = 1`
+    );
+    const [dv] = db.all<{ data_version: number }>(sql`pragma data_version`);
+    if (row === undefined || dv === undefined) {
+      return null;
+    }
+    return `${dv.data_version}:${row.v}`;
+  } catch {
+    // Read-only connections or databases without temp write access cleanly skip caching.
+    profileCacheConnections.delete(db);
+    return null;
+  }
+}
+
 export interface EvidenceRow {
   conversationId: string;
   durationSeconds: number;

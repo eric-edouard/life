@@ -110,7 +110,9 @@ MODELS = {
         ["config.json", "processor_config.json", "model.safetensors"],
     ),
 }
-# The ONNX Parakeets a host may choose with LIFE_SPEECH_MODEL, all fp32 and read with the same five files.
+# The ONNX Parakeets a host may choose with LIFE_SPEECH_MODEL. `ultra` uses blockwise 8-bit encoder weights
+# (`MatMulNBits` bits=8 block_size=64 accuracy_level=4, FP32 Conv & FP32 decoder_joint named `.int8.onnx` for
+# onnx-asr's loader), avoiding non-VNNI AVX2 16-bit saturation while cutting download & RAM roughly in half.
 PARAKEET_ONNX_FILES = [
     "config.json",
     "vocab.txt",
@@ -118,11 +120,27 @@ PARAKEET_ONNX_FILES = [
     "encoder-model.onnx.data",
     "decoder_joint-model.onnx",
 ]
+PARAKEET_ONNX_INT8_FILES = [
+    "config.json",
+    "vocab.txt",
+    "encoder-model.int8.onnx",
+    "decoder_joint-model.int8.onnx",
+]
 PARAKEET_ONNX = {
-    "ultra": ("Masterx/parakeet-tdt-0.6b-ultra-onnx", "99b09f030a5a6efeaa13cf2cf54592100ce2c3f1", PARAKEET_ONNX_FILES),
+    "ultra": ("maaaaat/parakeet-ultra-onnx", "b21e41758e4fdcfeb90a7a9020db8728aa3a9b6d", PARAKEET_ONNX_INT8_FILES),
     "v3": ("istupakov/parakeet-tdt-0.6b-v3-onnx", "12905fe4f1766394867ef901b8ef4673a1f4fe2b", PARAKEET_ONNX_FILES),
 }
+PARAKEET_ONNX_QUANTIZATION: dict[str, str | None] = {"ultra": "int8", "v3": None}
 PARAKEET_MLX = ("selcukkubur/parakeet-ultra-mlx", "b554592c50b2a48471add2daa3d46fa9f00fef5e", None)
+
+
+def parakeet_quantization(runtime: str, choice: str) -> str | None:
+    if runtime != "onnx":
+        return None
+    key = choice or "ultra"
+    if key not in PARAKEET_ONNX_QUANTIZATION:
+        raise ValueError(f"LIFE_SPEECH_MODEL must be one of {sorted(PARAKEET_ONNX)}, not {choice!r}")
+    return PARAKEET_ONNX_QUANTIZATION[key]
 
 
 def parakeet_pin(runtime: str, choice: str) -> tuple[tuple, str]:
@@ -143,6 +161,7 @@ def parakeet_pin(runtime: str, choice: str) -> tuple[tuple, str]:
 
 SPEECH_MODEL = os.environ.get("LIFE_SPEECH_MODEL", "")
 MODELS["parakeet"], PARAKEET_FOLDER = parakeet_pin(RUNTIME, SPEECH_MODEL)
+PARAKEET_QUANTIZATION = parakeet_quantization(RUNTIME, SPEECH_MODEL)
 if not TRANSCRIBES:
     MODELS = {"mect-b2": MODELS["mect-b2"]}
 SAMPLE_RATE = 16_000
@@ -597,17 +616,22 @@ def load_onnxruntime():
 
 
 class OnnxParakeet:
-    def __init__(self, path: str):
+    def __init__(self, path: str, quantization: str | None = None):
         onnxruntime = load_onnxruntime()
         import onnx_asr
 
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = THREADS
         options.inter_op_num_threads = 1
-        # Shrink the CPU arena after each run instead of retaining peak inference buffers.
-        options.add_session_config_entry("session.memory.enable_memory_arena_shrinkage", "cpu:0")
+        # Disable the CPU arena so peak inference buffers are released immediately instead of growing across slices.
+        options.enable_cpu_mem_arena = False
+        quant = PARAKEET_QUANTIZATION if quantization is None else quantization
         self.model = onnx_asr.load_model(
-            "nemo-parakeet-tdt-0.6b-v3", path, providers=["CPUExecutionProvider"], sess_options=options
+            "nemo-parakeet-tdt-0.6b-v3",
+            path,
+            providers=["CPUExecutionProvider"],
+            sess_options=options,
+            **({} if quant is None else {"quantization": quant}),
         ).with_timestamps()
 
     def tokens(self, samples) -> list[tuple[str, float, float]]:
@@ -1478,7 +1502,10 @@ class Handler(BaseHTTPRequestHandler):
                                 return None
                             heard = (owner_voice(self.models, samples) if setup
                                      else transcribe(self.models, samples, preemptible=False,
+                                                     gone=self.caller_gone,
                                                      **({} if languages else {"languages": False})))
+                    except CallerGone:
+                        return None
                     except Exception as error:
                         return self.reply(500, {"error": type(error).__name__})
                     return self.reply(200, heard)
@@ -1502,13 +1529,27 @@ class Handler(BaseHTTPRequestHandler):
                 "modelRevision": revision,
             }
 
-        def embed_all(models):
+        def embed_all(models, *, dictation_only: bool = False):
             out = []
             for c in kept:
-                wait_for_interactive_clear()
+                wait_for_interactive_clear(dictation_only=dictation_only)
                 stop_if(self.caller_gone)
                 out.append(embed_once(models, c, keep=early))
             return out
+
+        if priority == "interactive":
+            if self.models is None:
+                return self.reply(503, {"error": "busy"}, {"Retry-After": RETRY_AFTER})
+            try:
+                with interactive_gate():
+                    if self.caller_gone():
+                        return None
+                    embeddings = embed_all(self.models, dictation_only=True)
+            except CallerGone:
+                return None
+            except Exception as error:
+                return self.reply(500, {"error": type(error).__name__})
+            return self.reply(200, answer(embeddings))
 
         self.run(embed_all, answer, priority)
 

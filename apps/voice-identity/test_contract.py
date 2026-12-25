@@ -605,10 +605,12 @@ class DictatePriorityAndSlicing(unittest.TestCase):
 
         calls = []
 
-        def fake_transcribe(models, samples, *, preemptible=True):
-            calls.append((preemptible, app.interactive_active))
+        def fake_transcribe(models, samples, *, preemptible=True, gone=lambda: False):
+            calls.append((preemptible, app.interactive_active, callable(gone)))
             if samples == "boom":
                 raise RuntimeError("boom")
+            if samples == "gone":
+                raise app.CallerGone()
             if preemptible:
                 app.wait_for_interactive_clear()
             return {"durationSeconds": 1.0, "models": {}, "turns": [], "words": []}
@@ -640,17 +642,77 @@ class DictatePriorityAndSlicing(unittest.TestCase):
 
         # Interactive /transcribe runs directly under interactive_gate() with preemptible=False (no self-deadlock).
         self.assertEqual(post(b"ok"), 200)
-        self.assertEqual(calls[-1], (False, 1))
+        self.assertEqual(calls[-1], (False, 1, True))
         self.assertEqual(app.interactive_active, 0)
 
         # Exception inside interactive /transcribe still releases interactive_active.
         self.assertEqual(post(b"boom"), 500)
         self.assertEqual(app.interactive_active, 0)
 
+        # CallerGone closes cleanly without 500 and releases interactive_active.
+        try:
+            post(b"gone")
+        except Exception:
+            pass
+        self.assertEqual(app.interactive_active, 0)
+
         # When models is None, interactive /transcribe returns 503 and leaves interactive_active at 0.
         app.Handler.models = None
         self.assertEqual(post(b"ok"), 503)
         self.assertEqual(app.interactive_active, 0)
+
+    def test_interactive_embed_ranges_bypasses_worker_without_self_deadlock_and_handles_caller_gone(self):
+        from http.server import ThreadingHTTPServer
+
+        class FakeClip:
+            size = 16_000
+
+        seen = []
+
+        def fake_embed_once(_models, _clip, *, keep):
+            seen.append((keep, app.interactive_active))
+            if len(seen) == 2:
+                raise app.CallerGone()
+            return [0.0] * app.DIMENSIONS
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/embed-ranges"
+
+        with (
+            patch.object(app, "read_audio", lambda _body: "audio"),
+            patch.object(app, "clips_of", lambda _samples, _ranges: [FakeClip()]),
+            patch.object(app, "embed_once", fake_embed_once),
+            patch.object(app, "speaker_pin", lambda: ("m", "r")),
+            patch.object(app, "enqueue", side_effect=AssertionError("interactive /embed-ranges must not queue")),
+            patch.object(app.Handler, "secret", b"test-secret"),
+            patch.object(app.Handler, "models", object()),
+        ):
+            req = urllib.request.Request(
+                url,
+                data=b"ok",
+                headers={
+                    "X-Identity-Secret": "test-secret",
+                    "X-Priority": "interactive",
+                    "X-Ranges": "[[0,1]]",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=2) as res:
+                self.assertEqual(res.status, 200)
+                body = json.loads(res.read())
+            self.assertEqual(len(body["embeddings"]), 1)
+            self.assertEqual(seen[0], (False, 1))
+            self.assertEqual(app.interactive_active, 0)
+
+            # CallerGone releases interactive_active cleanly without returning 500.
+            try:
+                urllib.request.urlopen(req, timeout=2)
+            except Exception:
+                pass
+            self.assertEqual(app.interactive_active, 0)
 
     def test_owner_setup_bypasses_the_backlog_and_never_waits_on_its_own_gate(self):
         from http.server import ThreadingHTTPServer
@@ -1164,18 +1226,21 @@ class ParakeetChoice(unittest.TestCase):
         self.assertEqual(app.parakeet_pin("onnx", ""), (app.PARAKEET_ONNX["ultra"], "parakeet"))
         self.assertEqual(app.parakeet_pin("mlx", ""), (app.PARAKEET_MLX, "parakeet"))
 
-    def test_a_chosen_onnx_model_is_pinned_fp32_in_a_folder_of_its_id_and_full_revision(self):
-        for choice, repo in (
-            ("ultra", "Masterx/parakeet-tdt-0.6b-ultra-onnx"),
-            ("v3", "istupakov/parakeet-tdt-0.6b-v3-onnx"),
+    def test_a_chosen_onnx_model_is_pinned_in_a_folder_of_its_id_and_full_revision(self):
+        for choice, repo, expected_files, expected_quant in (
+            ("ultra", "maaaaat/parakeet-ultra-onnx", app.PARAKEET_ONNX_INT8_FILES, "int8"),
+            ("v3", "istupakov/parakeet-tdt-0.6b-v3-onnx", app.PARAKEET_ONNX_FILES, None),
         ):
             (found, revision, files), folder = app.parakeet_pin("onnx", choice)
             self.assertEqual(found, repo)
             self.assertRegex(revision, r"^[0-9a-f]{40}$")
             self.assertEqual(folder, f"parakeet-{choice}-{revision}")
-            self.assertEqual(files, app.PARAKEET_ONNX_FILES)
-            self.assertFalse(any("int8" in f or "fp16" in f for f in files))
+            self.assertEqual(files, expected_files)
+            self.assertEqual(app.parakeet_quantization("onnx", choice), expected_quant)
+        self.assertEqual(app.PARAKEET_ONNX["ultra"][1], "b21e41758e4fdcfeb90a7a9020db8728aa3a9b6d")
         self.assertEqual(app.PARAKEET_ONNX["v3"][1], "12905fe4f1766394867ef901b8ef4673a1f4fe2b")
+        self.assertEqual(app.parakeet_quantization("onnx", ""), "int8")
+        self.assertIsNone(app.parakeet_quantization("mlx", ""))
 
     def test_an_unknown_choice_or_a_choice_off_onnx_fails_loudly(self):
         for runtime, choice in (("onnx", "large"), ("mlx", "ultra"), ("mlx", "v3"), ("cuda", "")):

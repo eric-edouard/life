@@ -77,6 +77,9 @@ const LEAD_IN_S = 1;
 /** How far before `from` a quiet range still holds the audio: the preview's own slack (`SPAN_SLACK_MS`). */
 const QUIET_SLACK_MS = 1000;
 
+/** Matches `apps/voice-identity/app.py` `MAX_SECONDS`: `clips_of` caps any embedded clip here. */
+const MAX_EMBED_SECONDS = 30;
+
 /** Minimum 16 kHz samples for `cleanClipRange` in `wake` mode (1.5 s, `RECOGNITION.minTurnSeconds`). */
 const MIN_WAKE_SAMPLES = Math.round(
   RECOGNITION.minTurnSeconds * IDENTITY_SAMPLE_RATE
@@ -903,9 +906,12 @@ export async function prepareVerifiedHeyLife(
     for (const { range, turnIndex } of "why" in sampled
       ? []
       : sampled.candidates) {
-      // A turn he is still in gets longer, so its sample changes: left to the end.
+      // A turn he is still in gets longer, so its sample changes until it reaches the embedder's 30 s cap.
       const turn = said.heard.turns[turnIndex];
-      if (!turn || turn.end > seconds - 1) {
+      if (
+        !turn ||
+        Math.min(range[1], range[0] + MAX_EMBED_SECONDS) > seconds - 1
+      ) {
         continue;
       }
       // One sample a call: the check at his speech end waits for one at most.
@@ -1026,7 +1032,9 @@ async function checkVerifiedHeyLife(
   if (!isVoiceCheckLocal(config)) {
     return told({ why: "no_speech_service" }, 0);
   }
-  const said = await transcribeBlock(config, bytes, signal, "interactive");
+  const said = await transcribeBlock(config, bytes, signal, "interactive", {
+    languages: mode === "hybrid",
+  });
   const hearingMs = Math.round(performance.now() - start);
   if ("error" in said) {
     return told(said, 0);
@@ -1051,7 +1059,8 @@ async function checkVerifiedHeyLife(
     bytes,
     sampled.candidates.map((c) => c.range),
     () => quietIn(db, [from - QUIET_SLACK_MS, to]).length > 0,
-    "interactive"
+    "interactive",
+    { signal }
   );
   const parts = {
     embedMs: Math.round(performance.now() - embeddingFrom),
