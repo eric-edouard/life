@@ -218,6 +218,12 @@ extension CatalogView {
                     ) {}
                 }
             },
+            Sample("ToastHost") { ToastHostSample() },
+        ]
+    }
+
+    var matterSamples: [Sample] {
+        [
             Sample("MatterSectionHeading") { MatterSectionHeading("Ending") },
             Sample("MatterProof") {
                 if let closed = try? JSONDecoder.wire.decode(
@@ -250,7 +256,6 @@ extension CatalogView {
                     formatTime: { _ in "Today 08:45" }
                 )
             },
-            Sample("ToastHost") { ToastHostSample() },
         ]
     }
 
