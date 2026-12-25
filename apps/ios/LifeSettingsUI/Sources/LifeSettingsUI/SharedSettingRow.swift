@@ -133,7 +133,6 @@ public struct SharedSettingRow: View {
                         Text(setting.words(value) ?? SettingConfirmation.notSet)
                             .font(.subheadline)
                             .foregroundStyle(theme.muted)
-                            .lineLimit(1)
                             .truncationMode(.tail)
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
