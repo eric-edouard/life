@@ -85,8 +85,12 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
 /// Ordered pieces of an in-flight streamed answer so visuals and trailing prose stay in their final positions.
 public enum LivePart: Equatable, Sendable {
     case words(String)
-    case visualLoading
+    case visualLoading(String)
     case block(LifeBlock)
+
+    public var isVisualLoading: Bool {
+        if case .visualLoading = self { true } else { false }
+    }
 }
 
 /// Streaming progress observed by one row.
@@ -114,7 +118,7 @@ public final class LiveAnswer {
     /// The next words begin a separate run, leaving earlier public updates in place.
     public var isPastStep = false
     /// True while any `life:visual` slot is actively streaming before its closing fence lands.
-    public var isVisualLoading: Bool { parts.contains(.visualLoading) }
+    public var isVisualLoading: Bool { parts.contains(where: \.isVisualLoading) }
     /// True once any prose, visual slot, or block has streamed on screen (suppresses duplicate arrival animations).
     public var hasStreamedContent: Bool { !parts.isEmpty }
     /// This answer was counted in `answersBegun`.
@@ -2292,7 +2296,7 @@ public final class LifeThread {
         case .step(let verb, let what):
             // A new tool step clears any unfinished visual-loading slot and starts a fresh answer generation
             // (matching the server's reset of final answer parts when a new tool runs).
-            if answer.parts.last == .visualLoading { answer.parts.removeLast() }
+            if answer.parts.last?.isVisualLoading == true { answer.parts.removeLast() }
             answer.currentGenerationStart = answer.parts.count
             (answer.progress, answer.step, answer.isPastStep) = (
                 .thinking, .init(verb: verb, what: what), true
@@ -2303,7 +2307,7 @@ public final class LifeThread {
             // Preserve a pending visual-loading slot across whitespace-only chunks (e.g., blank line between
             // `life:visual:loading` and the opening fence); non-whitespace words mean server validation emitted
             // plain fallback instead of a block, so remove the pending slot cleanly.
-            if answer.parts.last == .visualLoading {
+            if answer.parts.last?.isVisualLoading == true {
                 if isWhitespaceOnly { return }
                 answer.parts.removeLast()
             }
@@ -2317,20 +2321,30 @@ public final class LifeThread {
                 answer.parts.append(.words(text))
             }
         case .blockLoading(let type):
-            if type == "visual", answer.parts.last != .visualLoading {
+            if type == "visual", answer.parts.last?.isVisualLoading != true {
                 answer.step = nil
-                answer.parts.append(.visualLoading)
+                answer.parts.append(.visualLoading(""))
+            }
+        case .blockDelta(let type, let html):
+            guard type == "visual", !html.isEmpty else { return }
+            answer.step = nil
+            if case .visualLoading(let existing) = answer.parts.last {
+                if existing.utf8.count + html.utf8.count <= 64_000 {
+                    answer.parts[answer.parts.count - 1] = .visualLoading(existing + html)
+                }
+            } else if html.utf8.count <= 64_000 {
+                answer.parts.append(.visualLoading(html))
             }
         case .block(let block):
             answer.words.append("")
             if let block {
-                if case .visual = block, let idx = answer.parts.lastIndex(of: .visualLoading) {
+                if case .visual = block, let idx = answer.parts.lastIndex(where: \.isVisualLoading) {
                     answer.parts[idx] = .block(block)
                 } else {
-                    if answer.parts.last == .visualLoading { answer.parts.removeLast() }
+                    if answer.parts.last?.isVisualLoading == true { answer.parts.removeLast() }
                     answer.parts.append(.block(block))
                 }
-            } else if answer.parts.last == .visualLoading {
+            } else if answer.parts.last?.isVisualLoading == true {
                 answer.parts.removeLast()
             }
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }

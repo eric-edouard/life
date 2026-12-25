@@ -425,6 +425,7 @@ test("every kind of line the main session streams, and the acts its answer repor
     { kind: "step", verb: "Opening", what: "the matter" },
     { kind: "words", text: "Done. " },
     { kind: "block_loading", type: "visual" },
+    { html: "<p>hi</p>", kind: "block_delta", type: "visual" },
     { block: BLOCKS.question.example, kind: "block", type: "question" },
     { kind: "reaction", with: "👀" },
     {

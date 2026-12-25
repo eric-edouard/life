@@ -415,6 +415,7 @@ export function hearAnswer(
     } else if (
       l.kind === "words" ||
       l.kind === "block" ||
+      l.kind === "block_delta" ||
       l.kind === "block_loading"
     ) {
       lastStep = undefined;
@@ -506,6 +507,8 @@ export function hearAnswer(
           if (words) {
             parts.push(words);
             say({ kind: "words", text: words });
+          } else if (f.kind === "visual") {
+            say({ block: null, kind: "block", type: "visual" });
           }
           return;
         }
@@ -516,6 +519,16 @@ export function hearAnswer(
           holdThreadEntryRefs(agentService.db, entry, blockRefsOf(b));
         }
         say({ block: b.body, kind: "block", type: b.kind });
+      }),
+    delta: (kind, html) =>
+      inOrder(() => {
+        if (
+          kind === "visual" &&
+          html &&
+          (catalog === undefined || catalog >= BLOCKS.visual.since)
+        ) {
+          say({ html, kind: "block_delta", type: "visual" });
+        }
       }),
     opening: (kind) =>
       inOrder(() => {

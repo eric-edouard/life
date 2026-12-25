@@ -128,7 +128,8 @@ private struct ServerEnums: Decodable {
     // other.
     #expect(
         server.sessionKinds == [
-            "agent", "answer", "block", "block_loading", "compacting", "done", "error", "face_id", "fix", "reaction",
+            "agent", "answer", "block", "block_delta", "block_loading", "compacting", "done", "error", "face_id", "fix",
+            "reaction",
             "reply",
             "requestForOwner", "setting", "status", "step", "thinking", "words",
         ])
