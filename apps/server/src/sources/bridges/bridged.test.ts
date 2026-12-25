@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,8 +19,12 @@ import {
   withBridgedArchive,
 } from "../archive/archive-store";
 import { incomingArchived } from "../archive/archived";
-import { localpartOf, OWNER, SYNAPSE } from "../matrix/matrix-homeserver";
-import type { Network } from "../shared/networks";
+import {
+  BRIDGES,
+  localpartOf,
+  OWNER,
+  SYNAPSE,
+} from "../matrix/matrix-homeserver";
 import { NETWORKS, networkNamed, telegramCallOf } from "../shared/networks";
 import { portalOf, recordedGroupOf, bridgedSource } from "./bridged";
 import { copyBridged } from "./bridged-copy";
@@ -516,22 +520,45 @@ test("every bridged network is a stored source name", () => {
   }
 });
 
-// Regression: a room version 12 id has no server part, so a suffix test refused every bridged card (PR 577).
-test("a bridged network sends into the homeserver's own rooms, whatever their id's shape, and launches no desktop app", () => {
+// Regression: a room version 12 id has no server part, so a suffix test refused every bridged card (PR 577);
+// and with two bridges enabled, each bridge's `holds()` claims only rooms its bot or ghosts belong to (#808).
+test("a bridged network holds only rooms its own bridge belongs to, whatever their id's shape, and launches no desktop app", () => {
   mkdirSync(join(SYNAPSE, ".."), { recursive: true });
+  mkdirSync(join(BRIDGES, "instagram"), { recursive: true });
+  mkdirSync(join(BRIDGES, "line"), { recursive: true });
+  writeFileSync(
+    join(BRIDGES, "instagram", "config.yaml"),
+    "appservice:\n  bot:\n    username: instagrambot\n  username_template: instagram_{{.}}\n"
+  );
+  writeFileSync(
+    join(BRIDGES, "line", "config.yaml"),
+    "appservice:\n  bot:\n    username: linebot\n  username_template: line_{{.}}\n"
+  );
   const db = new Database(SYNAPSE);
-  db.run("create table rooms (room_id text not null)");
-  db.run("insert into rooms values ('!AbCdEf123')");
+  db.run(
+    "create table current_state_events (room_id text not null, type text not null, membership text, state_key text not null)"
+  );
+  db.run(
+    "insert into current_state_events values ('!AbCdEf123', 'm.room.member', 'join', '@instagrambot:life.local')"
+  );
+  db.run(
+    "insert into current_state_events values ('!GhostOnly9', 'm.room.member', 'join', '@instagram_u1:life.local')"
+  );
+  db.run(
+    "insert into current_state_events values ('!LineRoom1', 'm.room.member', 'join', '@linebot:life.local')"
+  );
   db.close();
   try {
-    const instagram = NETWORKS.find((n) => n.name === "instagram") as Network;
-    const source = bridgedSource(instagram);
-    expect(source.send?.holds(["!AbCdEf123", "!x:other.local"])).toEqual([
-      "!AbCdEf123",
-    ]);
-    expect(source.store?.app).toBeUndefined();
+    const igSource = bridgedSource(networkNamed("instagram"));
+    const lineSource = bridgedSource(networkNamed("line"));
+    const rooms = ["!AbCdEf123", "!GhostOnly9", "!LineRoom1", "!x:other.local"];
+    expect(igSource.send?.holds(rooms)).toEqual(["!AbCdEf123", "!GhostOnly9"]);
+    expect(lineSource.send?.holds(rooms)).toEqual(["!LineRoom1"]);
+    expect(igSource.store?.app).toBeUndefined();
   } finally {
-    rmSync(SYNAPSE);
+    rmSync(SYNAPSE, { force: true });
+    rmSync(join(BRIDGES, "instagram"), { force: true, recursive: true });
+    rmSync(join(BRIDGES, "line"), { force: true, recursive: true });
   }
 });
 

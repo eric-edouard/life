@@ -296,6 +296,16 @@ export function readHomeserverRooms(synapse = SYNAPSE) {
   );
 }
 
+/** The Matrix user of the bridge's own bot; none while its config can't be read. */
+export function botOf(bridge: string) {
+  try {
+    const name = configOf(bridge).appservice?.bot?.username;
+    return name === undefined ? undefined : userOn(name);
+  } catch {
+    return undefined;
+  }
+}
+
 /** `chat` when it is a room on Life's homeserver (`readHomeserverRooms`, one indexed read); none otherwise. */
 export const homeserverRoomOf = (chat: string, synapse = SYNAPSE) =>
   withHomeserver(
@@ -308,6 +318,31 @@ export const homeserverRoomOf = (chat: string, synapse = SYNAPSE) =>
         .get(chat),
     SYNAPSE_ROOMS_SHAPE
   )?.room;
+
+/**
+ * `chat` when it is a room on Life's homeserver that `bridge` belongs to (its bot or a ghost of its template is a
+ * joined member); none when the bridge is not configured or has no member in that room.
+ */
+export function bridgeRoomOf(bridge: string, chat: string, synapse = SYNAPSE) {
+  if (!existsSync(join(BRIDGES, bridge, "config.yaml"))) {
+    return undefined;
+  }
+  const bot = botOf(bridge);
+  const prefix = ghostOf(bridge, "").slice(0, -`:${SERVER}`.length);
+  return withHomeserver(
+    synapse,
+    (hs) =>
+      hs
+        .query<{ room: string }, [string, string, number, string]>(
+          `select room_id as room from current_state_events
+            where room_id = ? and type = 'm.room.member' and membership = 'join'
+              and (state_key = ? or substr(state_key, 1, ?) = ?)
+            limit 1`
+        )
+        .get(chat, bot ?? "", prefix.length, prefix),
+    SYNAPSE_ROOM_PEOPLE_SHAPE
+  )?.room;
+}
 
 /**
  * The rooms `user` is invited to and has not joined, from the homeserver's own memberships (`local_current_membership`),

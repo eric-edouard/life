@@ -4,9 +4,9 @@
 set -o pipefail
 : ${LIFE_SIGN_IDENTITY:=8FAFA5E5A85BE2903317DB3CB253478D856C37EE}
 SP=$(cd "$(dirname "$0")" && pwd); S=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
-cd "${LIFE_RELEASE_REPO:-$HOME/Work/life}" || exit 1
+REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
+cd "$REPO" || exit 1
 EXPECTED=${1:-$(git rev-parse origin/main)}
-[[ $(git rev-parse HEAD) == $EXPECTED ]] || { echo HEAD_CHANGED; exit 1; }
 STATE="$HOME/Library/Application Support/Life/state"
 # A swap restarts the night from its beginning, and the daily backup waits for the night (24 Dec 2026: two days of nights
 # cut short by swaps, no backup). So a running tick holds the swap until today's night and backup are done or out of tries
@@ -25,6 +25,16 @@ night_running() {
 }
 # Before the build, so a long night costs no build every 15 min; again before the swap, for one that began meanwhile.
 night_running && { echo NIGHT_BUSY; exit 1; }
+# Build from a standing worktree at the exact commit, so pulls in the shared checkout can't change it mid-build (#4727).
+TREE="$REPO/derived/mac-build"
+git worktree prune
+if [[ -e "$TREE/.git" ]]; then
+  git -C "$TREE" checkout --quiet --force --detach "$EXPECTED" || { echo BUILD_BAD; exit 1; }
+else
+  mkdir -p "${TREE:h}"
+  git worktree add --detach --quiet "$TREE" "$EXPECTED" || { echo BUILD_BAD; exit 1; }
+fi
+cd "$TREE" || exit 1
 mkdir -p "$S"
 bun install >/dev/null 2>&1 || { echo INSTALL_FAILED; exit 1; }
 rm -rf $S/life-build && mkdir -p $S/life-build

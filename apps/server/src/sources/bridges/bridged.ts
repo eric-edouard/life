@@ -9,9 +9,9 @@ import {
 import {
   bridgeStampOf,
   BRIDGES,
+  bridgeRoomOf,
   chatPicturesOf,
   ghostPicturesOf,
-  homeserverRoomOf,
   withBridgeDb,
 } from "../matrix/matrix-homeserver";
 import { isBridgeAdded } from "../matrix/matrix-login";
@@ -170,9 +170,9 @@ export const bridgedSource = (network: Network): Descriptor => {
             readEndedBridgedCalls(network, since, through),
         }
       : {}),
-    // A chat the bridge copied is its room; one an earlier import or export copied is not the bridge's.
+    // A chat the bridge owns is its room (its bot or ghosts are joined); another bridge's or an export's is not.
     send: matrixSend(name, {
-      roomOf: homeserverRoomOf,
+      roomOf: (chat) => bridgeRoomOf(name, chat),
     }),
     silentAfter: 72 * HOUR,
     store: {
