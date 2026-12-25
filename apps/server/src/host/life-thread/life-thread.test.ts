@@ -32,7 +32,7 @@ import {
   rateSubmittedRequest,
   withdrawAnswer,
 } from "../../memory/owner-requests/owner-request-after-answer";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { shownCardOf } from "../../memory/refs/refs";

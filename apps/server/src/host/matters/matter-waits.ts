@@ -22,12 +22,12 @@ import {
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
 import {
+  appendMatterEvent,
   expandWatchTriggersOf,
   readIsDirect,
 } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
-import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";

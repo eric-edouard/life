@@ -35,6 +35,7 @@ export const MEMORY_FOLDERS = [
 
 /** `memory/`'s root: the entry points that cross every folder. */
 export const MEMORY_ROOT = [
+  "day-records.ts",
   "delete-from-memory.ts",
   "deletion-targets.ts",
   "derived-stores.ts",

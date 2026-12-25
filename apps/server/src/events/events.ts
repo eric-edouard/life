@@ -7,7 +7,13 @@ import type { SourceName } from "../core/source-name";
 import { lap } from "../core/trace";
 import { OWNER } from "../memory/identity/read-truth";
 import { ownerRequestsHearingOf } from "../memory/owner-requests/draft-contest";
-import { slipRefOf } from "../memory/owner-requests/payment-slip";
+import {
+  lapsedAtOf,
+  lapsedBetween,
+  settledAtOf,
+  settledBetween,
+  slipRefOf,
+} from "../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
 import {
   answerRevisionOf,
@@ -15,12 +21,6 @@ import {
   sentIdsOf,
 } from "../memory/owner-requests/submitted-request-events";
 import { isPaidRequestOf } from "../memory/owner-requests/submitted-request-state";
-import {
-  lapsedAtOf,
-  lapsedBetween,
-  settledAtOf,
-  settledBetween,
-} from "../memory/owner-requests/submitted-request-windows";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 import { directChats } from "../memory/people/closeness";
 import type { People } from "../memory/people/read-people";

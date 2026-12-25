@@ -11,7 +11,7 @@ import * as channels from "../../events/channel-events-poll";
 import * as events from "../../events/events";
 import * as corrections from "../../memory/corrections/corrections";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,

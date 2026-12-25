@@ -1,31 +1,28 @@
-import { clock, daysBefore } from "../../core/clock";
-import type { Episode } from "../../records/episode";
-import {
-  DAY_RECORD_READ,
-  DayRecord,
-} from "../../records/model-analysis-result";
-import { doneOnOf } from "../lookups/read-open-items";
-import type { MatterView } from "../matters/matters";
+import { clock, daysBefore } from "../core/clock";
+import type { Episode } from "../records/episode";
+import { DAY_RECORD_READ, DayRecord } from "../records/model-analysis-result";
+import { doneOnOf } from "./lookups/read-open-items";
+import type { MatterView } from "./matters/matters";
 import {
   isMatterRecordsCurrent,
   liveMatterBook,
   matterBookAndRecordsOf,
   readMatterRecords,
-} from "../matters/matters";
-import { projectOf } from "../pages/situation-parts";
-import { currentSummaries } from "../people/conversation-summaries";
-import { readPeopleWithStamp } from "../people/read-people";
-import type { People } from "../people/read-people";
-import { READS } from "../people/read-replies";
-import { makeReplies } from "../people/store-reply";
-import type { Step } from "../runs/run";
-import { begin, inputsOf, readsOf } from "../runs/run";
-import { READ_REPLIES } from "../store/memory-paths";
-import { dayNow, dayStart, localDate } from "../time/zone-store";
-import { inDays } from "../time/zone-time";
-import { DAYS } from "../units/gather";
-import type { DayParts } from "./read-day";
-import { dayLines, readDayParts, readDayRecord } from "./read-day";
+} from "./matters/matters";
+import { projectOf } from "./pages/situation-parts";
+import { currentSummaries } from "./people/conversation-summaries";
+import { readPeopleWithStamp } from "./people/read-people";
+import type { People } from "./people/read-people";
+import { READS } from "./people/read-replies";
+import { makeReplies } from "./people/store-reply";
+import type { DayParts } from "./reads/read-day";
+import { dayLines, readDayParts, readDayRecord } from "./reads/read-day";
+import type { Step } from "./runs/run";
+import { begin, inputsOf, readsOf } from "./runs/run";
+import { READ_REPLIES } from "./store/memory-paths";
+import { dayNow, dayStart, localDate } from "./time/zone-store";
+import { inDays } from "./time/zone-time";
+import { DAYS } from "./units/gather";
 
 // The day records (docs/glossary.md): one model call per closed day, the night after it, writing what the day was —
 // its headline, its summary, who took part and in what role, the projects it moved, where he was and what continued

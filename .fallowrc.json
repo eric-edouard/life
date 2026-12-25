@@ -153,6 +153,7 @@
       {
         "name": "memory-entry",
         "patterns": [
+          "apps/server/src/memory/day-records.ts",
           "apps/server/src/memory/delete-from-memory.ts",
           "apps/server/src/memory/deletion-targets.ts",
           "apps/server/src/memory/derived-stores.ts",

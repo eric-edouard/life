@@ -3,7 +3,7 @@ import { matcherOf } from "../../events/event-match";
 import type {
   ChatState,
   MatterBatchItem,
-} from "../../memory/matters/matter-candidates";
+} from "../../memory/matters/matter-direct";
 import { sourceOfChannel } from "../../memory/matters/matter-subject";
 import type { ObserverReaders } from "../../memory/observer/matter-observer-readers";
 import { defaultObserverReaders } from "../../memory/observer/matter-observer-readers";

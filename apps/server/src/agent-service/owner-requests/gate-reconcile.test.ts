@@ -7,7 +7,7 @@ import * as agentServiceRead from "../../agent-service-reads/agent-service-read"
 import { HOUR, iso } from "../../core/clock";
 import { SENT_BACK } from "../../events/events";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { checkPendingOwnerRequests } from "./gate";

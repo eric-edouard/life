@@ -39,7 +39,8 @@ const MUTATIONS = new Set(
     " "
   )
 );
-const READER_FILE = /\/(?:read-[^/]+|passages|changed-periods)\.ts$/u;
+const READER_FILE =
+  /\/(?:reads\/[^/]+|read-[^/]+|passages|changed-periods)\.ts$/u;
 const MUTATING_SQL =
   /^\s*(?:insert|replace|update|delete|create|drop|alter)\s/iu;
 const NAMED_READERS = new Set(["readChangedPeriods", "readChatDirectory"]);
@@ -212,6 +213,10 @@ const OLD_SHAPES: [string, string][] = [
   [
     "reads/read-store.ts",
     'export const readStore = (db) => db.run("insert into store values (1)");',
+  ],
+  [
+    "reads/day-records.ts",
+    'import { describeFiles } from "../units/message-files"; export const writeDay = () => describeFiles;',
   ],
   [
     "units/passages.ts",

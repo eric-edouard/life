@@ -185,16 +185,16 @@ test("what a deletion reaches: a message its unit, the unit its facts, the facts
   });
 });
 
-test("a matter's or a project's situation is reached by a fact it cites, its unit, or the matter named; never by another's", () => {
+test("a person's or a project's situation is reached by a fact it cites or its unit; never by another's", () => {
   const shown = [
     {
-      id: shownKeyOf.matterSituation("matter_1"),
-      units: ["matter_1", "obs_1"],
+      id: shownKeyOf.situation("person:kit"),
+      units: ["obs_1"],
     },
     { id: shownKeyOf.projectSituation("harbor"), units: ["obs_2"] },
     {
-      id: shownKeyOf.matterSituation("matter_9"),
-      units: ["matter_9", "obs_9"],
+      id: shownKeyOf.situation("person:sam"),
+      units: ["obs_9"],
     },
   ];
   const observations = [
@@ -206,8 +206,8 @@ test("a matter's or a project's situation is reached by a fact it cites, its uni
     dependentsOf(["m2"], layers({ observations, shown, units })).shown
   ).toEqual(["project-situation:harbor"]);
   expect(
-    dependentsOf(["obs_1", "matter_9"], layers({ observations, shown })).shown
-  ).toEqual(["matter-situation:matter_1", "matter-situation:matter_9"]);
+    dependentsOf(["obs_1", "obs_9"], layers({ observations, shown })).shown
+  ).toEqual(["situation:person:kit", "situation:person:sam"]);
 });
 
 test("a to-do item's key among the refs is his list's to remove", () => {

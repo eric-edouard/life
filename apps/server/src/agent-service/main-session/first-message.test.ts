@@ -47,7 +47,7 @@ import type {
 } from "../../memory/matters/matters";
 import * as mattersMod from "../../memory/matters/matters";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import {
   CORRECTIONS,
   OWNER_REQUESTS,

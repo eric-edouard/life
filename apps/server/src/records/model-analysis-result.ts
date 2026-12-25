@@ -20,7 +20,7 @@ export const ARRIVAL_TRIGGER_READ = "arrival_trigger" as const;
 export const ARRIVAL_CONFIRM_READ = "arrival_confirm" as const;
 /** The arrival reader's read of an appointment agreed in new lines (`memory/appointments/arrival-appointments.ts`). */
 export const ARRIVAL_APPOINTMENT_READ = "arrival_appointment" as const;
-/** The read that writes a closed day's record the night after it (`memory/reads/day-records.ts`). */
+/** The read that writes a closed day's record the night after it (`memory/day-records.ts`). */
 export const DAY_RECORD_READ = "day_record" as const;
 /** Every stored read discriminator (active and retired), for schema-faithful pre-filtering. */
 export const ALL_READ_NAMES = [
@@ -186,7 +186,7 @@ export const ArrivalAppointmentReply = z
   })
   .strict();
 /**
- * A day's record as the model returns it (`memory/reads/day-records.ts`): the day in one line, its summary, who took part and
+ * A day's record as the model returns it (`memory/day-records.ts`): the day in one line, its summary, who took part and
  * in what role, the projects it moved with their matters, where he was, and what continued from the days before.
  */
 export const DayRecord = z.looseObject({

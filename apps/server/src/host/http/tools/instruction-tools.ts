@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
-import { applyInstruction } from "../../../memory/matters/apply-instruction";
 import { InstructionRequest } from "../../../memory/matters/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
+import { applyInstruction } from "../../../memory/matters/matter-direct";
 import {
   changeLearnedSkill,
   SkillChange,
