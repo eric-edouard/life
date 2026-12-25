@@ -102,7 +102,7 @@ export const WINDOWS_HOST: HostPlatform = {
   phoneNeedsReachableAddress: true,
   runsEmbedder: false,
   runsAdminCommands: false,
-  signsInToSites: false,
+  signsInToSites: true,
   unlocksFromPhone: false,
   watcherClearsParkedUpdate: false,
   canRecognizeHere: () => hasSpeechBundle(),
