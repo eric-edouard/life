@@ -23,6 +23,7 @@ import { integrity, loadTruth } from "../../memory/identity/read-truth";
 import { noteZones } from "../../memory/time/note-zones";
 import { readZoneHere } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
+import { providerOf } from "../../models/llm";
 import type { SettingChange } from "../../wire/settings/setting-definitions";
 import { listRow } from "../acts/change-directory-entry";
 
@@ -39,8 +40,6 @@ export interface Owner {
 export const DEFAULT_SOURCES: readonly SourceName[] = SOURCES.filter(
   (s) => s.defaultOn
 ).map((s) => s.name);
-/** Default monthly spend cap (USD) seeded when OpenRouter is chosen and no budget is set yet (matches the $20 key cap). */
-export const DEFAULT_OPENROUTER_BUDGET_USD = 20;
 
 const E164_PHONE = /^\+\d{6,15}$/;
 const PHONE_PUNCTUATION = /[\s().-]+/g;
@@ -60,14 +59,15 @@ export function engineChangesOf(
   choice: EngineChoice,
   before: Pick<Settings, "agentService" | "budget"> = {}
 ): SettingChange[] {
+  const engine = choice === "both" ? "openrouter" : choice;
+  const defaultBudget = providerOf(engine).defaultMonthlyBudgetUsd;
   return [
     ...(before.agentService === undefined
       ? [{ key: "agentService", value: true }]
       : []),
-    { key: "engine", value: choice === "both" ? "openrouter" : choice },
-    ...((choice === "both" || choice === "openrouter") &&
-    before.budget === undefined
-      ? [{ key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD }]
+    { key: "engine", value: engine },
+    ...(defaultBudget !== undefined && before.budget === undefined
+      ? [{ key: "budget.monthlyUsd", value: defaultBudget }]
       : []),
   ];
 }

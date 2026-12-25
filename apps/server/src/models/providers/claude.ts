@@ -240,6 +240,15 @@ export async function readClaudeAuthStatus(
   }
 }
 
+/** T3 names API keys, Bedrock and custom endpoints itself (other clouds have no type), then passes on whatever Claude calls
+ * the plan ("max", "Claude Ultra"). So refuse what is not a personal paid plan: a list of accepted names locks out the next one. */
+const isClaudeSubscription = (type: unknown) =>
+  typeof type === "string" &&
+  type !== "" &&
+  !/api|bedrock|customendpoint|enterprise|free|team/u.test(
+    type.toLowerCase().replaceAll(/[\s_-]+/gu, "")
+  );
+
 // Claude Code's models hold 200k tokens (as listed 9 Nov 2026).
 export const claude: Provider = {
   ask: askClaude,
@@ -273,9 +282,12 @@ export const claude: Provider = {
     ],
     value: AI_VALUE,
   },
+  isSetupSubscription: isClaudeSubscription,
   keys: [],
   label: "Claude",
   models: CLAUDE_MODELS,
+  programLabel: "Claude Code",
   quota: readClaudeQuota,
   setupInstanceId: "claudeAgent",
+  subscriptionLabel: "Claude Pro or Max",
 };

@@ -122,6 +122,8 @@ export const openrouter: Provider = {
   }),
   check: async () => await readCredits(),
   defaultMemoryStatus: "DeepSeek Flash 1214",
+  defaultMonthlyBudgetUsd: 20,
+  hasSpeedRouting: true,
   pricedAs: OPENROUTER_DEEPSEEK,
 };
 
