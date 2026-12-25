@@ -25,6 +25,7 @@ import {
   forgetShownSteps,
   markAssignmentDueNow,
   runWrite,
+  saveCursor,
   withAgentServiceStore,
 } from "./agent-service-writes";
 
@@ -255,13 +256,41 @@ export const clearQuietLine = (db: Database, assignmentId: string) =>
     assignmentId,
   ]);
 
-/** Activates agent `agentId` and marks its current assignment due now via `writeWait`. */
+export const RESUME_REPLAY_PREFIX = "resume_replay:";
+export const resumeReplayCursorOf = (agentId: string) =>
+  `${RESUME_REPLAY_PREFIX}${agentId}`;
+
+/** Pending one-shot message replay windows recorded when stopped agents were resumed (`resumeAgent`). */
+export const readResumeReplays = (
+  db: Database
+): { agentId: string; cursorName: string; stoppedAt: string }[] =>
+  db
+    .query<{ name: string; value: string }, [string]>(
+      "select name, value from cursor where name like ? and value is not null"
+    )
+    .all(`${RESUME_REPLAY_PREFIX}%`)
+    .map(({ name, value }) => ({
+      agentId: name.slice(RESUME_REPLAY_PREFIX.length),
+      cursorName: name,
+      stoppedAt: value,
+    }));
+
+/** Activates agent `agentId`, records its `stopped_at` for one-shot message catch-up, and marks its current assignment due now via `writeWait`. */
 export function resumeAgent(db: Database, agentId: string, reason: string) {
+  const stoppedAt =
+    db
+      .query<{ stopped_at: string | null }, [string]>(
+        "select stopped_at from agent where id = ?"
+      )
+      .get(agentId)?.stopped_at ?? null;
   runWrite(
     db,
     "update agent set status = 'active', stopped_at = null where id = ?",
     [agentId]
   );
+  if (stoppedAt !== null && stoppedAt !== "") {
+    saveCursor(db, resumeReplayCursorOf(agentId), stoppedAt);
+  }
   const current = currentAssignmentOf(db, agentId, true);
   if (current) {
     markAssignmentDueNow(db, current.id, reason);

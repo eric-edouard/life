@@ -65,8 +65,9 @@ const OwnerAction = z
   })
   .nullish();
 
-/** The facts a queued `matter.woke` keeps for `isStandingAskOf`. */
+/** The facts a queued `matter.woke` keeps for `isStandingAskOf` and Draft-my-replies admission. */
 const WokenFor = z.object({
+  at: z.string().optional(),
   matter: z.string(),
   source: z
     .object({
@@ -77,6 +78,7 @@ const WokenFor = z.object({
       sourceRef: z.string().optional(),
     })
     .optional(),
+  until: z.string().optional(),
   why: z.string(),
 });
 
@@ -417,6 +419,22 @@ export const requestedWakeOf = (
           "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
         )
         .get(s.id));
+  const isReplyMatter =
+    !boundary &&
+    s.matter_id !== null &&
+    isAgentRepliesOn() &&
+    isReplyMatterKeyOf(readMatterById(s.matter_id)?.matterKey);
+  const isAskedReplyWake = (e: SelectedEvent): boolean => {
+    if (!isReplyMatter || e.name !== MATTER_WOKE_EVENT) {
+      return false;
+    }
+    if (Date.parse(e.receivedAt) < cutoff) {
+      return false;
+    }
+    const w = parseJsonWith(e.payload, WokenFor, e.name);
+    const at = w.source?.at ?? w.until ?? w.at;
+    return at === undefined || Date.parse(at) >= cutoff;
+  };
   // A standing ask brings along its message's other wake, heard by a wait that no longer holds: one turn reads both.
   const isAsked = (e: SelectedEvent): boolean =>
     e.name === MATTER_WOKE_EVENT &&
@@ -447,6 +465,7 @@ export const requestedWakeOf = (
         (isFirst &&
           e.name === MATTER_WOKE_EVENT &&
           Date.parse(e.receivedAt) >= cutoff) ||
+        isAskedReplyWake(e) ||
         isAsked(e)
       );
     }),

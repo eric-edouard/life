@@ -503,6 +503,105 @@ export function effectOf(
     : !deciding.some((i) => i.effect.kind === refusal);
 }
 
+/** The grant and refusal pairs `effectOf` reads, grant first. */
+export const EFFECT_PAIRS: readonly (readonly [Effect, Effect])[] = [
+  ["interrupt", "quiet"],
+  ["drafts", "no-drafts"],
+  ["offer", "private"],
+  ["high-impact", "low-impact"],
+  ["direct", "no-direct"],
+  ["send-on-ask", "ask-before-send"],
+];
+
+/** A narrower, more restrained instruction still standing that a broader grant cannot lift (`standingRestraintsOf`). */
+export interface StandingRestraint {
+  about: string;
+  at: string;
+  effect: Effect;
+  id: string;
+  scope: string;
+  text: string;
+  until?: string;
+}
+
+const subjectOfAbout = (about: string): InstructionSubject => {
+  const colon = about.indexOf(":");
+  const kind = colon === -1 ? about : about.slice(0, colon);
+  const id = colon === -1 ? "" : about.slice(colon + 1);
+  switch (kind) {
+    case "person":
+      return { people: [id] };
+    case "project":
+      return { projects: [id] };
+    case "matter":
+      return { matter: id };
+    case "channel":
+      return { channels: [id] };
+    default:
+      return {};
+  }
+};
+
+/**
+ * When `line` is a live grant on a broader scope, returns the strictly narrower, still-standing refusal lines in
+ * `live` that `decidingOf` keeps in force despite `line`. Pure.
+ */
+export function standingRestraintsOf(
+  line: OwnerInstruction,
+  live: readonly OwnerInstruction[]
+): StandingRestraint[] {
+  const effect = line.effect;
+  if (!effect) {
+    return [];
+  }
+  const broad = narrowness(effect.about);
+  if (broad === 0) {
+    return [];
+  }
+  const pair = EFFECT_PAIRS.find(([grant]) => grant === effect.kind);
+  if (!pair) {
+    return [];
+  }
+  const restraintPairs =
+    effect.kind === "direct"
+      ? EFFECT_PAIRS.filter(
+          ([grant]) => grant === "direct" || DIRECT_MEANS.has(grant)
+        )
+      : [pair];
+  return live.flatMap((other): StandingRestraint[] => {
+    if (other.id === line.id || !other.effect) {
+      return [];
+    }
+    const matchedPair = restraintPairs.find(
+      ([, refusal]) => refusal === other.effect?.kind
+    );
+    if (!matchedPair || narrowness(other.effect.about) >= broad) {
+      return [];
+    }
+    const onOther = instructionsOn(live, subjectOfAbout(other.effect.about));
+    const [grant, refusal] = matchedPair;
+    if (
+      !decidingBetween(onOther, grant, refusal).some(
+        (x) => x.id === other.id
+      ) ||
+      effectOf(onOther, grant, refusal) !== false
+    ) {
+      return [];
+    }
+    return [
+      {
+        about: other.effect.about,
+        at: other.at,
+        effect: other.effect.kind,
+        id: other.id,
+        scope: other.scope,
+        text: other.text,
+        ...(other.until !== undefined ? { until: other.until } : {}),
+      },
+    ];
+  });
+}
+
 /**
  * What his `direct` ("Start work on new messages immediately", 7 Dec 2026; refined 24 Dec 2026: start immediately, let
  * Life judge when to notify) reads as where it holds over `no-direct`: its matters surface (`offer`, `high-impact`), and

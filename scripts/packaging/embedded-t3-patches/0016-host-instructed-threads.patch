@@ -1,8 +1,8 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-index 87d3593..4cfa675 100644
+index fc1d8d0..1772b00 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-@@ -727,6 +727,32 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
+@@ -736,6 +736,32 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
      );
    });
  
@@ -35,7 +35,7 @@ index 87d3593..4cfa675 100644
    it("adds host instructions to a prompt only when they differ from what the session last received", async () => {
      // A fresh session's system prompt carried rev 1.
      const delivered = new Map([["thread-a", "rev 1"]]);
-@@ -776,11 +802,51 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
+@@ -785,11 +811,55 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
        nativeThreadId: "native-host-hook",
        resume: true,
        cwd: "/workspace",
@@ -83,13 +83,17 @@ index 87d3593..4cfa675 100644
 +    const long = await say();
 +    assert.lengthOf(long, hooks.length);
 +    assert.strictEqual(long.map((p) => p.slice(p.indexOf("\n\n") + 2)).join(""), text);
++    // Clearing delivery (as finalizeActiveTurn does on interrupted/failed turns) repeats the brief on the next prompt.
++    ClaudeAdapter.noteDeliveredHostInstructions("thread-a", undefined, delivered);
++    assert.lengthOf(await say(), hooks.length);
++    assert.deepEqual(await say(), []);
 +  });
 +
    it("makes a resumed Claude session wait for its MCP servers before the first request", () => {
      const appThread = {
        lineage: {
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-index c5b0855..5a258a5 100644
+index 61d30ac..6e1d6d6 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 @@ -15,6 +15,7 @@ import {
@@ -100,7 +104,7 @@ index c5b0855..5a258a5 100644
  import { shouldPrepareBackgroundCompaction } from "../BackgroundCompaction.ts";
  import { mergeWorkflowAgentMetadata, type WorkflowAgentMetadata } from "../workflowAgentAnswers.ts";
  import {
-@@ -2716,25 +2717,61 @@ const HOST_INSTRUCTIONS_REVISED_HEADER =
+@@ -2716,25 +2717,65 @@ const HOST_INSTRUCTIONS_REVISED_HEADER =
   */
  export const deliveredHostInstructions = new Map<string, string>();
  
@@ -116,13 +120,17 @@ index c5b0855..5a258a5 100644
 +  part === 0 ? threadId : `${threadId}#${part}`;
 +
 +/** Notes `text` as what the thread's session holds, or with none that it may hold nothing. */
-+const noteDeliveredHostInstructions = (threadId: string, text?: string) => {
++export const noteDeliveredHostInstructions = (
++  threadId: string,
++  text?: string,
++  delivered: Map<string, string> = deliveredHostInstructions,
++) => {
 +  for (const part of HOST_INSTRUCTIONS_PARTS) {
 +    const key = deliveredKeyOf(threadId, part);
 +    if (text === undefined) {
-+      deliveredHostInstructions.delete(key);
++      delivered.delete(key);
 +    } else {
-+      deliveredHostInstructions.set(key, text);
++      delivered.set(key, text);
 +    }
 +  }
 +};
@@ -144,16 +152,16 @@ index c5b0855..5a258a5 100644
 -    if (now === undefined || delivered.get(state.threadId) === now) {
 +    const key = deliveredKeyOf(state.threadId, part);
 +    if (now === undefined || delivered.get(key) === now) {
-       return Promise.resolve({});
-     }
--    delivered.set(state.threadId, now);
++      return Promise.resolve({});
++    }
 +    delivered.set(key, now);
 +    const parts = splitUtf8(now, HOST_INSTRUCTIONS_PART_BYTES);
 +    const isLast = part === HOST_INSTRUCTIONS_PARTS.length - 1;
 +    const text = isLast ? parts.slice(part).join("") : (parts[part] ?? "");
 +    if (text === "") {
-+      return Promise.resolve({});
-+    }
+       return Promise.resolve({});
+     }
+-    delivered.set(state.threadId, now);
 +    const label =
 +      parts.length === 1
 +        ? ""
@@ -166,7 +174,7 @@ index c5b0855..5a258a5 100644
        },
      });
    };
-@@ -2830,8 +2867,8 @@ export function makeClaudeQueryOptions(input: {
+@@ -2841,8 +2882,8 @@ export function makeClaudeQueryOptions(input: {
    readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
    readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
    readonly onStop?: HookCallback;
@@ -177,7 +185,7 @@ index c5b0855..5a258a5 100644
    /** The settings' tool hooks around every tool call, subagents' included (see toolHookCallback). */
    readonly onPreToolUse?: HookCallback;
    readonly onPostToolUse?: HookCallback;
-@@ -3008,15 +3045,17 @@ export function makeClaudeQueryOptions(input: {
+@@ -3019,15 +3060,17 @@ export function makeClaudeQueryOptions(input: {
          }) +
            (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
              ? ""
@@ -204,7 +212,7 @@ index c5b0855..5a258a5 100644
          ...launchAppendSystemPrompt,
        ].join("\n\n"),
      },
-@@ -3036,8 +3075,8 @@ export function makeClaudeQueryOptions(input: {
+@@ -3047,8 +3090,8 @@ export function makeClaudeQueryOptions(input: {
                : { PostToolUse: [{ hooks: [input.onPostToolUse] }] }),
              ...(input.onUserPromptSubmit === undefined
                ? {}
@@ -215,7 +223,16 @@ index c5b0855..5a258a5 100644
                ? {
                    SubagentStart: [
                      {
-@@ -13249,6 +13288,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -11299,6 +11342,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+             yield* assistantDeltas.flushTurn(input.context.nativeTurnId);
+           } else {
+             yield* cutOffStreamedText(input.context);
++            // An interrupted or failed turn may have dropped prompt hooks before Claude kept the brief.
++            noteDeliveredHostInstructions(input.context.input.threadId);
+           }
+           if (input.status === "completed" && input.context.appContextOffered !== undefined) {
+             deliveredAppContext.set(input.context.nativeThreadId, input.context.appContextOffered);
+@@ -13266,6 +13311,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
              }
              // A failed or interrupted attempt leaves the retained context in place.
              adoptedCompactions.delete(context.nativeThreadId);
@@ -224,7 +241,7 @@ index c5b0855..5a258a5 100644
              const budget = pdfBudgets.get(context.nativeThreadId);
              if (budget !== undefined) {
                // Aggregate persisted usage cannot identify attachments in a
-@@ -15365,10 +15406,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -15382,10 +15429,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
            nativeThreadId: string,
            queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
          ) {
@@ -236,7 +253,7 @@ index c5b0855..5a258a5 100644
            const mcpSession = yield* mcpSessions.read(turnInput.threadId);
            // Claude Code defers its goal Stop hook only for its own background tasks, so a goal
            // re-prompts in a loop while T3 work that will wake this thread is still running.
-@@ -15635,7 +15673,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -15652,7 +15696,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
            );
            // A fresh session's system prompt holds the instructions; a resumed one keeps its first.
            if (!shouldResume && turnInput.hostInstructions !== undefined) {
@@ -245,7 +262,7 @@ index c5b0855..5a258a5 100644
            }
            const queryOptions = makeClaudeQueryOptions({
              agentFeedback: turnInput.agentFeedback ?? "off",
-@@ -15687,7 +15725,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -15705,7 +15749,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
              onUserDialog,
              onElicitation,
              onStop,

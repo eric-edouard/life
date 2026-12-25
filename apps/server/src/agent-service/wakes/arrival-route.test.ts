@@ -692,3 +692,58 @@ it("claimed-matter-holds-no-said: work claimed on a matter he asked for never ke
   const started = claimed && requestedWakeOf(s.agentService.db, claimed).events;
   expect(started?.map((e) => e.name)).toStrictEqual([MATTER_WOKE]);
 });
+
+// Regression (#2551): unleased watch wakes are retained across polls until a worker exists, never dropped.
+it("unleased-watch-wakes-retained: pollMatterWakes retains an unleased watch wake and delivers it once a worker exists", async () => {
+  const s = setup();
+  const at = clock().toISOString();
+  const matterId = "matter_000000002551";
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "Follow up on boiler repair",
+    kind: "opened",
+    matterId,
+    origin: "ask",
+    people: [],
+    primary: { at, ref: "ask-life:boiler-repair" },
+    projects: [],
+    said: "track the boiler repair",
+  });
+  appendMatterEvent({
+    at,
+    by: "code",
+    kind: "watch",
+    matterId,
+    watch: {
+      ends: false,
+      expects: "reply from technician",
+      triggers: [{ chat: "Test Ana" }],
+    },
+  });
+  const wake: MatterWake = {
+    at,
+    eventId: `${matterId}:watch:msg:whatsapp|m2551`,
+    matter: matterId,
+    source: { at, channel: "whatsapp", sourceRef: "msg:whatsapp|m2551" },
+    why: "watch",
+  };
+  // First poll: no worker exists yet; wake is unleased and retained.
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
+    storedMatters: [],
+    wakes: [wake],
+  });
+  expect(activeAssignmentOfMatter(s.agentService.db, matterId)).toBeUndefined();
+
+  // Later poll (even with empty incoming wakes, as if matter-waits.json moved on): once a worker exists, it claims and gets the wake.
+  register(s.agentService, { brief: "Test brief", runtime: "fake" });
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
+    storedMatters: [],
+    wakes: [],
+  });
+  const claimed = activeAssignmentOfMatter(s.agentService.db, matterId);
+  expect(claimed).toBeDefined();
+  expect(
+    queuedEvents(s.agentService.db, claimed!.id).map((e) => e.event_id)
+  ).toEqual([wake.eventId]);
+});

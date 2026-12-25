@@ -6,7 +6,10 @@ import {
   seenEventIdsOf,
 } from "../../agent-service-reads/agent-reads";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  assignmentOf,
+  readCursor,
+} from "../../agent-service-reads/agent-service-read";
 import {
   activeAssignmentOfMatter,
   isMatterPausedOnStoppedAgent,
@@ -78,6 +81,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
   runAgentServiceTransaction,
+  saveCursor,
 } from "../store/agent-service-writes";
 import { claimStandingWorkerForMatter } from "../store/agent-session-writes";
 import type { ReadPeople } from "./event-queue";
@@ -161,11 +165,12 @@ const isListeningFor = (
   if (since === undefined || (matter && isStandingAskOf(matter, w))) {
     return true;
   }
+  const wakeAt = Date.parse(w.source?.at ?? w.until ?? w.at);
+  if (matter && isAskedReplyOf(matter)) {
+    return wakeAt >= Date.parse(since);
+  }
   const start = requestedWaitSince(db, s, since);
-  return (
-    start !== undefined &&
-    Date.parse(w.source?.at ?? w.until ?? w.at) >= Date.parse(start)
-  );
+  return start !== undefined && wakeAt >= Date.parse(start);
 };
 
 const isAuthorizedForClaim = (
@@ -587,10 +592,26 @@ function classifyArrivalNews(
   return newsWakes;
 }
 
+const UNLEASED_WATCH_WAKES = "unleased_watch_wakes";
+
+const readUnleasedWatchWakes = (db: AgentService["db"]): MatterWake[] => {
+  const raw = readCursor(db, UNLEASED_WATCH_WAKES);
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as MatterWake[]) : [];
+  } catch {
+    return [];
+  }
+};
+
 /**
  * The agent service's single wake poll (`matter.woke`):
  * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matters/matter-waits.ts`) by durable Matter
- *    subject (reusing an active execution or claiming an eligible standing worker under `SECURITY.md` trust checks).
+ *    subject (reusing an active execution or claiming an eligible standing worker under `SECURITY.md` trust checks),
+ *    retaining unleased watch wakes until a worker claims them or their watch/matter closes.
  * 2. Routes fresh observer-attached news through the same trust-checked claim path, independent of presentation gates
  *    (`shouldInterrupt`) and blanket `hasAnsweredOf` drops, retaining undelivered evidence when no worker is available.
  */
@@ -614,16 +635,28 @@ export async function pollMatterWakes(
   const now = o.now ?? clock();
   const isOwnerHolding = o.isOwnerHolding ?? readIsOwnerHolding();
   const matterNow = o.matterNow ?? readMergedInto();
-  const watchWakes = o.wakes ?? readMatterWakes(o.waitsCursorFile, now);
+  const retained = readUnleasedWatchWakes(agentService.db);
+  const incoming = o.wakes ?? readMatterWakes(o.waitsCursorFile, now);
+  const byId = new Map<string, MatterWake>();
+  for (const w of [...retained, ...incoming]) {
+    if (!byId.has(w.eventId)) {
+      byId.set(w.eventId, w);
+    }
+  }
+  const watchWakes = [...byId.values()];
   lap("matter_wakes", watchWakes.length);
   if (watchWakes.length > 0) {
     const people = await readPeopleNow();
-    routeMatterWakes(agentService, watchWakes, {
+    const { unleased } = routeMatterWakes(agentService, watchWakes, {
       isOwnerHolding,
       matterFile: o.matterFile,
       matterNow,
       people,
     });
+    const next = unleased.length > 0 ? JSON.stringify(unleased) : null;
+    if (next !== readCursor(agentService.db, UNLEASED_WATCH_WAKES)) {
+      saveCursor(agentService.db, UNLEASED_WATCH_WAKES, next);
+    }
     lap("route_matter_wakes", watchWakes.length);
   }
 

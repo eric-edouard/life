@@ -431,3 +431,72 @@ test("voice preferences never evaluate or close matters, while normal controls a
       ?.ending
   ).toBe("dropped");
 });
+
+// Regression (#2553): applying a broader grant surfaces narrower standing restraints that `decidingOf` keeps in force.
+test("broader grant surfaces standing narrower restraints without lifting them", async () => {
+  const { file } = openMatterIn("Garage roof");
+  const ops = {
+    ...matterOpsOf(undefined, file),
+    match: () => Promise.resolve([]),
+  };
+  const ana = appendOwnerInstruction({
+    about: "person:ana",
+    effect: "private",
+    said: "Keep Ana private",
+    scope: "person:ana",
+    text: "Keep Ana private",
+  });
+  const bo = appendOwnerInstruction({
+    about: "person:bo",
+    effect: "private",
+    said: "Keep Bo private",
+    scope: "person:bo",
+    text: "Keep Bo private",
+  });
+  // A lifted narrower restraint (superseded by a newer grant on the same person) must NOT be surfaced.
+  const liftedOld = appendOwnerInstruction({
+    about: "person:sam",
+    effect: "private",
+    said: "Keep Sam private",
+    scope: "person:sam",
+    text: "Keep Sam private",
+  });
+  appendOwnerInstruction({
+    about: "person:sam",
+    effect: "offer",
+    replaces: liftedOld.id,
+    said: "Show Sam again",
+    scope: "person:sam",
+    text: "Show Sam again",
+  });
+
+  const broad = await applyInstruction(
+    {
+      about: "project:garage",
+      effect: "offer",
+      said: "Show garage project matters",
+      scope: "project:garage",
+      text: "Show garage project matters",
+    },
+    ops
+  );
+  expect(
+    broad.standingRestraints?.map((r) => [r.id, r.about, r.effect])
+  ).toEqual([
+    [ana.id, "person:ana", "private"],
+    [bo.id, "person:bo", "private"],
+  ]);
+
+  // Applying a refusal itself (or a grant with no standing narrower restraints) omits standingRestraints.
+  const quiet = await applyInstruction(
+    {
+      about: "all",
+      effect: "quiet",
+      said: "Quiet on everything",
+      scope: "all",
+      text: "Quiet on everything",
+    },
+    ops
+  );
+  expect(quiet.standingRestraints).toBeUndefined();
+});
