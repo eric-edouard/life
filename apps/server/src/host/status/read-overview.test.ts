@@ -809,3 +809,37 @@ test.skipIf(process.platform === "win32")(
     }
   }
 );
+
+test("connectionsOf: bridges still starting up after a restart read as checking, not down", () => {
+  const checks = new Map([
+    [
+      "whatsapp",
+      {
+        isAdded: true as const,
+        ok: false,
+        signedIn: true,
+        text: "whatsapp bridge not answering: connect ECONNREFUSED",
+      },
+    ],
+    [
+      "telegram",
+      {
+        canReconnectFromPhone: true as const,
+        isAdded: true as const,
+        needsSignIn: true as const,
+        ok: false,
+        signedIn: false,
+        text: "not signed in",
+      },
+    ],
+  ]);
+  const warming = connectionsOf(checks, SOURCES, true);
+  expect(warming.checking).toContain("whatsapp");
+  expect(warming.down).not.toContain("whatsapp");
+  expect(warming.down).toContain("telegram");
+
+  const settled = connectionsOf(checks, SOURCES, false);
+  expect(settled.checking).not.toContain("whatsapp");
+  expect(settled.down).toContain("whatsapp");
+  expect(settled.down).toContain("telegram");
+});

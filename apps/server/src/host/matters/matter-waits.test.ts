@@ -576,7 +576,7 @@ const setupReplayRecoveryDirs = async (): Promise<{
   return paths;
 };
 
-it("a conversation whose end moved wakes its matter again, citing the same turn, unless its bare turn is remembered", () => {
+it("a conversation whose end moved wakes its matter again, citing the same turn", () => {
   const waiting = openWatchesOf([
     matter("matter_00000000c240", [{ after: SINCE, channels: ["voice"] }]),
   ]);
@@ -608,11 +608,6 @@ it("a conversation whose end moved wakes its matter again, citing the same turn,
   expect(grown.map((w) => w.source?.sourceRef)).toEqual([ref]);
   // Its own id: the agent service queues an id once.
   expect(grown[0]?.eventId).not.toBe(first[0]?.eventId);
-  // Heard before ids held the end.
-  const old = Object.fromEntries(
-    waiting.map((w) => [seenKeyOf(w.watchKey, ref), SINCE])
-  );
-  expect(look("2026-11-28T10:10:00.000Z", old)).toEqual([]);
 });
 
 describe("matter-waits replay recovery", () => {

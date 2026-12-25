@@ -22,17 +22,17 @@ nonisolated extension PendantSnapshot {
     /// How we know, in a few words: "Confirmed 4 seconds ago", "Reported 09:00 · not confirmed since".
     func evidence(now: Date) -> Text { glance(now: now).evidence(now: now) }
 
-    /// One sentence for Siri and Shortcuts: "Recording — confirmed 4 seconds ago · battery 82%".
+    /// One sentence for Siri and Shortcuts: "Recording, confirmed 4 seconds ago · battery 82%".
     func sentence(now: Date) -> String {
         let state: String =
             switch recording(now: now) {
             case .confirmed(let microphone, let at):
-                "\(microphone.word) — confirmed \(at.ago(now: now))"
+                "\(microphone.word), confirmed \(at.ago(now: now))"
             case .lastKnown(let microphone, let at):
-                "Last known: \(microphone.word.lowercased()) at \(at.moment)\(link == .connected ? "" : " — Pendant not connected")"
+                "Last known: \(microphone.word.lowercased()) at \(at.moment)\(link == .connected ? "" : ", Pendant not connected")"
             case .unknown:
                 link == .connected
-                    ? "Unknown — waiting for the Pendant’s first report" : "Unknown — Pendant not connected"
+                    ? "Unknown, waiting for the Pendant’s first report" : "Unknown, Pendant not connected"
             }
         let pending = pendingRequest(now: now).map {
             $0 == .pause ? "Pause requested, not confirmed yet. " : "Resume requested, not confirmed yet. "

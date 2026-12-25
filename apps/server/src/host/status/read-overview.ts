@@ -262,26 +262,43 @@ async function readGoogle() {
   };
 }
 
-/** Each network's connection from its check: the ones down, and the ones not checked yet. */
+/** Grace period after process startup while bridges are still coming up during an app swap or restart. */
+const BRIDGE_WARMUP_MS = 90 * 1000;
+
+/** Each network's connection from its check: the ones down, and the ones not checked yet (or still starting up). */
 export const connectionsOf = (
   checks: Awaited<ReturnType<typeof latestBridgeChecks>>,
-  sources: readonly Descriptor[] = SOURCES
-) => ({
-  checking: sources.flatMap((s) =>
-    s.bridge?.hasOwnArchive === true &&
-    // Without a check there, Windows holds an import alone: nothing is being checked.
-    s.linked === undefined &&
-    !checks.has(s.bridge.name)
-      ? [s.name]
-      : []
-  ),
-  down: [...checks].flatMap(([name, c]) =>
-    c.ok || c.needsKeys === true ? [] : [name]
-  ),
-  linked: sources
-    .filter((s) => isReadByOldLink(s, checks.get(s.name)))
-    .map((s) => s.name),
-});
+  sources: readonly Descriptor[] = SOURCES,
+  isWarmingUp = false
+) => {
+  const isWarmingBridge = (name: string) => {
+    const c = checks.get(name);
+    return (
+      isWarmingUp &&
+      c !== undefined &&
+      !c.ok &&
+      c.isAdded === true &&
+      c.needsSignIn !== true &&
+      c.needsKeys !== true
+    );
+  };
+  return {
+    checking: sources.flatMap((s) =>
+      s.bridge?.hasOwnArchive === true &&
+      // Without a check there, Windows holds an import alone: nothing is being checked.
+      s.linked === undefined &&
+      (!checks.has(s.bridge.name) || isWarmingBridge(s.bridge.name))
+        ? [s.name]
+        : []
+    ),
+    down: [...checks].flatMap(([name, c]) =>
+      c.ok || c.needsKeys === true || isWarmingBridge(name) ? [] : [name]
+    ),
+    linked: sources
+      .filter((s) => isReadByOldLink(s, checks.get(s.name)))
+      .map((s) => s.name),
+  };
+};
 
 /** The nightly review as it stands, from its own small state file: a failure counts until a later one succeeds. */
 function nightsOf(
@@ -444,7 +461,12 @@ export const OVERVIEW_READS = {
     ...readBackup(readJsonIfThere),
     isOn: isOn("backup") && settings().backup !== undefined,
   }),
-  bridges: async () => connectionsOf(await latestBridgeChecks()),
+  bridges: async () =>
+    connectionsOf(
+      await latestBridgeChecks(),
+      SOURCES,
+      process.uptime() * 1000 < BRIDGE_WARMUP_MS
+    ),
   changes: async () =>
     await readLatestMatterChanges(RECENT, await readPeople()),
   /** Asked only while something he turned on needs it. */
