@@ -20,6 +20,7 @@ import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.DraftEditStore
 import com.ericedouard.life.answers.MatterHoldLease
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.LifeBlock
@@ -94,6 +95,7 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
 import com.ericedouard.life.signin.offerOn
+import com.ericedouard.life.thread.DismissedThreadAppearances
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.Jump
@@ -130,6 +132,13 @@ class App(application: Application) : AndroidViewModel(application) {
         get() = getApplication<Application>().getSystemService(AccessibilityManager::class.java)
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
+    private fun currentDismissalScope(): String? =
+        store.pairing.load()?.let { DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId) }
+    /** Pairing-scoped quiet thread dismissals (`#5489`), holding opaque SHA-256 digests only. */
+    var dismissedAppearances by mutableStateOf(DismissedThreadAppearances(scope = currentDismissalScope()))
+        private set
+    private var dismissalsRestored = false
+    private var dismissalsDirtyBeforeRestore = false
     private val matterHoldLease = MatterHoldLease(
         scope = store.scope,
         hold = { matter, isHis ->
@@ -168,11 +177,26 @@ class App(application: Application) : AndroidViewModel(application) {
         showsHiddenInLife = { hidden.showsHiddenInLife },
         hiddenEpoch = { hidden.epoch },
     ) { pairingId, page ->
+        val activeScope = store.pairing.load()?.takeIf { it.pairingId == pairingId }?.let {
+            DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId)
+        }
+        if (activeScope != null && currentDismissalScope() == activeScope) {
+            val base = if (dismissedAppearances.scope == activeScope) dismissedAppearances else DismissedThreadAppearances(scope = activeScope)
+            val pruned = base.prune(page.cards)
+            if (pruned != dismissedAppearances) {
+                dismissedAppearances = pruned
+                if (dismissalsRestored) {
+                    withContext(Dispatchers.IO) { store.dismissedAppearances.save(pruned) }
+                } else {
+                    dismissalsDirtyBeforeRestore = true
+                }
+            }
+        }
         if (shouldPublishHomeGlance(hidden.showsHiddenInLife)) {
             val now = System.currentTimeMillis()
             lastHomeThreadRead.value = Triple(pairingId, page, now)
         }
-        val inFront = pages.isThreadInFront && !setup.record.isOpen
+        val inFront = pages.isThreadInFront && !setup.isShowing
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
             if (inFront) {
@@ -184,17 +208,26 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     /** A push came: he reads it here, when his thread is in front. */
     private val showInFront: suspend () -> Boolean = {
-        withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.record.isOpen }
+        withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.isShowing }
     }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
     val setup: Setup = Setup(
-        listOf(NotificationsStep, PendantStep, LocationStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
+        listOf(NotificationsStep, PendantStep, LocationStep),
+        { store.setup.record },
+        { store.setup.record = it },
+        isDone = { it.isDone(this) },
+        loadCursor = { store.setup.cursor },
+        saveCursor = { store.setup.cursor = it },
     )
 
-    /** Setup fills the screen. A pairing link followed from it is answered on its own page instead. */
-    fun isInSetup(pairedWith: PairingStatus) = pairedWith.life != null && setup.record.isOpen && pairing.offer == null
+    /** Setup fills the screen; only chat sign-in (`ReconnectNetwork`) punches through while setup is open. */
+    fun isInSetup(pairedWith: PairingStatus): Boolean {
+        val top = pages.top.page
+        val isChatSignIn = top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork
+        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !isChatSignIn
+    }
 
     private val fields = FieldWords(store.askRecords)
 
@@ -237,7 +270,7 @@ class App(application: Application) : AndroidViewModel(application) {
     /** "Ask Life" on the app's icon: his thread, its field under the keyboard. Unpaired or in setup, only the app. */
     fun ask() {
         setup.makeWay()
-        if (store.pairing.status.value.life == null || setup.record.isOpen) return
+        if (store.pairing.status.value.life == null || setup.isShowing) return
         pages.closeAll(Tab.Life)
         wantsField = true
     }
@@ -267,7 +300,7 @@ class App(application: Application) : AndroidViewModel(application) {
         toasts.post(Toast(if (isFull) "This phone is full." else "Life couldn’t save it.", tone = Toast.Tone.Problem))
     }
 
-    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.record.isOpen, pairing.offer, hasUnsavedWordingEdit)
+    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.isShowing, pairing.offer, hasUnsavedWordingEdit)
 
     private fun takeShares() {
         if (canTakeShares) store.shares.moveTo(draft(""), fields::keep) { tray.put(it, "") }
@@ -415,7 +448,7 @@ class App(application: Application) : AndroidViewModel(application) {
             store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
         }
         viewModelScope.launch {
-            combine(store.pairing.status, snapshotFlow { Triple(setup.record.isOpen, pairing.offer, hasUnsavedWordingEdit) }) { _, _ -> }.collect {
+            combine(store.pairing.status, snapshotFlow { Triple(setup.isShowing, pairing.offer, hasUnsavedWordingEdit) }) { _, _ -> }.collect {
                 tray.open()
                 takeShares()
             }
@@ -470,6 +503,22 @@ class App(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 store.reads.dropOthers()
                 store.files.dropOthers()
+                store.dismissedAppearances.dropOthers()
+                val scope = currentDismissalScope()
+                val savedDismissals = store.dismissedAppearances.load(scope)
+                withContext(Dispatchers.Main) {
+                    if (currentDismissalScope() == scope) {
+                        val base = if (dismissedAppearances.scope == scope) dismissedAppearances else DismissedThreadAppearances(scope = scope)
+                        val merged = base.mergeMatching(savedDismissals)
+                        val shouldSave = dismissalsDirtyBeforeRestore || merged != savedDismissals
+                        dismissedAppearances = merged
+                        dismissalsRestored = true
+                        dismissalsDirtyBeforeRestore = false
+                        if (shouldSave) {
+                            withContext(Dispatchers.IO) { store.dismissedAppearances.save(merged) }
+                        }
+                    }
+                }
                 store.clipAudio.clearOthers(store.currentVoicePairingId())
                 // What the app's end cut as it was copied, left open, or kept for a chat page.
                 for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR)) File(application.cacheDir, cut).deleteRecursively()
@@ -487,7 +536,8 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
-        setup.begin()
+        val computer = store.pairing.load()?.endpoint?.let { it.macLink?.mac ?: it.origin }
+        setup.begin(on = computer)
         forget(kept = PairPage)
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
@@ -515,6 +565,9 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.closeAll(kept)
         toasts.clear()
         discards.clear()
+        dismissalsRestored = false
+        dismissalsDirtyBeforeRestore = false
+        dismissedAppearances = DismissedThreadAppearances(scope = currentDismissalScope())
         draftEdits.startOver()
         hidden.resetForBackground()
         hiddenPageViews.clear()
@@ -536,11 +589,13 @@ class App(application: Application) : AndroidViewModel(application) {
         voice.forget()
         store.playback.forget()
         sleptComputer.forget()
+        setup.resetWalk()
         store.pairedApps.forget()
         store.profileChanges.forget()
         withContext(Dispatchers.IO) {
             store.reads.dropOthers()
             store.files.dropOthers()
+            store.dismissedAppearances.clear()
             store.clipAudio.clear()
             store.homeGlance.clear()
             HomeWidget.refresh(getApplication())
@@ -664,6 +719,40 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         toasts.post(Toast("Draft discarded", action = undo), about, Discards.UNDO_MILLIS)
         if (pages.top.page == CardPage(card.ref)) pages.back()
+    }
+
+    /** Quietly hides an open card's current appearance from the thread until its version or evidence changes (`#5489`). */
+    fun dismissFromThread(ask: RequestThreadItem) {
+        val scope = currentDismissalScope() ?: return
+        val base = if (dismissedAppearances.scope == scope) dismissedAppearances else DismissedThreadAppearances(scope = scope)
+        val next = base.dismiss(ask)
+        if (next == base) return
+        dismissedAppearances = next
+        if (dismissalsRestored) {
+            viewModelScope.launch(Dispatchers.IO) { store.dismissedAppearances.save(next) }
+        } else {
+            dismissalsDirtyBeforeRestore = true
+        }
+        val about = "dismiss-${ask.ref}"
+        val undo = Toast.Action("Undo") {
+            undoDismissFromThread(ask.ref)
+            toasts.withdraw(about)
+        }
+        toasts.post(Toast("Hidden from thread", action = undo), about, Discards.UNDO_MILLIS)
+    }
+
+    /** Restores a quietly hidden card appearance in the thread (`#5489`). */
+    fun undoDismissFromThread(ref: String) {
+        val scope = currentDismissalScope() ?: return
+        if (dismissedAppearances.scope != scope) return
+        val next = dismissedAppearances.undo(ref)
+        if (next == dismissedAppearances) return
+        dismissedAppearances = next
+        if (dismissalsRestored) {
+            viewModelScope.launch(Dispatchers.IO) { store.dismissedAppearances.save(next) }
+        } else {
+            dismissalsDirtyBeforeRestore = true
+        }
     }
 
     /** Saves the active hand edit without sending; restores words on refusal and refreshes on success (A161). */

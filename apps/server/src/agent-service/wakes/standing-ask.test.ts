@@ -391,7 +391,7 @@ describe("a standing ask starts a worker under requests-only", () => {
         isHisAsk: true,
         verdict: "deliver",
       });
-      expect(card.quiet).toBeUndefined();
+      expect(card).not.toHaveProperty("quiet");
     });
   }
 

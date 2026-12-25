@@ -1174,7 +1174,14 @@ describe("later evidence reconciliation across Attention, wake, withdrawal and p
     }
   });
 
-  const checkReceipt = async (retry: boolean) => {
+  const checkReceipt = async (
+    screenReceipt: (args: {
+      receiptAction: Record<string, unknown>;
+      receiptItem: ReturnType<typeof screenItem>;
+      receiptRef: { at: string; channel: string; quote: string; ref: string };
+      reopen: Record<string, unknown>;
+    }) => Promise<void>
+  ) => {
     cleanFiles();
     const s = setup();
     setSystemTime(T0);
@@ -1296,36 +1303,7 @@ describe("later evidence reconciliation across Attention, wake, withdrawal and p
         triggers: [{ chat: "receipts@airline.example" }],
       },
     };
-    if (!retry) {
-      await screenWith(receiptItem, [reopen, receiptAction]);
-    } else {
-      let calls = 0;
-      await screenChunk([receiptItem], MATTER_LOG, (r) => r, {
-        now: clock(),
-        observerAsk: (payload) => {
-          calls++;
-          if (calls === 1) {
-            // A live evaluation supplied both refs and sources on a reopen.
-            return Promise.resolve({
-              actions: [{ ...reopen, sources: [receiptRef] }],
-            });
-          }
-          expect(payload).toMatchObject({
-            refused: [
-              {
-                part: "p1",
-                reason: "invalid_schema",
-                form: expect.stringContaining("sources"),
-              },
-            ],
-          });
-          return Promise.resolve({
-            actions: [{ ...receiptAction, part: "p1" }],
-          });
-        },
-      });
-      expect(calls).toBe(2);
-    }
+    await screenReceipt({ receiptAction, receiptItem, receiptRef, reopen });
 
     expect(isClosedMatterNow(readMatterById(matterId))).toBe(true);
     const receiptMatter = readMatterByKey("msg:gmail|receipt-1");
@@ -1340,12 +1318,54 @@ describe("later evidence reconciliation across Attention, wake, withdrawal and p
     });
     await wakeDue(s.agentService);
     expect(s.fake.said).toHaveLength(0);
-    expect(agentQuestionsNow().find((d) => d.id === challengeId)?.state).toBe(
-      "withdrawn"
-    );
+    return agentQuestionsNow().find((d) => d.id === challengeId)?.state;
   };
-  it("stop + drop withdraws obsolete challenge and respects Stop when a later receipt arrives for a factual update", () =>
-    checkReceipt(false));
-  it("a corrected receipt after a malformed reopen leaves the stopped booking closed", () =>
-    checkReceipt(true));
+  it("stop + drop withdraws obsolete challenge and respects Stop when a later receipt arrives for a factual update", async () => {
+    const state = await checkReceipt(({ receiptAction, receiptItem, reopen }) =>
+      screenWith(receiptItem, [reopen, receiptAction])
+    );
+    expect(state).toBe("withdrawn");
+  });
+  it("a corrected receipt after a malformed reopen leaves the stopped booking closed", async () => {
+    let calls = 0;
+    let retryPayload: unknown;
+    const state = await checkReceipt(
+      async ({ receiptAction, receiptItem, receiptRef, reopen }) => {
+        await screenChunk([receiptItem], MATTER_LOG, (r) => r, {
+          now: clock(),
+          observerAsk: (payload) => {
+            calls++;
+            if (calls === 1) {
+              // A live evaluation supplied both refs and sources on a reopen.
+              return Promise.resolve({
+                actions: [{ ...reopen, sources: [receiptRef] }],
+              });
+            }
+            retryPayload = payload;
+            return Promise.resolve({
+              actions: [{ ...receiptAction, part: "p1" }],
+            });
+          },
+        });
+      }
+    );
+    const refused: unknown =
+      typeof retryPayload === "object" &&
+      retryPayload !== null &&
+      "refused" in retryPayload &&
+      Array.isArray(retryPayload.refused)
+        ? retryPayload.refused[0]
+        : undefined;
+    expect(calls).toBe(2);
+    expect(refused).toMatchObject({
+      part: "p1",
+      reason: "invalid_schema",
+    });
+    expect(
+      typeof refused === "object" && refused !== null && "form" in refused
+        ? refused.form
+        : undefined
+    ).toContain("sources");
+    expect(state).toBe("withdrawn");
+  });
 });

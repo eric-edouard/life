@@ -130,6 +130,7 @@ struct SecurityPage: View {
 private struct VoiceBars: View {
     let lit: Int
     private static let heights: [CGFloat] = [10, 18, 24, 14, 20, 9, 16, 22, 12, 17, 8, 13]
+    private static let fieldHeight: CGFloat = 26
 
     var body: some View {
         HStack(spacing: 3) {
@@ -140,7 +141,7 @@ private struct VoiceBars: View {
                     .frame(width: 3, height: height)
             }
         }
-        .frame(height: 26)
+        .frame(height: Self.fieldHeight)
         .accessibilityHidden(true)
     }
 }
