@@ -52,7 +52,7 @@ const clippedSentKeysOf = (
   const out = new Set<string>();
   for (const key of sent) {
     const p1 = key.indexOf("|");
-    const p2 = p1 >= 0 ? key.indexOf("|", p1 + 1) : -1;
+    const p2 = p1 !== -1 ? key.indexOf("|", p1 + 1) : -1;
     if (p1 <= 0 || p2 <= p1) {
       continue;
     }
