@@ -2,7 +2,11 @@ import type {
   AssignmentRow,
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
-import { agentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  agentOf,
+  openAssignmentOfMatter,
+} from "../../agent-service-reads/agent-service-read";
+import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { shownEntryOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
@@ -10,23 +14,39 @@ import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { appendMatterEvent } from "../../memory/matters/matter-direct";
-import { readMatterByKey } from "../../memory/matters/matter-index-reads";
+import { isEligibleForMatterReview } from "../../memory/matters/matter-events";
+import {
+  readMatterById,
+  readMatterByKey,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import { GoalText } from "../../records/matter";
+import { isOneOfTheFour } from "../../records/matter-event";
 import {
   askLifeRefOf,
   hisWordsIn,
 } from "../main-session/main-session-turn-state";
+import { setTurnCredentialSubject } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
+import { setAssignmentAndTurnMatter } from "../store/agent-session-writes";
+import {
+  forwardedAskReceiptOf,
+  readForwardedOwnerAsk,
+} from "../store/forwarded-ask-reads";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 // `create_matter` on the agent tool server (#2443): replaces `promote` and one-off projects with strictly less power.
 // Opens a matter directly from the owner's verbatim words (via `said` on a main-session turn, or a received
 // `ask.told` event for a worker). Never writes `truth/` and never starts or registers an agent.
+// On a worker's direct task (`matter_id === null`), `attach: true` binds this assignment to the opened Matter, and
+// `drop_own_matter` lets a worker retract a step-less non-protected Matter it opened itself (owner ruling, 25 Dec 2026).
 
 export interface CreateMatterInput {
   /** A worker's received `ask.told` event id (non-main sessions). */
   ask?: string;
+  /** Worker on a direct task (`matter_id === null`) only: bind this assignment to the opened Matter. */
+  attach?: boolean;
   /** The outcome inferred from the conversation, distinct from the words authorizing it. */
   goal?: string;
   /** Short plain title shown in lists. */
@@ -67,7 +87,7 @@ function verifiedAskOf(
       words,
     };
   }
-  if (!o.ask) {
+  if (o.ask === undefined || o.ask === "") {
     throw notDone("name `ask`, the `ask.told` event id holding his words.");
   }
   const { at, entry, matter, words } = readForwardedOwnerAsk(
@@ -77,11 +97,38 @@ function verifiedAskOf(
   );
   if (
     entry !== undefined &&
-    !shownEntryOf(agentService.db, entry)?.words?.includes(words)
+    shownEntryOf(agentService.db, entry)?.words?.includes(words) !== true
   ) {
     throw notDone(`his words of ask ${o.ask} are no longer kept.`);
   }
   return { at, matter, origin: "agent", sourceRef: o.ask, words };
+}
+
+/** Binds direct-task assignment `s` (and its active turn + credential) to canonical open unheld Matter `matterId`. */
+function attachAssignmentToMatter(
+  agentService: AgentService,
+  s: AssignmentRow,
+  turn: TurnRow | null | undefined,
+  matterId: string
+): string {
+  const canonical = readMergedInto()(matterId);
+  const target = readMatterById(canonical);
+  if (!(target && isEligibleForMatterReview(target))) {
+    throw notDone(`cannot attach: ${canonical} is not open.`);
+  }
+  const other = openAssignmentOfMatter(agentService.db, canonical);
+  if (other !== null && other.id !== s.id) {
+    throw notDone(
+      `cannot attach: ${canonical} is already held by ${other.id}.`
+    );
+  }
+  runAgentServiceTransaction(agentService.db, () => {
+    setAssignmentAndTurnMatter(agentService.db, s.id, turn?.id, canonical);
+  });
+  if (turn !== null && turn !== undefined) {
+    setTurnCredentialSubject(agentService.db, turn.id, canonical);
+  }
+  return canonical;
 }
 
 /**
@@ -95,6 +142,22 @@ export async function createMatter(
   turn: TurnRow | null | undefined,
   o: CreateMatterInput
 ) {
+  const isMain = agentToolCapabilitiesOf(
+    agentOf(agentService.db, s.agent_id)
+  ).requiresSaid;
+  const attach = o.attach === true;
+  if (attach) {
+    if (isMain) {
+      throw notDone(
+        "`attach` is for workers on a direct task, not the main session."
+      );
+    }
+    if (s.matter_id !== null) {
+      throw notDone(
+        `this assignment is already bound to ${s.matter_id}; cannot attach another Matter.`
+      );
+    }
+  }
   const { at, matter, origin, sourceRef, words } = verifiedAskOf(
     agentService,
     s,
@@ -102,15 +165,33 @@ export async function createMatter(
     o
   );
   const trimmed = words.trim();
-  const title = o.name?.trim() || undefined;
-  const goal = GoalText.parse(o.goal?.trim() || title || trimmed.slice(0, 200));
+  const rawTitle = o.name?.trim() ?? "";
+  const title = rawTitle.length > 0 ? rawTitle : undefined;
+  const rawGoal = o.goal?.trim() ?? "";
+  const goal = GoalText.parse(
+    rawGoal.length > 0 ? rawGoal : (title ?? trimmed.slice(0, 200))
+  );
   const existing = readMatterByKey(sourceRef);
   if (existing) {
-    return { id: existing.id, state: "already_open" as const };
+    const id = attach
+      ? attachAssignmentToMatter(agentService, s, turn, existing.id)
+      : existing.id;
+    return {
+      ...(attach ? { attached: true as const } : {}),
+      id,
+      state: "already_open" as const,
+    };
   }
   // An ask handed on a matter (`forward_owner_ask_to_agent` `matter`) already has it: no second matter for it.
   if (matter !== undefined) {
-    return { id: matter, state: "already_open" as const };
+    const id = attach
+      ? attachAssignmentToMatter(agentService, s, turn, matter)
+      : matter;
+    return {
+      ...(attach ? { attached: true as const } : {}),
+      id,
+      state: "already_open" as const,
+    };
   }
   const truth = await loadTruth();
   const knownProjects = new Map(truth.projects.map((p) => [p.id, p]));
@@ -136,16 +217,97 @@ export async function createMatter(
   if ("refused" in written) {
     throw notDone(`matter log refused open (${written.refused}).`);
   }
+  if (attach) {
+    attachAssignmentToMatter(agentService, s, turn, matterId);
+  }
   log("agent-service.change", {
     agent: s.agent_id,
+    ...(attach ? { attached: true } : {}),
     matter: matterId,
     origin,
     what: "create_matter",
   });
   return {
+    ...(attach ? { attached: true as const } : {}),
     id: matterId,
     state: "opened" as const,
     // Tags it could not file under: no project of his has that id (`read_area_page_by_area_or_project` lists them).
     ...(unknownProjects.length > 0 ? { unknownProjects } : {}),
   };
+}
+
+/**
+ * `drop_own_matter`: lets a worker drop an open, step-less, non-protected Matter it opened itself (`origin === "agent"`),
+ * owned by this assignment (either bound to `s.matter_id` or opened from one of `s`'s `ask.told` events), never held by
+ * the owner or another open assignment. Unbinds `s.matter_id`, `turn.matter_id` and the turn credential if attached.
+ */
+export function dropOwnMatter(
+  agentService: AgentService,
+  s: AssignmentRow,
+  turn: TurnRow | null | undefined,
+  { matter, reason }: { matter: string; reason: string }
+): { id: string; state: "dropped" } {
+  const canonical = readMergedInto()(matter);
+  const m = readMatterById(canonical);
+  if (!(m && isEligibleForMatterReview(m))) {
+    throw notDone(`${canonical} is not an open Matter.`);
+  }
+  if (m.origin !== "agent") {
+    throw notDone(
+      `${canonical} was not opened by a worker; only a Matter a worker opened can be dropped here.`
+    );
+  }
+  if (m.control === "owner") {
+    throw notDone(`${canonical} is held by the owner; cannot drop it.`);
+  }
+  if (m.steps.length > 0) {
+    throw notDone(
+      `${canonical} already has steps; end its steps or leave it for the owner.`
+    );
+  }
+  if (isOneOfTheFour(m.followedFor)) {
+    throw notDone(
+      `${canonical} is protected (${m.followedFor}); only the owner can drop it.`
+    );
+  }
+  const receipt = forwardedAskReceiptOf(agentService.db, m.primary.ref);
+  const subjectEvent = currentSubjectOf(agentService.db, s.id)?.event ?? 0;
+  const owns =
+    receipt !== null &&
+    receipt.assignment_id === s.id &&
+    receipt.rowid > subjectEvent;
+  if (!owns) {
+    throw notDone(`${canonical} was not opened by this assignment.`);
+  }
+  const other = openAssignmentOfMatter(agentService.db, canonical);
+  if (other !== null && other.id !== s.id) {
+    throw notDone(`${canonical} is held by another assignment (${other.id}).`);
+  }
+  const at = clock().toISOString();
+  const written = appendMatterEvent({
+    at,
+    by: "code",
+    ending: "dropped",
+    kind: "closed",
+    matterId: canonical,
+    refs: [{ at, ref: m.primary.ref }],
+  });
+  if ("refused" in written) {
+    throw notDone(`matter log refused drop (${written.refused}).`);
+  }
+  if (s.matter_id === canonical) {
+    runAgentServiceTransaction(agentService.db, () => {
+      setAssignmentAndTurnMatter(agentService.db, s.id, turn?.id, null);
+    });
+    if (turn !== null && turn !== undefined) {
+      setTurnCredentialSubject(agentService.db, turn.id, null);
+    }
+  }
+  log("agent-service.change", {
+    agent: s.agent_id,
+    matter: canonical,
+    reason,
+    what: "drop_own_matter",
+  });
+  return { id: canonical, state: "dropped" };
 }

@@ -222,6 +222,63 @@ export function deliverHandedWork(
 }
 
 /**
+ * Posts a follow-up or recurring update to his thread on an owner-handed assignment whose initial ask was already
+ * answered: requires a live (non-deleted) origin entry for the current subject, never reopens `deliveredAt`, and skips
+ * `oweThreadPush` when `isQuiet`. Returns the new entry id, or `null` when no live origin entry exists.
+ */
+export function postHandedThreadUpdate(
+  db: Database,
+  assignment: string,
+  {
+    asks,
+    isQuiet = false,
+    refs,
+    text,
+  }: {
+    asks?: readonly string[] | undefined;
+    isQuiet?: boolean;
+    refs: readonly string[];
+    text: string;
+  }
+): { reply: number } | { unknownAsk: string } | null {
+  const his = handedAsksOf(
+    db,
+    assignment,
+    currentSubjectOf(db, assignment)?.handed
+  ).filter((r) => r.record.reportsTo === undefined);
+  if (asks !== undefined) {
+    const known = new Set(his.map((r) => r.record.ask));
+    const unknown = asks.find((a) => !known.has(a));
+    if (unknown !== undefined) {
+      return { unknownAsk: unknown };
+    }
+  }
+  const matching =
+    asks === undefined ? his : his.filter((r) => asks.includes(r.record.ask));
+  const at = clock().toISOString();
+  for (let i = matching.length - 1; i >= 0; i -= 1) {
+    const row = matching[i];
+    if (row === undefined) {
+      continue;
+    }
+    const reply = insertLateReplyEntry(db, {
+      answer: text,
+      assignmentId: assignment,
+      at,
+      follows: row.entry,
+      refs,
+    });
+    if (reply !== null) {
+      if (!isQuiet) {
+        oweThreadPush(db, "thread.answered", reply, clock());
+      }
+      return { reply };
+    }
+  }
+  return null;
+}
+
+/**
  * Tells him `text` in his thread, with its push: `assignment` keeps failing and stays open. News, not its result: every
  * ask of his stays owed, so its cards and its later result still reach him. Each ask keeps when he was told
  * (`failureToldAt`), so one unbroken failure is told once: again only for an ask of his not told of it yet (even one no

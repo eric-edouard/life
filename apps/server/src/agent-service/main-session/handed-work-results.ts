@@ -6,22 +6,36 @@ import type { TakenResult } from "../store/handed-results";
 import {
   deliverHandedWork,
   owedNow,
+  postHandedThreadUpdate,
   takeHandedResults,
 } from "../store/handed-results";
 import { checkedTextOf } from "./main-session-lines";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
 // A worker's result of work he asked for through Ask Life: given once to the conversation it came from, or to the
-// assignment responsible for the whole (`agent-service/store/handed-results.ts` keeps it across a restart).
+// assignment responsible for the whole (`agent-service/store/handed-results.ts` keeps it across a restart). Ongoing
+// owner-handed work may also post follow-up or recurring updates (`update: true`), optionally without a push (`silent: true`).
 
 /**
  * `report_work_result`: `text` as the result of every ask handed to assignment `s` that still owes one, or of `asks`
- * alone, its blocks checked; what it still owes after. `admit` is asked again right before the write, so words of his that came meanwhile are read first.
+ * alone, its blocks checked; what it still owes after. With `update: true` when no ask is owed, posts a follow-up or
+ * recurring entry on the assignment's live owner-handed thread. `admit` is asked again right before the write, so words
+ * of his that came meanwhile are read first.
  */
 export async function reportWorkResult(
   { db }: AgentService,
   s: Pick<AssignmentRow, "id">,
-  { asks, text }: { asks?: readonly string[] | undefined; text: string },
+  {
+    asks,
+    silent = false,
+    text,
+    update = false,
+  }: {
+    asks?: readonly string[] | undefined;
+    silent?: boolean | undefined;
+    text: string;
+    update?: boolean | undefined;
+  },
   admit: () => unknown
 ): Promise<{ delivered: string; stillOwed?: string[] }> {
   const checked = await checkedTextOf(db, text);
@@ -33,6 +47,25 @@ export async function reportWorkResult(
     admit();
     blankDeletedThreadEntries(db);
     const owed = owedAsks();
+    if (owed.length === 0 && update) {
+      const posted = postHandedThreadUpdate(db, s.id, {
+        ...checked,
+        asks,
+        isQuiet: silent,
+      });
+      if (posted !== null && "unknownAsk" in posted) {
+        throw notDone(
+          `${posted.unknownAsk} is not an owner ask handed to this assignment.`
+        );
+      }
+      return {
+        stillOwed: [] as string[],
+        to:
+          posted === null
+            ? undefined
+            : { assignments: [], cards: [], reply: posted.reply },
+      };
+    }
     const unknown = asks?.find((a) => !owed.includes(a));
     if (unknown !== undefined && owed.length > 0) {
       throw notDone(
@@ -43,6 +76,7 @@ export async function reportWorkResult(
       ...checked,
       asks,
       isFailure: false,
+      isQuiet: silent,
       // The work says it in his conversation now: a card on that ask goes silent (`hisAskOf`).
       openCards: "ignored",
     });
@@ -50,7 +84,9 @@ export async function reportWorkResult(
   });
   if (to === undefined) {
     throw notDone(
-      "no ask handed to you still waits for a result: it was delivered, deleted or never handed."
+      update
+        ? "no live owner ask on this assignment to post an update to."
+        : "no ask handed to you still waits for a result: it was delivered, deleted or never handed. Pass `update: true` for a follow-up or recurring post."
     );
   }
   return {
@@ -58,7 +94,11 @@ export async function reportWorkResult(
       ...to.assignments.map((a) => `to ${a}, which answers for the whole`),
       ...(to.reply === undefined
         ? []
-        : ["in the conversation it was asked in"]),
+        : [
+            silent
+              ? "silently in the conversation it was asked in"
+              : "in the conversation it was asked in",
+          ]),
     ].join(", and "),
     ...(stillOwed.length > 0 && { stillOwed }),
   };

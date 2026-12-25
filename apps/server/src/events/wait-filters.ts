@@ -99,7 +99,7 @@ export function meaningFilterRefusalOf(f: EventFilter): string | null {
     return "`meaning` cannot be combined with `quantity`, `above` or `below`; use a separate payment filter without `meaning`";
   }
   const unsupported = f.channels?.find(
-    (c) => c === "places" || c === "payments"
+    (c) => c === "places" || c === "payments" || c === "owner_day"
   );
   return unsupported === undefined
     ? null

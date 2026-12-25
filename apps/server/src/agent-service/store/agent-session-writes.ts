@@ -121,6 +121,28 @@ export function repointAssignmentToMatter(
   runWrite(db, "delete from anchor where assignment_id = ?", [assignmentId]);
 }
 
+/** Updates `assignmentId` (and its active `turnId`, if any) to `matterId` or unbinds it (`null`), dropping old anchors when binding. */
+export function setAssignmentAndTurnMatter(
+  db: Database,
+  assignmentId: string,
+  turnId: number | undefined,
+  matterId: string | null
+) {
+  runWrite(db, "update assignment set matter_id = ? where id = ?", [
+    matterId,
+    assignmentId,
+  ]);
+  if (turnId !== undefined) {
+    runWrite(db, "update turn set matter_id = ? where id = ?", [
+      matterId,
+      turnId,
+    ]);
+  }
+  if (matterId !== null) {
+    runWrite(db, "delete from anchor where assignment_id = ?", [assignmentId]);
+  }
+}
+
 /** Updates `agent`'s runtime (its T3 instance), model, options, session, and link. */
 export function setAgentRuntime(
   db: Database,

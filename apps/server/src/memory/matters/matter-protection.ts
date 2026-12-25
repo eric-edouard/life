@@ -80,6 +80,18 @@ export function isLettingGoProtected(
     return false;
   }
   if (e.kind === "closed") {
+    // A worker retracting a step-less, non-protected Matter it opened itself (`drop_own_matter`, owner ruling 25 Dec 2026).
+    if (
+      e.by === "code" &&
+      e.ending === "dropped" &&
+      e.why === undefined &&
+      m.origin === "agent" &&
+      m.steps.length === 0 &&
+      !isOneOfTheFour(m.followedFor) &&
+      !(start && isOneOfTheFour(start.followedFor))
+    ) {
+      return false;
+    }
     return (
       e.why !== undefined ||
       (e.ending === "dropped" && !hasProof(e, m, instants, evidence))

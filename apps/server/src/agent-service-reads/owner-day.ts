@@ -4,8 +4,10 @@ import { z } from "zod";
 
 import { DAY, HOUR } from "../core/clock";
 import { parseJsonWith } from "../core/json";
+import type { EventChannel } from "../events/event-channels";
+import { EVENT_CHANNELS, ownerDayChannelOf } from "../events/event-channels";
 import { wall, zoneNow } from "../memory/time/zone-store";
-import { readCursor } from "./agent-service-read";
+import { readAgentServiceStore, readCursor } from "./agent-service-read";
 import { ownerAsksSince } from "./thread-reads";
 
 // The owner's day (docs/glossary.md): when his own day began, told from the only signs every phone gives, his openings
@@ -46,11 +48,30 @@ function dayAfterSign(
   return isNew ? { began: at, seen: at } : day && { ...day, seen: at };
 }
 
+/** The stored `owner-day` cursor, read-only (never advances the day). */
+export function readOwnerDayCursor(db: Database): OwnerDay | undefined {
+  const kept = readCursor(db, OWNER_DAY_CURSOR);
+  return kept === null
+    ? undefined
+    : parseJsonWith(kept, OwnerDay, OWNER_DAY_CURSOR);
+}
+
+/** Reads the stored `owner-day` cursor from the on-disk agent service store, or undefined if none exists. */
+export function readOwnerDayFromStore(): OwnerDay | undefined {
+  return readAgentServiceStore((db) => readOwnerDayCursor(db), undefined);
+}
+
+/** All event channels, including `owner_day` backed by `db` (or the on-disk store when omitted). */
+export const eventChannelsOf = (db?: Database): EventChannel[] => [
+  ...EVENT_CHANNELS,
+  ownerDayChannelOf(() =>
+    db ? readOwnerDayCursor(db) : readOwnerDayFromStore()
+  ),
+];
+
 /** His day if he opened the app at `now`, his asks since the last opening counted; none on a night with no day before it. */
 export function ownerDayAt(db: Database, now: Date) {
-  const kept = readCursor(db, OWNER_DAY_CURSOR);
-  const day =
-    kept === null ? undefined : parseJsonWith(kept, OwnerDay, OWNER_DAY_CURSOR);
+  const day = readOwnerDayCursor(db);
   const zone = zoneNow();
   const from = day?.seen ?? new Date(now.getTime() - DAY).toISOString();
   return [

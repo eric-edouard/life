@@ -17,6 +17,13 @@ import {
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
 import { moveOn } from "../../agent-service-reads/move-read";
+import {
+  nextRingOf,
+  StoredWaitSchedule,
+  WaitSchedule,
+  WaitScheduleZone,
+  zonedAt,
+} from "../../agent-service-reads/reminder-schedule";
 import type { IsHeld } from "../../agent-service-reads/requested-work";
 import {
   hasCurrentWait,
@@ -36,6 +43,7 @@ import { asDataOf } from "../../core/data-tag";
 import { initiativeSince, ownerWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
+import { zoneNow } from "../../memory/time/zone-store";
 import type { WaitFilter } from "../../records/registered-agent";
 import { AgentWait, eventFilterOf } from "../../records/registered-agent";
 
@@ -46,7 +54,7 @@ import { AgentWait, eventFilterOf } from "../../records/registered-agent";
 const optWaitText = (max: number) =>
   z.string().trim().min(1).max(max).optional();
 
-/** An agent's `set_assignment_wake_conditions`: its new wait, optional independent Matter wait key/anchors/fallback reason, and whether he lifted his standing watch (`end_standing`, never stored). */
+/** An agent's `set_assignment_wake_conditions`: its new wait, optional independent Matter wait key/anchors/fallback reason, optional recurring wall-time `schedule`, and whether he lifted his standing watch (`end_standing`, never stored). */
 export const AgentWaitAsk = AgentWait.extend({
   afterRef: optWaitText(400).describe(
     "The last message or event already read: only newer ones count toward this wait"
@@ -61,6 +69,10 @@ export const AgentWaitAsk = AgentWait.extend({
     .datetime()
     .optional()
     .describe("Count events from this time instead of from now (ISO)"),
+  end_schedule: z
+    .literal(true)
+    .optional()
+    .describe("Stop this assignment's recurring wall-time schedule"),
   end_standing: z
     .literal(true)
     .optional()
@@ -84,14 +96,30 @@ export const AgentWaitAsk = AgentWait.extend({
     .describe(
       "Assignments whose result you wait for, of work that reports to you"
     ),
+  schedule: WaitSchedule.optional().describe(
+    "Recurring wall-time schedule (e.g. `{ at: '2026-12-26T07:00', every: { n: 1, unit: 'day' } }`) that computes `until` automatically and carries across turns until `end_schedule: true`"
+  ),
   stepId: optWaitText(120).describe(
     "The Matter step (`mev_…`) this wait is for: its own wait beside the Matter's others"
   ),
+  until: z.iso
+    .datetime()
+    .optional()
+    .describe(
+      "Wake deadline (ISO, up to 365 days ahead); omit when `schedule` is set or already active, or on `cancel: true`"
+    ),
   waitId: optWaitText(120).describe(
     "Your name for one of several independent waits: setting or cancelling it leaves the others (default: `stepId`, else the Matter's one wait)"
   ),
+  zone: WaitScheduleZone.optional().describe(
+    "IANA time zone for `schedule` (omit to follow the owner's current zone)"
+  ),
 }).strict();
 export type AgentWaitAsk = z.infer<typeof AgentWaitAsk>;
+export type ResolvedAgentWaitAsk = Omit<AgentWaitAsk, "until"> & {
+  until: string;
+};
+export type ScheduleAction = "clear" | "keep" | { set: StoredWaitSchedule };
 
 /** An agent wait ends any time up to 365 days ahead (the owner's decision of 19 Dec 2026: no floor). */
 export const WAIT_TO = 365 * DAY;
@@ -108,16 +136,84 @@ export const STARTS_PER_TICK = 3;
 
 const at = (t: string) => new Date(t).getTime();
 
-/** A wait an agent asks for, or why it is refused (its shape, or `until` not ahead of `now`, or past 365 days). */
-export function waitOf(input: unknown, now: number) {
+/** A wait an agent asks for (resolving any recurring wall-time `schedule` into a concrete `until`), or why it is refused. */
+export function waitOf(
+  input: unknown,
+  now: number,
+  storedSchedule?: StoredWaitSchedule
+):
+  | { error: string }
+  | { scheduleAction: ScheduleAction; wait: ResolvedAgentWaitAsk } {
   const parsed = AgentWaitAsk.safeParse(input);
   if (!parsed.success) {
     return { error: z.prettifyError(parsed.error) };
   }
-  const ahead = at(parsed.data.until) - now;
-  return !(ahead > 0) || ahead > WAIT_TO
-    ? { error: "until must be in the future, at most 365 days ahead" }
-    : { wait: parsed.data };
+  const d = parsed.data;
+  if (d.cancel) {
+    const isDefault = d.waitId === undefined && d.stepId === undefined;
+    return {
+      scheduleAction: isDefault ? "clear" : "keep",
+      wait: { ...d, until: d.until ?? iso(now + DEFAULT_WAIT) },
+    };
+  }
+  if (d.until !== undefined && d.schedule !== undefined) {
+    return { error: "pass `until` or `schedule`, not both" };
+  }
+  if (d.zone !== undefined && d.schedule === undefined) {
+    return { error: "`zone` goes with `schedule`" };
+  }
+  const isSecondary = d.waitId !== undefined || d.stepId !== undefined;
+  if (isSecondary && (d.schedule !== undefined || d.end_schedule === true)) {
+    return {
+      error:
+        "`schedule` and `end_schedule` apply to the assignment's primary wait only",
+    };
+  }
+  if (d.end_schedule && d.until === undefined) {
+    return {
+      error: "give `until` when ending a schedule (`end_schedule: true`)",
+    };
+  }
+  const effectiveSchedule: StoredWaitSchedule | undefined = isSecondary
+    ? undefined
+    : d.schedule !== undefined
+      ? {
+          schedule: d.schedule,
+          ...(d.zone !== undefined ? { zone: d.zone } : {}),
+        }
+      : d.end_schedule || d.until !== undefined
+        ? undefined
+        : storedSchedule;
+  let until = d.until;
+  if (effectiveSchedule !== undefined) {
+    const resolvedZone =
+      effectiveSchedule.zone ??
+      zoneNow() ??
+      Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const next = nextRingOf(
+      effectiveSchedule.schedule,
+      resolvedZone,
+      zonedAt(new Date(now), resolvedZone)
+    );
+    if (next === undefined) {
+      return { error: "schedule has no future occurrence" };
+    }
+    until = next.toInstant().toString();
+  }
+  if (until === undefined) {
+    return { error: "give `until` or `schedule`" };
+  }
+  const ahead = at(until) - now;
+  if (!(ahead > 0) || ahead > WAIT_TO) {
+    return { error: "until must be in the future, at most 365 days ahead" };
+  }
+  const scheduleAction: ScheduleAction =
+    d.schedule !== undefined && effectiveSchedule !== undefined
+      ? { set: effectiveSchedule }
+      : d.end_schedule
+        ? "clear"
+        : "keep";
+  return { scheduleAction, wait: { ...d, until } };
 }
 
 /**
@@ -144,18 +240,21 @@ const standingKeyOf = (f: WaitFilter) => JSON.stringify(eventFilterOf(f));
  */
 export function withStandingOf(
   previous: readonly WaitFilter[],
-  wait: AgentWaitAsk
+  wait: ResolvedAgentWaitAsk
 ): { error: string } | { wait: AgentWait } {
   const {
     afterRef: _a,
     cancel: _c,
     effectiveAt: _ea,
+    end_schedule: _es,
     end_standing: isEnding,
     expectedRevision: _er,
     fallbackReason: _fr,
     results: _r,
+    schedule: _sc,
     stepId: _si,
     waitId: _wi,
+    zone: _z,
     ...rest
   } = wait;
   const standing = new Set(

@@ -1,16 +1,13 @@
 import { join } from "node:path";
 
+import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import type { EventChannel } from "../../events/event-channels";
-import {
-  EVENT_CHANNELS,
-  isOnOrAfter,
-  SEEN_FOR,
-} from "../../events/event-channels";
+import { isOnOrAfter, SEEN_FOR } from "../../events/event-channels";
 import type { Matchable } from "../../events/event-match";
 import { matcherOf } from "../../events/event-match";
 import type { ListenedSource } from "../../events/events";
@@ -292,7 +289,7 @@ async function readChannelsFor(
   waiting: readonly Waiting[],
   now: number,
   people: People,
-  channels: readonly EventChannel[] = EVENT_CHANNELS
+  channels: readonly EventChannel[] = eventChannelsOf()
 ): Promise<WaitEvent[]> {
   const filters = waiting.flatMap((w) => w.triggers);
   const out: WaitEvent[] = [];

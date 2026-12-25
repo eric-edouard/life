@@ -4,6 +4,7 @@ import {
   filtersOf,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
+import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { listeningAssignments } from "../../agent-service-reads/requested-work";
 import { clock, iso } from "../../core/clock";
@@ -20,7 +21,7 @@ import {
   readEndedCalls,
   readSettledCallsWithRecordings,
 } from "../../events/ended-calls";
-import { EVENT_CHANNELS, isOnOrAfter } from "../../events/event-channels";
+import { isOnOrAfter } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
 import type { ListenedSource } from "../../events/events";
 import {
@@ -292,7 +293,7 @@ export async function pollChannels(
   const filters = assignments.flatMap((s) => filtersOf(s));
   const reads = channelReadsIn(db);
   const t = clock().getTime();
-  const channels = (agentService.channels ?? EVENT_CHANNELS)
+  const channels = (agentService.channels ?? eventChannelsOf(db))
     .map((c) => ({
       c,
       last: reads.get(c.name),

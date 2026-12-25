@@ -29,6 +29,7 @@ import {
   meaningSinceCursorOf,
   parseMeaningSinceMap,
 } from "../../agent-service-reads/meaning-wait-reads";
+import { waitScheduleCursorOf } from "../../agent-service-reads/reminder-schedule";
 import type { WakeEventName } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
@@ -538,6 +539,7 @@ export function closeOpenAssignment(
   );
   giveBack(db, id);
   saveCursor(db, meaningSinceCursorOf(id), null);
+  saveCursor(db, waitScheduleCursorOf(id), null);
   endWhenIdle(
     db,
     s.agent_id,

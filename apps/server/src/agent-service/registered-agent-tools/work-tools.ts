@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import {
   assignmentForTurn,
   requestedWakeOf,
@@ -10,13 +11,11 @@ import { clock, SECOND } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { requestedWorkSince } from "../../core/settings";
-import {
-  CONVERSATION_RECORDED,
-  EVENT_CHANNELS,
-} from "../../events/event-channels";
+import { CONVERSATION_RECORDED } from "../../events/event-channels";
 import { PersonRef, slug } from "../../records/fields";
 import { GoalText } from "../../records/matter";
 import { QuietLine } from "../../records/registered-agent";
+import { MatterId } from "../../wire/matter-id";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import {
   clearWatchOf,
@@ -49,7 +48,7 @@ import {
 } from "../store/agent-service-writes";
 import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
-import { createMatter } from "./create-matter";
+import { createMatter, dropOwnMatter } from "./create-matter";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import {
   agentToolCapabilitiesOf,
@@ -74,7 +73,7 @@ export function workToolsOf(
   agentService: AgentService,
   id: string
 ): RegisteredAgentTool<z.ZodObject>[] {
-  const channels = agentService.channels ?? EVENT_CHANNELS;
+  const channels = agentService.channels ?? eventChannelsOf(agentService.db);
   const voice = channels.find((c) => c.event === CONVERSATION_RECORDED);
   const recordingWait =
     voice !== undefined && !voice.block()
@@ -122,7 +121,7 @@ export function workToolsOf(
         );
       },
       says: [
-        `Pause until a matching message, mail, arrival, payment, card answer, result (\`results\`) or fallback \`until\`. ${recordingWait} A separate \`waitId\` preserves other Matter waits. End each turn with this or \`finish_assignment\`; on long work, set \`doing\` and \`eta\`.`,
+        `Pause until a matching message, mail, arrival, payment, card answer, result (\`results\`), recurring \`schedule\` or fallback \`until\`. ${recordingWait} A separate \`waitId\` preserves other Matter waits. End each turn with this or \`finish_assignment\`; on long work, set \`doing\` and \`eta\`.`,
         [
           `Set what you wait for before you stop: \`events\` (filters on new messages, any one matching wakes you: \`person\`, \`channels\`, \`chat\`, \`from_me\` (omit for both his own and others'; \`true\` for only his, \`false\` for only others'), \`account\` (one of his mail addresses: mail that reached that account), \`is_group\` (group chats or 1:1 only), \`text_matches\`, a regular expression on the text, any case, 200 characters at most: keep it to plain words, such as`,
           "`zort|invitation`; `meaning` for what is said in any wording or language, may take a few minutes, not with payments or places, and combined with `person`/`chat`/`channels` both must hold; `after`/`before`, ISO, keep only events overlapping that window), `until` (in the future, up to 365 days ahead, ISO), `reason`. A card answer also wakes you, as does withdrawal when the draft's chat already has a reply (read the chat again).",
@@ -218,14 +217,19 @@ export function workToolsOf(
       allowedAgentRoles: ["worker"],
       input: z.object({
         asks: z.array(z.string().min(1)).min(1).optional(),
+        silent: z.boolean().optional(),
         text: z.string().trim().min(1).max(20_000),
+        update: z.boolean().optional(),
       }),
       name: "report_work_result",
       run: (result, s) =>
         reportWorkResult(agentService, s, result, () =>
           admitAssignmentCall(agentService, id, REPORTS_RESULT, s.id)
         ),
-      says: "Deliver the result of work the owner handed over (`ask.told`), once, written as the final answer he will read. It goes where the ask named: his Life thread with one push, the assignment it reports to, or both. Given several asks, one result may answer them all; to answer some first, name them in `asks` (their `ask.told` ids) and report the rest when done. Check it first. If it cannot be done, say what blocks it. A decision only he can make goes on a card first (`submit_request_for_owner`).",
+      says: [
+        "Deliver the result of handed work (`ask.told`) to his Life thread (or the assignment it reports to). Pass `silent: true` for no push, and `update: true` for follow-up or recurring posts after the first reply.",
+        "Given several asks, one result answers all; name `asks` to answer some first. With `update: true` after the initial reply, posts another entry in the same thread without reopening the ask. Check it first; decisions only he can make go on a card (`submit_request_for_owner`).",
+      ],
       turnRules: REPORTS_RESULT,
     }),
     registeredAgentTool({
@@ -262,6 +266,7 @@ export function workToolsOf(
       allowedAgentRoles: ["main", "worker"],
       input: z.object({
         ask: z.string().min(1).optional(),
+        attach: z.boolean().optional(),
         goal: GoalText.optional(),
         name: z.string().trim().min(1).max(160).optional(),
         people: z.array(PersonRef).max(12).optional(),
@@ -285,9 +290,24 @@ export function workToolsOf(
         return opened;
       },
       says: [
-        "Open a Matter, an outcome the owner asked for that Life follows over time; reuse an open one about the same outcome (`read_matters`). Authorized by his words: `said` (his exact words) or `ask` (an `ask.told` event id).",
+        "Open a Matter from his words (`said`, or worker `ask`); reuse an open one (`read_matters`). On a direct task, `attach: true` binds this assignment to it.",
         'A Matter shows on his phone with its steps, people and the agents working on it. Several asks about one outcome belong to one Matter. Give a short `name` and the `goal` (the outcome) when his words alone don\'t say it, as after a bare "yes". Repeating the same ask and `name` returns the Matter it opened; in the main session, one ask that needs several Matters gives each its own `name`. It starts no agent and changes no directory entry (`projects` and `people` only tag it).',
       ],
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["worker"],
+      input: z.object({
+        matter: MatterId,
+        reason: z.string().trim().min(1).max(300),
+      }),
+      name: "drop_own_matter",
+      run: (o, s, turn) => {
+        admitAssignmentCall(agentService, id, ENDS_WORK, s.id);
+        return dropOwnMatter(agentService, s, turn, o);
+      },
+      says: "Drop an open, step-less, non-protected Matter this assignment opened itself (e.g. opened by mistake), unbinding it if attached.",
+      turnRules: ENDS_WORK,
     }),
     registeredAgentTool({
       access: "read",

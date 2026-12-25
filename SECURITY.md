@@ -266,7 +266,10 @@ A card that asks him to pay (`doneSeenBy: "payment"`) makes Life read his paymen
 
 Since #2443 (the owner's yes of 6 Dec 2026), each with strictly less power than before: an agent's `create_matter` on
 the agent tool server replaced `promote` and one-off projects (it keeps his ask separate from the title and goal, never
-writes `truth/` and starts no agent); registered agents are runtime profiles with no project; one wake loop
+writes `truth/` and starts no agent; on his ruling of 25 Dec 2026, a worker on a direct task may `attach: true` to the
+Matter it opens, drop an open step-less non-protected non-owner-held Matter it opened itself via `drop_own_matter`, post
+silent or recurring `update: true` entries to its live owner-handed thread via `report_work_result`, set recurring
+wall-time `schedule` waits, and wait on `owner_day`); registered agents are runtime profiles with no project; one wake loop
 (`host/matters/matter-waits.ts`) tests matters' watches, handing facts only, and the wide net no longer wakes agents.
 Nothing new leaves the Mac.
 

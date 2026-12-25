@@ -314,6 +314,7 @@ const ROLE_TOOL_SERVERS: Record<
       "change_setting",
       "create_matter",
       "create_web_page_draft",
+      "drop_own_matter",
       "end_matter_steps",
       "finish_assignment",
       "keep_picture",
