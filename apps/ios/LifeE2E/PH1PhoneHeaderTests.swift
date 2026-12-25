@@ -10,6 +10,14 @@ import XCTest
     private var gear: XCUIElement { app.buttons["thread.settings"].firstMatch }
     private var pageGear: XCUIElement { app.buttons["pendant.settings"].firstMatch }
 
+    /// Xcode 27.3 adds `XCUIDevice.hinge` (`XCUIHinge`); hosted CI builds with Xcode 27.2, so look it up dynamically.
+    private static func deviceHinge() -> NSObject? {
+        guard XCUIDevice.shared.responds(to: NSSelectorFromString("hinge")) else { return nil }
+        return XCUIDevice.shared.value(forKey: "hinge") as? NSObject
+    }
+
+    private static func setHingeAngle(_ angle: CGFloat) { deviceHinge()?.setValue(angle, forKey: "angle") }
+
     private func open() {
         launch("H1", extraArguments: ["-fakePendant", "bluetoothOff", "-appearance", "Dark"])
         appears(gear, "Settings")
@@ -19,7 +27,7 @@ import XCTest
 
     internal func testThePillIsLevelWithTheTopButtons() throws {
         open()
-        try XCTSkipIf(XCUIDevice.shared.hinge != nil, "the Duo's pill has a place of its own")
+        try XCTSkipIf(Self.deviceHinge() != nil, "the Duo's pill has a place of its own")
         XCTAssertEqual(app.buttons[AID.sessionPill].frame.midY, gear.frame.midY, accuracy: 1)
     }
 
@@ -28,12 +36,12 @@ import XCTest
     /// Unfolded and upright, the Duo draws the top buttons above the safe area, where no touch reached them. The Pendant's
     /// gear is left alone: it stands in the corner where the simulator's tap opens Control Center.
     internal func testTheTopButtonsAnswerOnTheDuoUnfoldedUpright() throws {
-        guard let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("only the Duo unfolds") }
+        guard Self.deviceHinge() != nil else { throw XCTSkip("only the Duo unfolds") }
         addTeardownBlock { @MainActor in
             XCUIDevice.shared.orientation = .portrait
-            hinge.angle = 0
+            Self.setHingeAngle(0)
         }
-        hinge.angle = .pi
+        Self.setHingeAngle(.pi)
         XCUIDevice.shared.orientation = .landscapeLeft
         opensEachPageAndComesBack(tapsPendantGear: false)
     }
