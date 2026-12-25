@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,6 +41,7 @@ internal fun CallCard(
     fromMe: Boolean,
     time: String,
     network: String,
+    isFlashed: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val brand = Brand.current
@@ -66,6 +68,7 @@ internal fun CallCard(
             Modifier
                 .clip(RoundedCornerShape(18.dp))
                 .background(bubbleBrush)
+                .background(if (isFlashed) brand.ai.copy(alpha = 0.25f) else Color.Transparent)
                 .clearAndSetSemantics { contentDescription = shown.accessibilityLabel }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

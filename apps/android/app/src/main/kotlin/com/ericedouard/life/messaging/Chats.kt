@@ -18,6 +18,7 @@ import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.PICTURES_AT_ONCE
 import com.ericedouard.life.connector.ReadReceipt
 import com.ericedouard.life.connector.ReadTo

@@ -5,12 +5,18 @@ import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatPicture
 import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.connector.FakeLife
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.ListedNetwork
+import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.NetworkReach
 import com.ericedouard.life.connector.PageChat
 import java.time.Instant
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -147,5 +153,70 @@ class MessagingDriftAM9aTest {
         // List missing head network -> falls back to page reach even when list is newer.
         val missingInList = effectiveNetworkReach("whatsapp", mergedChat, older, emptyList(), newer)!!
         assertEquals("ready", missingInList.state)
+    }
+
+    /** #5339 — `Chats.networksForReach` resolves open-page reach even before the chat list loads (`list.newest == null`). */
+    @Test fun chatsNetworksForReachHandlesPreListLoadAndFresherPage() = runBlocking {
+        FakeLife().use { life ->
+            val store = FakeLife.Memory(life.pair())
+            val client = MCPClient(store)
+            val chats = Chats(api = { store.held?.let { LifeAPI(client, it.pairingId) } }, keptByPerson = { true })
+            val target = ChatTarget(person = "person_123")
+            val pageJson = """
+                {
+                  "chat": {
+                    "person": "person_123",
+                    "name": "Ana",
+                    "isGroup": false,
+                    "members": 2,
+                    "merged": [
+                      {"ref": "chat:whatsapp|p1", "last": {"id": "m1", "at": "2026-12-25T10:05:00Z"}},
+                      {"ref": "chat:telegram|p1", "last": {"id": "m2", "at": "2026-12-25T10:00:00Z"}}
+                    ],
+                    "networkReach": {"state": "ready", "reads": true}
+                  },
+                  "messages": [],
+                  "isStart": true
+                }
+            """.trimIndent()
+            val listJson = """
+                {
+                  "version": "v1",
+                  "chats": [],
+                  "networkReach": [
+                    {"source": "whatsapp", "label": "WhatsApp", "state": "down", "why": "Disconnected"},
+                    {"source": "telegram", "label": "Telegram", "state": "down", "why": "Disconnected"}
+                  ],
+                  "owner": {"sendsFromHere": true}
+                }
+            """.trimIndent()
+            life.answer = { tool -> if (tool == "read_messaging_chat_page") pageJson else listJson }
+
+            // Pre-list-load (`list.newest == null`): head network resolves from page reach.
+            assertNull(chats.list.newest)
+            val page = chats.page(target)
+            page.open()
+            assertNotNull(page.chat)
+            assertNull(chats.list.newest)
+
+            val preListHead = chats.networksForReach(target, "whatsapp")!!
+            assertEquals("ready", preListHead.firstOrNull { it.source == "whatsapp" }?.state)
+            assertTrue(MessagingReach.canSend(false, sendsFromHere = null, preListHead, "whatsapp"))
+            assertTrue(MessagingReach.canSendDraft(false, sendsFromHere = null, preListHead, "whatsapp"))
+            assertNull("Non-head member stays null while list is unread", chats.networksForReach(target, "telegram"))
+
+            // Load stale list, then refresh page so page.loadedAt > list.loadedAt.
+            assertTrue(chats.list.refresh())
+            assertNotNull(chats.list.newest)
+            delay(20)
+            page.refresh()
+
+            val afterFresherPage = chats.networksForReach(target, "whatsapp")!!
+            assertEquals("ready", afterFresherPage.firstOrNull { it.source == "whatsapp" }?.state)
+            assertEquals("down", afterFresherPage.firstOrNull { it.source == "telegram" }?.state)
+            assertTrue(MessagingReach.canSend(false, sendsFromHere = true, afterFresherPage, "whatsapp"))
+            assertFalse(MessagingReach.canSend(false, sendsFromHere = true, afterFresherPage, "telegram"))
+            assertEquals(chats.list.newest?.networks, chats.networksForReach(target, null))
+        }
     }
 }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -49,7 +48,6 @@ import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
