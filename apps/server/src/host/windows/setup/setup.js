@@ -152,6 +152,15 @@ const S = /** @type {SetupPageState} */ (/** @type {unknown} */ (setupState));
  * @param {((line: string) => void) | undefined} onLine
  * @param {AbortSignal | undefined} signal */
 function command(args, input, onLine, signal) {
+  if (S.unloading === true) {
+    return Promise.resolve({
+      aborted: true,
+      code: -1,
+      error: "Cancelled.",
+      lines: [],
+      out: "",
+    });
+  }
   // Each command's stream belongs to the page it started on: leaving that page (or the tab) aborts it, so a stream the
   // page no longer shows never holds one of the browser's few connections to this host.
   const own = new AbortController();
@@ -1041,6 +1050,9 @@ async function start() {
       .then((reply) => (reply.ok ? reply.text() : ""))
       .catch(() => ""),
   ]);
+  if (S.unloading === true) {
+    return;
+  }
   S.markSvg = drawnMark;
   S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
   if (

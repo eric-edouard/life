@@ -545,6 +545,9 @@ const createCommandStream = (opts: {
         }
       };
       try {
+        if (!isKept && opts.reqSignal.aborted) {
+          return;
+        }
         await (isKept
           ? opts.turns(command, () =>
               runStreamedCommand({
