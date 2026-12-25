@@ -43,8 +43,8 @@ const LARGE = { height: 1440, width: 2560 };
 const STEP_MS = 90_000;
 /** The pairing step's "Skip, pair later" shows after 3 minutes (`PAIR_LATE_MS`). */
 const PAIR_LATE_MS = 200_000;
-/** The longest entrance a step plays, and the pause for a resize to lay out. */
-const ENTRANCE_MS = 2000;
+/** The longest entrance a step plays (`.found .life` finishes at 3.1 s), and the pause for a resize to lay out. */
+const ENTRANCE_MS = 4000;
 const LAYOUT_MS = 300;
 /** Long enough for a step's clock (it ticks every second) to move. */
 const CLOCK_MS = 2200;
