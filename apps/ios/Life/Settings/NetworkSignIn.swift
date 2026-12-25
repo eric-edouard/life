@@ -71,8 +71,8 @@ struct NetworkSignIn: View {
         VStack(spacing: Metrics.Spacing.l) {
             MessagingOutOfReach()
             NetworkSignInLook(
-                source: source, label: label, stage: stage, values: $values, isCopied: isCopied,
-                isOutOfReach: life.isOutOfReach, act: act
+                source: source, label: label, appearance: integration?.appearance, stage: stage, values: $values,
+                isCopied: isCopied, isOutOfReach: life.isOutOfReach, act: act
             ) { flow in
                 values = [:]
                 store?.start(flow: flow)
@@ -117,6 +117,7 @@ struct NetworkSignIn: View {
 private struct NetworkSignInLook: View {
     let source: String
     let label: String
+    var appearance: IntegrationAppearance?
     let stage: NetworkSignInStage
     @Binding var values: [String: String]
     var isCopied = false
@@ -139,7 +140,7 @@ private struct NetworkSignInLook: View {
                 canAct: isFilled && (stage.act == .close || !isOutOfReach), id: AID.finishAct, act: act
             ) {
                 NetworkSignInPicture(
-                    source: source, label: label, link: stage.link, appearance: integration?.appearance)
+                    source: source, label: label, link: stage.link, appearance: appearance)
             } extra: {
                 content
             }
