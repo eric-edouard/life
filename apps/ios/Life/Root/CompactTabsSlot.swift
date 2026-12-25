@@ -43,18 +43,17 @@ struct CompactTabsSlot: View {
                     endPoint: .top
                 )
                 .frame(height: height + gap + homeIndicatorRoom + Metrics.Spacing.xxl + Metrics.Spacing.l)
-                .padding(.bottom, -homeIndicatorRoom)
+                .padding(.bottom, -(height + homeIndicatorRoom))
                 .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: isKept ? height + gap : 0, alignment: .bottom)
+        // `TabPager` reserves the tab bar's bottom safe area monotonically via `max(tabsRoom, keyboardAboveHome)`;
+        // this slot only adds any extra `gap` and draws the bottom scrim + `ScrollEdgePocket` with zero height jump.
+        .frame(height: isKept ? gap : 0, alignment: .bottom)
         .zIndex(-1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        // Drop tab room immediately when the keyboard rises so UIKeyboardLayoutGuide lifts the composer
-        // monotonically with zero overshoot/bounce; animate smoothly when returning.
-        .motion(isKept ? Motion.keyboard : nil, value: isKept)
         .onChange(of: isKept, initial: true) { wasShown = isKept }
     }
 }
