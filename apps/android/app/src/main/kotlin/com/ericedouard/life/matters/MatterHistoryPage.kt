@@ -51,7 +51,7 @@ import com.ericedouard.life.ui.RowWords
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.headline
 import com.ericedouard.life.ui.small
-import com.ericedouard.life.voice.PlaybackState
+import com.ericedouard.life.voice.PlaybackStore
 import com.ericedouard.life.voice.ReadAlongPlayButton
 import com.ericedouard.life.voice.ReadAlongSource
 import com.ericedouard.life.voice.RecordingPlayCoordinator
@@ -71,7 +71,7 @@ internal fun MatterHistoryContent(
     matter: Matter?,
     entries: List<ThreadEntry>,
     waitsFor: (ThreadEntry) -> String,
-    playback: PlaybackState,
+    playback: PlaybackStore,
     recordingPlay: RecordingPlayCoordinator,
     pairingId: () -> String?,
     onOpenRef: (String) -> Unit,
@@ -106,7 +106,7 @@ private fun HistoryRow(
     shownDay: RowDay?,
     hasDays: Boolean,
     waitsFor: (ThreadEntry) -> String,
-    playback: PlaybackState,
+    playback: PlaybackStore,
     recordingPlay: RecordingPlayCoordinator,
     pairingId: () -> String?,
     onOpenRef: (String) -> Unit,
@@ -191,7 +191,7 @@ private fun HistoryRow(
 private fun HistorySource(
     source: Matter.Source,
     about: String,
-    playback: PlaybackState,
+    playback: PlaybackStore,
     coordinator: RecordingPlayCoordinator,
     pairingId: () -> String?,
     onClick: () -> Unit,
