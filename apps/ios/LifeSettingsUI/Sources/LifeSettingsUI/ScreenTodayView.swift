@@ -132,10 +132,8 @@ public struct ScreenTodayView<Icon: View>: View {
                     _, mark in
                     HStack(spacing: look.medium) {
                         icon(mark.app, mark.appName, look.titleIcon)
-                        Text(mark.title.isEmpty ? mark.appName : mark.title).lineLimit(
-                            typeSize.isAccessibilitySize ? 3 : 1
-                        )
-                        .foregroundStyle(theme.fg)
+                        Text(mark.title.isEmpty ? mark.appName : mark.title).lineLimit(titleLines)
+                            .foregroundStyle(theme.fg)
                         Spacer(minLength: 0)
                         Text(mark.at, format: .dateTime.hour().minute()).monospacedDigit().foregroundStyle(theme.muted)
                             .fixedSize()
@@ -182,6 +180,10 @@ public struct ScreenTodayView<Icon: View>: View {
         }
     }
 
+    /// A list of windows and a grid of apps keep their shape at ordinary sizes, and give large text its room.
+    private var titleLines: Int { typeSize.isAccessibilitySize ? 3 : 1 }
+    private var nameLines: Int { typeSize.isAccessibilitySize ? 2 : 1 }
+
     /// Titles listed before "Show all": enough to recognise what goes, with the button still in view.
     private static var shown: Int { 6 }
 
@@ -205,6 +207,7 @@ public struct ScreenTodayView<Icon: View>: View {
                                 if app.isExcluded {
                                     Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
                                         .foregroundStyle(theme.bg, theme.fg)
+                                        .accessibilityHidden(true)
                                 }
                             }
                             .opacity(store.saving == app.id ? 0.5 : 1)
@@ -212,7 +215,7 @@ public struct ScreenTodayView<Icon: View>: View {
                     .accessibilityHint(app.isExcluded ? "Life reads it again" : "Life stops reading it")
                 }
                 tile(name: "Other app", state: nil, act: excludeOther) {
-                    Image(systemName: "plus").font(look.strong).foregroundStyle(theme.fg)
+                    Image(systemName: "plus").accessibilityHidden(true).font(look.strong).foregroundStyle(theme.fg)
                         .frame(width: look.icon, height: look.icon)
                         .background(
                             theme.tint, in: RoundedRectangle(cornerRadius: look.icon * 0.27, style: .continuous))
@@ -233,7 +236,7 @@ public struct ScreenTodayView<Icon: View>: View {
             VStack(spacing: look.tight) {
                 picture().padding(.bottom, look.tight)
                 Text(name).font(look.caption).foregroundStyle(state == nil ? theme.fg : theme.muted)
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    .lineLimit(nameLines)
                 if let state { Text(state).font(look.caption).foregroundStyle(theme.muted) }
             }
             .frame(maxWidth: .infinity, alignment: .top)
@@ -281,6 +284,7 @@ private struct ScreenDayStrip: View {
     /// One mark's room on the narrowest page: windows closer than that share one.
     private static let places = 56
     private static let height: CGFloat = 74
+    private static let line: CGFloat = 4
     private static let mark = CGSize(width: 6, height: 56)
 
     private struct Drawn: Identifiable {
@@ -303,7 +307,7 @@ private struct ScreenDayStrip: View {
             GeometryReader { space in
                 let width = space.size.width - Self.mark.width
                 ZStack(alignment: .leading) {
-                    Capsule().fill(theme.tint).frame(height: 4)
+                    Capsule().fill(theme.tint).frame(height: Self.line)
                     if let start {
                         let from = strip.place(of: start) * width
                         RoundedRectangle(cornerRadius: look.medium, style: .continuous).fill(theme.tint)

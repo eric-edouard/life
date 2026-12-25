@@ -17,7 +17,10 @@ import com.ericedouard.life.settings.ai.AiUsageArea
 import com.ericedouard.life.settings.networks.ChatFiltersContent
 import com.ericedouard.life.settings.networks.ChatFiltersRow
 import com.ericedouard.life.settings.phone.ComputerArea
+import com.ericedouard.life.settings.phone.COMPUTER_SCREEN_STEP
 import com.ericedouard.life.settings.phone.ComputerSleep
+import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.phone.ComputerSystem
 import com.ericedouard.life.settings.phone.RememberedScreenContent
 import com.ericedouard.life.settings.phone.RememberedScreenRow
 import com.ericedouard.life.settings.privacy.ConnectedAppsRows
@@ -102,7 +105,14 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, "Voice recognition", "Does Life know your voice?", SettingsAsk.of(SettingsArea.Pendant)) { VoiceRecognitionRows(app, it) }
     SettingsPath.ComputerSleep -> SettingsFrame(app, "Computer sleep", "When can it sleep?", SettingsAsk.of(SettingsArea.Computer)) { SleepRows(app, it) }
     SettingsPath.RememberedScreen ->
-        SettingsFrame(app, "Remember the screen", "Find anything you saw on your computer.", SettingsAsk.of(SettingsArea.Computer)) { RememberedScreenContent(app, it) }
+        SettingsFrame(app, "Remember the screen", "Find anything you saw on your computer.", SettingsAsk.of(SettingsArea.Computer)) {
+            RememberedScreenContent(
+                it, app.store.settingsModel, app.store.screenToday,
+                computer = if (ComputerSystem.of(app.hostUpdates.status?.platform) == ComputerSystem.Windows) "PC" else "Mac",
+                isOff = app.isLifeReached == false,
+                excludeOther = { app.openSettings(SettingsOpening(listOf(SettingsPath.Value(SettingsMap.EXCLUDED_APPS)))) },
+            ) { OnComputer(app, COMPUTER_SCREEN_STEP, "Allow", isPrimary = true) }
+        }
     SettingsPath.ComputerSetup ->
         SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) {
             SetupRows(app, it)
@@ -179,7 +189,10 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             SettingsRow("Computer sleep", sleep.line, isFlagged = sleep.needsSetup) { app.pages.open(SettingsPathPage(SettingsPath.ComputerSleep)) }
             WhileInFront { app.hostUpdates.refresh() }
             SettingsRow(app, SettingsPath.Updates, "Updates", app.hostUpdates.summary, isFlagged = app.hostUpdates.hasFailed)
-            RememberedScreenRow(app, view)
+            RememberedScreenRow(
+                view, model, app.store.screenToday,
+                open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
+            ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
             lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
         SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))

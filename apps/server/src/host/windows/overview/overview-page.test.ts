@@ -80,7 +80,7 @@ const setup = serveSetup(
     }
     if (args[1] === "today") {
       // The command prints its answer over several lines.
-      for (const line of (JSON.stringify(host.today, null, 2) ?? "").split(
+      for (const line of JSON.stringify(host.today ?? {}, null, 2).split(
         "\n"
       )) {
         onLine(line);
@@ -1273,7 +1273,7 @@ inBrowser(
     expect(await page.locator(".seen.going").count()).toBe(3);
     expect(
       await wordsOf(page.locator("ul.going li > span:nth-child(2)"))
-    ).toEqual(DAY.slice(0, 3).map(([, , title]) => title));
+    ).toEqual(DAY.slice(0, 3).map((mark) => mark[2]));
     await capture(page, "screen-forget");
 
     // No answer: said, and tried again. Then they are gone.

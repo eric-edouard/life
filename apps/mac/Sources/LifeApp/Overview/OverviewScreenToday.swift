@@ -65,11 +65,15 @@ struct OverviewScreenToday: View {
         .environment(\.settingsTheme, MacSettingsView.theme)
         .alert("Exclude an app", isPresented: $isNaming) {
             TextField("Its name", text: $name)
-            Button("Exclude") { Task { [name] in await store.exclude(name) } }
+            Button("Exclude", action: exclude)
             Button("Cancel", role: .cancel) { name = "" }
         } message: {
             Text("From now on. What’s already there stays.")
         }
+    }
+
+    private func exclude() {
+        Task { [name] in await store.exclude(name) }
     }
 
     private func round(_ symbol: String, _ label: String, act: @escaping () -> Void) -> some View {

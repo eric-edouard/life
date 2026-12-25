@@ -87,7 +87,8 @@ struct SettingsPageView: View {
         case .reconnectNetwork(let source, let label): NetworkSignIn(source: source, label: label)
         case .chatFilter(let id): ChatFilterPage(id: id)
         case .computerSleep: ComputerSleepPage()
-        case .rememberedScreen: RememberedScreenPage()
+        case .rememberedScreen:
+            RememberedScreenPage(way: life.screenTodayWay, held: life.screenTodayStore.value)
         case .connectionAndSetup: ConnectionAndSetupPage()
         case .computerSetup: ComputerSetupPage()
         case .messagingNetworks: MessagingNetworksPage()

@@ -56,7 +56,10 @@ struct RememberedScreenRow: View {
 /// One level down: today as marks on his day, a time to forget, and the apps he excludes. The computer's own panel draws
 /// the same (`ScreenTodayView`).
 struct RememberedScreenPage: View {
-    @Environment(LifeStore.self) private var life
+    /// How this phone reads and changes it, and what is already held.
+    let way: ScreenTodayStore.Way
+    let held: ScreenToday?
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OutsideThreadDoor.self) private var door
@@ -98,7 +101,7 @@ struct RememberedScreenPage: View {
                     ScreenTodayView(
                         store: store, look: look,
                         computer: hostUpdates.status?.platform == .windows ? "PC" : "Mac",
-                        isQuiet: !screen.isOn || screen.needsHim || screen.isWaiting, isOff: life.isOutOfReach,
+                        isQuiet: !screen.isOn || screen.needsHim || screen.isWaiting, isOff: reachability.isOutOfReach,
                         excludeOther: { door.openSettings(.value(SettingsMap.excludedApps), zoom: .system) },
                         icon: { ScreenAppIcon(app: $0, name: $1, size: $2) }
                     )
@@ -111,32 +114,12 @@ struct RememberedScreenPage: View {
 
     /// Once a minute while this page is in front: the day moves no faster than that.
     private func follow() async {
-        let store = store ?? ScreenTodayStore(way: way, today: life.screenTodayStore.value)
+        let store = store ?? ScreenTodayStore(way: way, today: held)
         self.store = store
-        await life.refreshSettings()
         while !Task.isCancelled {
             await store.read()
             do { try await Task.sleep(for: .seconds(60)) } catch { return }
         }
-    }
-
-    private var way: ScreenTodayStore.Way {
-        ScreenTodayStore.Way(
-            read: { [life] in await life.rereadScreenToday() },
-            forget: { [life] from, to in
-                // Life refuses a time still to come, and a phone's clock can be a little ahead of the computer's.
-                await life.forgetScreen(
-                    from: from, to: max(from.addingTimeInterval(1), to.addingTimeInterval(-2)),
-                    said: "Forget recent screen")
-            },
-            exclude: { [life] name, isExcluded in
-                guard let setting = life.settings.value?.setting(SettingsMap.excludedApps) else {
-                    return "Your computer didn’t answer. Try again."
-                }
-                return await life.changeSetting(setting, confirmed: false) { held in
-                    held.with(.string(name), isIn: isExcluded)
-                }.refusal
-            })
     }
 }
 

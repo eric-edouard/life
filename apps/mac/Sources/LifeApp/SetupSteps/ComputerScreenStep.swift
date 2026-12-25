@@ -20,8 +20,12 @@ struct ComputerScreenStep: View {
         }
         .task { await setup.enterScreen() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await setup.readScreenAccess() }
+            readAgain()
         }
+    }
+
+    private func readAgain() {
+        Task { await setup.readScreenAccess() }
     }
 
     @ViewBuilder private var content: some View {

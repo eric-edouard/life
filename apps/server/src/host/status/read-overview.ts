@@ -468,9 +468,9 @@ export const OVERVIEW_READS = {
     if (ok) {
       return undefined;
     }
-    return language
-      ? languageNameOf(baseLanguageOf(language))
-      : "your language";
+    return language === undefined
+      ? "your language"
+      : languageNameOf(baseLanguageOf(language));
   },
   engines: readReadyEngines,
   /** Whose hold it is, read with whether there is one: apart, a hold just lifted would be blamed on another app. */

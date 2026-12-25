@@ -85,7 +85,7 @@ async function open({
       );
     } else if (args[1] === "install-ocr") {
       pc.ran.push(line);
-      if (install?.code) {
+      if (install?.code !== undefined) {
         return route.fulfill({ body: `exit: ${install.code}\n` });
       }
       out = JSON.stringify({ status: install?.status ?? "installed" });
@@ -137,9 +137,7 @@ test.skipIf(!browser)(
     await shot(page, "1-find");
     await go(page, "Turn it on").click();
     await title(page, CALLS);
-    expect(pc.ran).toEqual([
-      "settings set screen.remembersWords true --setup",
-    ]);
+    expect(pc.ran).toEqual(["settings set screen.remembersWords true --setup"]);
     await shot(page, "2-calls");
     await go(page, "Turn it on").click();
     await title(page, PHONE);

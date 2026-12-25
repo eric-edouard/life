@@ -45,7 +45,7 @@ internal final class FakeOverview {
             "apps": apps, "count": marks.count, "from": now.addingTimeInterval(-8 * 3600).ISO8601Format(),
             "marks": marks,
         ]
-        return String(decoding: try JSONSerialization.data(withJSONObject: whole), as: UTF8.self)
+        return try #require(String(bytes: JSONSerialization.data(withJSONObject: whole), encoding: .utf8))
     }
 
     internal var overview: Result<OverviewState, HelperReadFailure>

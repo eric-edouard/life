@@ -47,15 +47,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
-import com.ericedouard.life.settings.OnComputer
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.RowButton
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
-import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
@@ -77,29 +74,30 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
 
 private const val TITLE = "Remember the screen"
-private const val NAME = "computer_screen"
+internal const val COMPUTER_SCREEN_STEP = "computer_screen"
 /** Titles listed before "Show all": enough to recognise what goes, with the button still in view. */
 private const val SHOWN = 6
 
 /** Read again once a minute while in front: the day moves no faster than that. */
 @Composable
-private fun FollowsToday(app: App) = WhileInFront {
+private fun FollowsToday(model: ScreenTodayModel) = WhileInFront {
     while (true) {
-        app.store.screenToday.read()
+        model.read()
         delay(60_000L)
     }
 }
 
-/** Remember the screen on Computer's page: its switch, what it read today, and the way to its page. */
+/** Remember the screen on Computer's page: its switch, what it read today, and the way to its page. `allow` asks his
+ * computer for what it still needs, until it calls back. */
 @Composable
-internal fun RememberedScreenRow(app: App, view: SettingsView) {
+internal fun RememberedScreenRow(
+    view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, open: () -> Unit, allow: @Composable (close: () -> Unit) -> Unit,
+) {
     val setting = view.setting(SettingsMap.REMEMBERS_SCREEN) ?: return
-    val model = app.store.settingsModel
-    val shown = model.shown(setting)
-    FollowsToday(app)
-    val screen = RememberedScreen.of(view, app.store.screenToday.today?.count, model::shown)
+    val shown = settings.shown(setting)
+    FollowsToday(model)
+    val screen = RememberedScreen.of(view, model.today?.count, settings::shown)
     var isAllowing by remember { mutableStateOf(false) }
-    val open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) }
     PlainRow(
         TITLE, if (isEditableInRow(setting, shown)) screen.line else "Unknown",
         Modifier.clickable(role = Role.Button, onClick = open), isFlagged = screen.needsHim,
@@ -108,7 +106,7 @@ internal fun RememberedScreenRow(app: App, view: SettingsView) {
                 if (screen.needsHim) RowButton("Allow", TITLE) { isAllowing = true }
                 if (isEditableInRow(setting, shown)) {
                     Switch(
-                        shown?.isOn == true, { model.change(setting, JsonPrimitive(it)) },
+                        shown?.isOn == true, { settings.change(setting, JsonPrimitive(it)) },
                         Modifier.semantics { contentDescription = TITLE },
                         colors = SwitchDefaults.colors(uncheckedTrackColor = Brand.current.tint, uncheckedBorderColor = Color.Transparent),
                     )
@@ -116,19 +114,19 @@ internal fun RememberedScreenRow(app: App, view: SettingsView) {
             }
         },
     )
-    model.refusal(setting.key)?.let { Said(it, isProblem = true) }
-    if (isAllowing) ComputerStepSheet(app, NAME, opensAtOnce = true) { isAllowing = false }
+    settings.refusal(setting.key)?.let { Said(it, isProblem = true) }
+    if (isAllowing) allow { isAllowing = false }
 }
 
 /** One level down: today as marks on his day, a time to forget, and the apps he excludes (the iPhone's
  * `RememberedScreenPage`). */
 @Composable
-internal fun RememberedScreenContent(app: App, view: SettingsView) {
-    val settings = app.store.settingsModel
-    val model = app.store.screenToday
-    val computer = if (ComputerSystem.of(app.hostUpdates.status?.platform) == ComputerSystem.Windows) "PC" else "Mac"
+internal fun RememberedScreenContent(
+    view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, computer: String, isOff: Boolean,
+    excludeOther: () -> Unit, allow: @Composable () -> Unit,
+) {
     val screen = RememberedScreen.of(view, model.today?.count, settings::shown)
-    FollowsToday(app)
+    FollowsToday(model)
     DisposableEffect(model) { onDispose { model.leave() } }
 
     view.setting(SettingsMap.REMEMBERS_SCREEN)?.let { setting ->
@@ -143,23 +141,22 @@ internal fun RememberedScreenContent(app: App, view: SettingsView) {
         settings.refusal(setting.key)?.let { Said(it, isProblem = true) }
         if (screen.needsHim || screen.isWaiting) {
             Said("Nothing new is remembered until then. What’s there stays.")
-            if (screen.needsHim) OnComputer(app, NAME, "Allow", isPrimary = true)
+            if (screen.needsHim) allow()
         }
     }
     val today = model.today
     if (today == null) {
-        if (model.isAway || app.isLifeReached == false) {
+        if (model.isAway || isOff) {
             Said("Your $computer isn’t answering. This page fills in by itself when it’s back.")
         } else {
             Said("One moment")
         }
         return
     }
-    val isOff = app.isLifeReached == false
     DayStrip(today, model, isQuiet = !screen.isOn || screen.needsHim || screen.isWaiting)
     if (today.marks.isEmpty()) Said("Each window you use leaves a mark here.")
     if (today.marks.isNotEmpty() || model.forgetting == ScreenTodayModel.Forgetting.Done) Forget(model, computer, isOff)
-    Apps(app, today, model, isOff)
+    Apps(today, model, isOff, excludeOther)
     SettingsHeading("Always skipped")
     Said(
         "Password managers and private windows." +
@@ -289,7 +286,7 @@ private fun Going(mark: ScreenToday.Mark, time: String) {
 }
 
 @Composable
-private fun Apps(app: App, today: ScreenToday, model: ScreenTodayModel, isOff: Boolean) {
+private fun Apps(today: ScreenToday, model: ScreenTodayModel, isOff: Boolean, excludeOther: () -> Unit) {
     val isOn = model.saving == null && !isOff
     SettingsHeading("Apps Life reads")
     val tiles: List<@Composable (Modifier) -> Unit> =
@@ -300,9 +297,7 @@ private fun Apps(app: App, today: ScreenToday, model: ScreenTodayModel, isOff: B
                 }
             }
         } + { modifier ->
-            AppTile("Other app", null, "Exclude", isOn, modifier, {
-                app.openSettings(SettingsOpening(listOf(SettingsPath.Value(SettingsMap.EXCLUDED_APPS))))
-            }) { AppLetter("+", 48) }
+            AppTile("Other app", null, "Exclude", isOn, modifier, excludeOther) { AppLetter("+", 48) }
         }
     Column(Modifier.inset.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
         val columns = if (isLargeText) 2 else 4

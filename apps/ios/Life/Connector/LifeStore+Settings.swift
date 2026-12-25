@@ -1,6 +1,7 @@
 import Foundation
 import LifeNavigation
 import LifeReadState
+import LifeSettingsCore
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -189,6 +190,32 @@ extension LifeStore {
     /// His Delete of an instruction, `said` the line's own words. Nil when done, else why not.
     func deleteInstruction(_ id: String, said: String) async -> String? {
         await write({ try await $0.deleteInstruction(id, said: said) }) { await self.refreshInstructions() }
+    }
+
+    /// Today's screen on his computer, for its page in Settings.
+    var screenTodayWay: ScreenTodayStore.Way {
+        ScreenTodayStore.Way(
+            read: { [self] in
+                // Its switch and whether his computer still has to allow it move with it.
+                async let settings: Void = refreshSettings()
+                let today = await rereadScreenToday()
+                await settings
+                return today
+            },
+            forget: { [self] from, to in
+                // Life refuses a time still to come, and a phone's clock can be a little ahead of the computer's.
+                await forgetScreen(
+                    from: from, to: max(from.addingTimeInterval(1), to.addingTimeInterval(-2)),
+                    said: "Forget recent screen")
+            },
+            exclude: { [self] name, isExcluded in
+                guard let setting = settings.value?.setting(SettingsMap.excludedApps) else {
+                    return "Your computer didn’t answer. Try again."
+                }
+                return await changeSetting(setting, confirmed: false) { held in
+                    held.with(.string(name), isIn: isExcluded)
+                }.refusal
+            })
     }
 
     /// His Forget of what his computer's screen showed between two instants, `said` the button's words. False when Life

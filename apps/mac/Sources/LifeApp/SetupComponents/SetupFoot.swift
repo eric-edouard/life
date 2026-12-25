@@ -58,13 +58,17 @@ struct SetupFoot: View {
             }
             // macOS still keeps the screen: the only ways on are "Not now" and its pane again.
             if setup.step == .computerScreen, setup.refusedPart == .screen {
-                Chip(words: "Open again") { Task { await setup.ask(.screen) } }
+                Chip(words: "Open again", act: openScreenAgain)
             }
             if let answer {
                 Button(answer, action: act).buttonStyle(CreamButton()).disabled(!isAnswerOn)
             }
         }
         .padding(.top, Brand.Spacing.m)
+    }
+
+    private func openScreenAgain() {
+        Task { await setup.ask(.screen) }
     }
 
     private func leaveScreenOff() {
