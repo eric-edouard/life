@@ -21,6 +21,8 @@ export interface Input {
   ownerTitle: string | null;
   // The owner's other people, whom an unnamed speaker may turn out to be.
   people: { aliases: string[]; id: string; name: string }[];
+  // Each token of an automatically recognized (not owner-confirmed) voice, to its transcript speaker.
+  recognized: Map<string, { jobId: string; speakerLabel: string }>;
   refs: TurnRef[];
   // What the legend says of each speaker token: "the owner", a person's name, or not
   // identified yet.
@@ -40,29 +42,43 @@ function tokenize(
   const byKey = new Map<string, string>();
   const speakers = new Map<string, string>();
   const unnamed: Input["unnamed"] = new Map();
-  const legend = (person: { id: string; name: string } | null) => {
+  const recognized: Input["recognized"] = new Map();
+  const legend = (
+    person: { id: string; name: string } | null,
+    isRecognized: boolean
+  ) => {
     if (!person) {
       return "not identified yet";
     }
-    return person.id === ownerId ? "the owner" : JSON.stringify(person.name);
+    if (person.id === ownerId) {
+      return "the owner";
+    }
+    return isRecognized
+      ? `${JSON.stringify(person.name)} (voice match)`
+      : JSON.stringify(person.name);
   };
   const turnTokens = turns.map((t) => {
     if (!t.speakerLabel) {
       return "someone";
     }
     const voice = { jobId: t.ref.jobId, speakerLabel: t.speakerLabel };
-    const key = t.person ? `person ${t.person.id}` : voiceOf(voice);
+    const isRecognized =
+      t.person !== null && t.person.id !== ownerId && t.basis === "recognized";
+    const key =
+      t.person && !isRecognized ? `person ${t.person.id}` : voiceOf(voice);
     const token = byKey.get(key) ?? `S${byKey.size + 1}`;
     if (!byKey.has(key)) {
       byKey.set(key, token);
-      speakers.set(token, legend(t.person));
+      speakers.set(token, legend(t.person, isRecognized));
     }
     if (!t.person) {
       unnamed.set(token, voice);
+    } else if (isRecognized) {
+      recognized.set(token, voice);
     }
     return token;
   });
-  return { speakers, turnTokens, unnamed };
+  return { recognized, speakers, turnTokens, unnamed };
 }
 
 // The conversation's transcript as numbered turns: those before the first job still being
@@ -84,7 +100,10 @@ export function loadInput(db: Db, conversationId: string): Input | null {
   }
   const everyone = readPeopleByName(db);
   const owner = everyone.find((p) => p.isOwner);
-  const { speakers, turnTokens, unnamed } = tokenize(heard, owner?.id ?? null);
+  const { recognized, speakers, turnTokens, unnamed } = tokenize(
+    heard,
+    owner?.id ?? null
+  );
   return {
     languages: loaded.languages,
     owner: owner ?? null,
@@ -92,6 +111,7 @@ export function loadInput(db: Db, conversationId: string): Input | null {
     people: everyone
       .filter((p) => !p.isOwner)
       .map((p) => ({ aliases: p.aliases, id: p.id, name: p.name })),
+    recognized,
     refs: heard.map((t) => t.ref),
     speakers,
     turns: heard.map((t, id) => ({

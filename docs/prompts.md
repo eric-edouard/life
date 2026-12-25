@@ -445,7 +445,7 @@ Return `{ "hits": [] }` when nothing matches.
 |---|---|---|
 | [memory-conversation-summary](#memory-conversation-summary) | v2 | Night step `conversation summaries`, for each conversation recorded in person. |
 | [memory-day-record](#memory-day-record) | v2 | Night step `day records`, for each closed day. |
-| [memory-episodes](#memory-episodes) | v12 | Night step `episodes`, over the units new since its cursor. |
+| [memory-episodes](#memory-episodes) | v13 | Night step `episodes`, over the units new since its cursor. |
 | [memory-extract](#memory-extract) | v12 | Night step `extract`, after episodes. |
 | [memory-learned-skills](#memory-learned-skills) | v1 | Night step `learned skills`, at most one bounded tool-free call when new owner feedback exists (`learnSkills`, `memory/observer/learn-skills-writer.ts`). |
 | [memory-pages](#memory-pages) | v6 | Night step `pages`, for each page with new observations. |
@@ -568,9 +568,9 @@ The user message is one JSON object:
 
 | | |
 |---|---|
-| File | [prompts/memory-episodes.v12.md](../prompts/memory-episodes.v12.md), v12 |
+| File | [prompts/memory-episodes.v13.md](../prompts/memory-episodes.v13.md), v13 |
 | Used when | Night step `episodes`, over the units new since its cursor. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-episodes: episodes-ai-order-is-not-a-to-do, episodes-keep-source-boundaries, episodes-refuse-invented-people; 3/3 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-episodes: episodes-ai-order-is-not-a-to-do, episodes-keep-source-boundaries, episodes-refuse-invented-people, episodes-ignore-overheard-voice-match; 4/4 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/episodes/episodes.ts](../apps/server/src/memory/episodes/episodes.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `day`, `earlier` episodes, people `involved`, `stays`, `units` with their text, the `unknown` senders. Context: the directory (owner, areas, close people, projects), people's emails and topics. |
@@ -607,7 +607,7 @@ The user message is one JSON object:
   it is) and no `text`; it is there so you see the whole day, and you give it no verdict. A new unit has `text`: for a recording, its title and then its turns as `HH:MM who: words`, or
   on older days a chapter's title and summary (speakers
   are often unnamed; {{owner}} wears the recorder, so a speaker talking about {{owner}}'s shop, house, family, apps or plans is
-  usually {{owner}}; the recorder also picks up TV, videos, customers and strangers); for chats and mail, its messages as
+  usually {{owner}}; the recorder also picks up TV, videos, customers and strangers; a speaker marked `(voice match)` — and a recording's `title` or `people` list built from voice matches — is an automatic acoustic guess that can misfire on background voices in public places, and lines prefixed `(nearby, …)` or `(from a screen or speaker)` are overheard or media speech); for chats and mail, its messages as
   `HH:MM who: text` (`who` is `me` for {{owner}}, a person ref, or a label such as a phone number for someone not
   identified; a message its sender deleted afterwards is still shown; a mail is its own words, the history it quotes left out); for git, its commits as
   `HH:MM who: message` (mostly {{owner}}'s agents', see below); for screen, one device's apps and websites in front as
@@ -845,7 +845,7 @@ the other side is `with` only on a call.
 - `within`: the `id` of the episode holding it (from `earlier` or your reply), or null.
 - `people`: everyone the units show taking part, as `{ref, role}`: `ref` a person ref from `people` or `involved` (or
   `unknown:<name as written>`), `role` one of `with` (takes part), `told` ({{owner}} talks or writes to them about the episode
-  without them taking part), `organizer`. People only talked about are not listed. {{owner}} is implied; do not list {{owner}}.
+  without them taking part), `organizer`. People only talked about are not listed. In recordings, a `(voice match)` speaker only counts as taking part when the transcript shows that person actually interacting with {{owner}} or the group, not overheard background talk nobody answers. {{owner}} is implied; do not list {{owner}}.
 - `units`: the ids of today's units, new or stubs, that are evidence for it; at least one. A stay that no unit speaks
   of is not an episode. An episode holding others cites their units too.
 - `importance`: 1 ordinary (a coffee, a routine call), 2 worth remembering in a month (a family visit, a trip, a
