@@ -579,9 +579,27 @@ class HeyLifeLiveTest {
                 nowMs = { 9_000L },
                 livePollMs = 60_000L,
             )
-            restarted.flushPendingCancels()
-            delay(50L)
+            restarted.flushPendingCancelsNow()
             assertEquals(listOf(1_000L, 4_000L), delivered.map { it.first })
+            assertTrue(stored.isEmpty())
+
+            // Empty thread refresh (`onThreadEntries(emptyList(), ...)`) also flushes persisted offline cancels.
+            stored = listOf(PendingWakeCancel("p1", 7_000L, 7_500L, null))
+            val onEmptyRefresh = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                cancelTurn = { ws, at, reason ->
+                    delivered += Triple(ws, at, reason)
+                    true
+                },
+                loadPendingCancels = { stored },
+                savePendingCancels = { stored = it },
+                nowMs = { 10_000L },
+                livePollMs = 60_000L,
+            )
+            onEmptyRefresh.onThreadEntries(emptyList(), "p1")
+            delay(50L)
+            assertEquals(listOf(1_000L, 4_000L, 7_000L), delivered.map { it.first })
             assertTrue(stored.isEmpty())
 
             // Joining a second wake while Transcribing cancels in-flight verification, restarts live words,

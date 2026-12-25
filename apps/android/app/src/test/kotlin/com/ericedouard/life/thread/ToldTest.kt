@@ -262,6 +262,34 @@ class ToldStoreTest {
         assertEquals(ThreadNotification.FAILED_TITLE to ". Try again.", bare)
     }
 
+    @Test fun `calm wake-dismissed entries never trigger alerting failure notifications`() {
+        val cancelled = WireEntry(
+            id = 101,
+            at = java.time.Instant.parse("2026-12-25T10:00:00Z"),
+            words = "",
+            error = com.ericedouard.life.heylife.HeyLifeCueRouter.SPOKEN_CANCELLED_LINE,
+        )
+        val noRequest = WireEntry(
+            id = 102,
+            at = java.time.Instant.parse("2026-12-25T10:01:00Z"),
+            words = "",
+            error = com.ericedouard.life.heylife.HeyLifeCueRouter.SPOKEN_NO_REQUEST_LINE,
+        )
+        val realFailure = WireEntry(
+            id = 103,
+            at = java.time.Instant.parse("2026-12-25T10:02:00Z"),
+            words = "Check notes",
+            error = "Something broke.",
+        )
+        val news = Told().newsOf(ThreadPage(entries = listOf(cancelled, noRequest, realFailure)))
+        assertEquals(listOf("thread/103"), news.map { it.tag })
+        assertEquals(ThreadNotification.FAILED_TITLE, news.single().title)
+
+        val preview = ThreadNotification.of("thread.failed", ThreadPage(entries = listOf(cancelled), matchedEntryId = 101))!!
+        assertEquals("Hey Life", preview.title)
+        assertEquals(com.ericedouard.life.heylife.HeyLifeCueRouter.SPOKEN_CANCELLED_LINE, preview.body)
+    }
+
     @Test fun `hidden redacted entry resolves by server ID without leaking text`() {
         val redacted = ThreadPage(
             entries = listOf(entry(88, answer = ThreadNotification.HIDDEN_ANSWER, words = null)),

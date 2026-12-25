@@ -1,6 +1,7 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.heylife.HeyLifeCueRouter
 import com.ericedouard.life.shell.Tab
 import java.time.Instant
 import kotlinx.serialization.Serializable
@@ -82,6 +83,9 @@ object ThreadNotification {
             return Preview("thread.answered", entry.id, "Life", preview)
         }
         entry.error?.trim()?.takeIf { it.isNotEmpty() }?.let { error ->
+            if (entry.words.isNullOrBlank() && HeyLifeCueRouter.isCalmWakeDismissal(error)) {
+                return Preview("thread.failed", entry.id, "Hey Life", error)
+            }
             val (title, body) = failure(error)
             return Preview("thread.failed", entry.id, title, body)
         }
@@ -233,7 +237,12 @@ data class Told(val entries: Set<String> = emptySet()) {
         fun of(page: ThreadPage) = Told((page.answers + page.rings.map { it.first }).map { it.key }.toSet())
 
         private val ThreadPage.answers
-            get() = entries.filter { it.reminder == null && (it.words != null || it.follows != null) && it.ending != null }
+            get() = entries.filter {
+                it.reminder == null &&
+                    (it.words != null || it.follows != null) &&
+                    it.ending != null &&
+                    !(it.words.isNullOrBlank() && it.error?.let(HeyLifeCueRouter::isCalmWakeDismissal) == true)
+            }
 
         private val ThreadPage.rings get() = entries.mapNotNull { entry -> entry.reminder?.let { entry to it } }
 
