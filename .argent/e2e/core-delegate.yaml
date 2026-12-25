@@ -1,0 +1,30 @@
+version: 2
+requires:
+  platform: [ios, android]
+vars:
+  DELEGATE_TASK: "Ask my research agent to summarize Kofi Mensah's Q3 budget notes."
+steps:
+  - echo: "Golden Flow 7: Delegate work -> progress pill -> Owner Request Card -> approval & result"
+  - launch:
+      ios: com.ericedouard.life
+      android: com.ericedouard.life
+  - await: { visible: { id: life.tab } }
+  - tap: { id: life.tab }
+  - await: { idle: true }
+  - echo: "Delegate work to a registered agent"
+  - tap: { text: "Ask Life or hold to talk" }
+  - type: { into: { text: "Ask Life or hold to talk" }, text: "{{var:DELEGATE_TASK}}", submit: false }
+  - tap: { text: "Send" }
+  - echo: "Verify progress pill appears and opens Agent Work page"
+  - await: { visible: { id: agentWork.pill }, timeout: 15000 }
+  - tap: { id: agentWork.pill }
+  - await: { visible: { id: agentWork.page } }
+  - await: { idle: true }
+  - echo: "Return to thread, approve Owner Request Card, and verify completion"
+  - tap: { id: life.tab }
+  - when: { visible: { text: "Approve" } }
+    steps:
+      - tap: { text: "Approve" }
+      - await: { idle: true }
+  - await: { visible: { id: thread.answer.copy }, timeout: 15000 }
+  - assert: { exists: { id: thread.answer.copy } }

@@ -1,0 +1,32 @@
+version: 2
+requires:
+  platform: [ios, android]
+steps:
+  - echo: "Golden Flow 3: Phone QR pair, One Day SetupWalk, defer step, close/reopen resume, finish"
+  - launch:
+      ios: com.ericedouard.life
+      android: com.ericedouard.life
+  - await: { idle: true }
+  - echo: "Confirm QR pairing turn when un-paired"
+  - when: { visible: { id: pair.confirm } }
+    steps:
+      - tap: { id: pair.confirm }
+      - await: { visible: { id: pair.done } }
+      - tap: { id: pair.done }
+      - await: { idle: true }
+  - echo: "Walk One Day SetupWalk and defer one step with Later"
+  - await: { visible: { id: day.act } }
+  - tap: { id: day.later }
+  - await: { idle: true }
+  - echo: "Close and reopen app to prove SetupWalk resumes cleanly"
+  - launch:
+      ios: com.ericedouard.life
+      android: com.ericedouard.life
+  - await: { idle: true }
+  - when: { visible: { id: day.act } }
+    steps:
+      - tap: { id: day.act }
+      - await: { idle: true }
+  - echo: "Verify Life tab is ready after SetupWalk finishes"
+  - await: { visible: { id: life.tab } }
+  - assert: { visible: { id: life.tab } }

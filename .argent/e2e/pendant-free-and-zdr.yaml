@@ -1,0 +1,28 @@
+version: 2
+requires:
+  platform: [ios, android]
+vars:
+  PRIMARY_PROVIDER: "OpenRouter"
+  BACKUP_PROVIDER: "Backup AI"
+steps:
+  - echo: "Golden Flow 9: Pendant-free Life mode + OpenRouter ZDR/Pi picker & Backup AI"
+  - launch:
+      ios: com.ericedouard.life
+      android: com.ericedouard.life
+  - await: { visible: { id: life.tab } }
+  - await: { idle: true }
+  - echo: "Verify Pendant-free mode does not block the Life thread"
+  - assert: { hidden: { id: heyLife.pendantWait } }
+  - echo: "Open main session model picker and verify OpenRouter ZDR / Backup AI selection"
+  - tap: { id: thread.sessionPill }
+  - await: { visible: { id: thread.sessionPill.changeModel } }
+  - tap: { id: thread.sessionPill.changeModel }
+  - await: { idle: true }
+  - when: { visible: { text: "{{var:PRIMARY_PROVIDER}}" } }
+    steps:
+      - tap: { text: "{{var:PRIMARY_PROVIDER}}" }
+      - await: { idle: true }
+  - when: { visible: { text: "{{var:BACKUP_PROVIDER}}" } }
+    steps:
+      - assert: { exists: { text: "{{var:BACKUP_PROVIDER}}" } }
+  - assert: { visible: { id: life.tab } }

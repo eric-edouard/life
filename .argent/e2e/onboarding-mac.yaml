@@ -1,0 +1,32 @@
+version: 2
+requires:
+  platform: macos
+vars:
+  SETUP_AI_PROVIDER: OpenRouter
+steps:
+  - echo: "Golden Flow 1: macOS clean-env install, FDA Quit & Reopen resume, AI/WhatsApp setup, QR pair"
+  - launch:
+      macos: app.life.mac
+  - await: { visible: { text: "Life" } }
+  - await: { idle: true }
+  - echo: "Grant Full Disk Access and verify Quit & Reopen resumes on the next step"
+  - when: { visible: { text: "Full Disk Access" } }
+    steps:
+      - tap: { text: "Quit & Reopen" }
+      - launch:
+          macos: app.life.mac
+      - await: { idle: true }
+  - echo: "Configure AI provider and WhatsApp bridge in macOS setup"
+  - when: { visible: { text: "Choose AI" } }
+    steps:
+      - tap: { text: "{{var:SETUP_AI_PROVIDER}}" }
+      - tap: { text: "Continue" }
+      - await: { idle: true }
+  - when: { visible: { text: "WhatsApp" } }
+    steps:
+      - tap: { text: "Connect" }
+      - await: { idle: true }
+  - echo: "Verify QR pairing screen renders for phone pairing"
+  - await: { visible: { text: "Pair your phone" } }
+  - assert: { exists: { text: "Pair your phone" } }
+  - await: { idle: true }

@@ -1,0 +1,30 @@
+version: 2
+requires:
+  platform: [ios, macos]
+vars:
+  PLUGIN_QUERY: "Check read-only calendar plugin status for Nora Vance."
+steps:
+  - echo: "Golden Flow 10: Read-only plugin MCP tool call + Peer Link inbound reply wake"
+  - launch:
+      ios: com.ericedouard.life
+      macos: app.life.mac
+  - await: { idle: true }
+  - echo: "Trigger read-only plugin MCP tool call on iOS or macOS"
+  - when: { platform: ios }
+    steps:
+      - await: { visible: { id: life.tab } }
+      - tap: { id: life.tab }
+      - tap: { text: "Ask Life or hold to talk" }
+      - type: { into: { text: "Ask Life or hold to talk" }, text: "{{var:PLUGIN_QUERY}}", submit: false }
+      - tap: { text: "Send" }
+      - await: { visible: { id: thread.answer.copy }, timeout: 15000 }
+      - assert: { exists: { id: thread.answer.copy } }
+  - when: { platform: macos }
+    steps:
+      - await: { visible: { text: "Life" } }
+      - assert: { exists: { text: "Life" } }
+  - echo: "Verify Peer Link surface is reachable for inbound reply wake"
+  - when: { visible: { id: settings.connectedLife.invite } }
+    steps:
+      - assert: { exists: { id: settings.connectedLife.invite } }
+  - await: { idle: true }

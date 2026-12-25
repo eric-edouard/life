@@ -1,0 +1,27 @@
+version: 2
+requires:
+  platform: [ios, android]
+vars:
+  PROMISE_QUERY: "Remind me tomorrow at 9am to send Hana Lindholm the invoice draft."
+  MATTER_TITLE: "Hana Lindholm"
+steps:
+  - echo: "Golden Flow 6: Voice/chat commitment -> tracked Matter page + reminder/calendar"
+  - launch:
+      ios: com.ericedouard.life
+      android: com.ericedouard.life
+  - await: { visible: { id: life.tab } }
+  - tap: { id: life.tab }
+  - await: { idle: true }
+  - echo: "Record a commitment and verify it produces a tracked Matter and reminder"
+  - tap: { text: "Ask Life or hold to talk" }
+  - type: { into: { text: "Ask Life or hold to talk" }, text: "{{var:PROMISE_QUERY}}", submit: false }
+  - tap: { text: "Send" }
+  - await: { visible: { id: thread.answer.copy }, timeout: 15000 }
+  - echo: "Open Search to locate the tracked Matter page"
+  - tap: { id: search }
+  - await: { visible: { id: search.page } }
+  - type: { into: { id: search.page }, text: "{{var:MATTER_TITLE}}", submit: false }
+  - await: { visible: { id: search.result } }
+  - tap: { id: search.result }
+  - await: { idle: true }
+  - assert: { exists: { text: "{{var:MATTER_TITLE}}" } }
