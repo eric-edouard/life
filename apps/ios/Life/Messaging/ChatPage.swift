@@ -30,7 +30,7 @@ struct ChatPagePresentation: Hashable {
     var revealsDraft = false
 }
 
-/// A chat page (§10.4), pushed on Messaging over `ChatPageStore`: its head in the bar, its whole history paged from the
+/// A chat page (§10.4), pushed on Messaging over `ChatPageStore`: its own header (`ChatPageBar`), its whole history paged from the
 /// bottom, a quiet line before each day, each message as its network draws it, and his long press. Read on open marks
 /// it read while its newest shows; scrolled above them, arrivals and Life's draft wait under one pill ("3 new
 /// messages", "Draft ready"), the page's one overlay. It scrolls by the thread's rules (`docs/design/thread-scroll-acceptance.md`): at the
@@ -92,14 +92,11 @@ struct ChatPage: View {
         // Stacked, so only what is inside comes and goes: the page's own background and composer never fade with it.
         ZStack { content }
             .background(Palette.bg.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.visible, for: .navigationBar)
-            .stationaryNavigationBar()
-            .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
             .modifier(FollowsDraftReply(target: presentation.target))
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
             // Under the bar, or the composer would lose its own.
             .accessibilityIdentifier(AID.chatPage)
+            .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
                 VStack(spacing: Metrics.Spacing.zero) {
                     ChatComposer(target: presentation.target, review: $review)

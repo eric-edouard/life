@@ -56,10 +56,6 @@ struct PrivacyPage: View {
         row("Data sources", on.map { $0 == 1 ? "1 source on" : "\($0) sources on" } ?? "Unknown", .sources)
         row("About you", "Profile, language, people", .aboutYou)
         row("Hidden", "People, chats, and matters", .hidden)
-        let apps = ConnectedAppsPage.grouped(view.pairedApps).count
-        row(
-            "Connected apps", apps == 0 ? "None" : apps == 1 ? "1 app can reach Life" : "\(apps) apps can reach Life",
-            .connectedApps)
         NamedPlaceRow(area: .privacy)
         SettingsRowButton(title: "Privacy policy", detail: "What Life keeps and shares", id: AID.privacyPolicy) {
             if let policy = Self.policy { openURL(policy) }

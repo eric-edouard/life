@@ -25,7 +25,7 @@ struct ConnectedAppsPage: View {
     var body: some View {
         let apps = settings.value.map { Self.grouped($0.pairedApps) }
         SettingsPageScaffold(
-            title: "Connected apps", question: apps?.isEmpty == true ? nil : "What can reach Life?", ask: .privacy
+            title: "Connected apps", question: apps?.isEmpty == true ? nil : "What can reach Life?", ask: .security
         ) {
             if let apps {
                 if apps.isEmpty {

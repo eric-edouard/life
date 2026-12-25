@@ -286,6 +286,26 @@ const checks: Record<string, () => void> = {
     );
     expect(app("Messaging/MessagingTab")).not.toContain("search");
   },
+  "chat-header-in-page": () => {
+    // The header is the page's own, over its scroll, in the composer's glass.
+    const bar = app("Messaging/ChatPageBar");
+    expect(bar).toContain(".safeAreaBar(edge: .top");
+    expect(bar).toContain(".glassEffect(.bar.interactive()");
+    expect(app("Messaging/ChatPageHead")).toContain(
+      "glassEffect(.bar.interactive()"
+    );
+    expect(bar).not.toContain("ToolbarItem");
+  },
+  "swipe-between-tabs": () => {
+    expect(app("Root/RootView")).toContain("TabSwipe(isOn:");
+    expect(app("Messaging/ChatRowCell")).not.toContain("edge: .leading");
+  },
+  "sent-under-pill": () => {
+    expect(app("Root/RootView")).toContain("topRoom: roomUnderPill");
+    expect(app("Thread/ThreadView")).toContain(
+      ".safeAreaPadding(.top, topRoom)"
+    );
+  },
   "native-soft-edges": () => {
     for (const router of ["PageRouter", "SheetRouter"]) {
       expect(phone(`Shared/${router}.swift`)).toContain(
@@ -331,11 +351,7 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/Sheets")).toContain(
       "toolbarMinimizationBehavior(.never, for: .navigationBar)"
     );
-    for (const screen of [
-      "Root/RootView",
-      "Messaging/MessagingTab",
-      "Messaging/ChatPage",
-    ]) {
+    for (const screen of ["Root/RootView", "Messaging/MessagingTab"]) {
       expect(app(screen)).toContain(".stationaryNavigationBar()");
       expect(app(screen)).not.toContain("LinearGradient");
     }

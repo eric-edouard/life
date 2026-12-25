@@ -68,6 +68,15 @@ class ToldStore(private val prefs: SharedPreferences, private val pairing: Pairi
     /** Reminder `id` was answered on this phone: its notification has nothing left to ask. */
     fun answered(id: String) = notices.remove(Told.tagOf(id))
 
+    /** Marks a locally fired ring `(id, revision, ring)` told before it sounds so `Told.ringsOf` never duplicates it. */
+    fun markRingTold(pairingId: String, ring: com.ericedouard.life.connector.Reminder): Unit = synchronized(prefs) {
+        if (pairing.load()?.pairingId != pairingId) return
+        val raw = prefs.getString(NAME, null) ?: return
+        val before = runCatching { Json.decodeFromString<Told>(raw) }.getOrNull() ?: return
+        val now = before.withRingTold(ring)
+        if (now != before) prefs.edit(commit = true) { putString(NAME, Json.encodeToString(now)) }
+    }
+
     /** His `tap` on a reminder's notification, saved once and only on the unlocked phone: Android's own shade asks for it, but an app
      * he lets read his notifications can press their buttons without. The notification goes once Life holds his answer. Used from the app's main thread. */
     suspend fun answer(tap: ReminderTap, isLocked: () -> Boolean, pause: suspend (Long) -> Unit = { delay(it) }, save: suspend (ReminderAnswer) -> Boolean) {

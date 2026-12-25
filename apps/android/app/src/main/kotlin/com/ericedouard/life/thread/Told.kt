@@ -157,6 +157,11 @@ data class Told(val entries: Set<String> = emptySet()) {
 
     /** Marks a single pushed key (e.g. a `#5207` `told_now` entry absent from `page.answers`) as already told. */
     fun withSeen(key: String): Told = Told(((entries - key) + key).toList().takeLast(KEPT).toSet())
+    /** Marks a single locally sounded ring `(id, revision, ring)` told before it sounds so `ringsOf` skips it. */
+    fun withRingTold(ring: Reminder): Told {
+        val key = "$RING${ring.id}/${ring.revision}/${ring.ring}"
+        return Told(((entries - key) + key).toList().takeLast(KEPT).toSet())
+    }
 
     /** What `page` holds that he was not told. */
     fun newsOf(page: ThreadPage): List<News> = page.answers.filter { it.key !in entries }.map {
