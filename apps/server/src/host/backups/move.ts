@@ -23,8 +23,6 @@ import {
   resolveResticBinary,
   runResticBackupAndTag,
 } from "./backup";
-
-export { resolveResticBinary };
 import type { ActiveHostLease, LeasePlatform, ParkedState } from "./move-lease";
 import {
   clearParkedState,
