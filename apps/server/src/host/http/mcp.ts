@@ -91,20 +91,21 @@ export function buildServer(
   const origin = connectorOrigin();
   const mcp = new McpServer(
     {
-      icons: origin
-        ? [
-            {
-              mimeType: "image/svg+xml",
-              sizes: ["any"],
-              src: `${origin}/icon.svg`,
-            },
-            {
-              mimeType: "image/png",
-              sizes: ["512x512"],
-              src: `${origin}/icon-512.png`,
-            },
-          ]
-        : undefined,
+      icons:
+        origin !== undefined && origin !== ""
+          ? [
+              {
+                mimeType: "image/svg+xml",
+                sizes: ["any"],
+                src: `${origin}/icon.svg`,
+              },
+              {
+                mimeType: "image/png",
+                sizes: ["512x512"],
+                src: `${origin}/icon-512.png`,
+              },
+            ]
+          : undefined,
       name: "Life",
       title: "Life",
       version: "1.0.0",
@@ -119,7 +120,7 @@ export function buildServer(
   if (options?.isPhone !== undefined) {
     server.isPhone = options.isPhone;
   }
-  if (options?.excludeTools?.length) {
+  if (options?.excludeTools !== undefined && options.excludeTools.length > 0) {
     server.excludeTools = new Set(options.excludeTools);
   }
   for (const t of CONNECTOR_TOOLS) {

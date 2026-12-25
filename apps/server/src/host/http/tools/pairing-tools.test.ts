@@ -65,18 +65,37 @@ const pairTwo = () =>
     })
   );
 
+const RpcToolReply = z.object({
+  error: z.object({ message: z.string().optional() }).optional(),
+  result: z
+    .object({
+      content: z.array(z.object({ text: z.string() })),
+      isError: z.boolean(),
+    })
+    .optional(),
+});
+
+const DesignReply = z.object({
+  basics: z.record(z.string(), z.unknown()),
+});
+
 const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
-  const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
-  if (json.error !== undefined) {
+  const reply = await rpc(bearer, "tools/call", { arguments: args, name });
+  const parsed = RpcToolReply.parse(reply.json);
+  if (parsed.error !== undefined) {
     return {
       isError: true,
-      text: String(json.error.message ?? ""),
+      text: parsed.error.message ?? "",
     };
   }
+  const result = parsed.result;
+  if (result === undefined) {
+    throw new Error(`Expected result for ${name}`);
+  }
   return {
-    isError: json.result.isError as boolean,
-    text: json.result.content[0].text as string,
+    isError: result.isError,
+    text: result.content[0]?.text ?? "",
   };
 };
 
@@ -85,10 +104,8 @@ test('his tap revokes a paired app only after his "Are you sure?"; an agent\'s t
   const unsure = await call(await his(), "revoke_paired_app", {
     client: "old-phone",
   });
-  expect(unsure).toMatchObject({
-    isError: true,
-    text: expect.stringContaining("Are you sure?"),
-  });
+  expect(unsure.isError).toBe(true);
+  expect(unsure.text).toContain("Are you sure?");
   const agentCalls = [
     ["revoke_paired_app", { client: "old-phone", confirmed: true }],
     ["open_mac_setup_step", { step: "ai" }],
@@ -129,17 +146,17 @@ test("a Mac step off the list is refused naming the steps; a design basic is set
   const off = await call(await his(), "open_mac_setup_step", {
     step: "password",
   });
-  expect(off).toMatchObject({
-    isError: true,
-    text: expect.stringContaining("no Mac step `password`"),
-  });
+  expect(off.isError).toBe(true);
+  expect(off.text).toContain("no Mac step `password`");
   const [name, basic] = Object.entries(designBasics)[0] ?? [];
   const set = await call(await his(), "change_design", {
     change: { kind: "set", name, value: basic?.default },
   });
   expect(set.isError).toBe(false);
   expectWire("change_design", JSON.parse(set.text), true);
-  expect(JSON.parse(set.text).basics[name ?? ""]).toBe(basic?.default);
+  expect(DesignReply.parse(JSON.parse(set.text)).basics[name ?? ""]).toBe(
+    basic?.default
+  );
   // designResetAllIsOneUndo: owner tap resets multiple changed basics in one connector call, undone in one step.
   const firstSet = await call(await his(), "change_design", {
     change: { kind: "set", name: "answer.body.size", value: "23" },
@@ -149,14 +166,16 @@ test("a Mac step off the list is refused naming the steps; a design basic is set
     change: { kind: "resetAll" },
   });
   expect(reset.isError).toBe(false);
-  expect(JSON.parse(reset.text).basics["answer.body.size"]).toBe(
-    designBasics["answer.body.size"]?.default
-  );
+  expect(
+    DesignReply.parse(JSON.parse(reset.text)).basics["answer.body.size"]
+  ).toBe(designBasics["answer.body.size"]?.default);
   const undone = await call(await his(), "change_design", {
     change: { kind: "undo" },
   });
   expect(undone.isError).toBe(false);
-  expect(JSON.parse(undone.text).basics["answer.body.size"]).toBe("23");
+  expect(
+    DesignReply.parse(JSON.parse(undone.text)).basics["answer.body.size"]
+  ).toBe("23");
   await call(await his(), "change_design", { change: { kind: "undo" } });
 });
 
@@ -275,10 +294,11 @@ const ASSISTANT_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 const registerAssistant = async (
   issuer: ReturnType<typeof createIssuer>
 ): Promise<string> => {
-  const body = Object.fromEntries([
+  const entries: [string, unknown][] = [
     ["client_name", "Test Assistant"],
     ["redirect_uris", [ASSISTANT_REDIRECT]],
-  ]);
+  ];
+  const body = Object.fromEntries(entries);
   const res = await issuer.app.request(
     new Request(`${OAUTH_ORIGIN}/auth/oauth2/register`, {
       body: JSON.stringify(body),
@@ -390,7 +410,6 @@ describe("mint_pairing_code lifetime", () => {
 
 test("revoking a phone clears its Live Activity tokens (clearAsks true only when last phone); revoking a non-phone app does not", async () => {
   const pushMod = await import("../../../phone-push/voice-server-push");
-  const { spyOn } = await import("bun:test");
   const cleared: [string | undefined, { clearAsks?: boolean } | undefined][] =
     [];
   const spy = spyOn(pushMod, "clearVoiceLiveActivityTokens").mockImplementation(
