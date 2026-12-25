@@ -1,5 +1,6 @@
 import type { Db } from "@voice/db";
 import {
+  conversationJobs,
   isOwnRecorder,
   isOwnRecorderSql,
   transcripts,
@@ -97,3 +98,16 @@ export const listenedAtOf = (db: Db, jobIds: string[]) =>
       .all()
       .map((r) => [r.jobId, r.at])
   );
+
+/** Distinct conversation ids holding `jobIds` (indexed by `conversation_jobs.job_id`). */
+export const conversationIdsOf = (db: Db, jobIds: string[]): string[] => {
+  if (jobIds.length === 0) {
+    return [];
+  }
+  return db
+    .selectDistinct({ id: conversationJobs.conversationId })
+    .from(conversationJobs)
+    .where(inArray(conversationJobs.jobId, jobIds))
+    .all()
+    .map((r) => r.id);
+};

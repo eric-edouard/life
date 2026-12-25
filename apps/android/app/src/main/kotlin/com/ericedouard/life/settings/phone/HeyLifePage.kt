@@ -2,6 +2,7 @@ package com.ericedouard.life.settings.phone
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -269,23 +272,37 @@ private fun JustHeardSection(latest: LatestTurns?, formatTime: (Long) -> String)
         return
     }
     for (passage in passages) {
-        Panel {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    BasicText(
-                        passage.startMillis?.let(formatTime) ?: "",
-                        style = small(brand.muted),
-                    )
-                    val voiceStatus = when (passage.voices) {
-                        LatestTurns.Listening.Waiting -> "Waiting to identify"
-                        LatestTurns.Listening.Identifying -> "Identifying voices"
-                        LatestTurns.Listening.Off -> "Voices aren’t identified"
-                        LatestTurns.Listening.Done, LatestTurns.Listening.Unknown -> null
+        key(passage.jobId) {
+            var mediaOpen by remember(passage.jobId) { mutableStateOf(false) }
+            Panel {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        BasicText(
+                            passage.startMillis?.let(formatTime) ?: "",
+                            style = small(brand.muted),
+                        )
+                        val voiceStatus = when (passage.voices) {
+                            LatestTurns.Listening.Waiting -> "Waiting to identify"
+                            LatestTurns.Listening.Identifying -> "Identifying voices"
+                            LatestTurns.Listening.Off -> "Voices aren’t identified"
+                            LatestTurns.Listening.Done, LatestTurns.Listening.Unknown -> null
+                        }
+                        voiceStatus?.let { BasicText(it, style = small(brand.muted)) }
                     }
-                    voiceStatus?.let { BasicText(it, style = small(brand.muted)) }
-                }
-                for (line in passage.lines) {
-                    JustHeardLine(line)
+                    if (passage.isMediaStretch && !mediaOpen) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { mediaOpen = true }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            BasicText(passage.mediaFoldLabel, style = small(brand.muted))
+                        }
+                    } else {
+                        for (line in passage.lines) {
+                            JustHeardLine(line)
+                        }
+                    }
                 }
             }
         }

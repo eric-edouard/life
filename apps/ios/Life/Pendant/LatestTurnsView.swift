@@ -151,6 +151,7 @@ private struct PassageView: View {
     let isConfirmedFor: (Int) -> Bool
     let onConfirmFinished: (Int, OwnerVoiceRecovery.ConfirmState) -> Void
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
+    @State private var isMediaOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -160,18 +161,34 @@ private struct PassageView: View {
                 listening
             }
             .foregroundStyle(Palette.muted)
-            // Over every voice, so one getting its name never recolours the others.
-            let hues = Face.distinctHues(of: passage.turns.map(\.speaker.voice))
-            ForEach(passage.lines) { line in
-                let isOwnerGuess = OwnerVoiceRecovery.canConfirm(speaker: line.speaker)
-                LineView(
-                    line: line,
-                    hue: hues[line.speaker.voice] ?? Palette.muted,
-                    candidate: isOwnerGuess ? candidateFor(line.turnIndex) : nil,
-                    isConfirmed: isOwnerGuess && isConfirmedFor(line.turnIndex),
-                    confirmOwnerVoice: confirmOwnerVoice,
-                    onConfirmFinished: { outcome in onConfirmFinished(line.turnIndex, outcome) }
-                )
+            if passage.isMediaStretch && !isMediaOpen {
+                Button {
+                    Motion.animate(Motion.rise) { isMediaOpen = true }
+                } label: {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Text(passage.mediaFoldLabel)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: Metrics.tapTarget)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            } else {
+                // Over every voice, so one getting its name never recolours the others.
+                let hues = Face.distinctHues(of: passage.turns.map(\.speaker.voice))
+                ForEach(passage.lines) { line in
+                    let isOwnerGuess = OwnerVoiceRecovery.canConfirm(speaker: line.speaker)
+                    LineView(
+                        line: line,
+                        hue: hues[line.speaker.voice] ?? Palette.muted,
+                        candidate: isOwnerGuess ? candidateFor(line.turnIndex) : nil,
+                        isConfirmed: isOwnerGuess && isConfirmedFor(line.turnIndex),
+                        confirmOwnerVoice: confirmOwnerVoice,
+                        onConfirmFinished: { outcome in onConfirmFinished(line.turnIndex, outcome) }
+                    )
+                }
             }
         }
         .motion(Motion.standard, value: passage)

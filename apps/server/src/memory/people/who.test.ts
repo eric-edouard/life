@@ -540,3 +540,36 @@ test("a 1:1 chat's handle by unit: iMessage handles, WhatsApp numbers and lids, 
     ["unit_7", "70001@lid"],
   ]);
 });
+
+test("foldsOf joins inferred ids linked across multiple handles and prefers truth/ over another guess (#5242)", () => {
+  const joined = foldsOf(
+    [],
+    [
+      inferred("inf_contractor-1", ["+33611111111", "@contractor_tg"]),
+      inferred("inf_contractor-2", ["+33611111111"]),
+      inferred("inf_contractor-3", ["@contractor_tg"]),
+    ],
+    [],
+    []
+  );
+  expect(joined.canon("person:inf_contractor-1")).toBe(
+    "person:inf_contractor-2"
+  );
+  expect(joined.canon("person:inf_contractor-3")).toBe(
+    "person:inf_contractor-2"
+  );
+  expect(joined.resolve("+33611111111")).toBe(joined.resolve("@contractor_tg"));
+
+  // When one handle points to another guess and a second handle points to truth/, both fold into truth/.
+  const toTruth = foldsOf(
+    mapped,
+    [
+      inferred("inf_gaston-1", ["@gaston_extra", "Gaston"]),
+      inferred("inf_gaston-2", ["@gaston_extra"]),
+    ],
+    [],
+    []
+  );
+  expect(toTruth.canon("person:inf_gaston-1")).toBe("person:gaston");
+  expect(toTruth.canon("person:inf_gaston-2")).toBe("person:gaston");
+});

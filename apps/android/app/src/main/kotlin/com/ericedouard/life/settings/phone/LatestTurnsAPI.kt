@@ -59,6 +59,7 @@ data class LatestTurns(
         val name: String? = null,
         val isOwner: Boolean = false,
         val match: Double? = null,
+        val isMedia: Boolean = false,
     ) {
         val displayName: String?
             get() = when (state) {
@@ -86,10 +87,27 @@ data class LatestTurns(
     data class Passage(
         val jobId: String,
         val startAt: String,
+        val durationSeconds: Int? = null,
         val voices: Listening = Listening.Unknown,
         val turns: List<Turn> = emptyList(),
     ) {
         val startMillis: Long? get() = runCatching { Instant.parse(startAt).toEpochMilli() }.getOrNull()
+
+        /** True when every visible line is marked as media/TV and none is a named/guessed person (#3485). */
+        val isMediaStretch: Boolean
+            get() {
+                val visible = lines
+                return visible.isNotEmpty() && visible.all { it.speaker.isMedia && it.speaker.displayName == null }
+            }
+
+        /** One-line folded summary for a media stretch ("Sounds like TV, 5 min" or "Sounds like TV"). */
+        val mediaFoldLabel: String
+            get() {
+                val seconds = durationSeconds ?: return "Sounds like TV"
+                if (seconds < 60) return "Sounds like TV"
+                val minutes = maxOf(1, kotlin.math.round(seconds / 60.0).toInt())
+                return "Sounds like TV, $minutes min"
+            }
 
         /** Coalesces consecutive turns from the same speaker and drops punctuation-only stray turns. */
         val lines: List<Turn>

@@ -2940,6 +2940,11 @@
             "items": {
               "type": "object",
               "properties": {
+                "durationSeconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Whole seconds from the passage's first turn to its last"
+                },
                 "jobId": {
                   "type": "string",
                   "format": "uuid",
@@ -2957,6 +2962,10 @@
                       "speaker": {
                         "type": "object",
                         "properties": {
+                          "isMedia": {
+                            "type": "boolean",
+                            "description": "True when the voice is marked as TV, radio, video or an announcement; never true for a named or guessed person"
+                          },
                           "isOwner": {
                             "type": "boolean"
                           },

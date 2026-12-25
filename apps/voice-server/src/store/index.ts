@@ -382,6 +382,7 @@ export { recorded, saveTimeline } from "./timeline-spans";
 export { updateTitle } from "./titles";
 export {
   jobTurns,
+  conversationIdsOf,
   listenedAtOf,
   newestTurns,
   readTurn,
