@@ -6,7 +6,7 @@ import SwiftUI
 public struct SettingsGearShape: Shape, Sendable {
     public init() {}
 
-    public nonisolated func path(in rect: CGRect) -> Path {
+    nonisolated public func path(in rect: CGRect) -> Path {
         let radius: CGFloat = 2.34
         // Exact arc vertices from Lucide's 6-tooth settings path.
         let vertices: [(point: CGPoint, sweep: Bool)] = [
@@ -41,7 +41,7 @@ public struct SettingsGearShape: Shape, Sendable {
         return path.applying(scale).applying(translate)
     }
 
-    private nonisolated static func addCircularArc(
+    nonisolated private static func addCircularArc(
         to path: inout Path,
         from start: CGPoint,
         to end: CGPoint,

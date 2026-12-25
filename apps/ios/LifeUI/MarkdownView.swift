@@ -163,7 +163,7 @@ public struct MarkdownView: View {
             guard pendingLiveFlush == nil else { return }
             let remaining = interval - (now - last)
             pendingLiveFlush = Task {
-                try? await Task.sleep(for: remaining)
+                do { try await Task.sleep(for: remaining) } catch { return }
                 guard !Task.isCancelled else { return }
                 throttledLiveText = latestLiveText
                 lastLiveFlush = .now
