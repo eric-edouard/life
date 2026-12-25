@@ -385,7 +385,7 @@ struct ChatsPicture: View {
                 ForEach(apps.prefix(5), id: \.id) { app in
                     ProductTile(
                         product: app.network.flatMap { KnownProduct(id: $0) }, name: app.name,
-                        size: Metrics.Settings.rowTile)
+                        size: Metrics.Settings.rowTile, appearance: app.appearance)
                 }
             }
             LaptopPicture().frame(maxWidth: Metrics.Settings.finishLaptop)

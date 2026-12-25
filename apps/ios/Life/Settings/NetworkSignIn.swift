@@ -138,7 +138,8 @@ private struct NetworkSignInLook: View {
                 button: isCopied ? "Code copied" : stage.button, isBusy: stage.isBusy,
                 canAct: isFilled && (stage.act == .close || !isOutOfReach), id: AID.finishAct, act: act
             ) {
-                NetworkSignInPicture(source: source, label: label, link: stage.link)
+                NetworkSignInPicture(
+                    source: source, label: label, link: stage.link, appearance: integration?.appearance)
             } extra: {
                 content
             }
@@ -245,12 +246,13 @@ private struct NetworkSignInPicture: View {
     let source: String
     let label: String
     let link: NetworkSignInStage.Link
+    var appearance: IntegrationAppearance?
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.l) {
             ProductTile(
                 product: KnownProduct(id: source), name: label, size: Metrics.Settings.signInDisc, isRound: true,
-                fill: Palette.tint)
+                fill: Palette.tint, appearance: appearance)
             SignInLink(link: link)
                 .frame(width: Metrics.Settings.signInLink, height: Metrics.Settings.signInLinkHeight)
             ProductTile(

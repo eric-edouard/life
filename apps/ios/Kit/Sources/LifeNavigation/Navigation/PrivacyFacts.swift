@@ -17,6 +17,8 @@ public struct DataSource: Identifiable, Equatable, Sendable {
     public let isHidden: Bool
     /// What keeps an on source from being read now, or a messaging app he turned off that is also signed out.
     public let problem: String?
+    /// Optional server-sent appearance for external plugin sources.
+    public let appearance: IntegrationAppearance?
 
     public var product: KnownProduct? { KnownProduct(id: id) }
 
@@ -38,7 +40,8 @@ public struct DataSource: Identifiable, Equatable, Sendable {
             let isOn = setting.value.items.contains(choice.value)
             return DataSource(
                 id: id, name: choice.label, holds: integration?.holds ?? integration?.backfill, isOn: isOn,
-                isHidden: hidden.contains(id), problem: integration.flatMap { problem($0, isOn: isOn) })
+                isHidden: hidden.contains(id), problem: integration.flatMap { problem($0, isOn: isOn) },
+                appearance: integration?.appearance)
         }
     }
 

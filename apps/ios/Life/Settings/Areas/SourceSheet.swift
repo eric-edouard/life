@@ -228,7 +228,8 @@ private struct SourcePicture: View {
     var body: some View {
         HStack(spacing: Metrics.Spacing.content) {
             ProductTile(
-                product: source.product, name: source.name, size: Metrics.Settings.sourceMark, isOn: source.isOn)
+                product: source.product, name: source.name, size: Metrics.Settings.sourceMark, isOn: source.isOn,
+                appearance: source.appearance)
             Capsule().fill(source.isOn ? Palette.fg : Palette.line)
                 .frame(width: Metrics.Settings.sourceLine, height: Metrics.Settings.sourceLineHeight)
             ProductTile(product: .life, name: "Life", size: Metrics.Settings.sourceMark, isHidden: source.isHidden)
