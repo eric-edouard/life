@@ -6,6 +6,7 @@ import com.ericedouard.life.pendant.BatteryLife.seeing
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
@@ -111,6 +112,50 @@ class PendantStore(private val prefs: SharedPreferences) {
     /** The ring id the flash life holds records of, on custody firmware (3.0.24); null before. */
     val ringId: Long? get() = if (prefs.contains("ringId")) prefs.getLong("ringId", 0) else null
 
+    /** Ring-number boundaries saved whenever a pre-custody Omi live session opens (`end` = `INFO.write`, `base` = the
+     * earlier offline band's base), so interrupted pre-live ring records stay in their original band while post-live
+     * offline records land above the live band (`SourceStore.startOmiLive` / `unnamedOmiRing` counterpart). */
+    @Serializable data class RingBoundary(val end: Long, val base: Long)
+
+    var ringBoundaries: List<RingBoundary>
+        get() = kept<List<RingBoundary>>("ringBoundaries").orEmpty()
+        private set(value) = prefs.edit(commit = true) {
+            if (value.isEmpty()) remove("ringBoundaries") else putString("ringBoundaries", Json.encodeToString(value))
+        }
+
+    /** The band base for offline ring sequence `seq` in the active unnamed Omi life. */
+    fun ringBaseFor(seq: Long): Long {
+        for (boundary in ringBoundaries) {
+            if (seq < boundary.end) return boundary.base
+        }
+        return lifeBase
+    }
+
+    /** Highest `INFO.write` boundary recorded across intervening pre-custody live sessions, or null. */
+    val highestRingBoundary: Long? get() = ringBoundaries.lastOrNull()?.end
+
+    /** Allocates a disjoint band for phone-persisted Omi live records. On unnamed pre-custody rings (`ringId == null`),
+     * also reserves the band immediately above it for post-live offline ring records (`ringWrite` boundary) so
+     * chronological page order stays `earlierOffline < live < laterOffline` without touching `lastSeq`. */
+    fun startLiveBand(omi: String, ringWrite: Long?): Long {
+        val liveBand = bands.highest + 1
+        val liveBase = Band.base(liveBand)
+        if (ringId == null && ringWrite != null) {
+            val previousBase = lifeBase
+            val postLiveBand = liveBand + 1
+            val updatedBoundaries = (ringBoundaries + RingBoundary(end = ringWrite, base = previousBase)).takeLast(64)
+            prefs.edit(commit = true) {
+                putLong("life", postLiveBand)
+                putLong("bands", postLiveBand)
+                if (lifeOmi == null) putString("lifeOmi", omi)
+                putString("ringBoundaries", Json.encodeToString(updatedBoundaries))
+            }
+        } else {
+            bands = bands.copy(highest = liveBand)
+        }
+        return liveBase
+    }
+
     /** A cleared ring restarts its numbers at 0 (and, on custody firmware, takes a new `ringId`): its records go into
      * the next band, so no index is reused. Another Omi's do too: `omi` is the ring's. */
     fun newLife(omi: String, ringId: Long?, flashLife: String? = null) {
@@ -122,6 +167,7 @@ class PendantStore(private val prefs: SharedPreferences) {
             putString("lifeOmi", omi)
             putLong("sharedThrough", -1)
             putString("flashLife", flashLife)
+            remove("ringBoundaries")
             if (ringId != null) putLong("ringId", ringId) else remove("ringId")
         }
     }

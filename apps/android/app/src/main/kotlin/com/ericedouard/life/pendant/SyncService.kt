@@ -143,21 +143,25 @@ class SyncService : Service() {
         // One whose recordings Life can't read has nothing to copy first.
         if (updates(hasCopied = false)) return
         omi.listen()
-        var hearsTaps = false
-        while (true) {
-            val isHeld = copies.copy(omi, settled)
-            readOutcome()
-            if (updates(hasCopied = true) || !isHeld) return
-            // Only of one that is held: another drops its audio while the phone holds it, so a tap could ask nothing.
-            if (!hearsTaps) omi.hearTaps {
-                val now = System.currentTimeMillis()
-                val source = Uploader.sourceOf(address)
-                pressed(store, Press("$source-$now", source, now), isPaused = false)
-            }
-            hearsTaps = true
-            awake.release()
-            link.whileUp { store.pendant.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis = watchedMillis()) }
-        }
+        OmiLiveSession(
+            address = address,
+            store = store.pendant,
+            outbox = store.outbox,
+            alerts = store.pendantAlerts,
+            copies = copies,
+            stayAwake = { awake.acquire(AWAKE_MILLIS) },
+            rest = awake::release,
+            upload = { UploadWorker.start(this, now = it) },
+            onPress = { press -> pressed(store, press, isPaused = false) },
+            onLiveAudio = { batch -> store.onLiveOmiAudio(batch) },
+            afterDrain = {
+                readOutcome()
+                updates(hasCopied = true)
+            },
+            pauseBetweenDrains = {
+                link.whileUp { store.pendant.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis = watchedMillis()) }
+            },
+        ).serve(omi, settled)
     }
 
     private suspend fun serveLimitless(store: Store, link: GattLink, address: String, awake: PowerManager.WakeLock, settled: () -> Unit) {
