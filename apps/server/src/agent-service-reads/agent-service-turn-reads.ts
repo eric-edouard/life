@@ -2,8 +2,8 @@ import type { Database } from "bun:sqlite";
 
 import { z } from "zod";
 
-import type { TurnSpent } from "../memory/runs/spends";
-import { spendOfTurn } from "../memory/runs/spends";
+import type { TurnSpent } from "../memory/runs/run-log";
+import { spendOfTurn } from "../memory/runs/run-log";
 import type { TurnRow } from "./agent-service-read";
 import {
   AGENT_SERVICE_RUN,

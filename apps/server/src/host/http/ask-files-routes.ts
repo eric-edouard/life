@@ -12,15 +12,15 @@ import {
   storeAskFile,
 } from "../../agent-service-reads/ask-files";
 import type { UploadRefusal } from "../../agent-service-reads/ask-files";
-import { isReviewFileIntact } from "../../memory/asks/review-files";
-import { chatOfRef } from "../../memory/communication-styles/style-samples";
+import { isReviewFileIntact } from "../../memory/asks/needs";
+import { chatOfRef } from "../../memory/communication-styles/communication-style-read";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import { isAsStamped } from "../../memory/owner-requests/draft-send-parts";
+import { isAsStamped } from "../../memory/owner-requests/owner-request-delivery";
 import {
   isHiddenByDeletion,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
-import { SubmittedRequestId } from "../../memory/refs/ref-kinds";
+import { SubmittedRequestId } from "../../memory/refs/refs";
 import { enabledSources } from "../../memory/units/sources";
 import { liftIdleLimit, text } from "../connector/connector-http";
 import { isGoneOf } from "../life-thread/life-thread";

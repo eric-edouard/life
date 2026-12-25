@@ -16,8 +16,7 @@ import {
 } from "../memory/matters/matter-index-reads";
 import { isMatterAuthorizedForUnattendedWork } from "../memory/matters/matter-subject";
 import type { People } from "../memory/people/read-people";
-import { readPeople } from "../memory/people/read-people";
-import { withWakingSenders } from "../memory/people/read-waking-sender";
+import { readPeople, withWakingSenders } from "../memory/people/read-people";
 import { parseRef } from "../memory/refs/refs";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import { messageSenderOf } from "../memory/units/message-by-id";

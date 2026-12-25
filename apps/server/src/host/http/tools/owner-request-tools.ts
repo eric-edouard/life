@@ -2,7 +2,7 @@ import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
 import { notDone, Refused } from "../../../core/refused";
-import { stopRevision } from "../../../memory/needs-owner/owner-request-revision";
+import { stopRevision } from "../../../memory/needs-owner/answer-owner-request";
 import { OwnerAnswerFields } from "../../../memory/owner-requests/defer-owner-request";
 import {
   OwnerRequestSubmission,

@@ -448,3 +448,9 @@ export {
   charsOf,
   exchangesOf,
 } from "./exchanges";
+
+export type { NetworkIdentity } from "./network-identity";
+export { withNetworkIdentities, withNetworkIdentity } from "./network-identity";
+export { readPeopleStamp } from "./people-stamp";
+export type { StoredWriting, WakingSender } from "./read-waking-sender";
+export { withWakingSenders } from "./read-waking-sender";

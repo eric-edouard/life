@@ -11,7 +11,7 @@ import { pushIdOf } from "../../core/push-id";
 import { SourceName } from "../../core/source-name";
 import type { StoredDraft } from "../../memory/asks/draft";
 import type { Party } from "../../memory/identity/party";
-import { readDraftShown } from "../../memory/lookups/draft-shown";
+import { readDraftShown } from "../../memory/lookups/find-refs";
 import { effectOf } from "../../memory/matters/instructions";
 import {
   readMatterById,
@@ -26,9 +26,11 @@ import {
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import type { NetworkIdentity } from "../../memory/people/network-identity";
-import { withNetworkIdentity } from "../../memory/people/network-identity";
-import { readPeople } from "../../memory/people/read-people";
+import type { NetworkIdentity } from "../../memory/people/read-people";
+import {
+  readPeople,
+  withNetworkIdentity,
+} from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-naming";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked } from "../../memory/store/memory-lock";

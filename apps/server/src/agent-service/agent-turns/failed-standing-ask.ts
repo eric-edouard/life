@@ -25,9 +25,8 @@ import {
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
-import { readPeople } from "../../memory/people/read-people";
-import type { WakingSender } from "../../memory/people/read-waking-sender";
-import { withWakingSenders } from "../../memory/people/read-waking-sender";
+import type { WakingSender } from "../../memory/people/read-people";
+import { readPeople, withWakingSenders } from "../../memory/people/read-people";
 import { parseRef } from "../../memory/refs/refs";
 import { titleOfMatter } from "../../records/matter-event";
 import { oweThreadPush } from "../store/thread-push-queue";

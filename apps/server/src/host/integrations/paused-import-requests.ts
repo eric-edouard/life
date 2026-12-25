@@ -8,7 +8,7 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { writePrivate } from "../../core/secret";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
-import { resolveDraft } from "../../memory/owner-requests/draft-ask";
+import { resolveDraft } from "../../memory/owner-requests/requests-for-owner";
 import { enabledSources } from "../../memory/units/sources";
 import type { PausedImport } from "./paused-imports";
 import { pausedImportsNow } from "./paused-imports";

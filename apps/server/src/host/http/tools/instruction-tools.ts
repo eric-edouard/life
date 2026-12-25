@@ -7,14 +7,14 @@ import { applyInstruction } from "../../../memory/matters/matter-direct";
 import {
   changeLearnedSkill,
   SkillChange,
-} from "../../../memory/observer/change-learned-skill";
-import { readInstructionsView } from "../../../memory/reads/memory-holdings";
+} from "../../../memory/observer/learn-skills-writer";
 import {
+  readInstructionsView,
   readLearnedSkillsCatalog,
   readSkillDetail,
-} from "../../../memory/reads/skill-guidance";
-import { recordToldLife } from "../../../memory/units/record-told-life";
+} from "../../../memory/reads/memory-holdings";
 import { enabledSources } from "../../../memory/units/sources";
+import { recordToldLife } from "../../../memory/units/unit-writer";
 import {
   SaveOwnerWordsToMemoryInput,
   savedLineRefOf,

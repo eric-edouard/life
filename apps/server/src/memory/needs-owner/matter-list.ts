@@ -22,7 +22,6 @@ import { selectWorkerOf } from "../matters/held-matters";
 import { matterOverridesNow } from "../matters/instructions";
 import { isAsleepUntil } from "../matters/matter-asleep";
 import { nextLookOfMatter, workLevelOf } from "../matters/matter-attention";
-import { isMoveEndBack } from "../matters/matter-controls";
 import type { GateMatter } from "../matters/matter-delivery";
 import { askLookOf, readGateMatters } from "../matters/matter-delivery";
 import { isOpenMatter } from "../matters/matter-events";
@@ -58,7 +57,7 @@ import {
   readMatterBook,
   readMatterRecords,
 } from "../matters/matters";
-import { moveEndToUndoOf } from "../matters/move-ended";
+import { isMoveEndBack, moveEndToUndoOf } from "../matters/move-ended";
 import { readOpenSubmittedRequests } from "../owner-requests/submitted-requests";
 import {
   projectOf,

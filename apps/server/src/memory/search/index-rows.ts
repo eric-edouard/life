@@ -250,3 +250,22 @@ export function pageAndLatest(
 
 export const section = (title: string, lines: string[]) =>
   lines.length > 0 ? ["", title, ...lines] : [];
+
+/** The units of `ids`, in their order (skipping any deleted since the last rebuild). */
+export const unitRowsOf = (
+  db: Database,
+  ids: string[],
+  d: Deletions = deletionsNow()
+): UnitRow[] => {
+  const byId = new Map(
+    db
+      .query<UnitRow, [string]>(
+        "select id, date, source, title, topics from units where id in (select value from json_each(?))"
+      )
+      .all(JSON.stringify(ids))
+      .map((r) => [r.id, r])
+  );
+  return ids
+    .flatMap((id) => byId.get(id) ?? [])
+    .filter((u) => !isGone(u.id, d));
+};

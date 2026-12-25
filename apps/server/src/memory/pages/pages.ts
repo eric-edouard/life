@@ -644,3 +644,21 @@ export function changedSinceCommit(root = OWNER_DATA_DIR, dir = PAGES) {
 }
 
 export { placed } from "./page-format";
+
+export type {
+  CitesStand,
+  PersonNow,
+  PersonNowInput,
+  PersonNowText,
+} from "./person-now-pass";
+export { readPersonNow, writePersonNow } from "./person-now-pass";
+export type {
+  PersonPortraitInput,
+  PortraitMaterial,
+  PortraitStanding,
+} from "./person-portrait-pass";
+export {
+  portraitInputOf,
+  readPersonPortrait,
+  writePersonPortrait,
+} from "./person-portrait-pass";

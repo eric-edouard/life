@@ -6,10 +6,8 @@ import {
   voice,
 } from "../../test-data/owner-requests-test-inputs";
 import { requestSubjectOf } from "../people/voice-guesses";
-import {
-  requestsForOwnerOf,
-  requestsWithoutMatterByPartyOf,
-} from "./owner-request-model";
+import { requestsForOwnerOf } from "./owner-request-model";
+import { requestsWithoutMatterByPartyOf } from "./owner-request-views";
 
 const ID = "inf_kit";
 const REF = `person:${ID}`;

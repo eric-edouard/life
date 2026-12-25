@@ -15,11 +15,8 @@ import type {
   PersonNow,
   PersonNowInput,
   PersonNowText,
-} from "../../memory/pages/person-now-pass";
-import {
-  readPersonNow,
-  writePersonNow,
-} from "../../memory/pages/person-now-pass";
+} from "../../memory/pages/pages";
+import { readPersonNow, writePersonNow } from "../../memory/pages/pages";
 import {
   readSituationNow,
   readSituationRefs,

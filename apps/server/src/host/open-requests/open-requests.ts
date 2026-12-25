@@ -10,12 +10,14 @@ import {
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import {
-  requestCountsOf,
   isListedRequest,
+  requestCountsOf,
   waitingCountOf,
-} from "../../memory/asks/what-waits";
-import { readDraftShown } from "../../memory/lookups/draft-shown";
-import { readObservationSource } from "../../memory/lookups/find-refs";
+} from "../../memory/asks/needs";
+import {
+  readDraftShown,
+  readObservationSource,
+} from "../../memory/lookups/find-refs";
 import type { PaymentEvidenceCard } from "../../memory/lookups/payment-evidence";
 import { readPaymentEvidenceProblem } from "../../memory/lookups/payment-evidence";
 import { NO_LONGER_OPEN } from "../../memory/needs-owner/answer-owner-request";

@@ -6,7 +6,7 @@ import { spokenAsksOf } from "../../host/life-thread/life-thread";
 import {
   PARTLY_UNCONFIRMED,
   TURNED_AWAY,
-} from "../../memory/owner-requests/send-outcome";
+} from "../../memory/owner-requests/owner-request-delivery";
 import {
   hasClosedInRecording,
   hasClosedWakeAt,

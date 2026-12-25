@@ -8,12 +8,12 @@ import {
 import type {
   PersonPortraitInput,
   PortraitStanding,
-} from "../../memory/pages/person-portrait-pass";
+} from "../../memory/pages/pages";
 import {
   portraitInputOf,
   readPersonPortrait,
   writePersonPortrait,
-} from "../../memory/pages/person-portrait-pass";
+} from "../../memory/pages/pages";
 import { readSituationRefs } from "../../memory/pages/situation-reads";
 import { readExchangeCounts } from "../../memory/people/exchange-counts";
 import type { People } from "../../memory/people/read-people";

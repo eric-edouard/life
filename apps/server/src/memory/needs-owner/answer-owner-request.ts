@@ -760,3 +760,15 @@ export type { EndByHisWord, LookForDone } from "./answer-submitted-request";
 export { resolveOptionClosureOf } from "./owner-request-context";
 
 export { withdrawDraftsAnsweredInChat } from "./answered-himself";
+
+export type { BubbleEdit } from "./hand-edit";
+export { editDraftByHand } from "./hand-edit";
+export {
+  askRevision,
+  isRevisableOf,
+  stopRevision,
+} from "./owner-request-revision";
+export {
+  recordDeliveredIfPending,
+  recordDoneSeenIfOpen,
+} from "./checked-background-writes";

@@ -53,7 +53,7 @@ import { lap } from "../../core/trace";
 import { wakePartsOf } from "../../core/wake-words";
 import { requestAnswerEventMatchOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
-import { isListedRequest } from "../../memory/asks/what-waits";
+import { isListedRequest } from "../../memory/asks/needs";
 import {
   deletionsNow,
   readCorrections,
@@ -62,13 +62,13 @@ import type {
   DeletionCopy,
   DeletionThreadReads,
 } from "../../memory/delete-from-memory";
+import { readLedgerAsksByIds } from "../../memory/ledger/ledger-store";
 import {
   ICON_PICKS,
   iconNow,
   readIconPicks,
-} from "../../memory/ledger/icon-picks";
-import { readLedgerAsksByIds } from "../../memory/ledger/ledger-store";
-import { readDraftShown } from "../../memory/lookups/draft-shown";
+} from "../../memory/ledger/read-ledger";
+import { readDraftShown } from "../../memory/lookups/find-refs";
 import type { MatterView } from "../../memory/matters/matters";
 import { readMatterBook } from "../../memory/matters/matters";
 import {
@@ -83,8 +83,7 @@ import {
   type SubmittedRequestForOwner,
 } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { readPeopleStamp } from "../../memory/people/people-stamp";
-import { readPeople } from "../../memory/people/read-people";
+import { readPeople, readPeopleStamp } from "../../memory/people/read-people";
 import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";

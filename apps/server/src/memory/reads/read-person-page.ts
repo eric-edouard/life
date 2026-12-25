@@ -26,7 +26,7 @@ import { slugOf } from "../identity/slugs";
 import { nameKey } from "../identity/unit-names";
 import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
 import { readEpisodesByIds } from "../index/memory-reads";
-import { requestsWithoutMatterByPartyOf } from "../needs-owner/owner-request-model";
+import { requestsWithoutMatterByPartyOf } from "../needs-owner/owner-request-views";
 import { readSituationNow } from "../pages/situation-reads";
 import { levelsWith, pagedNow } from "../people/closeness";
 import { conversationSummaryPart } from "../people/conversation-summaries";
@@ -49,10 +49,11 @@ import {
 import {
   episodeLine,
   latest,
-  unitLine,
   observationLine,
   pageBlock,
   section,
+  unitLine,
+  unitRowsOf,
   withIndex,
 } from "../search/index-rows";
 import {
@@ -61,7 +62,6 @@ import {
   lifeNamesOfUnits,
   namedByLife,
 } from "../search/named-by-life";
-import { unitRowsOf } from "../search/search";
 import { holdsAll } from "../search/text-match";
 import { pagePath } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";

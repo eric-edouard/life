@@ -17,8 +17,8 @@ import { notDone } from "../../core/refused";
 import type {
   ReviewFileInput,
   StoredReviewFile,
-} from "../../memory/asks/review-files";
-import { reviewFileNameOf } from "../../memory/asks/review-files";
+} from "../../memory/asks/needs";
+import { reviewFileNameOf } from "../../memory/asks/needs";
 import { recordKeptFileOwner } from "../store/agent-service-writes";
 
 // Authorizes and binds private review/proof files (images and PDFs) when a full-power turn submits or revises a card.

@@ -18,8 +18,8 @@ import {
   nameVoicesOnArrival,
   readRecentVoice,
 } from "../../memory/intake/arrival-intake";
-import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
+import { askItemsOf, ICON_PICKS } from "../../memory/ledger/read-ledger";
 import {
   canOpenRefWith,
   findRef,

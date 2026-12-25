@@ -226,3 +226,5 @@ export const readLabels = () => [
 ];
 
 export { isCitedOnlyByFrozen, latestReading } from "./status-folds";
+
+export type { Reader } from "./visibility";

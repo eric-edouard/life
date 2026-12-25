@@ -27,7 +27,7 @@ import {
 } from "../../core/refused";
 import { recordIntent } from "../../core/replay";
 import { lap, measureLaps } from "../../core/trace";
-import type { Reader } from "../../memory/corrections/visibility";
+import type { Reader } from "../../memory/corrections/corrections";
 import type { FetchOptions } from "../../memory/lookups/words";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";

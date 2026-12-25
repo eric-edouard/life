@@ -1,6 +1,6 @@
 import type { CollectionPage } from "../../core/collection-page";
-import type { Reader } from "../../memory/corrections/visibility";
-import type { CardStep } from "../../memory/owner-requests/draft-send-parts";
+import type { Reader } from "../../memory/corrections/corrections";
+import type { CardStep } from "../../memory/owner-requests/owner-request-delivery";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 
 // Shared tool-call boundary types used by host handlers and `host/http/mcp-tool.ts`.

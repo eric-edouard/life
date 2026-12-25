@@ -34,8 +34,7 @@ import {
   readIndex,
   readRawUnitsByIds,
 } from "../../memory/index/memory-reads";
-import { readDraftShown } from "../../memory/lookups/draft-shown";
-import { isOpenableRef } from "../../memory/lookups/find-refs";
+import { isOpenableRef, readDraftShown } from "../../memory/lookups/find-refs";
 import {
   lifeVoice,
   standingInstructionsFor,

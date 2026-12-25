@@ -8,8 +8,8 @@ import {
 import { clock, daysBefore } from "../../core/clock";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
-import type { Basis, TurnSpent } from "../../memory/runs/spends";
-import { spendOfTurn } from "../../memory/runs/spends";
+import type { Basis, TurnSpent } from "../../memory/runs/run-log";
+import { spendOfTurn } from "../../memory/runs/run-log";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
 import { readEngine } from "../../models/llm";
 import type { RegisteredAgents } from "../agents/registered-agents";

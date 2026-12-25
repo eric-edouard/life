@@ -5,7 +5,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { MAX_POLL_WAIT_MS, PollParams } from "../../events/events";
-import type { Reader } from "../../memory/corrections/visibility";
+import type { Reader } from "../../memory/corrections/corrections";
 import type { Poll } from "./event-poll";
 import { pollEvents, watchEventSignal } from "./event-poll";
 

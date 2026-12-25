@@ -11,15 +11,18 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readMonthlyUsd, readPreferences, settings } from "../../core/settings";
 import { decidingOf, instructionsFor } from "../../memory/matters/instructions";
-import { assembleRuns } from "../../memory/runs/run-log";
-import { spareQuota } from "../../memory/runs/schedule";
 import type {
   Basis,
   Spend,
   SpendKind,
   SpendProvider,
-} from "../../memory/runs/spends";
-import { spendsOf, spendsOfVoice } from "../../memory/runs/spends";
+} from "../../memory/runs/run-log";
+import {
+  assembleRuns,
+  spendsOf,
+  spendsOfVoice,
+} from "../../memory/runs/run-log";
+import { spareQuota } from "../../memory/runs/schedule";
 import {
   dayNow,
   dayRanges,

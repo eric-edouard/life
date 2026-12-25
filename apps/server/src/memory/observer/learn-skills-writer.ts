@@ -357,3 +357,5 @@ export async function learnSkills(opts?: {
     throw error;
   }
 }
+
+export { SkillChange, changeLearnedSkill } from "./change-learned-skill";
