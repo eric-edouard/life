@@ -14,6 +14,7 @@ struct PairPage: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dayPresence) private var presence
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var scanError: String?
     @State private var zoomScope = UUID()
@@ -75,6 +76,10 @@ struct PairPage: View {
             let otherID = zoomID(zoomScope, "pairOtherOptions")
             DayQuiet(title: "I don’t see a code") { door.open(.pairOtherOptions, zoom: .from(otherID)) }
                 .pageZoomSource(otherID)
+            if let policy = URL(string: "https://hostedbyme.app/privacy") {
+                DayQuiet(title: "Privacy policy") { openURL(policy) }
+                    .accessibilityIdentifier(AID.privacyPolicy)
+            }
         }
         .motion(Motion.onboardingStep, value: scanner)
     }

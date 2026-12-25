@@ -772,3 +772,21 @@ private func filtered(_ change: ChatFilterChange?, caught: Int = 0, archived: Bo
             == ChatMarksChange(.chats([ChatMarksChange.Chat(try #require(row.ref))]), archived: false))
     #expect(try #require(life.listAsks.withLock { $0.last }).filter == nil)
 }
+
+/// #5214: a read receipt refused in a normal `act_in_chat` answer reverts the read mark and surfaces the refusal reason.
+@Test @MainActor func aRefusedReadReceiptRevertsTheMarkWithItsReason() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try benMerged(unreadChats: 1) }
+    life.actAnswer = { _ in #"{"refused":"Read receipts are off for WhatsApp."}"# }
+    let (list, row) = try await merged(life)
+    #expect(list.unread(of: row) == 1)
+    let receipt = ChatAct(chat: whatsapp, act: .read, message: row.last.id)
+    #expect(
+        await list.mark(row.target, chats: row.chats, shown: list.marks(of: row), .read, receipts: [receipt]) == false)
+    #expect(list.unread(of: row) == 1)
+    guard case .failed(let failure, _) = list.markRuns[.row(row.target)] else {
+        Issue.record("expected refused read receipt to fail markRuns")
+        return
+    }
+    #expect(failure.reason == "Read receipts are off for WhatsApp.")
+}

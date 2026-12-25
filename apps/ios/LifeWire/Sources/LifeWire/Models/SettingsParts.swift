@@ -108,30 +108,33 @@ public struct DirectoryEntryChange: Encodable, Sendable, Equatable {
     public let called: String?
     public let number: Int?
     public let order: [Int]?
+    public let goalsShown: [String]?
     public let languages: [String]?
     public let said: String
 
     private init(
         kind: String, action: String = "edit", id: String? = nil, text: String? = nil, called: String? = nil,
-        number: Int? = nil, order: [Int]? = nil, languages: [String]? = nil, said: String
+        number: Int? = nil, order: [Int]? = nil, goalsShown: [String]? = nil, languages: [String]? = nil, said: String
     ) {
         (self.kind, self.action, self.id, self.text, self.called) = (kind, action, id, text, called)
-        (self.number, self.order, self.languages, self.said) = (number, order, languages, said)
+        (self.number, self.order, self.goalsShown, self.languages, self.said) = (
+            number, order, goalsShown, languages, said
+        )
     }
 
     public static func called(_ name: String) -> Self { .init(kind: "me", called: name, said: name) }
     public static func about(_ text: String) -> Self { .init(kind: "me", text: text, said: text) }
     public static func mayKeep(_ text: String) -> Self { .init(kind: "may_keep", text: text, said: text) }
     public static func addGoal(_ text: String) -> Self { .init(kind: "goal", action: "add", text: text, said: text) }
-    public static func editGoal(number: Int, text: String) -> Self {
-        .init(kind: "goal", text: text, number: number, said: text)
+    public static func editGoal(_ goal: ProfileSummary.Goal, text: String) -> Self {
+        .init(kind: "goal", text: text, number: goal.number, goalsShown: [goal.text], said: text)
     }
     public static func removeGoal(_ goal: ProfileSummary.Goal) -> Self {
-        .init(kind: "goal", action: "remove", number: goal.number, said: goal.text)
+        .init(kind: "goal", action: "remove", number: goal.number, goalsShown: [goal.text], said: goal.text)
     }
     /// His goals in a new order: every goal's number once, first his first.
-    public static func reorderGoals(_ order: [Int], said: String) -> Self {
-        .init(kind: "goal", action: "reorder", order: order, said: said)
+    public static func reorderGoals(_ order: [Int], goalsShown: [String], said: String) -> Self {
+        .init(kind: "goal", action: "reorder", order: order, goalsShown: goalsShown, said: said)
     }
     /// The languages he reads, in order: on his own entry, what is never translated for him.
     public static func languages(_ codes: [String]) -> Self {

@@ -229,6 +229,12 @@ struct PairingCard: View {
                     }
                     PairLinkPaste(refusal: $refusal)
                     if let refusal { Text(refusal).font(.line).foregroundStyle(Palette.muted) }
+                    if let policy = URL(string: "https://hostedbyme.app/privacy") {
+                        Button("Privacy policy") { openURL(policy) }
+                            .font(.line).foregroundStyle(Palette.muted)
+                            .frame(minHeight: Metrics.tapTarget)
+                            .accessibilityIdentifier(AID.privacyPolicy)
+                    }
                 }
             }
             .faces(life.pairOffer == nil ? 0 : phase == .confirming ? 1 : 2)

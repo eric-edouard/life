@@ -183,3 +183,30 @@ private func account(_ id: String, _ driver: String, _ label: String) -> String 
     let other = AppUse.revokePrompt(isThisPhone: false)
     #expect(other.title == "Revoke this app?")
 }
+
+/// #5225: Privacy includes history AI (`backfillEngine`), portraits AI (`portraitEngine`), and OpenRouter's audio caveat.
+@Test func privacyIncludesHistoryPortraitsAndOpenRouterAudioCaveat() throws {
+    let settings = try view([
+        row("backfillEngine", #""gemini""#),
+        row("portraitEngine", #""claude""#),
+        row("voice.transcriber", #""mai""#),
+        row("voice.heyLifeTranscriber", #""local""#),
+    ])
+    let ai = try overview(engine: "openrouter", driver: "codex", named: "Work")
+    let result = DataRecipient.all(in: settings, overview: ai, agents: nil)
+    let history = try #require(result.recipients.first { $0.id == "gemini" })
+    #expect(history.readsHistory && history.name == "Gemini")
+    let portraits = try #require(result.recipients.first { $0.id == "claude" })
+    #expect(portraits.drawsPortraits && portraits.name == "Claude")
+    let openRouter = try #require(result.recipients.first { $0.product == .openRouter })
+    #expect(DataRecipient.notShared(with: openRouter, in: settings) == "The pictures in your photo library")
+
+    // When all speech stays local, OpenRouter does not receive recordings.
+    let localOnly = try view([
+        row("voice.transcriber", #""local""#),
+        row("voice.heyLifeTranscriber", #""local""#),
+    ])
+    #expect(
+        DataRecipient.notShared(with: openRouter, in: localOnly)
+            == "Recordings, and the pictures in your photo library")
+}

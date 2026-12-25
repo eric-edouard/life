@@ -48,7 +48,15 @@ extension ChatListStore {
         let receipted = Set(receipts.map(\.chat))
         let remaining = chats.filter { !receipted.contains($0.chat) }
         return try await withThrowingTaskGroup(of: String.self) { group in
-            for act in receipts { group.addTask { [api] in try await api.actInChat(act) } }
+            for act in receipts {
+                group.addTask { [api] in
+                    let raw = try await api.actInChat(act)
+                    if let refused = (try? JSONDecoder.wire.decode(ChatActAnswer.self, from: Data(raw.utf8)))?.refused {
+                        throw MCPError.refused(refused)
+                    }
+                    return raw
+                }
+            }
             if !remaining.isEmpty {
                 group.addTask { [api] in
                     try await api.changeLocalChatState(ChatMarksChange(.chats(remaining), markedUnread: false))

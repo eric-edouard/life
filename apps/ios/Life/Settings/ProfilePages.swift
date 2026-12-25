@@ -228,7 +228,8 @@ private struct GoalsEditor: View {
         let order = reordered.map(\.number)
         guard order != goals.map(\.number) else { return }
         let moved = source.first.map { goals[$0].text } ?? "goal"
-        write(.reorderGoals(order, said: "Reorder: \(moved)"))
+        let shown = goals.sorted { $0.number < $1.number }.map(\.text)
+        write(.reorderGoals(order, goalsShown: shown, said: "Reorder: \(moved)"))
     }
 
     private func confirmRemove(_ goal: ProfileSummary.Goal) {
@@ -321,7 +322,7 @@ private struct GoalEditPage: View {
         (isSaving, failure) = (true, nil)
         Task {
             let change: DirectoryEntryChange =
-                if let goal { .editGoal(number: goal.number, text: words) } else { .addGoal(words) }
+                if let goal { .editGoal(goal, text: words) } else { .addGoal(words) }
             failure = await settingsActions.changeDirectoryEntry(change)
             isSaving = false
             if failure == nil { dismiss() }

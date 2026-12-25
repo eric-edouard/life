@@ -64,6 +64,38 @@ private func fileSize(_ url: URL) throws -> Int {
     #expect(try await store.page(key(5))?.payload == page(5).payload)
 }
 
+@Test func archiveSummaryMatchesStorageStatsAndTracksNewPages() async throws {
+    let directory = temporaryDirectory()
+    let store = try SourceStore(directory: directory)
+    let empty = try await store.archiveSummary()
+    #expect(empty.newestDeviceTimeMillis == nil)
+    #expect(empty.totalBytes > 0)
+
+    // Implausible timestamp (before 2020-01-01) is ignored.
+    let implausible = RawPage(
+        key: key(0), session: 1, deviceTimeMillis: 1000, payload: Data("early".utf8), receivedAt: .now)
+    #expect(try await store.persist(implausible) == .stored)
+    #expect(try await store.archiveSummary().newestDeviceTimeMillis == nil)
+
+    // Plausible pages advance the cached newest timestamp without re-grouping.
+    #expect(try await store.persist(page(1)) == .stored)
+    let first = try await store.archiveSummary()
+    let stats1 = try await store.storageStats()
+    #expect(first.newestDeviceTimeMillis == stats1.sessions.compactMap(\.newestDeviceTimeMillis).max())
+    #expect(first.totalBytes == stats1.totalBytes)
+
+    #expect(try await store.persist(page(2)) == .stored)
+    let second = try await store.archiveSummary()
+    let stats2 = try await store.storageStats()
+    #expect(second.newestDeviceTimeMillis == page(2).deviceTimeMillis)
+    #expect(second.newestDeviceTimeMillis == stats2.sessions.compactMap(\.newestDeviceTimeMillis).max())
+    #expect(second.totalBytes == stats2.totalBytes)
+
+    // Reopening from disk reads the same newest timestamp.
+    let reopened = try SourceStore(directory: directory)
+    #expect(try await reopened.archiveSummary().newestDeviceTimeMillis == page(2).deviceTimeMillis)
+}
+
 @Test func conflictingReplayIsKeptAsEvidenceWithoutBlockingAck() async throws {
     let store = try SourceStore(directory: temporaryDirectory())
     for index: UInt64 in 0...2 { _ = try await store.persist(page(index)) }

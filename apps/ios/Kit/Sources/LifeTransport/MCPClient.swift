@@ -496,6 +496,7 @@ public struct MCPClient: Sendable {
             case 404 where path.hasPrefix("files") || path.hasPrefix("chat-files/"):
                 throw MCPError.failed("Life no longer has this file.")
             case 410: throw MCPError.gone
+            case 502, 503, 504, 530: throw MCPError.unreachable
             case 200..<300: return data
             default: throw MCPError.failed("Life answered \(answer.statusCode).")
             }
@@ -505,6 +506,7 @@ public struct MCPClient: Sendable {
 
     private static func check(_ answer: HTTPURLResponse) throws {
         guard answer.statusCode != 401 else { throw Unauthorized() }
+        if [502, 503, 504, 530].contains(answer.statusCode) { throw MCPError.unreachable }
         guard (200..<300).contains(answer.statusCode) else {
             throw MCPError.failed("Life answered \(answer.statusCode).")
         }

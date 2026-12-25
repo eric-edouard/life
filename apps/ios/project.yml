@@ -177,7 +177,7 @@ targetTemplates:
         # Dictation runs on Apple's on-device SpeechAnalyzer (FieldDictation); App Store Connect refuses the build without it (ITMS-90683).
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Life turns what you say into text, on this iPhone.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Life saves a payee's QR code to your photos, so your bank app can read it.
-        INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts and sends them to Life on your computer, so your days show how you slept and moved.
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts and sends them to your own computer, where the AI provider you chose uses them to understand your days. Life never writes to Apple Health.
         # Required beside the HealthKit entitlement; Life asks to read only (`toShare: []`).
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Life never writes to Health. It only reads your sleep and workouts.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Life asks for Face ID to confirm it’s you, before it unlocks your computer, or before it uses or updates a login you saved on this iPhone.
@@ -230,7 +230,7 @@ targets:
         # Asked at his first alarm (`ReminderAlarms.swift`).
         NSAlarmKitUsageDescription: Life rings the reminders you asked to be alarms, through silent mode and Focus.
         # remote-notification: the server's silent push when a transcript or summary is ready.
-        UIBackgroundModes: [bluetooth-central, processing, audio, remote-notification]
+        UIBackgroundModes: [bluetooth-central, processing, remote-notification]
         # What Life is doing, on the Lock Screen and the Dynamic Island (`LifeActivityHost`): started by the app in
         # front, else by the Mac's push, which moves it on at priority 10 at each change of state. Frequent updates
         # raise that hourly budget; he can turn them off in Settings.

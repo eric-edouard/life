@@ -44,19 +44,38 @@ struct SharedWithPage: View {
             ] + [DataRecipient.memoryFromPhone(in: view)].compactMap(\.self) : []
         let agents =
             recipient.runsAgents ? ["Your questions and tasks", "What Life finds in your memory for them"] : []
-        ReceivedList(items: memory + agents)
-        SharedExample(quotes: recipient.buildsMemory ? SharedExample.memory : SharedExample.agents)
+        let history =
+            recipient.readsHistory ? ["Your older messages, mails and notes, and the chats you import"] : []
+        let portraits =
+            recipient.drawsPortraits
+            ? ["Names, stories and monthly summaries of people, with short quotes, for their portraits"] : []
+        ReceivedList(items: memory + agents + history + portraits)
+        if recipient.buildsMemory || recipient.runsAgents {
+            SharedExample(quotes: recipient.buildsMemory ? SharedExample.memory : SharedExample.agents)
+        }
         if recipient.runsAgents {
             Text("An agent can read anything in your memory that its task needs.").font(.line)
                 .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-        } else {
-            NotShared(what: "Recordings, and the pictures in your photo library")
+        } else if let notShared = DataRecipient.notShared(with: recipient, in: view) {
+            NotShared(what: notShared)
         }
         DataKept(words: terms(recipient, view).dataKept)
         if recipient.buildsMemory {
             SettingsRowButton(
                 title: view.setting("engine")?.label ?? "Memory AI",
                 zooming: { door.openSettings(.ai(.memory), zoom: .from($0)) }
+            )
+        }
+        if recipient.readsHistory, let setting = view.setting(DataRecipient.historyKey) {
+            SettingsRowButton(
+                title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key),
+                zooming: { door.openSetting(setting, zoom: .from($0)) }
+            )
+        }
+        if recipient.drawsPortraits, let setting = view.setting(DataRecipient.portraitsKey) {
+            SettingsRowButton(
+                title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key),
+                zooming: { door.openSetting(setting, zoom: .from($0)) }
             )
         }
         if recipient.kind == .someAgents || recipient.kind == .memoryAndSomeAgents {
@@ -73,8 +92,11 @@ struct SharedWithPage: View {
     }
 
     private func terms(_ recipient: DataRecipient, _ view: SettingsView) -> AccountTerms {
-        guard !recipient.buildsMemory else { return AccountTerms(view.aiOverview?.memory.engine) }
-        return AccountTerms(view.aiOverview?.accounts?.first { $0.instanceId == recipient.id }?.driver)
+        if recipient.buildsMemory { return AccountTerms(view.aiOverview?.memory.engine) }
+        if recipient.runsAgents {
+            return AccountTerms(view.aiOverview?.accounts?.first { $0.instanceId == recipient.id }?.driver)
+        }
+        return AccountTerms(recipient.id)
     }
 
     @ViewBuilder private func microsoft(_ view: SettingsView) -> some View {
@@ -132,12 +154,27 @@ struct OtherServicesSheet: View {
         ("Downloads", "Hugging Face sees your computer’s internet address when it fetches a speech or search model."),
         ("Messaging apps and mail", "They get what you send, and read receipts and typing where you turned them on."),
         (
-            "Google Calendar",
-            "It gets the appointments Life adds, and your past days with where you were and the apps you used, where you chose a Google calendar for them."
+            "Google Calendar and Tasks",
+            "They get the appointments Life adds, your past days with where you were and the apps you used, and your to-dos, where you chose Google for them."
+        ),
+        (
+            "Notifications",
+            "Life’s relay and Apple carry them. While Life works on something you asked, they can read your words, its steps, the first line of its answer and your agents’ tasks. Other notifications carry no words."
+        ),
+        (
+            "Emails to you",
+            "Resend delivers Life’s nightly report and alerts, if you set an address for them."
+        ),
+        (
+            "Pages you publish",
+            "Anyone with the link can open the page, until you ask Life to take it down."
         ),
         ("Websites you sign in to", "They get the login you agreed to use there."),
         ("1Password", "If you connect it, your computer asks 1Password for the logins in the vault you chose."),
-        ("Backup", "Your cloud folder holds an encrypted copy, if you set up backup."),
+        (
+            "Backup",
+            "Your cloud folder holds an encrypted copy, if you set up backup. Its key is kept in iCloud Keychain if you use it, encrypted so Apple can’t read it."
+        ),
     ]
 
     var body: some View {

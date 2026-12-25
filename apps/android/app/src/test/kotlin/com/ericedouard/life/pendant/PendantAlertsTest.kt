@@ -381,6 +381,39 @@ class PendantAlertsTest {
         assertFalse(alerts.saysPaused)
     }
 
+    /** #5294: after a pendant stops by itself, turning sync off and on must not turn it into a quiet owner pause. */
+    @Test fun syncOffAndOnAfterSelfStopKeepsAlertsActive() = runBlocking {
+        kind = PendantKind.Limitless
+        alerts.answered(0)
+        alerts.recording(RecordingState.Recording, isHis = false, hasStopped = false)
+        alerts.recording(RecordingState.Paused, isHis = false, hasStopped = true)
+        assertEquals(listOf(PendantAlert.RecordingStopped), shade.posts)
+
+        isSyncOn = false
+        alerts.syncOff()
+        isSyncOn = true
+
+        // First copy after sync returns reports Paused with hasStopped = false because RecordingControl kept its old off sign.
+        alerts.answered(0)
+        alerts.recording(RecordingState.Paused, isHis = false, hasStopped = false)
+        alerts.battery(10, false)
+        alerts.pendantStorage(0.05)
+        lose()
+        pass(24 * 60)
+        alerts.due(NoContact)
+        assertTrue(BatteryLow in shade.shown)
+        assertTrue(PendantStorageLow in shade.shown)
+        assertTrue(Disconnected in shade.shown)
+        assertTrue(NoContact in shade.shown)
+
+        // Forgetting the pendant clears the remembered self-stop.
+        alerts.forget()
+        alerts.answered(0)
+        alerts.recording(RecordingState.Paused, isHis = false, hasStopped = false)
+        alerts.battery(10, false)
+        assertFalse("after forget, an unflagged pause is quiet", BatteryLow in shade.shown)
+    }
+
     @Test fun theBatteryIsReadAsTheFirmwareWritesIt() {
         assertEquals(OmiBattery(87, true), OmiBattery.of(byteArrayOf(87), byteArrayOf(1)))
         assertEquals(OmiBattery(0, false), OmiBattery.of(byteArrayOf(0), byteArrayOf(0)))

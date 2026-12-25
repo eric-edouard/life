@@ -49,6 +49,14 @@ public struct StorageStats: Sendable, Equatable {
     public var gapCountByDevice: [String: Int]
 }
 
+/// The two archive numbers the phone reads on every foreground sync, without grouping every receipt in SQLite.
+public struct ArchiveSummary: Sendable, Equatable {
+    /// Everything the store occupies on disk: packs plus the database and its WAL.
+    public var totalBytes: Int64
+    /// Plausible device capture time (after 2020-01-01) of the newest stored receipt; `nil` when none exists.
+    public var newestDeviceTimeMillis: Int64?
+}
+
 /// The raw source store: append-only pack files for page bytes, SQLite receipts for what is durable.
 ///
 /// A page is durable once its bytes are `F_FULLFSYNC`ed in a pack and its receipt is committed (WAL,
@@ -59,6 +67,8 @@ public actor SourceStore: PageSink {
     let db: SQLite
     private let packsURL: URL
     private var current: Pack?
+    /// Cached newest plausible `device_time_ms` across all receipts (`nil` = not yet read, `.some(nil)` = none stored).
+    private var cachedNewestDeviceTimeMillis: Int64??
     /// Test seam: `false` skips the disk flushes that make a write durable, for tests of logic rather than crashes.
     private let flushes: Bool
     /// Test seam: stands in for an error SQLite reports after the receipt's COMMIT is already durable.
@@ -137,6 +147,7 @@ public actor SourceStore: PageSink {
                 _ = try resolveIncidents(.undecodablePage, key, as: .repaired)
                 try enqueueJob(key)
             }
+            noteDeviceTime(page.deviceTimeMillis)
             return .stored
         }
         guard receipt.time == page.deviceTimeMillis, receipt.sha256 == digest else {
@@ -530,6 +541,7 @@ public actor SourceStore: PageSink {
                 try closeIncident(id, as: resolution)
                 try enqueueJob(incident.key)
             }
+            cachedNewestDeviceTimeMillis = nil
         case (.unreadablePage, .gap):
             try closeIncident(id, as: resolution)
         case (.encryptedAudio, .gap), (.undecodablePage, .gap):
@@ -544,6 +556,42 @@ public actor SourceStore: PageSink {
     }
 
     // MARK: Storage accounting
+
+    /// Reads total disk usage and the newest plausible capture timestamp without `GROUP BY` sorting `receipts`.
+    public func archiveSummary() throws -> ArchiveSummary {
+        let newest: Int64?
+        if let cached = cachedNewestDeviceTimeMillis {
+            newest = cached
+        } else {
+            let found =
+                try db.query(
+                    "SELECT MAX(device_time_ms) FROM receipts WHERE device_time_ms > \(ClockModel.earliestPlausibleMillis)"
+                ) { $0.isNull(0) ? nil : $0.int(0) }.first ?? nil
+            cachedNewestDeviceTimeMillis = .some(found)
+            newest = found
+        }
+        return ArchiveSummary(totalBytes: try directoryBytes(), newestDeviceTimeMillis: newest)
+    }
+
+    private func noteDeviceTime(_ millis: Int64) {
+        guard millis > ClockModel.earliestPlausibleMillis, case .some(let current) = cachedNewestDeviceTimeMillis else {
+            return
+        }
+        if current.map({ millis > $0 }) ?? true {
+            cachedNewestDeviceTimeMillis = .some(millis)
+        }
+    }
+
+    private func directoryBytes() throws -> Int64 {
+        var total: Int64 = 0
+        for case let url as URL in FileManager.default.enumerator(
+            at: directory, includingPropertiesForKeys: [.fileSizeKey])
+            ?? FileManager.DirectoryEnumerator()
+        {
+            total += Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+        }
+        return total
+    }
 
     public func storageStats() throws -> StorageStats {
         let sessions = try db.query(
@@ -563,15 +611,9 @@ public actor SourceStore: PageSink {
         let gaps = try db.query("SELECT device_id, COUNT(*) FROM gaps GROUP BY device_id") {
             ($0.text(0), Int($0.int(1)))
         }
-        var total: Int64 = 0
-        for case let url as URL in FileManager.default.enumerator(
-            at: directory, includingPropertiesForKeys: [.fileSizeKey])
-            ?? FileManager.DirectoryEnumerator()
-        {
-            total += Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
-        }
         return StorageStats(
-            totalBytes: total, sessions: sessions, gapCountByDevice: Dictionary(uniqueKeysWithValues: gaps))
+            totalBytes: try directoryBytes(), sessions: sessions,
+            gapCountByDevice: Dictionary(uniqueKeysWithValues: gaps))
     }
 
     /// Free space the system would make available for important data on the store's volume.

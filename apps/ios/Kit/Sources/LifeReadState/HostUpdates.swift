@@ -31,6 +31,7 @@ public final class HostUpdates {
         let current: String
         let began: Date
         var attemptId: String?
+        var recoveryOfferId: String?
         var lastStage: String?
         var lastProgress: HostUpdate.Progress?
         var coordinatedTwoDevice: Bool?
@@ -168,6 +169,12 @@ public final class HostUpdates {
 
     public var canChoose: Bool {
         status?.offer != nil && later == nil && !sending && lostSince == nil && attempt == nil
+    }
+
+    public var isPuttingOff: Bool { later != nil }
+
+    public var canRecover: Bool {
+        status?.recoveryOffer != nil && later == nil && !sending && lostSince == nil && attempt == nil
     }
 
     public var isInProgress: Bool {
@@ -361,7 +368,8 @@ public final class HostUpdates {
                 manualCheckState = .idle
             }
             if let later {
-                if fresh.deferred != true, fresh.offer == later.offer, now < later.until {
+                let answerable = fresh.offer ?? fresh.recoveryOffer
+                if fresh.deferred != true, answerable == later.offer, now < later.until {
                     notice = "Saving your choice…"
                     return 5
                 }
@@ -375,6 +383,9 @@ public final class HostUpdates {
                 let matches =
                     fresh.target == currentAttempt.version
                     || (fresh.attemptId != nil && fresh.attemptId == currentAttempt.attemptId)
+                // The Windows updater takes his Try again on its next heartbeat and keeps publishing the same failure until then.
+                let isAnsweredRecovery =
+                    currentAttempt.recoveryOfferId != nil && fresh.recoveryOffer == currentAttempt.recoveryOfferId
                 if matches {
                     if fresh.attemptId != nil { currentAttempt.attemptId = fresh.attemptId }
                     currentAttempt.lastStage = fresh.phase == .checking ? fresh.stage : nil
@@ -382,11 +393,16 @@ public final class HostUpdates {
                     persistAttempt(currentAttempt)
                 }
                 switch fresh.phase {
-                case .updated where fresh.current == currentAttempt.version && (fresh.target == nil || matches),
-                    .rolledBack where matches && fresh.current == currentAttempt.current,
-                    .failed where matches, .manual where matches:
+                case .updated where fresh.current == currentAttempt.version && (fresh.target == nil || matches):
                     clearAttempt()
-                case .available where matches && now.timeIntervalSince(currentAttempt.began) < 30:
+                case .rolledBack where !isAnsweredRecovery && matches && fresh.current == currentAttempt.current,
+                    .failed where !isAnsweredRecovery && matches,
+                    .manual where !isAnsweredRecovery && matches:
+                    clearAttempt()
+                case .rolledBack where isAnsweredRecovery && now.timeIntervalSince(currentAttempt.began) < 30,
+                    .failed where isAnsweredRecovery && now.timeIntervalSince(currentAttempt.began) < 30,
+                    .manual where isAnsweredRecovery && now.timeIntervalSince(currentAttempt.began) < 30,
+                    .available where matches && now.timeIntervalSince(currentAttempt.began) < 30:
                     notice = "Waiting for confirmation…"
                 case .downloading, .waiting, .installing, .checking:
                     if !matches { notice = unconfirmed }
@@ -486,8 +502,8 @@ public final class HostUpdates {
         let allowed: Bool
         switch action {
         case .update, .later: allowed = canChoose
-        case .skip: allowed = canChoose || (shown.recoveryOffer != nil && !sending && attempt == nil)
-        case .retry: allowed = shown.recoveryOffer != nil && !sending && attempt == nil
+        case .skip: allowed = canChoose || (shown.recoveryOffer != nil && later == nil && !sending && attempt == nil)
+        case .retry: allowed = shown.recoveryOffer != nil && later == nil && !sending && attempt == nil
         case .check: allowed = !sending
         }
         guard pairing == life, status == shown, allowed,
@@ -505,7 +521,8 @@ public final class HostUpdates {
         if (action == .update || action == .retry), let version = shown.target {
             let pending = Attempt(
                 origin: life.origin, client: life.clientID, version: version, current: shown.current, began: Date(),
-                attemptId: shown.attemptId, coordinatedTwoDevice: isTwoDevice)
+                attemptId: shown.attemptId, recoveryOfferId: action == .retry ? shown.recoveryOffer : nil,
+                coordinatedTwoDevice: isTwoDevice)
             persistAttempt(pending)
         }
         let reply = await send(decision, to: life.target, via: exchange)
@@ -514,7 +531,7 @@ public final class HostUpdates {
         revision += 1
         switch reply {
         case .received:
-            if (action == .later || action == .skip), let offer = shown.offer {
+            if (action == .later || action == .skip), let offer = shown.offer ?? shown.recoveryOffer {
                 later = (offer, Date().addingTimeInterval(30))
             }
             notice = action == .update || action == .retry ? "Starting the update…" : "Saving your choice…"
