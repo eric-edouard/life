@@ -171,12 +171,12 @@ class CardTapsTest {
     }
 
     @Test fun `a RemoteInput reply keeps the same idempotency key across a retry`() {
-        val flaky = ScriptedCall({ throw CallError.TimedOut }, { throw CallError.TimedOut })
+        val flaky = ScriptedCall({ throw CallError.Unreachable }, { """{"ref":"dec_1","kind":"agent question"}""" })
         runBlocking {
             val taps = taps(flaky) { page(open) }
             taps.answer(tap("reply"), typed = "See you Friday")
-            taps.answer(tap("reply"), typed = "See you Friday")
         }
+        assertEquals(2, flaky.keys.size)
         assertEquals(1, flaky.keys.distinct().size)
     }
 

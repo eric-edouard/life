@@ -25,16 +25,13 @@ data class Reply(
 /** Keeps a notification reply's idempotency key on disk until the app consumes or drops it (never a duplicate send). */
 class ReplyStore(private val prefs: SharedPreferences) {
     @Synchronized
-    fun record(pairingId: String, tag: String?, words: String, context: AskedFrom): Reply {
+    fun record(pairingId: String, words: String, context: AskedFrom): Reply {
         val existing = load()
         if (existing != null && existing.pairingId == pairingId && existing.words == words && existing.context == context) {
             return existing
         }
         val reply = Reply(pairingId, words, context, key = AskKey.written())
-        prefs.edit(commit = true) {
-            putString(KEY, Json.encodeToString(reply))
-            if (tag != null) putString(TAG_KEY, tag)
-        }
+        prefs.edit(commit = true) { putString(KEY, Json.encodeToString(reply)) }
         return reply
     }
 
@@ -43,15 +40,11 @@ class ReplyStore(private val prefs: SharedPreferences) {
 
     @Synchronized
     fun clear() {
-        prefs.edit(commit = true) {
-            remove(KEY)
-            remove(TAG_KEY)
-        }
+        prefs.edit(commit = true) { remove(KEY) }
     }
 
     companion object {
         private const val KEY = "pendingNotificationReply"
-        private const val TAG_KEY = "pendingNotificationReplyTag"
     }
 }
 
@@ -71,7 +64,7 @@ class ReplyActivity : Activity() {
         tag?.let(store.told::dismiss)
         if (savedInstanceState == null && !words.isNullOrEmpty()) {
             val context = AskedFrom(tab = intent.getStringExtra(TAB), title = intent.getStringExtra(TITLE))
-            store.reply.value = store.replyStore.record(pairingId, tag, words, context)
+            store.reply.value = store.replyStore.record(pairingId, words, context)
         }
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()

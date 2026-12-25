@@ -323,11 +323,10 @@ class Store(private val context: Context) {
             },
             dismiss = { tag ->
                 notices.remove(tag)
-                standIns.take { tag.endsWith("/${it.pushId.orEmpty()}") }
+                standIns.take { it.pushId != null && tag.endsWith("/${it.pushId}") }
             },
             failed = { tag, why ->
-                notices.remove(tag)
-                notices.notAnswered(tag)
+                notices.actionFailed(tag, why)
                 android.util.Log.d("LifeThreadActions", why)
             },
         )

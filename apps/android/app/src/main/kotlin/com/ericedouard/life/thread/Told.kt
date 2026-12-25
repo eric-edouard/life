@@ -220,7 +220,7 @@ data class Told(val entries: Set<String> = emptySet()) {
     fun newsOfPush(kind: String?, page: ThreadPage): News? {
         val preview = ThreadNotification.of(kind, page) ?: return null
         val entry = page.entries.firstOrNull { it.id == preview.entryId }
-        val key = entry?.key ?: "${preview.entryId}/${if (preview.kind == "thread.failed") "error" else "answer"}"
+        val key = pushKey(preview, entry)
         if (preview.kind != "thread.heard" && key in entries) return null
         return News(
             tag = if (preview.reminder != null) tagOf(preview.reminder.id) else "$TAG${preview.entryId}",
@@ -263,6 +263,13 @@ data class Told(val entries: Set<String> = emptySet()) {
         /** The reminders `page` shows answered, or over: nothing is left to ask. */
         fun answeredIn(page: ThreadPage): List<String> = page.rings.filter { (_, ring) -> ring.state != Reminder.State.WAITING }.map { (_, ring) -> ring.id }
         private const val KEPT = 1000
+
+        /** Single key shared by `newsOfPush` and `ToldStore.notifyPush` so deduplication stays exact. */
+        internal fun pushKey(preview: ThreadNotification.Preview, entry: WireEntry?): String {
+            val reminder = entry?.reminder ?: preview.reminder
+            return if (reminder != null) "$RING${reminder.id}/${reminder.revision}/${reminder.ring}"
+            else "${preview.entryId}/${if (preview.kind == "thread.failed") "error" else "answer"}"
+        }
 
         /** `page` as told whole: the baseline of a first look, which notifies nothing. */
         fun of(page: ThreadPage) = Told((page.answers + page.rings.map { it.first }).map { it.key }.toSet())

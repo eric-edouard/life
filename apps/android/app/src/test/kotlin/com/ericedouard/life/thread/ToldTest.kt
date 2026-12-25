@@ -98,8 +98,10 @@ class ToldStoreTest {
     private val life = FakeLife()
     private val shade = linkedMapOf<String, String>()
     private val heard = mutableListOf<String>()
+    private var posts = 0
     private val notices = object : ThreadNotices {
         override fun post(news: Told.News, alerts: Boolean) {
+            posts += 1
             shade[news.tag] = news.text
             if (alerts) heard += news.text
         }
@@ -249,7 +251,11 @@ class ToldStoreTest {
         )
         assertEquals(true, told.notifyPush("A", "thread.answered", toldNow))
         assertEquals(listOf("Your flight gate changed to B12."), shade.values.toList())
-        assertEquals(false, told.notifyPush("A", "thread.answered", toldNow))
+        assertEquals(1, posts)
+        // Duplicate push returns true (already handled, no stand-in) without posting again.
+        assertEquals(true, told.notifyPush("A", "thread.answered", toldNow))
+        assertEquals(listOf("Your flight gate changed to B12."), shade.values.toList())
+        assertEquals(1, posts)
     }
 
     @Test fun `failure sentence splits cleanly per #5494`() {
@@ -281,8 +287,8 @@ class ToldStoreTest {
     @Test fun `ReplyStore reuses written idempotency key and clears on unpair`() {
         val store = ReplyStore(FakePreferences())
         val ctx = com.ericedouard.life.connector.AskedFrom(tab = "Life", title = "Reply to #1")
-        val first = store.record("A", "thread/1", "Yes please", ctx)
-        val second = store.record("A", "thread/1", "Yes please", ctx)
+        val first = store.record("A", "Yes please", ctx)
+        val second = store.record("A", "Yes please", ctx)
         assertEquals(first.key, second.key)
         store.clear()
         assertEquals(null, store.load())

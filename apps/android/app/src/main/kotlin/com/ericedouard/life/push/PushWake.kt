@@ -52,7 +52,7 @@ class PushWake(
         }
         val isTold = push.kind.isInThread &&
             scope.async(Dispatchers.IO) {
-                showInFront() || readPush(push) || (push.kind.isRead && tellNews())
+                showInFront() || (push.kind.about != PushKind.About.Card && readPush(push)) || (push.kind.isRead && tellNews())
             }.let { read -> withTimeoutOrNull(budgetMillis) { read.await() } } == true
         // The read may have found that the pairing ended: nothing of it stays.
         if (isTold || !isPaired()) return

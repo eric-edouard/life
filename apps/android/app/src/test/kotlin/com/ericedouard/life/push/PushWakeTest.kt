@@ -118,4 +118,17 @@ class PushWakeTest {
         }
         assertEquals(listOf(PushKind.APPOINTMENT), standIns.kinds)
     }
+
+    @Test fun `readPush is never called for card pushes`() {
+        var readPushCalled = 0
+        runBlocking {
+            PushWake(
+                standIns, cards, { isPaired }, { false }, { reads++; true }, { later++ },
+                CoroutineScope(Dispatchers.Default), budgetMillis = 50,
+                readPush = { readPushCalled++; true },
+            ).came(Push(PushKind.CARD, ID))
+        }
+        assertEquals(0, readPushCalled)
+        assertEquals(1, reads)
+    }
 }

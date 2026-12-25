@@ -23,6 +23,9 @@ interface ThreadNotices {
     /** His Done or Later on the reminder `tag` could not be saved: said in its place, under its title. */
     fun notAnswered(tag: String)
 
+    /** A thread/appointment notification action (`Stop`, `Remove`) failed: replaces it in place with `why`. */
+    fun actionFailed(tag: String, why: String) = notAnswered(tag)
+
     /** Takes all of them down. */
     fun clear()
 }
@@ -43,17 +46,14 @@ class ToldStore(private val prefs: SharedPreferences, private val pairing: Pairi
     fun notifyPush(pairingId: String, kind: String, page: ThreadPage): Boolean = synchronized(prefs) {
         if (pairing.load()?.pairingId != pairingId) return false
         val before = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<Told>(it) }.getOrNull() } ?: Told()
+        val preview = ThreadNotification.of(kind, page) ?: return false
+        val entry = page.entries.firstOrNull { it.id == preview.entryId }
+        val key = Told.pushKey(preview, entry)
+        if (preview.kind != "thread.heard" && key in before.entries) return true
         val news = before.newsOfPush(kind, page) ?: return false
         notices.post(news, alerts = true)
         if (news.kind != "thread.heard") {
-            val entry = page.entries.firstOrNull { it.id == page.matchedEntryId }
-            val key = if (entry?.reminder != null) {
-                "${Told.RING}${entry.reminder.id}/${entry.reminder.revision}/${entry.reminder.ring}"
-            } else {
-                val id = page.matchedEntryId ?: entry?.id
-                id?.let { if (news.kind == "thread.failed") "$it/error" else "$it/answer" }
-            }
-            val now = key?.let { before.after(page).withSeen(it) } ?: before.after(page)
+            val now = before.after(page).withSeen(key)
             if (now != before) prefs.edit(commit = true) { putString(NAME, Json.encodeToString(now)) }
         }
         true

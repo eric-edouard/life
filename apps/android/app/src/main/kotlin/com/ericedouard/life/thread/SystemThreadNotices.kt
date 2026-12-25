@@ -74,6 +74,15 @@ class SystemThreadNotices(
         )
     }
 
+    override fun actionFailed(tag: String, why: String) {
+        val title = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras?.getCharSequence(Notification.EXTRA_TITLE)
+        manager.notify(
+            tag, 0,
+            builder(isReminder = false).setContentTitle(title ?: "Life").setContentText(why)
+                .setStyle(Notification.BigTextStyle().bigText(why)).setOnlyAlertOnce(true).build(),
+        )
+    }
+
     override fun remove(tag: String) = manager.cancel(tag, 0)
     override fun clearAnswers() {
         standIns.take { it.kind.isInThread }

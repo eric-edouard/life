@@ -59,7 +59,9 @@ class SystemCardNotices(
         val level = ask.pushLevel ?: return
         val credentials = pairing() ?: return
         val isDraftReady = CardNotification.isDraftReady(card)
-        val template = wording?.read(PushKind.CARD.wire, credentials.endpoint.origin, credentials.endpoint.clientId, isDraftReady)
+        val template = if (isDraftReady) {
+            wording?.read(PushKind.CARD.wire, credentials.endpoint.origin, credentials.endpoint.clientId, isDraftReady = true)
+        } else null
         val usualTitle = CardNotification.title(card)
         val title = CardNotification.displayTitle(card, template?.titleOf(usualTitle))
         val body = CardNotification.body(card)
@@ -85,7 +87,7 @@ class SystemCardNotices(
         // C165: show already-cached face picture for the single person/organization this card concerns.
         CardNotification.concernedParty(card)?.let { party ->
             faceBitmap(party)?.let { raw ->
-                post.setLargeIcon(shapedFace(raw, isOrganization = party.kind == Party.Kind.ORGANIZATION))
+                shapedFace(raw, isOrganization = party.kind == Party.Kind.ORGANIZATION)?.let(post::setLargeIcon)
             }
         }
         ask.at?.let { post.setWhen(it.toEpochMilli()).setShowWhen(true) }
@@ -94,7 +96,7 @@ class SystemCardNotices(
         CardNotification.draftReadyKept(card)?.let { kept ->
             post.extras.putString(
                 DraftReadyNotification.KEPT_KEY,
-                """{"digest":"${kept.digest}","isSendable":${kept.isSendable}}""",
+                """{"digest":"${kept.digest}","isSendable":${kept.isSendable && isWhole}}""",
             )
         }
         for (action in CardNotification.actions(card, isWhole = isWhole).take(MOST_ACTIONS)) {
@@ -224,8 +226,9 @@ class SystemCardNotices(
     }
 
     /** Person faces are clipped round; organization faces keep rounded corners (`Face.outline` parity). */
-    private fun shapedFace(source: Bitmap, isOrganization: Boolean): Bitmap {
+    private fun shapedFace(source: Bitmap, isOrganization: Boolean): Bitmap? {
         val side = minOf(source.width, source.height, FACE_PIXELS)
+        if (side <= 0) return null
         val output = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)

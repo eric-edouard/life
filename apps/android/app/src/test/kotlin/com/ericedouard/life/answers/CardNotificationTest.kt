@@ -140,6 +140,7 @@ class CardNotificationTest {
             "Draft for Mai is ready now",
             DraftReadyNotification.title("Draft for Mai is ready now", over = "Draft for Mai is ready", to = "Mai"),
         )
+        assertEquals("Mail Kit", CardNotification.displayTitle(card(options, """"draft":{"to":"kit@example.com","subject":"Hi","text":"Yo"}""", title = "Mail Kit"), "Custom"))
         assertEquals(DraftReadyNotification.CHANGED, DraftReadyNotification.refusal(drafted(), null))
     }
 

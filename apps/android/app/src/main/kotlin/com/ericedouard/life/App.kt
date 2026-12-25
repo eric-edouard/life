@@ -320,9 +320,13 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
+    private val faceBitmap: (com.ericedouard.life.answers.Party) -> android.graphics.Bitmap? = { party ->
+        party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() }
+    }
+
     init {
         store.showInFront = showInFront
-        store.faceBitmap = { party -> party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() } }
+        store.faceBitmap = faceBitmap
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
@@ -399,7 +403,7 @@ class App(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         // Another one may have taken its place.
         if (store.showInFront === showInFront) store.showInFront = null
-        store.faceBitmap = null
+        if (store.faceBitmap === faceBitmap) store.faceBitmap = null
     }
 
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.

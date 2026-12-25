@@ -105,9 +105,8 @@ object CardNotification {
     /** Applies custom wording without displacing the recipient from the start of a draft-ready preview. */
     fun displayTitle(card: RequestForOwner, wordedTitle: String?): String {
         val usual = title(card)
-        if (wordedTitle.isNullOrBlank()) return usual
-        val draft = card.draft ?: return wordedTitle
-        if (!isDraftReady(card)) return wordedTitle
+        if (wordedTitle.isNullOrBlank() || !isDraftReady(card)) return usual
+        val draft = card.draft ?: return usual
         return DraftReadyNotification.title(wordedTitle, over = usual, to = DraftDestination.shownName(draft.to, card.isRecipientGuessed))
     }
 
