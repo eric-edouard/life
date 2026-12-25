@@ -13,7 +13,6 @@ struct MainSessionPillHost: ViewModifier {
     let isVisible: Bool
     @Binding var isExpanded: Bool
 
-    @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door

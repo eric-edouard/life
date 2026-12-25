@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { MIN } from "../../core/clock";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import * as macLink from "../connector/mac-link";
 import type { PhoneSignInDeps } from "../setup/phone-sign-in";
 import { createPhoneSignIn } from "../setup/phone-sign-in";
 import {
@@ -15,7 +16,6 @@ import {
 } from "../setup/sign-in-redirect";
 import type { Admitted } from "./auth";
 import { computerSignInRoutes } from "./computer-sign-in-routes";
-import * as macLink from "./mac-link";
 
 // The made-up sign-in server: a program on this computer waiting on loopback, as Claude's and Codex's CLIs do, and the
 // page that would send his browser back to it.

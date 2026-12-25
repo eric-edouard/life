@@ -223,13 +223,23 @@ data class WatchSnapshot(
         return if (nowMillis - readAt >= STALE_AFTER_MILLIS) emptyList() else working
     }
 
-    /** Whether content (excluding sequence/sentAt timestamps) differs meaningfully from `previous`. */
+    /** Whether content or freshness timestamps differ meaningfully from `previous`. */
     fun hasContentChangeFrom(previous: WatchSnapshot?): Boolean {
         if (previous == null) return true
         if (cleared != previous.cleared) return true
         if (cleared) return false
         if (waitingCount != previous.waitingCount || cards != previous.cards ||
             nextEvent != previous.nextEvent || working != previous.working
+        ) return true
+        if ((cardsReadAtMillis == null) != (previous.cardsReadAtMillis == null) ||
+            (nextEventReadAtMillis == null) != (previous.nextEventReadAtMillis == null) ||
+            (workReadAtMillis == null) != (previous.workReadAtMillis == null)
+        ) return true
+        fun isRefreshed(nowAt: Long?, prevAt: Long?) =
+            nowAt != null && prevAt != null && nowAt - prevAt >= FRESHNESS_REFRESH_MILLIS
+        if (isRefreshed(cardsReadAtMillis, previous.cardsReadAtMillis) ||
+            isRefreshed(nextEventReadAtMillis, previous.nextEventReadAtMillis) ||
+            isRefreshed(workReadAtMillis, previous.workReadAtMillis)
         ) return true
         val prevRec = previous.recording
         val curRec = recording
@@ -244,6 +254,7 @@ data class WatchSnapshot(
 
     companion object {
         const val STALE_AFTER_MILLIS = 60 * 60_000L
+        const val FRESHNESS_REFRESH_MILLIS = STALE_AFTER_MILLIS / 2
         const val DROPPED_AFTER_MILLIS = 12 * 60 * 60_000L
         const val MAX_CARDS = 4
         const val MAX_TITLE_CHARS = 96

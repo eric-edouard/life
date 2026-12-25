@@ -2,6 +2,7 @@ package com.ericedouard.life.wear
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,7 +97,7 @@ class WearMainActivity : ComponentActivity() {
 @Composable
 internal fun WearAppScreen(snapshot: WatchSnapshot?) {
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var selectedCard by remember(snapshot?.sequence) { mutableStateOf<WatchCard?>(null) }
+    var selectedCardRef by remember { mutableStateOf<String?>(null) }
 
     // Re-evaluate freshness boundaries automatically so stale readings turn "Last known" without polling.
     LaunchedEffect(snapshot) {
@@ -108,19 +110,26 @@ internal fun WearAppScreen(snapshot: WatchSnapshot?) {
         }
     }
 
+    val opened = selectedCardRef?.let { ref ->
+        snapshot?.visibleCards(nowMillis)?.firstOrNull { it.ref == ref }
+    }
+    LaunchedEffect(opened == null) {
+        if (opened == null) selectedCardRef = null
+    }
+    BackHandler(enabled = opened != null) { selectedCardRef = null }
+
     Box(
         Modifier
             .fillMaxSize()
             .background(WatchBrand.page),
     ) {
-        val opened = selectedCard
         if (opened != null) {
-            WatchCardDetailScreen(card = opened, onBack = { selectedCard = null })
+            WatchCardDetailScreen(card = opened, onBack = { selectedCardRef = null })
         } else {
             WatchHomeScreen(
                 snapshot = snapshot,
                 nowMillis = nowMillis,
-                onSelectCard = { selectedCard = it },
+                onSelectCard = { selectedCardRef = it.ref },
             )
         }
     }
@@ -339,6 +348,7 @@ private fun WatchCardDetailScreen(card: WatchCard, onBack: () -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
+                    .heightIn(min = 44.dp)
                     .clip(CircleShape)
                     .background(WatchBrand.tint)
                     .clickable(role = Role.Button, onClick = onBack)

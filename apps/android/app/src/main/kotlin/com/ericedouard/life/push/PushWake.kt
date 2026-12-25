@@ -2,6 +2,7 @@ package com.ericedouard.life.push
 
 import com.ericedouard.life.Store
 import com.ericedouard.life.cards.CardNotices
+import com.ericedouard.life.cards.readAppointment
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.thread.readLifeConversation

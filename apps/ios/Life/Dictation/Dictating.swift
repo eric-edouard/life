@@ -23,13 +23,13 @@ struct Dictating: ViewModifier {
     var isSharedRun = false
 
     @Environment(\.library) private var library
-    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(LifeReachability.self) private var reachability: LifeReachability?
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(SyncStore.self) private var sync
 
     /// Whose computer hears a doubtful recording: another one starts afresh, so none is ever sent across a pairing.
     private var routingKey: String {
-        "\(life?.pairedOrigin?.absoluteString ?? "")\u{1F}\(life?.pairedClientID ?? "")\u{1F}\(sync.pairedServerID ?? "")"
+        "\(reachability?.pairedOrigin?.absoluteString ?? "")\u{1F}\(reachability?.pairedClientID ?? "")\u{1F}\(sync.pairedServerID ?? "")"
     }
 
     /// Scopes composer recovery to the exact destination (Ask Life, overlay, draft edit, or a specific chat).

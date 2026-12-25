@@ -254,7 +254,7 @@ class SpokenAndInlineFaceIDTest {
 
         val empty = OwnerVoiceExactCandidates.decode("""{"candidates":[]}""")
         assertTrue(empty.isEmpty)
-        assertTrue(empty.unavailable.isEmpty)
+        assertTrue(empty.unavailable.isEmpty())
     }
 
     /** C68 — Batcher chunks to 50, max 1 in flight, isolates pairings, caches positives/unavailable, retries omitted, invalidates, bounds LRU. */

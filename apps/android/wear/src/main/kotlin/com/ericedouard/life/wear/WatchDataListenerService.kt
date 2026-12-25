@@ -3,9 +3,11 @@ package com.ericedouard.life.wear
 import android.content.Context
 import android.net.Uri
 import com.ericedouard.life.watch.WatchWire
+import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.CancellationException
@@ -31,9 +33,13 @@ class WatchDataListenerService : WearableListenerService() {
         /** Best-effort pull of the latest Data Layer snapshot when the watch UI opens or resumes. */
         suspend fun syncLatest(context: Context) {
             val store = WatchSnapshotStore.of(context)
-            val uri = Uri.Builder().scheme("wear").path(WatchWire.SNAPSHOT_PATH).build()
+            val uri = Uri.Builder()
+                .scheme(PutDataRequest.WEAR_URI_SCHEME)
+                .authority("*")
+                .path(WatchWire.SNAPSHOT_PATH)
+                .build()
             try {
-                val items = Wearable.getDataClient(context).getDataItems(uri).await()
+                val items = Wearable.getDataClient(context).getDataItems(uri, DataClient.FILTER_PREFIX).await()
                 try {
                     for (item in items) {
                         val raw = DataMapItem.fromDataItem(item).dataMap.getString(WatchWire.SNAPSHOT_KEY)

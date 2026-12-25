@@ -265,4 +265,45 @@ class WatchRelayTest {
         assertEquals("Pausing…", asking.headline(now))
         assertNull(asking.toggle(now))
     }
+
+    @Test fun freshnessHeartbeatRefreshesReadAtAndClearContentPropagatesNullTransition() = runBlocking {
+        val prefs = FakePreferences()
+        val sent = mutableListOf<WatchSnapshot>()
+        var clock = 1_000_000L
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val relay = WatchRelay(
+                prefs = prefs,
+                transport = { raw -> WatchSnapshot.decode(raw)?.let { sent += it } },
+                scope = scope,
+                currentPairingId = { "pair-1" },
+                now = { clock },
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+
+            // Initial empty waiting list sets cardsReadAtMillis != null.
+            relay.updateCards("pair-1", clock, 0, emptyList(), showsHiddenInLife = false)
+            assertEquals(1, sent.size)
+            assertEquals(1_000_000L, sent[0].cardsReadAtMillis)
+
+            // Re-read 10 min later with identical empty list is deduplicated (< STALE_AFTER_MILLIS / 2).
+            clock += 10 * 60_000L
+            relay.updateCards("pair-1", clock, 0, emptyList(), showsHiddenInLife = false)
+            assertEquals(1, sent.size)
+
+            // Re-read 35 min after last sent (>= STALE_AFTER_MILLIS / 2) pushes freshness heartbeat!
+            clock = 1_000_000L + 35 * 60_000L
+            relay.updateCards("pair-1", clock, 0, emptyList(), showsHiddenInLife = false)
+            assertEquals(2, sent.size)
+            assertEquals(clock, sent[1].cardsReadAtMillis)
+
+            // clearContent() on an already-empty list still pushes because cardsReadAtMillis transitions non-null -> null!
+            clock += 1_000L
+            relay.clearContent()
+            assertEquals(3, sent.size)
+            assertNull(sent[2].cardsReadAtMillis)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

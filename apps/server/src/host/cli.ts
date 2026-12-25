@@ -58,10 +58,10 @@ import {
   connectorOrigin,
   phonePairProblemOf,
 } from "./connector/connector-http";
+import { macLinkAddress } from "./connector/mac-link";
+import { pair } from "./connector/oauth";
 import { gateway } from "./gateway";
 import { waitForEvents } from "./http/event-poll";
-import { macLinkAddress } from "./http/mac-link";
-import { pair } from "./http/oauth";
 import { askLifeMainSession } from "./http/tools/agent-tools";
 import { duration } from "./outputs/report";
 import { hostPlatform } from "./platform/host-platform";

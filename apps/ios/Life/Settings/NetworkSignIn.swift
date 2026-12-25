@@ -210,7 +210,7 @@ private struct NetworkSignInWeb: View {
     let cookies: BridgeSignInStep.Cookies
     let close: (() -> Void)?
     let submit: ([String: String]) -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
 
     var body: some View {
         if let close {
@@ -234,7 +234,7 @@ private struct NetworkSignInWeb: View {
             PhoneSignInWebView(step: cookies, caught: submit)
                 .id(step.stepId)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .disabled(life.isOutOfReach)
+                .disabled(reachability.isOutOfReach)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

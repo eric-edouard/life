@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.isAdmin
 import com.ericedouard.life.answers.isRedoing
+import com.ericedouard.life.answers.isSignIn
 import com.ericedouard.life.home.HomeGlance
 import com.ericedouard.life.pendant.BATTERY_FRESH_MILLIS
 import com.ericedouard.life.pendant.NearbyAccess
@@ -22,8 +24,10 @@ import com.ericedouard.life.thread.ThreadPage
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -159,8 +163,11 @@ class WatchRelay(
     private val scope: CoroutineScope,
     private val currentPairingId: () -> String? = { null },
     private val now: () -> Long = System::currentTimeMillis,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val lock = Any()
+    /** Serializes every DataClient write in strict FIFO order so an older update can never land after `clear()`. */
+    private val outbound = Channel<String>(Channel.UNLIMITED)
     private var lastSequence: Long = prefs.getLong(SEQUENCE_KEY, 0L)
     private var lastSent: WatchSnapshot? = null
     private var lastSentAt: Long = 0L
@@ -173,6 +180,14 @@ class WatchRelay(
     private var nextEvent: WatchEvent? = null
     private var workReadAt: Long? = null
     private var working: List<String> = emptyList()
+
+    init {
+        scope.launch(ioDispatcher) {
+            for (payload in outbound) {
+                transport.putSnapshot(payload)
+            }
+        }
+    }
 
     /** Updates pendant status/recording glance and pushes if paired and meaningfully changed. */
     fun updateRecording(glance: WatchRecordingGlance) {
@@ -305,10 +320,7 @@ class WatchRelay(
     }
 
     private fun dispatch(snapshot: WatchSnapshot) {
-        val payload = snapshot.encode()
-        scope.launch(Dispatchers.IO) {
-            transport.putSnapshot(payload)
-        }
+        outbound.trySend(snapshot.encode())
     }
 
     companion object {

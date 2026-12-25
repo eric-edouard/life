@@ -11,10 +11,10 @@ import { AGENT_SERVICE_STORE } from "../../core/paths";
 import * as sources from "../../memory/units/sources";
 import type { Outgoing } from "../../sources/shared/chat-contract";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
+import type { PipeStream } from "../connector/mac-link";
+import { pipe } from "../connector/mac-link";
 import { askFileRoutes } from "./ask-files-routes";
 import { admittedPort } from "./auth";
-import type { PipeStream } from "./mac-link";
-import { pipe } from "./mac-link";
 import { createPromotableGateway } from "./minimal-gateway";
 import { publicPortRoutes } from "./server";
 

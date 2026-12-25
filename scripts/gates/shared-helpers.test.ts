@@ -64,7 +64,7 @@ const hasBunSha256 = (text: string) => {
 };
 const SHA256_HOMES = [
   "apps/server/src/core/hash.ts",
-  "apps/server/src/host/http/oauth.ts",
+  "apps/server/src/host/connector/oauth.ts",
   "apps/server/src/host/backups/restore.ts",
   "apps/server/src/host/setup/provider-sign-in.ts",
 ];

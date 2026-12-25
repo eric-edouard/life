@@ -3,7 +3,11 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.settings.agents.AISelection
+import com.ericedouard.life.settings.ai.AiAccountAct
+import com.ericedouard.life.settings.ai.AiAccountActs
 import com.ericedouard.life.settings.ai.changeAiAccount
+import com.ericedouard.life.settings.phone.shouldShowPendantLightOff
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

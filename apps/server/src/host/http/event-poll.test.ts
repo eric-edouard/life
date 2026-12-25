@@ -481,3 +481,37 @@ test("event-replay-max-age: age filtering advances old pages, keeps the boundary
     frozen.mockRestore();
   }
 });
+
+test("pollEvents maps domain EventPollError refusals to MCP ProtocolError codes", async () => {
+  const read = spyOn(events, "pollMessagesReceived").mockRejectedValueOnce(
+    new events.EventPollError("not_found", "No event no.such.event", {
+      kind: "event",
+    })
+  );
+  try {
+    await expect(
+      pollEvents(
+        { arguments: {}, cursor: null, name: "no.such.event" },
+        undefined,
+        { kind: "owner" }
+      )
+    ).rejects.toMatchObject({
+      code: -32_023,
+      data: { kind: "event" },
+    });
+    read.mockRejectedValueOnce(
+      new events.EventPollError("invalid_params", "bad filter")
+    );
+    await expect(
+      pollEvents(
+        { arguments: {}, cursor: null, name: "message.received" },
+        undefined,
+        { kind: "owner" }
+      )
+    ).rejects.toMatchObject({
+      code: -32_602,
+    });
+  } finally {
+    read.mockRestore();
+  }
+});

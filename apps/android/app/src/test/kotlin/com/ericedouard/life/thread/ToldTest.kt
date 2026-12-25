@@ -281,7 +281,7 @@ class ToldStoreTest {
 
     @Test fun `ReplyStore reuses written idempotency key and clears on unpair`() {
         val store = ReplyStore(FakePreferences())
-        val ctx = com.ericedouard.life.connector.AskedFrom(tab = "Life", title = "Reply to #1")
+        val ctx = AskedFrom(tab = "Life", title = "Reply to #1")
         val first = store.record("A", "Yes please", ctx)
         val second = store.record("A", "Yes please", ctx)
         assertEquals(first.key, second.key)

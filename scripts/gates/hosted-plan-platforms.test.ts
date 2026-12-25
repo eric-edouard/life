@@ -28,7 +28,7 @@ describe("Windows install proof planning", () => {
     ...[
       "apps/server/src/core/lock.ts",
       "apps/server/src/core/process-start.ts",
-      "apps/server/src/host/http/mac-link.ts",
+      "apps/server/src/host/connector/mac-link.ts",
       "apps/server/src/host/connector/oauth-store.ts",
       "apps/server/src/host/status/app-answer.ts",
       "apps/server/src/host/http/event-stream.ts",
@@ -36,7 +36,7 @@ describe("Windows install proof planning", () => {
       "apps/server/src/host/platform/host-platform-windows.ts",
       "apps/server/src/host/updates/startup-admission.ts",
       "apps/server/src/models/providers/codex/codex-package.ts",
-      "apps/server/src/host/http/computer-screen.ts",
+      "apps/server/src/host/connector/computer-screen.ts",
       "apps/whatsapp-link/main.go",
       "apps/windows-screen/src/main.rs",
       "scripts/e2e/windows-setup.ts",

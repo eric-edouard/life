@@ -37,8 +37,8 @@
     "thread",
     "ui"
   ],
-  "connector": ["answers", "maclink", "sealedpage"],
-  "dictation": ["connector"],
+  "connector": ["maclink"],
+  "dictation": ["connector", "ui", "voice"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
   "files": ["answers", "connector", "settings", "shell", "toasts", "ui"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
@@ -79,7 +79,8 @@
     "shell",
     "thread",
     "toasts",
-    "ui"
+    "ui",
+    "voice"
   ],
   "pairing": [
     "answers",
@@ -93,6 +94,7 @@
     "thread",
     "toasts",
     "ui",
+    "unlock",
     "update"
   ],
   "pendant": [
@@ -137,6 +139,7 @@
     "cards",
     "connection",
     "connector",
+    "dictation",
     "evidence",
     "files",
     "home",
@@ -157,8 +160,11 @@
     "thread",
     "toasts",
     "ui",
+    "unlock",
     "update",
-    "voice"
+    "voice",
+    "wake",
+    "watch"
   ],
   "screen": ["connector", "settings", "shell", "signin", "ui"],
   "sealedpage": ["blocks", "connector", "shell", "ui"],
@@ -168,6 +174,7 @@
     "connection",
     "connector",
     "location",
+    "maclink",
     "matters",
     "messaging",
     "onboarding",
@@ -182,6 +189,7 @@
     "thread",
     "toasts",
     "ui",
+    "unlock",
     "update",
     "voice"
   ],
@@ -204,6 +212,7 @@
     "blocks",
     "cards",
     "connector",
+    "dictation",
     "files",
     "onboarding",
     "pairing",
@@ -217,14 +226,18 @@
   ],
   "toasts": ["ui"],
   "ui": ["connector", "shell"],
+  "unlock": ["answers", "connector", "settings", "shell", "signin", "ui"],
   "update": ["connector", "messaging", "settings", "shell", "ui"],
   "voice": [
     "answers",
     "cards",
     "connector",
     "messaging",
+    "settings",
     "shell",
     "toasts",
     "ui"
-  ]
+  ],
+  "wake": ["connector"],
+  "watch": ["answers", "home", "pendant", "push", "settings", "thread"]
 }

@@ -99,7 +99,10 @@ dependencies {
     implementation(libs.play.services.wearable)
     // Draws a QR code, on the phone alone.
     implementation(libs.zxing.core)
+    // On-device Hey Life wake-word detector (CPU only, telemetry disabled; binary audited for zero hosts).
+    implementation(libs.onnxruntime.android)
     testImplementation(libs.junit)
+    testImplementation(libs.onnxruntime.jvm)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.
     testRuntimeOnly(libs.jna)
     androidTestImplementation(libs.androidx.test.junit)
@@ -123,6 +126,7 @@ tasks.withType<Test>().configureEach {
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
         rootDir.resolve("../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin"),
         rootDir.resolve("../ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift"),
+        rootDir.resolve("../voice-server/assets/lk_ship_std.onnx"),
         file("src/main/AndroidManifest.xml"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
 }

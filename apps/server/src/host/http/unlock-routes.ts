@@ -7,10 +7,10 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
+import { isOverMacLink } from "../connector/mac-link";
+import { createUnlockSession } from "../connector/unlock-session";
 import type { Admitted } from "./auth";
-import { isOverMacLink } from "./mac-link";
 import { isHisPhone, signInJsonOf } from "./sign-in-routes";
-import { createUnlockSession } from "./unlock-session";
 
 const BAD_REQUEST = 400;
 const FORBIDDEN = 403;

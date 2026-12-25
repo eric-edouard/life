@@ -13,17 +13,17 @@ import { PassThrough } from "node:stream";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import type { ComputerScreenDeps } from "../connector/computer-screen";
+import { createComputerScreen } from "../connector/computer-screen";
+import type { PipeStream } from "../connector/mac-link";
+import { pipe } from "../connector/mac-link";
 import {
   CLIPBOARD_MAX_BYTES,
   clipboardPreviewOf,
   parseClipboardReadOutput,
 } from "../platform/screen-windows";
 import type { Admitted } from "./auth";
-import type { ComputerScreenDeps } from "./computer-screen";
-import { createComputerScreen } from "./computer-screen";
 import { computerScreenRoutes } from "./computer-screen-routes";
-import type { PipeStream } from "./mac-link";
-import { pipe } from "./mac-link";
 import { createPromotableGateway } from "./minimal-gateway";
 
 // His computer on his phone, over the real `pipe` and a real listener, with a made-up `life-screen`: it writes what it

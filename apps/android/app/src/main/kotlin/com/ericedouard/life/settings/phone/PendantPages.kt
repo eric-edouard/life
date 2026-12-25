@@ -51,7 +51,12 @@ import com.ericedouard.life.voice.ClipListenController
 import com.ericedouard.life.voice.OwnerVoiceClipSession
 import com.ericedouard.life.voice.OwnerVoiceClipsPage
 import com.ericedouard.life.voice.OwnerVoiceStatus
+import com.ericedouard.life.voice.RecordVoicePage
 import com.ericedouard.life.voice.VoiceClip
+import com.ericedouard.life.voice.VoiceRecognitionWords
+import com.ericedouard.life.voice.VoiceRing
+import com.ericedouard.life.voice.VoiceSampleMode
+import com.ericedouard.life.voice.WakeSeeds
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -73,6 +78,7 @@ import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.Standing
 import com.ericedouard.life.settings.StepRow
+import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.amount
@@ -309,39 +315,65 @@ private fun Recording(language: String) {
 @Composable
 internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
     val voice = app.voice
+    val scope = rememberCoroutineScope()
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
     WhileInFront {
         voice.readStatus()
         voice.readClips()
+        voice.readWakeSeeds()
     }
     LaunchedEffect(activeVoicePairingId) {
         if (activeVoicePairingId != null) {
             voice.readStatus()
             voice.readClips()
+            voice.readWakeSeeds()
         }
     }
     val status = voice.status
+    val canRecord = status?.isConfirmed != null && status.canRecord && activeVoicePairingId != null
+    val sampleCount = status?.samples ?: 0
     val clipsLearned = status?.exemplars?.takeIf { status.isConfirmed != null }
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        VoiceRing(
+            sampleCount = sampleCount,
+            isConfirmed = status?.isConfirmed == true,
+            centerLabel = if (canRecord) "Record your voice" else null,
+            onCenterClick = if (canRecord) {
+                { app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId)) }
+            } else {
+                null
+            },
+        )
+    }
     if (status != null) PlainRow(
         when (status.isConfirmed) {
             true -> "Your voice is confirmed"
             false -> "Your voice isn’t confirmed"
             null -> "Your computer can’t check your voice now"
         },
-        when {
-            status.state == OwnerVoiceStatus.State.Unavailable ->
-                if (status.takesRecordings == false) "Teach it your voice in Life’s setup on your computer."
-                else "Voice setup needs local speech recognition running on your computer."
-            status.state == OwnerVoiceStatus.State.Busy -> "Your computer is busy. Try again in a moment."
-            clipsLearned != null -> if (clipsLearned == 1) "1 training clip" else "$clipsLearned training clips"
-            else -> null
-        },
+        status.unknownLine ?: clipsLearned?.let { if (it == 1) "1 training clip" else "$it training clips" },
     )
+    if (canRecord) {
+        Pill(
+            if (sampleCount == 0) "Record your voice" else "Record another sample",
+            primary = sampleCount == 0,
+            Modifier.inset.padding(vertical = 4.dp),
+        ) {
+            app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
+        }
+    } else if (status?.isConfirmed == null && !(status == null && voice.problem != null)) {
+        Pill("Check again", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+            scope.launch {
+                voice.readStatus()
+                voice.readClips()
+                voice.readWakeSeeds()
+            }
+        }
+    }
     SettingsHeading("Is this you?")
     val clips = voice.clips
     voice.problem?.let {
         Said(it, isProblem = true)
-        val scope = rememberCoroutineScope()
         Pill("Check again", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
             scope.launch {
                 voice.readStatus()
@@ -368,6 +400,18 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
             }
         }
         Clips(app, clips)
+    }
+    val wakeSeeds = voice.wakeSeeds
+    if (
+        status?.state == OwnerVoiceStatus.State.Ready &&
+        activeVoicePairingId != null &&
+        wakeSeeds != null &&
+        wakeSeeds.state != WakeSeeds.State.Unavailable &&
+        wakeSeeds.state != WakeSeeds.State.Unknown
+    ) {
+        SettingsRow("Practice “Hey Life”", VoiceRecognitionWords.wakeSeedSummary(wakeSeeds)) {
+            app.pages.open(RecordVoicePage(VoiceSampleMode.WakeSeed, activeVoicePairingId))
+        }
     }
     view.setting(SettingsMap.HEY_LIFE)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
     view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }

@@ -1,9 +1,8 @@
-package com.ericedouard.life.connector
+package com.ericedouard.life.sealedpage
 
-import com.ericedouard.life.sealedpage.ArtifactPreviewManifestEnvelope
-import com.ericedouard.life.sealedpage.ArtifactPreviewPayload
-import com.ericedouard.life.sealedpage.ArtifactPreviewSecurity
-import com.ericedouard.life.sealedpage.ArtifactRef
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.failingAsLifeError
 import okio.BufferedSource
 
 private const val MAX_MANIFEST_BYTES = 65_536L
