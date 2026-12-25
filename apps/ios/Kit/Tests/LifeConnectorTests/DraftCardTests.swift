@@ -211,6 +211,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
 /// have gone is never offered twice.
 @Test func theRowUnderADraftFollowsWhereItStands() {
     #expect(DraftBarState.writing.controls == [.stop])
+    #expect(DraftBarState.suggesting.controls == [.dismiss, .somethingElse])
     #expect(DraftBarState.open(failure: nil).controls == [.discard, .edit, .change, .send])
     #expect(DraftBarState.redrafting.controls == [.stop])
     #expect(DraftBarState.sending.controls.isEmpty)

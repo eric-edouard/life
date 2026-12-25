@@ -860,7 +860,7 @@ public final class ThreadRequests {
         let bubbles =
             switch edit.kind {
             case .byHand(let original): original.map { ComposerBubble(drafted: $0) }
-            case .byWords: [ComposerBubble(words: heldChanges.removeValue(forKey: edit.ref) ?? "")]
+            case .byWords, .toWrite: [ComposerBubble(words: heldChanges.removeValue(forKey: edit.ref) ?? "")]
             }
         var open = OpenDraftEdit(edit: edit, chat: chat, session: UUID(), bubbles: bubbles)
         if edit.isByHand, let kept = keptEdits.removeValue(forKey: edit.ref) { open.takeBack(kept) }
@@ -1005,6 +1005,9 @@ public final class ThreadRequests {
             sentChange = SentChange(ref: ref, words: going[0].text)
             asked = (open.submission, open.chat)
             return .revising(ref, going[0].text, cardVersion: open.edit.cardVersion)
+        case .toWrite:
+            // No card yet: the chat page asks Life itself.
+            return nil
         }
     }
 

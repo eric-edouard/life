@@ -25,9 +25,10 @@ struct DraftBubble<Content: View>: View {
         let shape = look.bubble(isMine: true, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun)
         ZStack(alignment: .topLeading) {
             if let step {
-                StepShimmer(words: step, colour: look.accent).appears(Motion.fade)
+                StepShimmer(words: step, colour: look.accent).appears(Motion.replaces)
             } else {
-                content.beingRewritten(isChanging).appears(Motion.fade)
+                content.beingRewritten(isChanging).appears(
+                    .asymmetric(insertion: Motion.fade, removal: .opacity.animation(Motion.leave)))
             }
         }
         .foregroundStyle(look.ink(isSolid ? .sent : .washed))
@@ -42,17 +43,19 @@ struct DraftBubble<Content: View>: View {
         }
         .clipShape(shape)
         .contentShape(shape)
-        .onTapGesture { tap?() }
-        .accessibilityAddTraits(.isButton).accessibilityRemoveTraits(tap == nil ? .isButton : [])
+        .gesture(edit, isEnabled: tap != nil)
+        .accessibilityAddTraits(tap == nil ? [] : .isButton)
         .animation(Motion.undrafted, value: isSolid)
         .opacity(isAside ? Metrics.Opacity.pending : 1)
         .motion(Motion.standard, value: isChanging)
         .motion(Motion.standard, value: isAside)
         .motion(Motion.turn, value: step == nil)
     }
+
+    private var edit: some Gesture { TapGesture().onEnded { tap?() } }
 }
 
-/// Life's step in the bubble, one cross-fading into the next where it stands, a light running across it. It takes a full
+/// Life's step in the middle of the bubble, one cross-fading into the next, a light running across it. It takes a full
 /// message's width and two lines whatever it says, so steps come and go without the bubble changing size (the owner,
 /// 23 Dec 2026).
 private struct StepShimmer: View {
@@ -61,36 +64,41 @@ private struct StepShimmer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            line.id(words).appears(Motion.fade)
-        }
-        .motion(Motion.standard, value: words)
-        .font(.body15)
-        .foregroundStyle(colour)
-        .opacity(reduceMotion ? 1 : Metrics.Opacity.pending)
-        .overlay {
-            if !reduceMotion {
-                TimelineView(.animation) { frame in
-                    let through =
-                        frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Motion.shimmer)
-                        / Motion.shimmer
-                    let at = -0.3 + 1.6 * through
-                    line.font(.body15).foregroundStyle(colour)
-                        .mask {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: at - 0.25), .init(color: .black, location: at),
-                                    .init(color: .clear, location: at + 0.25),
-                                ], startPoint: .leading, endPoint: .trailing)
-                        }
-                }
-                .accessibilityHidden(true)
+        Text(verbatim: " ").lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity).hidden()
+            .overlay {
+                ZStack { lit.id(words).appears(Motion.fade) }.motion(Motion.standard, value: words)
             }
-        }
+            .font(.body15)
+            .foregroundStyle(colour)
+    }
+
+    /// The light crosses the words themselves, however short they are.
+    private var lit: some View {
+        line
+            .opacity(reduceMotion ? 1 : Metrics.Opacity.pending)
+            .overlay {
+                if !reduceMotion {
+                    TimelineView(.animation) { frame in
+                        let through =
+                            frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Motion.shimmer)
+                            / Motion.shimmer
+                        let at = -0.3 + 1.6 * through
+                        line
+                            .mask {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: at - 0.25), .init(color: .black, location: at),
+                                        .init(color: .clear, location: at + 0.25),
+                                    ], startPoint: .leading, endPoint: .trailing)
+                            }
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
     }
 
     private var line: some View {
-        Text(words).lineLimit(2, reservesSpace: true).frame(maxWidth: .infinity, alignment: .topLeading)
+        Text(words).lineLimit(2).multilineTextAlignment(.center)
     }
 }
 

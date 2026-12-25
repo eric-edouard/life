@@ -139,6 +139,10 @@ public final class ChatSends {
     /// The `LifeThread` entry of the "Draft a reply" ask started on this page, until its draft lands, a newer message
     /// arrives or the pairing changes. Also its bubble's slot, which the draft then keeps (`slot(of:in:)`).
     public private(set) var draftAskID: UUID?
+    /// The bubble that ask is drawn in: its own, or the one whose suggestion he picked.
+    public private(set) var askSlot: String?
+    /// The ask ended with no draft and nothing to pick: its bubble asks him what to write.
+    public private(set) var isAskEmpty = false
     /// The asks this page is done with (landed, stopped, let go), though Life may still be ending them.
     public private(set) var endedAsks: Set<UUID> = []
     /// The bubble of each draft that landed in one already there, by its card: an ask's, or the draft it was redone from.
@@ -172,17 +176,22 @@ public final class ChatSends {
 
     // MARK: Life's drafts on this page
 
-    /// He asked for a draft: its bubble is this ask's until its draft lands.
-    public func asked(_ id: UUID?) {
+    /// He asked for a draft: its bubble is this ask's until its draft lands. `inPlace`: he said what the last ask should
+    /// be about, so its bubble goes on.
+    public func asked(_ id: UUID?, inPlace: Bool = false) {
+        let kept = inPlace ? askSlot : nil
         endAsk()
-        (draftAskID, isAskStopped) = (id, false)
+        (draftAskID, askSlot, isAskStopped) = (id, id.map { kept ?? Self.slot(of: $0) }, false)
     }
+
+    /// Its answer brought no draft and no suggestion.
+    public func askEndedEmpty() { isAskEmpty = draftAskID != nil }
 
     /// Lets go of the ask: they wrote since, or he read why it failed. `isStopped`: his Stop.
     public func endAsk(isStopped: Bool = false) {
         guard let ask = draftAskID else { return }
         endedAsks.insert(ask)
-        (draftAskID, isAskStopped) = (nil, isStopped)
+        (draftAskID, askSlot, isAskEmpty, isAskStopped) = (nil, nil, false, isStopped)
     }
 
     /// A newer message came: a draft landing from here answers it, not the ask he stopped.
@@ -199,9 +208,9 @@ public final class ChatSends {
 
     private func landingSlot(of draft: ChatPage.DraftCard, in drafts: [ChatPage.DraftCard]) -> String? {
         if let old = changed(into: draft, in: drafts) { return slots[old] ?? old }
-        guard let draftAskID else { return nil }
+        guard let askSlot else { return nil }
         let landing = drafts.first { isNew($0) && changed(into: $0, in: drafts) == nil }
-        return landing?.requestForOwner == draft.requestForOwner ? Self.slot(of: draftAskID) : nil
+        return landing?.requestForOwner == draft.requestForOwner ? askSlot : nil
     }
 
     /// The draft that left as this one, never seen before, came: Life's change withdraws the card and asks a new one.
@@ -225,7 +234,7 @@ public final class ChatSends {
             let (ref, old) = (draft.requestForOwner, changed(into: draft, in: drafts))
             if let slot = landingSlot(of: draft, in: drafts) {
                 slots[ref] = slot
-                if draftAskID.map(Self.slot(of:)) == slot { endAsk() }
+                if askSlot == slot { endAsk() }
             }
             let isChangeStopped = stoppedChanges.removeValue(forKey: old ?? ref) != nil
             guard isAskStopped || isChangeStopped else { continue }
@@ -252,7 +261,7 @@ public final class ChatSends {
         guard isNew(draft) else { return false }
         if let slot = landingSlot(of: draft, in: drafts) {
             slots[draft.requestForOwner] = slot
-            if draftAskID.map(Self.slot(of:)) == slot { endAsk() }
+            if askSlot == slot { endAsk() }
         }
         written?[draft.requestForOwner] = draft.cardVersion
         return true

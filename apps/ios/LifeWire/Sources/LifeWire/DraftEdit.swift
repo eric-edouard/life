@@ -73,6 +73,8 @@ public struct DraftEdit: Equatable, Sendable {
         case byHand(original: [String])
         /// He says what to change; Life redrafts.
         case byWords
+        /// No draft yet: he says what it should be about; Life writes it.
+        case toWrite
     }
 
     public init(

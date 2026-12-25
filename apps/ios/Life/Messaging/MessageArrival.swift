@@ -46,6 +46,44 @@ extension View {
         OpeningRoom(share: isShown ? 1 : 0, edge: edge) { if isShown { self } }
             .motion(Motion.turn, value: isShown)
     }
+
+    /// What grows and shrinks where it stands (Life's draft, from its shimmer to ideas to words): its room follows it,
+    /// so the chat glides for the same reason.
+    func glidesToItsHeight() -> some View { modifier(GlidingRoom()) }
+}
+
+private struct GlidingRoom: ViewModifier {
+    @State private var height: CGFloat?
+
+    func body(content: Content) -> some View {
+        FixedRoom(height: height ?? 0, isMeasured: height != nil) {
+            content.onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: { new in
+                // Its first height is taken at once: how it comes is its arrival's.
+                if height == nil { height = new } else { Motion.animate(Motion.turn) { height = new } }
+            }
+        }
+    }
+}
+
+/// Its content at its full size from the top of a room `height` tall.
+private struct FixedRoom: Layout {
+    var height: CGFloat
+    let isMeasured: Bool
+    var animatableData: CGFloat {
+        get { height }
+        set { height = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let size = subviews.first?.sizeThatFits(.init(width: proposal.width, height: nil)) else { return .zero }
+        return CGSize(width: size.width, height: isMeasured ? max(0, height) : size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(width: bounds.width, height: nil))
+    }
 }
 
 /// Its content at its full size at one edge of a room `share` as tall: the room opens, the content never reflows.

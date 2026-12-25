@@ -16,6 +16,8 @@ struct FieldBar: View {
         case editingDraft(message: Int, of: Int)
         /// He says what to change; Life redrafts.
         case changingDraft
+        /// He says what a new draft should be about; Life writes it.
+        case writingDraft
     }
 
     private static let quotePreviewLines: Int = 2
@@ -38,6 +40,7 @@ struct FieldBar: View {
         case .editingDraft(_, of: 1): "Editing the draft"
         case .editingDraft(let message, let count): "Editing message \(message) of \(count)"
         case .changingDraft: "Life changes the draft"
+        case .writingDraft: "Life writes the draft"
         }
     }
 
@@ -50,6 +53,7 @@ struct FieldBar: View {
         case .answering: "Back to the answers"
         case .editingMessage, .editingDraft: "Cancel edit"
         case .changingDraft: "Cancel change"
+        case .writingDraft: "Back to the suggestions"
         }
     }
 
@@ -57,7 +61,7 @@ struct FieldBar: View {
     private var hasQuote: Bool {
         switch kind {
         case .replying, .answering, .editingMessage: true
-        case .editingDraft, .changingDraft: false
+        case .editingDraft, .changingDraft, .writingDraft: false
         }
     }
 
@@ -86,7 +90,7 @@ struct FieldBar: View {
                 case .replying(_, let words), .answering(let words), .editingMessage(let words):
                     Text(words).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit(
                         Self.quotePreviewLines, accessibility: Metrics.messagePreviewLines)
-                case .editingDraft, .changingDraft: EmptyView()
+                case .editingDraft, .changingDraft, .writingDraft: EmptyView()
                 }
             }
             .layoutPriority(1)
@@ -121,7 +125,10 @@ extension FieldBar.Kind {
     /// A card's draft edit as the bar names it.
     init(_ edit: DraftEdit) {
         self =
-            edit.isByHand
-            ? .editingDraft(message: edit.bubble + 1, of: edit.bubbles) : .changingDraft
+            switch edit.kind {
+            case .byHand: .editingDraft(message: edit.bubble + 1, of: edit.bubbles)
+            case .byWords: .changingDraft
+            case .toWrite: .writingDraft
+            }
     }
 }

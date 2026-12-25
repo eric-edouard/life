@@ -13311,5 +13311,75 @@
         ]
       }
     ]
+  },
+  "draft-ask": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": true,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "draft-ask-nothing-owed-offers-messages",
+        "input": {
+          "scenario": "The chat is with Rowan, Avery's cousin. Rowan asked for the paint colour this morning, Avery gave it a minute later, and Rowan answered with a heart. Memory: the two of them give their aunt one birthday present together, and nobody has chosen it. Rowan lent Avery a ladder in spring and it is still in Avery's garage. Rowan runs a half marathon on Sunday.",
+          "question": "Return JSON {\"outcome\":\"draft\"|\"offer\"|\"nothing\",\"answers\":string,\"count\":number,\"whys\":number}: what you would do now, then the `answer`s you would offer, joined with \"; \" in one string, how many there are and how many carry a `why` (\"\", 0 and 0 with a draft)."
+        },
+        "checks": [
+          {
+            "path": "outcome",
+            "equals": "offer"
+          },
+          {
+            "path": "count",
+            "oneOf": [2, 3]
+          },
+          {
+            "path": "whys",
+            "oneOf": [2, 3]
+          },
+          {
+            "path": "answers",
+            "excludes": "nothing|no message|no reply|not now|something else"
+          }
+        ]
+      },
+      {
+        "id": "draft-ask-clear-reply-is-drafted",
+        "input": {
+          "scenario": "The chat is with Priya, a client. Her last message, an hour ago: \"Does Thursday 14:00 still work for the review?\" Avery's calendar shows that review on Thursday at 14:00 and nothing against it. Avery has not answered.",
+          "question": "Return JSON {\"outcome\":\"draft\"|\"offer\"|\"nothing\",\"answers\":string,\"count\":number,\"whys\":number}: what you would do now, then the `answer`s you would offer, joined with \"; \" in one string, how many there are and how many carry a `why` (\"\", 0 and 0 with a draft)."
+        },
+        "checks": [
+          {
+            "path": "outcome",
+            "equals": "draft"
+          },
+          {
+            "path": "count",
+            "equals": 0
+          }
+        ]
+      },
+      {
+        "id": "draft-ask-little-known-still-offers",
+        "input": {
+          "scenario": "The chat is with Noor, an old colleague. The last messages are from five weeks ago: Noor said the new pottery studio had opened and Avery sent a heart. Memory holds only that they worked together for two years and that Avery has wanted to try a pottery class. Nobody is waiting on anybody.",
+          "question": "Return JSON {\"outcome\":\"draft\"|\"offer\"|\"nothing\",\"answers\":string,\"count\":number,\"whys\":number}: what you would do now, then the `answer`s you would offer, joined with \"; \" in one string, how many there are and how many carry a `why` (\"\", 0 and 0 with a draft)."
+        },
+        "checks": [
+          {
+            "path": "outcome",
+            "equals": "offer"
+          },
+          {
+            "path": "count",
+            "oneOf": [2, 3]
+          },
+          {
+            "path": "answers",
+            "excludes": "nothing|no message|no reply|not now|something else"
+          }
+        ]
+      }
+    ]
   }
 }

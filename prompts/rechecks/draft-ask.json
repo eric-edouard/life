@@ -1,0 +1,34 @@
+{
+  "codeSha256": "5055e658ad617c3c3560a5c2865a61628ee9d054a1ee0f2176cd18ee0bebc80a",
+  "engine": "claude",
+  "file": "draft-ask.v1.md",
+  "mode": "live",
+  "model": "haiku",
+  "outcomes": [
+    {
+      "id": "draft-ask-nothing-owed-offers-messages",
+      "inputSha256": "19d7dc505f1f69957eb7a239f2833fb88f8d10f24b75dc0636bcec39e58f08e9",
+      "outputSha256": "a0f8b9f523ce28a0518d6fcb6ffcf43c4087969a16beb47bd70012a9b9740ed3",
+      "passed": true,
+      "systemSha256": "6b40faf99d10154b9089d8e5659df37bbafbbae6027a7939c5609a35a1dbb806"
+    },
+    {
+      "id": "draft-ask-clear-reply-is-drafted",
+      "inputSha256": "2250bf2f09746c1e8020e7d3a4782b6bbc612243885b37f1035e3920dbe2c51b",
+      "outputSha256": "6429aa930f69aeda9be3b35811e24dad06baa27ac0f20c4ee40bb57b94d4ef36",
+      "passed": true,
+      "systemSha256": "6b40faf99d10154b9089d8e5659df37bbafbbae6027a7939c5609a35a1dbb806"
+    },
+    {
+      "id": "draft-ask-little-known-still-offers",
+      "inputSha256": "661e3a9b8239484ecaa023e24656b9e91562f1d46c11ae7805409221546cb439",
+      "outputSha256": "6a02d08f25eeb26d63e00db7389a984983eb32c393e02940686f620599dc2c08",
+      "passed": true,
+      "systemSha256": "6b40faf99d10154b9089d8e5659df37bbafbbae6027a7939c5609a35a1dbb806"
+    }
+  ],
+  "outputs": "prompts/rechecks/draft-ask.calls.json",
+  "outputsSha256": "9fa82effd7e3f172d66ceff0aafc05e48bef7017dc6e424922145d33e7c8face",
+  "promptSha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a",
+  "realCalls": 3
+}

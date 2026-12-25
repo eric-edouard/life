@@ -52,6 +52,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var closed: Bool?
     /// Some kept words after his confirmed "Hey Life" greeting were not in a turn confirmed as his voice: Life leaves its message card for his Send.
     public var isPartlyUnconfirmed: Bool?
+    /// Its answer names a card: what he asked for is on its way to the page that shows it.
+    public var hasCard: Bool { refs.contains { $0.hasPrefix("dec_") } || answer?.contains("life:dec_") == true }
     /// Interrupted while Life worked on it: Continue takes it up, and its words are never sent again.
     public var isInterrupted: Bool { phase == .failed && code == .interrupted && entry != nil }
     /// Interrupted during an active provider block with no alternative: never raw-retried as a fresh ask.
@@ -510,7 +512,8 @@ public final class LifeThread {
         return questionPicks.keys.sorted().compactMap { sendQuestionPicks(of: $0, screen: screen) }
     }
 
-    @discardableResult private func sendQuestionPicks(
+    /// The answers he gave entry `number`'s questions go now.
+    @discardableResult public func sendQuestionPicks(
         of number: Int, screen: MainSessionScreen
     ) -> Task<Void, Never>? {
         // An entry not read back yet keeps its answers.

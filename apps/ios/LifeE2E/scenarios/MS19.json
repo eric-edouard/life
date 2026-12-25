@@ -1,0 +1,28 @@
+{
+  "name": "A draft asked for in Ben's chat with nothing obvious to write: the draft's bubble suggests what it could be about, his pick is written there, and the draft lands in it",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_send.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page.json"
+      }
+    },
+    {
+      "reads": {
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "pace": 1,
+  "text": "Nothing waits for a reply with Ben.\n\n```life:question\n{\"questions\": [{\"name\": \"Message\", \"question\": \"What should the message to Ben be about?\", \"answers\": [{\"answer\": \"Pick a time for Thursday\", \"why\": \"Ben is free from seven.\"}, {\"answer\": \"Settle the concert tickets\", \"why\": \"Ben paid for both last week.\"}, {\"answer\": \"Ask how the move went\", \"why\": \"The van was booked for Saturday.\"}]}]}\n```",
+  "replies": [
+    "Your draft for Ben is ready. [Draft](life:dec_000000000001)"
+  ]
+}

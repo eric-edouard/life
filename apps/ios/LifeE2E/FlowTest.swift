@@ -17,7 +17,8 @@ class FlowTest: XCTestCase {
     private static let isWatched: Bool = ProcessInfo.processInfo.environment["E2E_WATCH"] != nil
     /// Flows that keep animations on: with them off the system never ends a swipe back, nor does a jump travel.
     private static let animatedFlows: Set<String> = [
-        "C24LongAnswerAfterRelaunchTests", "NP1SwipeBackTests", "SF1SpeaksFirstTests", "TS1TabSwipeTests",
+        "C24LongAnswerAfterRelaunchTests", "MS19DraftSuggestionsOnChatTests", "NP1SwipeBackTests",
+        "SF1SpeaksFirstTests", "TS1TabSwipeTests",
     ]
     private func watchPause() { if Self.isWatched { Thread.sleep(forTimeInterval: 1.5) } }
 
