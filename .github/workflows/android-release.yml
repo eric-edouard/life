@@ -3,7 +3,13 @@
 name: Sign Life for Android
 run-name: "Sign Life for Android · ${{ github.ref_name }}"
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      publish:
+        description: Attest and upload Life.apk to the GitHub Release (set false when the caller publishes after desktops).
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch: {}
 
 permissions:
@@ -76,7 +82,7 @@ jobs:
 
   publish:
     name: Attest, and add to the release
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && (github.event_name != 'workflow_call' || inputs.publish)
     needs: [build, sign]
     permissions:
       contents: write

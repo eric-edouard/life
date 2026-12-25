@@ -527,15 +527,47 @@ jobs:
             "${assets[@]}"
           echo "The signing Mac checks this published tag against the last confirmed internal Pilots delivery. Publication alone does not confirm TestFlight availability." >> "$GITHUB_STEP_SUMMARY"
 
-  android:
-    name: Android
-    # After the desktops are out, so nothing of Android's can hold them. A failed job can run again on its own.
-    needs: publish
-    if: "!cancelled() && needs.publish.result == 'success' && vars.LIFE_ANDROID_RELEASE == 'enabled'"
+  android-build:
+    name: Build and sign Android
+    # Runs in parallel with macOS, Windows and iOS TestFlight; `publish` never waits on Android, so a failure never holds desktops.
+    needs: prepare
+    if: "!cancelled() && needs.prepare.result == 'success' && github.event_name == 'push' && vars.LIFE_ANDROID_RELEASE == 'enabled'"
     permissions:
       contents: write
       id-token: write
       attestations: write
     uses: ./.github/workflows/android-release.yml
+    with:
+      publish: false
     # Without it a called workflow sees no secret, its own environment's included.
     secrets: inherit
+
+  android-publish:
+    name: Attest and upload Android APK
+    # Runs once both desktops published and Android signed: takes ~20s instead of 8 min, minimizing the Life.apk 404 window.
+    needs: [prepare, publish, android-build]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' && needs.android-build.result == 'success' &&
+      vars.LIFE_ANDROID_RELEASE == 'enabled'
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      LIFE_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Life-android-${{ needs.prepare.outputs.version }}
+      - run: apps/android/release/check.sh Life.apk "$LIFE_VERSION"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: Life.apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" Life.apk --repo "$GITHUB_REPOSITORY"

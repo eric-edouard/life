@@ -66,3 +66,71 @@ test("only Life's own crash fails the trial of the Android file", async () => {
     expect(await crashesIn(`${others}\n${line}\n`)).toBe(`${line}\n`);
   }
 });
+
+test("release.yml builds and signs Android in parallel with desktops without blocking desktop publish", async () => {
+  const releaseYml = await Bun.file(
+    join(import.meta.dir, "../../.github/workflows/release.yml")
+  ).text();
+  const parsed = z
+    .object({
+      jobs: z.record(
+        z.string(),
+        z.object({
+          if: z.string().optional(),
+          needs: z.union([z.string(), z.array(z.string())]).optional(),
+          steps: z
+            .array(
+              z.object({
+                run: z.string().optional(),
+                uses: z.string().optional(),
+              })
+            )
+            .optional(),
+        })
+      ),
+    })
+    .parse(YAML.parse(releaseYml));
+
+  expect(parsed.jobs["android-build"]?.needs).toBe("prepare");
+  expect(parsed.jobs["android-build"]?.if).toContain(
+    "needs.prepare.result == 'success'"
+  );
+  const publishNeeds = parsed.jobs.publish?.needs;
+  expect(
+    Array.isArray(publishNeeds) ? publishNeeds : [publishNeeds]
+  ).not.toContain("android-build");
+  expect(parsed.jobs["android-publish"]?.needs).toEqual([
+    "prepare",
+    "publish",
+    "android-build",
+  ]);
+  const publishSteps = parsed.jobs["android-publish"]?.steps ?? [];
+  expect(
+    publishSteps.some(
+      (step) =>
+        step.run?.includes(
+          'apps/android/release/check.sh Life.apk "$LIFE_VERSION"'
+        ) === true
+    )
+  ).toBe(true);
+  expect(
+    publishSteps.some(
+      (step) =>
+        step.uses?.startsWith("actions/attest-build-provenance@") === true
+    )
+  ).toBe(true);
+  expect(
+    publishSteps.some(
+      (step) =>
+        step.run?.includes('gh release upload "$GITHUB_REF_NAME" Life.apk') ===
+        true
+    )
+  ).toBe(true);
+
+  const androidYml = await Bun.file(
+    join(import.meta.dir, "../../.github/workflows/android-release.yml")
+  ).text();
+  expect(androidYml).toContain(
+    "if: github.ref_type == 'tag' && (github.event_name != 'workflow_call' || inputs.publish)"
+  );
+});
