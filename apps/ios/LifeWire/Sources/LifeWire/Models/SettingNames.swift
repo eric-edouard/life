@@ -41,6 +41,7 @@ enum SettingNames {
         "phone.noPendant": ("Use without a pendant", []),
         "vocabulary": ("Custom words", ["Words to spell right"]),
         "voice.heyLife": ("Hey Life", ["Answer to “Hey Life”"]),
+        "voice.heyLifeCheck": ("Whose voice counts", ["Hey Life voice check"]),
         "voice.heyLifeThreshold": ("Hey Life sensitivity", []),
         "voice.heyLifeTranscriber": ("“Hey Life” questions", []),
         "voice.speakers": ("Speaker names", ["Who is speaking"]),

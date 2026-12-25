@@ -2,6 +2,7 @@
 // the words he wants spelled right (vocabulary.ts).
 import { createRoute, z } from "@hono/zod-openapi";
 import {
+  heyLifeCheckChoices,
   heyLifeTranscriberChoices,
   macEngines,
   transcriberChoices,
@@ -34,6 +35,13 @@ export const SwitchesView = z
       .describe(
         "Hey Life on the phone, off by default. On, the phone may post a wake mark " +
           "(`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
+      ),
+    heyLifeCheck: z
+      .enum(heyLifeCheckChoices)
+      .describe(
+        "Whose voice counts on a live Hey Life send: `wake` (the default; goes once the voice that said " +
+          '"Hey Life" is confirmed his, cutting anyone clearly not him and marking any unconfirmed words so ' +
+          "messages wait for his Send) or `everything` (every word must be in a clean turn confirmed as his)"
       ),
     heyLifeTranscriber: z
       .enum(heyLifeTranscriberChoices)

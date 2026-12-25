@@ -29,7 +29,7 @@ internal object SettingNames {
 
     /** What Life keeps and this app does nothing with yet: each says so under its control. Whoever builds one takes it out. */
     val notOnAndroid: Set<String> = setOf(
-        "host.screenOnPhone", "voice.heyLife", "voice.heyLifeThreshold", "voice.heyLifeTranscriber",
+        "host.screenOnPhone", "voice.heyLife", "voice.heyLifeCheck", "voice.heyLifeThreshold", "voice.heyLifeTranscriber",
         "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
         "phone.composerScreenCapture",
     )
@@ -57,6 +57,7 @@ internal object SettingNames {
         "phone.noPendant" to Name("Use without a pendant"),
         "vocabulary" to Name("Custom words", listOf("Words to spell right")),
         "voice.heyLife" to Name("Hey Life", listOf("Answer to “Hey Life”")),
+        "voice.heyLifeCheck" to Name("Whose voice counts", listOf("Hey Life voice check")),
         "voice.heyLifeThreshold" to Name("Hey Life sensitivity"),
         "voice.heyLifeTranscriber" to Name("“Hey Life” questions"),
         "voice.speakers" to Name("Speaker names", listOf("Who is speaking")),
