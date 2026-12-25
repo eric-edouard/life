@@ -2,6 +2,7 @@ import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
+import ServerAPI
 import SwiftUI
 
 /// Where his recordings become text, of the places this app can draw. A place Life adds later still shows as a choice.
@@ -136,7 +137,8 @@ private struct SpeechToTextContent: View {
                     let knowsVoice = reachability.isOutOfReach ? nil : sync?.voiceChecks.hasProfile
                     SettingsRowButton(
                         title: "Voice recognition",
-                        detail: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" } ?? "Unknown",
+                        detail: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" }
+                            ?? VoiceRecognitionWords.cantCheck,
                         zooming: { door.openSettings(.voiceRecognition, zoom: .from($0)) }
                     )
                 }

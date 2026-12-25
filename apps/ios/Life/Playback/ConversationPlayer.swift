@@ -17,31 +17,75 @@ internal struct ConversationPlayer: View {
     @State private var isFetching = false
     @State private var failed = false
     @State private var fetch: Task<Void, Never>?
+    @State private var currentSpanIndex = 0
+    @State private var scrubTime: Double?
 
     private var id: String { "conversation-\(conversation.uuidString)" }
     private var isCurrent: Bool { playback.playingID == id }
     private var isPlaying: Bool { isCurrent && playback.isPlaying }
-    private var length: String {
-        let seconds = spans.reduce(0) { $0 + $1.end - $1.start }
+    private var totalDuration: Double { spans.reduce(0) { $0 + max(0, $1.end - $1.start) } }
+
+    private var elapsed: Double {
+        guard isCurrent, spans.indices.contains(currentSpanIndex) else { return 0 }
+        let span = spans[currentSpanIndex]
+        let spanElapsed = min(max(playback.position - span.start, 0), max(0, span.end - span.start))
+        return min(spanOffset(at: currentSpanIndex) + spanElapsed, totalDuration)
+    }
+
+    private var displayedElapsed: Double { scrubTime ?? elapsed }
+
+    private func formattedTime(_ seconds: Double) -> String {
         let pattern: Duration.TimeFormatStyle.Pattern =
-            seconds >= Self.secondsInAnHour ? .hourMinuteSecond : .minuteSecond
-        return Duration.seconds(seconds).formatted(.time(pattern: pattern))
+            totalDuration >= Self.secondsInAnHour ? .hourMinuteSecond : .minuteSecond
+        return Duration.seconds(max(0, seconds)).formatted(.time(pattern: pattern))
+    }
+
+    private func spanOffset(at index: Int) -> Double {
+        spans.prefix(index).reduce(0) { $0 + max(0, $1.end - $1.start) }
+    }
+
+    private var timeLine: String {
+        isCurrent || scrubTime != nil
+            ? "\(formattedTime(displayedElapsed)) / \(formattedTime(totalDuration))"
+            : formattedTime(totalDuration)
     }
 
     internal var body: some View {
-        HStack(alignment: .center, spacing: Metrics.Spacing.m) {
-            playButton
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                Text(PhoneCopy.theRecording).font(.line).fontWeight(.semibold).foregroundStyle(Palette.fg)
-                Text(length).font(.meta).monospacedDigit().foregroundStyle(Palette.muted)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            HStack(alignment: .center, spacing: Metrics.Spacing.m) {
+                playButton
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    Text(PhoneCopy.theRecording).font(.line).fontWeight(.semibold).foregroundStyle(Palette.fg)
+                    Text(timeLine).font(.meta).monospacedDigit().foregroundStyle(Palette.muted)
+                }
+                Spacer(minLength: Metrics.Spacing.zero)
+                SpeedPill(speed: $speed) { if isCurrent { playback.setRate(Float($0)) } }
             }
-            Spacer(minLength: Metrics.Spacing.zero)
-            SpeedPill(speed: $speed) { if isCurrent { playback.setRate(Float($0)) } }
+            if totalDuration > 0 {
+                Slider(
+                    value: Binding(get: { displayedElapsed }, set: { scrubTime = $0 }),
+                    in: 0...totalDuration,
+                    onEditingChanged: { editing in
+                        if !editing, let target = scrubTime {
+                            scrubTime = nil
+                            seek(to: target)
+                        }
+                    }
+                )
+                .tint(Palette.fg)
+                .accessibilityLabel(PhoneCopy.theRecording)
+                .accessibilityValue(timeLine)
+            }
         }
         .padding(.horizontal, Metrics.Spacing.s)
+        .padding(.vertical, Metrics.Spacing.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Palette.tint)
-        .onChange(of: id) { speed = 1 }
+        .onChange(of: id) {
+            speed = 1
+            currentSpanIndex = 0
+            scrubTime = nil
+        }
         .onDisappear {
             fetch?.cancel()
             if isCurrent { playback.stop() }
@@ -82,10 +126,39 @@ internal struct ConversationPlayer: View {
         }
     }
 
-    /// Plays span `index` and, once it ends, the next; nothing once he folded it away or past the last span.
-    private func play(from index: Int) {
+    /// Seeks to `targetSeconds` within the conversation, jumping directly inside the active span when possible.
+    private func seek(to targetSeconds: Double) {
+        guard !spans.isEmpty else { return }
+        let clamped = min(max(targetSeconds, 0), totalDuration)
+        var remaining = clamped
+        var targetIndex = spans.count - 1
+        var offsetInSpan = max(0, spans[targetIndex].end - spans[targetIndex].start)
+        for (index, span) in spans.enumerated() {
+            let spanLength = max(0, span.end - span.start)
+            if remaining <= spanLength || index == spans.count - 1 {
+                targetIndex = index
+                offsetInSpan = min(remaining, spanLength)
+                break
+            }
+            remaining -= spanLength
+        }
+        if isCurrent, targetIndex == currentSpanIndex {
+            playback.seek(to: spans[targetIndex].start + offsetInSpan)
+            return
+        }
+        fetch?.cancel()
+        isFetching = false
+        play(from: targetIndex, offset: offsetInSpan)
+    }
+
+    /// Plays span `index` from `offset` seconds in and, once it ends, the next; nothing once folded away or past the last span.
+    private func play(from index: Int, offset: Double = 0) {
         guard spans.indices.contains(index), !isFetching else { return }
         let span = spans[index]
+        let spanLength = max(0, span.end - span.start)
+        let clampedOffset = min(max(offset, 0), spanLength)
+        let start = span.start + clampedOffset
+        let length = max(0, span.end - start)
         let holder: String? = playback.playingID
         isFetching = true
         failed = false
@@ -98,7 +171,8 @@ internal struct ConversationPlayer: View {
                 failed = true
                 return
             }
-            let isPlayed = playback.play(file, from: span.start, for: span.end - span.start, id: id) {
+            currentSpanIndex = index
+            let isPlayed = playback.play(file, from: start, for: length, id: id) {
                 play(from: index + 1)
             }
             if isPlayed { playback.setRate(Float(speed)) } else { failed = true }

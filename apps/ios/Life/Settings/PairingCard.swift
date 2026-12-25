@@ -131,7 +131,7 @@ import SwiftUI
                 if connection == .life, runs[.life]?.failedAt != nil {
                     runs[.life]?.failedAt = nil
                     runs[.life]?.reason = nil
-                    await life.refresh()
+                    await life.refreshForPairing()
                     checkFirstRead(life: life)
                 }
                 continue

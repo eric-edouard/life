@@ -17,9 +17,14 @@ struct FetchedLinkBody: View {
 
     var body: some View {
         if let recording = ref.flatMap(RecordingRef.init), !read.isMissing {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                RecordingPlayer(recording: recording)
-                words
+            // Raw model Markdown (`case .text`) is only a fallback when no recording player is available (#3481).
+            if case .text = read {
+                RecordingPlayer(recording: recording) { words }
+            } else {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    RecordingPlayer(recording: recording)
+                    words
+                }
             }
         } else {
             words

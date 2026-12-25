@@ -105,11 +105,22 @@ import Testing
         #expect(state.hasPainted)
         #expect(!state.failed)
 
-        // First termination after successful initial paint reloads with a new generation (restarting the watchdog).
+        // First termination after successful initial paint reloads with a new generation (restarting the watchdog)
+        // and clears `hasMeasuredHeight` so the reload waits for a real height before revealing.
         state.handleTermination()
         #expect(!state.failed)
         #expect(!state.hasPainted)
+        #expect(!state.hasMeasuredHeight)
         #expect(state.reloadGeneration == 1)
+
+        // Navigation finishing before a fresh height arrives after termination does not reveal prematurely.
+        var recovered = RichVisualLifecycle()
+        recovered.markPainted()
+        recovered.handleTermination()
+        recovered.markFinishedNavigation()
+        #expect(!recovered.hasPainted)
+        recovered.holdHeight(300)
+        #expect(recovered.hasPainted)
 
         // A stale timeout from generation 0 says nothing about generation 1.
         state.handleTimeout(for: 0)
@@ -185,6 +196,9 @@ import Testing
             #expect(state.heldHeight == 600)
             state.dropHeldHeight()
             #expect(state.heldHeight == nil)
+            #expect(!state.hasMeasuredHeight)
+            state.dropHeldHeight(hasCachedHeight: true)
+            #expect(state.hasMeasuredHeight)
         }
     }
 

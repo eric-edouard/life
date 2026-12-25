@@ -93,5 +93,6 @@ internal object SettingNames {
         "openAtLogin" to Name("Open at login", listOf("Life starts with the computer")),
         "backup" to Name("Backup", listOf("Backed up", "Backed up last night")),
         "voice.transcriber" to Name("Speech to text", listOf("Your voice becomes text", "Who writes down your voice?")),
+        "voice.listensToCalls" to Name("Call recording", listOf("Listens to calls")),
     )
 }

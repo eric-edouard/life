@@ -55,12 +55,14 @@ public enum VoiceRecognitionWords {
         return "Life knows your voice."
     }
 
+    public static let cantCheck = "Can’t check your voice right now"
+
     /// Under the picture, with no clip to check. `hasLooked`: his computer said there is none.
     public static func standing(
         _ status: OwnerVoiceStatus?, hasLooked: Bool
     ) -> (title: String, detail: String?) {
-        guard let status else { return ("Unknown", "Your computer didn’t answer.") }
-        guard let isConfirmed = status.isConfirmed else { return ("Unknown", status.unknownLine) }
+        guard let status else { return (cantCheck, "Your computer didn’t answer.") }
+        guard let isConfirmed = status.isConfirmed else { return (cantCheck, status.unknownLine) }
         let count = status.samples
         if isConfirmed {
             return (count.map(samples) ?? "Your voice is set up", hasLooked ? "Nothing left to check" : nil)

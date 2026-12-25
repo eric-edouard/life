@@ -62,7 +62,7 @@ class PendantStore(private val prefs: SharedPreferences) {
             if (isAnother) change {
                 it.copy(
                     link = PendantLink.Away, omi = OmiFacts(), recordMillis = OmiRecord.MILLIS, recording = RecordingState.Unknown,
-                    failure = null, catchUp = null, apartSince = null,
+                    failure = null, catchUp = null, apartSince = null, emptyDrains = 0,
                 )
             }
             chosen.value = value

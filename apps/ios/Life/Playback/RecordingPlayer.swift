@@ -6,8 +6,8 @@ import SwiftUI
 /// A cited recording's Play, above what Life says of it (an answer's `life:` link, unfolded or opened): a turn plays as
 /// a read-along of its words (`ReadAlong`), a recorded conversation whole (`ConversationPlayer`). Both are read from the
 /// paired voice server (`GET /turns/clip`, `GET /conversations/{id}`); while that is unpaired, unreachable or holds no
-/// audio for it, nothing shows and the words stay as they are.
-internal struct RecordingPlayer: View {
+/// audio for it, `fallback` renders instead.
+internal struct RecordingPlayer<Fallback: View>: View {
     private enum Loaded: Equatable {
         case loading, nothing
         case turn(ReadAlongSource)
@@ -15,15 +15,22 @@ internal struct RecordingPlayer: View {
     }
 
     internal let recording: RecordingRef
+    private let fallback: () -> Fallback
 
     @Environment(SyncStore.self) private var sync
     @State private var loaded = Loaded.loading
+
+    internal init(recording: RecordingRef, @ViewBuilder fallback: @escaping () -> Fallback = { EmptyView() }) {
+        self.recording = recording
+        self.fallback = fallback
+    }
 
     internal var body: some View {
         // A stack, never a bare `Group`: its task runs while nothing has loaded yet (an empty view runs none).
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             switch loaded {
-            case .loading, .nothing: EmptyView()
+            case .loading: EmptyView()
+            case .nothing: fallback()
             case .turn(let source): ReadAlong(source: source).padding(.bottom, Metrics.Spacing.m)
             case let .conversation(id, spans):
                 ConversationPlayer(conversation: id, spans: spans).padding(.bottom, Metrics.Spacing.m)

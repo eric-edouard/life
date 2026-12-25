@@ -81,6 +81,8 @@ data class PendantStatus(
     val recordMillis: Long = OmiRecord.MILLIS,
     /** True while live audio (`19B10001`) is subscribed and streaming on this Omi connection (C24/C25). */
     val isOmiLive: Boolean = false,
+    /** Consecutive completed drains that brought zero new records (#4635). */
+    val emptyDrains: Int = 0,
 ) {
     fun after(state: LinkState, now: Long) = when (state) {
         LinkState.LetGo -> copy(link = PendantLink.Resting, apartSince = null, catchUp = null, isOmiLive = false)
@@ -98,7 +100,11 @@ data class PendantStatus(
     )
 
     /** A copy ended, all of it stored. */
-    fun copied(now: Long) = copy(link = PendantLink.Held, apartSince = null, failure = null, catchUp = null, omi = omi.copy(copiedAt = now))
+    fun copied(now: Long, records: Int = 1) = copy(
+        link = PendantLink.Held, apartSince = null, failure = null, catchUp = null,
+        omi = omi.copy(copiedAt = now),
+        emptyDrains = if (records > 0) 0 else emptyDrains + 1,
+    )
 }
 
 /** What the pendant last said of itself, kept: shown with its time while it is away. */

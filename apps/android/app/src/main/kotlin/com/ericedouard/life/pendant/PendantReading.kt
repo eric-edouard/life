@@ -39,6 +39,9 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
         /** A shorter loss stays quiet. */
         const val OUT_OF_RANGE_MILLIS = 2 * 60_000L
 
+        /** Consecutive zero-record drains before warning that the pendant may have stopped recording (#4635). */
+        const val EMPTY_DRAINS_WARNING = 3
+
         /** Free, 0 to 1: from here it has no room left. */
         private const val FULL = 0.01
         private const val PHONE_LOW_BYTES = 1L shl 30
@@ -73,6 +76,12 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
             }
             val problems = listOfNotNull(
                 link,
+                PendantProblem.NoAudioArriving.takeIf {
+                    link == null &&
+                        status.emptyDrains >= EMPTY_DRAINS_WARNING &&
+                        status.omi.isCharging != true &&
+                        status.recording !is RecordingState.Paused
+                },
                 PendantProblem.RecordingUnconfirmed(isHere = status.link.isUp).takeIf { status.recording is RecordingState.Failed },
                 PendantProblem.PhoneStorageLow.takeIf { status.phoneFree?.let { it < PHONE_LOW_BYTES } == true && link != PendantProblem.Copy(CopyFailure.PhoneFull) },
                 when {
@@ -141,6 +150,12 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
 
     data object PendantFull : PendantProblem(
         "Your pendant’s storage is full. It can’t hold new audio without losing some.", "Keep it near your phone until it syncs.",
+    )
+
+    /** Several drains in a row connected and brought zero new records while worn (#4635). */
+    data object NoAudioArriving : PendantProblem(
+        "Your pendant connected several times in a row with no new audio, so it may have stopped recording.",
+        "Turn the pendant off and on.",
     )
 
     /** The last copy failed. */

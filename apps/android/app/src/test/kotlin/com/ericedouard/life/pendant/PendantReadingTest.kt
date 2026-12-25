@@ -117,6 +117,20 @@ class PendantReadingTest {
         assertEquals("its storage answered since", listOf(PendantProblem.OutOfRange), read(gone).problems)
     }
 
+    @Test fun consecutiveEmptyDrainsWarnInsteadOfShowingGreen() {
+        val twoEmpty = copied.copied(NOW - 10_000, records = 0).copied(NOW - 5_000, records = 0)
+        assertEquals(emptyList<PendantProblem>(), read(twoEmpty).problems)
+        val threeEmpty = twoEmpty.copied(NOW, records = 0)
+        val reading = read(threeEmpty)
+        assertEquals(listOf(PendantProblem.NoAudioArriving), reading.problems)
+        assertTrue(reading.inShort(null, isSyncOn = true) { "9:41" }.needsHim)
+        assertEquals(PendantGlance.Tone.NeedsHim, PendantGlance.of(reading, threeEmpty.omi, NOW) { "9:41" }.tone)
+        // Charging or paused does not warn; a non-empty drain clears the streak.
+        assertEquals(emptyList<PendantProblem>(), read(threeEmpty.copy(omi = threeEmpty.omi.copy(isCharging = true))).problems)
+        assertEquals(emptyList<PendantProblem>(), read(threeEmpty.copy(recording = RecordingState.Paused)).problems)
+        assertEquals(emptyList<PendantProblem>(), read(threeEmpty.copied(NOW + 1_000, records = 4)).problems)
+    }
+
     @Test fun aPhoneWithRoomAgainIsNotSaidFull() {
         val full = copied.after(LinkState.Failed(PhoneFull()), NOW - 60_000).copy(phoneFree = 0)
         assertEquals(listOf(PendantProblem.Copy(CopyFailure.PhoneFull)), read(full).problems)

@@ -383,13 +383,14 @@ struct RichVisualView: View {
                 if RichVisualHeightStore.widthBucket(for: width) != previousBucket {
                     // Reconcile measuredHeight to the new posture's exact bucket (never pin the old posture's height).
                     measuredHeight = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
-                    lifecycle.dropHeldHeight()
+                    lifecycle.dropHeldHeight(hasCachedHeight: measuredHeight != nil)
                 }
             }
         }
         .onChange(of: dynamicTypeSize) {
             measuredHeight = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
-            lifecycle.dropHeldHeight()
+            // Keep `hasMeasuredHeight` across Dynamic Type changes: a fixed-size visual may not re-report its height.
+            lifecycle.dropHeldHeight(hasCachedHeight: lifecycle.hasMeasuredHeight)
         }
         .onChange(of: phase, initial: true) { _, phase in
             camera?.phase = phase

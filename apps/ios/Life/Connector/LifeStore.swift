@@ -987,13 +987,30 @@ final class LifeStore {
         startOver()
         cards.setPairingScope(origin: credentials.endpoint.origin, clientID: credentials.endpoint.clientID)
         onStep(.reading)
-        await refresh()
+        await refreshForPairing()
         // The last pairing's reminders left this phone: these are set now, not at the next contact.
         thread.remindersMoved?()
-        await refreshDesignCatalog()
+        await bounded(seconds: Self.pairCatalogTimeout) { await self.refreshDesignCatalog() }
         Task { await proveWebAddress() }
         if let startToken = lastLiveActivityStartToken {
             Task { await setLiveActivityToken(startToken, askId: nil) }
+        }
+    }
+
+    private static let pairReadTimeout: Double = 15
+    private static let pairCatalogTimeout: Double = 5
+
+    /// Bounded post-pair read so a slow or stalled thread never traps pairing step 3 indefinitely (#3475).
+    func refreshForPairing() async {
+        await bounded(seconds: Self.pairReadTimeout) { await self.refresh() }
+    }
+
+    private func bounded(seconds: Double, _ work: @escaping @Sendable @MainActor () async -> Void) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await work() }
+            group.addTask { try? await Task.sleep(for: .seconds(seconds)) }
+            await group.next()
+            group.cancelAll()
         }
     }
 
