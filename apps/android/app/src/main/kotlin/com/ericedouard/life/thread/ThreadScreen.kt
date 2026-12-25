@@ -73,6 +73,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.cards.PeopleRow
@@ -104,8 +105,8 @@ import kotlinx.coroutines.flow.filterNotNull
 @Composable
 fun ThreadScreen(app: App, padding: PaddingValues) {
     val model = app.thread
-    val lines = model.timeline.lines
-    val entryLoadState = threadEntryLoadState(app.entryToShow, lines, model.pagesRead)
+    val allLines = model.timeline.lines
+    val entryLoadState = threadEntryLoadState(app.entryToShow, allLines, model.pagesRead)
     LaunchedEffect(entryLoadState) {
         when (entryLoadState) {
             EntryLoadState.Idle, EntryLoadState.Loading -> return@LaunchedEffect
@@ -119,7 +120,28 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
-    if (lines.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
+    if (allLines.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
+
+    val queued by model.answers.queued.collectAsStateWithLifecycle()
+    val states by model.answers.states.collectAsStateWithLifecycle()
+    val savingRefs by model.answers.savingRefs.collectAsStateWithLifecycle()
+    val queuedRefs = remember(queued) { queued.mapTo(mutableSetOf()) { it.request.ref } }
+    val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
+    val activeDismissalScope = remember(pairingStatus) {
+        app.store.pairing.load()?.let { DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId) }
+    }
+    val dismissed = app.dismissedAppearances.takeIf { it.scope == activeDismissalScope }
+    val lines = remember(allLines, dismissed, queuedRefs, states) {
+        if (dismissed == null || dismissed.entries.isEmpty()) allLines
+        else allLines.filterNot { line ->
+            line is Line.Card &&
+                line.card.ref !in queuedRefs &&
+                states[line.card.ref]?.isRunning != true &&
+                dismissed.isDismissed(line.card)
+        }
+    }
+    if (lines.isEmpty()) return NothingYet(app, padding)
+    val currentVisibleLines by rememberUpdatedState(lines)
 
     val design = LocalDesign.current
     val focus = LocalFocusManager.current
@@ -171,7 +193,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     LaunchedEffect(list) {
         snapshotFlow { model.jump }.filterNotNull().collectLatest { jump ->
             model.went(jump)
-            val currentLines = model.timeline.lines
+            val currentLines = currentVisibleLines
             val currentHasPeopleRow = openPeopleRefs(currentLines.mapNotNull { (it as? Line.Card)?.card }).size >= 2
             val index = when (val to = jump.target) {
                 Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
@@ -190,7 +212,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         }
     }
     val room = remember { mutableIntStateOf(0) }
-    val bars = with(LocalDensity.current) { (padding.calculateTopPadding() + padding.calculateBottomPadding() + EDGE * 2).roundToPx() }
+    val density = LocalDensity.current
+    val bars = with(density) { (padding.calculateTopPadding() + padding.calculateBottomPadding() + EDGE * 2).roundToPx() }
     val staleBecause = model.staleBecause
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     val pinned = scroll.pinned(lines.last().key, isAdding = model.isWorking)
@@ -241,7 +264,28 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     ) {
         val context = LocalContext.current
         val clock = hisClock()
-        val queuedRefs = model.answers.queued.collectAsStateWithLifecycle().value.mapTo(mutableSetOf()) { it.request.ref }
+        val columnWidthDp = (READING_WIDTH - gutter * 2).value.toDouble()
+        val availableHeightDp = if (room.intValue > 0) (room.intValue - bars).coerceAtLeast(240) / density.density.toDouble() else 640.0
+        val requestSpace = remember(availableHeightDp, columnWidthDp, density.fontScale) {
+            ThreadRequestSpace(
+                availableHeight = availableHeightDp,
+                columnWidth = columnWidthDp,
+                textScale = density.fontScale.toDouble(),
+            )
+        }
+        val volumePlan = remember(lines, model.page, queuedRefs, gone, requestSpace) {
+            val currentPage = model.page
+            val lookup: (String) -> RequestThreadItem? = { ref -> currentPage?.card(ref) }
+            ThreadRequestVolume.standalonePlan(
+                lines = lines,
+                latestRef = { ref -> currentPage?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref },
+                ask = lookup,
+                isWithdrawn = { ref -> lookup(ref)?.closed?.withdrawn != null },
+                isQueued = { ref -> ref in queuedRefs },
+                isDiscarded = { item -> item.isDiscarded(gone) },
+                space = requestSpace,
+            )
+        }
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
@@ -300,18 +344,38 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                         }
                         is Line.Card -> {
                             val card = line.card
-                            CardRow(
-                                card,
-                                model.answers,
-                                card.isDiscarded(gone),
-                                laterEffect = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = Instant.now(), clock = clock),
-                                onLater = { model.answers.tell(AnswerRequest.later(card.ref)) },
-                                onCopyTitle = { title ->
-                                    context.getSystemService(ClipboardManager::class.java)
-                                        ?.setPrimaryClip(ClipData.newPlainText("Title", title))
-                                    app.toasts.say("Copied")
-                                },
-                            ) { app.pages.open(CardPage(card.ref)) }
+                            val isBusy = states[card.ref]?.isRunning == true || card.ref in queuedRefs || card.ref in savingRefs
+                            val onDismiss = if (card.isAnswerable && !isBusy) ({ app.dismissFromThread(card) }) else null
+                            val planned = volumePlan[card.ref]
+                            if (planned != null && planned.header != ThreadRequestVolume.Header.Omitted) {
+                                ThreadRequestGroupHeader(planned.header)
+                            }
+                            val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = Instant.now(), clock = clock)
+                            if (planned != null && planned.presentation != ThreadRequestPresentation.Row && card.card != null) {
+                                GroupedThreadRequestRow(
+                                    app = app,
+                                    ask = card,
+                                    presentation = planned.presentation,
+                                    plannedMode = planned.mode,
+                                    isBusy = isBusy,
+                                    laterEffect = later,
+                                    onDismiss = onDismiss,
+                                )
+                            } else {
+                                CardRow(
+                                    card,
+                                    model.answers,
+                                    card.isDiscarded(gone),
+                                    laterEffect = later,
+                                    onLater = { model.answers.tell(AnswerRequest.later(card.ref)) },
+                                    onCopyTitle = { title ->
+                                        context.getSystemService(ClipboardManager::class.java)
+                                            ?.setPrimaryClip(ClipData.newPlainText("Title", title))
+                                        app.toasts.say("Copied")
+                                    },
+                                    onHide = onDismiss,
+                                ) { app.pages.open(CardPage(card.ref)) }
+                            }
                         }
                     }
                     if (staleBecause != null && index == lines.lastIndex) Stale(staleBecause, Modifier.padding(top = turnGap), app::refresh)

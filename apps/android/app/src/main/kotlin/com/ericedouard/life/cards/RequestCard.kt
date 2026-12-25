@@ -100,6 +100,7 @@ fun RequestCard(
     api: () -> LifeAPI? = { null },
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
+    onLocalActivityChanged: ((Boolean) -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -115,10 +116,13 @@ fun RequestCard(
     val clock = hisClock()
     val openLink = LocalOpenLink.current
     val now = Instant.now()
-    var tappedId by remember(ask.ref) { mutableStateOf<String?>(null) }
-    var ownWords by remember(ask.ref) { mutableStateOf("") }
-    var moreOpen by remember(ask.ref) { mutableStateOf(false) }
-    var isPickingPerson by remember(ask.ref) { mutableStateOf(false) }
+    var tappedId by remember(ask.ref, card?.cardVersion) { mutableStateOf<String?>(null) }
+    var ownWords by remember(ask.ref, card?.cardVersion) { mutableStateOf("") }
+    var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    var isPickingPerson by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    LaunchedEffect(ownWords, isPickingPerson, moreOpen, tappedId) {
+        onLocalActivityChanged?.invoke(ownWords.isNotEmpty() || isPickingPerson || moreOpen || tappedId != null)
+    }
     val pairingId = api()?.pairingId
     var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }

@@ -18,6 +18,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.LifeBlock
@@ -89,6 +90,7 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
 import com.ericedouard.life.signin.offerOn
+import com.ericedouard.life.thread.DismissedThreadAppearances
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.Jump
@@ -125,6 +127,11 @@ class App(application: Application) : AndroidViewModel(application) {
         get() = getApplication<Application>().getSystemService(AccessibilityManager::class.java)
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
+    private fun currentDismissalScope(): String? =
+        store.pairing.load()?.let { DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId) }
+    /** Pairing-scoped quiet thread dismissals (`#5489`), holding opaque SHA-256 digests only. */
+    var dismissedAppearances by mutableStateOf(DismissedThreadAppearances(scope = currentDismissalScope()))
+        private set
     val hidden: HiddenRevealController = HiddenRevealController(onPurge = ::purgeHiddenCaches)
     private val hiddenPageViews = mutableMapOf<String, String>()
     val hiddenInLife: HiddenInLife? get() = store.settingsModel.view?.hiddenInLife
@@ -151,6 +158,17 @@ class App(application: Application) : AndroidViewModel(application) {
         showsHiddenInLife = { hidden.showsHiddenInLife },
         hiddenEpoch = { hidden.epoch },
     ) { pairingId, page ->
+        val activeScope = store.pairing.load()?.takeIf { it.pairingId == pairingId }?.let {
+            DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId)
+        }
+        if (activeScope != null && currentDismissalScope() == activeScope) {
+            val base = if (dismissedAppearances.scope == activeScope) dismissedAppearances else DismissedThreadAppearances(scope = activeScope)
+            val pruned = base.prune(page.cards)
+            if (pruned != dismissedAppearances) {
+                dismissedAppearances = pruned
+                withContext(Dispatchers.IO) { store.dismissedAppearances.save(pruned) }
+            }
+        }
         if (shouldPublishHomeGlance(hidden.showsHiddenInLife)) {
             val now = System.currentTimeMillis()
             lastHomeThreadRead.value = Triple(pairingId, page, now)
@@ -445,6 +463,15 @@ class App(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 store.reads.dropOthers()
                 store.files.dropOthers()
+                store.dismissedAppearances.dropOthers()
+                val scope = currentDismissalScope()
+                val savedDismissals = store.dismissedAppearances.load(scope)
+                withContext(Dispatchers.Main) {
+                    if (currentDismissalScope() == scope) {
+                        val base = if (dismissedAppearances.scope == scope) dismissedAppearances else DismissedThreadAppearances(scope = scope)
+                        dismissedAppearances = base.mergeMatching(savedDismissals)
+                    }
+                }
                 store.clipAudio.clearOthers(store.currentVoicePairingId())
                 // What the app's end cut as it was copied, left open, or kept for a chat page.
                 for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR)) File(application.cacheDir, cut).deleteRecursively()
@@ -490,6 +517,7 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.closeAll(kept)
         toasts.clear()
         discards.clear()
+        dismissedAppearances = DismissedThreadAppearances(scope = currentDismissalScope())
         hidden.resetForBackground()
         hiddenPageViews.clear()
         fields.clear()
@@ -514,6 +542,7 @@ class App(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) {
             store.reads.dropOthers()
             store.files.dropOthers()
+            store.dismissedAppearances.clear()
             store.clipAudio.clear()
             store.homeGlance.clear()
             HomeWidget.refresh(getApplication())
@@ -633,6 +662,32 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         toasts.post(Toast("Draft discarded", action = undo), about, Discards.UNDO_MILLIS)
         if (pages.top.page == CardPage(card.ref)) pages.back()
+    }
+
+    /** Quietly hides an open card's current appearance from the thread until its version or evidence changes (`#5489`). */
+    fun dismissFromThread(ask: RequestThreadItem) {
+        val scope = currentDismissalScope() ?: return
+        val base = if (dismissedAppearances.scope == scope) dismissedAppearances else DismissedThreadAppearances(scope = scope)
+        val next = base.dismiss(ask)
+        if (next == base) return
+        dismissedAppearances = next
+        viewModelScope.launch(Dispatchers.IO) { store.dismissedAppearances.save(next) }
+        val about = "dismiss-${ask.ref}"
+        val undo = Toast.Action("Undo") {
+            undoDismissFromThread(ask.ref)
+            toasts.withdraw(about)
+        }
+        toasts.post(Toast("Hidden from thread", action = undo), about, Discards.UNDO_MILLIS)
+    }
+
+    /** Restores a quietly hidden card appearance in the thread (`#5489`). */
+    fun undoDismissFromThread(ref: String) {
+        val scope = currentDismissalScope() ?: return
+        if (dismissedAppearances.scope != scope) return
+        val next = dismissedAppearances.undo(ref)
+        if (next == dismissedAppearances) return
+        dismissedAppearances = next
+        viewModelScope.launch(Dispatchers.IO) { store.dismissedAppearances.save(next) }
     }
 
     /** Toggles temporary "Show hidden for now" inside `Settings > Privacy > Hidden` (#5468). */

@@ -161,6 +161,9 @@ class Store(private val context: Context) {
     val outbox by lazy { Outbox(context.filesDir) }
     val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
+    val dismissedAppearances = com.ericedouard.life.thread.DismissedAppearancesStore(File(context.filesDir, "dismissed-appearances")) {
+        pairing.load()?.let { com.ericedouard.life.thread.DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId) }
+    }
     val files = PhoneFiles(
         File(context.filesDir, "tray"), File(context.cacheDir, "files"), isUnread = { Half.Life in pairing.status.value.unread },
     ) { pairing.load()?.pairingId }
@@ -255,6 +258,7 @@ class Store(private val context: Context) {
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
+        dismissedAppearances.clear()
         com.ericedouard.life.messaging.clearCopiedPhotos(context.cacheDir)
         homeGlance.clear()
         HomeWidget.refresh(context)

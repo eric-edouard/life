@@ -201,6 +201,7 @@ fun CardRow(
     laterEffect: String? = null,
     onLater: (() -> Unit)? = null,
     onCopyTitle: ((String) -> Unit)? = null,
+    onHide: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val brand = Brand.current
@@ -209,7 +210,7 @@ fun CardRow(
     val queued by answers.queued.collectAsStateWithLifecycle()
     val title = ask.title ?: ask.question ?: ask.ref
     var menuOpen by remember(ask.ref) { mutableStateOf(false) }
-    val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null
+    val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null || onHide != null
     Box {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
@@ -228,6 +229,15 @@ fun CardRow(
         }
         if (hasMenu) {
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (onHide != null) {
+                    DropdownMenuItem(
+                        text = { Text("Hide from thread") },
+                        onClick = {
+                            menuOpen = false
+                            onHide()
+                        },
+                    )
+                }
                 if (laterEffect != null && onLater != null) {
                     DropdownMenuItem(
                         text = {
