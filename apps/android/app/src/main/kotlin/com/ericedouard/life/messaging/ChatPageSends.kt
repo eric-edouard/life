@@ -206,7 +206,8 @@ internal fun ChatPageSends(
                         } ?: chat?.open
                         val appName = appLink?.label?.removePrefix("Open in ")
                             ?: NetworkName.of(draftChannel ?: "mail")
-                        val isBusy = ref in sends.answeringDrafts || barState is DraftBarState.Busy
+                        val activity = sends.draftActivity(draft, originalRef = slot.active?.originalRef)
+                        val isBusy = activity.isBusy || barState is DraftBarState.Busy
                         val isRevisingOpen = revisingRef == ref && barState is DraftBarState.Open
 
                         LaunchedEffect(ref, draft.cardVersion, slot.active == null) {
