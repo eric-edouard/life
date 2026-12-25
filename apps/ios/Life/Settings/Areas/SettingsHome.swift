@@ -323,23 +323,23 @@ private struct AutomationPicture: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Text("Buy milk").font(.metaStrong).foregroundStyle(Palette.fg).lineLimit(1)
+            Text("Buy milk").font(.metaStrong).foregroundStyle(Palette.fg).accessibleLineLimit()
             HStack(spacing: Metrics.Spacing.xs) {
                 if let parts {
                     if parts.addsTodosByItself {
-                        Text("Life added it").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text("Life added it").font(.meta).foregroundStyle(Palette.muted).accessibleLineLimit()
                             .minimumScaleFactor(0.8)
                         Spacer(minLength: Metrics.Spacing.xs)
                         Glyph(.tick, size: 14).foregroundStyle(Palette.fg)
                     } else if parts.startsByItself {
-                        Text("Add it?").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text("Add it?").font(.meta).foregroundStyle(Palette.muted).accessibleLineLimit()
                             .minimumScaleFactor(0.8)
                         Spacer(minLength: Metrics.Spacing.xs)
                         Text("Add").font(.metaStrong).foregroundStyle(Palette.bg)
                             .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, 3)
                             .background(Palette.fg, in: .capsule)
                     } else {
-                        Text("You add it").font(.meta).foregroundStyle(Palette.muted).lineLimit(1)
+                        Text("You add it").font(.meta).foregroundStyle(Palette.muted).accessibleLineLimit()
                             .minimumScaleFactor(0.8)
                     }
                 } else {
