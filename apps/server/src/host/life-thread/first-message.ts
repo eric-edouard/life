@@ -620,9 +620,11 @@ export function firstMessageOf(
   shown: ReadonlyMap<string, string>
 ) {
   const { message, question, tell, until } = Reply.parse(reply);
-  const told = tell
+  const rawTold = tell
     ? { ...tell, refs: refsOfMessage(tell.message, shown) }
     : null;
+  // Never interrupt with `tell` for voices alone: voices belong in `message` only.
+  const told = rawTold?.refs.every((r) => r === "voices") ? null : rawTold;
   const refs = message === null ? [] : refsOfMessage(message, shown);
   if (message === null || refs.some((r) => told?.refs.includes(r) === true)) {
     return { message: null, refs: {}, tell: told, until };

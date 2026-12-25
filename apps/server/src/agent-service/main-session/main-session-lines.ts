@@ -44,11 +44,12 @@ import { holdThreadEntryRefs } from "../store/thread-writes";
 async function readVisibleRequestsForOwner() {
   const t = await readLifeConversation();
   const held = "items" in t ? t.items : [];
-  return new Set(
-    held.flatMap((i) =>
-      i.kind === "ask" && i.isOpen && !i.later ? [i.ref] : []
-    )
-  );
+  const open = held.filter((i) => i.kind === "ask" && i.isOpen && !i.later);
+  const refs = new Set(open.map((i) => i.ref));
+  if (open.some((i) => i.requestForOwner?.group === "voice")) {
+    refs.add("voices");
+  }
+  return refs;
 }
 
 type BlockCheck = { block: AnswerBlock; dropped: string[] } | { why: string };

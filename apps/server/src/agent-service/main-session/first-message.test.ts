@@ -818,3 +818,33 @@ test("life-first-message-card-sensitive: his words on a person keep a draft into
   await prepareFirstMessage(NOW, true);
   expect(cardsShown()).toEqual([other]);
 });
+
+test("life-first-message-voices: allows life:voices in message and blocks tell for voices alone", () => {
+  const shown = new Map([["voices", "digest_v"]]);
+  const inMessage = firstMessageOf(
+    {
+      message:
+        "You have a free moment to [name 4 voices](life:voices) before tonight.",
+      question: null,
+      tell: null,
+      until: null,
+    },
+    shown
+  );
+  expect(inMessage.refs).toEqual({ voices: "digest_v" });
+  expect(inMessage.tell).toBeNull();
+
+  const tellOnlyVoices = firstMessageOf(
+    {
+      message: null,
+      question: null,
+      tell: {
+        message: "You can [name 4 voices](life:voices) before tonight.",
+        until: "22:00",
+      },
+      until: null,
+    },
+    shown
+  );
+  expect(tellOnlyVoices.tell).toBeNull();
+});

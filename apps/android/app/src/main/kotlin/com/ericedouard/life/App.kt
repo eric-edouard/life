@@ -1132,6 +1132,7 @@ fun pageOf(ref: String): Page {
     val person = People.pageOf(ref)
     val message = MessageRef.parse(ref)
     return when {
+        ref == "voices" -> VoicesPage()
         kind == "requestForOwner" -> CardPage(ref)
         kind == "appointment" -> AppointmentPage(appointmentId = ref)
         kind == "chat" && ChatRef.parse(ref) != null -> ChatPage(ChatTarget(chat = ref), name = null)
