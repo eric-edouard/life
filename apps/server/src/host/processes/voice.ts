@@ -274,9 +274,9 @@ export const embedderArgsOf = (model: string, windows = false) => [
 export const identityHomeOf = (at: VoicePaths) => join(at.support, "identity");
 const identityProjectOf = (at: VoicePaths) => join(at.resources, "identity");
 
-/** An existing archive needs its reader even when this computer cannot transcribe.
+/** Whether this computer can transcribe or has an existing archive to read.
  * Only serverEnvOf grants cloud access, independently of the launch decision. */
-export const canRunVoiceServerOf = (
+export const canTranscribeOf = (
   v: Pick<VoiceInputs, "at" | "capable" | "openRouterKey" | "transcriber">
 ): boolean =>
   v.capable ||
@@ -284,6 +284,12 @@ export const canRunVoiceServerOf = (
     v.openRouterKey !== undefined &&
     v.openRouterKey !== "") ||
   isThere(recordingsEnvOf(v.at.support).DATABASE_PATH);
+
+/** The voice server serves push notifications, Live Activities, heartbeats, Health, location, and dictation even when no
+ * speech model is set up yet, so it runs whenever bundled. */
+export const canRunVoiceServerOf = (
+  _v?: Pick<VoiceInputs, "at" | "capable" | "openRouterKey" | "transcriber">
+): boolean => true;
 
 /**
  * Separate-process launch specification for the bundled voice server (`Resources/voice-server/index.js` on macOS,
@@ -340,7 +346,7 @@ export const VOICE_LAUNCHES: Record<
   identity: (v) => {
     const { at, secrets, windows } = v;
     const mode = voiceSpeechModeOf(v);
-    if (!(mode && canRunVoiceServerOf(v))) {
+    if (!(mode && canTranscribeOf(v))) {
       return undefined;
     }
     const { speech } = hostPlatformFor(windows);
@@ -359,14 +365,7 @@ export const VOICE_LAUNCHES: Record<
       env: { ...env, ...service?.env },
     };
   },
-  server: (v) => {
-    if (canRunVoiceServerOf(v)) {
-      return voiceServerLaunchOf(v.at, v.windows, [], serverEnvOf(v));
-    }
-    return v.transcriber === "mai"
-      ? SPEECH_NEEDS_SETUP_WHY.cloudChosen
-      : SPEECH_NEEDS_SETUP_WHY.nothingChosen;
-  },
+  server: (v) => voiceServerLaunchOf(v.at, v.windows, [], serverEnvOf(v)),
 };
 
 /** What every launch is worked out from, read now: the secrets as stored, `server.env` (owner-only), his settings. */
@@ -801,6 +800,14 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
     logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
     openRouterKey: inputs.openRouterKey !== undefined,
     speakers: voiceSpeechModeOf(inputs) !== undefined && inputs.speakers,
+    ...(canTranscribeOf(inputs)
+      ? {}
+      : {
+          speechNeedsSetup:
+            inputs.transcriber === "mai"
+              ? SPEECH_NEEDS_SETUP_WHY.cloudChosen
+              : SPEECH_NEEDS_SETUP_WHY.nothingChosen,
+        }),
   };
 }
 

@@ -68,6 +68,7 @@ export type PeerStoreState = z.infer<typeof PeerStoreState>;
 export const PeerExchangeEvent = z.discriminatedUnion("kind", [
   z
     .object({
+      assignmentId: z.string().min(1).max(120).optional(),
       at: z.string(),
       direction: z.enum(["outbound", "inbound"]),
       exchangeId: z.string().min(1).max(120),

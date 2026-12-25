@@ -299,4 +299,30 @@ describe('approving the release the owner asked for ("release")', () => {
     );
     expect(approvals).toEqual([]);
   });
+
+  it("kicks onReady once when prepare succeeds and once on completion without breaking on kick failure", async () => {
+    const kicks: string[] = [];
+    const { io } = fakeApproval([
+      { runs: [run({ status: "in_progress" })] },
+      { runs: [run({ status: "in_progress" })] },
+      { runs: [run({ conclusion: "success", status: "completed" })] },
+    ]);
+    let jobPoll = 0;
+    io.readRunJobs = () => {
+      jobPoll += 1;
+      return jobPoll === 1
+        ? [{ attempt: 1, conclusion: null, name: PREPARE_JOB_NAME }]
+        : [{ attempt: 1, conclusion: "success", name: PREPARE_JOB_NAME }];
+    };
+    io.onReady = (reason) => {
+      kicks.push(reason);
+      if (reason === "prepare") {
+        throw new Error("spawn hiccup");
+      }
+    };
+    expect((await approveTagRun(io, VERSION, LIMITS)).conclusion).toBe(
+      "success"
+    );
+    expect(kicks).toEqual(["prepare", "completed"]);
+  });
 });

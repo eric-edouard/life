@@ -673,3 +673,19 @@ private func volUTCCalendar() throws -> Calendar {
             .compact,
         ])
 }
+
+@Test func peerLinkOutgoingRowUsesReviewVerb() throws {
+    let peerLink = try #require(
+        parseVolItems([
+            volActionJSON(
+                ref: "dec_peer_link",
+                title: "Share reply with Avery’s Life",
+                question: "Send this answer?",
+                optionsJSON:
+                    #"[{"id":"send","label":"Send answer","outgoing":true},{"id":"decline","label":"Don’t share","role":"decline"}]"#
+            )
+        ]).first)
+    let presentation = ThreadRequestPresentation.evaluate(ask: peerLink, latestRef: peerLink.ref)
+    #expect(presentation == .row)
+    #expect(ThreadRequestPresentation.verb(for: peerLink, presentation: presentation) == .review)
+}

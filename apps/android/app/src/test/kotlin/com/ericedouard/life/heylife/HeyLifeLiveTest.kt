@@ -160,7 +160,7 @@ class HeyLifeLiveTest {
                         )
                     }
                 },
-                fetchRequestEnd = { lines -> if (lines.size >= 2) 1 else null },
+                fetchRequestEnd = { lines -> if (lines.size >= 2) HeyLifeRequestEndReading.Request(1) else null },
                 fetchVerified = { HeyLifeVerified(text = "Call Ana", isPartlyUnconfirmed = true) },
                 sendVerified = { send, _ -> sent += send; HeyLifeSendOutcome.Accepted },
                 nowMs = { 1_000L },
@@ -256,18 +256,18 @@ class HeyLifeLiveTest {
     @Test fun cancelAskNotifiesHostAndSendVerifiedPropagatesAnsweringAnsweredAndEntryEnded() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val cancelled = mutableListOf<Pair<Long, Long>>()
+            val cancelled = mutableListOf<Triple<Long, Long, String?>>()
             val cancelCoord = HeyLifeLiveCoordinator(
                 scope = scope,
                 pairingId = { "p1" },
-                cancelTurn = { ws, at -> cancelled += ws to at },
+                cancelTurn = { ws, at, reason -> cancelled += Triple(ws, at, reason); true },
                 nowMs = { 1_900L },
                 livePollMs = 60_000L,
             )
             cancelCoord.onWake(1_000L, 1_300L)
             assertTrue(cancelCoord.cancelAsk())
             assertNull(cancelCoord.state.value)
-            assertEquals(listOf(1_000L to 1_900L), cancelled)
+            assertEquals(listOf(Triple(1_000L, 1_900L, null)), cancelled)
 
             val cues = mutableListOf<HeyLifeCueRouter.Output>()
             var sentFollowUp: HeyLifeVerifiedSend? = null
@@ -443,6 +443,165 @@ class HeyLifeLiveTest {
             coord.onPairingChanged("p2")
             assertNull(coord.state.value)
             assertNull(coord.stopState.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun twoPreviewSpokenCancelEndsCalmlyAndNoRequestNeverCutsMidSpeech() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var poll = 0
+            val cancelled = mutableListOf<Triple<Long, Long, String?>>()
+            val cues = mutableListOf<HeyLifeCueRouter.Output>()
+            var sentCount = 0
+            val coord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_400L) },
+                fetchWords = {
+                    poll++
+                    HeyLifeWords(
+                        text = if (poll == 1) "Check demos, skip that" else "Check demos, skip that please",
+                        words = listOf(HeyLifeWords.Word("Check", 0.5, 0.7), HeyLifeWords.Word("skip", 0.8, 1.1)),
+                    )
+                },
+                fetchRequestEnd = { HeyLifeRequestEndReading.Cancelled },
+                fetchVerified = { sentCount++; HeyLifeVerified(text = "Should not run") },
+                cancelTurn = { ws, at, reason -> cancelled += Triple(ws, at, reason); true },
+                emitCue = { cues += it },
+                nowMs = { 2_500L },
+                livePollMs = 20L,
+                quietEndMs = 60_000L,
+                maxListeningMs = 60_000L,
+            )
+
+            coord.onWake(1_000L, 1_300L)
+            coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            delay(160L)
+
+            assertEquals(0, sentCount)
+            assertEquals(HeyLifeState.Phase.Ended(HeyLifeEnd.SpokenCancelled), coord.state.value?.phase)
+            assertTrue(coord.state.value?.showsBanner == true)
+            assertFalse(cues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.FAILURE) })
+            assertEquals(listOf(Triple(1_000L, 2_500L, "spoken_cancelled")), cancelled)
+
+            // Mid-speech NoRequest must not cut or cancel Listening.
+            var noReqPolls = 0
+            val noReqCoord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 5_000L, 6_000L) },
+                fetchWords = {
+                    noReqPolls++
+                    HeyLifeWords(text = "Hey Life...", words = listOf(HeyLifeWords.Word("Hey", 0.1, 0.3)))
+                },
+                fetchRequestEnd = { HeyLifeRequestEndReading.NoRequest },
+                nowMs = { 5_500L },
+                livePollMs = 20L,
+                quietEndMs = 60_000L,
+                maxListeningMs = 60_000L,
+            )
+            noReqCoord.onWake(5_000L, 5_300L)
+            delay(100L)
+            assertTrue(noReqPolls >= 2)
+            assertEquals(HeyLifeState.Phase.Listening, noReqCoord.state.value?.phase)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun manualCancelCoversAllJoinedWakesAndRetriesAcrossReconnect() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var stored = emptyList<PendingWakeCancel>()
+            var online = false
+            val delivered = mutableListOf<Triple<Long, Long, String?>>()
+
+            val first = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                cancelTurn = { ws, at, reason ->
+                    if (!online) return@HeyLifeLiveCoordinator false
+                    delivered += Triple(ws, at, reason)
+                    true
+                },
+                loadPendingCancels = { stored },
+                savePendingCancels = { stored = it },
+                nowMs = { 8_000L },
+                livePollMs = 60_000L,
+            )
+            // First wake + second joined wake within the join window.
+            first.onWake(1_000L, 1_300L)
+            first.onWake(4_000L, 4_300L)
+            assertTrue(first.cancelAsk())
+            assertEquals(0, delivered.size)
+            assertEquals(listOf(1_000L, 4_000L), stored.map { it.wakeStartMs })
+
+            // Simulate app restart / reconnect with a new coordinator reading the persisted queue.
+            online = true
+            val restarted = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                cancelTurn = { ws, at, reason ->
+                    delivered += Triple(ws, at, reason)
+                    true
+                },
+                loadPendingCancels = { stored },
+                savePendingCancels = { stored = it },
+                nowMs = { 9_000L },
+                livePollMs = 60_000L,
+            )
+            restarted.flushPendingCancels()
+            delay(50L)
+            assertEquals(listOf(1_000L, 4_000L), delivered.map { it.first })
+            assertTrue(stored.isEmpty())
+
+            // Joining a second wake while Transcribing cancels in-flight verification, restarts live words,
+            // and a spoken cancel stamps "spoken_cancelled" only on the primary wake (joined wake stays invisible).
+            val verifyGate = CompletableDeferred<HeyLifeVerified>()
+            var livePollsAfterJoin = 0
+            var verifyCancelled = false
+            val spokenCancels = mutableListOf<Triple<Long, Long, String?>>()
+            val joinCoord = HeyLifeLiveCoordinator(
+                scope = scope,
+                pairingId = { "p1" },
+                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_400L) },
+                fetchWords = {
+                    livePollsAfterJoin++
+                    HeyLifeWords(
+                        text = if (livePollsAfterJoin == 1) "Check demos, skip that" else "Check demos, skip that please",
+                        words = listOf(HeyLifeWords.Word("Check", 0.5, 0.7), HeyLifeWords.Word("skip", 0.8, 1.1)),
+                    )
+                },
+                fetchRequestEnd = { HeyLifeRequestEndReading.Cancelled },
+                fetchVerified = {
+                    try {
+                        verifyGate.await()
+                    } finally {
+                        verifyCancelled = true
+                    }
+                },
+                cancelTurn = { ws, at, reason -> spokenCancels += Triple(ws, at, reason); true },
+                nowMs = { 3_500L },
+                livePollMs = 20L,
+                quietEndMs = 60_000L,
+                maxListeningMs = 60_000L,
+            )
+            joinCoord.onWake(1_000L, 1_300L)
+            joinCoord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+            joinCoord.onSpeechFrame(2_900L, isVoice = false, frameMs = 100L)
+            assertEquals(HeyLifeState.Phase.Transcribing, joinCoord.state.value?.phase)
+            livePollsAfterJoin = 0
+            joinCoord.onWake(4_000L, 4_300L)
+            assertEquals(HeyLifeState.Phase.Listening, joinCoord.state.value?.phase)
+            delay(140L)
+            assertTrue("in-flight verifyJob must be cancelled on joined wake", verifyCancelled)
+            assertTrue("live word polling must resume after joined wake", livePollsAfterJoin >= 2)
+            assertEquals(
+                listOf(Triple(1_000L, 3_500L, "spoken_cancelled"), Triple(4_000L, 3_500L, null)),
+                spokenCancels,
+            )
         } finally {
             scope.cancel()
         }

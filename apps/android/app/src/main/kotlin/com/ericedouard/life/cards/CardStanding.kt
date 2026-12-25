@@ -2,6 +2,7 @@ package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AdminCommand
+import com.ericedouard.life.answers.AnswerIcon
 import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardNotification
@@ -13,6 +14,7 @@ import com.ericedouard.life.answers.Need
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
+import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.RequestThreadItem.State
 import com.ericedouard.life.answers.SendTap
@@ -189,11 +191,16 @@ val RequestForOwner.adminHere: Pair<Option, AdminCommand>?
 val RequestForOwner.showsComputerOption: Option?
     get() = options.firstOrNull { it.showsComputer }
 
+private fun Option.isComputerDecline(): Boolean =
+    plainNo || isPutOff || role == Option.Role.NOT_YET || role == Option.Role.DECLINE ||
+        icon == AnswerIcon.DROP || icon == AnswerIcon.NO
+
 /** The one plain answer that says he is done at the computer: a tap says it whole, and nothing goes out or is declined by it.
  * Null with none or several, which are his to choose between on the card. */
 private val RequestForOwner.computerDoneOption: Option?
-    get() = options.filter { !it.showsComputer && !it.plainNo && showsInMainRow(it) }.singleOrNull()?.takeIf {
-        it.role == null && CardNotification.isOneTap(it, this) && !SendTap.isOutwardAction(it, this)
+    get() = options.filter { !it.showsComputer && !it.isComputerDecline() && showsInMainRow(it) }.singleOrNull()?.takeIf {
+        it.role == null && it.closes == null && !it.looks && !it.discards &&
+            CardNotification.isOneTap(it, this) && !SendTap.isOutwardAction(it, this)
     }
 
 /** What opens his computer's screen for this card; null when it has no such option. */
@@ -201,11 +208,17 @@ val RequestForOwner.computerLaunch: ComputerScreenLaunch?
     get() = showsComputerOption?.let { ComputerScreenLaunch(ref, cardVersion, title, computerDoneOption?.id, it.computerFocus) }
 
 /** Opens the computer's screen in place of the card, when that and Done are all it asks: never with something on the card
- * he has to read, fill in or choose, nor while his computer is out of reach. */
+ * he has to read, fill in or choose, nor while his computer is out of reach (mirrors iOS `ComputerScreenPresentation.swift`). */
 fun RequestThreadItem.directComputerLaunch(isOutOfReach: Boolean): ComputerScreenLaunch? {
-    val card = card?.takeIf { isAnswerable && !isOutOfReach } ?: return null
-    val needsItsCard = card.draft != null || card.multiSelect || card.confirm.isNotEmpty() || card.needs.any { it.kind != Need.Kind.LINK }
-    return card.computerLaunch?.takeIf { it.doneOptionId != null && !needsItsCard }
+    val card = card?.takeIf { isAnswerable && !isOutOfReach && it.group == RequestForOwnerGroup.AGENT_QUESTION } ?: return null
+    val needsItsCard = card.draft != null || card.multiSelect || card.confirm.isNotEmpty() ||
+        card.needs.isNotEmpty() || card.reviewFiles.isNotEmpty() || card.clips.isNotEmpty() ||
+        card.activeVisual != null || card.isPlan || card.plan.isNotEmpty() ||
+        card.isRecipientGuessed || card.replacedBy != null
+    if (needsItsCard || card.options.count { it.showsComputer } != 1) return null
+    val launch = card.computerLaunch?.takeIf { it.doneOptionId != null } ?: return null
+    if (!card.options.all { it.showsComputer || it.id == launch.doneOptionId || it.isComputerDecline() }) return null
+    return launch
 }
 
 /** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves none,

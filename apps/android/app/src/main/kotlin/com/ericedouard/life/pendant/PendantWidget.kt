@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.view.View
 import android.widget.RemoteViews
@@ -25,6 +26,22 @@ class PendantWidget : AppWidgetProvider() {
     }
 
     companion object {
+        /** Disables the pendant home-screen widget when no pendant is paired, and re-enables it once paired. */
+        fun setEnabled(context: Context, isEnabled: Boolean) {
+            val state = if (isEnabled) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            runCatching {
+                context.packageManager.setComponentEnabledSetting(
+                    ComponentName(context, PendantWidget::class.java),
+                    state,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+        }
+
         /** For as long as the app lives. */
         suspend fun follow(context: Context, store: Store) {
             val manager = AppWidgetManager.getInstance(context) ?: return

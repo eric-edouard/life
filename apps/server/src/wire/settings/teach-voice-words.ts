@@ -79,12 +79,12 @@ const NOTICES: Record<OwnerVoiceNoticeId, Notice> = {
   not_set_up: {
     button: "Set up voice",
     isListening: false,
-    lead: "Choose how Life transcribes your pendant, then teach it your voice.",
+    lead: "Choose how Life transcribes recordings, then teach it your voice.",
     title: "Set up voice transcription first",
   },
   nothing: {
     isListening: true,
-    lead: "Check that your pendant is on, not paused, and connected to your phone, then read the sentence again.",
+    lead: "Check that your pendant or microphone is on and connected, then read the sentence again.",
     title: "Nothing has arrived yet",
   },
   off: {
@@ -99,7 +99,7 @@ const NOTICES: Record<OwnerVoiceNoticeId, Notice> = {
   },
   quiet: {
     isListening: true,
-    lead: "If you paused your pendant, resume it. Then read the sentence again.",
+    lead: "If recording is paused, resume it. Then read the sentence again.",
     title: "Life wasn’t listening then",
   },
   someone_else: {
@@ -121,7 +121,7 @@ const NOTICES: Record<OwnerVoiceNoticeId, Notice> = {
 
 export const TEACH_VOICE_WORDS = {
   confirm: {
-    heard: "Heard just now by your pendant",
+    heard: "Heard just now",
     lead: "Play it, then tell Life.",
     no: "Not me",
     play: "Play",
@@ -131,14 +131,14 @@ export const TEACH_VOICE_WORDS = {
   known: {
     answer: "Done",
     label: "Your voice",
-    lead: "Say “Hey Life” to your pendant and ask anything.",
+    lead: "Life now recognizes your voice in recordings.",
     title: "Life knows your voice",
     value: "Saved on this {computer}",
   },
   listen: {
     again: "Listening again…",
-    hint: "Read this aloud, near your pendant, on your own",
-    lead: "So “Hey Life” answers you and nobody else.",
+    hint: "Read this aloud, on your own",
+    lead: "So Life recognizes when you’re the one speaking.",
     skip: "Skip for now",
     title: "Teach Life your voice",
     wait: "It can take a minute to reach this {computer}.",

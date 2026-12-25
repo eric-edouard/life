@@ -243,7 +243,9 @@ export function isDoneOf(
     case "device": {
       return r.what === "phone"
         ? !reads.missing.get(name)
-        : !reads.life?.ok || Boolean(reads.life.value.pendant);
+        : settings().phone?.noPendant !== true &&
+            reads.life?.ok === true &&
+            Boolean(reads.life.value.pendant);
     }
     default: {
       return true;
@@ -267,7 +269,9 @@ const pendantFactsOf = (
   d: Descriptor,
   r: FactReads
 ): IntegrationFacts => {
-  const pendant = pendantOf(r);
+  const noPendant = settings().phone?.noPendant === true;
+  const pendant = noPendant ? undefined : pendantOf(r);
+  const paired = Boolean(pendant);
   // Any phone's report: the one that has the Pendant may be put away while he uses another.
   const phoneAt =
     r.life?.ok === true
@@ -278,13 +282,16 @@ const pendantFactsOf = (
   const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
   return {
     ...base,
+    ...(paired ? {} : { missing: undefined }),
     heardAt: spokeAt && woke && woke > spokeAt ? woke : spokeAt,
     kind: "pendant",
     now: r.t,
-    phoneSilent: !!phoneAt && r.t - Date.parse(phoneAt) > PHONE_SILENT_MS,
-    readable: r.turn?.ok === true,
-    recording: pendant?.recording === "recording",
-    silentAfter: woke ? d.silentAfter : Number.POSITIVE_INFINITY,
+    paired,
+    phoneSilent:
+      paired && !!phoneAt && r.t - Date.parse(phoneAt) > PHONE_SILENT_MS,
+    readable: !paired || r.turn?.ok === true,
+    recording: paired && pendant?.recording === "recording",
+    silentAfter: paired && woke ? d.silentAfter : Number.POSITIVE_INFINITY,
   };
 };
 
@@ -995,11 +1002,24 @@ export async function integrationsNow(
       }
     : memoryAi;
   const voiceSource = SOURCES.find((d) => d.kind === "voice");
+  const currentSettings = settings();
+  const isPaired =
+    currentSettings.phone?.noPendant !== true && Boolean(pendantOf(reads));
+  const needsTranscription =
+    isPaired || currentSettings.voice?.listensToCalls === true;
+  const speechNeedsSetup =
+    needsTranscription && "speechNeedsSetup" in v
+      ? v.speechNeedsSetup
+      : undefined;
+  const voiceAnswering = "answering" in v && v.answering === true;
   const voice = integrationOf({
     facts: {
-      answering: "answering" in v && v.answering === true,
+      answering: voiceAnswering && speechNeedsSetup === undefined,
       kind: "voice",
-      line: v.line,
+      line:
+        voiceAnswering && speechNeedsSetup !== undefined
+          ? speechNeedsSetup
+          : v.line,
       on: !!voiceSource && reads.on.has(voiceSource.name),
       requirements: [],
     },

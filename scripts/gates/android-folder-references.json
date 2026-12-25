@@ -9,6 +9,7 @@
     "sealedpage",
     "settings",
     "shell",
+    "thread",
     "ui",
     "voice"
   ],
@@ -267,6 +268,7 @@
     "messaging",
     "settings",
     "shell",
+    "thread",
     "toasts",
     "ui",
     "wake"

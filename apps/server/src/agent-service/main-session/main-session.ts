@@ -24,6 +24,11 @@ import {
 } from "../../core/paths";
 import { writePrivate } from "../../core/secret";
 import { settings } from "../../core/settings";
+import { readHeyLifeRequestEnd } from "../../host/status/hey-life-request-end";
+import type {
+  HeyLifeIntent,
+  HeyLifeRequestEndResult,
+} from "../../host/status/hey-life-request-end";
 import type {
   MainSessionAnswer,
   MainSessionLine,
@@ -36,6 +41,8 @@ import {
   hisOwnWordsOf,
   presentPrePromptRefusal,
   QUESTION_CLOSED,
+  SPOKEN_CANCELLED,
+  SPOKEN_NO_REQUEST,
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
@@ -96,9 +103,11 @@ import {
   cancelWakeEntry,
   dropWakeRest,
   endEntryWith,
+  followUpStartOf,
   openEntry,
   react,
   recordTold,
+  recordWakeDismissedEntry,
   wakeEntryOf,
 } from "./thread-entries";
 
@@ -161,7 +170,7 @@ export async function keepMainSession(
     return MAIN_STOPPED;
   }
   const id = a?.runtime ?? runtimeOf({ role: "main" });
-  if (!id) {
+  if (id === undefined || id === "") {
     return NO_AGENT_CHOICE;
   }
   const runtime = runtimeFor(agentService, id);
@@ -519,7 +528,7 @@ async function answerNow(
   const { a } = main;
   // His switch of its runtime: this turn is its first there, told its move lines, as a worker's (`movedLinesOf`).
   const m = moveOn(db, s);
-  const move = m?.moved_at ? m.ask : null;
+  const move = m?.moved_at !== undefined && m.moved_at !== "" ? m.ask : null;
   // An instance that can't run refuses with a fixed classified reason; raw provider/host text goes to logs only.
   // Skip re-checking when `standingPlaceOf` already verified the freshly registered runtime in this ask.
   const runtime = runtimeFor(agentService, a.runtime);
@@ -622,9 +631,12 @@ async function answerNow(
               : "thread.failed";
           return (txDb) => {
             settled.write(txDb);
-            const full = end.isContextFull && agentOf(txDb, a.id)?.session;
-            if (full) {
-              endFullSession(txDb, a.id, full, clock().toISOString());
+            const fullSession =
+              end.isContextFull === true
+                ? agentOf(txDb, a.id)?.session
+                : undefined;
+            if (fullSession !== undefined && fullSession !== "") {
+              endFullSession(txDb, a.id, fullSession, clock().toISOString());
             }
             owePushIfAway(txDb, entry, kind);
             state.settled = settled;
@@ -811,26 +823,53 @@ export const reactToEntry = (
 /** Why a Stop is refused without its ask's key (`life/answerKey`). */
 export const STOP_NEEDS_KEY = "Stop needs its ask's key (life/answerKey).";
 
+/** User-facing calm line when fast wake intent screening classifies a wake as cancelled or no-request. */
+export const wakeDismissalLineOf = (
+  intent: HeyLifeIntent | undefined
+): string | undefined =>
+  intent === "cancelled"
+    ? SPOKEN_CANCELLED
+    : intent === "no_request"
+      ? SPOKEN_NO_REQUEST
+      : undefined;
+
+interface ScreeningLive {
+  hearers: Set<(l: MainSessionLine) => void>;
+  promise: Promise<MainSessionAnswer>;
+}
+
+const screeningLiveOf = new WeakMap<
+  AgentService["db"],
+  Map<string, ScreeningLive>
+>();
+
 /**
  * Cancels an active "Hey Life" wake on the host: stops its running turn if an entry already started, otherwise records
- * a deleted tombstone owning `wakeStart` so neither a racing verified send nor a later batch upload executes it. With
+ * a deleted tombstone owning `wakeStart` (or a visible quiet `wake_dismissed` row when `cancelReason` is
+ * `"spoken_cancelled"`) so neither a racing verified send nor a later batch upload executes it. With
  * `speechStart` he had already sent the wake's request: only what he said from there on is dropped, and nothing stops.
  */
 export async function cancelMainSessionWake(
   agentService: AgentService,
   wakeStart: string,
   wroteAt?: string,
-  speechStart?: string
+  speechStart?: string,
+  cancelReason?: "spoken_cancelled"
 ): Promise<void> {
   if (speechStart !== undefined) {
     dropWakeRest(agentService.db, wakeStart, speechStart, wroteAt);
     return;
   }
-  const { alreadyAskedKey } = cancelWakeEntry(
+  const { alreadyAskedKey, id, isVisible } = cancelWakeEntry(
     agentService.db,
     wakeStart,
-    wroteAt
+    wroteAt,
+    cancelReason
   );
+  if (isVisible === true) {
+    trackLiveActivity(agentService.db, { wakeStart }, id);
+    void postLiveActivities(agentService.db);
+  }
   if (alreadyAskedKey !== undefined) {
     await stopMainSession(agentService, alreadyAskedKey);
   }
@@ -862,7 +901,9 @@ const replayKnownAsk = (
     hear(l);
   }
   known.hearers.add(hear);
-  left?.addEventListener("abort", () => known.hearers.delete(hear));
+  left?.addEventListener("abort", () => {
+    known.hearers.delete(hear);
+  });
   return known.end;
 };
 
@@ -877,7 +918,7 @@ const rememberHeardAsk = (
   byKey.set(key, Object.assign(handle, { end, hearers, lines }));
   // Only an ask that ended is forgotten: a running one is never asked twice.
   const oldest = [...byKey].find(([, h]) => h.phase === "settled")?.[0];
-  if (byKey.size > ASKS_KEPT && oldest) {
+  if (byKey.size > ASKS_KEPT && oldest !== undefined) {
     byKey.delete(oldest);
   }
 };
@@ -923,6 +964,16 @@ export function askLife(
       markFromNotification(agentService.db, stored.entry);
     }
   }
+  if (key !== undefined) {
+    const inFlight = screeningLiveOf.get(agentService.db)?.get(key);
+    if (inFlight) {
+      inFlight.hearers.add(hear);
+      left?.addEventListener("abort", () => {
+        inFlight.hearers.delete(hear);
+      });
+      return inFlight.promise;
+    }
+  }
   if (known) {
     return known.entry === stored?.entry
       ? replayKnownAsk(known, hear, left)
@@ -949,81 +1000,176 @@ export function askLife(
       code: "wake_already_asked",
     });
   }
-  if (stored?.kind) {
+  if (stored?.kind !== undefined) {
     // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
-    if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
+    if (
+      ask.spoken !== undefined &&
+      stored.kind === "error" &&
+      stored.entry !== undefined
+    ) {
       endEntryWith(agentService.db, stored.entry, stored.what, true);
     }
     hearStoredSteer(agentService.db, key, stored, hear);
     return Promise.resolve(stored);
   }
-  const lines: MainSessionLine[] = [];
   const hearers = new Set([hear]);
-  left?.addEventListener("abort", () => hearers.delete(hear));
-  const say = (l: MainSessionLine) => {
-    if (l.kind === "step" && isEntryOpen(agentService.db, entry)) {
-      // Only a grounded tool step, so the thread and his Live Activity show real progress.
-      recordThreadEntryProgress(agentService.db, entry, {
-        at: clock().toISOString(),
-        verb: l.verb,
-        what: l.what,
-      });
-      void postLiveActivities(agentService.db);
-    }
-    lines.push(l);
-    for (const h of hearers) {
-      h(l);
-    }
-  };
-  let isAsked = false;
-  const received = clock().getTime();
-  const entry = stored?.entry ?? openEntry(agentService.db, ask);
-  // His Live Activity moves to "Life is answering" at once, with the words he sent.
-  trackLiveActivity(agentService.db, ask, entry);
-  void postLiveActivities(agentService.db);
-  // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
-  say({ kind: "status", state: "received" });
-  const handle: ActiveAsk = {
-    abort: new AbortController(),
-    entry,
-    phase: "queued",
-  };
-  const end = answer(agentService, ask, entry, say, handle, () => {
-    isAsked = true;
-  })
-    .catch((error: unknown): MainSessionAnswer => {
-      log("agent-service.turn", {
-        ...errorOf(error),
-        ok: false,
-        what: "main.failed",
-      });
-      const what = isAsked ? COULD_NOT_FINISH : COULD_NOT_START;
-      endEntryWith(
-        agentService.db,
-        entry,
-        what,
-        isAsked || ask.spoken !== undefined
-      );
-      return errorAnswerOf(entry, what);
+  left?.addEventListener("abort", () => {
+    hearers.delete(hear);
+  });
+  const startAskLife = (
+    existingEntry: number | undefined,
+    onRegistered?: () => void
+  ): Promise<MainSessionAnswer> => {
+    const lines: MainSessionLine[] = [];
+    const say = (l: MainSessionLine) => {
+      if (l.kind === "step" && isEntryOpen(agentService.db, entry)) {
+        // Only a grounded tool step, so the thread and his Live Activity show real progress.
+        recordThreadEntryProgress(agentService.db, entry, {
+          at: clock().toISOString(),
+          verb: l.verb,
+          what: l.what,
+        });
+        void postLiveActivities(agentService.db);
+      }
+      lines.push(l);
+      for (const h of hearers) {
+        h(l);
+      }
+    };
+    let isAsked = false;
+    const received = clock().getTime();
+    const entry = existingEntry ?? openEntry(agentService.db, ask);
+    // His Live Activity moves to "Life is answering" at once, with the words he sent.
+    trackLiveActivity(agentService.db, ask, entry);
+    void postLiveActivities(agentService.db);
+    // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
+    say({ kind: "status", state: "received" });
+    const handle: ActiveAsk = {
+      abort: new AbortController(),
+      entry,
+      phase: "queued",
+    };
+    const end = answer(agentService, ask, entry, say, handle, () => {
+      isAsked = true;
     })
-    .then((answered) => {
-      handle.phase = "settled";
-      // Privacy: one category per new failed ask to PostHog EU under Share error reports. Replays return above.
-      const failure =
-        answered.kind === "error"
-          ? (handle.failureCategory ?? askFailures.get(answered.what))
+      .catch((error: unknown): MainSessionAnswer => {
+        log("agent-service.turn", {
+          ...errorOf(error),
+          ok: false,
+          what: "main.failed",
+        });
+        const what = isAsked ? COULD_NOT_FINISH : COULD_NOT_START;
+        endEntryWith(
+          agentService.db,
+          entry,
+          what,
+          isAsked || ask.spoken !== undefined
+        );
+        return errorAnswerOf(entry, what);
+      })
+      .then((answered) => {
+        handle.phase = "settled";
+        // Privacy: one category per new failed ask to PostHog EU under Share error reports. Replays return above.
+        const failure =
+          answered.kind === "error"
+            ? (handle.failureCategory ?? askFailures.get(answered.what))
+            : undefined;
+        if (failure !== undefined) {
+          reportToDeveloper(LIFE_STATE_DIR, failure, received);
+        }
+        if (key !== undefined && !isAsked && !handle.abort.signal.aborted) {
+          byKey.delete(key);
+        }
+        void postLiveActivities(agentService.db);
+        return answered;
+      });
+    if (key !== undefined) {
+      rememberHeardAsk(byKey, key, handle, end, hearers, lines);
+    }
+    onRegistered?.();
+    return end;
+  };
+  const shouldScreenLiveWake =
+    stored === undefined &&
+    ask.wakeStart !== undefined &&
+    ask.spoken === undefined &&
+    ask.words !== undefined &&
+    ask.words !== "" &&
+    followUpStartOf({
+      speechStart: ask.speechStart,
+      wakeStart: ask.wakeStart,
+    }) === undefined;
+  if (shouldScreenLiveWake && ask.wakeStart !== undefined) {
+    const wakeStart = ask.wakeStart;
+    const screeningMap =
+      screeningLiveOf.get(agentService.db) ?? new Map<string, ScreeningLive>();
+    screeningLiveOf.set(agentService.db, screeningMap);
+    const clearScreening = () => {
+      if (key !== undefined) {
+        screeningMap.delete(key);
+      }
+    };
+    const promise = (async (): Promise<MainSessionAnswer> => {
+      const screened: HeyLifeRequestEndResult = await readHeyLifeRequestEnd([
+        ask.words ?? "",
+      ]).catch((): HeyLifeRequestEndResult => ({ last: null }));
+      const recheckedStored =
+        key === undefined
+          ? undefined
+          : storedAnswerOf(agentService.db, key, ask);
+      if (recheckedStored?.kind !== undefined) {
+        clearScreening();
+        for (const h of hearers) {
+          hearStoredSteer(agentService.db, key, recheckedStored, h);
+        }
+        return recheckedStored;
+      }
+      const recheckedWake =
+        recheckedStored === undefined
+          ? wakeEntryOf(
+              agentService.db,
+              wakeStart,
+              ask.wroteAt ?? clock().toISOString(),
+              ask.speechStart
+            )
           : undefined;
-      if (failure !== undefined) {
-        reportToDeveloper(LIFE_STATE_DIR, failure, received);
+      if (recheckedWake !== undefined) {
+        clearScreening();
+        log("spoken.dropped", {
+          entryId: recheckedWake,
+          why: "wake already asked",
+        });
+        if (ask.closed === true) {
+          markRequestClosed(agentService.db, recheckedWake);
+        }
+        return {
+          ...errorAnswerOf(recheckedWake, WAKE_ALREADY_ASKED),
+          code: "wake_already_asked",
+        };
       }
-      if (key && !isAsked && !handle.abort.signal.aborted) {
-        byKey.delete(key);
+      const dismissal = wakeDismissalLineOf(screened.intent);
+      if (dismissal !== undefined) {
+        const entry = recordWakeDismissedEntry(agentService.db, {
+          error: dismissal,
+          key: key ?? null,
+          wakeSentAt: ask.wroteAt ?? clock().toISOString(),
+          wakeStart,
+        });
+        clearScreening();
+        trackLiveActivity(agentService.db, ask, entry);
+        void postLiveActivities(agentService.db);
+        return errorAnswerOf(entry, dismissal, "wake_dismissed");
       }
-      void postLiveActivities(agentService.db);
-      return answered;
+      return await startAskLife(recheckedStored?.entry, clearScreening);
+    })().finally(() => {
+      if (key !== undefined && screeningMap.get(key)?.promise === promise) {
+        screeningMap.delete(key);
+      }
     });
-  if (key) {
-    rememberHeardAsk(byKey, key, handle, end, hearers, lines);
+    if (key !== undefined) {
+      screeningMap.set(key, { hearers, promise });
+    }
+    return promise;
   }
-  return end;
+  return startAskLife(stored?.entry);
 }

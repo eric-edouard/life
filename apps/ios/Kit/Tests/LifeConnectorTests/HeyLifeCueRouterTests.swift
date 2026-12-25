@@ -174,6 +174,15 @@ private func makeAsk(
                 line:
                     "Life couldn't tell what you said before the press. Say it again.",
                 canContinue: false)),
+        makeAsk(
+            wake: wakeStart.addingTimeInterval(21),
+            phase: .ended(.spokenCancelled)),
+        makeAsk(
+            wake: wakeStart.addingTimeInterval(22),
+            phase: .entryEnded(entry: 12, line: HeyLifePresentation.spokenCancelledLine, canContinue: false)),
+        makeAsk(
+            wake: wakeStart.addingTimeInterval(23),
+            phase: .entryEnded(entry: 13, line: HeyLifePresentation.spokenNoRequestLine, canContinue: false)),
     ]
 
     for ask in silentCases {

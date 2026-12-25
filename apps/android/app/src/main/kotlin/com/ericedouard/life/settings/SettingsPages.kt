@@ -9,6 +9,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.Party
+import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.people.PartyFace
 import com.ericedouard.life.settings.lives.ConnectLifeSteps
 import com.ericedouard.life.settings.lives.ConnectedLifeHistoryRows
@@ -56,8 +58,10 @@ import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.networks.ReadReceiptsContent
 import com.ericedouard.life.settings.phone.SetupRows
 import com.ericedouard.life.settings.phone.SleepRows
+import com.ericedouard.life.settings.phone.SpeechRow
 import com.ericedouard.life.settings.phone.SpeechToTextRows
 import com.ericedouard.life.settings.phone.TEXT_AND_SPACING
+import com.ericedouard.life.settings.phone.TeachVoiceForCallsOffer
 import com.ericedouard.life.settings.phone.TextAndSpacingContent
 import com.ericedouard.life.settings.phone.TextPart
 import com.ericedouard.life.settings.phone.VoiceRecognitionRows
@@ -243,6 +247,8 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 view, model, app.store.screenToday,
                 open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
             ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
+            view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
+            TeachVoiceForCallsOffer(app, view)
             lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
         SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))
@@ -266,12 +272,15 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}
     }
-    SettingsRow(app, SettingsPath.More(area), area.placeTitle)
+    if (area != SettingsArea.Pendant || pendantState(app) == PendantState.Paired) {
+        SettingsRow(app, SettingsPath.More(area), area.placeTitle)
+    }
 }
 
 @Composable
 private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
-    if (area == SettingsArea.Pendant) PendantMoreRows(app, view)
+    val isPaired = pendantState(app) == PendantState.Paired
+    if (area == SettingsArea.Pendant && isPaired) PendantMoreRows(app, view)
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary(app))
@@ -284,7 +293,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsRow(app, SettingsPath.ComputerSetup, "Computer setup", MacStep.summary(view.macSteps))
     }
     if (area == SettingsArea.Automation) AgentsRow(app)
-    SettingGroups(app, view, SettingsMap.groups(area, view))
+    SettingGroups(app, view, SettingsMap.groups(area, view, hasPendant = isPaired))
     InstructionDefaultRows(app, area)
     if (area == SettingsArea.Interruptions) SettingsRow(app, SettingsPath.MessagingNetworks, "Messages", "Alerts from each app")
     if (area == SettingsArea.Automation) SettingsRow(app, SettingsPath.History, "Earlier instructions", "What you changed or ended")

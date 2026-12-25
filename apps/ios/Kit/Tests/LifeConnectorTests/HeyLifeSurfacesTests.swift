@@ -53,6 +53,7 @@ private func opens(_ url: URL) -> ScreenLink? {
         .transcriptionOff: "Transcription is off, so Life can’t hear requests.",
         .wakeRefused: "Hey Life is off on your computer.",
         .noNews: "Life hasn’t heard back from your computer about this.",
+        .spokenCancelled: "Hey Life was heard, but you cancelled it.",
     ]
     #expect(Set(lines.keys) == Set(HeyLifeEnd.allCases))
     for end in HeyLifeEnd.allCases {
@@ -152,7 +153,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 
 @Test func onlyAnAnswerOrAFinalEndEndsTheActivityADelayKeepsIt() {
     let now = t0.addingTimeInterval(40)
-    let final: Set<HeyLifeEnd> = [.transcriptionOff, .wakeRefused, .noNews]
+    let final: Set<HeyLifeEnd> = [.transcriptionOff, .wakeRefused, .noNews, .spokenCancelled]
     for end in HeyLifeEnd.allCases {
         #expect(end.isFinal == final.contains(end))
         #expect(
@@ -896,7 +897,7 @@ func aSendSaysWhetherItsRequestClosed(turnedAway: Bool, byTap: Bool) async throw
             audioEnd: t0.addingTimeInterval(8)) == true)
     asks.heard(level: 0.9, at: t0.addingTimeInterval(10), joinGap: 15)
     #expect(asks.shown?.isContinuation == true)
-    #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(8)))
+    #expect(asks.cancel(ask: ask) == [HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(8))])
 }
 
 // MARK: Still listening

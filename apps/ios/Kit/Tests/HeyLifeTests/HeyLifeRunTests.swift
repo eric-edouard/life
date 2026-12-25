@@ -37,6 +37,8 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
     /// The paired computer's answers on where his request ends, one a question (none left: no answer), and the lines
     /// each question held.
     var requestEnds: [Int?] = []
+    var requestEndReadings: [HeyLifeRequestEndReading?]?
+    var spokenCancels: [UUID] = []
     var questions: [[String]] = []
     var holdsRequestEnd = false
     var quietFrom: Date?
@@ -88,6 +90,10 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                 speechEnded: { [self] wakeStart, end, request in
                     ended.append(end)
                     change { $0.speechEnded(wakeStart: wakeStart, at: end, request: request) }
+                },
+                spokenCancelled: { [self] ask in
+                    spokenCancels.append(ask)
+                    change { _ = $0.spokenCancelled(ask: ask) }
                 },
                 dismissHeld: { [self] ask in change { $0.dismissHeld(ask: ask) } },
                 checking: { [self] ask, wait, end in change { $0.checking(ask: ask, wait, end) } },
@@ -204,9 +210,16 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         return answer
     }
 
-    private func requestEndAnswer(_ lines: [String]) async -> Int? {
+    private func requestEndAnswer(_ lines: [String]) async -> HeyLifeRequestEndReading? {
         questions.append(lines)
-        let answer = requestEnds.isEmpty ? nil : requestEnds.removeFirst()
+        let answer: HeyLifeRequestEndReading?
+        if var readings = requestEndReadings {
+            answer = readings.isEmpty ? nil : readings.removeFirst()
+            requestEndReadings = readings
+        } else {
+            let last = requestEnds.isEmpty ? nil : requestEnds.removeFirst()
+            answer = last.map { .request(last: $0) }
+        }
         if holdsRequestEnd { await withCheckedContinuation { held.append($0) } }
         return answer
     }
@@ -464,6 +477,24 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         await world.page(at: 6, .init(repeating: loud, count: 20))
         #expect(world.asks.shown?.phase == .transcribing && world.asks.shown?.isContinuation == nil)
         #expect(world.ended.count == 1)
+    }
+
+    @Test func twoConsecutiveCancelledReadingsCancelLiveWithoutSendingWhileNoRequestNeverCutsMidSpeech() async {
+        let world = World()
+        world.requestEndReadings = [.cancelled, .cancelled]
+        await world.askThenTurnAway()
+        #expect(world.spokenCancels.count == 1)
+        #expect(world.ended.isEmpty)
+        #expect(world.sent.isEmpty)
+        #expect(world.asks.shown?.phase == .ended(.spokenCancelled))
+
+        // Mid-speech no_request never cuts listening; quiet still lets speech-end verification decide.
+        let noReq = World()
+        noReq.requestEndReadings = [.noRequest, .noRequest]
+        await noReq.askThenTurnAway()
+        #expect(noReq.spokenCancels.isEmpty)
+        #expect(noReq.ended.isEmpty)
+        #expect(noReq.asks.shown?.phase == .listening)
     }
 
     @Test(

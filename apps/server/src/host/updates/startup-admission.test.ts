@@ -328,7 +328,13 @@ describe("layer-clean host startup admission", () => {
         });
       },
       letGoOfScreen: () => undefined,
-      menu: () => Promise.resolve({ broken: false, rows: [] }),
+      menu: () =>
+        Promise.resolve({
+          broken: false,
+          rows: [],
+          showExportRecordings: false,
+          showTeachVoice: false,
+        }),
       now: () => 1000,
       start: (name) => {
         started.push(name);

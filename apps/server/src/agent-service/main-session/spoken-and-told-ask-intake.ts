@@ -10,6 +10,8 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { readAskForRef } from "../../host/acts/asks";
+import { readHeyLifeRequestEnd } from "../../host/status/hey-life-request-end";
+import type { HeyLifeRequestEndResult } from "../../host/status/hey-life-request-end";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
@@ -39,12 +41,13 @@ import {
 } from "../store/forwarded-ask-reads";
 import { moveHandedWork } from "../store/handed-results";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
-import { askLife, isAsking } from "./main-session";
+import { askLife, isAsking, wakeDismissalLineOf } from "./main-session";
 import {
   answerEntry,
   askEntryOf,
   endEntryWith,
   openEntry,
+  recordWakeDismissedEntry,
   tappedEntryHolding,
 } from "./thread-entries";
 import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
@@ -184,11 +187,20 @@ const turnsLeftOf = (db: AgentService["db"], a: LedgerEntry) => {
     : undefined;
 };
 
+/** Batch wake asks currently undergoing fast intent screening: retained in `cursor.waiting` until settled. */
+const screeningBatchOf = new WeakMap<AgentService["db"], Set<string>>();
+
+const isScreeningBatch = (db: AgentService["db"], id: string) =>
+  screeningBatchOf.get(db)?.has(id) === true;
+
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted, or dropped. */
 function isSettled(db: AgentService["db"], a: LedgerEntry) {
   const to = toldToOf(a);
   if (to) {
     return isSuperseded(db, to, a) || Boolean(forwardedAskReceiptOf(db, a.id));
+  }
+  if (isScreeningBatch(db, a.id)) {
+    return false;
   }
   const e = askEntryOf(db, a.id);
   if (!e) {
@@ -226,7 +238,11 @@ const sentByTapOf = (db: AgentService["db"], a: LedgerEntry) =>
   a.after.trigger === "press"
     ? undefined
     : tappedEntryHolding(db, {
+        ...(typeof a.after.rootWakeStart === "string" && {
+          rootWakeStart: a.after.rootWakeStart,
+        }),
         saidAt: a.instruction?.at ?? a.at,
+        ...(a.timing?.ended !== undefined && { saidEnd: a.timing.ended }),
         ...(typeof a.after.wakeStart === "string" && {
           wakeStart: a.after.wakeStart,
         }),
@@ -337,6 +353,45 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
   return a.after.confidence === "low" ? NOT_SURE : undefined;
 };
 
+function dispatchSpokenAsk(
+  agentService: AgentService,
+  a: LedgerEntry,
+  before: ReturnType<typeof askEntryOf>,
+  left: ReturnType<typeof turnsLeftOf>
+) {
+  const { db } = agentService;
+  const answered = askLife(
+    agentService,
+    {
+      key: a.id,
+      spoken:
+        left?.isLater === true
+          ? { ...spokenOf(a), at: localTime(left.at), trigger: "continuation" }
+          : spokenOf(a),
+      words: left?.words ?? a.instruction?.quote ?? "",
+    },
+    () => undefined
+  );
+  // Receipt push fires only once the thread entry is durably registered.
+  // When the phone's on-device wake detector already showed instant local "On it." (`wakeStart`, its mark's start),
+  // skip the redundant server `thread.heard` push (avoiding a duplicate banner) and mark receipt
+  // satisfied for spoken-health.
+  const registeredId = askEntryOf(db, a.id)?.id;
+  let heard: Promise<void> | undefined;
+  if (!before && registeredId !== undefined) {
+    if (typeof a.after.wakeStart === "string") {
+      log("spoken.direct", { askId: a.id, entryId: registeredId });
+    } else {
+      heard = sendThreadReceipt(db, registeredId);
+    }
+  }
+  Promise.all([answered, heard])
+    .then(() => startThreadPushRetries(db, registeredId))
+    .catch((error: unknown) =>
+      log("agent-service.asks", { ...errorOf(error), ok: false, what: "main" })
+    );
+}
+
 /**
  * Spoken ask `a`, asked of the main session unless this process waits on it: one receipt push once the entry is
  * registered (`thread:<id>`), grounded step progress recorded as real tool steps arrive, then one outcome push with
@@ -345,7 +400,7 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
  */
 function askSpoken(agentService: AgentService, a: LedgerEntry) {
   const { db } = agentService;
-  if (isAsking(agentService, a.id)) {
+  if (isAsking(agentService, a.id) || isScreeningBatch(db, a.id)) {
     return;
   }
   const before = askEntryOf(db, a.id);
@@ -387,36 +442,60 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   // Not waited for: a turn of minutes never holds the tick.
   // Held by a send that took its first turns: only what he said after it, as a continuation. Never what he dropped.
   const left = turnsLeftOf(db, a);
-  const answered = askLife(
-    agentService,
-    {
-      key: a.id,
-      spoken:
-        left?.isLater === true
-          ? { ...spokenOf(a), at: localTime(left.at), trigger: "continuation" }
-          : spokenOf(a),
-      words: left?.words ?? a.instruction?.quote ?? "",
-    },
-    () => undefined
-  );
-  // Receipt push fires only once the thread entry is durably registered.
-  // When the phone's on-device wake detector already showed instant local "On it." (`wakeStart`, its mark's start),
-  // skip the redundant server `thread.heard` push (avoiding a duplicate banner) and mark receipt
-  // satisfied for spoken-health.
-  const registeredId = askEntryOf(db, a.id)?.id;
-  let heard: Promise<void> | undefined;
-  if (!before && registeredId !== undefined) {
-    if (typeof a.after.wakeStart === "string") {
-      log("spoken.direct", { askId: a.id, entryId: registeredId });
-    } else {
-      heard = sendThreadReceipt(db, registeredId);
-    }
+  const words = left?.words ?? a.instruction?.quote ?? "";
+  const shouldScreen =
+    before === null &&
+    a.after.trigger !== "press" &&
+    a.after.trigger !== "continuation" &&
+    left?.isLater !== true &&
+    words.trim() !== "";
+  if (shouldScreen) {
+    const screening = screeningBatchOf.get(db) ?? new Set<string>();
+    screeningBatchOf.set(db, screening);
+    screening.add(a.id);
+    void readHeyLifeRequestEnd([words])
+      .catch((): HeyLifeRequestEndResult => ({ last: null }))
+      .then((screened) => {
+        screening.delete(a.id);
+        if (
+          isAsking(agentService, a.id) ||
+          askEntryOf(db, a.id) !== null ||
+          droppedOf(db, a) !== undefined
+        ) {
+          return;
+        }
+        const dismissal = wakeDismissalLineOf(screened.intent);
+        if (dismissal !== undefined) {
+          const wakeStart =
+            typeof a.after.wakeStart === "string"
+              ? a.after.wakeStart
+              : typeof a.after.rootWakeStart === "string"
+                ? a.after.rootWakeStart
+                : undefined;
+          const id = recordWakeDismissedEntry(db, {
+            error: dismissal,
+            key: a.id,
+            wakeSentAt: a.timing?.ended ?? a.at,
+            wakeStart,
+          });
+          trackLiveActivity(db, { key: a.id, wakeStart }, id);
+          log("spoken.direct", { askId: a.id, entryId: id, isQuiet: true });
+          void postLiveActivities(db);
+          return;
+        }
+        dispatchSpokenAsk(agentService, a, null, turnsLeftOf(db, a));
+      })
+      .catch((error: unknown) => {
+        screening.delete(a.id);
+        log("agent-service.asks", {
+          ...errorOf(error),
+          ok: false,
+          what: "screen",
+        });
+      });
+    return;
   }
-  Promise.all([answered, heard])
-    .then(() => startThreadPushRetries(db, registeredId))
-    .catch((error: unknown) =>
-      log("agent-service.asks", { ...errorOf(error), ok: false, what: "main" })
-    );
+  dispatchSpokenAsk(agentService, a, before, left);
 }
 
 /** Receives his new asks of the agent service, each once: a spoken one asked of the main session, a told one queued for its agent. */

@@ -66,6 +66,7 @@ fun HeyLifeAskRow(
         is HeyLifeState.Phase.Ended -> when (phase.reason) {
             HeyLifeEnd.TranscriptionOff -> "Transcription is off."
             HeyLifeEnd.NoNews -> "No answer came back."
+            HeyLifeEnd.SpokenCancelled -> HeyLifeCueRouter.SPOKEN_CANCELLED_LINE
             else -> return
         }
         is HeyLifeState.Phase.Answered -> return
@@ -74,7 +75,12 @@ fun HeyLifeAskRow(
     val isStoppable = phase is HeyLifeState.Phase.Answering || (state.sent != null && !state.isFinal)
     val isStopping = stopState is HeyLifeStopState.Stopping
     val stopError = (stopState as? HeyLifeStopState.Failed)?.why
-    val isError = phase is HeyLifeState.Phase.Ended || (phase is HeyLifeState.Phase.EntryEnded && phase.line.isNotBlank())
+    val isError = when (phase) {
+        is HeyLifeState.Phase.Ended -> phase.reason != HeyLifeEnd.SpokenCancelled
+        is HeyLifeState.Phase.EntryEnded ->
+            phase.line.isNotBlank() && !HeyLifeCueRouter.isCalmWakeDismissal(phase.line)
+        else -> false
+    }
 
     Column(
         modifier

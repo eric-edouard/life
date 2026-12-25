@@ -156,8 +156,8 @@ it("on Windows voice launches the server and the local llama-server.exe embedder
     join(at.helpers, "llama", "llama-server.exe"),
     embedderArgsOf("C:\\models\\embed.gguf", true),
     join(at.helpers, "llama", "llama-server"),
-    "string",
-    "string",
+    "object",
+    "object",
     join(at.helpers, "life.exe"),
     [
       `--config=${join(at.resources, "voice-server", "bunfig.toml")}`,
@@ -488,9 +488,9 @@ it.each([
               ["voice-embedder"],
             ]
           : [
-              expect.stringContaining("OpenRouter"),
-              [],
-              ["voice-server", "voice-identity", "voice-embedder"],
+              "restarted",
+              ["voice-server"],
+              ["voice-identity", "voice-embedder"],
             ]
       );
       kept.length = 0;
@@ -517,13 +517,16 @@ it.each([
       stopped.length = 0;
       setSettings({ voice: { speakers: true, transcriber: "local" } });
       await voiceStart(paths, o);
-      expect(capable ? kept : stopped).toContain("voice-server");
+      expect(kept).toContain("voice-server");
+      if (!capable) {
+        expect(stopped).toContain("voice-identity");
+      }
       kept.length = 0;
       await voiceStart(paths, o);
       expect(kept).toStrictEqual([]);
       await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
       expect(kept).toStrictEqual(
-        capable ? ["voice-server", "voice-identity"] : []
+        capable ? ["voice-server", "voice-identity"] : ["voice-server"]
       );
     } finally {
       for (const spy of spies) {
@@ -885,7 +888,8 @@ it("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerp
   expect(withBackup).toBeDefined();
   expect(withBackup).not.toBe(withoutBackup);
   expect(withOtherRepo).not.toBe(withBackup);
-  expect(revokedWin).toBeUndefined();
+  expect(revokedWin).toBeDefined();
+  expect(revokedWin).not.toBe(withoutBackup);
 });
 
 it("installed voice preparation mints once, skips worktrees, and logs a mint failure", async (): Promise<void> => {

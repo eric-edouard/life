@@ -20,7 +20,7 @@ import com.ericedouard.life.ui.small
 object NotificationsStep : SetupStep {
     override val id = "notifications"
     override val title = "Notifications"
-    override val lead = "Life tells you when it has answered you and when something needs you. With your pendant’s sync on, also when your computer stops answering, or your pendant needs you, like a low battery."
+    override val lead = "Only when something needs you."
 
     override fun isDone(app: App) = NotificationManagerCompat.from(app.getApplication<Application>()).areNotificationsEnabled()
 

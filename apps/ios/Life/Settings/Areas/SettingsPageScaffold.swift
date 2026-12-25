@@ -24,12 +24,14 @@ struct SettingsPageScaffold<Content: View>: View {
     @State private var isTypingElsewhere = false
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(LifeThread.self) private var thread: LifeThread?
 
     var body: some View {
         let typed = askWords.trimmingCharacters(in: .whitespacesAndNewlines)
         let found =
-            ask?.findsSettings == true && !typed.isEmpty ? SettingsFind.matches(typed, in: settings?.value) : []
+            ask?.findsSettings == true && !typed.isEmpty
+            ? SettingsFind.matches(typed, in: settings?.value, pendantState: onboarding?.pendantState) : []
         let panel: SettingsAskPanel =
             ask == nil || resultsDismissed
             ? .hidden : .current(isFocused: isAsking, text: typed, hasMatches: !found.isEmpty)

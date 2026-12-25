@@ -73,7 +73,8 @@ export async function mainSessionFetch(
           agentService,
           ask.data.wakeStart,
           ask.data.wroteAt,
-          ask.data.speechStart
+          ask.data.speechStart,
+          ask.data.cancelReason
         );
       } else {
         why =

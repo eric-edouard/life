@@ -15,7 +15,10 @@ import {
   toldNowKeys,
   toldNowSince,
 } from "../agent-service-reads/thread-reads";
-import { PEER_ASK_EVENT } from "../agent-service-reads/wake-policy";
+import {
+  PEER_ASK_EVENT,
+  PEER_REPLY_EVENT,
+} from "../agent-service-reads/wake-policy";
 import { clock } from "../core/clock";
 import { AGENT_SERVICE_ID } from "../core/life-names";
 import type { PeerSendResult } from "../host/connector/peer-client";
@@ -444,8 +447,16 @@ describe("peer-inbox & peer-tools", () => {
         dir
       );
 
+      const workerAgent = insertAgent(svc.db, {
+        brief: "Trip planner",
+        runtime: "codex",
+      });
+      const workerAssign = openAssignment(svc, workerAgent.id, {
+        openedBy: "agent_service",
+      });
       appendPeerExchange(
         {
+          assignmentId: workerAssign,
           at: "2026-12-25T10:01:00.000Z",
           direction: "outbound",
           exchangeId: "pex_worker",
@@ -493,6 +504,13 @@ describe("peer-inbox & peer-tools", () => {
       expect(rows[1]?.kind).toBe("peer_reply");
       expect(rows[1]?.ask_key).toBe("peer_reply:pex_worker");
       expect(rows[1]?.answer).toContain("In our shared Drive folder.");
+      const wakeEvent = svc.db
+        .query<{ name: string; payload: string }, [string]>(
+          "select name, payload from event where assignment_id = ?"
+        )
+        .get(workerAssign);
+      expect(wakeEvent?.name).toBe(PEER_REPLY_EVENT);
+      expect(wakeEvent?.payload).toContain("In our shared Drive folder.");
 
       // Both inbound peer replies queue thread pushes.
       const pushes = readUnsentThreadPushes(svc.db);

@@ -66,7 +66,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
         switch code {
         case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
         case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."
-        case .interrupted, .blocked, .questionClosed, .wakeAlreadyAsked, .unknown, nil:
+        case .interrupted, .blocked, .questionClosed, .wakeAlreadyAsked, .wakeDismissed, .unknown, nil:
             return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
         }
     }
@@ -167,6 +167,11 @@ public final class LifeThread {
     @ObservationIgnored public var isOnMainThread = false
     /// True when scrolled more than one viewport height above the bottom of the thread; drives the jump-to-bottom chip.
     public var showsScrollToBottom = false
+    fileprivate struct PendingWakeCancel: Codable, Sendable {
+        var cancel: HeyLifeCancel
+        var at: Date
+    }
+
     fileprivate struct Kept: Codable, Sendable {
         var pending: [ThreadEntry]
         var wire: [ThreadWireEntry]
@@ -179,6 +184,8 @@ public final class LifeThread {
         /// What Life's reads said he deleted: kept so a kept notification exchange never brings one back after a relaunch.
         var deletedIDs: [Int]?
         var deletedKeys: [String]?
+        /// Wake cancellations waiting to reach the host so offline/reconnecting cancels survive app restart.
+        var pendingWakeCancels: [PendingWakeCancel]?
     }
     /// Cursor for loading older pages of this conversation (`read_life_conversation`).
     public struct HistoryCursor: Equatable, Sendable {
@@ -727,6 +734,9 @@ public final class LifeThread {
         if keptRead == nil, let read = saved.read, let at = saved.readAt { keptRead = (read, at) }
         deletedIDs.formUnion(saved.deletedIDs ?? [])
         deletedKeys.formUnion(saved.deletedKeys ?? [])
+        for item in saved.pendingWakeCancels ?? [] where pendingWakeCancels[item.cancel] == nil {
+            pendingWakeCancels[item.cancel] = item.at
+        }
         restored = true
         forgetDeleted()
     }
@@ -1617,14 +1627,31 @@ public final class LifeThread {
     }
 
     /// Stops listening and cancels a local "Hey Life" ask before Life has an entry for it, propagating cancellation to
-    /// the host when an active wake was listening or confirming (and retrying on reconnect if currently offline). Once
-    /// the request shows as sent, by him or from the recording, only what he said after it is cancelled.
+    /// the host for every uncovered wake (persisted and retried on reconnect if currently offline). Once the request
+    /// shows as sent, by him or from the recording, only what he said after it is cancelled.
     public func cancelHeyLife(ask id: UUID) {
         onCancelHeyLife?()
-        guard let cancel = heyLife.cancel(ask: id) else { return }
-        if pendingWakeCancels[cancel] == nil {
-            pendingWakeCancels[cancel] = now()
+        let cancels = heyLife.cancel(ask: id)
+        enqueueWakeCancels(cancels)
+    }
+
+    /// Two consecutive live readings confirmed the speaker cancelled `ask` in speech: ends the ask calmly as
+    /// `.spokenCancelled` and persists/flushes the spoken-cancelled notice to the host so batch upload drops it.
+    public func spokenCancelHeyLife(ask id: UUID) {
+        onCancelHeyLife?()
+        let cancels = heyLife.spokenCancelled(ask: id)
+        enqueueWakeCancels(cancels)
+    }
+
+    private func enqueueWakeCancels(_ cancels: [HeyLifeCancel]) {
+        guard !cancels.isEmpty else { return }
+        let at = now()
+        var added = false
+        for cancel in cancels where pendingWakeCancels[cancel] == nil {
+            pendingWakeCancels[cancel] = at
+            added = true
         }
+        if added { save() }
         Task { [weak self] in
             await self?.flushWakeCancels()
         }
@@ -1632,21 +1659,26 @@ public final class LifeThread {
 
     private func flushWakeCancels() async {
         let pairing = currentPairing
+        var changed = false
         for (cancel, cancelledAt) in Array(pendingWakeCancels) {
             guard pairing == currentPairing else { return }
             do {
                 _ = try await api.askLife(
-                    .cancelWake(cancel.wakeStart, at: cancelledAt, speechStart: cancel.rest), answerKey: nil
+                    .cancelWake(
+                        cancel.wakeStart, at: cancelledAt, speechStart: cancel.rest, reason: cancel.reason),
+                    answerKey: nil
                 ) { _ in
                     // Wake cancellation streams no response body.
                 }
                 if pairing == currentPairing {
                     pendingWakeCancels.removeValue(forKey: cancel)
+                    changed = true
                 }
             } catch {
                 // Keep queued in `pendingWakeCancels` so `sendWaiting` retries on reconnect.
             }
         }
+        if changed, pairing == currentPairing { save() }
     }
 
     /// Ask about the open item or matter.
@@ -2220,6 +2252,15 @@ public final class LifeThread {
             // ask follows that entry on every surface.
             pending.removeAll { $0.id == id }
             if let wake = e.wakeStart { heyLife.answering(entry: number, wakeStart: wake, localKey: e.key) }
+        case .success(.error(let what, let number?, .wakeDismissed, _)) where e.wakeStart != nil:
+            // Fast wake intent screening dismissed this ask quietly (spoken cancel or no request): drop the local
+            // pending bubble (avoiding flashing his words or an error haptic) and surface the calm outcome on the ask.
+            pending.removeAll { $0.id == id }
+            if let wake = e.wakeStart {
+                heyLife.delivered(
+                    entry: number, localKey: e.key, wakeStart: wake, answer: nil, error: what, canContinue: false)
+            }
+            Task { [weak self] in await self?.refreshConversation?() }
         case .success(.error(_, _, .questionClosed, _)) where e.isFromNotification:
             // The one refusal that drops the ask: kept, the chat would show the question answered by words Life never
             // took.
@@ -2426,7 +2467,10 @@ public final class LifeThread {
         let kept = Kept(
             pending: pending, wire: keptWire, changes: changes, known: known, read: keptRead?.text,
             readAt: keptRead?.at, rowIDs: keptRowIDs, rowInputs: keptRowInputs, deletedIDs: deletedIDs.sorted(),
-            deletedKeys: deletedKeys.sorted()
+            deletedKeys: deletedKeys.sorted(),
+            pendingWakeCancels: pendingWakeCancels.isEmpty
+                ? nil
+                : pendingWakeCancels.map { PendingWakeCancel(cancel: $0.key, at: $0.value) }
         )
         // Encode and write off the main actor, one save after another so an older one never lands last;
         // the gate drops a save that `startOver()` cleared.
@@ -2473,5 +2517,7 @@ extension LifeThread.Kept {
         rowInputs = try container.decodeIfPresent([Int: MainSessionRequest.Input].self, forKey: .rowInputs)
         deletedIDs = try container.decodeIfPresent([Int].self, forKey: .deletedIDs)
         deletedKeys = try container.decodeIfPresent([String].self, forKey: .deletedKeys)
+        pendingWakeCancels = try? container.decodeIfPresent(
+            [LifeThread.PendingWakeCancel].self, forKey: .pendingWakeCancels)
     }
 }

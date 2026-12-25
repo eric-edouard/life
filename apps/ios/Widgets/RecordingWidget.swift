@@ -1,5 +1,6 @@
 import CaptureTypes
 import Incidents
+import LifeWire
 import SwiftUI
 import WidgetKit
 
@@ -31,6 +32,7 @@ struct RecordingWidget: Widget {
 nonisolated struct SnapshotEntry: TimelineEntry {
     let date: Date
     let snapshot: PendantSnapshot
+    var pendantState: PendantState = .paired
 }
 
 /// Reads the snapshot the app writes. The app reloads timelines when what they show changes; entries here only
@@ -39,23 +41,33 @@ nonisolated struct SnapshotProvider: TimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
         SnapshotEntry(
             date: .now,
-            snapshot: PendantSnapshot(link: .connected, microphone: Observed(.recording, at: .now)))
+            snapshot: PendantSnapshot(link: .connected, microphone: Observed(.recording, at: .now)),
+            pendantState: .paired)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
-        completion(SnapshotEntry(date: .now, snapshot: Self.current))
+        completion(SnapshotEntry(date: .now, snapshot: Self.current, pendantState: PendantState.load()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
         let now = Date.now
+        let state = PendantState.load()
         let snapshot = Self.current
+        guard state == .paired else {
+            completion(
+                Timeline(entries: [SnapshotEntry(date: now, snapshot: snapshot, pendantState: state)], policy: .never))
+            return
+        }
         let changes = [
             snapshot.recordingTurnsStale(now: now),
             snapshot.batteryCurrentUntil(now: now),
             snapshot.request.map { $0.since.addingTimeInterval(PendantSnapshot.requestExpiry) },
         ]
         let dates = [now] + changes.compactMap { $0 }.filter { $0 > now }.sorted()
-        completion(Timeline(entries: dates.map { SnapshotEntry(date: $0, snapshot: snapshot) }, policy: .never))
+        completion(
+            Timeline(
+                entries: dates.map { SnapshotEntry(date: $0, snapshot: snapshot, pendantState: state) },
+                policy: .never))
     }
 
     private static var current: PendantSnapshot { PendantSnapshot.load() ?? PendantSnapshot(link: .notConnected) }
@@ -68,25 +80,73 @@ struct RecordingWidgetView: View {
     let entry: SnapshotEntry
 
     private var snapshot: PendantSnapshot { entry.snapshot }
+    private var pendantState: PendantState { entry.pendantState }
     private var now: Date { entry.date }
     private var reading: PendantSnapshot.RecordingReading { snapshot.recording(now: now) }
     private var pending: RecordingIntent? { snapshot.pendingRequest(now: now) }
+    private var unpairedLabel: String { pendantState == .absent ? "No pendant" : "Pair a pendant" }
 
     var body: some View {
         Group {
-            switch family {
-            case .accessoryCircular: circular
-            case .accessoryInline:
-                Label {
-                    inline
-                } icon: {
-                    Image(systemName: snapshot.symbol(now: now))
+            if pendantState != .paired {
+                unpairedView
+                    .widgetURL(URL(string: "life://open?screen=pendant/pair"))
+            } else {
+                switch family {
+                case .accessoryCircular: circular
+                case .accessoryInline:
+                    Label {
+                        inline
+                    } icon: {
+                        Image(systemName: snapshot.symbol(now: now))
+                    }
+                default: small
                 }
-            default: small
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(snapshot.sentence(now: now))
+        .accessibilityLabel(pendantState == .paired ? snapshot.sentence(now: now) : unpairedLabel)
+    }
+
+    @ViewBuilder private var unpairedView: some View {
+        switch family {
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: Metrics.Spacing.hairlineGap) {
+                    Image(systemName: pendantState == .absent ? "circle.dashed" : "plus.circle")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                    Text(pendantState == .absent ? "None" : "Pair")
+                        .font(AccessoryType.small)
+                        .minimumScaleFactor(0.6)
+                }
+            }
+            .containerBackground(.clear, for: .widget)
+        case .accessoryInline:
+            Label(unpairedLabel, systemImage: pendantState == .absent ? "circle.dashed" : "plus.circle")
+        default:
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                Text(GlanceCopy.pendant)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text(unpairedLabel)
+                    .font(AccessoryType.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                Text("Tap to add a pendant")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .padding(.top, Metrics.Spacing.xs)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .foregroundStyle(Palette.fg)
+            .containerBackground(for: .widget) { Palette.bg }
+        }
     }
 
     // MARK: Home Screen

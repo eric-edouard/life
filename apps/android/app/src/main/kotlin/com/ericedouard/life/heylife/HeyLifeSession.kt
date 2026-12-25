@@ -13,6 +13,7 @@ enum class HeyLifeEnd(val isFinal: Boolean) {
     TranscriptionOff(true),
     WakeRefused(true),
     NoNews(true),
+    SpokenCancelled(true),
 }
 
 enum class HeyLifeWait(val title: String, val compact: String) {
@@ -51,7 +52,7 @@ data class HeyLifeState(
     val showsBanner: Boolean
         get() = when (val p = phase) {
             is Phase.Answered -> false
-            is Phase.Ended -> p.reason == HeyLifeEnd.TranscriptionOff || p.reason == HeyLifeEnd.NoNews
+            is Phase.Ended -> p.reason == HeyLifeEnd.TranscriptionOff || p.reason == HeyLifeEnd.NoNews || p.reason == HeyLifeEnd.SpokenCancelled
             Phase.Listening, Phase.Transcribing, is Phase.Answering, is Phase.EntryEnded -> true
         }
     val isFinal: Boolean
@@ -100,9 +101,16 @@ class HeyLifeSession(
         private set
 
     private val stopStates = mutableMapOf<String, HeyLifeStopState>()
+    private val joinedWakeStartsMs = mutableListOf<Long>()
     private var activeJoinGapMs = HeyLifeState.DEFAULT_JOIN_GAP_MS
     private var spokenMs = 0L
     private var lastVoiceMs: Long? = null
+
+    /** Every wake start belonging to the current ask (oldest first), so cancel covers all joined wakes. */
+    fun activeWakeStartsMs(): List<Long> {
+        val current = state ?: return emptyList()
+        return if (joinedWakeStartsMs.isEmpty()) listOf(current.wakeStartMs) else joinedWakeStartsMs.toList()
+    }
 
     fun stopState(askId: String): HeyLifeStopState? = stopStates[askId]
 
@@ -125,10 +133,26 @@ class HeyLifeSession(
         if (current != null && abs(current.wakeStartMs - wakeStartMs) <= HeyLifeState.SAME_WAKE_WITHIN_MS) {
             return current
         }
+        if (current != null && current.sent == null && current.isBeforeEntry && !current.isClosed && wakeStartMs <= current.joinsUntilMs) {
+            if (joinedWakeStartsMs.none { abs(it - wakeStartMs) <= HeyLifeState.SAME_WAKE_WITHIN_MS }) {
+                joinedWakeStartsMs += wakeStartMs
+            }
+            val cap = current.wakeStartMs + HeyLifeState.LONGEST_LISTENING_MS
+            val next = current.copy(
+                wakeEndMs = maxOf(current.wakeEndMs, wakeEndMs),
+                joinsUntilMs = maxOf(current.joinsUntilMs, (wakeEndMs + activeJoinGapMs).coerceAtMost(cap)),
+                phase = HeyLifeState.Phase.Listening,
+                waitingOn = null,
+            )
+            state = next
+            return next
+        }
         originPairingId = pairingId
         activeJoinGapMs = joinGapMs.coerceAtLeast(0L)
         spokenMs = 0L
         lastVoiceMs = null
+        joinedWakeStartsMs.clear()
+        joinedWakeStartsMs += wakeStartMs
         val cap = wakeStartMs + HeyLifeState.LONGEST_LISTENING_MS
         val next = HeyLifeState(
             id = HeyLifeState.idOf(wakeStartMs),
@@ -272,12 +296,30 @@ class HeyLifeSession(
 
     fun onEntryEnded(askId: String, entry: Int, line: String, canContinue: Boolean = false, pairingId: String?) {
         if (!matchesPairing(pairingId)) return
-        val current = activeAsk(askId) ?: return
+        val current = state?.takeIf {
+            it.id == askId && (!it.isFinal || (it.phase as? HeyLifeState.Phase.Ended)?.reason == HeyLifeEnd.SpokenCancelled)
+        } ?: return
         stopStates.remove(current.id)
         state = current.copy(
             phase = HeyLifeState.Phase.EntryEnded(entry, line, canContinue),
             acceptsContinuation = false,
         )
+    }
+
+    /** Ends an active unsent wake calmly as `SpokenCancelled` after two live readings agree. */
+    fun onSpokenCancelled(askId: String, pairingId: String?): List<Long> {
+        if (!matchesPairing(pairingId)) return emptyList()
+        val current = activeAsk(askId) ?: return emptyList()
+        if (current.sent != null || !current.isBeforeEntry) return emptyList()
+        val wakes = activeWakeStartsMs()
+        stopStates.remove(current.id)
+        state = current.copy(
+            phase = HeyLifeState.Phase.Ended(HeyLifeEnd.SpokenCancelled),
+            waitingOn = null,
+            acceptsContinuation = false,
+            isClosed = true,
+        )
+        return wakes
     }
 
     fun onEnded(askId: String, reason: HeyLifeEnd, pairingId: String?) {
@@ -311,12 +353,13 @@ class HeyLifeSession(
         }
     }
 
-    /** Cancels an unsent wake (`×`) by clearing it (`state = null`, matching `HeyLifeAsks.swift:562-569`). */
+    /** Cancels an unsent wake (`×`) by clearing it (`state = null`, matching `HeyLifeAsks.swift`). */
     fun cancel(): Boolean {
         val current = state ?: return false
         if (!current.canCancel) return false
         state = null
         stopStates.clear()
+        joinedWakeStartsMs.clear()
         spokenMs = 0L
         lastVoiceMs = null
         return true
@@ -328,6 +371,7 @@ class HeyLifeSession(
             originPairingId = activePairingId
             state = null
             stopStates.clear()
+            joinedWakeStartsMs.clear()
             activeJoinGapMs = HeyLifeState.DEFAULT_JOIN_GAP_MS
             spokenMs = 0L
             lastVoiceMs = null

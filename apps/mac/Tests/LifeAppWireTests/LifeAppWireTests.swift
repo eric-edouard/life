@@ -399,3 +399,21 @@ func statusSettingsRoundTrip() throws {
     #expect(Status.decodeSettingsError(from: Data("{}".utf8)) == Status.settingsSaveFallbackError)
     #expect(Status.decodeSettingsError(from: Data("not json".utf8)) == Status.settingsSaveFallbackError)
 }
+
+@Test("life app answer decodes optional showTeachVoice and showExportRecordings flags")
+func appAnswerVoiceVisibilityFlagsDecode() throws {
+    let raw = try fixture("life_app")
+    let baseline = try JSONDecoder().decode(Info.self, from: raw)
+    #expect(baseline.showTeachVoice == false && baseline.showExportRecordings == false)
+
+    var obj = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+    obj.removeValue(forKey: "showTeachVoice")
+    obj.removeValue(forKey: "showExportRecordings")
+    let omitted = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
+    #expect(omitted.showTeachVoice == nil && omitted.showExportRecordings == nil)
+
+    obj["showTeachVoice"] = true
+    obj["showExportRecordings"] = false
+    let updated = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
+    #expect(updated.showTeachVoice == true && updated.showExportRecordings == false)
+}

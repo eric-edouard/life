@@ -14,6 +14,8 @@ import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
+import com.ericedouard.life.heylife.HeyLifeCueRouter
+import com.ericedouard.life.heylife.HeyLifeEnd
 import com.ericedouard.life.heylife.HeyLifeState
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.shell.ScreenLink
@@ -175,32 +177,38 @@ data class LiveNotificationSnapshot(
                     deepLink = deepLink,
                     stopAskKey = null,
                 )
-                is HeyLifeState.Phase.EntryEnded -> LiveNotificationSnapshot(
-                    pairingId = pairingId,
-                    id = ask.id,
-                    title = "Life stopped",
-                    body = phase.line.ifBlank { "Open Life to see what happened." },
-                    shortChip = "Ended",
-                    progress = 100,
-                    isOngoing = false,
-                    isStale = false,
-                    timeoutAfterMs = ANSWERED_TIMEOUT_MS,
-                    deepLink = deepLink,
-                    stopAskKey = null,
-                )
-                is HeyLifeState.Phase.Ended -> LiveNotificationSnapshot(
-                    pairingId = pairingId,
-                    id = ask.id,
-                    title = "Couldn’t finish",
-                    body = "Open Life to see what happened.",
-                    shortChip = "Ended",
-                    progress = 100,
-                    isOngoing = false,
-                    isStale = false,
-                    timeoutAfterMs = ANSWERED_TIMEOUT_MS,
-                    deepLink = deepLink,
-                    stopAskKey = null,
-                )
+                is HeyLifeState.Phase.EntryEnded -> {
+                    val isCalm = HeyLifeCueRouter.isCalmWakeDismissal(phase.line)
+                    LiveNotificationSnapshot(
+                        pairingId = pairingId,
+                        id = ask.id,
+                        title = if (isCalm) "Hey Life" else "Life stopped",
+                        body = phase.line.ifBlank { "Open Life to see what happened." },
+                        shortChip = "Ended",
+                        progress = 100,
+                        isOngoing = false,
+                        isStale = false,
+                        timeoutAfterMs = ANSWERED_TIMEOUT_MS,
+                        deepLink = deepLink,
+                        stopAskKey = null,
+                    )
+                }
+                is HeyLifeState.Phase.Ended -> {
+                    val isSpokenCancel = phase.reason == HeyLifeEnd.SpokenCancelled
+                    LiveNotificationSnapshot(
+                        pairingId = pairingId,
+                        id = ask.id,
+                        title = if (isSpokenCancel) "Hey Life" else "Couldn’t finish",
+                        body = if (isSpokenCancel) HeyLifeCueRouter.SPOKEN_CANCELLED_LINE else "Open Life to see what happened.",
+                        shortChip = "Ended",
+                        progress = 100,
+                        isOngoing = false,
+                        isStale = false,
+                        timeoutAfterMs = ANSWERED_TIMEOUT_MS,
+                        deepLink = deepLink,
+                        stopAskKey = null,
+                    )
+                }
             }
         }
 
@@ -211,10 +219,12 @@ data class LiveNotificationSnapshot(
             val isStale = !entry.isSettled && (nowMs - updatedMs) >= STALE_AFTER_MS
             val deepLink = "life://open?screen=entry/${entry.id}"
             val errorText = entry.error?.let { ThreadNotification.clipped(it, ERROR_CLIP_LIMIT) }
+            val isCalmDismissal = entry.words.isNullOrBlank() && entry.error?.let(HeyLifeCueRouter::isCalmWakeDismissal) == true
             return LiveNotificationSnapshot(
                 pairingId = pairingId,
                 id = "entry:${entry.id}",
                 title = when {
+                    isCalmDismissal -> "Hey Life"
                     entry.error != null -> "Life couldn’t finish"
                     entry.isSettled -> "Life answered"
                     isStale -> "No news yet"

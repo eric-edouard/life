@@ -1084,8 +1084,23 @@ private struct EntryView: View {
                     }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
+                    let isCalmDismissal =
+                        entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        && HeyLifePresentation.isCalmWakeDismissal(entry.failure)
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                        if isVoiceConfirmed {
+                        if isCalmDismissal {
+                            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                                Glyph(.info, size: 14)
+                                    .foregroundStyle(Palette.muted)
+                                Text(entry.failure)
+                                    .font(.line)
+                                    .foregroundStyle(Palette.muted)
+                            }
+                            .padding(.horizontal, Metrics.Spacing.m)
+                            .padding(.vertical, Metrics.Spacing.s)
+                            .background(
+                                Palette.fg.opacity(Metrics.Opacity.well), in: .rect(cornerRadius: Metrics.Radius.block))
+                        } else if isVoiceConfirmed {
                             Text(OwnerVoiceRecovery.refusalMessage)
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)

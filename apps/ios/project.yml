@@ -200,6 +200,8 @@ targetTemplates:
         LSApplicationQueriesSchemes: [maps, comgooglemaps, whatsapp, tg, instagram, fb-messenger, line, linkedin, sms, messages]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Release marketing version, passed at archive time (`MARKETING_VERSION=X.Y.0`) so iOS matches Android, macOS and Windows.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
         ITSAppUsesNonExemptEncryption: false
 targets:
@@ -296,6 +298,8 @@ targets:
         UIAppFonts: [DMSans.ttf]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Release marketing version, passed at archive time (`MARKETING_VERSION=X.Y.0`) so iOS matches Android, macOS and Windows.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
         ITSAppUsesNonExemptEncryption: false
         NSExtension:
@@ -340,6 +344,8 @@ targets:
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Release marketing version, passed at archive time (`MARKETING_VERSION=X.Y.0`) so iOS matches Android, macOS and Windows.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
         ITSAppUsesNonExemptEncryption: false
         NSExtension:
@@ -411,6 +417,8 @@ targets:
         UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Release marketing version, passed at archive time (`MARKETING_VERSION=X.Y.0`) so iOS matches Android, macOS and Windows.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
         ITSAppUsesNonExemptEncryption: false
         NSExtension:
@@ -463,6 +471,8 @@ targets:
         UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Release marketing version, passed at archive time (`MARKETING_VERSION=X.Y.0`) so iOS matches Android, macOS and Windows.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
         ITSAppUsesNonExemptEncryption: false
         NSExtension:
@@ -524,6 +534,8 @@ targets:
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Release marketing version, passed at archive time (`MARKETING_VERSION=X.Y.0`) so iOS matches Android, macOS and Windows.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
         ITSAppUsesNonExemptEncryption: false
         WKApplication: true
@@ -546,6 +558,7 @@ targets:
       - Shared/GlanceWords.swift
       - Shared/Palette.swift
       - Shared/WatchMessage.swift
+      - Shared/ProviderMarks.xcassets
       # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
       - Privacy/PrivacyInfo.xcprivacy
     dependencies:
@@ -569,6 +582,8 @@ targets:
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Release marketing version, passed at archive time (`MARKETING_VERSION=X.Y.0`) so iOS matches Android, macOS and Windows.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
         ITSAppUsesNonExemptEncryption: false
         NSExtension:

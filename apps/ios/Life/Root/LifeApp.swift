@@ -461,7 +461,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         words: { [weak self] preview in await self?.heyLifeRun.heardLiveWords(preview) },
                         onEmptyRehear: { ask, since in await thread.rehearFoundNoSpeech(ask: ask, since: since) })
                 },
-                requestEnd: { lines in try? await api.readHeyLifeRequestEnd(lines: lines) },
+                requestEnd: { lines in
+                    guard let reply = try? await api.readHeyLifeRequestEnd(lines: lines) else { return nil }
+                    switch reply.intent {
+                    case .cancelled: return .cancelled
+                    case .noRequest: return .noRequest
+                    case .request, nil: return reply.last.map { .request(last: $0) }
+                    case .unknown: return nil
+                    }
+                },
                 verifiedWords: {
                     await words.verifiedWords(ask: $0, through: $1, within: $2, onSkip: $3, verify: $4)
                 },
@@ -475,6 +483,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     sync.speechEnded(
                         source: CaptureStore.deviceID, wakeStart: wakeStart, at: end, isClosed: request != nil)
                 },
+                spokenCancelled: { thread.spokenCancelHeyLife(ask: $0) },
                 dismissHeld: { thread.dismissHeldHeyLife(ask: $0) },
                 checking: { thread.checkingHeyLife(ask: $0, $1, $2) },
                 send: { words, ask, speechEnd in

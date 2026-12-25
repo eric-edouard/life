@@ -14,6 +14,7 @@ import com.ericedouard.life.heylife.HeyLifeSession
 import com.ericedouard.life.heylife.HeyLifeThreadUpdate
 import com.ericedouard.life.heylife.HeyLifeVerifiedSend
 import com.ericedouard.life.heylife.LiveOpusPacket
+import com.ericedouard.life.heylife.PendingWakeCancel
 import com.ericedouard.life.heylife.QuietInterval
 import com.ericedouard.life.heylife.hasExcessiveLossOrRestart
 import com.ericedouard.life.heylife.isHeyLifeRangeQuiet
@@ -28,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import okhttp3.OkHttpClient
 
 /**
@@ -47,7 +49,7 @@ internal class HeyLifeAudioController(
     private val hapticsEnabled: () -> Boolean,
     private val encodeOggOpus: (List<ByteArray>) -> ByteArray?,
     private val sendVerified: suspend (HeyLifeVerifiedSend, (HeyLifeSendOutcome) -> Unit) -> HeyLifeSendOutcome,
-    private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long) -> Unit,
+    private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean,
     private val stopTurn: suspend (askId: String, wakeStartMs: Long) -> Pair<Boolean, String?>,
 ) {
     @Volatile private var wakeDetectorOrNull: HeyLifeDetector? = null
@@ -104,6 +106,18 @@ internal class HeyLifeAudioController(
             },
             sendVerified = sendVerified,
             cancelTurn = cancelTurn,
+            loadPendingCancels = {
+                val file = File(context.noBackupFilesDir, PENDING_CANCELS_FILE)
+                if (!file.exists()) emptyList()
+                else runCatching { LifeAPI.json.decodeFromString<List<PendingWakeCancel>>(file.readText()) }.getOrDefault(emptyList())
+            },
+            savePendingCancels = { list ->
+                val file = File(context.noBackupFilesDir, PENDING_CANCELS_FILE)
+                runCatching {
+                    if (list.isEmpty()) file.delete()
+                    else file.writeText(LifeAPI.json.encodeToString(list))
+                }
+            },
             stopTurn = stopTurn,
             emitCue = heyLifeCues::play,
         ).also { heyLifeOrNull = it }
@@ -130,6 +144,9 @@ internal class HeyLifeAudioController(
         if (wakeDetectorOrNull != null || isUp) {
             wakeDetector.setConnected(isUp)
         }
+        if (isUp && (heyLifeOrNull != null || hasPendingCancelsFile())) {
+            scope.launch(Dispatchers.Main.immediate) { heyLife.flushPendingCancels() }
+        }
     }
 
     fun syncSettings(enabled: Boolean, threshold: Float?, mode: HeyLifeCheckMode) {
@@ -140,9 +157,12 @@ internal class HeyLifeAudioController(
 
     /** Reconciles thread entries carrying `wakeStart` back into an active Hey Life ask (pendant batch fallback). */
     fun syncThreadEntries(entries: List<HeyLifeThreadUpdate>, activePairingId: String?) {
-        val coord = heyLifeOrNull ?: return
+        val coord = heyLifeOrNull ?: if (hasPendingCancelsFile()) heyLife else return
         scope.launch(Dispatchers.Main.immediate) { coord.onThreadEntries(entries, activePairingId) }
     }
+
+    private fun hasPendingCancelsFile(): Boolean =
+        File(context.noBackupFilesDir, PENDING_CANCELS_FILE).exists()
 
     fun clearHeyLife() {
         synchronized(liveOpusPackets) { liveOpusPackets.clear() }
@@ -258,6 +278,7 @@ internal class HeyLifeAudioController(
     companion object {
         const val LIVE_PACKET_MS = 20L
         private const val WAKE_MODEL_DIR = "wake-model"
+        private const val PENDING_CANCELS_FILE = "hey-life-pending-cancels.json"
         private const val WAKE_PREROLL_MS = 500L
         private const val LIVE_BUFFER_MAX_MS = 120_000L
         private const val LIVE_MAX_PACKETS = 6_000

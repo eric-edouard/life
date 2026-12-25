@@ -62,9 +62,14 @@ struct ComplicationView: View {
 
     private var now: Date { entry.date }
 
+    private var pairedGlance: RecordingGlance? {
+        guard let glance = entry.glance, glance.hasPendant else { return nil }
+        return glance
+    }
+
     var body: some View {
         Group {
-            if let glance = entry.glance {
+            if let glance = pairedGlance {
                 switch family {
                 case .accessoryCircular: circular(glance)
                 case .accessoryRectangular: remote(glance)
@@ -72,15 +77,44 @@ struct ComplicationView: View {
                 default: inline(glance)
                 }
             } else {
-                Image(systemName: "questionmark.circle")
-                    .widgetLabel("Life · open on iPhone")
-                    .accessibilityLabel("Pendant recording unknown. Open Life on your iPhone.")
+                lifeMark
             }
         }
         .containerBackground(.clear, for: .widget)
         // A small slot's tap opens the Watch app, which sends the pause or resume this face showed; with nothing to
         // flip, it just opens. The remote's buttons say what they do, so a tap elsewhere on it only opens the app.
-        .widgetURL(family == .accessoryRectangular ? nil : entry.glance?.toggle(now: now)?.url)
+        .widgetURL(family == .accessoryRectangular ? nil : pairedGlance?.toggle(now: now)?.url)
+    }
+
+    /// Shown when no pendant is paired: Life's mark, tapping opens the Watch app.
+    @ViewBuilder private var lifeMark: some View {
+        switch family {
+        case .accessoryRectangular:
+            HStack(spacing: Metrics.Spacing.s) {
+                Image(decorative: "life.mark").font(.title3).widgetAccentable()
+                Text(GlanceCopy.openLife).font(.footnote.weight(.semibold))
+            }
+            .accessibilityLabel(GlanceCopy.openLife)
+        case .accessoryInline:
+            Label {
+                Text(GlanceCopy.life)
+            } icon: {
+                Image(decorative: "life.mark")
+            }
+            .accessibilityLabel(GlanceCopy.openLife)
+        case .accessoryCorner:
+            Image("life.mark")
+                .font(.title3)
+                .widgetAccentable()
+                .widgetLabel(GlanceCopy.life)
+                .accessibilityLabel(GlanceCopy.openLife)
+        default:
+            ZStack {
+                AccessoryWidgetBackground()
+                Image(decorative: "life.mark").font(.title3).widgetAccentable()
+            }
+            .accessibilityLabel(GlanceCopy.openLife)
+        }
     }
 
     /// The last tap's outcome while recent.

@@ -61,8 +61,9 @@ class ChecksReportsAndCrashesTest {
         assertEquals(DiagnosticsReport.NEEDS_ATTENTION, DiagnosticsReport.summary(broken))
 
         val noPendant = DiagnosticsReport.build(ok, ok, isChecking = false, PendantStatus(), hasKnownPendant = false, version = "Build 1.0 (1)")
-        assertEquals("None paired", noPendant.first { it.title == "Pendant connection" }.word)
+        assertNull(noPendant.firstOrNull { it.title == "Pendant connection" })
         assertNull(noPendant.firstOrNull { it.title == "Uploads" })
+        assertEquals("Works", noPendant.first { it.title == "Voice service" }.word)
 
         val dirty = "Bearer eyJhbGciOiJIUzI1NiJ9.secret https://voice.example.com/x life://pair?life=https%3A%2F%2Fa&code=XYZ999 ada@example.com AA:BB:CC:DD:EE:FF 192.168.1.10:8080 0123456789abcdef0123456789abcdef eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U tok_sample_0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
         val clean = DiagnosticsReport.redact(dirty)
@@ -79,7 +80,7 @@ class ChecksReportsAndCrashesTest {
 
         // Unpaired half shows "Not paired" and does not block "Everything works" when the paired half works.
         val halfPaired = DiagnosticsReport.build(ok, null, isChecking = false, PendantStatus(), hasKnownPendant = false, version = "Build 1.0 (1)")
-        assertEquals("Not paired", halfPaired.first { it.title == "Pendant server" }.word)
+        assertEquals("Not paired", halfPaired.first { it.title == "Voice service" }.word)
         assertEquals(DiagnosticsReport.EVERYTHING_WORKS, DiagnosticsReport.summary(halfPaired))
         val neitherPaired = DiagnosticsReport.build(null, null, isChecking = false, PendantStatus(), hasKnownPendant = false, version = "Build 1.0 (1)")
         assertNull(DiagnosticsReport.summary(neitherPaired))

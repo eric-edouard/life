@@ -57,6 +57,10 @@ export interface TrayMenu {
   /** Recordings are being imported or exported: neither can start again until it ends. */
   recordingsRunning?: boolean;
   rows: TrayRow[];
+  /** Whether Export recordings… should be offered (recordings exist). */
+  showExportRecordings: boolean;
+  /** Whether Teach Life your voice… should be offered (pendant paired or listening to calls). */
+  showTeachVoice: boolean;
   /** Life is set up: the tray offers "Move to another computer…". */
   started?: boolean;
   update?: TrayUpdate;
@@ -120,6 +124,18 @@ export function embedderTrayRowOf(
   };
 }
 
+/** Whether the pendant integration has a paired pendant (`device`/`pendant` requirement done, or legacy fixture without it). */
+const isPendantPaired = (i: Integration) => {
+  const req = i.requirements.find(
+    (r) => r.kind === "device" && r.what === "pendant"
+  );
+  return req ? req.done : true;
+};
+
+/** Whether this integration is the voice-server health row (distinct from the pendant source row). */
+const isVoiceService = (i: Integration) =>
+  i.group === "voice" && i.id !== "pendant";
+
 /** The rows: any steps handed off from the phone first, then one per integration that is on (what needs him first), then any active embedder download. */
 export function trayRowsOf(
   integrations: readonly Integration[],
@@ -135,7 +151,18 @@ export function trayRowsOf(
       text: h.title,
     });
   }
-  const on = integrations.filter((i) => i.state !== "off");
+  const on = integrations.filter((i) => {
+    if (i.state === "off") {
+      return false;
+    }
+    if (i.id === "pendant" && !isPendantPaired(i)) {
+      return false;
+    }
+    if (isVoiceService(i) && i.state !== "broken") {
+      return false;
+    }
+    return true;
+  });
   const integrationRows: TrayRow[] = [];
   for (const i of [
     ...on.filter(needsHim),
@@ -151,7 +178,7 @@ export function trayRowsOf(
         : needsHim(i) && isFixedInWindow(i, on)
           ? { opensLife: true }
           : {}),
-      text: i.name,
+      text: isVoiceService(i) ? "Voice service stopped" : i.name,
     });
   }
   const embedderRow = embedderTrayRowOf(embedder);
@@ -167,12 +194,17 @@ export function trayMenuOf(
   integrations: readonly Integration[],
   handoffs: readonly ComputerHandoff[] = [],
   update?: TrayUpdate,
-  embedder?: EmbedderModelStatus
+  embedder?: EmbedderModelStatus,
+  options?: { listensToCalls?: boolean; showExportRecordings?: boolean }
 ): TrayMenu {
+  const pendant = integrations.find((i) => i.id === "pendant");
+  const isPaired = pendant !== undefined && isPendantPaired(pendant);
   return {
     broken:
       handoffs.length > 0 || integrations.some((i) => i.state === "broken"),
     rows: trayRowsOf(integrations, handoffs, embedder),
+    showExportRecordings: options?.showExportRecordings === true,
+    showTeachVoice: isPaired || options?.listensToCalls === true,
     ...(update === undefined ? {} : { update }),
   };
 }

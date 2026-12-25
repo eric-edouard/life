@@ -868,6 +868,8 @@ struct RootView: View {
                     (.warning, "Hey Life is turned off", "Enable Hey Life in Settings to use wake words.")
                 case .noNews:
                     (.info, "Pendant didn’t catch a request", "Say Hey Life again if you still want it.")
+                case .spokenCancelled:
+                    (.info, "Hey Life heard, cancelled", "You called it off, so Life did nothing.")
                 }
             return PendantNotice(
                 id: ask.id,
@@ -900,6 +902,7 @@ struct RootView: View {
                 && $0.phase == .failed
                 && $0.answer == nil
                 && $0.spoken?.turn != nil
+                && !HeyLifePresentation.isCalmWakeDismissal($0.failure)
         }
         if seenUnverifiedRefusalIDs == nil {
             guard !entries.isEmpty else { return }

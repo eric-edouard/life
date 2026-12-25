@@ -41,6 +41,7 @@ data class AskRequest(
     val continues: Int? = null,
     val phoneChanges: List<PhoneChange>? = null,
     val stop: Boolean? = null,
+    val cancelReason: String? = null,
     val opened: Boolean? = null,
     /** Spoken Hey Life wake identity and closure metadata (`main-session-wire.ts`). */
     val wakeStart: WireInstant? = null,
@@ -299,6 +300,8 @@ object AskCode {
     const val INTERRUPTED = "interrupted"
     /** Cut by a provider's limit with no other to turn to: no Continue yet, and no sending it again. */
     const val BLOCKED = "blocked"
+    /** Wake-word ask dismissed quietly by fast intent screening (spoken cancel or no request). */
+    const val WAKE_DISMISSED = "wake_dismissed"
 }
 
 /** The one next step of a refusal Life classified (`FAILURE_ACTIONS`). */

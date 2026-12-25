@@ -11,7 +11,7 @@ import {
 } from "../platform/speech-install";
 import type { VoiceInputs } from "./voice";
 import {
-  canRunVoiceServerOf,
+  canTranscribeOf,
   identityHomeOf,
   isVoiceAnswering,
   readVoiceInputs,
@@ -83,7 +83,7 @@ export async function voiceRecognitionOf(
     usesLocalSpeech(v.transcriber);
   const isUsed =
     isInstallingLocal ||
-    (canRunVoiceServerOf(v) &&
+    (canTranscribeOf(v) &&
       voiceSpeechModeOf({ ...v, speakers: true }) !== undefined);
   if (!isUsed) {
     return null;

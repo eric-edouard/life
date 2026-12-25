@@ -202,7 +202,7 @@ struct DraftAnswerBar: View {
                 quiet(closes.label, option: closes.id) { pick(closes) }
             }
         } else if context == .matter {
-            if inlineExtras.count <= 2 {
+            if inlineExtras.count <= 2, !inlineExtras.contains(where: { answers.isDrop($0) }) {
                 ForEach(inlineExtras, id: \.id) { option in
                     let optionWhy = whyNotOption(option)
                     quiet(option.label, option: option.id) { pick(option) }

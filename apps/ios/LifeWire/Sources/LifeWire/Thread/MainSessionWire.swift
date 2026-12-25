@@ -94,6 +94,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public enum Input: String, Codable, Sendable, Equatable {
         case typed, dictated
     }
+    /// Only with `stop: true` and `wakeStart`: why the wake was cancelled (`"spoken_cancelled"` surfaces a calm note).
+    public var cancelReason: String?
     /// The version of Life's blocks this phone draws (`BLOCK_KINDS` in `AnswerBlocks.swift`).
     public var catalog: Int?
     /// That wake's request ended for good because he turned to something else: its message card waits for his Send.
@@ -168,9 +170,12 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// Cancels an active "Hey Life" wake on the host so neither a racing verified send nor a later batch upload runs it.
     /// Carries the original cancellation instant (`at`) as `wroteAt` so offline retries never widen the cancelled span.
     /// With `speechStart`, only what he said from there to `at`, after the request he sent.
-    public static func cancelWake(_ wakeStart: Date, at: Date, speechStart: Date? = nil) -> Self {
+    public static func cancelWake(
+        _ wakeStart: Date, at: Date, speechStart: Date? = nil, reason: String? = nil
+    ) -> Self {
         Self(
-            stop: true, speechStart: speechStart.map(Self.instant), wakeStart: Self.instant(wakeStart),
+            cancelReason: speechStart == nil ? reason : nil, stop: true,
+            speechStart: speechStart.map(Self.instant), wakeStart: Self.instant(wakeStart),
             wroteAt: Self.instant(at))
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
@@ -222,6 +227,26 @@ public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
     case wakeAlreadyAsked = "wake_already_asked"
     /// His tap in a notification on an answer to a question of Life's that is no longer open.
     case questionClosed = "question_closed"
+    /// A wake-word ask dismissed quietly by fast intent screening (spoken cancel or no request).
+    case wakeDismissed = "wake_dismissed"
+}
+
+/// Fast intent and request-end reading returned by `read_hey_life_request_end`.
+public struct HeyLifeRequestEndReply: Codable, Equatable, Sendable {
+    public enum Intent: String, Codable, Equatable, Sendable, UnknownTolerant {
+        case request
+        case cancelled
+        case noRequest = "no_request"
+        case unknown
+    }
+
+    public let intent: Intent?
+    public let last: Int?
+
+    public init(intent: Intent? = nil, last: Int?) {
+        self.intent = intent
+        self.last = last
+    }
 }
 
 /// Fixed next action for a classified Ask Life pre-prompt refusal (`FAILURE_ACTIONS`, `wire/main-session-wire.ts`).

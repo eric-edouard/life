@@ -113,19 +113,27 @@ class SearchStore(
             forgetComputersHits()
             return
         }
-        if (foundMessages != null) messages = foundMessages.hits
+        messages = foundMessages?.hits.orEmpty()
         if (foundTurns != null) {
             turns = foundTurns.hits.filter { it.kind == PhoneSearchHit.Kind.LIFE_TURN }
             screen = foundTurns.hits.filter { it.kind == PhoneSearchHit.Kind.SCREEN }
+        } else {
+            turns = emptyList()
+            screen = emptyList()
         }
 
         val foundDeep = safeCall { searchPhone(query, PhoneSearchReply.Tier.DEEP, DEEP_LIMIT) }
         if (activeQuery != query) return
         if (foundDeep != null) {
             transcripts = foundDeep.hits.filter { it.kind == PhoneSearchHit.Kind.TRANSCRIPT }
-            val seen = screen.mapTo(mutableSetOf()) { it.id }
-            screen = screen + foundDeep.hits.filter { it.kind == PhoneSearchHit.Kind.SCREEN && it.id !in seen }
+            screen = GlobalSearch.mergeScreenHits(
+                fast = screen,
+                deep = foundDeep.hits.filter { it.kind == PhoneSearchHit.Kind.SCREEN },
+            )
             notices = foundDeep.notices.orEmpty()
+        } else {
+            transcripts = emptyList()
+            notices = emptyList()
         }
         isSearching = false
     }

@@ -146,9 +146,12 @@ class SyncSwitch(
                     UploadWorker.start(activity, now = true)
                 },
                 stop = {
-                    activity.stopService(Intent(activity, SyncService::class.java))
+                    if (SyncService.mayLocateInService(activity)) {
+                        SyncService.start(activity)
+                    } else {
+                        activity.stopService(Intent(activity, SyncService::class.java))
+                    }
                     UploadWorker.stop(activity)
-                    store.fixes.clear()
                     store.pendantAlerts.syncOff()
                     store.reach.forget()
                 },
@@ -184,7 +187,7 @@ class SyncSwitch(
             store.scope.launch(Dispatchers.IO) {
                 if (!activity.mayLocate()) store.fixes.clear()
                 store.pendant.change { it.copy(queued = store.outbox.count, phoneFree = activity.filesDir.usableSpace) }
-                if (!SyncService.mayRun(activity)) {
+                if (!SyncService.maySyncPendant(activity)) {
                     store.pendantAlerts.phoneLetGo()
                     store.reach.forget()
                 }

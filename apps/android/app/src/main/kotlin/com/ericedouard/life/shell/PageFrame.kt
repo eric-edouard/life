@@ -43,8 +43,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.pendantInShort
+import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -135,17 +138,28 @@ fun PageFrame(
     }
 }
 
-/** Search, the recorder, and Settings, one tap from every tab. The recorder's dot is said, not only drawn. */
+/** Search, the recorder (when paired or undecided), and Settings, one tap from every tab. */
 @Composable
 private fun PhoneActions(app: App) {
     val brand = Brand.current
-    val pendant = pendantInShort(app)
-    val tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
+    val state = pendantState(app)
     IconButton({ app.openSearch() }) {
         Icon(painterResource(R.drawable.ic_search), contentDescription = "Search", tint = brand.ink)
     }
-    IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = pendant.words }) {
-        Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
+    when (state) {
+        PendantState.Paired -> {
+            val pendant = pendantInShort(app)
+            val tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
+            IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = pendant.words }) {
+                Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
+            }
+        }
+        PendantState.Undecided -> {
+            IconButton({ app.pages.open(PairPendantPage) }) {
+                Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pair a pendant", tint = brand.muted)
+            }
+        }
+        PendantState.None -> {}
     }
     IconButton({ app.pages.open(SettingsPage) }) {
         Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = brand.ink)

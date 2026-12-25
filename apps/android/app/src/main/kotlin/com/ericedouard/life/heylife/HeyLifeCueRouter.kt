@@ -78,13 +78,21 @@ class HeyLifeCueRouter {
     }
 
     companion object {
+        const val SPOKEN_CANCELLED_LINE = "Hey Life was heard, but you cancelled it."
+        const val SPOKEN_NO_REQUEST_LINE = "Hey Life was heard, with no request for Life."
+
+        fun isCalmWakeDismissal(line: String): Boolean {
+            val trimmed = line.trim()
+            return trimmed == SPOKEN_CANCELLED_LINE || trimmed == SPOKEN_NO_REQUEST_LINE
+        }
+
         private val NON_FAILURE_SEND_HELD_LINES = setOf(
             "waiting for a connection",
             "stopped",
             "you stopped this.",
         )
 
-        /** Exact 8 refusal/false-wake lines from `#5494` plus stop lines that stay silent. */
+        /** Exact refusal/false-wake lines from `#5494`, stop lines, and calm wake-dismissal lines that stay silent. */
         val nonFailureEntryLines: Set<String> = setOf(
             "stopped",
             "you stopped this.",
@@ -96,6 +104,8 @@ class HeyLifeCueRouter {
             "life didn’t hear \"hey life\", so it did nothing.",
             "that request was too old. say it again if you still want it.",
             "life couldn’t tell what you said before the press. say it again.",
+            "hey life was heard, but you cancelled it.",
+            "hey life was heard, with no request for life.",
         )
 
         fun kindFor(ask: HeyLifeState): Kind? = when (val phase = ask.phase) {
@@ -122,6 +132,7 @@ class HeyLifeCueRouter {
                 HeyLifeEnd.MacNotAnswering,
                 HeyLifeEnd.UploadFailed,
                 HeyLifeEnd.WakeRefused,
+                HeyLifeEnd.SpokenCancelled,
                 -> null
             }
             is HeyLifeState.Phase.EntryEnded -> {

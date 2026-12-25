@@ -43,6 +43,9 @@ import java.util.Date
 fun PendantSheet(
     reading: PendantReading, status: PendantStatus, isSyncOn: Boolean, pairing: PairingStatus, store: PendantStore, now: Long,
     setSync: (Boolean) -> Unit, syncNow: () -> Unit, fix: (PendantFix) -> Unit, pair: () -> Unit, replace: () -> Unit,
+    pendantState: PendantState = PendantState.Paired,
+    noPendant: () -> Unit = {},
+    forget: () -> Unit = {},
     update: OmiUpdateStep = OmiUpdateStep.None, updateNow: (acceptsLoss: Boolean) -> Unit = {},
 ) {
     val brand = Brand.current
@@ -69,6 +72,7 @@ fun PendantSheet(
     if (reading.line == PendantReading.Line.NoPendant) {
         Said("Life copies what your pendant recorded to this phone, then to your computer.")
         Wide("Pair a pendant", primary = true, pair)
+        if (pendantState == PendantState.Undecided) Wide("I don’t use one", primary = false, noPendant)
         if (isSyncOn) SwitchRow("Sync with this phone", isOn = true, change = setSync)
         return
     }
@@ -108,6 +112,7 @@ fun PendantSheet(
     Firmware(status.omi, store.kind)
     LightGuide(store.kind)
     Pill("Replace pendant", primary = false, onClick = replace)
+    Pill("Forget pendant", primary = false, onClick = forget)
     BasicText(
         "Say “Hey Life” and make a request with your pendant. Life can reply after the recording syncs and is transcribed. Android doesn’t give instant feedback yet.",
         style = small(brand.muted),

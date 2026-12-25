@@ -15,7 +15,10 @@ import {
   hasClosedInRecording,
   hasClosedWakeAt,
 } from "../../voice-server/voice-server-speech";
-import type { MainSessionAsk } from "../../wire/main-session-wire";
+import {
+  SPOKEN_CANCELLED,
+  type MainSessionAsk,
+} from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
@@ -26,6 +29,7 @@ import {
   insertCancelledWakeEntry,
   insertLateReplyEntry,
   insertThreadEntryWithFiles,
+  insertWakeDismissedEntry,
   readLiveEntryAskKey,
   recordThreadEntryOutcome,
   recordThreadEntryTold,
@@ -121,24 +125,52 @@ const tapSentAtOf = (e: { askedAt: string; sentAt: string | null }) =>
  */
 export function tappedEntryHolding(
   db: AgentService["db"],
-  said: { saidAt: string; wakeStart?: string }
+  said: {
+    rootWakeStart?: string;
+    saidAt: string;
+    saidEnd?: string;
+    wakeStart?: string;
+  }
 ) {
   const saidAt = saidAtOf(said);
   if (!Number.isFinite(saidAt)) {
     return undefined;
   }
+  const saidEnd =
+    said.saidEnd === undefined ? Number.NaN : Date.parse(said.saidEnd);
   const held = tappedWakeEntriesSinceOf(
     db,
     storedAt(saidAt - WAKE_ASK_WITHIN_MS)
   ).find((e) => {
     const followUpStart = followUpStartOf(e);
     const start = Date.parse(e.wakeStart);
-    return (
-      (followUpStart === undefined &&
-        said.wakeStart !== undefined &&
-        isSameWake(Date.parse(said.wakeStart), start)) ||
-      isInTappedSpan(saidAt, followUpStart ?? start, tapSentAtOf(e))
-    );
+    const sentAt = tapSentAtOf(e);
+    if (
+      followUpStart === undefined &&
+      said.wakeStart !== undefined &&
+      isSameWake(Date.parse(said.wakeStart), start)
+    ) {
+      return true;
+    }
+    if (isInTappedSpan(saidAt, followUpStart ?? start, sentAt)) {
+      return true;
+    }
+    if (e.isCancelled === 1 && followUpStart === undefined) {
+      if (
+        said.rootWakeStart !== undefined &&
+        isSameWake(Date.parse(said.rootWakeStart), start)
+      ) {
+        return true;
+      }
+      if (
+        Number.isFinite(saidEnd) &&
+        saidAt <= sentAt &&
+        saidEnd >= start - WAKE_TOLERANCE_MS
+      ) {
+        return true;
+      }
+    }
+    return false;
   });
   return (
     held && {
@@ -284,14 +316,16 @@ export const saidAtOf = (a: { saidAt: string; wakeStart?: string }) =>
 
 /**
  * Marks a "Hey Life" wake cancelled on the host: if a live entry already owns `wakeStart`, returns its `askKey` so
- * the caller can stop it; otherwise records a deleted tombstone entry owning `wakeStart` so neither a racing verified
- * send nor a later batch upload will run it.
+ * the caller can stop it; otherwise records a deleted tombstone entry owning `wakeStart` (or a visible quiet
+ * `wake_dismissed` row when `cancelReason === "spoken_cancelled"`) so neither a racing verified send nor a later
+ * batch upload will run it.
  */
 export const cancelWakeEntry = (
   db: AgentService["db"],
   wakeStart: string,
-  sentAt?: string
-): { alreadyAskedKey?: string; id: number } =>
+  sentAt?: string,
+  cancelReason?: "spoken_cancelled"
+): { alreadyAskedKey?: string; id: number; isVisible?: boolean } =>
   runAgentServiceTransaction(db, () => {
     const at = sentAt ?? clock().toISOString();
     const existing = wakeEntryOf(db, wakeStart, at);
@@ -305,8 +339,40 @@ export const cancelWakeEntry = (
       }
       return { id: existing };
     }
+    if (cancelReason === "spoken_cancelled") {
+      return {
+        id: insertWakeDismissedEntry(db, {
+          at,
+          error: SPOKEN_CANCELLED,
+          wakeSentAt: at,
+          wakeStart,
+        }),
+        isVisible: true,
+      };
+    }
     return { id: insertCancelledWakeEntry(db, { at, wakeStart }) };
   });
+
+/** Records a visible quiet `wake_dismissed` entry (spoken cancel or no-request wake) in one transaction. */
+export const recordWakeDismissedEntry = (
+  db: AgentService["db"],
+  e: {
+    at?: string;
+    error: string;
+    key?: string | null;
+    wakeSentAt?: string;
+    wakeStart?: string;
+  }
+) =>
+  runAgentServiceTransaction(db, () =>
+    insertWakeDismissedEntry(db, {
+      at: e.at ?? clock().toISOString(),
+      error: e.error,
+      key: e.key ?? null,
+      wakeSentAt: e.wakeSentAt,
+      wakeStart: e.wakeStart,
+    })
+  );
 
 /**
  * Marks only the rest of a wake cancelled: what he said from `speechStart`, where the words he had already sent end, to
@@ -358,6 +424,7 @@ interface StoredEntry {
   deleted_at: string | null;
   error: string | null;
   id: number;
+  kind: string | null;
   refs: string;
   screen: string | null;
   turn_id: number | null;
@@ -368,7 +435,7 @@ interface StoredEntry {
 export const askEntryOf = (db: AgentService["db"], key: string) =>
   db
     .query<StoredEntry, [string]>(
-      "select id, words, answer, error, refs, answered_at, deleted_at, screen, turn_id from thread_entry where ask_key = ?"
+      "select id, words, answer, error, refs, answered_at, deleted_at, screen, turn_id, kind from thread_entry where ask_key = ?"
     )
     .get(key);
 

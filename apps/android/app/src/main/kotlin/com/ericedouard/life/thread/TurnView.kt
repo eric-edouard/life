@@ -63,6 +63,7 @@ import com.ericedouard.life.blocks.QuestionTurn
 import com.ericedouard.life.blocks.QuestionWorkingState
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
+import com.ericedouard.life.heylife.HeyLifeCueRouter
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.lives.DirectAnswer
@@ -505,6 +506,9 @@ private fun Ending(
 ) {
     if (entry.phase == ThreadEntry.Phase.Stopped) return QuietNote("Stopped")
     if (entry.phase != ThreadEntry.Phase.Failed) return
+    if (entry.words.isBlank() && HeyLifeCueRouter.isCalmWakeDismissal(entry.failure)) {
+        return QuietNote(entry.failure)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (isVoiceConfirmed) {
             BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))

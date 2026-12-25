@@ -888,9 +888,9 @@ export function createStepsUI(ctx) {
         const local = `<div class="say">Life transcribes ${esc(listOf(covered))} on this PC. ${esc(others)} supported here yet: what’s said in them may come out wrong or missing. No audio leaves this PC.</div>${modelPicker}<div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
         const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Zero retention required. Charged by use. Vocabulary hints may include names.</div>${key}`;
         const mixed = `${mixedSpeechHtml(S)}${modelPicker}${selected === S.computer.speech.model ? "" : '<div class="priv">Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup.</div>'}${key}`;
-        return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${topOptions}</div><div class="tile">${{ hybrid: mixed, local, mai: cloud }[scope]}</div>${whyLine(S.saveWhy)}`;
+        return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Turns calls, voice notes and recordings into text.</p><div class="vals">${topOptions}</div><div class="tile">${{ hybrid: mixed, local, mai: cloud }[scope]}</div>${whyLine(S.saveWhy)}`;
       }
-      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">Turns calls, voice notes and recordings into text.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
     address: () =>
       mark() +
@@ -1074,31 +1074,23 @@ export function createStepsUI(ctx) {
                 step: "sources",
                 title: "Connect your sources",
               }
-            : transcriptionNeeded
+            : state.hasBackup !== true
               ? {
-                  actionLabel: "Set up voice",
+                  actionLabel: "Set up backup",
                   detail:
-                    "Choose how Life transcribes recordings from your pendant.",
-                  step: "langs",
-                  title: "Set up voice transcription",
+                    "Keep an encrypted nightly copy in OneDrive or Google Drive.",
+                  step: "backup",
+                  title: "Turn on encrypted backup",
                 }
-              : state.hasBackup !== true
+              : state.web?.canChange === true &&
+                  (state.web.pendingName ?? "") === ""
                 ? {
-                    actionLabel: "Set up backup",
-                    detail:
-                      "Keep an encrypted nightly copy in OneDrive or Google Drive.",
-                    step: "backup",
-                    title: "Turn on encrypted backup",
+                    actionLabel: "Web address",
+                    detail: "Keep your random address, or rename it once.",
+                    step: "address",
+                    title: "Choose a custom web address",
                   }
-                : state.web?.canChange === true &&
-                    (state.web.pendingName ?? "") === ""
-                  ? {
-                      actionLabel: "Web address",
-                      detail: "Keep your random address, or rename it once.",
-                      step: "address",
-                      title: "Choose a custom web address",
-                    }
-                  : null;
+                : null;
       const heading = isPaired ? "You’re connected" : "Almost ready";
       const lead = isPaired
         ? "Life is running on this PC. Go on with your iPhone."

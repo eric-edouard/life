@@ -3,7 +3,7 @@ import LifeWire
 
 /// One line of All settings and of a search: a setting, or a page with no setting of its own.
 struct SettingsFind: Identifiable {
-    enum Target: Hashable { case setting(String), path(SettingsPath), computerScreen }
+    enum Target: Hashable { case setting(String), path(SettingsPath), computerScreen, pairPendant }
 
     var id: Target { target }
     let title: String
@@ -82,24 +82,60 @@ struct SettingsFind: Identifiable {
 
     static func pages(of area: SettingsArea) -> [SettingsFind] { pages.filter { $0.detail == area.title } }
 
+    /// Pendant-only pages excluded when the owner has chosen "No pendant".
+    private static let pendantOnlyPaths: Set<SettingsPath> = [
+        .more(.pendant), .voiceRecognition, .lightGuide, .ownerVoice,
+    ]
+
+    private static let addPendant = SettingsFind(
+        title: "Add a pendant", detail: nil, target: .pairPendant, also: ["Pendant", "Omi", "Limitless"])
+
     /// Everything Settings holds, A to Z. Developer's settings show once Developer is on; `includesDeveloper` finds
     /// them anyway.
-    static func all(in view: SettingsView?, includesDeveloper: Bool) -> [SettingsFind] {
-        let settings = (view?.settings ?? []).filter { isVisibleSetting($0, view: view) }.compactMap {
+    static func all(
+        in view: SettingsView?, includesDeveloper: Bool, pendantState: PendantState? = nil
+    ) -> [SettingsFind] {
+        let state = pendantState ?? (view?.phone.hasNoPendant == true ? .absent : .paired)
+        let hasPendant = state != .absent
+        let settings = (view?.settings ?? []).filter {
+            $0.key != "phone.noPendant" && $0.isVisible(hasPendant: hasPendant)
+        }.compactMap {
             setting -> SettingsFind? in
             let home = SettingsMap.home(of: setting.key, in: setting.section)
             guard home != .developer || includesDeveloper else { return nil }
+            let detail: String
+            if home == .developer {
+                detail = "Developer"
+            } else if !hasPendant && home.area == .pendant {
+                detail = SettingsArea.computer.title
+            } else {
+                detail = home.area.title
+            }
             return SettingsFind(
-                title: setting.label, detail: home == .developer ? "Developer" : home.area.title,
+                title: setting.label, detail: detail,
                 target: .setting(setting.key))
         }
-        return (settings + pages).sorted {
+        let visiblePages: [SettingsFind] =
+            hasPendant
+            ? pages
+            : pages.compactMap { item in
+                if case .path(let path) = item.target, pendantOnlyPaths.contains(path) { return nil }
+                if case .path(.area(.security)) = item.target {
+                    return SettingsFind(
+                        title: item.title, detail: item.detail, target: item.target,
+                        also: ["Face ID", "Unlock", "Logins"])
+                }
+                return item
+            } + [addPendant]
+        return (settings + visiblePages).sorted {
             $0.sortWords.localizedCaseInsensitiveCompare($1.sortWords) == .orderedAscending
         }
     }
 
-    static func matches(_ words: String, in view: SettingsView?) -> [SettingsFind] {
-        all(in: view, includesDeveloper: true).filter { item in
+    static func matches(
+        _ words: String, in view: SettingsView?, pendantState: PendantState? = nil
+    ) -> [SettingsFind] {
+        all(in: view, includesDeveloper: true, pendantState: pendantState).filter { item in
             if case .setting(let key) = item.target, view?.setting(key)?.matches(words) == true { return true }
             return ([item.title] + item.also).contains { $0.localizedCaseInsensitiveContains(words) }
         }

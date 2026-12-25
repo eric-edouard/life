@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import com.ericedouard.life.App
+import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.settings.privacy.connectedAppsLine
 import com.ericedouard.life.signin.PhoneBiometry
 import com.ericedouard.life.ui.Pill
@@ -236,8 +238,10 @@ internal fun SecurityArea(app: App) {
             1 -> "1 on this phone"
             else -> "$count on this phone"
         }
-        view.listed.firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
-            SettingEditorOf(app, view, setting, isNamed = true)
+        if (pendantState(app) == PendantState.Paired) {
+            view.listed.firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
+                SettingEditorOf(app, view, setting, isNamed = true)
+            }
         }
         SettingsRow("Unlock from phone", unlockDetail) { app.pages.open(UnlockPage) }
         SettingsRow(app, SettingsPath.Vault, "Saved logins", savedLoginsDetail)

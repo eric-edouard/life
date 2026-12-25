@@ -33,6 +33,8 @@ export const ASSIGNMENT_RESUMED = "assignment.resumed";
 export const MATTER_WOKE_EVENT = "matter.woke";
 /** Event name for an inbound peer ask routed to the reserved `"peers"` agent (`agent-service/peer-inbox.ts`). */
 export const PEER_ASK_EVENT = "peer.ask";
+/** Event name for an inbound peer reply waking the open assignment that asked (`agent-service/peer-inbox.ts`). */
+export const PEER_REPLY_EVENT = "peer.reply";
 
 interface WakePolicy {
   /**
@@ -89,6 +91,7 @@ const WAKE_POLICY = {
   // At once, but no word of his.
   [OWNER_DAY_STARTED]: { ...FOLLOW_THROUGH, cause: "event" },
   [PEER_ASK_EVENT]: { ...FOLLOW_THROUGH, cause: "event" },
+  [PEER_REPLY_EVENT]: { ...FOLLOW_THROUGH, cause: "event" },
   [WORK_REPORTED]: { ...FOLLOW_THROUGH, cause: "event" },
   [OWNER_REQUEST_ANSWERED]: { ...HIS_ANSWER, actedAt: "answer" },
   [OWNER_REQUEST_REVISION_ASKED]: { ...HIS_ANSWER, actedAt: "revision" },

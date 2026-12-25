@@ -156,12 +156,12 @@ struct PlacePage: View {
 
     private var lead: String {
         if !isLit, onboarding.wasNotAsked(.place) { return didNotAsk }
-        if isLit { return "Every conversation gets its spot on the map." }
+        if isLit { return "Life remembers where you’ve been." }
         if showsSettings { return "On the page that opens, tap Location.\nLife notices when you’re back." }
-        if isRefused { return "Life remembers what was said, not where." }
+        if isRefused { return "Life doesn’t know where you’ve been." }
         if status == .limited(.approximate), isPartial { return "Life knows the area, not the place." }
         return isPartial
-            ? "Most conversations won’t get a place."
+            ? "Some places will be missing."
             : "iPhone asks twice. “Always” keeps it\nworking while Life is closed."
     }
 

@@ -93,7 +93,7 @@ for (const [n, day, first, second] of [
   [1, "2026-10-19", "pendant", "computer"],
   [2, "2026-10-20", "computer", "pendant"],
 ] as const) {
-  test(`a call both recorded is one conversation and one ask, the ${first} first`, async () => {
+  test(`a call both recorded is one conversation and never wakes from the computer side, the ${first} first`, async () => {
     const server = voiceServer({
       [`/transcription-jobs/jm-${n}/transcript`]: words([
         "Can you send me the keys tomorrow?",
@@ -107,18 +107,21 @@ for (const [n, day, first, second] of [
     const asked = () =>
       readTasks().filter((t) => JSON.stringify(t).includes(day)).length;
     const now = Date.parse(call.iso(90));
+    // Computer-call turns never trigger "Hey Life"; if the Pendant arrived before the computer covered it, that one ask stands.
+    const expectedAsks = first === "pendant" ? 1 : 0;
     try {
       for (const side of [first, second]) {
         apply(store, call[side].page, call.iso(62));
         await hear(store, call[side].c, "", now);
-        expect(asked()).toBe(1);
+        expect(asked()).toBe(expectedAsks);
       }
       // Heard again whole, as after a restart.
       await hear(store, call.pendant.c, "", now);
       await hear(store, call.computer.c, "", now);
-      expect(asked()).toBe(1);
-      // His phone marked the Pendant's wake: the computer's ask of the same words answers it, no refusal beside it.
-      endSilentMarkedWakes(store, new Map(), now + 300 * SECOND);
+      expect(asked()).toBe(expectedAsks);
+      if (first === "pendant") {
+        endSilentMarkedWakes(store, new Map(), now + 300 * SECOND);
+      }
       expect(readAskForRef(`wake:jp-${n}`)).toBeUndefined();
 
       expect([...liveConversations(store)]).toEqual([call.computer.c]);
@@ -133,18 +136,67 @@ for (const [n, day, first, second] of [
           r.turns,
         ])
       ).toEqual([[call.computer.c, 3]]);
-      // One unit, so one reading, so each promise once; it holds the wake whichever recording was asked.
+      // One unit, so one reading, so each promise once; computer calls carry no wake marks.
       const { built } = await voiceUnits(store, new Date(0), await loadTruth());
       expect(built.map((b) => [b.unit.key, b.unit.stats.items])).toEqual([
         [call.computer.c, 3],
       ]);
-      expect(built[0]?.unit.marked).toHaveLength(1);
+      expect(built[0]?.unit.marked ?? []).toHaveLength(0);
     } finally {
       store.close();
       server.close();
     }
   });
 }
+
+test("computer calls never trigger Hey Life wakes or speaker-not-identified refusals", async () => {
+  const day = "2026-10-24";
+  const server = voiceServer({
+    "/transcription-jobs/jm-6/transcript": words([
+      WAKE,
+      "Hey Life, check my calendar",
+    ]),
+  });
+  const call = callOn(day, 6);
+  const store = voiceStore();
+  const now = Date.parse(call.iso(600));
+  try {
+    apply(
+      store,
+      pageFixture({
+        conversations: call.computer.page.conversations,
+        jobs: call.computer.page.jobs,
+        turns: [
+          {
+            ...turnFixture(
+              0,
+              call.iso(10),
+              "p-me",
+              "Me",
+              call.computer.c,
+              true
+            ),
+            endAt: call.iso(15),
+            jobId: "jm-6",
+          },
+          {
+            ...turnFixture(1, call.iso(20), null, null, call.computer.c, false),
+            endAt: call.iso(25),
+            jobId: "jm-6",
+          },
+        ],
+      }),
+      call.iso(62)
+    );
+    await hear(store, call.computer.c, "", now);
+    expect(
+      readTasks().filter((t) => JSON.stringify(t).includes(day))
+    ).toHaveLength(0);
+  } finally {
+    store.close();
+    server.close();
+  }
+});
 
 test("what the Pendant alone heard stays: before the call, and a source with no words near it", () => {
   const call = callOn("2026-10-21", 3);
