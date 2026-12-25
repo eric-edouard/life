@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
@@ -37,6 +38,8 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
@@ -202,6 +205,13 @@ internal fun GroupedThreadRequestRow(
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
                     onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
+                    onToast = app.toasts::say,
+                    onSignInNetwork = { net ->
+                        app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
+                    },
+                    draftEdits = app.draftEdits,
+                    onCommitEdit = { app.commitDraftEdit() },
+                    dictationHost = app.dictationHost,
                     onLocalActivityChanged = { active -> hasLocalState = active },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy) {

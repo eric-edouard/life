@@ -34,6 +34,50 @@ class DictationV1cTest {
         assertFalse(chatA.disarmsPendingSend(chatB))
     }
 
+    @Test fun hostRestorePendingRecoverySurfacesThreadClipWithoutAutoUpload() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val recovery = DictationRecoveryStore(temp.newFolder("v1c-restore"))
+            val now = System.currentTimeMillis()
+            val other = recovery.begin("chat:other", now - 1_000L, id = "rec-other")
+            other.pcmFile.writeBytes(byteArrayOf(9, 8, 7))
+            val threadRec = recovery.begin("thread", now, id = "rec-thread")
+            threadRec.pcmFile.writeBytes(byteArrayOf(1, 2, 3, 4))
+
+            var uploads = 0
+            val engine = Dictation(
+                scope = scope,
+                begin = { error("should not start recording") },
+                transcribe = { uploads++; Dictation.Written("Should not run", isUnsure = false) },
+                isPermissionRefused = { false },
+                recoveryStore = recovery,
+                sampleEveryMs = Long.MAX_VALUE,
+            )
+            val host = DictationHost(engine, scope)
+
+            assertFalse(host.restorePendingRecovery(recovery, target = "missing"))
+            // Reconnecting while focused in a non-thread composer never attaches a "thread" clip there.
+            val chat = ComposerOwner.Chat("chat:a")
+            host.focus(chat, recoveryTarget = "chat:a", destination = "chat:a")
+            assertFalse(host.restorePendingRecovery(recovery, target = "thread"))
+            assertNull(engine.state.value.activeRecoveryId)
+            host.leave(chat)
+
+            assertTrue(host.restorePendingRecovery(recovery, target = "thread"))
+            assertEquals("rec-thread", engine.state.value.activeRecoveryId)
+            assertEquals(Dictation.Phase.Rest, engine.state.value.phase)
+            val problem = engine.state.value.problem as Dictation.Problem.NotWrittenRetry
+            assertEquals(listOf<Byte>(1, 2, 3, 4), problem.audio.toList())
+            assertEquals(0, uploads)
+
+            // Subsequent restore does not overwrite an existing problem.
+            assertFalse(host.restorePendingRecovery(recovery, target = "chat:other"))
+            assertEquals("rec-thread", engine.state.value.activeRecoveryId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun hostFocusSuspendsAcrossChatsAndLeaveOnlyClearsCurrentOwner() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

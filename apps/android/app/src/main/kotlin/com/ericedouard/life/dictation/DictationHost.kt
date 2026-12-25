@@ -59,6 +59,21 @@ class DictationHost(
         dictation.liveDestination = { restored.destination }
     }
 
+    /** Surfaces unlanded recovery audio for [id] without ever auto-uploading it. */
+    fun restorePendingRecovery(id: String, pcm: ByteArray, target: String = defaultEntry.recoveryTarget) {
+        if (target == defaultEntry.recoveryTarget && _owner.value != ComposerOwner.Thread) return
+        dictation.restorePendingRecovery(id, pcm)
+    }
+
+    /** Surfaces the newest unlanded recovery clip for [target] from disk (never auto-uploading it). */
+    fun restorePendingRecovery(recoveryStore: DictationRecoveryStore, target: String = defaultEntry.recoveryTarget): Boolean {
+        if (target == defaultEntry.recoveryTarget && _owner.value != ComposerOwner.Thread) return false
+        val pending = recoveryStore.latestPending(target) ?: return false
+        val pcm = runCatching { recoveryStore.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return false
+        dictation.restorePendingRecovery(pending.id, pcm)
+        return dictation.state.value.activeRecoveryId == pending.id
+    }
+
     /** Pairing ended or switched: stops dictation, wipes recovery audio, resets incremental uploader, resets owner. */
     fun onPairingChanged() {
         stack.clear()
