@@ -99,12 +99,16 @@ function formatRpcError(error: unknown): string {
   return typeof error === "string" ? error : JSON.stringify(error);
 }
 
+const MAX_STDOUT_BUFFER = 16 * 1024 * 1024;
+
 class PluginProcess implements SubprocessHandle {
   private readonly cmd: string[];
   private readonly cwd: string;
   private readonly defaultTimeoutMs: number;
   private readonly env: Record<string, string | undefined>;
   private readonly id: string;
+  private readonly initParams: unknown;
+  private initPromise: Promise<unknown> | null = null;
   private closed = false;
   private nextId = 1;
   private readonly pending = new Map<number, PendingCall>();
@@ -115,13 +119,15 @@ class PluginProcess implements SubprocessHandle {
     cmd: string[],
     cwd: string,
     env: Record<string, string | undefined>,
-    defaultTimeoutMs: number
+    defaultTimeoutMs: number,
+    initParams: unknown
   ) {
     this.id = id;
     this.cmd = cmd;
     this.cwd = cwd;
     this.env = env;
     this.defaultTimeoutMs = defaultTimeoutMs;
+    this.initParams = initParams;
   }
 
   private ensureStarted(): Bun.Subprocess<"pipe", "pipe", "ignore"> {
@@ -188,6 +194,12 @@ class PluginProcess implements SubprocessHandle {
         new TextDecoderStream()
       )) {
         buffer += chunk;
+        if (buffer.length > MAX_STDOUT_BUFFER) {
+          this.killCurrent(
+            `plugin "${this.id}" exceeded ${MAX_STDOUT_BUFFER} byte stdout buffer`
+          );
+          return;
+        }
         let nl = buffer.indexOf("\n");
         while (nl !== -1) {
           this.handleLine(buffer.slice(0, nl));
@@ -203,6 +215,7 @@ class PluginProcess implements SubprocessHandle {
     } finally {
       if (this.proc === proc) {
         this.proc = null;
+        this.initPromise = null;
         this.rejectAll(new Error(`plugin "${this.id}" exited unexpectedly`));
       }
     }
@@ -220,13 +233,18 @@ class PluginProcess implements SubprocessHandle {
   private killCurrent(reason: string): void {
     const proc = this.proc;
     this.proc = null;
+    this.initPromise = null;
     this.rejectAll(new Error(reason));
     if (proc !== null) {
       killProcess(proc);
     }
   }
 
-  call(method: string, params?: unknown, timeoutMs?: number): Promise<unknown> {
+  private sendRpc(
+    method: string,
+    params?: unknown,
+    timeoutMs?: number
+  ): Promise<unknown> {
     const ms = timeoutMs ?? this.defaultTimeoutMs;
     const proc = this.ensureStarted();
     const id = this.nextId++;
@@ -264,6 +282,37 @@ class PluginProcess implements SubprocessHandle {
           );
         });
     });
+  }
+
+  initialize(timeoutMs?: number): Promise<unknown> {
+    if (
+      this.initPromise !== null &&
+      this.proc !== null &&
+      this.proc.exitCode === null
+    ) {
+      return this.initPromise;
+    }
+    const promise = this.sendRpc(
+      "initialize",
+      this.initParams,
+      timeoutMs
+    ).catch((error: unknown) => {
+      if (this.initPromise === promise) {
+        this.initPromise = null;
+      }
+      throw error;
+    });
+    this.initPromise = promise;
+    return promise;
+  }
+
+  async call(
+    method: string,
+    params?: unknown,
+    timeoutMs?: number
+  ): Promise<unknown> {
+    await this.initialize(timeoutMs);
+    return await this.sendRpc(method, params, timeoutMs);
   }
 
   close(): void {
@@ -343,14 +392,15 @@ export async function createSubprocessPlugin(
     cmd,
     realPluginDir,
     env,
-    manifest.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    manifest.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    {
+      dataDir: manifest.permissions?.dataDir === false ? null : dataDir,
+      id: manifest.id,
+    }
   );
 
   try {
-    const init = await proc.call("initialize", {
-      dataDir: manifest.permissions?.dataDir === false ? null : dataDir,
-      id: manifest.id,
-    });
+    const init = await proc.initialize();
     if (!isObject(init)) {
       throw new TypeError("plugin initialize must return an object");
     }

@@ -13,7 +13,7 @@ import {
 } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
-import { loadPlugins } from "../../plugins/loader";
+import { closePlugins, loadPlugins } from "../../plugins/loader";
 import { readMatterRowsNow } from "../matters/matter-rows";
 
 export const SCREEN_HINT_FILE = join(LIFE_STATE_DIR, "screen-words-hint.json");
@@ -85,6 +85,7 @@ const port = parentPort;
 if (port) {
   // Load owner-installed local plugins at worker boot so worker-backed search sees plugin sources.
   const pluginsReady = loadPlugins();
+  port.on("close", closePlugins);
   port.on(
     "message",
     async (

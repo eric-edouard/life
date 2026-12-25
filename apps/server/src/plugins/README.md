@@ -8,7 +8,7 @@ Each plugin lives in its own immediate subdirectory named after its `PluginId`:
 
 - `plugin.json` — manifest validated by `PluginManifest` (`contract.ts`): `{ id, name }` plus **exactly one** of:
   - `entry` — in-process ES module exporting a `LifePlugin` (`payments`, `source`) as `default` or `plugin`.
-  - `command` — out-of-process stdio JSON-RPC 2.0 command argv (e.g. `["bun", "server.mjs"]`), with optional `permissions` (`dataDir`, `network` such as `["api.example.com"]`, `secrets`) and `timeoutMs` (500–60,000 ms, default 10,000 ms).
+  - `command` — out-of-process stdio JSON-RPC 2.0 command argv (e.g. `["bun", "server.mjs"]`), with optional `permissions` (`dataDir`, informational `network` metadata such as `["api.example.com"]` — not OS-enforced, `secrets`) and `timeoutMs` (500–60,000 ms, default 10,000 ms).
 
 ## Files
 

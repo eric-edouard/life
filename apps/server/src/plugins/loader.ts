@@ -27,6 +27,7 @@ import {
 import { createSubprocessPlugin } from "./plugin-process";
 
 const activeSubprocesses = new Set<{ close: () => void }>();
+let exitHookRegistered = false;
 
 /** Cleanly terminates all spawned out-of-process plugin child processes. */
 export function closePlugins(): void {
@@ -188,6 +189,10 @@ async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
     }
     if (handle !== undefined) {
       activeSubprocesses.add(handle);
+      if (!exitHookRegistered) {
+        exitHookRegistered = true;
+        process.once("exit", closePlugins);
+      }
     }
     return plugin.id;
   } catch (error) {

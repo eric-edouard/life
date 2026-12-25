@@ -709,4 +709,88 @@ if (req.method === "initialize") {
     expect(skippedByDir.get("sub-hung")).toContain("timed out");
     expect(skippedByDir.get("sub-traversal")).toContain("escapes");
   });
+
+  test("respawns and re-initializes subprocess cleanly after a post-init crash", async () => {
+    const root = makeTempDir();
+    const flagFile = join(root, "crashed-once");
+    writePlugin(
+      root,
+      "sub-respawn",
+      {
+        command: ["bun", "server.mjs"],
+        id: "sub-respawn",
+        name: "Sub Respawn",
+        timeoutMs: 2000,
+      },
+      "server.mjs",
+      `
+import { existsSync, writeFileSync } from "node:fs";
+let initialized = false;
+const decoder = new TextDecoder();
+let buf = "";
+for await (const chunk of Bun.stdin.stream()) {
+  buf += decoder.decode(chunk, { stream: true });
+  let nl = buf.indexOf("\\n");
+  while (nl !== -1) {
+    const line = buf.slice(0, nl).trim();
+    buf = buf.slice(nl + 1);
+    nl = buf.indexOf("\\n");
+    if (!line) continue;
+    const req = JSON.parse(line);
+    if (req.method === "initialize") {
+      initialized = true;
+      console.log(JSON.stringify({
+        id: req.id,
+        jsonrpc: "2.0",
+        result: {
+          id: "sub-respawn",
+          name: "Sub Respawn",
+          payments: {
+            integration: {
+              privacy: "Local respawn test.",
+              requirements: [],
+              value: { ask: "Spent?", answer: "0." },
+            },
+          },
+        },
+      }));
+      continue;
+    }
+    if (!initialized) {
+      console.log(JSON.stringify({
+        error: { message: "not initialized" },
+        id: req.id,
+        jsonrpc: "2.0",
+      }));
+      continue;
+    }
+    if (req.method === "payments.readSync") {
+      if (!existsSync(${JSON.stringify(flagFile)})) {
+        writeFileSync(${JSON.stringify(flagFile)}, "1");
+        process.exit(1);
+      }
+      console.log(JSON.stringify({
+        id: req.id,
+        jsonrpc: "2.0",
+        result: { error: null, okAt: "2026-10-14T10:00:00Z" },
+      }));
+    }
+  }
+}
+`
+    );
+
+    expect(await loadPlugins(root)).toEqual({
+      loaded: ["sub-respawn"],
+      skipped: [],
+    });
+    setSettings({ payments: { backend: "sub-respawn" } });
+    // First call crashes the child process.
+    await expect(payments()?.readSync()).rejects.toThrow(/exited unexpectedly/);
+    // Second call lazily respawns, re-runs initialize, and succeeds.
+    expect(await payments()?.readSync()).toEqual({
+      error: null,
+      okAt: "2026-10-14T10:00:00Z",
+    });
+  });
 });
