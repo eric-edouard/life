@@ -312,4 +312,53 @@ describe("read-only power and sessions", () => {
     expect(parked?.model).toBe("custom-model");
     expect(parked?.options).toBe('[{"id":"effort","value":"high"}]');
   });
+
+  it("dead channel.* events do not bypass the stranger inferred-matter trust boundary", async () => {
+    const t = setup();
+    const { appendMatterEvent } =
+      await import("../../memory/matters/matter-writer");
+    const { MATTER_INDEX } = await import("../../memory/matters/matter-index");
+    const { MATTER_LOG } = await import("../../memory/store/memory-paths");
+    const { rmSync } = await import("node:fs");
+    const matterId = "matter_00000000c001";
+    const at = clock().toISOString();
+    appendMatterEvent({
+      at,
+      by: "model",
+      goal: "Stranger inquiry",
+      kind: "opened",
+      matterId,
+      origin: "inferred",
+      people: [],
+      primary: { at, channel: "whatsapp", ref: "stranger-chat" },
+      projects: [],
+    });
+    const id = register(t.agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where agent_id = ?",
+      [LATER, id]
+    );
+    const work = openAssignment(t.agentService, id, {
+      matter: matterId,
+      openedBy: "agent_service",
+    });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, work]
+    );
+    seeding(t.agentService.db).run(
+      "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'e1', ?, '{}', ?)",
+      [work, "channel.created", at]
+    );
+    try {
+      await wakeDue(t.agentService);
+      expect(t.fake.said).toHaveLength(0);
+    } finally {
+      rmSync(MATTER_LOG, { force: true });
+      rmSync(MATTER_INDEX, { force: true });
+    }
+  });
 });

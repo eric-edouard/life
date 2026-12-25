@@ -39,7 +39,7 @@ memory, across voice and every other source, is Life's.
 [Data architecture](data-architecture.md) follows one message through capture, memory and action.
 The stages below describe how the host builds memory over time.
 
-- **Sources** (`apps/server/src/sources/`; each reader exports its descriptor, and `apps/server/src/memory/units/sources.ts` lists them in cut order) return records (`SourceEvent`) with stable ids, so reading
+- **Sources** (`apps/server/src/sources/`; each reader exports its descriptor, and `apps/server/src/memory/units/source-registry.ts` lists them in cut order) return records (`SourceEvent`) with stable ids, so reading
   twice never duplicates anything. Each reader uses the original app, a local archive, an import or the Voice API.
 - **Units** (cut in `apps/server/src/memory/units/build-units.ts`, a voice conversation's in `voice-units.ts`, read through `gather.ts`): a conversation-day, a chat-day, a mail thread-day, a
   note-day, a repo-day. Code drops obvious noise (one-time codes, newsletters, Life's own output, mail from no one he

@@ -17,6 +17,7 @@ import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { readStylesHolding } from "./communication-styles/communication-style-read";
+import { styleTargetOfChat } from "./communication-styles/style-targets";
 import { readCorrections } from "./corrections/corrections";
 import type { DeletionLayers, HoldsDeleted } from "./corrections/deletions";
 import {
@@ -49,7 +50,7 @@ import { readSubmittedRequestsForRefs } from "./owner-requests/submitted-request
 import { readShownSituations } from "./pages/situation-parts";
 import { pagedNow } from "./people/closeness";
 import { readPeople } from "./people/read-people";
-import { lifeRefsOf } from "./refs/refs";
+import { chatRefOf, lifeRefsOf } from "./refs/refs";
 import { reindex } from "./search/index-writer";
 import { locked } from "./store/memory-lock";
 import { SITUATIONS } from "./store/memory-paths";
@@ -283,35 +284,49 @@ async function readUnitsWithWhom(
     new Map<string, string[]>()
   );
   const paged = await pagedNow(people);
-  return units.map((u) => {
-    const now = unitNow(u, people.refOf);
-    if (u.id === saved?.unit) {
+  const stylePeople = () =>
+    Promise.resolve({ paged: new Set(paged), resolve: people.resolve });
+  return Promise.all(
+    units.map(async (u) => {
+      const now = unitNow(u, people.refOf);
+      if (u.id === saved?.unit) {
+        return {
+          ...now,
+          people: [
+            ...new Set([
+              ...now.people,
+              ...saved.people.map((p) => people.refOf(p)),
+            ]),
+          ],
+        };
+      }
+      if (!isWithPeople(kindOf(u.source))) {
+        return now;
+      }
+      // A chat the makers know with no one they know (a group, a shop) is in no one's text.
+      const who = withWhom.get(conversationKeyOf(u));
+      const styleTarget =
+        kindOf(u.source) === "chat"
+          ? await styleTargetOfChat(chatRefOf(u.source, u.key), stylePeople)
+          : undefined;
+      const styled = styleTarget?.startsWith("person:") ? [styleTarget] : [];
+      const isUnsaid =
+        !who &&
+        isDirect(u.source, u.key, 0) &&
+        !u.people.some((p) => p !== OWNER);
       return {
         ...now,
         people: [
           ...new Set([
             ...now.people,
-            ...saved.people.map((p) => people.refOf(p)),
+            ...(who ?? []),
+            ...styled,
+            ...(isUnsaid ? paged : []),
           ]),
         ],
       };
-    }
-    if (!isWithPeople(kindOf(u.source))) {
-      return now;
-    }
-    // A chat the makers know with no one they know (a group, a shop) is in no one's text.
-    const who = withWhom.get(conversationKeyOf(u));
-    const isUnsaid =
-      !who &&
-      isDirect(u.source, u.key, 0) &&
-      !u.people.some((p) => p !== OWNER);
-    return {
-      ...now,
-      people: [
-        ...new Set([...now.people, ...(who ?? []), ...(isUnsaid ? paged : [])]),
-      ],
-    };
-  });
+    })
+  );
 }
 
 /** How many later days' records are shown a day's own (`dayRecords`, `earlier`), so may repeat its words; one shown only those is not followed. */

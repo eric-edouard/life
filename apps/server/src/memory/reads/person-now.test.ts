@@ -96,6 +96,7 @@ test("a row: the closer of its two levels, its last exchange, and needsYou from 
     ...base,
     lastExchangeAt: "2026-11-18T10:00:00.000Z",
     level: "regular",
+    levels: { personal: "faded", work: "regular" },
     needsYou: false,
   });
   const two = [matter(1), matter(2, { needsYou: true })];
