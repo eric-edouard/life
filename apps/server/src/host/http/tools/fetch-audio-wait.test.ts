@@ -293,34 +293,43 @@ test("mid-flight turn deletion, delayed transcript abort, and unavailable final 
     expect(preserved).toContain("transcript still in progress");
 
     // 4. Partial cut recorded during wait followed by unavailable polls must not leak the cut turn from preserved text.
-    failStore = false;
-    setTimeout(() => {
-      appendJsonl(CORRECTIONS, Correction, [
-        {
-          at: "2026-12-24T10:15:03.000Z",
-          cuts: [
-            {
-              digest: "0123456789abcdef",
-              from: 0,
-              ref: "job-1:1@2026-12-24T10:12:00.000Z",
-              to: 10,
-            },
-          ],
-          kind: "deleted",
-          oldHashes: [],
-          refs: [],
-          said: "0123456789abcdef",
-          schemaVersion: 1,
-          shown: [],
-          withSources: false,
-        },
-      ]);
-      failStore = true;
-    }, 10);
-    const afterCut = await readFetch("conv-turn-del", 0, 10, open, {
-      pollMs: 15,
-      waitSeconds: 0.08,
+    let cutPollCount = 0;
+    let cutApplied = false;
+    const openAfterCut = () => {
+      cutPollCount += 1;
+      if (cutPollCount === 1) {
+        return openStore();
+      }
+      if (!cutApplied) {
+        cutApplied = true;
+        appendJsonl(CORRECTIONS, Correction, [
+          {
+            at: "2026-12-24T10:15:03.000Z",
+            cuts: [
+              {
+                digest: "0123456789abcdef",
+                from: 0,
+                ref: "job-1:1@2026-12-24T10:12:00.000Z",
+                to: 10,
+              },
+            ],
+            kind: "deleted",
+            oldHashes: [],
+            refs: [],
+            said: "0123456789abcdef",
+            schemaVersion: 1,
+            shown: [],
+            withSources: false,
+          },
+        ]);
+      }
+      throw new Error("transient store unavailable");
+    };
+    const afterCut = await readFetch("conv-turn-del", 0, 10, openAfterCut, {
+      pollMs: 10,
+      waitSeconds: 0.25,
     });
+    expect(cutApplied).toBe(true);
     expect(afterCut).not.toContain("Turn one kept");
   } finally {
     server.close();
