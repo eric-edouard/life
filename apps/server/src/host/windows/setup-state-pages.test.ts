@@ -632,3 +632,86 @@ test("A picked name ticks each stage as it passes, and his earlier pick is asked
   ).toEqual([0, 1, 2]);
   expect(drawn.at(-1)).toContain("It finishes by itself");
 });
+
+test("Windows setup power toggle uses brand .switch and option lists use role=radiogroup", async () => {
+  const prev = {
+    folders: S.folders,
+    ints: S.ints,
+    keepsAwake: S.keepsAwake,
+  };
+  try {
+    S.keepsAwake = true;
+    const youOn = createStepsUI({ S }).you();
+    expect(youOn).toContain(
+      'class="switch" role="switch" aria-checked="true" data-never-sleep'
+    );
+    expect(youOn).not.toContain('type="checkbox" data-never-sleep');
+
+    S.keepsAwake = false;
+    const youOff = createStepsUI({ S }).you();
+    expect(youOff).toContain(
+      'class="switch" role="switch" aria-checked="false" data-never-sleep'
+    );
+
+    S.folders = [
+      { name: "OneDrive", path: "C:\\Users\\test\\OneDrive" },
+      { name: "Google Drive", path: "C:\\Users\\test\\Google Drive" },
+    ];
+    const backupHtml = createStepsUI({
+      S,
+      provider: () => "OneDrive",
+    }).backup();
+    expect(backupHtml).toContain('<div class="opts" role="radiogroup"');
+    expect(backupHtml).toContain('role="radio"');
+
+    const farHtml = createStepsUI({
+      S,
+      aiIntegration: () => ({
+        howFarBack: {
+          choices: [
+            { from: "2026-12-01", hours: 2, label: "1 month" },
+            { from: "2026-06-01", hours: 10, label: "6 months" },
+          ],
+        },
+        name: "Claude",
+      }),
+      hasEnabledSources: () => true,
+      picked: () => ({ from: "2026-12-01" }),
+    }).far();
+    expect(farHtml).toContain('<div class="opts" role="radiogroup"');
+    expect(farHtml).toContain('role="radio"');
+
+    const css = await Bun.file(
+      new URL("setup/setup.css", import.meta.url)
+    ).text();
+    expect(css).toContain(
+      'font-family: "Segoe UI", system-ui, -apple-system, sans-serif;'
+    );
+    expect(css).toMatch(
+      /h1,\s*h2,\s*\.q,\s*\.count\s*\{\s*font-family:\s*var\(--sans\);/u
+    );
+    expect(css).toContain("light-dark(var(--paper), var(--fg))");
+    for (const selector of [
+      ".go:hover",
+      ".go:active",
+      ".back:hover",
+      ".back:active",
+      ".chip:hover",
+      ".chip:active",
+      ".opt:hover",
+      ".opt:active",
+      ".val:hover",
+      ".val:active",
+      "button.irow:hover",
+      "button.irow:active",
+      ".play:hover",
+      ".play:active",
+    ]) {
+      expect(css).toContain(selector);
+    }
+  } finally {
+    S.folders = prev.folders;
+    S.ints = prev.ints;
+    S.keepsAwake = prev.keepsAwake;
+  }
+});

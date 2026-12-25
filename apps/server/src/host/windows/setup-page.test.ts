@@ -3792,3 +3792,203 @@ test.skipIf(!browser)(
   },
   25_000
 );
+
+test.skipIf(!browser)(
+  "Setup focuses h2.q on step entry, submits inputs on Enter, toggles brand .switch, and navigates radiogroups with arrow keys",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await newSetupPage(browser);
+    const originSaves: string[][] = [];
+    try {
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { phonePaired: false, started: false } })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({
+          json: {
+            host: { screenOnPhone: false },
+            screen: { remembersWords: false },
+            voice: { listensToCalls: false },
+          },
+        })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({
+          json: [
+            {
+              group: "sources",
+              id: "google",
+              name: "Google",
+              state: "working",
+            },
+            {
+              howFarBack: {
+                choices: [
+                  {
+                    from: "2026-12-01",
+                    hours: 2,
+                    label: "1 month",
+                    pick: true,
+                  },
+                  { from: "2026-06-01", hours: 10, label: "6 months" },
+                  { from: "2025-12-01", hours: 24, label: "1 year" },
+                ],
+              },
+              id: "ai",
+              name: "Claude",
+              state: "working",
+            },
+          ],
+        })
+      );
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        if (body?.args[0] === "computer") {
+          await route.fulfill({
+            body: `${JSON.stringify({
+              capable: true,
+              line: "Windows PC",
+              suggestedName: "Sam Rivera",
+            })}\nexit: 0\n`,
+            contentType: "text/plain",
+          });
+          return;
+        }
+        if (
+          body?.args[0] === "settings" &&
+          body.args[1] === "set" &&
+          body.args[2] === "connector.origin"
+        ) {
+          originSaves.push(body.args);
+        }
+        await route.fulfill({
+          body: "{}\nexit: 0\n",
+          contentType: "text/plain",
+        });
+      });
+
+      await page.goto(setup.url);
+      await page.locator("h2.q", { hasText: "Welcome to Life" }).waitFor();
+      // Step entry focuses h2.q with tabindex="-1" and applies DM Sans to h2.q vs system sans to body.
+      const entryInfo = await page.evaluate(() => ({
+        activeClass: document.activeElement?.className,
+        activeTabIndex: document.activeElement?.getAttribute("tabindex"),
+        activeTag: document.activeElement?.tagName,
+        bodyFont: getComputedStyle(document.body).fontFamily,
+        headingFont: getComputedStyle(
+          document.querySelector("h2.q") ?? document.body
+        ).fontFamily,
+      }));
+      expect(entryInfo.activeTag).toBe("H2");
+      expect(entryInfo.activeClass).toContain("q");
+      expect(entryInfo.activeTabIndex).toBe("-1");
+      expect(entryInfo.bodyFont).not.toContain("DM Sans");
+      expect(entryInfo.headingFont).toContain("DM Sans");
+
+      // Advance to You step: heading gets focus, power toggle is a brand .switch.
+      await page.locator("#go", { hasText: "Start" }).click();
+      await page
+        .locator("h2.q", { hasText: "Find anything you saw" })
+        .waitFor();
+      expect(
+        await page.evaluate(() => document.activeElement?.textContent)
+      ).toBe("Find anything you saw");
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page.locator("h2.q", { hasText: "Remember your calls" }).waitFor();
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page
+        .locator("h2.q", { hasText: "Use this computer from your phone" })
+        .waitFor();
+      await page.locator("#skip", { hasText: "Not now" }).click();
+      await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
+      expect(
+        await page.evaluate(() => document.activeElement?.textContent)
+      ).toBe("Is this you?");
+
+      const sw = page.locator('[data-never-sleep][role="switch"].switch');
+      expect(await sw.getAttribute("aria-checked")).toBe("true");
+      await sw.click();
+      expect(await sw.getAttribute("aria-checked")).toBe("false");
+
+      // Pressing Enter in #name submits the step cleanly and lands on AI step with h2.q focused.
+      await page.locator("#name").focus();
+      await page.keyboard.press("Enter");
+      await page
+        .locator("h2.q", { hasText: "Which AI should Life use for memory?" })
+        .waitFor();
+      expect(
+        await page.evaluate(() => document.activeElement?.textContent)
+      ).toBe("Which AI should Life use for memory?");
+
+      // Radiogroup arrow navigation on How far back step.
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { phonePaired: false, started: true } })
+      );
+      await page.evaluate(() => {
+        sessionStorage.setItem("step", "far");
+        sessionStorage.setItem("explicitStep", "far");
+      });
+      await page.reload();
+      await page
+        .locator("h2.q", { hasText: "How far back should Life read?" })
+        .waitFor();
+      const radios = page.locator('[role="radiogroup"] .opt[role="radio"]');
+      expect(await radios.count()).toBe(3);
+      await radios.nth(0).focus();
+      expect(await radios.nth(0).getAttribute("aria-checked")).toBe("true");
+
+      await page.keyboard.press("ArrowDown");
+      expect(await radios.nth(1).getAttribute("aria-checked")).toBe("true");
+      expect(
+        await page.evaluate(() =>
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement.dataset.far
+            : undefined
+        )
+      ).toBe("2026-06-01");
+
+      await page.keyboard.press("ArrowRight");
+      expect(await radios.nth(2).getAttribute("aria-checked")).toBe("true");
+
+      await page.keyboard.press("ArrowDown");
+      expect(await radios.nth(0).getAttribute("aria-checked")).toBe("true");
+
+      await page.keyboard.press("ArrowUp");
+      expect(await radios.nth(2).getAttribute("aria-checked")).toBe("true");
+
+      // Enter in #origin on Pair step submits [data-save-origin] once.
+      await page.route("**/app", (route) =>
+        route.fulfill({
+          json: {
+            phonePairProblem: "Set your custom HTTPS tunnel address.",
+            phonePaired: false,
+            started: true,
+          },
+        })
+      );
+      await page.evaluate(() => {
+        sessionStorage.setItem("step", "pair");
+        sessionStorage.setItem("explicitStep", "pair");
+      });
+      await page.reload();
+      await page.locator("#origin").waitFor();
+      await page.locator("#origin").fill("https://life.example.com");
+      await page.keyboard.press("Enter");
+      await until(() => originSaves.length === 1);
+      expect(originSaves).toEqual([
+        [
+          "settings",
+          "set",
+          "connector.origin",
+          JSON.stringify("https://life.example.com"),
+          "--setup",
+        ],
+      ]);
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
