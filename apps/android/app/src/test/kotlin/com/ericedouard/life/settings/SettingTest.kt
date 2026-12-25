@@ -50,7 +50,7 @@ class SettingTest {
         val waits = wireSettings().settings.filter { it.notYet != null }
         assertEquals(
             setOf(
-                "voice.heyLife", "voice.heyLifeThreshold", "voice.heyLifeTranscriber",
+                "voice.heyLifeTranscriber",
                 "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
                 "phone.composerScreenCapture",
             ),

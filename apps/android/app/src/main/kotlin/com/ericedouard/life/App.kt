@@ -217,6 +217,22 @@ class App(application: Application) : AndroidViewModel(application) {
             lastHomeThreadRead.value = Triple(pairingId, page, now)
         }
         val inFront = pages.isThreadInFront && !setup.isShowing
+        store.isThreadVisible = thread.isInFront && inFront
+        val wakeUpdates = page.entries.mapNotNull { entry ->
+            val ws = entry.wakeStart ?: return@mapNotNull null
+            val step = entry.progress?.let { listOf(it.verb, it.what).filter(String::isNotBlank).joinToString(" ").ifEmpty { null } }
+            com.ericedouard.life.heylife.HeyLifeThreadUpdate(
+                wakeStartMs = ws.toEpochMilli(),
+                entry = entry.id,
+                answer = entry.answer,
+                error = entry.error,
+                canContinue = entry.canContinue,
+                step = step,
+            )
+        }
+        if (wakeUpdates.isNotEmpty()) {
+            store.syncHeyLifeEntries(wakeUpdates, store.currentVoicePairingId())
+        }
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
             if (inFront) {

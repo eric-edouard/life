@@ -35,7 +35,23 @@ import com.ericedouard.life.dictation.ComposerUpload
 import com.ericedouard.life.dictation.DictationAPI
 import com.ericedouard.life.dictation.DictationCapture
 import com.ericedouard.life.dictation.DictationRecoveryStore
+import com.ericedouard.life.dictation.OggOpusWriter
 import com.ericedouard.life.files.PhoneFiles
+import com.ericedouard.life.heylife.HeyLifeAPI
+import com.ericedouard.life.heylife.HeyLifeAudioWindow
+import com.ericedouard.life.heylife.HeyLifeCheckMode
+import com.ericedouard.life.heylife.HeyLifeCues
+import com.ericedouard.life.heylife.HeyLifeLiveCoordinator
+import com.ericedouard.life.heylife.HeyLifeSendOutcome
+import com.ericedouard.life.heylife.HeyLifeSession
+import com.ericedouard.life.heylife.HeyLifeThreadUpdate
+import com.ericedouard.life.heylife.LiveOpusPacket
+import com.ericedouard.life.heylife.QuietInterval
+import com.ericedouard.life.heylife.hasExcessiveLossOrRestart
+import com.ericedouard.life.heylife.isHeyLifeRangeQuiet
+import com.ericedouard.life.thread.AskCode
+import com.ericedouard.life.thread.AskResult
+import com.ericedouard.life.thread.MainSessionLine
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.FixStore
@@ -46,6 +62,7 @@ import com.ericedouard.life.onboarding.SetupStore
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.CopyFailure
+import com.ericedouard.life.pendant.LimitlessPage
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
 import com.ericedouard.life.pendant.PendantLink
@@ -134,9 +151,19 @@ import com.ericedouard.life.voice.RecordingPlayCoordinator
 import com.ericedouard.life.voice.RecordingsAPI
 import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
 import com.ericedouard.life.wake.HeyLifeDetector
+import com.ericedouard.life.wake.WakeAudioPage
 import com.ericedouard.life.wake.WakeModelAPI
 import com.ericedouard.life.wake.WakeModelCache
 import com.ericedouard.life.wake.WakeModelDownload
+import android.media.MediaCodec
+import android.media.MediaFormat
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.time.Instant
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.floatOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -196,6 +223,7 @@ class Store(private val context: Context) {
         runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
         clearWakeDetector()
+        clearHeyLife()
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -244,6 +272,13 @@ class Store(private val context: Context) {
                 WatchRelay.recordingForContext(context, status, chosen != null, isSyncOn, phone)
             }.distinctUntilChanged().collect { watchRelay.updateRecording(it) }
         }
+        scope.launch(Dispatchers.Default) {
+            pendant.status.collect { status ->
+                if (wakeDetectorOrNull != null || status.link.isUp) {
+                    wakeDetector.setConnected(status.link.isUp)
+                }
+            }
+        }
     }
 
     val settingsModel by lazy {
@@ -257,6 +292,7 @@ class Store(private val context: Context) {
                 diagnosticConsent.update(isDiagnosticsOn = diagnosticsOn, isAnalyticsOn = analyticsOn)
                 pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
                 if (diagnosticsOn || analyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
+                syncHeyLifeSettings(view)
             },
             beforeRead = { unlockStore.beginRead() },
             afterRead = { view, token -> unlockStore.read(view, token as? UnlockStore.ReadToken) },
@@ -423,6 +459,25 @@ class Store(private val context: Context) {
         runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
         clearWakeDetector()
+        clearHeyLife()
+    }
+
+    internal fun clearHeyLife() {
+        synchronized(liveOpusPackets) { liveOpusPackets.clear() }
+        releaseOpusDecoder()
+        scope.launch(Dispatchers.Main.immediate) {
+            heyLifeOrNull?.onPairingChanged(currentVoicePairingId())
+        }
+    }
+
+    private fun syncHeyLifeSettings(view: com.ericedouard.life.settings.SettingsView) {
+        val enabled = (view.setting(SettingsMap.HEY_LIFE)?.let(settingsModel::shown) as? JsonPrimitive)?.booleanOrNull == true
+        val threshold = (view.setting("voice.heyLifeThreshold")?.let(settingsModel::shown) as? JsonPrimitive)?.floatOrNull
+        val checkRaw = (view.setting(SettingsMap.HEY_LIFE_CHECK)?.let(settingsModel::shown) as? JsonPrimitive)?.contentOrNull
+        val mode = HeyLifeCheckMode.of(checkRaw)
+        heyLifeCheckMode = mode
+        heyLifeOrNull?.session?.checkMode = mode
+        scope.launch(Dispatchers.IO) { wakeDetector.setEnabled(enabled, threshold) }
     }
 
     internal fun clearWakeDetector() {
@@ -495,6 +550,146 @@ class Store(private val context: Context) {
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
 
     @Volatile private var wakeDetectorOrNull: HeyLifeDetector? = null
+    @Volatile private var heyLifeOrNull: HeyLifeLiveCoordinator? = null
+    @Volatile private var heyLifeCheckMode: HeyLifeCheckMode = HeyLifeCheckMode.WAKE
+    /** Updated synchronously by `Shell` so eyes-free cues suppress tones only when the Thread is truly visible. */
+    @Volatile var isThreadVisible: Boolean = false
+    private val liveOpusPackets = ArrayDeque<LiveOpusPacket>()
+    private val opusDecoderLock = Any()
+    private var opusDecoder: MediaCodec? = null
+    private val heyLifeCues by lazy {
+        HeyLifeCues(context, scope, hapticsEnabled = { settings.phone.value.isHapticsOn != false })
+    }
+
+    /** Reconciles thread entries carrying `wakeStart` back into an active Hey Life ask (pendant batch fallback). */
+    fun syncHeyLifeEntries(entries: List<HeyLifeThreadUpdate>, activePairingId: String?) {
+        val coord = heyLifeOrNull ?: return
+        scope.launch(Dispatchers.Main.immediate) { coord.onThreadEntries(entries, activePairingId) }
+    }
+
+    /** Live "Hey Life" coordinator wired to the pendant wake detector, silence clock, live words, cues, and Thread UI. */
+    val heyLife: HeyLifeLiveCoordinator by lazy {
+        HeyLifeLiveCoordinator(
+            scope = scope,
+            session = HeyLifeSession(checkMode = heyLifeCheckMode),
+            pairingId = ::currentVoicePairingId,
+            isQuiet = { startMs, endMs ->
+                val activePairing = currentVoicePairingId()
+                val outboxEntries = runCatching { quietOutbox.all() }.getOrDefault(emptyList()).map {
+                    QuietInterval(it.pairingId, it.startMs, it.endMs)
+                }
+                isHeyLifeRangeQuiet(
+                    startMs = startMs,
+                    endMs = endMs,
+                    isPlaybackHeard = playbackOrNull?.isHeardByPendant == true,
+                    isDictating = dictationCapture.isRecording,
+                    outboxIntervals = outboxEntries,
+                    pairingId = activePairing,
+                )
+            },
+            isQuietNow = { playbackOrNull?.isHeardByPendant == true || dictationCapture.isRecording },
+            isDictating = { dictationCapture.isRecording },
+            isOnMainScreen = { isThreadVisible },
+            audioWindow = { startAfterMs, throughMs ->
+                kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    encodeHeyLifeWindow(startAfterMs, throughMs)
+                }
+            },
+            fetchWords = { window ->
+                val active = pairing.pairing ?: return@HeyLifeLiveCoordinator null
+                HeyLifeAPI(active, macLink.client(active.macLink)).words(
+                    window.ogg,
+                    Instant.ofEpochMilli(window.fromMs),
+                    Instant.ofEpochMilli(window.toMs),
+                    isContinuation = window.isContinuation,
+                )
+            },
+            fetchRequestEnd = { lines ->
+                val activeApi = api() ?: return@HeyLifeLiveCoordinator null
+                HeyLifeAPI.readRequestEnd(activeApi, lines)
+            },
+            fetchVerified = { window ->
+                val active = pairing.pairing ?: throw com.ericedouard.life.heylife.HeyLifeServerError(503, "held", "Unpaired")
+                HeyLifeAPI(active, macLink.client(active.macLink)).verifiedWords(
+                    window.ogg,
+                    Instant.ofEpochMilli(window.fromMs),
+                    Instant.ofEpochMilli(window.toMs),
+                    isContinuation = window.isContinuation,
+                )
+            },
+            sendVerified = { send, onProgress ->
+                val activeApi = api() ?: return@HeyLifeLiveCoordinator HeyLifeSendOutcome.Held("Waiting for a connection")
+                val answerKey = java.util.UUID.nameUUIDFromBytes(
+                    "hey-life-ask:${send.askId}:${send.speechStartMs}".toByteArray(Charsets.UTF_8),
+                ).toString()
+                var currentEntry: Int? = null
+                val raw = try {
+                    activeApi.askLife(
+                        AskRequest(
+                            words = send.text,
+                            wroteAt = Instant.ofEpochMilli(send.wroteAtMs),
+                            wakeStart = Instant.ofEpochMilli(send.wakeStartMs),
+                            speechStart = Instant.ofEpochMilli(send.speechStartMs),
+                            closed = if (send.isClosed) true else null,
+                            isPartlyUnconfirmed = if (send.isPartlyUnconfirmed) true else null,
+                        ),
+                        answerKey = answerKey,
+                        onLine = { line ->
+                            when (line) {
+                                is MainSessionLine.Thinking -> {
+                                    line.entry?.let {
+                                        currentEntry = it
+                                        scope.launch(Dispatchers.Main.immediate) { onProgress(HeyLifeSendOutcome.Answering(it)) }
+                                    }
+                                }
+                                is MainSessionLine.Step -> {
+                                    currentEntry?.let { entry ->
+                                        val step = listOf(line.verb, line.what).filter { it.isNotBlank() }.joinToString(" ")
+                                        scope.launch(Dispatchers.Main.immediate) { onProgress(HeyLifeSendOutcome.Answering(entry, step.ifEmpty { null })) }
+                                    }
+                                }
+                                else -> Unit
+                            }
+                        },
+                    )
+                } catch (e: LifeError) {
+                    return@HeyLifeLiveCoordinator HeyLifeSendOutcome.Held(e.message ?: "Waiting for a connection")
+                }
+                when (val result = AskResult.parse(raw)) {
+                    is AskResult.Reply -> HeyLifeSendOutcome.Answered(result.entry, result.text.lineSequence().firstOrNull()?.take(120))
+                    is AskResult.Error -> if (result.entry != null) {
+                        HeyLifeSendOutcome.EntryEnded(result.entry, result.what, canContinue = result.code == AskCode.INTERRUPTED)
+                    } else {
+                        HeyLifeSendOutcome.Held(result.what)
+                    }
+                    AskResult.Working -> HeyLifeSendOutcome.Accepted
+                }
+            },
+            cancelTurn = { wakeStartMs, wroteAtMs ->
+                val activeApi = api() ?: return@HeyLifeLiveCoordinator
+                attempt {
+                    activeApi.askLife(
+                        AskRequest(
+                            stop = true,
+                            wakeStart = Instant.ofEpochMilli(wakeStartMs),
+                            wroteAt = Instant.ofEpochMilli(wroteAtMs),
+                        ),
+                    )
+                }
+            },
+            stopTurn = { _, wakeStartMs ->
+                val activeApi = api() ?: return@HeyLifeLiveCoordinator (false to "Not paired.")
+                val raw = attempt {
+                    activeApi.askLife(AskRequest(stop = true, wakeStart = Instant.ofEpochMilli(wakeStartMs)))
+                }.getOrNull() ?: return@HeyLifeLiveCoordinator (false to "Couldn’t stop right now.")
+                val obj = runCatching { LifeAPI.json.decodeFromString<kotlinx.serialization.json.JsonObject>(raw) }.getOrNull()
+                val done = (obj?.get("done") as? JsonPrimitive)?.booleanOrNull == true
+                val why = (obj?.get("why") as? JsonPrimitive)?.contentOrNull
+                done to if (done) null else (why ?: "Couldn’t stop right now.")
+            },
+            emitCue = heyLifeCues::play,
+        ).also { heyLifeOrNull = it }
+    }
 
     /** On-device Hey Life wake-word detector (CPU-only ONNX Runtime, model from `GET /wake-model`, no backup). */
     val wakeDetector: HeyLifeDetector by lazy {
@@ -504,8 +699,230 @@ class Store(private val context: Context) {
                 val active = pairing.pairing ?: return@HeyLifeDetector WakeModelDownload.NotFound
                 WakeModelAPI(active, macLink.client(active.macLink)).download(etag)
             },
-            isQuiet = { _, _ -> playbackOrNull?.isHeardByPendant == true },
+            isQuiet = { range, _ ->
+                val activePairing = currentVoicePairingId()
+                val outboxEntries = runCatching { quietOutbox.all() }.getOrDefault(emptyList()).map {
+                    QuietInterval(it.pairingId, it.startMs, it.endMs)
+                }
+                isHeyLifeRangeQuiet(
+                    startMs = range.startMillis,
+                    endMs = range.endMillis,
+                    isPlaybackHeard = playbackOrNull?.isHeardByPendant == true,
+                    isDictating = dictationCapture.isRecording,
+                    outboxIntervals = outboxEntries,
+                    pairingId = activePairing,
+                )
+            },
+            onWakeCandidate = { startMs, endMs, _ ->
+                scope.launch(Dispatchers.Main.immediate) { heyLife.onWake(startMs, endMs) }
+            },
         ).also { wakeDetectorOrNull = it }
+    }
+
+    /** Non-blocking hook for live pendant pages: caches recent Opus packets, runs wake detection, and drives speech end. */
+    internal fun onLivePendantPage(page: LimitlessPage) {
+        val chunks = page.audioChunks()
+        if (chunks.isEmpty()) return
+        val activePairing = currentVoicePairingId() ?: return
+        val now = System.currentTimeMillis()
+        val pageOpenedAt = page.openedAt
+        val pageUptime = page.uptime
+        synchronized(liveOpusPackets) {
+            for (chunk in chunks) {
+                var packetMs = chunk.startMs
+                val chunkOffset = if (pageOpenedAt != null) maxOf(chunk.startMs - pageOpenedAt, 0L) else 0L
+                val chunkUptime = pageUptime?.let { it + chunkOffset }
+                for (packet in chunk.opusPackets) {
+                    liveOpusPackets.addLast(LiveOpusPacket(packetMs, page.boot, page.index, chunkUptime, packet))
+                    packetMs += LIVE_PACKET_MS
+                }
+            }
+            val cutoff = now - LIVE_BUFFER_MAX_MS
+            while (liveOpusPackets.isNotEmpty() && liveOpusPackets.first().startMs < cutoff) {
+                liveOpusPackets.removeFirst()
+            }
+            while (liveOpusPackets.size > LIVE_MAX_PACKETS) {
+                liveOpusPackets.removeFirst()
+            }
+        }
+        val activeAsk = heyLifeOrNull?.state?.value
+        val needsWake = wakeDetectorOrNull?.tryBeginPage() == true
+        val needsSpeech = activeAsk != null && !activeAsk.isFinal
+        if (!needsWake && !needsSpeech) return
+        scope.launch(Dispatchers.Default) {
+            val allPackets = chunks.flatMap { it.opusPackets }
+            val pcm = decodeOpusToPcm(allPackets) ?: ShortArray(0)
+            if (needsWake) {
+                wakeDetector.processAccepted(
+                    WakeAudioPage(
+                        pageIndex = page.index,
+                        deviceTimeMillis = chunks.first().startMs,
+                        packetCount = allPackets.size,
+                        receivedAtMillis = now,
+                        pcm = pcm,
+                    ),
+                )
+            }
+            if (pcm.isNotEmpty() && currentVoicePairingId() == activePairing) {
+                val durationMs = pcm.size * 1000L / 16_000L
+                val frameStartMs = chunks.first().startMs
+                val outboxEntries = runCatching { quietOutbox.all() }.getOrDefault(emptyList()).map {
+                    QuietInterval(it.pairingId, it.startMs, it.endMs)
+                }
+                val quiet = isHeyLifeRangeQuiet(
+                    startMs = frameStartMs,
+                    endMs = frameStartMs + durationMs,
+                    isPlaybackHeard = playbackOrNull?.isHeardByPendant == true,
+                    isDictating = dictationCapture.isRecording,
+                    outboxIntervals = outboxEntries,
+                    pairingId = activePairing,
+                )
+                if (!quiet) {
+                    val isVoice = pcmRms(pcm) >= LIVE_VOICE_RMS
+                    scope.launch(Dispatchers.Main.immediate) {
+                        heyLifeOrNull?.onSpeechFrame(frameStartMs, isVoice, durationMs)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun encodeHeyLifeWindow(startAfterMs: Long?, throughMs: Long?): HeyLifeAudioWindow? {
+        val ask = heyLifeOrNull?.state?.value ?: return null
+        val startCutoff = startAfterMs ?: (ask.wakeStartMs - WAKE_PREROLL_MS).coerceAtLeast(0L)
+        val snapshot = synchronized(liveOpusPackets) {
+            liveOpusPackets.filter { pkt ->
+                pkt.startMs >= startCutoff && (throughMs == null || pkt.startMs <= throughMs)
+            }
+        }
+        if (snapshot.isEmpty() || hasExcessiveLossOrRestart(snapshot, packetMs = LIVE_PACKET_MS)) return null
+        val ogg = runCatching {
+            val writer = OggOpusWriter(sampleRate = 16_000, channels = 1)
+            snapshot.forEachIndexed { idx, pkt ->
+                writer.writePacket(pkt.data, samples48k = OggOpusWriter.packetSamples48k(pkt.data), isLast = idx == snapshot.lastIndex)
+            }
+            writer.finish()
+        }.getOrNull() ?: return null
+        return HeyLifeAudioWindow(
+            ogg = ogg,
+            fromMs = snapshot.first().startMs,
+            toMs = snapshot.last().startMs + LIVE_PACKET_MS,
+            isContinuation = ask.isContinuation,
+        )
+    }
+
+    private fun releaseOpusDecoder() = synchronized(opusDecoderLock) {
+        opusDecoder?.let {
+            runCatching { it.stop() }
+            runCatching { it.release() }
+        }
+        opusDecoder = null
+    }
+
+    private fun ensureOpusDecoder(): MediaCodec {
+        opusDecoder?.let {
+            runCatching { it.flush() }.onSuccess { return it }
+            runCatching { it.stop() }
+            runCatching { it.release() }
+            opusDecoder = null
+        }
+        val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
+        val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 16_000, 1).apply {
+            val opusHead = ByteBuffer.allocate(19).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("OpusHead".encodeToByteArray())
+                put(1); put(1); putShort(0); putInt(16_000); putShort(0); put(0)
+            }.array()
+            val zeroNs = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(0L).array()
+            setByteBuffer("csd-0", ByteBuffer.wrap(opusHead))
+            setByteBuffer("csd-1", ByteBuffer.wrap(zeroNs))
+            setByteBuffer("csd-2", ByteBuffer.wrap(zeroNs))
+        }
+        codec.configure(format, null, null, 0)
+        codec.start()
+        opusDecoder = codec
+        return codec
+    }
+
+    private fun decodeOpusToPcm(packets: List<ByteArray>): ShortArray? {
+        if (packets.isEmpty()) return null
+        return synchronized(opusDecoderLock) {
+            runCatching {
+                val codec = ensureOpusDecoder()
+                val info = MediaCodec.BufferInfo()
+                val out = java.io.ByteArrayOutputStream()
+                var outRate = 16_000
+                var sent = 0
+                var eosSent = false
+                var spins = 0
+                while (spins++ < 200) {
+                    if (!eosSent) {
+                        val inIdx = codec.dequeueInputBuffer(5_000L)
+                        if (inIdx >= 0) {
+                            val buf = codec.getInputBuffer(inIdx)
+                            if (sent < packets.size && buf != null) {
+                                val pkt = packets[sent++]
+                                buf.clear()
+                                buf.put(pkt)
+                                codec.queueInputBuffer(inIdx, 0, pkt.size, sent * 20_000L, 0)
+                            } else {
+                                codec.queueInputBuffer(inIdx, 0, 0, sent * 20_000L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                eosSent = true
+                            }
+                        }
+                    }
+                    val outIdx = codec.dequeueOutputBuffer(info, 5_000L)
+                    if (outIdx >= 0) {
+                        val buf = codec.getOutputBuffer(outIdx)
+                        if (buf != null && info.size > 0) {
+                            buf.position(info.offset)
+                            buf.limit(info.offset + info.size)
+                            val bytes = ByteArray(info.size)
+                            buf.get(bytes)
+                            out.write(bytes)
+                        }
+                        codec.releaseOutputBuffer(outIdx, false)
+                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
+                    } else if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        outRate = runCatching { codec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(16_000)
+                    } else if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER && eosSent) {
+                        if (spins > packets.size + 40) break
+                    }
+                }
+                val raw = out.toByteArray()
+                val shorts = ShortArray(raw.size / 2)
+                ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(shorts)
+                downsampleTo16k(shorts, outRate)
+            }.onFailure {
+                opusDecoder?.let { c ->
+                    runCatching { c.stop() }
+                    runCatching { c.release() }
+                }
+                opusDecoder = null
+            }.getOrNull()
+        }
+    }
+
+    /** Android's `c2.android.opus.decoder` outputs 48 kHz regardless of 16 kHz `OpusHead`; average down to 16 kHz. */
+    private fun downsampleTo16k(pcm: ShortArray, sampleRate: Int): ShortArray {
+        if (sampleRate <= 16_000 || sampleRate % 16_000 != 0) return pcm
+        val factor = sampleRate / 16_000
+        val outLen = pcm.size / factor
+        return ShortArray(outLen) { i ->
+            var sum = 0
+            val base = i * factor
+            for (k in 0 until factor) sum += pcm[base + k].toInt()
+            (sum / factor).toShort()
+        }
+    }
+
+    private fun pcmRms(pcm: ShortArray): Double {
+        if (pcm.isEmpty()) return 0.0
+        var sum = 0.0
+        for (sample in pcm) {
+            val v = sample / 32768.0
+            sum += v * v
+        }
+        return kotlin.math.sqrt(sum / pcm.size)
     }
 
     /** Crash-safe dictation PCM recovery journal (`no_backup.xml` excluded), wiped on unpair. */
@@ -723,6 +1140,11 @@ class Store(private val context: Context) {
     companion object {
         const val CLIPS_DIR = "clips"
         private const val HEARTBEAT_SCHEDULE_KEY = "heartbeatSchedule"
+        private const val LIVE_PACKET_MS = 20L
+        private const val WAKE_PREROLL_MS = 500L
+        private const val LIVE_BUFFER_MAX_MS = 120_000L
+        private const val LIVE_MAX_PACKETS = 6_000
+        private const val LIVE_VOICE_RMS = 0.015
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {

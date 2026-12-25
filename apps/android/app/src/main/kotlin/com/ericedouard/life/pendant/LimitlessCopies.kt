@@ -48,6 +48,7 @@ class LimitlessCopies(
     private val watchedMillis: () -> Long,
     private val now: () -> Long = System::currentTimeMillis,
     private val waits: Waits = Waits(),
+    private val onLivePage: ((LimitlessPage) -> Unit)? = null,
 ) {
     data class Waits(
         val reply: Long = 10_000,
@@ -94,6 +95,7 @@ class LimitlessCopies(
     /** Some came since the last look. */
     private var hasNew = false
     private var filesReady = 0
+    private var isLive = false
 
     /** Returns never: it copies until the link, a copy or the phone fails. */
     suspend fun serve(device: LimitlessDevice, settled: () -> Unit): Nothing {
@@ -210,6 +212,7 @@ class LimitlessCopies(
     private suspend fun holdUntilNextLook(device: LimitlessDevice, pages: Pages): Boolean = coroutineScope {
         // Undispatched: what he asks from here on is never taken for asked during the copy.
         val look = launch(start = CoroutineStart.UNDISPATCHED) { store.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis()) }
+        isLive = true
         try {
             rest()
             while (look.isActive) {
@@ -227,6 +230,7 @@ class LimitlessCopies(
             }
             true
         } finally {
+            isLive = false
             look.cancel()
         }
     }
@@ -238,7 +242,10 @@ class LimitlessCopies(
         }
         when (val message = reply.content) {
             // Before its status said where its pages begin, one is left: it comes again.
-            is LimitlessMessage.Page -> if (pages != null) waiting += message.page
+            is LimitlessMessage.Page -> if (pages != null) {
+                waiting += message.page
+                if (isLive) onLivePage?.invoke(message.page)
+            }
             is LimitlessMessage.Status -> {
                 message.status.storage?.let { storage ->
                     if (pages != null) pages.newest = maxOf(pages.newest, storage.newest)

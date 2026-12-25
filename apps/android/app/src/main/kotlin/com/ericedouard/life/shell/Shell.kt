@@ -216,6 +216,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
     LaunchedEffect(owner, life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             app.thread.isInFront = true
+            app.store.isThreadVisible = app.pages.isThreadInFront && !app.setup.isShowing
             try {
                 launch { came() }
                 // An answer that ended changed its card.
@@ -225,8 +226,12 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                 awaitCancellation()
             } finally {
                 app.thread.isInFront = false
+                app.store.isThreadVisible = false
             }
         }
+    }
+    LaunchedEffect(app.thread.isInFront, app.pages.isThreadInFront, app.setup.isShowing) {
+        app.store.isThreadVisible = app.thread.isInFront && app.pages.isThreadInFront && !app.setup.isShowing
     }
     val network by app.store.network.network.collectAsStateWithLifecycle()
     LaunchedEffect(owner, life, app.pages.isThreadOnTop, network) {

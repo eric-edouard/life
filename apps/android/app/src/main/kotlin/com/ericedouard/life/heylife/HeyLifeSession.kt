@@ -28,6 +28,7 @@ data class HeyLifeState(
     val isContinuation: Boolean = false,
     val acceptsContinuation: Boolean = true,
     val isPartlyUnconfirmed: Boolean = false,
+    val isClosed: Boolean = false,
 ) {
     sealed interface Phase {
         data object Listening : Phase
@@ -41,6 +42,12 @@ data class HeyLifeState(
     val isBeforeEntry: Boolean get() = phase is Phase.Listening || phase is Phase.Transcribing
     val canCancel: Boolean get() = sent == null && isBeforeEntry
     val canSend: Boolean get() = sent == null && !isContinuation && !words.isNullOrBlank() && isBeforeEntry
+    val showsBanner: Boolean
+        get() = when (val p = phase) {
+            is Phase.Answered -> false
+            is Phase.Ended -> p.reason == HeyLifeEnd.TranscriptionOff || p.reason == HeyLifeEnd.NoNews
+            Phase.Listening, Phase.Transcribing, is Phase.Answering, is Phase.EntryEnded -> true
+        }
     val isFinal: Boolean
         get() = when (phase) {
             is Phase.Answered, is Phase.EntryEnded -> true
@@ -92,6 +99,9 @@ class HeyLifeSession(
     private var lastVoiceMs: Long? = null
 
     fun stopState(askId: String): HeyLifeStopState? = stopStates[askId]
+
+    /** True once at least `MIN_SPOKEN_MS` of speech has been heard on the active wake. */
+    val canEndOnSilence: Boolean get() = spokenMs >= HeyLifeState.MIN_SPOKEN_MS
 
     /** Starts or deduplicates a wake for `pairingId`. Returns the active ask state, or null when unpaired. */
     fun onWake(
@@ -151,6 +161,54 @@ class HeyLifeSession(
             return true
         }
         return false
+    }
+
+    /** Moves an active listening ask to `Transcribing` (used by the silence clock, 120 s cap, or two-preview close). */
+    fun finishListening(
+        askId: String,
+        pairingId: String?,
+        closed: Boolean = false,
+        requireMinSpoken: Boolean = false,
+    ): Boolean {
+        if (!matchesPairing(pairingId)) return false
+        val current = activeAsk(askId) ?: return false
+        if (current.phase != HeyLifeState.Phase.Listening) return false
+        if (!closed && requireMinSpoken && !canEndOnSilence) return false
+        state = current.copy(
+            phase = HeyLifeState.Phase.Transcribing,
+            acceptsContinuation = if (closed) false else current.acceptsContinuation,
+            isClosed = current.isClosed || closed,
+        )
+        return true
+    }
+
+    /** Returns an unclosed, unsent `Transcribing` ask back to `Listening` when speech resumes before verification lands. */
+    fun resumeListening(askId: String, nowMs: Long, frameMs: Long, pairingId: String?): Boolean {
+        if (!matchesPairing(pairingId)) return false
+        val current = activeAsk(askId) ?: return false
+        if (current.phase != HeyLifeState.Phase.Transcribing || current.sent != null || current.isClosed) return false
+        val cap = current.wakeStartMs + HeyLifeState.LONGEST_LISTENING_MS
+        if (nowMs >= cap) return false
+        val frameEnd = nowMs + frameMs.coerceAtLeast(0L)
+        spokenMs += frameMs.coerceAtLeast(0L)
+        lastVoiceMs = maxOf(lastVoiceMs ?: Long.MIN_VALUE, frameEnd)
+        state = current.copy(
+            phase = HeyLifeState.Phase.Listening,
+            joinsUntilMs = maxOf(current.joinsUntilMs, (frameEnd + activeJoinGapMs).coerceAtMost(cap)),
+        )
+        return true
+    }
+
+    /** Silently clears a held ask (e.g. HTTP 503 `held`) without emitting a failure cue. */
+    fun dismissHeld(askId: String, pairingId: String?): Boolean {
+        if (!matchesPairing(pairingId)) return false
+        val current = activeAsk(askId) ?: return false
+        if (current.sent != null || !current.isBeforeEntry) return false
+        state = null
+        stopStates.remove(askId)
+        spokenMs = 0L
+        lastVoiceMs = null
+        return true
     }
 
     fun onWords(askId: String, text: String, isContinuation: Boolean = false) {
