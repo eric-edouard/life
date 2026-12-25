@@ -38,6 +38,27 @@ class ToldStore(private val prefs: SharedPreferences, private val pairing: Pairi
         post(before, page, before?.newsOf(page).orEmpty())
     }
 
+    /** A pushed exchange (`read_life_conversation(pushId)`), including `#5207` `told_now` and `#5494` failure titles.
+     * Returns true when a notification was posted or the entry was already told. */
+    fun notifyPush(pairingId: String, kind: String, page: ThreadPage): Boolean = synchronized(prefs) {
+        if (pairing.load()?.pairingId != pairingId) return false
+        val before = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<Told>(it) }.getOrNull() } ?: Told()
+        val news = before.newsOfPush(kind, page) ?: return false
+        notices.post(news, alerts = true)
+        if (news.kind != "thread.heard") {
+            val entry = page.entries.firstOrNull { it.id == page.matchedEntryId }
+            val key = if (entry?.reminder != null) {
+                "${Told.RING}${entry.reminder.id}/${entry.reminder.revision}/${entry.reminder.ring}"
+            } else {
+                val id = page.matchedEntryId ?: entry?.id
+                id?.let { if (news.kind == "thread.failed") "$it/error" else "$it/answer" }
+            }
+            val now = key?.let { before.after(page).withSeen(it) } ?: before.after(page)
+            if (now != before) prefs.edit(commit = true) { putString(NAME, Json.encodeToString(now)) }
+        }
+        true
+    }
+
     /** The screen in front shows `page`: he was told all of it. */
     fun shown(pairingId: String, page: ThreadPage) = tell(pairingId, page) { before ->
         notices.clearAnswers()

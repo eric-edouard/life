@@ -240,4 +240,80 @@ class ToldStoreTest {
         told.notify("B", page(entry(1, "new")))
         assertEquals(listOf("new"), shade.values.toList())
     }
+
+    @Test fun `told_now push is notified once via matchedEntryId even with null words and follows`() {
+        pair("A")
+        val toldNow = ThreadPage(
+            entries = listOf(entry(77, answer = "Your flight gate changed to B12.", words = null, follows = null)),
+            matchedEntryId = 77,
+        )
+        assertEquals(true, told.notifyPush("A", "thread.answered", toldNow))
+        assertEquals(listOf("Your flight gate changed to B12."), shade.values.toList())
+        assertEquals(false, told.notifyPush("A", "thread.answered", toldNow))
+    }
+
+    @Test fun `failure sentence splits cleanly per #5494`() {
+        val split = ThreadNotification.failure("Life didn’t recognize your voice. Say “Hey Life” to try again.")
+        assertEquals("Life didn’t recognize your voice" to "Say “Hey Life” to try again.", split)
+        val newline = ThreadNotification.failure("First line\nSecond line")
+        assertEquals(ThreadNotification.FAILED_TITLE to "First line\nSecond line", newline)
+        val bare = ThreadNotification.failure(". Try again.")
+        assertEquals(ThreadNotification.FAILED_TITLE to ". Try again.", bare)
+    }
+
+    @Test fun `hidden redacted entry resolves by server ID without leaking text`() {
+        val redacted = ThreadPage(
+            entries = listOf(entry(88, answer = ThreadNotification.HIDDEN_ANSWER, words = null)),
+            matchedEntryId = 88,
+        )
+        val news = Told().newsOfPush("thread.answered", redacted)!!
+        assertEquals(true, news.isHiddenRedacted)
+        assertEquals(ThreadNotification.HIDDEN_ANSWER, news.text)
+        assertEquals(null, news.context.title)
+    }
+
+    @Test fun `contact block renders cleanly in notification previews`() {
+        val md = "Here is the number:\n```life:contact\n{\"name\":\"Clinic\",\"number\":\"+6612345678\"}\n```"
+        assertEquals("Here is the number: Clinic: +6612345678", ThreadNotification.plainPreview(md))
+        assertEquals("Here is the number:\n\nClinic: +6612345678", com.ericedouard.life.blocks.AnswerPart.plainText(com.ericedouard.life.blocks.AnswerPart.of(md)))
+    }
+
+    @Test fun `ReplyStore reuses written idempotency key and clears on unpair`() {
+        val store = ReplyStore(FakePreferences())
+        val ctx = com.ericedouard.life.connector.AskedFrom(tab = "Life", title = "Reply to #1")
+        val first = store.record("A", "thread/1", "Yes please", ctx)
+        val second = store.record("A", "thread/1", "Yes please", ctx)
+        assertEquals(first.key, second.key)
+        store.clear()
+        assertEquals(null, store.load())
+    }
+
+    @Test fun `ThreadActions refuses locked phone and wrong pairing`() = runBlocking {
+        var pairingNow: String? = "A"
+        var isLocked = true
+        val stopped = mutableListOf<String>()
+        val removed = mutableListOf<String>()
+        val dismissed = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        val actions = ThreadActions(
+            pairing = { pairingNow },
+            isLocked = { isLocked },
+            stopRun = { stopped += it; true },
+            removeAppointment = { removed += it; true },
+            dismiss = { dismissed += it },
+            failed = { tag, _ -> failed += tag },
+            pause = {},
+        )
+        actions.handle(ThreadActionTap("old", ThreadActionTap.Kind.STOP, "key_1", "thread/1"))
+        assertEquals(0, stopped.size + failed.size)
+
+        actions.handle(ThreadActionTap("A", ThreadActionTap.Kind.STOP, "key_1", "thread/1"))
+        assertEquals(0, stopped.size)
+        assertEquals(listOf("thread/1"), failed)
+
+        isLocked = false
+        actions.handle(ThreadActionTap("A", ThreadActionTap.Kind.REMOVE_APPOINTMENT, "appt_1", "push/calendar.added/id"))
+        assertEquals(listOf("appt_1"), removed)
+        assertEquals(listOf("push/calendar.added/id"), dismissed)
+    }
 }

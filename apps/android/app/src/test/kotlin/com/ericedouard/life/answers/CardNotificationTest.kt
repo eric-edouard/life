@@ -101,5 +101,66 @@ class CardNotificationTest {
         assertNull(CardNotification.answer("option:approve", null, proofChoice))
         assertNotNull(CardNotification.answer("option:reject", null, proofChoice))
         assertNotNull(CardNotification.answer("reply", "Fix the header", proofChoice))
+        assertEquals(CardNotification.PROOF_REVIEW_NOTICE, CardNotification.summary(proofDraft, isWhole = true))
+    }
+
+    @Test fun truncatedCardHidesSendAndTellsOwnerToOpenLife() {
+        assertEquals(CardNotification.TRUNCATED_NOTICE, CardNotification.summary(drafted(), isWhole = false))
+        assertEquals(listOf("reply", "later"), ids(drafted(), isWhole = false))
+    }
+
+    @Test fun brokenSetupShowsFixItAlone() {
+        val fix = card(
+            options = """[{"id":"fix","label":"Fix"},{"id":"drop","label":"Drop"}]""",
+            more = """"isWaitingOnOwner":true""",
+            group = "fix",
+            title = "WhatsApp stopped answering messages right now",
+            question = "Open Life to reconnect it.",
+        )
+        assertEquals(listOf(CardNotification.Action(CardNotification.FIX, "Fix it")), CardNotification.actions(fix))
+        assertEquals("", CardNotification.subtitle(fix, clock24))
+        assertNull(CardNotification.answer(CardNotification.FIX, null, fix))
+        assertNull(CardNotification.answer(CardNotification.LATER, null, fix))
+    }
+
+    @Test fun draftReadyDigestDetectsSplitsAndPreservesRecipientInTitle() {
+        val shown = listOf("On my way", "Ten minutes")
+        val kept = DraftReadyNotification.Kept(DraftReadyNotification.digest(shown), isSendable = true)
+        assertEquals(64, kept.digest.length)
+        assertEquals(true, DraftReadyNotification.isUnchanged(shown, kept))
+        assertEquals(false, DraftReadyNotification.isUnchanged(listOf("On my way", "Twenty minutes"), kept))
+        assertEquals(false, DraftReadyNotification.digest(listOf("ab", "c")) == DraftReadyNotification.digest(listOf("a", "bc")))
+        assertEquals("Mai", DraftReadyNotification.nameInTitle(DraftReadyNotification.title("Mai")))
+        assertNull(DraftReadyNotification.nameInTitle("Reply to Mai"))
+        assertEquals(
+            "Mai · Reply ready",
+            DraftReadyNotification.title("Reply ready", over = "Draft for Mai is ready", to = "Mai"),
+        )
+        assertEquals(
+            "Draft for Mai is ready now",
+            DraftReadyNotification.title("Draft for Mai is ready now", over = "Draft for Mai is ready", to = "Mai"),
+        )
+        assertEquals(DraftReadyNotification.CHANGED, DraftReadyNotification.refusal(drafted(), null))
+    }
+
+    @Test fun concernedPartyAndNeedsFootFollowRules() {
+        val withParty = drafted(
+            more = ""","networkIdentity":{"network":"whatsapp","handle":"+1000","party":{"ref":"person:kit","name":"Kit","kind":"person"}}""",
+        )
+        assertEquals("person:kit", CardNotification.concernedParty(withParty)?.ref)
+        val guessed = drafted(
+            more = ""","confirm":[{"ref":"person:kit","cardVersion":"1","group":"guessed person","title":"t","question":"q","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}],"networkIdentity":{"network":"whatsapp","handle":"+1000","party":{"ref":"person:kit","name":"Kit","kind":"person"}}""",
+        )
+        assertNull(CardNotification.concernedParty(guessed))
+        val calendarCard = card(options = """[{"id":"add","label":"Add","adds":true}]""")
+        assertEquals("Add blocks busy time with popup reminders. No guests or email.", CardNotification.needsFoot(calendarCard))
+        val paymentCard = card(more = """"doneSeenBy":"payment"""")
+        assertEquals("I watch your bank and close this when the transfer shows.", CardNotification.needsFoot(paymentCard))
+    }
+
+    @Test fun onlyInLifeNamesOmittedActions() {
+        val four = card("""[{"id":"a","label":"A"},{"id":"b","label":"B"},{"id":"c","label":"C"},{"id":"d","label":"D"}]""")
+        assertEquals(3, CardNotification.actions(four).size)
+        assertEquals("In Life: C, D, your own words", CardNotification.onlyInLife(four))
     }
 }
