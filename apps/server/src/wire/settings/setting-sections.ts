@@ -15,6 +15,7 @@ export const SETTING_SECTIONS = [
   { id: "profile", title: "Profile" },
   { id: "devicesAndPairing", title: "Devices and pairing" },
   { id: "host", title: "Your Mac" },
+  { id: "plugins", title: "Plugins" },
   { id: "developer", title: "Developer tools" },
 ] as const;
 export type SettingSection = (typeof SETTING_SECTIONS)[number]["id"];

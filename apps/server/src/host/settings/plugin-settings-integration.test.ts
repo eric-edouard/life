@@ -3,6 +3,10 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { LIFE_STATE_DIR } from "../../core/paths";
+import {
+  setPluginEnabled,
+  setPluginPendingApproval,
+} from "../../plugins/plugin-state";
 import { readSettingsView } from "../setup/settings-view";
 import { changeSetting } from "./settings-gate";
 
@@ -40,15 +44,26 @@ function installFixturePlugin(): void {
 }
 
 afterEach(() => {
+  setPluginEnabled(TEST_PLUGIN_ID, true);
   rmSync(pluginDir, { force: true, recursive: true });
   rmSync(pluginDataDir, { force: true, recursive: true });
 });
 
 describe("declarative plugin settings via readSettingsView & changeSetting", () => {
-  test("exposes plugin settings under developer section, queries by key, writes via typed/tap, and refuses spoken/agent", async () => {
+  test("exposes plugin settings under plugins section, queries by key, writes via typed/tap, and refuses spoken/agent and pendingApproval enable", async () => {
     installFixturePlugin();
 
-    const bySection = await readSettingsView({ section: "developer" });
+    const bySection = await readSettingsView({ section: "plugins" });
+    const enabledRow = bySection.settings.find(
+      (s) => s.key === `plugin.${TEST_PLUGIN_ID}._enabled`
+    );
+    expect(enabledRow?.control).toEqual({ kind: "switch" });
+    expect(enabledRow?.value).toBe(true);
+    const chatsRow = bySection.settings.find(
+      (s) => s.key === `plugin.${TEST_PLUGIN_ID}._chats`
+    );
+    expect(chatsRow?.control).toEqual({ kind: "text" });
+    expect(chatsRow?.value).toBeNull();
     const intervalRow = bySection.settings.find(
       (s) => s.key === `plugin.${TEST_PLUGIN_ID}.interval`
     );
@@ -58,12 +73,20 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
     expect(intervalRow?.isChanged).toBe(false);
     expect(intervalRow?.rules).toEqual(["typed"]);
 
+    // Plugin settings are no longer under developer.
+    const devSection = await readSettingsView({ section: "developer" });
+    expect(
+      devSection.settings.some((s) =>
+        s.key.startsWith(`plugin.${TEST_PLUGIN_ID}.`)
+      )
+    ).toBe(false);
+
     const byKey = await readSettingsView({
       key: `plugin.${TEST_PLUGIN_ID}.level`,
     });
     expect(byKey.settings).toHaveLength(1);
     expect(byKey.settings[0]?.control).toEqual({ kind: "pills" });
-    expect(byKey.sections.map((s) => s.id)).toContain("developer");
+    expect(byKey.sections.map((s) => s.id)).toContain("plugins");
 
     // Spoken and agent changes are refused by the "typed" rule.
     await expect(
@@ -76,13 +99,13 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
 
     await expect(
       changeSetting(
-        [{ key: `plugin.${TEST_PLUGIN_ID}.interval`, value: 30 }],
-        "set interval to 30",
+        [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: false }],
+        "disable plugin",
         "agent"
       )
     ).rejects.toThrow(/changes only on typed words or a tap/);
 
-    // Tap / typed succeeds and persists.
+    // Tap / typed succeeds for manifest settings, _chats, and _enabled.
     const written = await changeSetting(
       [{ key: `plugin.${TEST_PLUGIN_ID}.interval`, value: 30 }],
       "tap in Settings",
@@ -101,6 +124,44 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
     });
     expect(afterWrite.settings[0]?.value).toBe(30);
     expect(afterWrite.settings[0]?.isChanged).toBe(true);
+
+    const chatsWritten = await changeSetting(
+      [{ key: `plugin.${TEST_PLUGIN_ID}._chats`, value: "wa:123, tg:456" }],
+      "tap in Settings",
+      "tap"
+    );
+    expect(chatsWritten).toEqual([
+      {
+        default: null,
+        key: `plugin.${TEST_PLUGIN_ID}._chats`,
+        value: "wa:123, tg:456",
+      },
+    ]);
+
+    // Disable and re-enable via tap works.
+    await changeSetting(
+      [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: false }],
+      "tap in Settings",
+      "tap"
+    );
+    const whileDisabled = await readSettingsView({
+      key: `plugin.${TEST_PLUGIN_ID}._enabled`,
+    });
+    expect(whileDisabled.settings[0]?.value).toBe(false);
+
+    // Enabling while pendingApproval is strictly refused.
+    setPluginPendingApproval(
+      TEST_PLUGIN_ID,
+      "req_wire_1",
+      "2026-12-26T00:00:00Z"
+    );
+    await expect(
+      changeSetting(
+        [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: true }],
+        "tap in Settings",
+        "tap"
+      )
+    ).rejects.toThrow(/pending approval/);
 
     // Reset via null restores default.
     const reset = await changeSetting(
