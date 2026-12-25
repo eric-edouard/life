@@ -721,6 +721,7 @@ def main():
         "report_work_result",
         "request_host_update",
         "request_owner_face_id",
+        "search_phone",
         "sleep_host",
         "take_down_web_page",
         "update_web_page_preferences",
