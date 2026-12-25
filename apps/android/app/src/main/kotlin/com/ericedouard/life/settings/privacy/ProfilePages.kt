@@ -97,10 +97,10 @@ data class ProfilePage(val part: ProfilePart) : SettingsPlace {
             if (app.pages.top.page == this@ProfilePage) app.pages.back()
         }
         when (part) {
-            ProfilePart.Called -> Words(changes, profile, "Your name", profile.called, isOneLine = true, ProfileChange::called, ::close)
-            ProfilePart.About -> Words(changes, profile, "A short note about you", profile.about, isOneLine = false, ProfileChange::about, ::close)
+            ProfilePart.Called -> Words(app, changes, profile, "Your name", profile.called, isOneLine = true, "profile:called", ProfileChange::called, ::close)
+            ProfilePart.About -> Words(app, changes, profile, "A short note about you", profile.about, isOneLine = false, "profile:about", ProfileChange::about, ::close)
             ProfilePart.MayKeep ->
-                Words(changes, profile, "What Life may and may not keep", profile.mayKeep, isOneLine = false, ProfileChange::mayKeep, ::close)
+                Words(app, changes, profile, "What Life may and may not keep", profile.mayKeep, isOneLine = false, "profile:may-keep", ProfileChange::mayKeep, ::close)
             ProfilePart.Goals -> Goals(app, view, profile)
             ProfilePart.Languages -> Languages(changes, profile, ::close)
         }
@@ -111,7 +111,8 @@ data class ProfilePage(val part: ProfilePart) : SettingsPlace {
 /** His words for one part, replacing what is stored on Save. */
 @Composable
 private fun Words(
-    changes: ProfileChanges, profile: Profile, label: String, held: String?, isOneLine: Boolean, change: (String) -> JsonObject, close: () -> Unit,
+    app: App, changes: ProfileChanges, profile: Profile, label: String, held: String?, isOneLine: Boolean,
+    dictationTarget: String, change: (String) -> JsonObject, close: () -> Unit,
 ) {
     val stored = held.orEmpty()
     val field = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(stored) }
@@ -124,7 +125,7 @@ private fun Words(
         }
     }
     if (stored != startedFrom) Said(if (stored.isEmpty()) "Life holds nothing here now." else "Life holds now: “$stored”")
-    SettingField(field, label, isOneLine = isOneLine)
+    SettingField(field, label, isOneLine = isOneLine, dictationHost = app.dictationHost, dictationTarget = dictationTarget)
     val words = field.text.trim().toString()
     if (words.isNotEmpty() && !changes.isBusy) Save { if (words == stored) close() else changes.send(profile, change(words), close) }
 }
@@ -135,6 +136,8 @@ private fun Goals(app: App, view: SettingsView, profile: Profile) {
     val changes = app.store.profileChanges
     // Known by its words: its number is another goal's once they move.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeField by rememberSaveable { mutableStateOf("add") }
+    LaunchedEffect(editing) { activeField = if (editing != null) "edit:$editing" else "add" }
     if (profile.goals.isEmpty()) Said("No goals yet.")
     for (goal in profile.goals) {
         key(goal) {
@@ -152,11 +155,25 @@ private fun Goals(app: App, view: SettingsView, profile: Profile) {
                     }
                 },
             )
-            if (isOpen) OpenGoal(app, view, profile, goal) { editing = null }
+            if (isOpen) {
+                OpenGoal(
+                    app, view, profile, goal,
+                    isDictationActive = activeField == "edit:${goal.text}",
+                    onFocused = { activeField = "edit:${goal.text}" },
+                ) { editing = null }
+            }
         }
     }
     val added = rememberTextFieldState()
-    SettingField(added, "Add a goal", isOneLine = true)
+    SettingField(
+        added,
+        "Add a goal",
+        isOneLine = true,
+        dictationHost = app.dictationHost,
+        dictationTarget = "profile:goal:add",
+        isDictationActive = activeField == "add",
+        onFocused = { activeField = "add" },
+    )
     val words = added.text.trim().toString()
     if (words.isNotEmpty() && !changes.isBusy) {
         Pill("Add", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
@@ -167,10 +184,21 @@ private fun Goals(app: App, view: SettingsView, profile: Profile) {
 }
 
 @Composable
-private fun OpenGoal(app: App, view: SettingsView, profile: Profile, goal: Profile.Goal, close: () -> Unit) {
+private fun OpenGoal(
+    app: App, view: SettingsView, profile: Profile, goal: Profile.Goal,
+    isDictationActive: Boolean, onFocused: () -> Unit, close: () -> Unit,
+) {
     val changes = app.store.profileChanges
     val field = rememberTextFieldState(goal.text)
-    SettingField(field, "Goal", isOneLine = true)
+    SettingField(
+        field,
+        "Goal",
+        isOneLine = true,
+        dictationHost = app.dictationHost,
+        dictationTarget = "profile:goal:${goal.text}",
+        isDictationActive = isDictationActive,
+        onFocused = onFocused,
+    )
     val words = field.text.trim().toString()
     if (words.isNotEmpty() && words != goal.text && !changes.isBusy) Save { changes.send(profile, ProfileChange.editGoal(goal, words), close) }
     if (changes.isBusy) return

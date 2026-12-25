@@ -102,7 +102,7 @@ fun AskField(
 
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
-        consumeDictationLanded(dictation, landed, draft, onAutoSend = ::sendNow)
+        consumeDictationLanded(dictation, landed, draft, expectedTarget = subject.ifEmpty { "thread" }, onAutoSend = ::sendNow)
     }
 
     val focus = remember { FocusRequester() }
