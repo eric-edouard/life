@@ -2,6 +2,10 @@ package com.ericedouard.life.shell
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeEndpoint
+import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.screenLinkPage
+import com.ericedouard.life.settings.AgentWorkPage
+import com.ericedouard.life.voice.VoicesPage
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStatus
 import kotlinx.serialization.json.booleanOrNull
@@ -88,6 +92,9 @@ class LinkActionTest {
             assertEquals(name, LinkAction.Ignore, of("life://open?screen=$name"))
         }
         assertEquals(LinkAction.Open("dec_0123456789ab"), of("life://open?ref=dec_0123456789ab&screen=pendant"))
+        assertEquals(PendantPage, screenLinkPage(ScreenLink.Pendant))
+        assertEquals(AgentWorkPage, screenLinkPage(ScreenLink.AgentWork))
+        assertEquals(VoicesPage(), screenLinkPage(ScreenLink.Voices))
     }
 
     @Test fun aLinkStampedForAnotherPairingIsNotThisOnes() {

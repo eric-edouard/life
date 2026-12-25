@@ -106,9 +106,9 @@ private fun Control(app: App, setting: Setting, shown: JsonElement, onPick: ((Js
         else -> when (setting.control.kind) {
             SettingControl.Kind.Switch -> SwitchRow(setting.label, isOn = shown.isOn) { model.change(setting, JsonPrimitive(it)) }
             SettingControl.Kind.Stepper -> Stepper(model, setting, shown)
-            SettingControl.Kind.Text, SettingControl.Kind.Number -> Typed(model, setting, shown)
+            SettingControl.Kind.Text, SettingControl.Kind.Number -> Typed(model, setting, shown, app.dictationHost)
             SettingControl.Kind.Date -> Day(model, setting, shown)
-            SettingControl.Kind.List -> Items(model, setting, shown)
+            SettingControl.Kind.List -> Items(model, setting, shown, app.dictationHost)
             SettingControl.Kind.Multi -> setting.control.options.forEach { option ->
                 CheckRow(setting.words(JsonPrimitive(option)) ?: option, JsonPrimitive(option) in shown.items) { isOn ->
                     model.changePart(setting) { setting.withOption(it, option, isOn) }
@@ -247,10 +247,16 @@ internal fun StepperRow(title: String, detail: String?, of: String, canStep: (In
 
 /** Words or a number. What he typed stays until Life holds another value, so a refusal loses nothing. */
 @Composable
-private fun Typed(model: SettingsModel, setting: Setting, shown: JsonElement) {
+private fun Typed(model: SettingsModel, setting: Setting, shown: JsonElement, dictationHost: DictationHost) {
     val field = rememberSaveable(setting.value, saver = TextFieldState.Saver) { TextFieldState(wordsOf(shown).orEmpty()) }
     val isNumber = setting.control.kind == SettingControl.Kind.Number
-    SettingField(field, setting.unit?.let { "${setting.label} (${it.word})" } ?: setting.label, isNumber)
+    SettingField(
+        field,
+        setting.unit?.let { "${setting.label} (${it.word})" } ?: setting.label,
+        isNumber,
+        dictationHost = dictationHost.takeUnless { isNumber },
+        dictationTarget = "setting:${setting.key}".takeUnless { isNumber },
+    )
     Save { model.change(setting, setting.typed(field.text.toString())) }
 }
 
@@ -289,7 +295,7 @@ internal fun replaceListItem(
 
 /** Free words, one row each, with add, edit in place, and remove. */
 @Composable
-private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
+private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement, dictationHost: DictationHost) {
     var editingIndex by remember(setting.key, shown) { mutableStateOf<Int?>(null) }
     var editingOriginal by remember(setting.key, shown) { mutableStateOf<JsonElement?>(null) }
     val editState = rememberTextFieldState()
@@ -297,7 +303,12 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
     shown.items.forEachIndexed { index, item ->
         val words = setting.words(item).orEmpty()
         if (editingIndex == index) {
-            SettingField(editState, "Edit item in ${setting.label}")
+            SettingField(
+                editState,
+                "Edit item in ${setting.label}",
+                dictationHost = dictationHost,
+                dictationTarget = "setting:${setting.key}:edit",
+            )
             val updated = editState.text.trim().toString()
             Row(Modifier.inset.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({
@@ -334,7 +345,12 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
         }
     }
     val added = rememberTextFieldState()
-    SettingField(added, "Add to ${setting.label}")
+    SettingField(
+        added,
+        "Add to ${setting.label}",
+        dictationHost = dictationHost,
+        dictationTarget = "setting:${setting.key}:add",
+    )
     val word = added.text.trim().toString()
     if (word.isNotEmpty()) {
         Pill("Add", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
