@@ -506,7 +506,10 @@ export function whose(t: VoiceTurn): "me" | "unknown" | "other" {
   return t.personId || t.name ? "other" : "unknown";
 }
 
-export const voiceTurnOf = (t: VoiceTurnRow, byId: Map<string, string>) => ({
+export const voiceTurnOf = (
+  t: VoiceTurnRow,
+  byId: Map<string, string>
+): VoiceTurn => ({
   at: t.start_at,
   basis:
     t.speaker_basis === "owner" || t.speaker_basis === "recognized"

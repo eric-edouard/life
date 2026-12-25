@@ -282,7 +282,7 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
     expect(dropped).toEqual({ id: createdId, state: "dropped" });
     const droppedMatter = readMatterById(createdId);
     expect(
-      droppedMatter !== undefined && isEligibleForMatterReview(droppedMatter)
+      droppedMatter !== null && isEligibleForMatterReview(droppedMatter)
     ).toBe(false);
     expect(assignmentOf(t.agentService.db, asg)?.matter_id).toBeNull();
     expect(openTurn(t.agentService.db, worker)?.matter_id).toBeNull();
@@ -318,7 +318,9 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
       kind: "opened",
       matterId: ownerMatter,
       origin: "ask",
+      people: [],
       primary: { at: nowIso, ref: ask },
+      projects: [],
       said: "Owner opened this",
     });
     expect(
@@ -337,7 +339,9 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
       kind: "opened",
       matterId: heldMatter,
       origin: "agent",
+      people: [],
       primary: { at: nowIso, ref: ask },
+      projects: [],
       said: "Held",
     });
     appendMatterEvent({
@@ -363,7 +367,9 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
       kind: "opened",
       matterId: steppedMatter,
       origin: "agent",
+      people: [],
       primary: { at: nowIso, ref: ask },
+      projects: [],
       said: "Stepped",
     });
     appendMatterEvent({
@@ -392,7 +398,9 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
       kind: "opened",
       matterId: moneyMatter,
       origin: "agent",
+      people: [],
       primary: { at: nowIso, ref: ask },
+      projects: [],
       said: "Pay invoice",
     });
     expect(
@@ -411,7 +419,9 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
       kind: "opened",
       matterId: foreignMatter,
       origin: "agent",
+      people: [],
       primary: { at: nowIso, ref: "ask_other_worker" },
+      projects: [],
       said: "Foreign",
     });
     expect(
