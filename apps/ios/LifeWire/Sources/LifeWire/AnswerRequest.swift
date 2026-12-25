@@ -32,6 +32,8 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var stopRevise: Bool?
     /// Set by this iPhone app only after Face ID or passcode passed on a `verifiesOwner` option.
     public var ownerVerified: Bool?
+    /// Voice keys from `clips[].voiceKey` (`<jobId> <speakerLabel>`) taken out as a different voice on a mixed voice card.
+    public var excludeVoices: [String]?
 
     /// His hand edit (`answer_request_for_owner`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).
     public struct Edit: Codable, Sendable, Equatable {
@@ -51,12 +53,20 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public init(
         ref: String, options: [String], note: String? = nil, person: String? = nil, name: String? = nil,
         undo: Bool? = nil, rate: RatingMark? = nil, edit: Edit? = nil, until: Date? = nil,
-        cardVersion: String? = nil, ownerVerified: Bool? = nil
+        cardVersion: String? = nil, ownerVerified: Bool? = nil, excludeVoices: [String]? = nil
     ) {
         (self.ref, self.options, self.cardVersion, self.note) = (ref, options, cardVersion, note)
         (self.person, self.name, self.undo, self.rate, self.edit) = (person, name, undo, rate, edit)
         self.until = until?.formatted(.iso8601)
         self.ownerVerified = ownerVerified
+        self.excludeVoices = excludeVoices?.isEmpty == true ? nil : excludeVoices
+    }
+
+    /// The same answer for the voices he kept: `voices` (their keys) stay unnamed, asked again on their own.
+    public func leavingOut(_ voices: [String]) -> Self {
+        var request = self
+        request.excludeVoices = voices.isEmpty ? nil : voices
+        return request
     }
 
     /// His mark on how Life did on the answered card `ref`.

@@ -67,7 +67,7 @@ async function groupIds(voices: UnnamedVoice[]) {
   const used = new Set<string>();
   const grouped = await averageLinkage(
     voices.map((v) => v.vector),
-    RECOGNITION.candidateThreshold
+    RECOGNITION.clusterThreshold
   );
   return grouped
     .filter((indices) => indices.length > 1)

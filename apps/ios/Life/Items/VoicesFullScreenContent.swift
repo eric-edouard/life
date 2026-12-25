@@ -12,6 +12,8 @@ import SwiftUI
 /// - Zero dead-ends: guessed voices get one big primary pill + quiet exits; unguessed voices ("Who is this?") get
 ///   likely face chips + a `+ Name someone` chip right beside them, opening a focused search-and-create sheet. Typing
 ///   or dictating in the bottom bar also names the current voice directly.
+/// - A moment that is someone else's is taken out ("Different voice") and waits under the card ("Put back"); the answer
+///   goes to the moments kept, and the one left out comes back as its own voice.
 /// - Zero confirmation toasts: tactile in-place confirmation + haptic + fluid card transition straight to the next voice.
 struct VoicesFullScreenContent: View {
     private static let pillMinimumScale: CGFloat = 0.7
@@ -25,7 +27,7 @@ struct VoicesFullScreenContent: View {
     @State private var walk: CardWalk?
     @State private var singleQueuedRef: String?
     @State private var clipIndex = 0
-    @State private var clipDirection: CGFloat = 1
+    @State private var takenOut = TakenOutVoices()
     /// The option ID tapped last: spins while Life takes it, then shows calm sage tick before advancing.
     @State private var tappedOptionID: String?
     /// The candidate party ref tapped last on `PersonChips`: shows calm sage tick before advancing.
@@ -122,7 +124,7 @@ struct VoicesFullScreenContent: View {
         .onChange(of: current?.ref) { previous, ref in
             if let previous, cards.naming == previous { cards.naming = nil }
             playback.stop()
-            (clipIndex, clipDirection, tappedOptionID, selectedPartyRef) = (0, 1, nil, nil)
+            (clipIndex, takenOut, tappedOptionID, selectedPartyRef) = (0, TakenOutVoices(), nil, nil)
             if let ref { forgetEarlierAnswer(ref) }
             cards.changeOpenedAsk(id: presentationID, ref.map { .open($0) } ?? .clear)
         }
@@ -223,11 +225,15 @@ struct VoicesFullScreenContent: View {
     // MARK: Context pane (title, single context line, swipeable clip card)
 
     private func voiceContextPane(_ ownerRequest: RequestForOwner) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+        let out = leftOut(of: ownerRequest)
+        let kept = moments(of: ownerRequest).filter { !$0.clip.isOf(out) }
+        let total = ownerRequest.clips.count
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(ownerRequest.question.isEmpty ? "Who is this?" : ownerRequest.question)
+                Text(ownerRequest.voiceQuestion(keptCount: kept.count, totalCount: total))
                     .font(.profileName)
                     .foregroundStyle(Palette.fg)
+                    .contentTransition(.numericText())
                     .fixedSize(horizontal: false, vertical: true)
 
                 let subtitle = contextSubtitle(ownerRequest)
@@ -247,13 +253,16 @@ struct VoicesFullScreenContent: View {
                 }
             }
 
-            let ordered = orderedClips(for: ownerRequest)
-            if !ordered.isEmpty {
+            if !kept.isEmpty {
+                let isQueued = cards.isQueued(ownerRequest.ref)
                 VoiceClipPager(
-                    ref: ownerRequest.ref,
-                    clips: ordered,
+                    moments: kept,
+                    leftOutCount: total - kept.count,
+                    isLocked: isQueued,
                     index: $clipIndex,
-                    direction: $clipDirection,
+                    canTakeOut: { !isQueued && ownerRequest.canTakeOut($0.clip, leftOut: out) },
+                    takeOut: { takeOut($0, of: ownerRequest) },
+                    putBack: { putBack(on: ownerRequest) },
                     onStopPlayback: { playback.stop() }
                 )
             }
@@ -270,15 +279,49 @@ struct VoicesFullScreenContent: View {
             .joined(separator: " · ")
     }
 
-    /// Newest clip first so `1 / N` is always the most recent moment.
-    private func orderedClips(for ownerRequest: RequestForOwner) -> [RequestForOwner.Clip] {
-        guard !ownerRequest.clips.isEmpty else { return [] }
-        let latestIdx = ownerRequest.latestVoiceClipIndex
-        var result: [RequestForOwner.Clip] = [ownerRequest.clips[latestIdx].trimmed(to: Self.clipTrimLimit)]
-        for (idx, clip) in ownerRequest.clips.enumerated() where idx != latestIdx {
-            result.append(clip.trimmed(to: Self.clipTrimLimit))
+    /// Newest clip first so `1 / N` is always the most recent moment. Each keeps its place on the card as its id, so
+    /// taking one out never makes another look new.
+    private func moments(of ownerRequest: RequestForOwner) -> [VoiceMoment] {
+        let latest = ownerRequest.latestVoiceClipIndex
+        let all = ownerRequest.clips.enumerated().map {
+            VoiceMoment(id: $0.offset, clip: $0.element.trimmed(to: Self.clipTrimLimit))
         }
-        return result
+        return all.filter { $0.id == latest } + all.filter { $0.id != latest }
+    }
+
+    // MARK: Taking a voice out
+
+    /// The voices left out of this card's answer: his taps, or what his kept answer holds while it waits to be sent.
+    private func leftOut(of ownerRequest: RequestForOwner) -> [String] {
+        if let kept = cards.queued.entry(for: ownerRequest.ref) {
+            return ownerRequest.voicesLeftOut(kept.request.excludeVoices ?? [])
+        }
+        guard takenOut.ref == ownerRequest.ref else { return [] }
+        return ownerRequest.voicesLeftOut(takenOut.voices)
+    }
+
+    private func takeOut(_ moment: VoiceMoment, of ownerRequest: RequestForOwner) {
+        let out = leftOut(of: ownerRequest)
+        guard let voice = moment.clip.voiceKey, ownerRequest.canTakeOut(moment.clip, leftOut: out) else { return }
+        let before = moments(of: ownerRequest).filter { !$0.clip.isOf(out) }
+        let staying = before.filter { !$0.clip.isOf([voice]) }
+        // The next moment kept takes its place; the one before it, when it was the last.
+        let place = before.prefix { $0.id != moment.id }.filter { !$0.clip.isOf([voice]) }.count
+        Motion.animate(Motion.rise) {
+            takenOut = TakenOutVoices(ref: ownerRequest.ref, voices: out + [voice])
+            clipIndex = min(place, staying.count - 1)
+        }
+    }
+
+    /// Puts back the voice taken out last, and shows it.
+    private func putBack(on ownerRequest: RequestForOwner) {
+        var out = leftOut(of: ownerRequest)
+        guard let voice = out.popLast() else { return }
+        let kept = moments(of: ownerRequest).filter { !$0.clip.isOf(out) }
+        Motion.animate(Motion.rise) {
+            takenOut = TakenOutVoices(ref: ownerRequest.ref, voices: out)
+            clipIndex = kept.firstIndex { $0.clip.isOf([voice]) } ?? 0
+        }
     }
 
     /// "Today at 16:24" or "Wed at 16:24", in the zone it was heard in.
@@ -319,7 +362,7 @@ struct VoicesFullScreenContent: View {
                             selectedRef: selectedPartyRef,
                             nameSomeone: { openNameSheet(for: ownerRequest) }
                         ) { party in
-                            pickVoiceCandidate(party, on: ownerRequest)
+                            pickVoiceCandidate(party, on: ownerRequest, leavingOut: leftOut(of: ownerRequest))
                         }
                     }
                 }
@@ -340,8 +383,14 @@ struct VoicesFullScreenContent: View {
 
     private func answers(_ requestForOwner: RequestForOwner) -> some View {
         let guessed = requestForOwner.voiceGuessedOption
+        let out = leftOut(of: requestForOwner)
+        let keptCount = out.isEmpty ? nil : requestForOwner.clips.filter { !$0.isOf(out) }.count
+        // Read off the whole card, so the pills stay put while he takes moments out.
+        let hasTakeOut = requestForOwner.clips.contains { requestForOwner.canTakeOut($0, leftOut: []) }
         let rest = requestForOwner.options.filter { option in
             if option == guessed { return false }
+            // "Different voice" on the clip does this better; it stays only where Life hears one voice in every clip.
+            if hasTakeOut, option.id == RequestForOwner.VoiceOptionID.differentPeople { return false }
             // On "Who is this?" (no guess), the "+ Name someone" chip right beside likely people replaces a duplicate
             // "Someone else" pill below.
             if guessed == nil, option.id == RequestForOwner.VoiceOptionID.thisIs { return false }
@@ -350,7 +399,7 @@ struct VoicesFullScreenContent: View {
         return VStack(spacing: Metrics.Spacing.s) {
             if let guessed {
                 pill(
-                    requestForOwner.voiceDisplayLabel(for: guessed, isPrimary: true), .filled,
+                    requestForOwner.voiceDisplayLabel(for: guessed, isPrimary: true, keptCount: keptCount), .filled,
                     size: .large, id: guessed.id
                 ) { answer(requestForOwner, guessed.id) }
             }
@@ -368,12 +417,14 @@ struct VoicesFullScreenContent: View {
     private func openNameSheet(for ownerRequest: RequestForOwner) {
         playback.stop()
         Task { await life.refreshPeople() }
+        // Read now: the card may leave the stage while the sheet is up, and his pick is for what he saw.
+        let out = leftOut(of: ownerRequest)
         door?.open(
             .voiceNamePicker(
                 VoiceNamePickerPresentation(
                     requestForOwner: ownerRequest,
-                    pick: { party in pickVoiceCandidate(party, on: ownerRequest) },
-                    create: { name in createVoiceCandidate(name, on: ownerRequest) }
+                    pick: { party in pickVoiceCandidate(party, on: ownerRequest, leavingOut: out) },
+                    create: { name in createVoiceCandidate(name, on: ownerRequest, leavingOut: out) }
                 )),
             zoom: .system
         )
@@ -395,8 +446,9 @@ struct VoicesFullScreenContent: View {
             ? (requestForOwner.suggestedParty.map { $0.isOwner ? "You" : $0.name } ?? option?.label)
             : option.map { requestForOwner.voiceDisplayLabel(for: $0, isPrimary: false) }
         let target = life.pairedLife
+        let request = option.flatMap(requestForOwner.answer)?.leavingOut(leftOut(of: requestForOwner))
         Task {
-            await life.answerNaming(requestForOwner, option.flatMap(requestForOwner.answer), who: who, for: target)
+            await life.answerNaming(requestForOwner, request, who: who, for: target)
             if life.state(of: .answer(ref: requestForOwner.ref)).isConfirmed(isSend: false) {
                 confirmedTick += 1
             } else {
@@ -405,13 +457,13 @@ struct VoicesFullScreenContent: View {
         }
     }
 
-    private func pickVoiceCandidate(_ party: Party, on ownerRequest: RequestForOwner) {
+    private func pickVoiceCandidate(_ party: Party, on ownerRequest: RequestForOwner, leavingOut out: [String]) {
         selectedPartyRef = party.ref
         let who = party.isOwner ? "You" : party.name
         let target = life.pairedLife
         Task {
             await life.answerNaming(
-                ownerRequest, ownerRequest.answer(naming: .person(party.ref)), who: who, for: target)
+                ownerRequest, ownerRequest.answer(naming: .person(party.ref))?.leavingOut(out), who: who, for: target)
             if life.state(of: .answer(ref: ownerRequest.ref)).isConfirmed(isSend: false) {
                 confirmedTick += 1
             } else {
@@ -420,10 +472,11 @@ struct VoicesFullScreenContent: View {
         }
     }
 
-    private func createVoiceCandidate(_ name: String, on ownerRequest: RequestForOwner) {
+    private func createVoiceCandidate(_ name: String, on ownerRequest: RequestForOwner, leavingOut out: [String]) {
         let target = life.pairedLife
         Task {
-            await life.answerNaming(ownerRequest, ownerRequest.answer(naming: .name(name)), who: name, for: target)
+            await life.answerNaming(
+                ownerRequest, ownerRequest.answer(naming: .name(name))?.leavingOut(out), who: name, for: target)
             if life.state(of: .answer(ref: ownerRequest.ref)).isConfirmed(isSend: false) {
                 confirmedTick += 1
             }
@@ -434,15 +487,18 @@ struct VoicesFullScreenContent: View {
     private func submitTypedVoiceName(_ rawWords: String, for target: PairedLife?) async -> Bool {
         let trimmed = rawWords.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let active = current, active.namingOption != nil else { return false }
+        let out = leftOut(of: active)
         let allPeople = people.value?.sections(kind: .people, query: "").flatMap(\.rows).map(\.party) ?? []
         let match = (active.namingSuggestions + allPeople).first {
             $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame
         }
         if let match {
             await life.answerNaming(
-                active, active.answer(naming: .person(match.ref)), who: match.isOwner ? "You" : match.name, for: target)
+                active, active.answer(naming: .person(match.ref))?.leavingOut(out),
+                who: match.isOwner ? "You" : match.name, for: target)
         } else {
-            await life.answerNaming(active, active.answer(naming: .name(trimmed)), who: trimmed, for: target)
+            await life.answerNaming(
+                active, active.answer(naming: .name(trimmed))?.leavingOut(out), who: trimmed, for: target)
         }
         if life.state(of: .answer(ref: active.ref)).isConfirmed(isSend: false) {
             confirmedTick += 1
@@ -476,6 +532,7 @@ struct VoicesFullScreenContent: View {
                         .transition(.scale.combined(with: .opacity))
                 }
                 Text(title).font(.bodyStrong).accessibleLineLimit().minimumScaleFactor(Self.pillMinimumScale)
+                    .contentTransition(.opacity)
             }
         }
         .answerPill(kind, size: pillSize, isBusy: isRunning && isMine, isDone: isDone, isDimmed: isWaiting)
@@ -485,94 +542,192 @@ struct VoicesFullScreenContent: View {
 
 // MARK: - Swipeable Moment Card
 
+/// One clip of a voice card, under its place on the card.
+private struct VoiceMoment: Identifiable {
+    let id: Int
+    let clip: RequestForOwner.Clip
+}
+
+/// The voices he took out of one card, in the order he did; they never apply to another card.
+private struct TakenOutVoices {
+    var ref: String?
+    var voices: [String] = []
+}
+
+/// Where the next moment comes from and the last one goes. A reference, because a view being removed keeps the values it
+/// was last drawn with: it would leave the way of the move before this one.
+private final class MomentCourse {
+    private(set) var entry = CGSize.zero
+    private(set) var exit = CGSize.zero
+
+    func set(entry: CGSize, exit: CGSize) { (self.entry, self.exit) = (entry, exit) }
+}
+
+private struct MomentTravel: Transition {
+    let course: MomentCourse
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .offset(away(in: phase))
+            .opacity(phase.isIdentity ? 1 : 0)
+    }
+
+    private func away(in phase: TransitionPhase) -> CGSize {
+        switch phase {
+        case .willAppear: course.entry
+        case .identity: .zero
+        case .didDisappear: course.exit
+        }
+    }
+}
+
 private struct VoiceClipPager: View {
     private static let dotSize: CGFloat = 6
     private static let activeDotWidth: CGFloat = 18
     private static let pagerButtonSize: CGFloat = 28
+    private static let travel: CGFloat = 24
 
-    let ref: String
-    let clips: [RequestForOwner.Clip]
+    /// The moments kept, never empty.
+    let moments: [VoiceMoment]
+    let leftOutCount: Int
+    /// His answer waits to be sent: what is left out is settled.
+    let isLocked: Bool
     @Binding var index: Int
-    @Binding var direction: CGFloat
+    let canTakeOut: (VoiceMoment) -> Bool
+    let takeOut: (VoiceMoment) -> Void
+    let putBack: () -> Void
     let onStopPlayback: () -> Void
 
     @State private var dragOffset: CGFloat = 0
+    @State private var course = MomentCourse()
+    @State private var moves = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var safeIndex: Int { min(max(0, index), max(0, clips.count - 1)) }
+    private var safeIndex: Int { min(max(0, index), max(0, moments.count - 1)) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            momentCard
+            if leftOutCount > 0 { leftOutStrip.appears() }
+        }
+        .haptic(.selection, trigger: moves)
+    }
+
+    private var momentCard: some View {
+        let moment = moments[safeIndex]
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             ReadAlong(
-                source: .init(clips[safeIndex]),
+                source: .init(moment.clip),
                 isDimmedBeforePlay: false,
                 isVoiceCard: true,
                 transcriptFont: .threadBody,
                 wordRowSpacing: 4
             )
-            .id("\(ref)-clip-\(safeIndex)")
             .offset(x: reduceMotion ? 0 : dragOffset)
+            .id(moment.id)
             .transition(clipTransition)
 
-            if clips.count > 1 {
-                HStack(spacing: Metrics.Spacing.s) {
-                    HStack(spacing: 6) {
-                        ForEach(clips.indices, id: \.self) { i in
-                            Button {
-                                go(to: i)
-                            } label: {
-                                Capsule()
-                                    .fill(i == safeIndex ? Palette.fg : Palette.muted.opacity(0.35))
-                                    .frame(
-                                        width: i == safeIndex ? Self.activeDotWidth : Self.dotSize,
-                                        height: Self.dotSize
-                                    )
-                                    .padding(.vertical, 8)
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Moment \(i + 1) of \(clips.count)")
-                        }
-                    }
-                    .motion(Motion.rise, value: safeIndex)
-
-                    Spacer(minLength: 0)
-
-                    HStack(spacing: Metrics.Spacing.xs) {
-                        Text("\(safeIndex + 1) / \(clips.count)")
-                            .font(.metaStrong)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.muted)
-                            .contentTransition(.numericText())
-
-                        pagerArrow(isNext: false, isDisabled: safeIndex == 0, label: "Previous moment") {
-                            go(to: safeIndex - 1)
-                        }
-                        pagerArrow(
-                            isNext: true, isDisabled: safeIndex >= clips.count - 1,
-                            label: "Next moment"
-                        ) {
-                            go(to: safeIndex + 1)
-                        }
-                    }
-                }
+            if moments.contains(where: canTakeOut) {
+                QuietChip("Different voice") { takeOutShown() }
+                    .disabled(!canTakeOut(moment))
+                    .identified(AID.voicesTakeOut)
+                    // Under the words, past Play.
+                    .padding(.leading, Metrics.tapTarget + Metrics.Spacing.m)
+                    .appears(Motion.fade)
             }
+
+            if moments.count > 1 { pagerRow.appears(Motion.fade) }
         }
         .padding(Metrics.Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Palette.tint)
         .clipped()
         .contentShape(.rect)
-        .gesture(clips.count > 1 ? swipeGesture : nil)
+        .gesture(moments.count > 1 ? swipeGesture : nil)
+    }
+
+    private var pagerRow: some View {
+        HStack(spacing: Metrics.Spacing.s) {
+            HStack(spacing: Metrics.Spacing.compact) {
+                ForEach(Array(moments.enumerated()), id: \.element.id) { i, _ in
+                    Button {
+                        go(to: i)
+                    } label: {
+                        Capsule()
+                            .fill(i == safeIndex ? Palette.fg : Palette.muted.opacity(0.35))
+                            .frame(
+                                width: i == safeIndex ? Self.activeDotWidth : Self.dotSize,
+                                height: Self.dotSize
+                            )
+                            .padding(.vertical, Metrics.Spacing.s)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Moment \(i + 1) of \(moments.count)")
+                }
+            }
+            .motion(Motion.rise, value: safeIndex)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: Metrics.Spacing.xs) {
+                Text("\(safeIndex + 1) / \(moments.count)")
+                    .font(.metaStrong)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.muted)
+                    .contentTransition(.numericText())
+
+                pagerArrow(isNext: false, isDisabled: safeIndex == 0, label: "Previous moment") {
+                    go(to: safeIndex - 1)
+                }
+                pagerArrow(isNext: true, isDisabled: safeIndex >= moments.count - 1, label: "Next moment") {
+                    go(to: safeIndex + 1)
+                }
+            }
+        }
+    }
+
+    /// What he took out, quiet under the card it came from, with the way back.
+    private var leftOutStrip: some View {
+        HStack(spacing: Metrics.Spacing.zero) {
+            Text("\(leftOutCount) left out")
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+                .contentTransition(.numericText())
+                .padding(.leading, Metrics.Spacing.l)
+                .padding(.trailing, isLocked ? Metrics.Spacing.l : Metrics.Spacing.zero)
+            if !isLocked {
+                QuietChip(title: "Put back") { putBackLast() }
+                    .identified(AID.voicesPutBack)
+            }
+        }
+        .frame(minHeight: Metrics.tapTarget)
+        .pillFill(Palette.tint)
     }
 
     private var clipTransition: AnyTransition {
         if reduceMotion { return Motion.fade }
-        let travel: CGFloat = 24
-        return .asymmetric(
-            insertion: .opacity.combined(with: .offset(x: direction * travel)).animation(Motion.rise),
-            removal: .opacity.combined(with: .offset(x: -direction * travel)).animation(Motion.leave)
-        )
+        let travels = AnyTransition(MomentTravel(course: course))
+        return .asymmetric(insertion: travels.animation(Motion.rise), removal: travels.animation(Motion.leave))
+    }
+
+    /// The moment sinks towards "left out" as the next one comes in from its side.
+    private func takeOutShown() {
+        onStopPlayback()
+        let isLast = safeIndex == moments.count - 1
+        course.set(
+            entry: CGSize(width: isLast ? -Self.travel : Self.travel, height: 0),
+            exit: CGSize(width: 0, height: Self.travel))
+        moves += 1
+        takeOut(moments[safeIndex])
+    }
+
+    /// It rises back from "left out" to its place.
+    private func putBackLast() {
+        onStopPlayback()
+        course.set(entry: CGSize(width: 0, height: Self.travel), exit: CGSize(width: 0, height: -Self.travel))
+        moves += 1
+        putBack()
     }
 
     private var swipeGesture: some Gesture {
@@ -581,13 +736,13 @@ private struct VoiceClipPager: View {
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
                 let dx = value.translation.width
                 let atStart = safeIndex == 0 && dx > 0
-                let atEnd = safeIndex == clips.count - 1 && dx < 0
+                let atEnd = safeIndex == moments.count - 1 && dx < 0
                 dragOffset = (atStart || atEnd) ? dx * 0.22 : dx * 0.65
             }
             .onEnded { value in
                 let dx = value.translation.width
                 let predicted = value.predictedEndTranslation.width
-                if (dx < -44 || predicted < -90), safeIndex < clips.count - 1 {
+                if (dx < -44 || predicted < -90), safeIndex < moments.count - 1 {
                     dragOffset = 0
                     go(to: safeIndex + 1)
                 } else if (dx > 44 || predicted > 90), safeIndex > 0 {
@@ -600,10 +755,11 @@ private struct VoiceClipPager: View {
     }
 
     private func go(to target: Int) {
-        let clamped = min(max(0, target), clips.count - 1)
+        let clamped = min(max(0, target), moments.count - 1)
         guard clamped != safeIndex else { return }
         onStopPlayback()
-        direction = clamped > safeIndex ? 1 : -1
+        let way = clamped > safeIndex ? Self.travel : -Self.travel
+        course.set(entry: CGSize(width: way, height: 0), exit: CGSize(width: -way, height: 0))
         Motion.animate(Motion.rise) {
             index = clamped
         }

@@ -218,6 +218,7 @@ export const LIFE_OWNER_REQUESTS = {
       },
       { id: "not-anyone-i-know", label: "A stranger", takes: null },
       { id: "media", label: "TV or video", takes: null },
+      { id: "different-people", label: "Different people", takes: null },
       {
         icon: "hide",
         id: "not-relevant",
@@ -289,6 +290,8 @@ export interface RequestForOwner {
     conversation?: string | null;
     text: string;
     until: string | null;
+    /** Voice recording + speaker label key (`<jobId> <speakerLabel>`) for excluding outlier clips when answering a mixed voice card. */
+    voiceKey?: string;
     /** Its words as the voice server times them (`TimedWords`): [start, end, length] each, in ms from the clip's start and UTF-16 units of `text` with the spacing before it, for lighting them while it plays. */
     words: number[][];
   }[];

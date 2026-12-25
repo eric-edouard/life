@@ -8,6 +8,7 @@ import {
   readNamingQueueNow,
   readOwnerVoiceId,
   readVoiceNames,
+  voiceKey,
 } from "../../voice-server/voice-server-speakers";
 import { OWNER } from "../identity/read-truth";
 import { recordMatterControl } from "../matters/matter-controls";
@@ -27,6 +28,8 @@ import type { RequestForOwner } from "./requests-for-owner";
 export interface OwnerAnswer {
   /** The `cardVersion` the client read (required on acting answers including `not-yet` and `edit`; omitted on `later`). */
   cardVersion?: string;
+  /** Voice keys (`voiceKey(jobId, speakerLabel)`) taken out as a different voice on a mixed voice card. */
+  excludeVoices?: string[];
   /** A new person's name: a voice's, or someone he adds to his directory (`namedIn`); an organization's, his name for it. */
   name?: string;
   /** His words, verbatim; on a your move's Start, the goal he saw. */
@@ -102,27 +105,52 @@ export async function readVoice(
  */
 export const voiceTurn = oneAtATime();
 
-/** His answer on a voice, sent to the voice server for every turn of it; nothing is written in memory. */
+/** His answer on a voice, sent to the voice server for the kept voices (omitting any `excludeVoices` taken out as a different voice); nothing is written in memory. */
 export async function answerVoice(
   voice: Voice | undefined,
   answerOf: (
     v: Voice
   ) =>
     | Parameters<typeof answerNamingQueue>[1]
-    | Promise<Parameters<typeof answerNamingQueue>[1]>
+    | Promise<Parameters<typeof answerNamingQueue>[1]>,
+  excludeVoices?: readonly string[]
 ) {
   if (!voice) {
     throw new Error(NO_LONGER_OPEN);
   }
-  return [
-    await answerNamingQueue(
-      voice.item.voices.map(({ jobId, speakerLabel }) => ({
-        jobId,
-        speakerLabel,
-      })),
-      await answerOf(voice)
-    ),
-  ];
+  const allVoices = voice.item.voices.map(({ jobId, speakerLabel }) => ({
+    jobId,
+    speakerLabel,
+  }));
+  const excluded = new Set(excludeVoices ?? []);
+  if (excluded.size > 0) {
+    const knownKeys = new Set(
+      allVoices.map((v) => voiceKey(v.jobId, v.speakerLabel))
+    );
+    const unknown = [...excluded].filter((k) => !knownKeys.has(k));
+    if (unknown.length > 0) {
+      throw notDone(
+        `excludeVoices contains unknown voice key(s) for this card: ${unknown.join(", ")}.`
+      );
+    }
+  }
+  const kept =
+    excluded.size > 0
+      ? allVoices.filter(
+          (v) => !excluded.has(voiceKey(v.jobId, v.speakerLabel))
+        )
+      : allVoices;
+  // If every voice was excluded (or shared the same recording speaker label), split safely as `several` so no profile is poisoned.
+  if (excluded.size > 0 && kept.length === 0) {
+    return [
+      await answerNamingQueue(allVoices, {
+        kind: "several",
+        people: [],
+        unknown: false,
+      }),
+    ];
+  }
+  return [await answerNamingQueue(kept, await answerOf(voice))];
 }
 
 /**
