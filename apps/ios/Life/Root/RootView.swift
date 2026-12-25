@@ -106,36 +106,26 @@ struct RootView: View {
                 OnboardingFlowView()
                     .transition(.opacity)
             } else {
-                Group {
-                    if isTabBarAtBottom {
-                        TabPager(isSwipeEnabled: swipesBetweenTabs, selection: tabSelection) {
-                            lifeTab
-                        } messaging: {
-                            MessagingTab(settingsCenterY: $settingsCenterY)
-                        }
-                    } else {
-                        TabView(selection: tabSelection) {
-                            // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
-                            // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
-                            // rests on the lens alone.
-                            Tab(value: AppTab.life) {
-                                lifeTab
-                                    .toolbarVisibility(systemTabBar, for: .tabBar)
-                            } label: {
-                                Label(GlanceCopy.life, image: "tab.life")
-                            }
-                            .accessibilityIdentifier(AID.lifeTab)
-                            Tab(value: AppTab.messaging) {
-                                MessagingTab(settingsCenterY: $settingsCenterY)
-                                    .toolbarVisibility(systemTabBar, for: .tabBar)
-                            } label: {
-                                let isOn: Bool = door.selectedTab == .messaging
-                                Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
-                            }
-                            .badge(messaging.list.unreadChats ?? 0)
-                            .accessibilityIdentifier(AID.messagingTab)
-                        }
+                TabView(selection: tabSelection) {
+                    // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
+                    // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
+                    // rests on the lens alone.
+                    Tab(value: AppTab.life) {
+                        lifeTab
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
+                    } label: {
+                        Label(GlanceCopy.life, image: "tab.life")
                     }
+                    .accessibilityIdentifier(AID.lifeTab)
+                    Tab(value: AppTab.messaging) {
+                        MessagingTab(settingsCenterY: $settingsCenterY)
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
+                    } label: {
+                        let isOn: Bool = door.selectedTab == .messaging
+                        Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
+                    }
+                    .badge(messaging.list.unreadChats ?? 0)
+                    .accessibilityIdentifier(AID.messagingTab)
                 }
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
@@ -1229,11 +1219,6 @@ struct RootView: View {
             && door.tabsShown(
                 isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
             ) == .compact
-    }
-    /// At a tab's root while he isn't typing, where nothing else answers a sideways swipe.
-    private var swipesBetweenTabs: Bool {
-        door.isTopLayer(nil, in: door.selectedTab) && !isKeyboardUp && !isFocusedWithoutKeyboard
-            && !isSessionPillExpanded
     }
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
     private var systemTabBar: Visibility { isTabBarAtBottom || chatInteraction == .reviewing ? .hidden : .automatic }

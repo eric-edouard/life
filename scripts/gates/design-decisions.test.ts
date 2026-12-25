@@ -297,7 +297,7 @@ const checks: Record<string, () => void> = {
     expect(bar).not.toContain("ToolbarItem");
   },
   "swipe-between-tabs": () => {
-    expect(app("Root/RootView")).toMatch(/TabPager\(\s*isSwipeEnabled:/);
+    expect(app("Root/RootView")).toContain("TabView(selection: tabSelection)");
     expect(app("Messaging/ChatRowCell")).not.toContain("edge: .leading");
   },
   "sent-under-pill": () => {
@@ -365,13 +365,6 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain("if let setupLine");
     expect(rootView).toContain("if sideBar != nil");
     expect(rootView).toContain("ToolbarItem(placement: .principal)");
-    // TabPager must stay a UIKit paging host (never a SwiftUI ScrollView(.horizontal) or top safeAreaPadding),
-    // otherwise nested vertical scroll views lose their native .soft top/bottom UIScrollEdgeEffect and Duo portrait
-    // headers get double-inset below the top row.
-    const tabPager = app("Root/TabPager");
-    expect(tabPager).toContain("isPagingEnabled = true");
-    expect(tabPager).not.toContain("ScrollView(.horizontal)");
-    expect(tabPager).not.toContain(".safeAreaPadding(.top");
     expect(rootView).not.toContain(
       ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }"
     );
