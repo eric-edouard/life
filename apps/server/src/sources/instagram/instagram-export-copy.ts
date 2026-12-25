@@ -28,7 +28,7 @@ import {
 import type { ExportStage } from "./instagram-export-stage";
 import { withExportStage } from "./instagram-export-stage";
 
-const BRIDGE_PORTAL_IGID_SHAPE: StoreShape = {
+export const BRIDGE_PORTAL_IGID_SHAPE: StoreShape = {
   portal: ["metadata", "mxid", "other_user_id"],
 };
 
