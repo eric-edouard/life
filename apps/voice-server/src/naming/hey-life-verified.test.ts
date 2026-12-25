@@ -961,7 +961,9 @@ describe("hey-life-verified: heard on this computer", () => {
       const { answer } = await run(
         heard,
         () => HIS,
-        ({ db }) => setSwitches(db, { heyLifeCheck: check })
+        ({ db }) => {
+          setSwitches(db, { heyLifeCheck: check });
+        }
       );
       expect(answer).toEqual({
         text: "Hey, Life, send the note",
