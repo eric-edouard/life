@@ -368,6 +368,7 @@ export async function watch(
   await convertInstructionsAtStart();
   mintReportingConsents();
   reportInstallActiveIfDue();
+  setInterval(() => reportInstallActiveIfDue(), 60 * 60 * 1000).unref();
   if (!isMeasuredCopy()) {
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })

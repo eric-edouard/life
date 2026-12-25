@@ -351,36 +351,48 @@ const InstallActiveEvent = z.strictObject({
   ramBucket: RamBucket.optional(),
 });
 
+const FeatureName = z.enum([
+  "memory_search",
+  "memory_read_day",
+  "memory_read_person",
+  "memory_correct",
+  "memory_delete",
+  "card_answered",
+  "draft_sent",
+  "chat_list_read",
+  "chat_read",
+  "message_translated",
+  "chat_act",
+  "agent_task_started",
+  "todo_changed",
+  "appointment_changed",
+  "matter_read",
+  "backup_action",
+  "dictation",
+  "siri_intent",
+  "widget_tap",
+  "screen_control",
+  "unlock",
+  "other",
+]);
+
 const FeatureUsedEvent = z.strictObject({
   event: z.literal("feature_used"),
-  feature: z.enum([
-    "memory_search",
-    "memory_read_day",
-    "memory_read_person",
-    "memory_correct",
-    "memory_delete",
-    "card_answered",
-    "draft_sent",
-    "chat_list_read",
-    "chat_read",
-    "message_translated",
-    "chat_act",
-    "agent_task_started",
-    "todo_changed",
-    "appointment_changed",
-    "matter_read",
-    "backup_action",
-    "dictation",
-    "siri_intent",
-    "widget_tap",
-    "screen_control",
-    "unlock",
-    "other",
-  ]),
+  feature: FeatureName,
   callerKind: z.enum(["phone", "agent", "connector"]).optional(),
   outcome: z.enum(["ok", "error", "cancelled"]).optional(),
   latencyBucket: LatencyBucket.optional(),
   platform: Platform.optional(),
+  phoneBuild: PhoneBuild,
+});
+
+const PhoneFeatureUsedEvent = z.strictObject({
+  event: z.literal("feature_used"),
+  feature: FeatureName,
+  callerKind: z.enum(["phone", "agent", "connector"]).optional(),
+  outcome: z.enum(["ok", "error", "cancelled"]).optional(),
+  latencyBucket: LatencyBucket.optional(),
+  platform: PhonePlatform,
   phoneBuild: PhoneBuild,
 });
 
@@ -535,7 +547,7 @@ const ServerAnalyticsEvent = z.union([
 
 const PhoneEvent = z.union([
   UiFailureEvent,
-  FeatureUsedEvent,
+  PhoneFeatureUsedEvent,
   AppSessionEvent,
   ScreenDwellEvent,
   ReadLatencyEvent,
@@ -777,21 +789,25 @@ const captureOf = (
   }
   const { event, ...details } = uiFailure.success
     ? uiFailure.data
-    : phone.success
-      ? phone.data
-      : hostUpdate.success
-        ? hostUpdate.data
-        : serverAnalytics.success
-          ? serverAnalytics.data
+    : serverAnalytics.success
+      ? serverAnalytics.data
+      : phone.success
+        ? phone.data
+        : hostUpdate.success
+          ? hostUpdate.data
           : { event: String(report) };
   // Never stamp host OS onto an older phone event that omitted `platform`.
   const platform: Platform | undefined = uiFailure.success
     ? (uiFailure.data.platform ?? HOST_PLATFORM)
-    : phone.success
-      ? phone.data.platform
-      : isFailure
-        ? (parsedContext?.data?.platform ?? HOST_PLATFORM)
-        : HOST_PLATFORM;
+    : serverAnalytics.success
+      ? "platform" in serverAnalytics.data && serverAnalytics.data.platform
+        ? serverAnalytics.data.platform
+        : HOST_PLATFORM
+      : phone.success
+        ? phone.data.platform
+        : isFailure
+          ? (parsedContext?.data?.platform ?? HOST_PLATFORM)
+          : HOST_PLATFORM;
   const extraContext =
     isFailure && parsedContext?.data
       ? {

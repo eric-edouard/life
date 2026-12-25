@@ -407,6 +407,24 @@ describe("developer reporting", (): void => {
       voiceStage: "identity",
       repeatBucket: "6-20",
     });
+    expect(
+      captureOf(
+        usage,
+        {
+          event: "feature_used",
+          feature: "memory_search",
+          callerKind: "phone",
+        },
+        start
+      )?.properties.platform
+    ).toBe(process.platform === "win32" ? "windows" : "macos");
+    expect(
+      PhoneEvent.safeParse({
+        event: "feature_used",
+        feature: "memory_search",
+        platform: "macos",
+      }).success
+    ).toBe(false);
     // Hostile payloads are rejected.
     for (const bad of [
       { ...report, surface: "private_screen" },

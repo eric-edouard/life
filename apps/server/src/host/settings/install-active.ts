@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { reportToDeveloper } from "../../core/developer-reporting";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { settings } from "../../core/settings";
+import { isAgentServiceOn, isBackupOn, settings } from "../../core/settings";
 import { hasPairedPhone } from "../connector/oauth-store";
 
 const STAMP_FILE = "install-active.day";
@@ -49,15 +49,16 @@ export function reportInstallActiveIfDue(
     mkdirSync(watchDir, { recursive: true });
     writeFileSync(stampPath, `${day}\n`, "utf8");
     const s = settings();
+    const hasPhone = hasPairedPhone();
     reportToDeveloper(
       stateDir,
       {
         event: "install_active",
-        hasPhone: hasPairedPhone(),
-        hasPendant: s.phone?.noPendant === false,
-        hasBackup: s.backup?.off !== true,
-        hasAgentService: s.agentService?.off !== true,
-        hasVoice: s.voice?.transcriber !== "off",
+        hasPhone,
+        hasPendant: hasPhone && s.phone?.noPendant !== true,
+        hasBackup: isBackupOn(s),
+        hasAgentService: isAgentServiceOn(s),
+        hasVoice: s.voice?.transcriber !== undefined,
         arch: archOf(),
         osMajor: osMajorOf(),
         ramBucket: ramBucketOf(),

@@ -302,11 +302,6 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
       if (stored && isOwnerComposedMessage(stored) && !call.isHisPhone) {
         throw new Refused("not_done", TYPED_ANSWER_REFUSAL);
       }
-      reportToDeveloper(LIFE_STATE_DIR, {
-        event: "feature_used",
-        feature: "card_answered",
-        callerKind: call.isHisPhone ? "phone" : "connector",
-      });
       if (edit || revise || stopRevise) {
         // His edit or change comes alone: never silently beside a pick, an undo or a mark.
         if (
@@ -336,6 +331,11 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
       if (undo || rate !== undefined) {
         return afterAnswer(ref, { rate, undo });
       }
+      reportToDeveloper(LIFE_STATE_DIR, {
+        event: "feature_used",
+        feature: "card_answered",
+        callerKind: call.isHisPhone ? "phone" : "connector",
+      });
       return answerWithResult(ref, a, call);
     },
     says: [
