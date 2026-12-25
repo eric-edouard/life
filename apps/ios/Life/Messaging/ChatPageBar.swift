@@ -11,7 +11,24 @@ struct ChatPageBar: ViewModifier {
     var zoomFrom: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
+    @Environment(\.windowSizeClass) private var windowSizeClass
+    @Environment(\.nativeTopBarCenterY) private var nativeTopBarCenterY
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
+
+    /// Unfolded Duo portrait: no vertical rail, regular width. The system's `UINavigationBar` centers its buttons
+    /// vertically with the top-right status pill inside `window.safeAreaInsets.top`; match that exact `midY`.
+    private var isDuoPortrait: Bool { !hasTrailingSideBar && windowSizeClass == .regular }
+
+    private var duoPortraitTopLift: CGFloat {
+        guard isDuoPortrait else { return 0 }
+        let windowTop =
+            UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first?.safeAreaInsets.top ?? 0
+        guard windowTop > 0 else { return 0 }
+        let targetMinY = (nativeTopBarCenterY ?? (windowTop * 0.55)) - Metrics.tapTarget / 2
+        return max(0, windowTop - max(0, targetMinY))
+    }
 
     /// The networks whose app is on the phone; one whose link isn't read yet keeps its place.
     private var opens: [ChatNetworkOpen] {
@@ -29,10 +46,18 @@ struct ChatPageBar: ViewModifier {
                 HStack(spacing: Metrics.Spacing.s) {
                     if !hasTrailingSideBar { back }
                     head.pageZoomSource(zoomFrom)
-                    Spacer(minLength: Metrics.Spacing.zero)
-                    if !opens.isEmpty { ChatOpenButtons(opens: opens) }
+                    if isDuoPortrait {
+                        if !opens.isEmpty { ChatOpenButtons(opens: opens) }
+                        Spacer(minLength: Metrics.Spacing.zero)
+                    } else {
+                        Spacer(minLength: Metrics.Spacing.zero)
+                        if !opens.isEmpty { ChatOpenButtons(opens: opens) }
+                    }
                 }
-                .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.s)
+                .padding(.leading, Metrics.Spacing.l)
+                .padding(.trailing, isDuoPortrait ? 160 : Metrics.Spacing.l)
+                .padding(.top, -duoPortraitTopLift)
+                .padding(.bottom, Metrics.Spacing.s)
             }
     }
 
@@ -229,3 +254,9 @@ private struct ChatOpenButton: View {
 }
 
 private let kOpenMark: CGFloat = 22
+
+extension EnvironmentValues {
+    /// The native `UINavigationBar` button vertical center measured from `PhoneControls`, so `ChatPageBar` matches
+    /// the exact native top-bar vertical alignment on unfolded Duo portrait.
+    @Entry var nativeTopBarCenterY: CGFloat? = nil
+}

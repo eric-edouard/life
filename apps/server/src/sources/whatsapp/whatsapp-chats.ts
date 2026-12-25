@@ -491,6 +491,12 @@ function readChatList(
                 )
                 .all(key)
                 .map((r) => sender(r.sender))
+                .filter(
+                  (s) =>
+                    !isWhatsappGroup(s) &&
+                    !s.endsWith("@broadcast") &&
+                    !s.endsWith("@newsletter")
+                )
             )
           : [phoneOf(chat) ?? chat];
         return [

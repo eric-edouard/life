@@ -8,6 +8,7 @@ import TipKit
 /// The Messaging tab: its own `NavigationStack` on the door's `messagingPath`, his chat list at its root under the
 /// networks' filters.
 struct MessagingTab: View {
+    var settingsCenterY: Binding<CGFloat?>? = nil
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.areCompactTabsShown) private var showsTabs
     @Environment(LifeStore.self) private var life
@@ -30,7 +31,7 @@ struct MessagingTab: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarTitleDisplayMode(.inline)
                 .stationaryNavigationBar()
-                .modifier(PhoneControls(scope: "messaging"))
+                .modifier(PhoneControls(scope: "messaging", centerY: settingsCenterY))
                 .compactSearchZoomSource(scope: "messaging")
                 .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom(under: AppTab.messaging.rawValue) }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
@@ -50,8 +51,17 @@ struct MessagingTab: View {
     }
 
     /// A layer under another keeps its room: it stands still while a page zooms out of it and back.
+    /// On the Duo's vertical rail (no compact tabs), keep a subtle bottom safe-area bar so iOS still renders
+    /// the native `.soft` bottom scroll-edge blur consistently across all device configurations.
     @ViewBuilder private func tabRoom(under layer: String) -> some View {
-        if showsTabs || !door.isFrontLayer(layer) { CompactTabsSlot(layer: layer, gap: Metrics.Spacing.l) }
+        if showsTabs || !door.isFrontLayer(layer) {
+            CompactTabsSlot(layer: layer, gap: Metrics.Spacing.l)
+        } else {
+            ScrollEdgePocket(edge: .bottom)
+                .frame(height: Metrics.Spacing.xl)
+                .frame(maxWidth: .infinity)
+                .allowsHitTesting(false)
+        }
     }
 
     private var list: ChatListStore { messaging.list }

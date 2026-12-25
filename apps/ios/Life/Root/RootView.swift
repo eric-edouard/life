@@ -111,7 +111,7 @@ struct RootView: View {
                         TabPager(isSwipeEnabled: swipesBetweenTabs, selection: tabSelection) {
                             lifeTab
                         } messaging: {
-                            MessagingTab()
+                            MessagingTab(settingsCenterY: $settingsCenterY)
                         }
                     } else {
                         TabView(selection: tabSelection) {
@@ -126,7 +126,7 @@ struct RootView: View {
                             }
                             .accessibilityIdentifier(AID.lifeTab)
                             Tab(value: AppTab.messaging) {
-                                MessagingTab()
+                                MessagingTab(settingsCenterY: $settingsCenterY)
                                     .toolbarVisibility(systemTabBar, for: .tabBar)
                             } label: {
                                 let isOn: Bool = door.selectedTab == .messaging
@@ -139,11 +139,12 @@ struct RootView: View {
                 }
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
-                // One native bar lets iOS soften scrolling content behind the tabs, even without a composer.
-                // TabView keeps the bar's inset for itself, so each page still reserves its slot.
-                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }
+                // Drawn once over both tabs in the room each page's own bottom `safeAreaBar` (`CompactTabsSlot`)
+                // reserves, so every vertical scroll view owns its native `.soft` bottom scroll-edge blur directly.
+                .overlay(alignment: .bottom) { CompactTabs() }
                 .environment(\.areCompactTabsShown, areCompactTabsShown)
                 .environment(\.homeIndicatorRoom, homeIndicatorRoom)
+                .environment(\.nativeTopBarCenterY, settingsCenterY)
                 .background {
                     Color.clear.ignoresSafeArea(.keyboard).onGeometryChange(for: CGFloat.self) {
                         $0.safeAreaInsets.bottom
@@ -500,6 +501,9 @@ struct RootView: View {
             }
             .onChange(of: sideBar) { _, rail in
                 if rail != nil { settingsCenterY = nil }
+            }
+            .onChange(of: sizeClass) { _, _ in
+                settingsCenterY = nil
             }
     }
 

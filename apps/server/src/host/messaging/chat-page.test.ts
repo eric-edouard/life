@@ -184,6 +184,45 @@ test("group headers use the roster including silent members and distinguish part
   expect((await page(true)).chat.picture).toEqual({ id: "p_group" });
 });
 
+test("group headers omit raw WhatsApp JIDs, LIDs, and numeric IDs and deduplicate resolved names", async () => {
+  const groupJid = "120363000000000001@g.us";
+  wa = fakeMessaging([
+    {
+      chat: groupJid,
+      isGroup: true,
+      members: [
+        "120363000000000002@g.us",
+        "1785000001@g.us",
+        "+33600000002",
+        "27470000000001@lid",
+        "27470000000001",
+        "33600000009@s.whatsapp.net",
+      ],
+    },
+  ]);
+  wa.add(groupJid, { at: at(1), id: waId(10), sender: "+33600000002" });
+  const opened = await chatPageReader(
+    chatFoldReader({
+      ...deps,
+      people: () =>
+        Promise.resolve(
+          fakePeople(
+            {
+              "+33600000002": "person:sora",
+              "27470000000001@lid": "person:sora",
+            },
+            { "person:sora": { name: "Sora" } }
+          )
+        ),
+    }),
+    callSources
+  )({ chat: `chat:whatsapp|${groupJid}` });
+  expect(opened.chat).toMatchObject({
+    isGroup: true,
+    memberNames: ["Sora"],
+  });
+});
+
 test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name messages as read gives them", async (): Promise<void> => {
   line.add(LINE, { at: at(1), id: lineId(0), sender: "@a", text: "photo" });
   line.add(LINE, {

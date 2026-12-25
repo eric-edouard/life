@@ -737,20 +737,7 @@ function headerOf(
     isGroup: Boolean(e?.summary.isGroup),
     ...(e?.summary.isGroup === true
       ? {
-          memberNames: e.summary.members.flatMap((handle) => {
-            const person = fold.people.resolve(handle, e.source);
-            if (
-              hasAnyHidden(hidden) &&
-              isGroupSenderHidden(hidden, canon, person)
-            ) {
-              return [];
-            }
-            return [
-              person !== null && person !== ""
-                ? fold.people.partyOf(person).name
-                : handle,
-            ];
-          }),
+          memberNames: groupMemberNamesOf(e, fold.people, hidden, canon),
         }
       : {}),
     languages: chatLanguagesOf(
@@ -769,6 +756,39 @@ function headerOf(
     signals: readMessagingSignals(head?.source.name ?? ""),
     takes: head?.source.send?.takes(head.key) ?? null,
   };
+}
+
+/** Raw network/protocol IDs that must never be shown as a person's name in a group chat header. */
+const RAW_GROUP_MEMBER_ID =
+  /@(?:g\.us|s\.whatsapp\.net|c\.us|lid|broadcast|newsletter)$|^@[^:\s]+:[^:\s]+$|^\d{6,}$/i;
+
+/** Human-readable group roster for the chat header: resolved people first, deduplicated, never raw JIDs or numeric IDs. */
+function groupMemberNamesOf(
+  e: ChatEntry,
+  people: ChatFoldNow["people"],
+  hidden: HiddenSubjects,
+  canon: (ref: string) => string
+): string[] {
+  const resolved: string[] = [];
+  const fallback: string[] = [];
+  for (const handle of e.summary.members) {
+    const person = people.resolve(handle, e.source);
+    if (hasAnyHidden(hidden) && isGroupSenderHidden(hidden, canon, person)) {
+      continue;
+    }
+    if (person !== null && person !== "") {
+      const name = people.partyOf(person).name.trim();
+      if (name !== "") {
+        resolved.push(name);
+      }
+      continue;
+    }
+    const trimmed = handle.trim();
+    if (trimmed !== "" && !RAW_GROUP_MEMBER_ID.test(trimmed)) {
+      fallback.push(trimmed);
+    }
+  }
+  return [...new Set([...resolved, ...fallback])];
 }
 
 /** A 1:1's person (or a merged page's) and his notify mark on them (null: the default); none for a group or no one known. */

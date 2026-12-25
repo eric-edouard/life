@@ -1,0 +1,18 @@
+{
+  "name": "Scroll edge blur and Duo header verification across Main Thread, Messaging list, and Chat page",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_scrollable.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Scroll edge verification ready."
+}

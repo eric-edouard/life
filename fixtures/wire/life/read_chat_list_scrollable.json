@@ -1,0 +1,983 @@
+{
+  "archivedCount": 0,
+  "chats": [
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T09:20:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:telegram|telegram:4400000001/7",
+        "kind": "text",
+        "preview": "On my way",
+        "senderName": "Ben"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T09:20:00.000Z",
+        "id": "msg:telegram|telegram:4400000001/7"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": [
+        {
+          "last": {
+            "at": "2026-12-09T09:20:00.000Z",
+            "id": "msg:telegram|telegram:4400000001/7"
+          },
+          "lastIncoming": {
+            "at": "2026-12-09T09:20:00.000Z",
+            "id": "msg:telegram|telegram:4400000001/7"
+          },
+          "ref": "chat:telegram|4400000001",
+          "unread": 0,
+          "signals": {
+            "readReceipts": false
+          },
+          "takes": {
+            "readReceipts": false
+          }
+        },
+        {
+          "last": {
+            "at": "2026-12-09T09:13:00.000Z",
+            "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"
+          },
+          "lastIncoming": {
+            "at": "2026-12-09T09:13:00.000Z",
+            "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"
+          },
+          "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+          "unread": 1,
+          "signals": {
+            "readReceipts": false
+          },
+          "takes": {
+            "readReceipts": true
+          }
+        }
+      ],
+      "name": "Ben",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "partyKind": "person",
+      "person": "person:ben",
+      "picture": {
+        "id": "p_ben"
+      },
+      "reaction": {
+        "at": "2026-12-09T11:59:00.000Z",
+        "key": "❤️",
+        "onMessage": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1",
+        "senderName": "Ben"
+      },
+      "ref": null,
+      "source": "telegram",
+      "unread": 1,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": false
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": true,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120360000000000001@g.us/1",
+        "kind": "text",
+        "preview": "Who's in for dinner?",
+        "senderName": "Cleo"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120360000000000001@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 3,
+      "merged": null,
+      "name": "Dinner club",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120360000000000001@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open WhatsApp",
+        "url": "whatsapp://"
+      }
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000011@g.us/1",
+        "kind": "text",
+        "preview": "Message 1 for scroll edge blur verification",
+        "senderName": "Sample 1"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000011@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 1",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000011@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000012@g.us/1",
+        "kind": "text",
+        "preview": "Message 2 for scroll edge blur verification",
+        "senderName": "Sample 2"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000012@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 2",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000012@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000013@g.us/1",
+        "kind": "text",
+        "preview": "Message 3 for scroll edge blur verification",
+        "senderName": "Sample 3"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000013@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 3",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000013@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000014@g.us/1",
+        "kind": "text",
+        "preview": "Message 4 for scroll edge blur verification",
+        "senderName": "Sample 4"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000014@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 4",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000014@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000015@g.us/1",
+        "kind": "text",
+        "preview": "Message 5 for scroll edge blur verification",
+        "senderName": "Sample 5"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000015@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 5",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000015@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000016@g.us/1",
+        "kind": "text",
+        "preview": "Message 6 for scroll edge blur verification",
+        "senderName": "Sample 6"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000016@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 6",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000016@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000017@g.us/1",
+        "kind": "text",
+        "preview": "Message 7 for scroll edge blur verification",
+        "senderName": "Sample 7"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000017@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 7",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000017@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000018@g.us/1",
+        "kind": "text",
+        "preview": "Message 8 for scroll edge blur verification",
+        "senderName": "Sample 8"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000018@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 8",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000018@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000019@g.us/1",
+        "kind": "text",
+        "preview": "Message 9 for scroll edge blur verification",
+        "senderName": "Sample 9"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000019@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 9",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000019@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000020@g.us/1",
+        "kind": "text",
+        "preview": "Message 10 for scroll edge blur verification",
+        "senderName": "Sample 10"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000020@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 10",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000020@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000021@g.us/1",
+        "kind": "text",
+        "preview": "Message 11 for scroll edge blur verification",
+        "senderName": "Sample 11"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000021@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 11",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000021@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000022@g.us/1",
+        "kind": "text",
+        "preview": "Message 12 for scroll edge blur verification",
+        "senderName": "Sample 12"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000022@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 12",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000022@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000023@g.us/1",
+        "kind": "text",
+        "preview": "Message 13 for scroll edge blur verification",
+        "senderName": "Sample 13"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000023@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 13",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000023@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000024@g.us/1",
+        "kind": "text",
+        "preview": "Message 14 for scroll edge blur verification",
+        "senderName": "Sample 14"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000024@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 14",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000024@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000025@g.us/1",
+        "kind": "text",
+        "preview": "Message 15 for scroll edge blur verification",
+        "senderName": "Sample 15"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000025@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 15",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000025@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    },
+    {
+      "caught": [],
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120363000000000026@g.us/1",
+        "kind": "text",
+        "preview": "Message 16 for scroll edge blur verification",
+        "senderName": "Sample 16"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120363000000000026@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Sample Chat 16",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "reaction": null,
+      "ref": "chat:whatsapp|120363000000000026@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": null
+    }
+  ],
+  "earlier": null,
+  "filters": [
+    {
+      "id": "cf_ads",
+      "on": true,
+      "words": "Ads, promotions and marketing",
+      "caught": 0,
+      "toRead": 3
+    }
+  ],
+  "networkReach": [
+    {
+      "label": "WhatsApp",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "source": "whatsapp",
+      "state": "unknown",
+      "takes": {
+        "readReceipts": true,
+        "typing": true
+      },
+      "unread": 1
+    },
+    {
+      "label": "Telegram",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "source": "telegram",
+      "state": "unknown",
+      "takes": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "unread": 0
+    }
+  ],
+  "owner": {
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
+  },
+  "unreadChats": 1,
+  "version": "v_590752dd7709"
+}
