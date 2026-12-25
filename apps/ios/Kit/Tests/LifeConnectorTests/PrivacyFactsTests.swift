@@ -135,3 +135,51 @@ private func account(_ id: String, _ driver: String, _ label: String) -> String 
     let stopped = try JSONDecoder.json().decode(IntegrationList.self, from: Data(broken.utf8))
     #expect(DataSource.all(in: settings, integrations: stopped)?[1].word == "Needs attention")
 }
+
+@Test func microsoftIncludesChatVoiceNotesWhenTranscriberUsesCloud() throws {
+    let mai = DataRecipient.microsoftShared(in: try view([row("voice.transcriber", #""mai""#)]))
+    #expect(
+        mai.received == [
+            "All recordings", "Voice messages in your chats", "Your custom words, so names are spelled right",
+        ])
+    #expect(mai.notShared == "Your written messages and notes")
+
+    let hybrid = DataRecipient.microsoftShared(in: try view([row("voice.transcriber", #""hybrid""#)]))
+    #expect(hybrid.received.contains("Voice messages in your chats"))
+    #expect(hybrid.notShared == "Your written messages and notes")
+
+    let heyLifeOnly = DataRecipient.microsoftShared(
+        in: try view([row("voice.transcriber", #""local""#), row("voice.heyLifeTranscriber", #""mai""#)]))
+    #expect(!heyLifeOnly.received.contains("Voice messages in your chats"))
+    #expect(heyLifeOnly.notShared == "Your messages and notes")
+}
+
+@Test func memoryFromPhoneNamesHealthAndPhotosOnlyWhenOn() throws {
+    #expect(DataRecipient.memoryFromPhone(in: try view([row("sources", #"["notes"]"#)])) == nil)
+    #expect(DataRecipient.memoryFromPhone(in: try view([row("sources", #"["apple-health"]"#)])) == "Sleep and workouts")
+    #expect(
+        DataRecipient.memoryFromPhone(in: try view([row("sources", #"["photos"]"#)]))
+            == "Your photos’ places, dates, words and names")
+    #expect(
+        DataRecipient.memoryFromPhone(in: try view([row("sources", #"["apple-health","photos"]"#)]))
+            == "Sleep and workouts, and your photos’ places, dates, words and names")
+}
+
+@Test func connectedAppMarksThisPhoneAndWarnsBeforeRevokingIt() throws {
+    let raw = """
+        [
+            {"client":"c_this","name":"Life for iPhone","isPhone":true},
+            {"client":"c_old","name":"Life for iPhone","isPhone":true}
+        ]
+        """
+    let pairings = try JSONDecoder.wire.decode([PairedApp].self, from: Data(raw.utf8))
+    #expect(AppUse.pairingTitle(pairings[0], in: pairings, ownClient: "c_this") == "This phone")
+    #expect(AppUse.pairingTitle(pairings[1], in: pairings, ownClient: "c_this") == "Another pairing")
+    #expect(AppUse.pairingTitle(pairings[0], in: [pairings[0]], ownClient: "c_this") == "This phone")
+    #expect(AppUse.pairingTitle(pairings[1], in: [pairings[1]], ownClient: "c_this") == "Connected")
+    let own = AppUse.revokePrompt(isThisPhone: true)
+    #expect(own.title == "Revoke this phone?")
+    #expect(own.message == "This phone loses Life right away. Pair it again from your computer.")
+    let other = AppUse.revokePrompt(isThisPhone: false)
+    #expect(other.title == "Revoke this app?")
+}

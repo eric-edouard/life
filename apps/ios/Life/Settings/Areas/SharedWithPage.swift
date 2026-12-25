@@ -41,7 +41,7 @@ struct SharedWithPage: View {
             ? [
                 "New notes, mails and messages, with images and files in them", "Conversations near your pendant",
                 "What you say after “Hey Life”", "Where you were each day",
-            ] : []
+            ] + [DataRecipient.memoryFromPhone(in: view)].compactMap(\.self) : []
         let agents =
             recipient.runsAgents ? ["Your questions and tasks", "What Life finds in your memory for them"] : []
         ReceivedList(items: memory + agents)
@@ -78,8 +78,9 @@ struct SharedWithPage: View {
     }
 
     @ViewBuilder private func microsoft(_ view: SettingsView) -> some View {
-        ReceivedList(items: DataRecipient.speechShared(in: view) + ["Your custom words, so names are spelled right"])
-        NotShared(what: "Your messages and notes")
+        let (received, notShared) = DataRecipient.microsoftShared(in: view)
+        ReceivedList(items: received)
+        NotShared(what: notShared)
         SettingsAside(text: "Microsoft keeps no recordings. They reach it through OpenRouter, which keeps none either.")
         ForEach(DataRecipient.speechKeys.compactMap(view.setting)) { setting in
             SettingsRowButton(
@@ -135,6 +136,7 @@ struct OtherServicesSheet: View {
             "It gets the appointments Life adds, and your past days with where you were and the apps you used, where you chose a Google calendar for them."
         ),
         ("Websites you sign in to", "They get the login you agreed to use there."),
+        ("1Password", "If you connect it, your computer asks 1Password for the logins in the vault you chose."),
         ("Backup", "Your cloud folder holds an encrypted copy, if you set up backup."),
     ]
 

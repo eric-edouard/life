@@ -77,17 +77,16 @@ struct ConnectedAppSheet: View {
                         : "Can read your memory. What it reads also goes to the company that runs it."
             )
             .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            ForEach(Array(pairings.enumerated()), id: \.element.id) { index, app in
+            ForEach(pairings) { app in
+                let title = AppUse.pairingTitle(app, in: pairings, ownClient: life.pairedClientID)
                 HStack(spacing: Metrics.Spacing.m) {
                     SettingsRowWords(
-                        title: pairings.count == 1 ? "Connected" : "Pairing \(index + 1)",
+                        title: title,
                         detail: AppUse.words([app], ownClient: life.pairedClientID, now: life.now()), isFlagged: false
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     GlassKey(title: "Revoke", isDisabled: revoking != nil || life.isOutOfReach) { confirm(app) }
-                        .accessibilityLabel(
-                            pairings.count == 1 ? "Revoke \(name)" : "Revoke \(name), pairing \(index + 1)"
-                        )
+                        .accessibilityLabel(pairings.count == 1 ? "Revoke \(name)" : "Revoke \(name), \(title)")
                         .accessibilityIdentifier(AID.pairedAppRevoke(app.client))
                 }
             }
@@ -103,11 +102,12 @@ struct ConnectedAppSheet: View {
     }
 
     private func confirm(_ app: PairedApp) {
+        let prompt = AppUse.revokePrompt(isThisPhone: app.client == life.pairedClientID)
         door.open(
             .confirm(
                 .init(
-                    title: "Revoke this app?",
-                    message: "It loses access right away. Pairing it again takes a new code on your computer.",
+                    title: prompt.title,
+                    message: prompt.message,
                     action: "Revoke", isDestructive: true
                 ) {
                     (revoking, failure) = (app.client, nil)

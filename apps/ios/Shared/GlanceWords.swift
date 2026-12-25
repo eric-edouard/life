@@ -21,8 +21,8 @@ nonisolated public enum GlanceCopy {
     public static let draftReady = "Draft ready"
     public static let edit = "Edit"
     public static let edited = "Edited"
-    public static let endToEndEncryptedNyourDataStaysOnYourComputer =
-        "End-to-end encrypted.\nYour data stays on your computer."
+    public static let endToEndEncryptedNyourMemoryIsKeptOnYourComputer =
+        "End-to-end encrypted.\nYour memory is kept on your computer."
     public static let file = "File"
     public static let incidents = "Incidents"
     public static let life = "Life"

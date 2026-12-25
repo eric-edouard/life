@@ -89,7 +89,7 @@ private struct WaitingMark: View {
     let size: CGFloat
 
     var body: some View {
-        if case .signedOut(let source, let name) = alert {
+        if case .signedOut(let source, let name, _) = alert {
             ProductTile(product: KnownProduct(id: source), name: name, size: size)
         } else {
             Glyph(mark, size: size * 0.55).foregroundStyle(Palette.fg)

@@ -14,7 +14,7 @@ struct PairingFlowBody: View {
             if isOnboarding {
                 OnboardingNoteCard(
                     icon: .shield, title: addresses,
-                    message: GlanceCopy.endToEndEncryptedNyourDataStaysOnYourComputer)
+                    message: GlanceCopy.endToEndEncryptedNyourMemoryIsKeptOnYourComputer)
             }
             if let replaced = offer.replaced(life: life, sync: sync) {
                 Text(replaced).font(.line).foregroundStyle(Palette.muted)

@@ -165,6 +165,13 @@ struct AgentsAndAppsTiles: View {
 
     private var agents: String {
         guard let read = agentsRead.value else { return agentsRead[""].isAwaitingFirstValue ? " " : "Unknown" }
+        guard read.isServed else {
+            return switch read.agentServiceState {
+            case .off: GlanceCopy.off
+            case .unreadable: "Unknown"
+            case .ok, .unknown: "Not running"
+            }
+        }
         let count = read.agents.count { !$0.isOver }
         return count == 0 ? "None yet" : count == 1 ? "1 agent" : "\(count) agents"
     }
