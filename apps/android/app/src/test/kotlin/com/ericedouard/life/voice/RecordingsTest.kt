@@ -133,9 +133,8 @@ class RecordingsTest {
             override suspend fun all() = delegate.all()
         }
         val speeds = PrefsSpeedPreference(FakePreferences())
-        val clock = object {
-            var nowMs = 1_790_000_000_000L
-        }
+        class TestClock(var nowMs: Long = 1_790_000_000_000L)
+        val clock = TestClock()
         val playback = PlaybackStore(
             backend = backend,
             routes = routes,

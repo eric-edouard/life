@@ -130,7 +130,7 @@ test("screen-words-left-out: password managers, Life itself, an app of his own a
 test("screen-words-own-pages: Life's own pages in any browser leave no words; each says it is Life's in its title", () => {
   const src = join(import.meta.dir, "../..");
   const pages = [
-    "host/http/oauth.ts",
+    "host/connector/oauth.ts",
     "host/windows/overview/overview-page.html",
     "host/windows/setup/index.html",
     "../../voice-server/src/voices/index.html",

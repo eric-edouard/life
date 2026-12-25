@@ -26,9 +26,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.HisClock
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ReminderAnswer
-import com.ericedouard.life.connector.ReminderAnswer.Word
+import com.ericedouard.life.thread.ReminderAnswer.Word
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote

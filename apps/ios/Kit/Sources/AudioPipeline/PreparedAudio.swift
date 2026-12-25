@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Timeline
 
 /// RFC 7845 uses a 48 kHz granule clock; Ogg lacing and checksum fields are fixed by RFC 3533.
@@ -34,9 +35,21 @@ public struct PreparedFile: Sendable, Equatable {
 public enum PreparedAudio {
     public static let bitRate = 24_000
     static let chunkMillis: Int64 = 30_000
+    private static let cachedSeparator = Mutex<[Data]?>(nil)
 
     public static func render(_ part: TimeMap, from source: some CaptureAudio, to url: URL) async throws -> PreparedFile
     {
+        if let source = source as? SourceAudio, let segments = try await remuxPackets(part, from: source) {
+            let writer = try OggOpusWriter(url: url, preSkip: 0)
+            let separator = segments.count > 1 ? try separatorPackets() : []
+            for (index, packets) in segments.enumerated() {
+                if index > 0 { try writer.append(separator) }
+                try writer.append(packets)
+            }
+            let total = Int(part.preparedMillis) * PendantAudio.samplesPerMilli
+            let (digest, bytes) = try writer.finish(totalSamples: total)
+            return PreparedFile(url: url, sha256: digest, durationMillis: part.preparedMillis, byteCount: bytes)
+        }
         let encoder = try OpusPacketEncoder(bitRate: bitRate)
         let writer = try OggOpusWriter(url: url, preSkip: encoder.leadingSamples)
         let separator = [Float](repeating: 0, count: Int(TimeMap.separatorMillis) * PendantAudio.samplesPerMilli)
@@ -54,6 +67,35 @@ public enum PreparedAudio {
         let total = Int(part.preparedMillis) * PendantAudio.samplesPerMilli
         let (digest, bytes) = try writer.finish(totalSamples: total)
         return PreparedFile(url: url, sha256: digest, durationMillis: part.preparedMillis, byteCount: bytes)
+    }
+
+    private static func remuxPackets(_ part: TimeMap, from source: SourceAudio) async throws -> [[Data]]? {
+        guard TimeMap.separatorMillis % CaptureTimeline.packetMillis == 0 else { return nil }
+        var segments: [[Data]] = []
+        segments.reserveCapacity(part.segments.count)
+        for segment in part.segments {
+            try Task.checkCancellation()
+            guard let packets = try await source.contiguousOpusPackets(segment) else { return nil }
+            segments.append(packets)
+        }
+        return segments
+    }
+
+    /// Deterministic 20 ms Opus silence packets for `TimeMap.separatorMillis`, encoded once per process.
+    private static func separatorPackets() throws -> [Data] {
+        if let existing = cachedSeparator.withLock({ $0 }) { return existing }
+        let count = Int(TimeMap.separatorMillis / CaptureTimeline.packetMillis)
+        let encoder = try OpusPacketEncoder(bitRate: bitRate)
+        // Encode two extra packets of silence and skip the first so encoder warm-up pre-skip never skews duration.
+        let silence = [Float](repeating: 0, count: (count + 2) * PendantAudio.samplesPerPacket)
+        var encoded = try encoder.encode(silence)
+        encoded += try encoder.encode(nil)
+        let packets = Array(encoded.dropFirst().prefix(count))
+        guard packets.count == count, packets.allSatisfy(SourceAudio.isSingle20msOpusFrame) else {
+            throw AudioPipelineError.encodeFailed("unexpected silence separator packets")
+        }
+        cachedSeparator.withLock { $0 = packets }
+        return packets
     }
 }
 

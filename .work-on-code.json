@@ -78,6 +78,7 @@
   "strict": [
     "apps/**/skills/**",
     "apps/server/src/agent-service/**",
+    "apps/server/src/host/connector/**",
     "apps/server/src/host/http/**",
     "apps/server/src/agent-service-reads/agent-service-shape.ts",
     "apps/server/src/host/owner-requests/draft-files.ts",
