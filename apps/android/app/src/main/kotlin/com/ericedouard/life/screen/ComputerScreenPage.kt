@@ -92,6 +92,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.OnComputer
 import com.ericedouard.life.settings.SettingSave
