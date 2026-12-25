@@ -295,20 +295,34 @@
         }
 
         /// JavaScript executed in `WKContentWorld.defaultClient` to smoothly patch `#life-visual-root` during
-        /// streaming: preserves already-rendered DOM nodes (zero flicker) and applies `.life-stream-in` fade+rise
-        /// to newly added elements.
-        public static func streamingPatchScript(fragment: String) -> String {
+        /// streaming: preserves already-rendered DOM nodes (zero flicker), strips inline `on*` event handlers while
+        /// `!isSettled` so no JS executes before server validation, and applies `.life-stream-in` fade+rise to newly
+        /// added elements.
+        public static func streamingPatchScript(fragment: String, isSettled: Bool = false) -> String {
             let safe = streamingSafeFragment(fragment)
             let encoded =
                 (try? JSONSerialization.data(withJSONObject: [safe]))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+            let stripHandlers = isSettled ? "false" : "true"
             return """
                 (() => {
                   const root = document.getElementById("life-visual-root");
                   if (!root) return;
                   const html = (\(encoded))[0];
+                  const stripHandlers = \(stripHandlers);
                   const tpl = document.createElement("template");
                   tpl.innerHTML = html;
+                  if (stripHandlers) {
+                    const scrub = (node) => {
+                      if (node.nodeType === 1) {
+                        for (const attr of Array.from(node.attributes)) {
+                          if (/^on/i.test(attr.name)) node.removeAttribute(attr.name);
+                        }
+                      }
+                      for (const child of Array.from(node.childNodes)) scrub(child);
+                    };
+                    scrub(tpl.content);
+                  }
                   const patch = (target, source) => {
                     const next = Array.from(source.childNodes);
                     while (target.childNodes.length > next.length) {

@@ -609,9 +609,8 @@ function visualHtmlExtractor() {
         if (unicodeBuf !== null) {
           unicodeBuf += ch;
           if (unicodeBuf.length === 4) {
-            const code = Number.parseInt(unicodeBuf, 16);
-            if (!Number.isNaN(code)) {
-              emit(String.fromCharCode(code));
+            if (/^[0-9a-fA-F]{4}$/.test(unicodeBuf)) {
+              emit(String.fromCharCode(Number.parseInt(unicodeBuf, 16)));
             }
             unicodeBuf = null;
           }

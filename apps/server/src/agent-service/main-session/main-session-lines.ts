@@ -507,6 +507,8 @@ export function hearAnswer(
           if (words) {
             parts.push(words);
             say({ kind: "words", text: words });
+          } else if (f.kind === "visual") {
+            say({ block: null, kind: "block", type: "visual" });
           }
           return;
         }

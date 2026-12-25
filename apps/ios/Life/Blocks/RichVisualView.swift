@@ -584,11 +584,11 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             }
         }
 
-        func applyStreamPatch(_ html: String) {
+        func applyStreamPatch(_ html: String, isSettled: Bool = false) {
             guard let webView else { return }
             lastPatchedStreamHTML = html
             hasStreamedDOM = true
-            let script = RichVisualWebKit.streamingPatchScript(fragment: html)
+            let script = RichVisualWebKit.streamingPatchScript(fragment: html, isSettled: isSettled)
             webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in }
         }
 
@@ -630,6 +630,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             paintToken += 1
             isShellLoaded = false
             hasStreamedDOM = false
+            lastPatchedStreamHTML = ""
             cancelStreamPatch()
             snapshotTask?.cancel()
             onTerminate()
@@ -673,6 +674,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         coordinator.loadedHTML = nil
         coordinator.isShellLoaded = false
         coordinator.hasStreamedDOM = false
+        coordinator.lastPatchedStreamHTML = ""
         coordinator.webView = nil
         uiView.stopLoading()
         uiView.navigationDelegate = nil
@@ -746,6 +748,13 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
                     fontFaceCSS: RichVisualFont.css
                 )
                 uiView.loadHTMLString(shell, baseURL: nil)
+            } else if context.coordinator.isShellLoaded,
+                context.coordinator.lastIsDark != isDark || context.coordinator.lastTextScale != textScale
+            {
+                context.coordinator.lastIsDark = isDark
+                context.coordinator.lastTextScale = textScale
+                let script = RichVisualWebKit.themeUpdateScript(isDark: isDark, textScale: textScale)
+                uiView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in }
             }
             if !streamingHTML.isEmpty {
                 context.coordinator.scheduleStreamPatch(streamingHTML)
@@ -759,6 +768,8 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
                 && context.coordinator.hasStreamedDOM
                 && context.coordinator.loadedGeneration == reloadGeneration
                 && !RichVisualWebKit.hasScriptTag(visual.html)
+            let themeChanged =
+                context.coordinator.lastIsDark != isDark || context.coordinator.lastTextScale != textScale
             context.coordinator.cancelStreamPatch()
             context.coordinator.loadedHTML = visual.html
             context.coordinator.loadedGeneration = reloadGeneration
@@ -766,7 +777,12 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             context.coordinator.lastTextScale = textScale
             context.coordinator.lastWidthBucket = widthBucket
             if canSettleInPlace {
-                context.coordinator.applyStreamPatch(visual.html)
+                if themeChanged {
+                    let script = RichVisualWebKit.themeUpdateScript(isDark: isDark, textScale: textScale)
+                    uiView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in }
+                }
+                context.coordinator.applyStreamPatch(visual.html, isSettled: true)
+                context.coordinator.hasStreamedDOM = false
                 context.coordinator.scheduleCommittedPaint()
             } else {
                 context.coordinator.isShellLoaded = false
