@@ -35,7 +35,7 @@ Every plugin has a `plugin.json` manifest at its root declaring `id`, `name`, ei
 | `payments` | A payments backend (`payments.between`, `payments.readSync`) | Zod `Payment` validation + account/IBAN redaction; cannot overwrite built-in `money` |
 | `source` | A data source (`source.sync`, `source.read`, `source.newest`) synced by `watch.plugin-sources` | Strict `SourceEvent` validation + source-name anti-spoofing; cannot overwrite built-in sources |
 | `tools` | Read-only MCP tools mounted on `connector` and `reads` as `<plugin_id>_<tool_name>` | Strict load-time Zod input schemas, built-in shadowing blocked, `<life-data>` framing on answers and errors |
-| `actions` | Card-gated write proposals (`actions.propose`) mounted as read-only MCP tools | Executes nothing directly; returns a validated `PluginActionProposal` draft for `submit_request_for_owner` |
+| `actions` | Card-gated write proposals (`actions.propose`) mounted as read-only MCP tools, with optional `actions.execute` | `propose` executes nothing directly; when it returns a `payload` (<= 16 KiB), Life mints a single-use `pp_` proposal token bound via `submit_request_for_owner` and runs `actions.execute` strictly once on owner `allow` tap |
 
 If `capabilities` is declared in `plugin.json`, Life refuses any plugin that attempts to register an undeclared capability.
 
@@ -57,7 +57,8 @@ Subprocess plugins read newline-delimited JSON-RPC 2.0 requests from `stdin` and
 2. `payments.between` / `payments.readSync` — returns payment rows for a date range.
 3. `source.sync` / `source.newest` — refreshes cached `SourceEvent[]` items.
 4. `tools.call` — receives `{ name, args }`, returns a JSON string, object, array, or `null`.
-5. `actions.propose` — receives `{ name, args }`, returns `{ title, summary, details?, confirmLabel? }`.
+5. `actions.propose` — receives `{ name, args }`, returns `{ title, summary, details?, confirmLabel?, payload? }`. When `payload` is present, Life mints an opaque single-use `proposalId` (`pp_…`) to pass as `pluginActionProposalId` on `submit_request_for_owner`.
+6. `actions.execute` — receives `{ name, payload }` strictly once after the owner taps `allow` on the bound approval card (never on `deny`, silence, or `sendNow`), and returns a JSON string, object, array, or `null`.
 
 ## Isolation and resilience
 

@@ -50,6 +50,7 @@ import {
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
+import { settlePluginAction } from "../../plugins/plugin-actions";
 import { settlePluginApproval } from "../../plugins/plugin-state";
 import {
   addDirectoryEntryByHisWord,
@@ -469,6 +470,21 @@ function settlePluginApprovalSafe(ref: string, options: readonly string[]) {
   }
 }
 
+async function settlePluginActionSafe(
+  ref: string,
+  options: readonly string[],
+  via: Extract<Answered["via"], "ask" | "connector">
+) {
+  if (via !== "connector") {
+    return;
+  }
+  try {
+    await settlePluginAction(ref, options);
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "plugins.settle-action" });
+  }
+}
+
 async function answer(
   ref: string,
   a: OwnerAnswer & { approvedEdit?: string },
@@ -603,6 +619,7 @@ async function answer(
   }).finally(() => endCardSendInFlight(ref, answerId));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
     settlePluginApprovalSafe(ref, asRead.options);
+    await settlePluginActionSafe(ref, asRead.options, via);
     if (
       known !== undefined &&
       doneSeenByOf(known) === "access" &&

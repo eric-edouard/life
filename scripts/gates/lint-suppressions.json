@@ -2965,9 +2965,6 @@
   "apps/server/src/host/http/tools/owner-request-tools.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 7
     }
   },
   "apps/server/src/host/http/tools/reads-cannot-write.test.ts": {

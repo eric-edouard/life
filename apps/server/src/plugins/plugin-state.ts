@@ -21,6 +21,7 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
 import { SOURCE_NAMES } from "../core/source-name";
 import { PluginManifest } from "./contract";
+import { purgePendingPluginActions } from "./plugin-actions";
 
 const PendingApprovalSchema = z
   .object({
@@ -416,6 +417,7 @@ export function removeInstalledPlugin(
   ) {
     setPluginEnabled(pluginId, true, pluginsDir);
   }
+  purgePendingPluginActions(pluginId, pluginsDir);
   if (opts?.purgeData === true) {
     const dataRoot = opts.dataDir ?? join(LIFE_STATE_DIR, "plugin-data");
     const pluginDataDir = join(dataRoot, pluginId);

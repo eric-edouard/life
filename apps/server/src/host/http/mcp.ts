@@ -12,6 +12,7 @@ import {
   registeredPluginActions,
   registeredPluginTools,
 } from "../../plugins/loader";
+import { mintPluginActionProposal } from "../../plugins/plugin-actions";
 import { connector, connectorOrigin } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { SCOPES } from "./auth";
@@ -173,7 +174,22 @@ export function buildServer(
       name: pa.name,
       run: async (args) => {
         try {
-          return await pa.propose(args);
+          const result = await pa.propose(args);
+          if (result.payload !== undefined && pa.execute !== undefined) {
+            const proposalId = mintPluginActionProposal({
+              actionName: pa.actionName,
+              payload: result.payload,
+              pluginId: pa.pluginId,
+              proposal: result,
+            });
+            return {
+              ...result,
+              actionName: pa.actionName,
+              pluginId: pa.pluginId,
+              proposalId,
+            };
+          }
+          return result;
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
           throw new Error(

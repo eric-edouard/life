@@ -7,13 +7,21 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { insideDataTagOf } from "../../../core/data-tag";
+import { LIFE_STATE_DIR } from "../../../core/paths";
 import {
   closePlugins,
   loadPlugins,
   registeredPluginActions,
   registeredPluginTools,
 } from "../../../plugins/loader";
+import {
+  consumePluginActionProposal,
+  mintPluginActionProposal,
+  settlePluginAction,
+} from "../../../plugins/plugin-actions";
 import { buildServer } from "../mcp";
+import { SUBMIT_REQUEST_FOR_OWNER } from "./owner-request-tools";
+import type { WriteCaller } from "./shared-write";
 
 const createdDirs: string[] = [];
 
@@ -521,5 +529,143 @@ export default {
         (t) => t.name === "sub_actions_draft_reminder"
       )
     ).toBe(false);
+  });
+
+  test("submit_request_for_owner rejects unsafe plugin action card shapes and binds valid cards", async () => {
+    const fakeCaller: WriteCaller = {
+      acted: () => undefined,
+      agentNameOf: () => "Agent",
+      askLifeRefOf: () => undefined,
+      askedVia: { via: "connector", why: "test" },
+      byOf: () => ({ clientId: "test" }),
+      can: {
+        actsOnHisTurnOnly: false,
+        isHisRead: false,
+        requiresSaid: false,
+        word: "agent",
+        writesQuietLine: false,
+      },
+      hisQuotedEntryOf: () => undefined,
+      hisWords: (s) => s ?? "",
+      isSpoken: () => false,
+      needsTapConfirm: true,
+      ownsFaceIdRequest: () => false,
+      reader: { kind: "app", clientId: "test" },
+      report: () => undefined,
+      sendOnHisAsk: () => Promise.resolve({ id: "dec_never0000001" }),
+      server: { mode: "connector" },
+      submitFaceIdRequest: () =>
+        Promise.resolve({ deepLink: "", id: "dec_face00000001" }),
+      submitRequestForOwner: () => Promise.resolve({ id: "dec_bound0000001" }),
+    };
+
+    const baseCard = {
+      ask: "Post comment",
+      context: "Drafted by plugin",
+      deadline: "2026-12-26T12:00:00Z",
+      onSilence: null,
+      options: [
+        { id: "allow", label: "Post comment" },
+        { id: "deny", label: "Cancel" },
+      ],
+      push: "none" as const,
+      question: "Post this comment?",
+      recommended: "allow",
+      title: "Comment on repo#1",
+    };
+
+    const mint = () =>
+      mintPluginActionProposal({
+        actionName: "comment_issue",
+        payload: { body: "hi", issueNumber: 1, repo: "org/repo" },
+        pluginId: "demo-gh",
+        proposal: { summary: "Comment", title: "Comment" },
+      });
+
+    // Refused: sendNow: true
+    const tokSendNow = mint();
+    await expect(
+      SUBMIT_REQUEST_FOR_OWNER.run(
+        { ...baseCard, pluginActionProposalId: tokSendNow, sendNow: true },
+        fakeCaller
+      )
+    ).rejects.toThrow(/cannot use sendNow/);
+    // Token was NOT consumed on early guard refusal.
+    expect(consumePluginActionProposal(tokSendNow).pluginId).toBe("demo-gh");
+
+    // Refused: onSilence !== null
+    await expect(
+      SUBMIT_REQUEST_FOR_OWNER.run(
+        { ...baseCard, onSilence: "allow", pluginActionProposalId: mint() },
+        fakeCaller
+      )
+    ).rejects.toThrow(/onSilence: null/);
+
+    // Refused: missing "allow" option
+    await expect(
+      SUBMIT_REQUEST_FOR_OWNER.run(
+        {
+          ...baseCard,
+          options: [
+            { id: "yes", label: "Yes" },
+            { id: "no", label: "No" },
+          ],
+          pluginActionProposalId: mint(),
+        },
+        fakeCaller
+      )
+    ).rejects.toThrow(/`allow` option/);
+
+    // Refused: draft present
+    await expect(
+      SUBMIT_REQUEST_FOR_OWNER.run(
+        {
+          ...baseCard,
+          draft: { channel: "mail", text: "hi", to: "a@b.com" },
+          pluginActionProposalId: mint(),
+        },
+        fakeCaller
+      )
+    ).rejects.toThrow(/no draft/);
+
+    // Refused: privileged option marks (outgoing, runsAdmin, signsIn, adds)
+    for (const mark of ["outgoing", "runsAdmin", "signsIn", "adds"] as const) {
+      await expect(
+        SUBMIT_REQUEST_FOR_OWNER.run(
+          {
+            ...baseCard,
+            options: [
+              { id: "allow", label: "Allow", [mark]: true },
+              { id: "deny", label: "Deny" },
+            ],
+            pluginActionProposalId: mint(),
+          },
+          fakeCaller
+        )
+      ).rejects.toThrow(/no outgoing\/runsAdmin\/signsIn\/adds/);
+    }
+
+    // Allowed: valid plain approval card consumes token and registers pending action.
+    const validToken = mint();
+    const submitted = await SUBMIT_REQUEST_FOR_OWNER.run(
+      { ...baseCard, pluginActionProposalId: validToken },
+      fakeCaller
+    );
+    expect(submitted).toEqual({ id: "dec_bound0000001" });
+    expect(() => consumePluginActionProposal(validToken)).toThrow(
+      /unknown or expired/
+    );
+    // Clean up persisted pending action in LIFE_STATE_DIR/plugins/pending-actions.json.
+    expect(
+      await settlePluginAction(
+        "dec_bound0000001",
+        ["deny"],
+        join(LIFE_STATE_DIR, "plugins")
+      )
+    ).toEqual({
+      actionName: "comment_issue",
+      executed: false,
+      pluginId: "demo-gh",
+    });
   });
 });

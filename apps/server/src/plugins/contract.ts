@@ -184,11 +184,27 @@ export interface PluginTool {
   run: (args: Record<string, unknown>) => Promise<PluginToolAnswer>;
 }
 
+const MAX_ACTION_PAYLOAD_BYTES = 16_384;
+
+const ActionPayloadSchema = z
+  .record(z.string(), z.unknown())
+  .refine((payload) => {
+    try {
+      return (
+        Buffer.byteLength(JSON.stringify(payload), "utf8") <=
+        MAX_ACTION_PAYLOAD_BYTES
+      );
+    } catch {
+      return false;
+    }
+  }, `action payload must not exceed ${MAX_ACTION_PAYLOAD_BYTES} bytes`);
+
 /** Validated read-only card draft returned by a plugin action's `propose()`. */
 export const PluginActionProposalSchema = z
   .object({
     confirmLabel: z.string().min(1).max(60).optional(),
     details: z.string().min(1).max(2000).optional(),
+    payload: ActionPayloadSchema.optional(),
     summary: z.string().min(1).max(600),
     title: z.string().min(1).max(120),
   })
@@ -196,9 +212,10 @@ export const PluginActionProposalSchema = z
 
 export type PluginActionProposal = z.infer<typeof PluginActionProposalSchema>;
 
-/** Card-gated action proposal contributed by a plugin (read-only; executes nothing). */
+/** Card-gated action contributed by a plugin (`propose` is read-only; optional `execute` runs strictly once on owner approval). */
 export interface PluginAction {
   description: string;
+  execute?: (payload: Record<string, unknown>) => Promise<PluginToolAnswer>;
   input?: Record<string, PluginToolParam>;
   name: string;
   propose: (args: Record<string, unknown>) => Promise<PluginActionProposal>;
