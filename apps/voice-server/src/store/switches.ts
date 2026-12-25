@@ -11,7 +11,11 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import type { heyLifeTranscriberChoices, MacEngine } from "@voice/db/schema";
+import type {
+  heyLifeCheckChoices,
+  heyLifeTranscriberChoices,
+  MacEngine,
+} from "@voice/db/schema";
 import { processingSwitches, transcriberChoices } from "@voice/db/schema";
 
 import { logChange } from "./change-log";
@@ -21,6 +25,7 @@ export interface Switches {
   ai: boolean;
   engine: MacEngine;
   heyLife: boolean;
+  heyLifeCheck: (typeof heyLifeCheckChoices)[number];
   heyLifeTranscriber: (typeof heyLifeTranscriberChoices)[number];
   openAppAfterMinutes: number;
   transcriber: (typeof transcriberChoices)[number];
@@ -31,6 +36,7 @@ const DEFAULTS: Switches = {
   ai: false,
   engine: "claude",
   heyLife: false,
+  heyLifeCheck: "wake",
   heyLifeTranscriber: "local",
   openAppAfterMinutes: 15,
   transcriber: "local",
@@ -53,6 +59,7 @@ export function loadSwitches(db: Db) {
         ai: row.ai,
         engine: row.engine,
         heyLife: row.heyLife,
+        heyLifeCheck: row.heyLifeCheck,
         heyLifeTranscriber: row.heyLifeTranscriber,
         openAppAfterMinutes: row.openAppAfterMinutes,
         transcriber: isTranscriberChoice(row.transcriber)
@@ -72,6 +79,7 @@ export function setSwitches(
     transcription?: boolean | undefined;
     engine?: MacEngine | undefined;
     heyLife?: boolean | undefined;
+    heyLifeCheck?: Switches["heyLifeCheck"] | undefined;
     heyLifeTranscriber?: Switches["heyLifeTranscriber"] | undefined;
     openAppAfterMinutes?: number | undefined;
     transcriber?: Switches["transcriber"] | undefined;
@@ -82,6 +90,7 @@ export function setSwitches(
     ai: patch.ai ?? before.ai,
     engine: patch.engine ?? before.engine,
     heyLife: patch.heyLife ?? before.heyLife,
+    heyLifeCheck: patch.heyLifeCheck ?? before.heyLifeCheck,
     heyLifeTranscriber: patch.heyLifeTranscriber ?? before.heyLifeTranscriber,
     openAppAfterMinutes:
       patch.openAppAfterMinutes ?? before.openAppAfterMinutes,
