@@ -83,11 +83,11 @@ export const durationOf = (ms: number) =>
   ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`;
 
 /**
- * How the setup interview runs (`prompts/setup-interview.v3.md`): added to his ask's message after his screen, only while his phone says Life's setup
+ * How the setup interview runs (`prompts/setup-interview.v4.md`): added to his ask's message after his screen, only while his phone says Life's setup
  * question is showing (`SETUP_INTERVIEW`), and his words answer it. Nothing is stored.
  */
 const setupInterviewLineOf = (screen?: MainSessionScreen) =>
-  screen?.tab === SETUP_INTERVIEW ? briefText("setup-interview.v3") : undefined;
+  screen?.tab === SETUP_INTERVIEW ? briefText("setup-interview.v4") : undefined;
 
 /** The screen tab a chat page sends with its draft ask, its chat open (the phones' `DraftReplyAsk`): a chat page asks nothing else. */
 export const DRAFT_ASK = "messaging";

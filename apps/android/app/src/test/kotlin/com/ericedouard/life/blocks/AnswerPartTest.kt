@@ -3,7 +3,6 @@ package com.ericedouard.life.blocks
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.blocks.AnswerPart.Block
 import com.ericedouard.life.blocks.AnswerPart.Words
-import com.ericedouard.life.blocks.LifeBlock.WhichPerson.Person
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -11,7 +10,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
-import java.util.Locale
 
 /** The iPhone's cases of an answer's blocks (`LifeThreadTests`, `RichVisualWebKitTests`), on the same words. */
 class AnswerPartTest {
@@ -103,17 +101,12 @@ class AnswerPartTest {
     @Test fun aFenceInAQuoteIsABlockToo() =
         assertEquals(listOf(Block(LifeBlock.Place("Clinic", "1 Made Up Road"))), AnswerPart.of("> ```life:place\n> {\"name\":\"Clinic\",\"address\":\"1 Made Up Road\"}\n> ```"))
 
-    @Test fun aWhichPersonBlockHoldsItsPeopleOrIsDropped() {
-        val ana = Person("Ana Rivera", "Google")
-        assertEquals("Ana Rivera (Google)", ana.words)
+    @Test fun retiredPhraseAndWhichPersonBlocksAreDropped() {
+        assertEquals(emptyList<Any>(), AnswerPart.of(block("phrase", """{"lang":"th","mine":"Thanks","text":"ขอบคุณ"}""")))
         assertEquals(
-            listOf(Block(LifeBlock.WhichPerson(listOf(ana, Person("Ana Costa", "Phone"))))),
+            emptyList<Any>(),
             AnswerPart.of(block("which_person", """{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa","line":"Phone"}]}""")),
         )
-        for (body in listOf(
-            """{"people":[{"name":"Ana Rivera","line":"Google"}]}""", """{"people":[{"name":"Ana Rivera","line":"Google"},{"name":"Ana Costa"}]}""",
-            """{"people":[]}""", """{"people":["Ana Rivera"]}""",
-        )) assertEquals(body, emptyList<Any>(), AnswerPart.of(block("which_person", body)))
     }
 
     @Test fun aVisualIsWholeAndWithinItsSizesOrIsDropped() {
@@ -133,16 +126,5 @@ class AnswerPartTest {
         assertEquals("Two ways.\n\nCoffee 90", AnswerPart.plainText(AnswerPart.of(text)))
         assertEquals("", AnswerPart.plainText(AnswerPart.of(block("question", """{"answers":["Yes","No"]}"""))))
         assertEquals("settling alone draws nothing", emptyList<Any>(), AnswerPart.of(block("question", """{"settles":[{"entry":4,"how":"You told Sam"}]}""")))
-    }
-
-    /** A voice over the network would send his words to its maker. */
-    @Test fun aPhraseIsSaidByAVoiceOnThePhoneOnly() {
-        fun voice(name: String, locale: Locale, isAway: Boolean = false, quality: Int = 300) = VoiceChoice(name, locale, isAway, quality)
-        val uk = voice("uk", Locale.UK)
-        val us = voice("us", Locale.US, quality = 500)
-        val voices = listOf(voice("th-network", Locale.forLanguageTag("th-TH"), isAway = true), uk, us)
-        assertNull(voiceFor("th", voices))
-        assertEquals(uk, voiceFor("en-GB", voices))
-        assertEquals(us, voiceFor("en", voices))
     }
 }

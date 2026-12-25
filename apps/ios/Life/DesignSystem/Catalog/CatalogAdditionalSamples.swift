@@ -166,10 +166,6 @@ extension CatalogView {
             Sample("OnboardingAmbientGlow") {
                 OnboardingAmbientGlow().frame(height: Metrics.CatalogFrame.glow)
             },
-            Sample("OnboardingQuietButton") {
-                QuietChip(title: "Not yet") {}
-                QuietChip(title: "Other options", look: .pill) {}
-            },
             Sample("OnboardingPairStage") {
                 OnboardingPairStage(scannerState: .notAsked) { Color.clear }
             },

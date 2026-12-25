@@ -83,12 +83,10 @@ export const shownKindOf = (list: string, kind: string) => `${list}: ${kind}`;
 export const drawnAs: Record<string, RegExp> = {
   "answer block: contact": /\bContactBlock\(/,
   "answer block: items": /\bCardList\(/,
-  "answer block: phrase": /\bPhraseBlock\(/,
   "answer block: place": /\bPlaceBlock\(/,
   "answer block: question": /\bQuestionBlock\(/,
   "answer block: settings": /\bSettingsAnswerBlock\(/,
   "answer block: visual": /\bRichVisualView\(/,
-  "answer block: which_person": /\bWhichPersonBlock\(/,
   // Kit folds it with `handEditedAt` into `RequestForOwner.isHandEdited`, the draft's "Your own words".
   "card change: edit:hand": /\.editHand\b|\.isHandEdited\b/,
   "card change: edit:tap": /\btap: true\b/,

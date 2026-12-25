@@ -1,6 +1,6 @@
 {
   "AgentWork": ["Connector", "Items", "Root"],
-  "Blocks": ["Items", "People", "Playback", "Thread"],
+  "Blocks": ["Items", "Thread"],
   "ComputerScreen": ["Connector", "Root", "Settings", "Toasts"],
   "Connection": ["Connector", "Settings", "Sync"],
   "Connector": [

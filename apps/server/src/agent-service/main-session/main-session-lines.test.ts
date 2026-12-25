@@ -50,7 +50,7 @@ test("a step he already sees is said once, until words come between", async () =
   expect(said.map((l) => l.kind)).toEqual(["step", "words", "step"]);
 });
 
-test("main-block-check-throws: a block whose check throws is dropped with its reason, and the words after it still reach him; repeated settings offers stay allowed", async () => {
+test("main-block-check-throws: a block whose check throws is dropped with its reason, and the words after it still reach him; repeated settings blocks stay allowed", async () => {
   const said: MainSessionLine[] = [];
   const h = hearAnswer(
     service,
@@ -61,10 +61,10 @@ test("main-block-check-throws: a block whose check throws is dropped with its re
     },
     () => undefined
   );
-  // Settings offer blocks are no longer suppressed permanently after first appearance.
+  // Settings blocks are not suppressed permanently after first appearance.
   h.hear({
     kind: "words",
-    text: '```life:settings\n{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}\n```\nKit wrote twice.',
+    text: '```life:settings\n{"keys":["connection"]}\n```\nKit wrote twice.',
   });
   expect(await h.text()).toContain("Kit wrote twice.");
   expect(said.some((l) => l.kind === "block" && l.type === "settings")).toBe(

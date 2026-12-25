@@ -32,10 +32,7 @@ test("parameter lines keep nested paths, allowed values, presence and limits", (
   expect(lines("settings")).toContain(
     "keys · optional · array · at most 20 items"
   );
-  expect(lines("settings")).toContain(
-    "offer.key · required · string · 1–60 characters"
-  );
-  expect(lines("which_person")).toContain(
-    "people[].name · required · string · 1–80 characters"
+  expect(lines("contact")).toContain(
+    "contacts[].name · required · string · 1–120 characters"
   );
 });

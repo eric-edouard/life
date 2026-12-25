@@ -39,7 +39,7 @@
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
 
-    <!-- The phone's own speech, which says a phrase aloud (`PhraseVoice`), the messengers a sign-in code is typed in (`appOf`), and the bank apps a payment card opens (`BankApp`): whether each is on this phone, to open it. It is told to nobody. -->
+    <!-- The messengers a sign-in code is typed in (`appOf`), and the bank apps a payment card opens (`BankApp`): whether each is on this phone, to open it. It is told to nobody. -->
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="org.telegram.messenger" />
@@ -47,7 +47,6 @@
         <package android:name="com.kasikorn.retail.mbanking.wap" />
         <package android:name="com.revolut.revolut" />
         <package android:name="com.google.android.apps.healthdata" />
-        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
     <!-- The device token and the outbox stay on the phone: no cloud backup, no device transfer. -->

@@ -665,6 +665,52 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     ).toHaveLength(1);
   });
 
+  test("stored answers holding phrase, which_person or settings.offer retired at v31 convert to Markdown behind one copy", async () => {
+    using dir = testWorkspace();
+    const folder = join(dir.path, "agent-service");
+    mkdirSync(folder);
+    const path = join(folder, "agent-service.sqlite");
+    const seed = new Database(path);
+    seed.run(SCHEMA);
+    for (const answer of [
+      '```life:phrase\n{"lang":"th","mine":"Thank you","text":"ขอบคุณ","to":"the driver"}\n```',
+      '```life:which_person\n{"people":[{"name":"Kit Moreau","line":"Google contact"},{"name":"Kit Laurent","line":"your sister"}]}\n```',
+      '```life:settings\n{"keys":["connection"],"offer":{"key":"quiet","label":"Keep Sam quiet?"}}\n```',
+      '```life:settings\n{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}\n```',
+      '```life:settings\n{"keys":["connection"]}\n```',
+      "```life:phrase\n{not json\n```",
+    ]) {
+      seed.run(
+        "insert into thread_entry (asked_at, answer) values ('2026-12-25T00:00:00Z', ?)",
+        [answer]
+      );
+    }
+    seed.run("pragma user_version = 30");
+    seed.close();
+    const start = () =>
+      runStartupAdmission({
+        dataDir: join(dir.path, "data"),
+        stateDir: dir.path,
+      });
+    expect((await start()).agentServiceMigrated).toBe(true);
+    expect((await start()).agentServiceMigrated).toBe(false);
+    const db = new Database(path, { readonly: true });
+    expect(
+      db.query("select answer from thread_entry order by id").values()
+    ).toEqual([
+      ["**ขอบคุณ** (the driver)\n\n*Thank you*"],
+      ["- **Kit Moreau** (Google contact)\n- **Kit Laurent** (your sister)"],
+      ['```life:settings\n{"keys":["connection"]}\n```\n\nKeep Sam quiet?'],
+      ["Keep Sam quiet?"],
+      ['```life:settings\n{"keys":["connection"]}\n```'],
+      ["```\n{not json\n```"],
+    ]);
+    db.close();
+    expect(
+      readdirSync(folder).filter((f) => f.startsWith("agent-service-before-"))
+    ).toHaveLength(1);
+  });
+
   test("stale derived index.sqlite (old PRAGMA user_version) auto-rebuilds cleanly to MEMORY_STORE_VERSION", () => {
     using dir = testWorkspace();
     const indexPath = join(dir.path, "index.sqlite");

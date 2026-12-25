@@ -354,8 +354,8 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).toContain(".stationaryNavigationBar()");
       expect(app(screen)).not.toContain("LinearGradient");
     }
-    expect(rootView).toContain("if !isPhraseShown, let setupLine");
-    expect(rootView).toContain("if sideBar != nil, !isPhraseShown");
+    expect(rootView).toContain("if let setupLine");
+    expect(rootView).toContain("if sideBar != nil");
     expect(rootView).toContain("ToolbarItem(placement: .principal)");
     const messagingTab = app("Messaging/MessagingTab");
     expect(messagingTab).toContain(".toolbarTitleDisplayMode(.inline)");
@@ -447,11 +447,6 @@ const checks: Record<string, () => void> = {
     expect(app("Root/RootView")).toContain(".draftLanding(");
   },
   "faces-stay": () => {
-    const which = app("Thread/BlockView")
-      .split("case .whichPerson(let people):")[1]
-      ?.split("case .settings")[0];
-    expect(which).not.toContain("if let say");
-    expect(which).toContain(".disabled(actions.say == nil)");
     expect(app("People/PersonCards")).toContain(
       "picked == party.ref || (picked == nil && isEnabled)"
     );
