@@ -122,7 +122,7 @@ export async function answerVoice(
     jobId,
     speakerLabel,
   }));
-  const excluded = new Set(excludeVoices ?? []);
+  const excluded = new Set(excludeVoices);
   if (excluded.size > 0) {
     const knownKeys = new Set(
       allVoices.map((v) => voiceKey(v.jobId, v.speakerLabel))

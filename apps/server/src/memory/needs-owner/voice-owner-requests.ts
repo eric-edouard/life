@@ -123,7 +123,9 @@ export const shownClipsOf = (
     const jobId = c.jobId ?? c.audio?.jobId;
     return (
       c.conversationId ??
-      (jobId ? conversationsByJob.get(jobId) : undefined) ??
+      (jobId !== undefined && jobId !== ""
+        ? conversationsByJob.get(jobId)
+        : undefined) ??
       item.voices[0]?.conversationId
     );
   };
@@ -161,7 +163,12 @@ export const shownClipsOf = (
           words: c.words,
         };
         const clipJobId = c.jobId ?? c.audio?.jobId;
-        if (clipJobId && c.speakerLabel) {
+        if (
+          clipJobId !== undefined &&
+          clipJobId !== "" &&
+          c.speakerLabel !== undefined &&
+          c.speakerLabel !== ""
+        ) {
           clip.voiceKey = voiceKey(clipJobId, c.speakerLabel);
         }
         if (before !== undefined) {
@@ -216,21 +223,23 @@ const soundsLikeOf = (
 ): "media" | "stranger" | undefined => {
   const c = item.consensus;
   if (
-    who ||
+    (who !== null && who !== "") ||
     c?.confidence !== "sure" ||
     (c.kind !== "media" && c.kind !== "stranger")
   ) {
     return undefined;
   }
   const sound =
-    item.isLikely && item.personId
+    item.isLikely && item.personId !== null && item.personId !== ""
       ? voicePersonOf(
           people.resolve,
           item.personId,
           item.names?.[item.personId]
         )
       : null;
-  return sound && (sound === OWNER || people.names.has(sound))
+  return sound !== null &&
+    sound !== "" &&
+    (sound === OWNER || people.names.has(sound))
     ? undefined
     : c.kind;
 };
@@ -246,12 +255,12 @@ const voiceQuestionOf = (
   who: string | null,
   soundsLike: "media" | "stranger" | undefined
 ) => {
-  if (soundsLike) {
+  if (soundsLike !== undefined) {
     return soundsLike === "media"
       ? "Is this TV or video?"
       : "Is this a stranger?";
   }
-  if (!who) {
+  if (who === null || who === "") {
     return "Who is this?";
   }
   return known === OWNER ? "Is this you?" : `Is this ${who}?`;
@@ -270,35 +279,36 @@ export const voiceConfirmationsOf = (
       const known = voiceSuggestionOf(people, item);
       // Put Life's suggestion (`known`) first so `likelyPeople[0]` always matches `subject` when "is-them" is offered.
       const likely = [
-        ...(known ? [known] : []),
+        ...(known !== null && known !== "" ? [known] : []),
         ...namingQueueGuessesOf(item).flatMap((id) => {
           const ref = voicePersonOf(people.resolve, id, item.names?.[id]);
-          return ref ? [ref] : [];
+          return ref !== null && ref !== "" ? [ref] : [];
         }),
       ]
         .filter((ref, i, all) => all.indexOf(ref) === i)
         .slice(0, 5)
         .map(people.partyOf);
       const [first] = evidence;
-      const who = known ? people.nameOf(known) : null;
+      const who = known !== null && known !== "" ? people.nameOf(known) : null;
+      const hasWho = who !== null && who !== "";
       // Sure it is TV or a stranger only when no one he knows is among the people it may be.
-      const soundsLike = likely.length
-        ? undefined
-        : soundsLikeOf(people, item, who);
+      const soundsLike =
+        likely.length > 0 ? undefined : soundsLikeOf(people, item, who);
       // "Yes" only when a suggestion is in use; "Different people" only when the card spans multiple clips or recordings;
       // what it sounds like first when Life hears TV or a stranger, so the phone fills that answer.
       const hasMultipleClips = clips.length > 1 || item.voices.length > 1;
       const offered = LIFE_OWNER_REQUESTS.voice.options.filter(
         (o) =>
-          (who || o.id !== "is-them") &&
+          (hasWho || o.id !== "is-them") &&
           (hasMultipleClips || o.id !== "different-people")
       );
-      const answerFirst = soundsLike ? SOUNDS_LIKE_ANSWER[soundsLike] : null;
+      const answerFirst =
+        soundsLike !== undefined ? SOUNDS_LIKE_ANSWER[soundsLike] : null;
       const check: Omit<
         RequestForOwner,
         "cardVersion" | "confirm" | "lifeLinks" | "matter"
       > = {
-        about: item.name ? [item.name] : [],
+        about: item.name !== null && item.name !== "" ? [item.name] : [],
         asker: LIFE_ASKER,
         at: null,
         clips,
@@ -325,7 +335,7 @@ export const voiceConfirmationsOf = (
         said: null,
         since: null,
         // The person Life suggests, what makes it a guess in use; null: none.
-        subject: who ? known : null,
+        subject: hasWho ? known : null,
         title: LIFE_OWNER_REQUESTS.voice.title,
         voiceGuesses: (item.guessed ?? []).flatMap((r) => {
           const ref = r === "me" ? OWNER : people.refOf(r);
@@ -341,12 +351,15 @@ export const voiceConfirmationsOf = (
       };
       const quote: Quote | undefined = first && {
         text: first.text,
-        where: `a recorded conversation, ${first.at ? plain(localDate(first.at)) : "date unknown"}`,
+        where: `a recorded conversation, ${first.at !== null && first.at !== "" ? plain(localDate(first.at)) : "date unknown"}`,
       };
       return {
         check,
         day: item.clips.reduce(
-          (m, k) => (k.at && localDate(k.at) > m ? localDate(k.at) : m),
+          (m, k) =>
+            k.at !== null && k.at !== "" && localDate(k.at) > m
+              ? localDate(k.at)
+              : m,
           ""
         ),
         quote,
