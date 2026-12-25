@@ -336,6 +336,18 @@ class HeyLifeLiveTest {
             )
             assertTrue(hasExcessiveLossOrRestart(bigGap))
 
+            // Healthy multi-packet chunk crossing a page boundary with per-packet incremented uptime must pass.
+            val crossPage = (0 until 20).map { idx ->
+                LiveOpusPacket(
+                    startMs = 1_000L + idx * 20L,
+                    boot = 1,
+                    pageIndex = if (idx < 12) 1L else 2L,
+                    uptimeMs = 100L + idx * 20L,
+                    data = byteArrayOf(idx.toByte()),
+                )
+            }
+            assertFalse(hasExcessiveLossOrRestart(crossPage))
+
             var quietVerifyCalls = 0
             val quietCoord = HeyLifeLiveCoordinator(
                 scope = scope,

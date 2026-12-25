@@ -570,6 +570,7 @@ class Store(private val context: Context) {
     private val liveOpusPackets = ArrayDeque<LiveOpusPacket>()
     private val opusDecoderLock = Any()
     private var opusDecoder: MediaCodec? = null
+    private var opusDecoderSampleRate: Int = 16_000
     private val heyLifeCues by lazy {
         HeyLifeCues(context, scope, hapticsEnabled = { settings.phone.value.isHapticsOn != false })
     }
@@ -744,10 +745,11 @@ class Store(private val context: Context) {
             for (chunk in chunks) {
                 var packetMs = chunk.startMs
                 val chunkOffset = if (pageOpenedAt != null) maxOf(chunk.startMs - pageOpenedAt, 0L) else 0L
-                val chunkUptime = pageUptime?.let { it + chunkOffset }
+                var packetUptime = pageUptime?.let { it + chunkOffset }
                 for (packet in chunk.opusPackets) {
-                    liveOpusPackets.addLast(LiveOpusPacket(packetMs, page.boot, page.index, chunkUptime, packet))
+                    liveOpusPackets.addLast(LiveOpusPacket(packetMs, page.boot, page.index, packetUptime, packet))
                     packetMs += LIVE_PACKET_MS
+                    packetUptime = packetUptime?.plus(LIVE_PACKET_MS)
                 }
             }
             val cutoff = now - LIVE_BUFFER_MAX_MS
@@ -830,6 +832,7 @@ class Store(private val context: Context) {
             runCatching { it.release() }
         }
         opusDecoder = null
+        opusDecoderSampleRate = 16_000
     }
 
     private fun ensureOpusDecoder(): MediaCodec {
@@ -838,6 +841,7 @@ class Store(private val context: Context) {
             runCatching { it.stop() }
             runCatching { it.release() }
             opusDecoder = null
+            opusDecoderSampleRate = 16_000
         }
         val codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 16_000, 1).apply {
@@ -853,6 +857,7 @@ class Store(private val context: Context) {
         codec.configure(format, null, null, 0)
         codec.start()
         opusDecoder = codec
+        opusDecoderSampleRate = runCatching { codec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(16_000)
         return codec
     }
 
@@ -863,11 +868,12 @@ class Store(private val context: Context) {
                 val codec = ensureOpusDecoder()
                 val info = MediaCodec.BufferInfo()
                 val out = java.io.ByteArrayOutputStream()
-                var outRate = 16_000
+                var outRate = runCatching { codec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(opusDecoderSampleRate)
                 var sent = 0
                 var eosSent = false
                 var spins = 0
-                while (spins++ < 200) {
+                val maxSpins = packets.size * 4 + 100
+                while (spins++ < maxSpins) {
                     if (!eosSent) {
                         val inIdx = codec.dequeueInputBuffer(5_000L)
                         if (inIdx >= 0) {
@@ -896,7 +902,8 @@ class Store(private val context: Context) {
                         codec.releaseOutputBuffer(outIdx, false)
                         if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
                     } else if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        outRate = runCatching { codec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(16_000)
+                        outRate = runCatching { codec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(opusDecoderSampleRate)
+                        opusDecoderSampleRate = outRate
                     } else if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER && eosSent) {
                         if (spins > packets.size + 40) break
                     }
@@ -911,6 +918,7 @@ class Store(private val context: Context) {
                     runCatching { c.release() }
                 }
                 opusDecoder = null
+                opusDecoderSampleRate = 16_000
             }.getOrNull()
         }
     }
