@@ -42,6 +42,7 @@ struct CompactTabs: View {
                 }
             }
             .padding(.bottom, Metrics.CompactTab.edge - homeIndicatorRoom)
+            .ignoresSafeArea(.keyboard)
             .appears(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.yields)))
         }
     }

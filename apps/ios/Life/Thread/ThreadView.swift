@@ -682,7 +682,7 @@ struct ThreadView: View {
         } action: { before, metrics in
             place.screensAbove = metrics.screensAbove
             place.viewportHeight = metrics.viewportHeight
-            if pinnedLastID != nil, pinnedViewportHeight != metrics.viewportHeight {
+            if pinnedLastID != nil, place.phase != .interacting, pinnedViewportHeight != metrics.viewportHeight {
                 pinnedViewportHeight = metrics.viewportHeight
             }
             if thread.isAtBottom != metrics.isAtBottom { thread.isAtBottom = metrics.isAtBottom }

@@ -108,7 +108,12 @@ struct RootView: View {
             } else {
                 Group {
                     if isTabBarAtBottom {
-                        TabPager(isSwipeEnabled: swipesBetweenTabs, selection: tabSelection) {
+                        TabPager(
+                            isSwipeEnabled: swipesBetweenTabs,
+                            lifeHasBottomTabs: door.lifePath.isEmpty && !isFocusedWithoutKeyboard,
+                            messagingHasBottomTabs: door.messagingPath.isEmpty && !isFocusedWithoutKeyboard,
+                            selection: tabSelection
+                        ) {
                             lifeTab
                         } messaging: {
                             MessagingTab(settingsCenterY: $settingsCenterY)
@@ -142,7 +147,7 @@ struct RootView: View {
                 // Drawn once over both tabs in the room each page's own bottom `safeAreaBar` (`CompactTabsSlot`)
                 // reserves, so every vertical scroll view owns its native `.soft` bottom scroll-edge blur directly.
                 // Stay pinned at the screen bottom while fading out behind a rising keyboard.
-                .overlay(alignment: .bottom) { CompactTabs().ignoresSafeArea(.keyboard) }
+                .overlay(alignment: .bottom) { CompactTabs() }
                 .environment(\.areCompactTabsShown, areCompactTabsShown)
                 .environment(\.homeIndicatorRoom, homeIndicatorRoom)
                 .environment(\.nativeTopBarCenterY, settingsCenterY)
