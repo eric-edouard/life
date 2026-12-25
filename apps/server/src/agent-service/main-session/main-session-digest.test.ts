@@ -1,5 +1,11 @@
 import { afterAll, beforeEach, expect, it } from "bun:test";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 
 import { z } from "zod";
 
@@ -60,7 +66,7 @@ it("distinguishes two goals in one chat and updates only the changed responsibil
 
 let t: TestAgentService;
 beforeEach(() => {
-  rmSync(AGENT_SERVICE_MAIN_TOLD, { force: true });
+  rmSync(AGENT_SERVICE_MAIN_TOLD, { force: true, recursive: true });
   t = setup();
 });
 afterAll(() => setSettings({ agentService: null }));
@@ -525,6 +531,74 @@ it("his next ask in one session tells what moved, through the whole ask path", a
   expect(next).toContain('"id":"b"');
   expect(next).not.toContain('"id":"a"');
   expect(await ask("Still there?")).toContain('"id":"a"');
+});
+
+it("a run on a backup instance leaves no record from its start, so a restart in the middle tells everything", async () => {
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
+  });
+  const { runtime } = t.fake;
+  let isBackup = false;
+  t.agentService.runtimes = {
+    claude: {
+      ...runtime,
+      talk: (agent, ...rest) => {
+        if (isBackup) {
+          agent.recordBackup?.({ instanceId: "backup", model: "default" });
+        }
+        return runtime.talk(agent, ...rest);
+      },
+    },
+  };
+  t.agentService.runningMatters = () => Promise.resolve({ matters: [row("a")] });
+  const start = async (words: string) => {
+    const answered = askLife(t.agentService, { words }, () => undefined);
+    await flush();
+    return { answered, ref: t.fake.said.at(-1)?.ref ?? "" };
+  };
+  const end = async ({ answered, ref }: Awaited<ReturnType<typeof start>>) => {
+    t.fake.hear(ref, { kind: "words", text: "Ok." });
+    t.fake.exit(ref);
+    await answered;
+    advance(1000);
+  };
+  await end(await start("Hello"));
+  expect(existsSync(AGENT_SERVICE_MAIN_TOLD)).toBe(true);
+  isBackup = true;
+  const running = await start("Thanks");
+  expect(existsSync(AGENT_SERVICE_MAIN_TOLD)).toBe(false);
+  await end(running);
+});
+
+it("a record that can be neither written nor removed never fails an ask", async () => {
+  mkdirSync(`${AGENT_SERVICE_MAIN_TOLD}/held`, { recursive: true });
+  const digest = await mainSessionDigest(
+    {
+      db: t.agentService.db,
+      latestMessages: () => Promise.resolve(EMPTY_LATEST),
+      ownerSituation: () => Promise.resolve({ built: "", text: "In Lyon." }),
+      runningMatters: () => Promise.resolve({ matters: [] }),
+    },
+    "s1"
+  );
+  expect(digest.text).toContain("In Lyon.");
+  expect(digest.forget).not.toThrow();
+  const again = await mainSessionDigest(
+    {
+      db: t.agentService.db,
+      latestMessages: () => Promise.resolve(EMPTY_LATEST),
+      ownerSituation: () => Promise.resolve({ built: "", text: "In Lyon." }),
+      runningMatters: () => Promise.resolve({ matters: [] }),
+    },
+    "s1"
+  );
+  await again.follow({
+    begun: Promise.resolve(),
+    ended: Promise.resolve({ ok: true, usedBackup: true }),
+    ref: "s1",
+  });
 });
 
 it("another person's words stay inside the data tag, on one short line", () => {

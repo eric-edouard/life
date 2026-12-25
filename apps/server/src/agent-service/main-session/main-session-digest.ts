@@ -198,7 +198,21 @@ const toldTo = (session: string | null) => {
   }
 };
 
-const forgetTold = () => rmSync(AGENT_SERVICE_MAIN_TOLD, { force: true });
+const logUnkept = (error: unknown) =>
+  log("agent-service.turn", {
+    ok: false,
+    what: "main.told",
+    ...errorOf(error),
+  });
+
+/** Never throws: it runs inside his ask. */
+const forgetTold = () => {
+  try {
+    rmSync(AGENT_SERVICE_MAIN_TOLD, { force: true });
+  } catch (error) {
+    logUnkept(error);
+  }
+};
 
 /** Reads the running matters ahead of his ask, so it finds them ready. */
 export const warmRunningMatters = (agentService: AgentService): void => {
@@ -266,11 +280,7 @@ export async function mainSessionDigest(
         } catch (error) {
           // An older record would claim what this session was not told: none makes the next digest whole.
           forgetTold();
-          log("agent-service.turn", {
-            ok: false,
-            what: "main.told",
-            ...errorOf(error),
-          });
+          logUnkept(error);
         }
       }
       const [ended] = await Promise.allSettled([run.ended]);
