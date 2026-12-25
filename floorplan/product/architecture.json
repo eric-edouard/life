@@ -71,7 +71,8 @@
         "apps/ios/Kit/Sources/DurabilityCrashHelper/**",
         "apps/voice-server/src/cut/**",
         "apps/voice-server/src/thin-phone/**",
-        "apps/ios/Watch/**"
+        "apps/ios/Watch/**",
+        "apps/android/wear/src/**"
       ],
       "details": "Life works cleanly without a pendant across all platforms; pendant UI stays out of the way when none is connected. When paired, a guide explains the lights of each pendant, and the pendant’s page shows what was just heard. Life can update the firmware of an older Omi CV1. An Apple Watch app shows the recording state and can pause or resume it."
     },
@@ -365,7 +366,8 @@
         "apps/voice-server/src/naming/hey-life*.ts",
         "apps/server/src/host/watcher/hear-*.ts",
         "apps/server/src/host/watcher/hearing-queue.ts",
-        "apps/server/src/host/watcher/marked-wake-ends.ts"
+        "apps/server/src/host/watcher/marked-wake-ends.ts",
+        "apps/ios/Life/HeyLife/**"
       ],
       "details": "Detection on the iPhone is off by default. Without it, Life still finds the request later, when the recording reaches the computer. A press on the pendant can also send what the owner just said."
     },
@@ -941,7 +943,8 @@
         "apps/server/src/host/commands/peer-command.ts",
         "apps/server/src/agent-service/peer-inbox.ts",
         "apps/server/src/agent-service/registered-agent-tools/peer-tools.ts",
-        "apps/server/src/agent-service-reads/peer-reads.ts"
+        "apps/server/src/agent-service-reads/peer-reads.ts",
+        "apps/ios/Life/ConnectedLives/**"
       ],
       "details": "Inbound peer replies wake the open asking agent immediately. Each connected Life enforces its own trust boundary and Hide in Life rules."
     },
@@ -1049,7 +1052,8 @@
         "apps/ios/Life/Settings/**",
         "apps/server/src/host/settings/**",
         "apps/server/src/wire/settings/**",
-        "apps/ios/Kit/Sources/OwnerSettings/**"
+        "apps/ios/Kit/Sources/OwnerSettings/**",
+        "apps/ios/LifeSettingsUI/Sources/**"
       ],
       "details": "The owner can also ask Life to change a setting, and can choose the language of memory."
     },

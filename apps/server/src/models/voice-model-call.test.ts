@@ -249,3 +249,78 @@ test("a starting server clears the folders a stopped one left, and nothing else"
   await clearVoiceModelCalls(home);
   expect(readdirSync(home)).toEqual(["kept"]);
 });
+
+test("LIFE_LLM_MOCK_URL routes voice model calls through loopback Bun.serve for all engines", async () => {
+  const prevNow = process.env.LIFE_NOW;
+  const prevMock = process.env.LIFE_LLM_MOCK_URL;
+  const paths: string[] = [];
+  const server = Bun.serve({
+    fetch: async (req) => {
+      paths.push(new URL(req.url).pathname);
+      await req.json();
+      return Response.json({
+        choices: [{ message: { content: '{"speaker":"SpeakerOne"}' } }],
+        usage: { completion_tokens: 17, prompt_tokens: 42 },
+      });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  try {
+    process.env.LIFE_NOW = "2026-12-25T12:00:00Z";
+    process.env.LIFE_LLM_MOCK_URL = `http://127.0.0.1:${server.port}`;
+
+    expect(
+      await runVoiceModelCall(call({ engine: "claude" }), { claude: null })
+    ).toEqual({
+      status: 0,
+      stderr: "",
+      stdout: JSON.stringify({
+        is_error: false,
+        result: '{"speaker":"SpeakerOne"}',
+        usage: { input_tokens: 42, output_tokens: 17 },
+      }),
+      timedOut: false,
+    });
+
+    expect(await runVoiceModelCall(call({ engine: "codex" }))).toEqual({
+      final: '{"speaker":"SpeakerOne"}',
+      status: 0,
+      stderr: "",
+      stdout: JSON.stringify({
+        type: "turn.completed",
+        usage: { input_tokens: 42, output_tokens: 17 },
+      }),
+      timedOut: false,
+    });
+
+    expect(await runVoiceModelCall(call({ engine: "openrouter" }))).toEqual({
+      status: 0,
+      stderr: "",
+      stdout: JSON.stringify({
+        inputTokens: 42,
+        outputTokens: 17,
+        text: '{"speaker":"SpeakerOne"}',
+      }),
+      timedOut: false,
+    });
+
+    expect(paths).toEqual([
+      "/v1/chat/completions",
+      "/v1/chat/completions",
+      "/v1/chat/completions",
+    ]);
+  } finally {
+    if (prevNow === undefined) {
+      delete process.env.LIFE_NOW;
+    } else {
+      process.env.LIFE_NOW = prevNow;
+    }
+    if (prevMock === undefined) {
+      delete process.env.LIFE_LLM_MOCK_URL;
+    } else {
+      process.env.LIFE_LLM_MOCK_URL = prevMock;
+    }
+    await server.stop(true);
+  }
+});

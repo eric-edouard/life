@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, test as it } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import {
   maskCredentials,
   readCredentialFiles,
   readHomePathFiles,
+  scanDirectory,
 } from "./scrub-check";
 
 // Built at run time, so this file never holds a credential-shaped string itself.
@@ -142,4 +144,114 @@ it("scrub catches the owner's home path in tracked files without flagging infras
   ).toStrictEqual(["leaked-mac.md", "leaked-win.md"]);
   expect(homePathPatternOf("/Users/runner")).toBeUndefined();
   expect(homePathPatternOf("/home/runner")).toBeUndefined();
+});
+
+it("scanDirectory catches credentials, home paths, truth/ PII, and SQLite text outside a git repo, and passes when clean", async () => {
+  using truthWs = testWorkspace();
+  using targetWs = testWorkspace();
+  const truthDir = join(truthWs.path, "truth");
+  mkdirSync(truthDir, { recursive: true });
+  writeFileSync(
+    join(truthDir, "people.yaml"),
+    `schemaVersion: 1
+people:
+  - id: me
+    name: Zara Kestrel
+    aliases: []
+    handles:
+      email: [zara@kestrel.example]
+      phone: ["+33612345678"]
+      whatsapp: []
+    projects: []
+  - id: niko
+    name: Niko Halvorsen
+    aliases: [NikoH]
+    handles:
+      email: []
+      phone: ["+33698765432"]
+      whatsapp: []
+    projects: []
+`
+  );
+
+  // Planted credential, home path, personal name + phone, SQLite text, and binary file.
+  writeFileSync(join(targetWs.path, "secret.txt"), `token=${KEY}\n`);
+  writeFileSync(
+    join(targetWs.path, "path.md"),
+    "See /Users/madeupuser/Documents/notes.md\n"
+  );
+  writeFileSync(
+    join(targetWs.path, "chat.jsonl"),
+    '{"text":"Call Niko Halvorsen at +33 6 98 76 54 32"}\n'
+  );
+  writeFileSync(
+    join(targetWs.path, "blob.bin"),
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe])
+  );
+  const dbPath = join(targetWs.path, "archive.sqlite");
+  const db = new Database(dbPath);
+  try {
+    db.run("CREATE TABLE messages (id INTEGER PRIMARY KEY, body TEXT)");
+    db.run("INSERT INTO messages (body) VALUES (?)", [
+      "Message from Zara Kestrel",
+    ]);
+  } finally {
+    db.close();
+  }
+
+  const dirty = await scanDirectory(targetWs.path, {
+    home: "/Users/madeupuser",
+    truthDir,
+  });
+  expect(dirty.clean).toBe(false);
+  expect(dirty.findings).toContainEqual({
+    file: "secret.txt",
+    kind: "credential",
+  });
+  expect(dirty.findings).toContainEqual({
+    file: "path.md",
+    kind: "home-path",
+  });
+  expect(dirty.findings).toContainEqual({
+    file: "chat.jsonl",
+    kind: "personal",
+    term: "Niko Halvorsen",
+  });
+  expect(dirty.findings).toContainEqual({
+    file: "chat.jsonl",
+    kind: "personal",
+    term: "33 6 98 76 54 32",
+  });
+  expect(dirty.findings).toContainEqual({
+    file: "archive.sqlite",
+    kind: "personal",
+    term: "Zara Kestrel",
+  });
+  // Binary file was skipped without error.
+  expect(dirty.findings.some((f) => f.file === "blob.bin")).toBe(false);
+
+  // Scrub every finding and verify clean pass.
+  writeFileSync(join(targetWs.path, "secret.txt"), "token=[credential]\n");
+  writeFileSync(
+    join(targetWs.path, "path.md"),
+    "See /Users/synthetic/Documents/notes.md\n"
+  );
+  writeFileSync(
+    join(targetWs.path, "chat.jsonl"),
+    '{"text":"Call Synthetic Person Two at +15550000002"}\n'
+  );
+  const cleanDb = new Database(dbPath);
+  try {
+    cleanDb.run("UPDATE messages SET body = ?", [
+      "Message from Synthetic Person One",
+    ]);
+  } finally {
+    cleanDb.close();
+  }
+
+  const clean = await scanDirectory(targetWs.path, {
+    home: "/Users/madeupuser",
+    truthDir,
+  });
+  expect(clean).toStrictEqual({ clean: true, findings: [] });
 });
