@@ -23,7 +23,11 @@ import {
 } from "./test-support/android-attestation";
 
 const appId = DEFAULT_ANDROID_APP_ID;
-const signer = DEFAULT_ANDROID_SIGNERS[0]!;
+const defaultSigner = DEFAULT_ANDROID_SIGNERS[0];
+if (!defaultSigner) {
+  throw new Error("expected default Android signer");
+}
+const signer: Buffer = defaultSigner;
 const clientDataHash = clientDataHashOf(
   Buffer.from("challenge-bytes-for-android-test"),
   "a".repeat(64),
@@ -84,7 +88,7 @@ test("default Android signer matches apps/android/release/signer.sha256", () => 
     "utf8"
   ).trim();
   expect(DEFAULT_ANDROID_SIGNERS).toHaveLength(1);
-  expect(DEFAULT_ANDROID_SIGNERS[0]!.toString("hex")).toBe(expectedHex);
+  expect(DEFAULT_ANDROID_SIGNERS[0]?.toString("hex")).toBe(expectedHex);
 });
 
 /** Builds a self-contained leaf X.509 cert with two identical 1.3.6.1.4.1.11129.2.1.17 extensions signed by a test root. */
@@ -241,7 +245,7 @@ test("relay-android-attestation-garbage: malformed chains and adversarial DER fa
   expect(() => check({ chain: [] })).toThrow(
     "attestation chain length invalid"
   );
-  expect(() => check({ chain: [made.chain[0]!] })).toThrow(
+  expect(() => check({ chain: made.chain.slice(0, 1) })).toThrow(
     "attestation chain length invalid"
   );
   expect(() => check({ chain: ["not-a-cert", "also-not"] })).toThrow(
