@@ -1,7 +1,7 @@
 #!/bin/zsh
 # promote.sh [step|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> <token> [note]|
 #             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired <causes json>|
-#             release [vX.Y.0]|release-approve vX.Y.0|release-notes <version> <file> --audit safe --token <token>|testflight|install|mail <subject> <text>]
+#             release [vX.Y.0]|ship [vX.Y.0]|release-approve vX.Y.0|release-notes <version> <file> --audit safe --token <token>|testflight|install|mail <subject> <text>]
 # Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent runs
 # every 5 min (one step); a new batch starts at most every 30 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
 # Each step runs production's own promoter from a clean production checkout, never the code it verifies. The live
@@ -164,6 +164,11 @@ release)
   V=$(jq -r .version "$COMMON/life-release/pending.json") || exit 1
   print "Releasing $V across macOS, Windows, Android and iOS TestFlight (waiting for tag & approving release-tags jobs; if stopped: tools/promote.sh release-approve $V)"
   cd $TRUSTED && bun "$R/scripts/release/release-run.ts" approve "$V" --on-ready-step "$ST/promote.sh" ;;
+ship)
+  ready || { print "could not prepare the production checkout" >&2; exit 1 }
+  R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
+  (cd $TRUSTED && bun "$R/scripts/release/release-ship.ts" wait --repo "$REPO" --runner "$ST/promote.sh" "${@:2}") || exit $?
+  exec /bin/zsh "$ST/promote.sh" release "${@:2}" ;;
 release-approve)
   # Resumes the approval of a release the owner said "release" for; never for a release he did not ask for.
   [[ $2 == v<->.<->.0 ]] || { print "usage: promote.sh release-approve vX.Y.0" >&2; exit 1 }
@@ -216,5 +221,5 @@ install)
 </dict></plist>
 EOF
   launchctl bootout gui/$UID/$LABEL 2>/dev/null; launchctl bootstrap gui/$UID $P && print "installed $LABEL" ;;
-*) print "usage: promote.sh [step|now|status|pause|resume|approve|claim|report|release|release-approve|release-notes|testflight|install]"; exit 1 ;;
+*) print "usage: promote.sh [step|now|status|pause|resume|approve|claim|report|release|ship|release-approve|release-notes|testflight|install]"; exit 1 ;;
 esac
