@@ -75,7 +75,7 @@ let package = Package(
         .target(name: "UnlockRules", path: "Sources/UnlockRules", swiftSettings: kSettings),
         .executableTarget(
             name: "LifeUnlock", dependencies: ["UnlockRules", .product(name: "LifeWire", package: "LifeWire")],
-            path: "Sources/LifeUnlock", swiftSettings: kSettings),
+            path: "Sources/LifeUnlock", swiftSettings: kSettings, linkerSettings: [.linkedLibrary("bsm")]),
         .testTarget(
             name: "UnlockRulesTests", dependencies: ["UnlockRules"], path: "Tests/UnlockRulesTests",
             swiftSettings: kSettings),

@@ -342,5 +342,6 @@
   },
   "supervised": [["archive"], ["gateway"], ["watch"], ["chat-sync"]],
   "transcriptionStatus": "done",
+  "unlockFromPhone": false,
   "updateChecks": true
 }
