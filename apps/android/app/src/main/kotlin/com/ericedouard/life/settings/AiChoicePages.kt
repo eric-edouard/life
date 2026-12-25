@@ -343,7 +343,7 @@ internal fun AiScopesRows(app: App, view: SettingsView) {
         if (draftMenu != null) {
             val next = if (draftMenu.account == null) JsonNull else draftMenu.draft?.let(AISelection::forAskLife)
             if (next != null && next != stored) {
-                Save { model.change(askSetting, next, isConfirmed = true) }
+                Save { model.change(askSetting, next) }
             }
         }
         Standing(app, view, askSetting)
@@ -378,7 +378,7 @@ internal fun AiScopesRows(app: App, view: SettingsView) {
                         isDestructive = true,
                     ) { isYes ->
                         askReset = false
-                        if (isYes) model.change(scopesSetting, JsonNull)
+                        if (isYes) model.change(scopesSetting, JsonNull, isConfirmed = true)
                     }
                 }
             }
