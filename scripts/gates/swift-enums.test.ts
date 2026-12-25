@@ -153,6 +153,7 @@ describe("swift enum parity", (): void => {
       "agent",
       "answer",
       "block",
+      "block_delta",
       "block_loading",
       "compacting",
       "done",
