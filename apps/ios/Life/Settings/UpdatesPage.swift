@@ -83,7 +83,7 @@ struct UpdatesPage: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .onChange(of: updates.needsRecoveryAttention) { _, needs in
-                        if !needs && !updates.isInProgress { life.clearUiFailure("updates") }
+                        if !needs && !updates.isInProgress && updates.status != nil { life.clearUiFailure("updates") }
                     }
                     Text(supportingCopy)
                         .font(.threadBody)
