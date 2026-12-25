@@ -42,6 +42,8 @@ const activityPage = ActivityPage.parse(read("activity"));
 const activityText = ActivityText.parse(read("activity-text"));
 const previews = ImportPreview.array().parse(read("import-previews"));
 
+const nullable = <T>(value: T): T | null => value;
+
 const sampleSettings = () => ({
   sections: [
     { id: "general", title: "General" },
@@ -103,7 +105,7 @@ const sampleSettings = () => ({
       rules: ["disable"],
       section: "ai",
       unit: { isBefore: true, word: "$" },
-      value: 25,
+      value: nullable(25),
     },
     {
       caption: "Send diagnostic logs.",
@@ -246,7 +248,15 @@ const setup = serveSetup(
           const payload = z
             .object({
               changes: z.array(
-                z.object({ key: z.string(), value: z.unknown() })
+                z.object({
+                  key: z.string(),
+                  value: z.union([
+                    z.string(),
+                    z.number(),
+                    z.boolean(),
+                    z.null(),
+                  ]),
+                })
               ),
               confirmed: z.boolean().optional(),
             })
@@ -259,7 +269,7 @@ const setup = serveSetup(
               (s) => s.key === change.key
             );
             if (row) {
-              row.value = change.value === null ? row.default : change.value;
+              row.value = change.value ?? row.default;
               row.isChanged =
                 JSON.stringify(row.value) !== JSON.stringify(row.default);
             }
