@@ -30,20 +30,19 @@ struct CompactTabsSlot: View {
         ZStack(alignment: .bottom) {
             if isKept {
                 ScrollEdgePocket(edge: .bottom)
-                // Center-weighted background scrim within the view so scrolling text softens cleanly behind
-                // the center tabs while the left and right edges stay open (the owner, 25 Dec 2026).
-                EllipticalGradient(
+                // Straight vertical background gradient within the view when bottom tabs are shown (never on Duo side
+                // rail), rising smoothly behind the tabs and composer so scrolling text stays clean (owner, 25 Dec 2026).
+                LinearGradient(
                     stops: [
-                        .init(color: Palette.bg.opacity(0.96), location: 0.0),
-                        .init(color: Palette.bg.opacity(0.86), location: 0.42),
+                        .init(color: Palette.bg.opacity(0.98), location: 0.0),
+                        .init(color: Palette.bg.opacity(0.88), location: 0.42),
                         .init(color: Palette.bg.opacity(0.45), location: 0.72),
                         .init(color: Palette.bg.opacity(0.0), location: 1.0),
                     ],
-                    center: .bottom,
-                    startRadiusFraction: 0.0,
-                    endRadiusFraction: 0.82
+                    startPoint: .bottom,
+                    endPoint: .top
                 )
-                .frame(height: height + gap + homeIndicatorRoom + Metrics.Spacing.xl)
+                .frame(height: height + gap + homeIndicatorRoom + Metrics.Spacing.xxl + Metrics.Spacing.l)
                 .padding(.bottom, -homeIndicatorRoom)
                 .transition(.opacity)
             }

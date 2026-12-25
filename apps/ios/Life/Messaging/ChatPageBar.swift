@@ -10,6 +10,7 @@ struct ChatPageBar: ViewModifier {
     let head: ChatPageHead
     var zoomFrom: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.windowSizeClass) private var windowSizeClass
     @Environment(\.nativeTopBarCenterY) private var nativeTopBarCenterY
@@ -41,7 +42,17 @@ struct ChatPageBar: ViewModifier {
         content
             // The Duo's rail is the system's, and holds its Back.
             .toolbar(hasTrailingSideBar ? .visible : .hidden, for: .navigationBar)
-            .background { if !hasTrailingSideBar { SwipesBackWithoutBar() } }
+            .background {
+                if !hasTrailingSideBar {
+                    SwipesBackWithoutBar {
+                        if door.keyboardRoom > 0 {
+                            UIApplication.shared.sendAction(
+                                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                            door.keyboardRoom = 0
+                        }
+                    }
+                }
+            }
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 HStack(spacing: Metrics.Spacing.s) {
                     if !hasTrailingSideBar { back }
@@ -63,6 +74,11 @@ struct ChatPageBar: ViewModifier {
 
     private var back: some View {
         Button {
+            if door.keyboardRoom > 0 {
+                UIApplication.shared.sendAction(
+                    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                door.keyboardRoom = 0
+            }
             dismiss()
         } label: {
             Glyph(.back).foregroundStyle(Palette.fg)
@@ -77,13 +93,25 @@ struct ChatPageBar: ViewModifier {
 /// The system refuses its swipe back on a page whose bar or Back is hidden (a chat's, search's): this keeps the edge
 /// pop enabled and, for plain-pushed pages without a zoom transition, lets a mid-screen rightward swipe pop too.
 struct SwipesBackWithoutBar: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
+    var onWillDisappear: () -> Void = {}
+
+    func makeUIViewController(context: Context) -> Controller { Controller(onWillDisappear: onWillDisappear) }
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.onWillDisappear = onWillDisappear
+    }
     static func dismantleUIViewController(_ controller: Controller, coordinator: ()) { controller.tearDown() }
 
     final class Controller: UIViewController {
+        var onWillDisappear: () -> Void
         private var allowances: [SwipeAllowance] = []
         private var midScreenPop: MidScreenPop?
+
+        init(onWillDisappear: @escaping () -> Void) {
+            self.onWillDisappear = onWillDisappear
+            super.init(nibName: nil, bundle: nil)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("made in code") }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
@@ -101,6 +129,7 @@ struct SwipesBackWithoutBar: UIViewControllerRepresentable {
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
+            onWillDisappear()
             tearDown()
         }
 
