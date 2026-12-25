@@ -121,7 +121,10 @@ describe("swift proof inputs at the requested revision", () => {
       join(repo.path, kit),
       '"server/src/core/model-selection.ts" "core/engine.ts"'
     );
-    await Bun.write(join(repo.path, mac), '"http/oauth.ts" "setup/init.ts"');
+    await Bun.write(
+      join(repo.path, mac),
+      '"connector/oauth.ts" "setup/init.ts"'
+    );
     const inputs = [
       "apps/server/src/core/model-selection.ts",
       "apps/server/src/core/engine.ts",

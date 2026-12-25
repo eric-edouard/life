@@ -164,9 +164,9 @@ def other_finish(path, line):
         }
     if path == "apps/server/src/host/setup/setup-reporting.test.ts":
         return line.strip() == 'expect(reporter.mac(["finish"])).toBe("finished");'
-    if path == "apps/server/src/host/http/mac-link.ts":
+    if path == "apps/server/src/host/connector/mac-link.ts":
         return line.strip() == 'send: Pick<SendStream, "finish" | "reset" | "writeAll">;'
-    if path == "apps/server/src/host/http/mac-link.test.ts":
+    if path == "apps/server/src/host/connector/mac-link.test.ts":
         return line.strip() in {
             'finish: () => Promise.resolve(ends.push("finish")),',
             'expect(stream.ends).toEqual(["finish"]);',
