@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { briefText } from "../../models/prompt-parts";
+import { registeredPluginTools } from "../../plugins/loader";
 import { connector, connectorOrigin } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { SCOPES } from "./auth";
@@ -109,6 +110,25 @@ export function buildServer(
     tool(server, t);
   }
   registerEvents(server);
+  const builtInNames = new Set(CONNECTOR_TOOLS.map((t) => t.name));
+  for (const pt of registeredPluginTools()) {
+    if (builtInNames.has(pt.name)) {
+      log("plugins.skip", {
+        dir: pt.pluginId,
+        reason: `plugin tool "${pt.name}" shadows built-in tool`,
+      });
+      continue;
+    }
+    tool(server, {
+      access: "read",
+      input: pt.input,
+      isData: true,
+      name: pt.name,
+      run: (args) => pt.run(args),
+      says: pt.description,
+      surfaces: ["connector", "reads"],
+    });
+  }
   return server;
 }
 

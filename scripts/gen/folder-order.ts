@@ -165,7 +165,7 @@ export const hostZones = (): Zone[] => [
   [
     "host-tests",
     [`${HOST_DIR}**/*.test.ts`],
-    [...HOST_OUTSIDE, ...HOST_FOLDERS.map(hostZoneOf), "host-entry"],
+    [...HOST_OUTSIDE, ...HOST_FOLDERS.map(hostZoneOf), "host-entry", "plugins"],
   ],
   [
     "host-entry",
@@ -177,7 +177,7 @@ export const hostZones = (): Zone[] => [
     [`${HOST_DIR}${folder}/**`],
     [
       ...HOST_OUTSIDE,
-      ...(folder === "search" ? ["plugins"] : []),
+      ...(folder === "search" || folder === "http" ? ["plugins"] : []),
       ...HOST_FOLDERS.slice(0, at)
         .filter((below) => HOST_KEPT_FROM[folder]?.includes(below) !== true)
         .map(hostZoneOf),

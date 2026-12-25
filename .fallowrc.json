@@ -1613,7 +1613,8 @@
           "host-commands",
           "host-http",
           "host-windows",
-          "host-entry"
+          "host-entry",
+          "plugins"
         ]
       },
       {
@@ -3257,6 +3258,7 @@
           "agent-service-reads",
           "wire",
           "push-relay",
+          "plugins",
           "host-platform",
           "host-health",
           "host-open-requests",

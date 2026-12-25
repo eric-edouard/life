@@ -17,24 +17,48 @@ import {
   IntegrationAppearanceSchema,
   IntegrationTermsSchema,
 } from "../wire/integration";
-import type { LifePlugin, PluginSource, PluginSourceKind } from "./contract";
+import type {
+  LifePlugin,
+  PluginSource,
+  PluginSourceKind,
+  PluginTool,
+  PluginToolAnswer,
+} from "./contract";
 import {
   HoldingSchema,
   NewestSchema,
   PluginManifest,
   PluginSourceKindSchema,
+  PluginToolMetaSchema,
+  parsePluginToolAnswer,
 } from "./contract";
 import { createSubprocessPlugin } from "./plugin-process";
 
+export interface RegisteredPluginTool {
+  description: string;
+  input: z.ZodObject;
+  name: string;
+  pluginId: string;
+  run: (args: Record<string, unknown>) => Promise<PluginToolAnswer>;
+}
+
+const EMPTY_TOOL_INPUT = z.object({}).strict();
 const activeSubprocesses = new Set<{ close: () => void }>();
+const pluginTools = new Map<string, RegisteredPluginTool>();
 let exitHookRegistered = false;
 
-/** Cleanly terminates all spawned out-of-process plugin child processes. */
+/** Registered read-only MCP tools contributed by loaded plugins. */
+export const registeredPluginTools = (): readonly RegisteredPluginTool[] => [
+  ...pluginTools.values(),
+];
+
+/** Cleanly terminates all spawned out-of-process plugin child processes and clears registered plugin tools. */
 export function closePlugins(): void {
   for (const handle of activeSubprocesses) {
     handle.close();
   }
   activeSubprocesses.clear();
+  pluginTools.clear();
 }
 
 interface PluginLoadResult {
@@ -121,6 +145,91 @@ function descriptorOf(id: string, source: PluginSource): Descriptor {
   };
 }
 
+const isPluginToolShape = (
+  value: unknown
+): value is {
+  description?: unknown;
+  input?: unknown;
+  name?: unknown;
+  run: (args: Record<string, unknown>) => unknown;
+} => isObject(value) && typeof value.run === "function";
+
+function parsePluginTools(raw: unknown): PluginTool[] {
+  if (!Array.isArray(raw)) {
+    throw new TypeError("plugin tools must be an array");
+  }
+  return raw.map((item) => {
+    if (!isPluginToolShape(item)) {
+      throw new TypeError(
+        "each plugin tool must be an object with a run() function"
+      );
+    }
+    const meta = PluginToolMetaSchema.parse({
+      description: item.description,
+      ...(item.input === undefined ? {} : { input: item.input }),
+      name: item.name,
+    });
+    const rawRun = item.run;
+    return {
+      description: meta.description,
+      ...(meta.input === undefined ? {} : { input: meta.input }),
+      name: meta.name,
+      run: async (args) => parsePluginToolAnswer(meta.name, await rawRun(args)),
+    };
+  });
+}
+
+function compileToolInput(input: PluginTool["input"]): z.ZodObject {
+  if (input === undefined) {
+    return EMPTY_TOOL_INPUT;
+  }
+  const entries = Object.entries(input);
+  if (entries.length === 0) {
+    return EMPTY_TOOL_INPUT;
+  }
+  const shape: Record<string, z.ZodType> = {};
+  for (const [key, param] of entries) {
+    let field: z.ZodType =
+      param.type === "boolean"
+        ? z.boolean()
+        : param.type === "number"
+          ? z.number()
+          : z.string();
+    if (param.optional === true) {
+      field = field.optional();
+    }
+    if (param.description !== undefined) {
+      field = field.describe(param.description);
+    }
+    shape[key] = field;
+  }
+  return z.object(shape).strict();
+}
+
+function preparePluginTools(
+  pluginId: string,
+  tools: readonly PluginTool[]
+): RegisteredPluginTool[] {
+  const prefix = pluginId.replaceAll("-", "_");
+  const seen = new Set<string>();
+  const prepared: RegisteredPluginTool[] = [];
+  for (const tool of tools) {
+    const name = `${prefix}_${tool.name}`;
+    if (pluginTools.has(name) || seen.has(name)) {
+      throw new Error(`plugin tool "${name}" is already registered`);
+    }
+    seen.add(name);
+    prepared.push({
+      description: tool.description,
+      input: compileToolInput(tool.input),
+      name,
+      pluginId,
+      run: tool.run,
+    });
+  }
+  return prepared;
+}
+
 function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
   if (!isObject(raw)) {
     throw new Error("plugin module must export an object");
@@ -140,11 +249,14 @@ function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
   }
   const source =
     raw.source === undefined ? undefined : parsePluginSource(raw.source);
+  const tools =
+    raw.tools === undefined ? undefined : parsePluginTools(raw.tools);
   return {
     id: expectedId,
     name: raw.name,
     ...(raw.payments === undefined ? {} : { payments: raw.payments }),
     ...(source === undefined ? {} : { source }),
+    ...(tools === undefined ? {} : { tools }),
   };
 }
 
@@ -181,11 +293,18 @@ async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
   }
   try {
     const plugin = asLifePlugin(raw, manifest.id);
+    const preparedTools =
+      plugin.tools === undefined
+        ? []
+        : preparePluginTools(plugin.id, plugin.tools);
     if (plugin.payments !== undefined) {
       registerPaymentsBackend(plugin.id, plugin.payments);
     }
     if (plugin.source !== undefined) {
       registerSource(descriptorOf(plugin.id, plugin.source));
+    }
+    for (const tool of preparedTools) {
+      pluginTools.set(tool.name, tool);
     }
     if (handle !== undefined) {
       activeSubprocesses.add(handle);

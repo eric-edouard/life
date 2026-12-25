@@ -15,11 +15,18 @@ import {
   IntegrationAppearanceSchema,
   IntegrationTermsSchema,
 } from "../wire/integration";
-import type { LifePlugin, PluginManifest, PluginSource } from "./contract";
+import type {
+  LifePlugin,
+  PluginManifest,
+  PluginSource,
+  PluginTool,
+} from "./contract";
 import {
   HoldingSchema,
   NewestSchema,
   PluginSourceKindSchema,
+  PluginToolMetaSchema,
+  parsePluginToolAnswer,
 } from "./contract";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -373,9 +380,26 @@ function buildSubprocessSource(
   };
 }
 
+function buildSubprocessTools(
+  proc: PluginProcess,
+  rawTools: unknown
+): PluginTool[] {
+  const metas = z.array(PluginToolMetaSchema).parse(rawTools);
+  return metas.map((meta) => ({
+    description: meta.description,
+    ...(meta.input === undefined ? {} : { input: meta.input }),
+    name: meta.name,
+    run: async (args) =>
+      parsePluginToolAnswer(
+        meta.name,
+        await proc.call("tools.call", { args, name: meta.name })
+      ),
+  }));
+}
+
 /**
  * Spawns an out-of-process stdio JSON-RPC plugin, runs `initialize`, and adapts its declared
- * capabilities (`payments`, `source`) to the `LifePlugin` contract.
+ * capabilities (`payments`, `source`, `tools`) to the `LifePlugin` contract.
  */
 export async function createSubprocessPlugin(
   manifest: PluginManifest,
@@ -440,6 +464,10 @@ export async function createSubprocessPlugin(
       init.source === undefined
         ? undefined
         : buildSubprocessSource(proc, init.source);
+    const tools =
+      init.tools === undefined
+        ? undefined
+        : buildSubprocessTools(proc, init.tools);
 
     return {
       handle: proc,
@@ -448,6 +476,7 @@ export async function createSubprocessPlugin(
         name: init.name,
         ...(payments === undefined ? {} : { payments }),
         ...(source === undefined ? {} : { source }),
+        ...(tools === undefined ? {} : { tools }),
       },
     };
   } catch (error) {

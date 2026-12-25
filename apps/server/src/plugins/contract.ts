@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { PluginId } from "../core/plugin-id";
+import { isObject } from "../core/settings-schema";
 import type { PaymentsBackend } from "../payments/contract";
 import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
@@ -87,10 +88,66 @@ export interface PluginSource {
   sync?: () => Promise<void>;
 }
 
+const PluginToolParamSchema = z
+  .object({
+    description: z.string().min(1).max(200).optional(),
+    optional: z.boolean().optional(),
+    type: z.enum(["boolean", "number", "string"]),
+  })
+  .strict();
+
+export const PluginToolMetaSchema = z
+  .object({
+    description: z.string().min(1).max(600),
+    input: z
+      .record(
+        z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/),
+        PluginToolParamSchema
+      )
+      .optional(),
+    name: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+  })
+  .strict();
+
+export type PluginToolAnswer =
+  | string
+  | Record<string, unknown>
+  | readonly unknown[]
+  | null;
+
+type PluginToolParam = z.infer<typeof PluginToolParamSchema>;
+
+/** Strictly read-only MCP tool contributed by a plugin. */
+export interface PluginTool {
+  description: string;
+  input?: Record<string, PluginToolParam>;
+  name: string;
+  run: (args: Record<string, unknown>) => Promise<PluginToolAnswer>;
+}
+
+/** Validates a plugin tool's return payload at the runtime boundary. */
+export function parsePluginToolAnswer(
+  name: string,
+  value: unknown
+): PluginToolAnswer {
+  if (
+    value !== null &&
+    typeof value !== "string" &&
+    !Array.isArray(value) &&
+    !isObject(value)
+  ) {
+    throw new TypeError(
+      `plugin tool "${name}" must return a string, object, array, or null`
+    );
+  }
+  return value as PluginToolAnswer;
+}
+
 /** Runtime module contract exported as `default` or `plugin` by a plugin's entry module. */
 export interface LifePlugin {
   id: PluginId;
   name: string;
   payments?: PaymentsBackend;
   source?: PluginSource;
+  tools?: readonly PluginTool[];
 }
