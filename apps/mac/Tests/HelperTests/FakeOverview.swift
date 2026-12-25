@@ -22,6 +22,8 @@ internal final class FakeOverview {
     internal var info: Info
     internal var pages: [String: Result<ActivityPage, HelperReadFailure>] = [:]
     internal var words: [String: Result<ActivityText?, HelperReadFailure>] = [:]
+    internal var settingsView: Result<SettingsView, HelperReadFailure> = .failure(.unreachable)
+    internal var settingsError: String?
     internal var replies: [String: Helper.CommandResult] = [:]
     internal var chosenExport: URL?
     internal var chosenFolder: URL?
@@ -29,6 +31,8 @@ internal final class FakeOverview {
     internal var ticks = 0
 
     internal private(set) var reads = 0
+    internal private(set) var settingsReads = 0
+    internal private(set) var settingChanges: [([SettingChangeRequest.Change], Bool)] = []
     internal private(set) var asked: [String] = []
     internal private(set) var ran: [String] = []
     internal private(set) var opened: [String] = []
@@ -93,6 +97,14 @@ internal final class FakeOverview {
                     return fake?.pages[path] ?? .failure(.unreachable)
                 },
                 words: { [self] in fake?.words[OverviewHost.wordsPath($0, from: $1)] ?? .failure(.unreachable) },
+                settings: { [self] in
+                    fake?.settingsReads += 1
+                    return fake?.settingsView ?? .failure(.unreachable)
+                },
+                changeSettings: { [self] changes, confirmed in
+                    fake?.settingChanges.append((changes, confirmed))
+                    return fake?.settingsError
+                },
                 run: { [self] in fake?.run($0) ?? (1, "", "") },
                 open: { [self] in fake?.opened.append($0.absoluteString) },
                 signIn: { [self] network, title, isServerMissing, done in

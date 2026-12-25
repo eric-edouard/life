@@ -48,6 +48,7 @@ import com.ericedouard.life.files.readDraftFileBytes
 import com.ericedouard.life.files.readFileBytes
 import com.ericedouard.life.files.readReviewFileBytes
 import com.ericedouard.life.files.OPENED
+import com.ericedouard.life.files.AttachmentPager
 import com.ericedouard.life.files.OtherFile
 import com.ericedouard.life.files.ZoomedPhoto
 import com.ericedouard.life.files.diskName
@@ -301,10 +302,10 @@ data class RequestMediaPagerPage(
             }
             return
         }
-        val safeStart = initialIndex.coerceIn(0, items.lastIndex)
+        val safeStart = AttachmentPager.clamp(initialIndex, items.size)
         val pagerState = rememberPagerState(initialPage = safeStart) { items.size }
         val currentItem = items[pagerState.currentPage]
-        val title = if (items.size > 1) "${pagerState.currentPage + 1} of ${items.size}" else currentItem.name
+        val title = AttachmentPager(items.size, pagerState.currentPage).positionLabel ?: currentItem.name
         PageFrame(app, title) { padding ->
             HorizontalPager(
                 state = pagerState,

@@ -39,6 +39,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardWalk
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RatingMark
 import com.ericedouard.life.answers.RequestForOwner
@@ -51,6 +52,9 @@ import com.ericedouard.life.answers.peopleToPick
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.people.NetworkIdentityRow
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -420,6 +424,11 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         api = app.store::api,
                         onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                         adminRuns = app.store.adminRuns,
+                        onSignInNetwork = { net ->
+                            app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
+                        },
+                        draftEdits = app.draftEdits,
+                        onCommitEdit = { app.commitDraftEdit() },
                     )
                 } else {
                     QuietNote("All done here.")

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { digest } from "../core/hash";
+import { digest } from "../core/digest";
 import { isoDateTime, MadeBy } from "./fields";
 
 // Situational skills learned from recurring owner feedback (`memory/learned-skills.jsonl`): private, append-only,

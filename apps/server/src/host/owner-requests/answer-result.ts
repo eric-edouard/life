@@ -26,6 +26,7 @@ import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request
 import { readVersionClosures } from "../../memory/needs-owner/submitted-request-version-reads";
 import { STEP } from "../../memory/owner-requests/draft-send-parts";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
+import { hasOptionMarkWhere } from "../../memory/owner-requests/request-submission";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type { HeldNow } from "../../memory/owner-requests/send-outcome";
 import type {
@@ -296,7 +297,7 @@ const saidOf = (
 const readRequestForAnswer = (ref: string, known?: SubmittedRequestForOwner) =>
   known &&
   ((isOwnerComposedMessage(known) && known.state === "open") ||
-    (known.options.some((o) => o.verifiesOwner === true) &&
+    (hasOptionMarkWhere(known.options, (rule) => rule.allowsHeldAnswer) &&
       (known.state === "open" || known.state === "held")))
     ? {
         ...agentQuestionCheckOf(known, readAccessStatuses()),

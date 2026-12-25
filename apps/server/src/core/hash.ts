@@ -1,10 +1,9 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 
 import { clock, isMeasuredCopy } from "./clock";
+import { digest } from "./digest";
 
-/** The first `n` hex of a hash of `s`: how ids and content hashes are made. */
-export const digest = (algo: string, s: string | Uint8Array, n: number) =>
-  createHash(algo).update(s).digest("hex").slice(0, n);
+export { digest } from "./digest";
 
 /** SHA-256 hex shared by Life's host and the voice server's token authentication. */
 export const sha256Hex = (data: string | ArrayBuffer | Uint8Array) =>

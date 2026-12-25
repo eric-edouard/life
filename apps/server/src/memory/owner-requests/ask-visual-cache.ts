@@ -12,7 +12,7 @@ import type { SubmittedRequestForOwner } from "./submitted-request-events";
 /** Per-ask cached visual files (`<id>.json`), keyed by `inputsOf(ASK_VISUAL_PROMPT, input)`. */
 export const ASK_VISUALS_DIR = join(VISUALS_STATE_DIR, "asks");
 /** Prompt used to backfill visuals for open requests created before `Ask.visual`. */
-export const ASK_VISUAL_PROMPT = "ask-visual-backfill.v1";
+export const ASK_VISUAL_PROMPT = "ask-visual-backfill.v2";
 
 export type AskVisualCandidate = Pick<
   SubmittedRequestForOwner,

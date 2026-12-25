@@ -27,7 +27,7 @@ const val INTERVIEW_TAB = "setup interview"
 @Composable
 fun SetupRow(setup: Setup) {
     val left = setup.left.size
-    if (left == 0 || setup.record.isOpen) return
+    if (left == 0 || setup.isShowing) return
     val brand = Brand.current
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)

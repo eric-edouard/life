@@ -374,7 +374,7 @@ export interface RequestForOwner {
   suggestedPeople?: Party[];
   /** What it is trying to do, in one line. */
   title: string;
-  /** Optional bespoke HTML/CSS/SVG/local-JS visual (`fetch("ask/visual")`) shown in place of dense prose when a visual makes the decision clearer in 5 seconds; null when absent. */
+  /** Optional bespoke HTML/CSS/SVG/local-JS visual (`fetch("ask/visual")`) shown in place of `context` when seeing beats reading it; null when absent. */
   visual?: VisualBody | null;
   /** A voice's: the people the voice naming guessed (known today), each with why, code's words (`whyOf`), null for a guess made before it; absent on every other kind. */
   voiceGuesses?: { person: Party; why: string | null }[];
