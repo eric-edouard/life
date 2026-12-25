@@ -154,7 +154,7 @@ it("on Windows voice launches the server and the local llama-server.exe embedder
     undefined,
     undefined,
     join(at.helpers, "llama", "llama-server.exe"),
-    embedderArgsOf("C:\\models\\embed.gguf"),
+    embedderArgsOf("C:\\models\\embed.gguf", true),
     join(at.helpers, "llama", "llama-server"),
     "string",
     "string",
@@ -231,19 +231,47 @@ it("the embedder listens where Life embeds, with inputs no longer than core/embe
   expect(embedderBinaryPath("/helpers", true)).toBe(
     join("/helpers", "llama", "llama-server.exe")
   );
+  expect(embedderArgsOf("/m.gguf", false)).toContain("--n-gpu-layers");
+  expect(embedderArgsOf("/m.gguf", true)).not.toContain("--n-gpu-layers");
 });
 
 it("voiceRun refuses embedder cleanly when no model or binary is installed", async (): Promise<void> => {
   const dir = mkdtempSync(join(tmpdir(), "voice-embedder-refuse-"));
+  const at = {
+    helpers: join(dir, "helpers"),
+    resources: join(dir, "resources"),
+    serverEnv: join(dir, "server.env"),
+    support: join(dir, "support"),
+  };
   try {
+    expect(await voiceRun("embedder", at)).toStrictEqual({
+      reason: "off",
+      state: "refused",
+    });
+    const withModel = {
+      at,
+      backups: false,
+      build: "1",
+      capable: true,
+      embedderModelPath: join(dir, "model.gguf"),
+      extra: {},
+      publicUrl: "http://127.0.0.1:1/voice",
+      recognizes: true,
+      secrets: {},
+      speakers: true,
+      windows: true,
+    };
     expect(
-      await voiceRun("embedder", {
-        helpers: join(dir, "helpers"),
-        resources: join(dir, "resources"),
-        serverEnv: join(dir, "server.env"),
-        support: join(dir, "support"),
-      })
-    ).toStrictEqual({ reason: "off", state: "refused" });
+      await voiceRun("embedder", at, () => Promise.resolve(withModel))
+    ).toStrictEqual({
+      reason: "embedder binary not installed",
+      state: "refused",
+    });
+    expect(
+      await readVoiceFingerprint("embedder", at, () =>
+        Promise.resolve(withModel)
+      )
+    ).toBeString();
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

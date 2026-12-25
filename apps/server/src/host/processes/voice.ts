@@ -251,7 +251,7 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
  * The embedder's arguments: `model` (a GGUF) served for embeddings only, on loopback at `EMBEDDER_URL`. Four slots of
  * 2048 tokens, the model's longest input (`core/embedder.ts`'s `EMBEDDED_BYTES`), on the GPU.
  */
-export const embedderArgsOf = (model: string) => [
+export const embedderArgsOf = (model: string, windows = false) => [
   "--embedding",
   "--model",
   model,
@@ -267,8 +267,7 @@ export const embedderArgsOf = (model: string) => [
   "2048",
   "--parallel",
   "4",
-  "--n-gpu-layers",
-  "999",
+  ...(windows ? [] : ["--n-gpu-layers", "999"]),
 ];
 
 export const identityHomeOf = (at: VoicePaths) => join(at.support, "identity");
@@ -332,7 +331,7 @@ export const VOICE_LAUNCHES: Record<
   embedder: ({ at, embedderModelPath, windows }) =>
     embedderModelPath !== undefined && embedderModelPath !== ""
       ? hostPlatformFor(windows).localVoiceLaunch(() => ({
-          args: embedderArgsOf(embedderModelPath),
+          args: embedderArgsOf(embedderModelPath, windows),
           binary: embedderBinaryPath(at.helpers, windows),
           env: {},
         }))
@@ -490,7 +489,7 @@ export const voiceLaunchFingerprintOf = (launch: VoiceLaunch) =>
  * secrets, server.env; the speech service's mode and model) so the Windows supervisor restarts it whenever they change.
  */
 export async function readVoiceFingerprint(
-  child: "identity" | "server",
+  child: VoiceChild,
   at = voicePathsHere(),
   readInputs: () => Promise<VoiceInputs> = () =>
     readVoiceInputs(at, readVoiceSecrets(), () => Promise.resolve(""))
@@ -637,8 +636,12 @@ export const passedWith = (own: Record<string, string>) => ({
  * steps no-ops once done, offline too), then this process replaced by it, never its parent. Returns only when it
  * can't run.
  */
-export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
-  const inputs = await readVoiceInputs(at);
+export async function voiceRun(
+  child: VoiceChild,
+  at = voicePathsHere(),
+  readInputs: () => Promise<VoiceInputs> = () => readVoiceInputs(at)
+) {
+  const inputs = await readInputs();
   const launch = VOICE_LAUNCHES[child](inputs);
   if (typeof launch !== "object") {
     return { reason: launch ?? "off", state: "refused" as const };
