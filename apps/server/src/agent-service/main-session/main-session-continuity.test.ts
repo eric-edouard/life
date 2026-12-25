@@ -26,9 +26,11 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { answerFollowUp } from "./follow-up-answers";
+import { answerFollowUp, deliverPart } from "./follow-up-answers";
 import { askLife, stopMainSession } from "./main-session";
+import { carriedOf } from "./main-session-fresh";
 import { STOPPED } from "./main-turn-end";
+import { followEntry } from "./thread-entries";
 
 // A long comparison of two made-up offers stays open while the owner keeps talking. Every case runs with requests-only
 // mode on, then off.
@@ -314,4 +316,90 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
       db.close();
     }
   );
+
+  test("deliverPart persists a follows entry mid-turn, queues push when away, and settles the opening ask cleanly without duplicating Part 1", async () => {
+    const { t } = await opened(isRequestsOnly);
+    const compare = await comparing(t);
+    const rootEntry = entryOf(t, COMPARE)?.id ?? 0;
+
+    // Phone is watching: delivering Part 1 persists a follows entry under the opening ask, streams it live to hearers, and queues no push.
+    const part1 = await deliverPart(
+      t.agentService,
+      compare.turn,
+      "Part 1: Alder costs 120."
+    );
+    expect(entryOf(t, COMPARE)?.answered_at).toBeNull();
+    expect(compare.lines).toContainEqual({
+      kind: "words",
+      text: "Part 1: Alder costs 120.",
+    });
+    const followed1 = stored(t).find((e) => e.id === part1.delivered);
+    expect(followed1).toMatchObject({
+      answer: "Part 1: Alder costs 120.",
+      follows: rootEntry,
+      words: null,
+    });
+    expect(readUnsentThreadPushes(t.agentService.db)).toEqual([]);
+
+    // Phone backgrounds/leaves: delivering Part 2 queues a thread.answered push for the new follows entry.
+    compare.leave();
+    const part2 = await deliverPart(
+      t.agentService,
+      compare.turn,
+      "Part 2: Birch costs 150."
+    );
+    expect(
+      readUnsentThreadPushes(t.agentService.db).map((p) => [p.entryId, p.kind])
+    ).toEqual([[part2.delivered, "thread.answered"]]);
+
+    // Final reply settles the opening ask cleanly without duplicating Part 1 or Part 2.
+    compare.release();
+    t.fake.hear(compare.ref, { kind: "words", text: "Go with Alder." });
+    t.fake.exit(compare.ref);
+    expect(await compare.end).toMatchObject({
+      entry: rootEntry,
+      kind: "reply",
+      text: "Go with Alder.",
+    });
+    expect(entryOf(t, COMPARE)?.answer).toBe("Go with Alder.");
+    const deliveredRows = stored(t).filter((e) => e.follows === rootEntry);
+    expect(deliveredRows.map((e) => e.answer)).toEqual([
+      "Part 1: Alder costs 120.",
+      "Part 2: Birch costs 150.",
+    ]);
+
+    // Refused once the turn has ended.
+    await expect(
+      deliverPart(t.agentService, compare.turn, "Too late.")
+    ).rejects.toThrow("Not done");
+
+    // Fresh-session carry labels main-session delivered parts as answered, never postedByAgent,
+    // while untrusted peer replies (kind = null, turn_id = null) stay postedByAgent.
+    followEntry(
+      t.agentService.db,
+      rootEntry,
+      { refs: [], text: "Untrusted peer reply." },
+      null
+    );
+    const carried = carriedOf(t.agentService.db, Number.MAX_SAFE_INTEGER);
+    expect(carried).toContain('"answered":"Part 1: Alder costs 120."');
+    expect(carried).not.toContain('"postedByAgent":"Part 1: Alder costs 120."');
+    expect(carried).toContain('"postedByAgent":"Untrusted peer reply."');
+    expect(carried).not.toContain('"answered":"Untrusted peer reply."');
+  });
+
+  test("deliverPart refuses delivery after his Stop", async () => {
+    const { t } = await opened(isRequestsOnly);
+    const compare = await comparing(t);
+    const rootEntry = entryOf(t, COMPARE)?.id ?? 0;
+    const late = deliverPart(
+      t.agentService,
+      compare.turn,
+      "Part 1 after stop."
+    );
+    await stopMainSession(t.agentService, "compare");
+    await expect(late).rejects.toThrow("Not done");
+    expect(await compare.end).toMatchObject({ what: STOPPED });
+    expect(stored(t).filter((e) => e.follows === rootEntry)).toEqual([]);
+  });
 });

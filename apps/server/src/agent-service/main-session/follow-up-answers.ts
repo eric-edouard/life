@@ -1,14 +1,17 @@
 import { turnOf } from "../../agent-service-reads/agent-service-read";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
+import { clock } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import type { MainSessionAnswer } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
-import { owePushIfAway } from "./main-session";
+import { oweThreadPush } from "../store/thread-push-queue";
+import { owePushIfAway, sayOnAsk } from "./main-session";
 import { checkedTextOf } from "./main-session-lines";
 import { turnsIn } from "./main-session-turn-state";
 import { blankDeletedThreadEntries } from "./thread-deletions";
-import { answerEntry } from "./thread-entries";
+import { answerEntry, followEntry } from "./thread-entries";
+import { startThreadPushRetries } from "./thread-pushes";
 
 // An answer to one of his asks steered into a running turn, given before that turn ends (`answer_follow_up`): written on
 // that ask's own entry once, so it is there on a replay, while the turn's shared work and its one final reply go on.
@@ -63,5 +66,58 @@ export async function answerFollowUp(
   return {
     answered: entry,
     next: "It reached that question. Go on with the earlier work. Your final reply need not repeat it.",
+  };
+}
+
+/**
+ * Delivers an intermediate part of the opening ask (`deliver_part`) before the turn ends: persisted as a `follows`
+ * entry under the opening ask while the ask stays open, and queued for push when the phone is away or the ask was spoken.
+ */
+export async function deliverPart(
+  agentService: AgentService,
+  turn: number | undefined,
+  text: string
+): Promise<{ delivered: number; next: string }> {
+  const { db } = agentService;
+  const state = turn === undefined ? undefined : turnsIn(db).get(turn);
+  if (turn === undefined || state === undefined) {
+    throw notDone("no active ask to deliver a part of.");
+  }
+  const checked = await checkedTextOf(db, text);
+  if (!checked.text) {
+    throw notDone("nothing of that part could be shown. Say it in words.");
+  }
+  const delivered = runAgentServiceTransaction(db, () => {
+    blankDeletedThreadEntries(db);
+    if (
+      state.isStopped ||
+      turnOf(db, turn)?.ended_at !== null ||
+      !isEntryOpen(db, state.entry)
+    ) {
+      return null;
+    }
+    const id = followEntry(db, state.entry, checked, null, "delivered_part");
+    if (id === null) {
+      return null;
+    }
+    let owedPush = false;
+    if (state.words[0]?.isSpoken === true) {
+      oweThreadPush(db, "thread.answered", id, clock());
+      owedPush = true;
+    } else {
+      owedPush = owePushIfAway(db, state.entry, "thread.answered", id);
+    }
+    return { id, owedPush };
+  });
+  if (delivered === null) {
+    throw notDone("this ask no longer waits for an answer.");
+  }
+  sayOnAsk(db, state.entry, { kind: "words", text: checked.text });
+  if (delivered.owedPush) {
+    startThreadPushRetries(db, delivered.id);
+  }
+  return {
+    delivered: delivered.id,
+    next: "It reached the thread under the ask. Keep working on the rest; your final reply need not repeat it.",
   };
 }

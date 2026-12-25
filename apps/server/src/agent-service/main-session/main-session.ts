@@ -363,16 +363,38 @@ const endFollowUp = (
   owePushIfAway(db, entry, "thread.failed");
 };
 
-/** Owes his phone a notification of entry `entry`'s outcome when no phone hears that ask now: he left, so he is told. A spoken ask has its own (`askSpoken`). */
+/** Owes his phone a notification of entry `pushEntry` (defaulting to `entry`) when no phone hears ask `entry` now: he left, so he is told. A spoken ask has its own (`askSpoken`). */
 export const owePushIfAway = (
   db: AgentService["db"],
   entry: number,
-  kind: UnsentThreadPush["kind"]
-): void => {
+  kind: UnsentThreadPush["kind"],
+  pushEntry = entry
+): boolean => {
+  let owed = false;
   const asks = asksOf.get(db)?.values() ?? [];
   for (const ask of asks) {
     if (ask.entry === entry && ask.hearers.size === 0) {
-      oweThreadPush(db, kind, entry, clock());
+      oweThreadPush(db, kind, pushEntry, clock());
+      owed = true;
+    }
+  }
+  return owed;
+};
+
+/** Streams `line` to every phone currently watching ask `entry`, and keeps it in the ask's replay buffer. */
+export const sayOnAsk = (
+  db: AgentService["db"],
+  entry: number,
+  line: MainSessionLine
+): void => {
+  const asks = asksOf.get(db)?.values() ?? [];
+  for (const ask of asks) {
+    if (ask.entry !== entry) {
+      continue;
+    }
+    ask.lines.push(line);
+    for (const hearer of ask.hearers) {
+      hearer(line);
     }
   }
 };

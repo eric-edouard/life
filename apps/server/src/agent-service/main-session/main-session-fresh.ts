@@ -88,9 +88,14 @@ const exchangeLineOf = (
   if (e.words === null) {
     return JSON.stringify({
       entry: e.id,
-      ...(e.kind === null
-        ? { follows: e.follows, postedByAgent: answer.slice(0, ANSWER_CHARS) }
-        : { lifeSpokeFirst: answer.slice(0, ANSWER_CHARS) }),
+      ...(e.kind === "delivered_part"
+        ? { follows: e.follows, answered: answer.slice(0, ANSWER_CHARS) }
+        : e.kind !== null
+          ? { lifeSpokeFirst: answer.slice(0, ANSWER_CHARS) }
+          : {
+              follows: e.follows,
+              postedByAgent: answer.slice(0, ANSWER_CHARS),
+            }),
     });
   }
   return JSON.stringify({

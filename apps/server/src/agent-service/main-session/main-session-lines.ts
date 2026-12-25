@@ -251,6 +251,7 @@ const ACTIVITIES = new Map<string, [string, string]>([
   ["keep_picture", ["Preparing", "your picture"]],
   ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
   ["answer_follow_up", ["Answering", "your other question"]],
+  ["deliver_part", ["Sending", "part of your answer"]],
   ["change_registered_agent", ["Arranging", "the work"]],
   ["change_reminder", ["Updating", "your reminders"]],
   ["change_todo_item", ["Updating", "your list"]],
