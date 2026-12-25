@@ -60,7 +60,7 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
         for user in users(of: overview) {
             guard let id = user.account, !shares.contains(where: { $0.id == id }) else { continue }
             if isMemoryOpenRouter, openRouterIds.contains(id) { continue }
-            shares.append(of(id, in: overview, choices: choices, named: user.effective))
+            shares.append(of(id, in: overview, spending: spending, choices: choices, named: user.effective))
         }
         return shares
     }
@@ -76,21 +76,35 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
             if mergedOpenRouter, account.instanceId == "pi" || account.driver == "pi" { return false }
             return true
         }
-        return used + rest.map { of($0.instanceId, in: overview, choices: choices, named: $0.label) }
+        return used
+            + rest.map { of($0.instanceId, in: overview, spending: spending, choices: choices, named: $0.label) }
     }
 
     private static func of(
-        _ id: String, in overview: AIAccountsOverview, choices: [Setting.Choice], named: String
+        _ id: String, in overview: AIAccountsOverview, spending: ModelSpending?, choices: [Setting.Choice],
+        named: String
     ) -> AccountShare {
         let account = overview.accounts?.first { $0.instanceId == id }
+        let isOpenRouter = id == "pi" || account?.driver == "pi"
+        let router = isOpenRouter ? spending?.openRouter : nil
+        let routerSpent =
+            router?.totalMonthly?.amount
+            ?? ((router?.memoryAndVoice.meteredUsageCost.amount ?? 0)
+                + (router?.agents.meteredUsageCost?.amount ?? 0))
+        let routerCreditLeft = router?.creditLeft.flatMap { left -> Double? in
+            guard left.amount > 0 else { return 0 }
+            return left.amount / (left.amount + routerSpent)
+        }
         let models = ModelsInUse(on: id, in: overview, choices: choices)
         let window = account?.windows
             .filter { $0.usedPercent != nil && models.isCounted(by: $0) == true }
             .max { ($0.usedPercent ?? 0) < ($1.usedPercent ?? 0) }
         return AccountShare(
             id: id, name: account?.label ?? named.components(separatedBy: " · ")[0],
-            jobs: users(of: overview).filter { $0.account == id }.map(\.job), left: window?.usedPercent.map(room),
-            credit: nil, resetsAt: window?.resetsAt, window: window, needsAccess: account?.needsUsageAccess == true)
+            jobs: users(of: overview).filter { $0.account == id }.map(\.job),
+            left: isOpenRouter ? routerCreditLeft : window?.usedPercent.map(room),
+            credit: router?.creditLeft, resetsAt: window?.resetsAt, window: window,
+            needsAccess: account?.needsUsageAccess == true)
     }
 
     fileprivate static func users(of overview: AIAccountsOverview)

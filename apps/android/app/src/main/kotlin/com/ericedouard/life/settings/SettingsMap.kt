@@ -102,7 +102,7 @@ object SettingsMap {
 
     /** The settings changed right on an AI usage page, in its order. */
     fun keysOn(page: AiPage): List<String> = when (page) {
-        AiPage.Memory -> listOf(MEMORY_AI, MEMORY_EFFORT)
+        AiPage.Memory -> listOf(MEMORY_AI, MEMORY_EFFORT, OPENROUTER_MODEL, OPENROUTER_SPEED)
         AiPage.Agents -> listOf(AGENT_AI, ASK_LIFE_AI)
         AiPage.SpendingLimit -> listOf(SPENDING_LIMIT)
         AiPage.Limits -> limits

@@ -178,7 +178,7 @@ private fun AgentChoices(model: SettingsModel, setting: Setting, choices: List<S
             }
         }
     }
-    ModelChoices(menu, openRouterModels = view.openRouterModels) { draft = it }
+    ModelChoices(menu, openRouterModels = model.view?.openRouterModels.orEmpty()) { draft = it }
     val picked = draft?.draft?.let { if (setting.key == SettingsMap.ASK_LIFE_AI) AISelection.forAskLife(it) else it } ?: return
     if (picked != shown) Save { model.change(setting, picked) }
 }
