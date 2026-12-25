@@ -3,7 +3,6 @@ import { existsSync } from "node:fs";
 import { clock, DAY, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { SourceName } from "../core/source-name";
 import type { People } from "../memory/people/read-people";
 import { overlappingPhoneCallsOf } from "../memory/people/voice-naming";
 import {
@@ -78,7 +77,7 @@ export const callMatchableOf = (c: CallPayload): Matchable => ({
   at: c.at,
   channel: c.source,
   chat: c.chat,
-  ...isGroupOf(c.source as SourceName, c.chat),
+  ...isGroupOf(c.source, c.chat),
   people: c.people,
   until: c.until,
 });

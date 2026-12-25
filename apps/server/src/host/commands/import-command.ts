@@ -80,21 +80,31 @@ async function runImport(
   const named = opts.continue ?? opts.source;
   const asked = assistantOf(named);
   const isDry = opts.dry === true;
-  if (named !== undefined && !asked) {
+  if (named !== undefined && (asked === undefined || asked === "")) {
     throw new ExportRefused(USAGE);
   }
-  if (opts.continue !== undefined && asked && path === undefined && !isDry) {
+  if (
+    opts.continue !== undefined &&
+    asked !== undefined &&
+    asked !== "" &&
+    path === undefined &&
+    !isDry
+  ) {
     return await judged(() => continueAssistantImport(asked));
   }
   if (path === undefined || opts.continue !== undefined) {
     throw new ExportRefused(USAGE);
   }
-  if (!asked && existsSync(join(path, "manifest.json"))) {
+  if (
+    (asked === undefined || asked === "") &&
+    existsSync(join(path, "manifest.json"))
+  ) {
     return await restored(path, isDry);
   }
-  const source = asked ? undefined : exportSourceOf(path);
+  const source =
+    asked !== undefined && asked !== "" ? undefined : exportSourceOf(path);
   if (
-    asked ||
+    (asked !== undefined && asked !== "") ||
     source?.exports.judgeable !== undefined ||
     (await isZipFile(path))
   ) {

@@ -159,7 +159,7 @@ export async function bridgeChecksNow({
   };
   const checkOf = async (n: Network) =>
     linkCheckOf(n.name) ?? (await readBridgeCheck(n));
-  const on = new Set(enabled.map((d) => d.name as string));
+  const on = new Set(enabled.map((d) => d.name));
   const networks = NETWORKS.filter(
     (n) => isAdded(n.name) || (on.has(n.name) && !importedOnly.has(n.name))
   );

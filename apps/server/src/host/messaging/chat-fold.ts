@@ -409,9 +409,7 @@ function movedSince(
   marks: Record<string, ChatMarks>,
   life: Record<string, ChatCursor>
 ) {
-  const moved = new Map(
-    sources.map((s) => [s.name as string, new Set<string>()])
-  );
+  const moved = new Map(sources.map((s) => [s.name, new Set<string>()]));
   for (const s of sources) {
     const stores = storesStampOf(s.messaging);
     const cursor = fold.cursors.get(s.name);
@@ -574,7 +572,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
   const read = async () => {
     const now = deps.now();
     const sources = deps.sources();
-    const byName = new Map(sources.map((s) => [s.name as string, s]));
+    const byName = new Map(sources.map((s) => [s.name, s]));
     const messagingOf = readOnceEach((name) => byName.get(name)?.messaging);
     const marksFile = readChatMarks(now, messagingOf);
     const {

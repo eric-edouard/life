@@ -131,14 +131,14 @@ export async function readNetworkIntegrationReads(now: Date) {
     // What each source still lacks and Full Disk Access: each a disk read, so read once per window.
     cached("integration mac", 5000, () => {
       const fullDiskAccess = readFullDiskAccess();
-      const on = new Set(enabledSources().map((d) => d.name as string));
+      const on = new Set(enabledSources().map((d) => d.name));
       return {
         fullDiskAccess,
-        missing: new Map(SOURCES.map((d) => [d.name as string, missingOf(d)])),
+        missing: new Map(SOURCES.map((d) => [d.name, missingOf(d)])),
         on,
         storeAbsent: new Map(
           SOURCES.map((d) => [
-            d.name as string,
+            d.name,
             !d.bridge && on.has(d.name) ? (d.storeAbsent?.() ?? false) : false,
           ])
         ),

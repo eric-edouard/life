@@ -20,7 +20,6 @@ import { liveMatterWorks } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { DEFAULT_RADIUS_M } from "../../core/distance";
 import { holder } from "../../core/lock";
-import type { SourceName } from "../../core/source-name";
 import { callFilterOf } from "../../events/ended-calls";
 import type { EventChannel } from "../../events/event-channels";
 import { EVENT_CHANNELS } from "../../events/event-channels";
@@ -137,7 +136,7 @@ function chatOf(
   const app = apps?.length === 1 ? apps[0] : seen[key]?.source;
   return {
     app: app ?? null,
-    group: app ? (sourceOf(app as SourceName)?.group?.(key) ?? null) : null,
+    group: app ? (sourceOf(app)?.group?.(key) ?? null) : null,
     name: known?.name ?? seen[key]?.name ?? null,
   };
 }

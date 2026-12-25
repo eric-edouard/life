@@ -162,9 +162,7 @@ export function latestMessagesOf(
   const now = options.now ?? clock();
   const hiddenSources = options.hidden ?? hiddenSourcesNow();
   const onFilters = fold.filtering.filters.filter((f) => f.on);
-  const appLabel = new Map(
-    fold.sources.map((s) => [s.name as string, s.label])
-  );
+  const appLabel = new Map(fold.sources.map((s) => [s.name, s.label]));
   let cachedFileTexts:
     | ReadonlyMap<string, { durationMs?: number; text?: string }>
     | undefined;

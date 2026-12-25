@@ -267,7 +267,7 @@ export const connectionsOf = (
     // Without a check there, Windows holds an import alone: nothing is being checked.
     s.linked === undefined &&
     !checks.has(s.bridge.name)
-      ? [s.name as string]
+      ? [s.name]
       : []
   ),
   down: [...checks].flatMap(([name, c]) =>
@@ -275,7 +275,7 @@ export const connectionsOf = (
   ),
   linked: sources
     .filter((s) => isReadByOldLink(s, checks.get(s.name)))
-    .map((s) => s.name as string),
+    .map((s) => s.name),
 });
 
 /** The nightly review as it stands, from its own small state file: a failure counts until a later one succeeds. */
@@ -670,7 +670,7 @@ export function createOverview(
             (s) =>
               s.integration !== undefined && s.retired !== true && appHere(s)
           )
-          .map((s) => s.name as string)
+          .map((s) => s.name)
       )
     );
     const life = [
