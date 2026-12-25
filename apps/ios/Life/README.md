@@ -20,6 +20,7 @@ The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 | `Profile/`        | The page on one person.                                                     |
 | `AgentWork/`      | What the agents are working on right now.                                   |
 | `ComputerScreen/` | Seeing the owner's computer, and controlling it, from the phone.            |
+| `ConnectedLives/` | Other people’s Lives connected to the owner’s: the picture, controls, history. |
 | `Playback/`       | Playing a recording.                                                        |
 | `Pendant/`        | Pairing the pendant, bringing its sound in, and how it is doing.            |
 | `Sync/`           | Sends the sound to the owner's computer, and brings back what is new.       |

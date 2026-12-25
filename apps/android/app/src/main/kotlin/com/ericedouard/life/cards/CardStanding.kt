@@ -88,6 +88,10 @@ fun RequestForOwner.initialTicks(rows: List<Option>): Set<String> =
 fun isYesNoRow(options: List<Option>, isMultiSelect: Boolean): Boolean =
     !isMultiSelect && options.size == 2
 
+/** A reply to someone else's Life, waiting for his yes (`reply_to_peer`): Send answer, then Don't share beside Later. */
+val RequestForOwner.isReplyToALife: Boolean
+    get() = draft == null && !multiSelect && options.any { it.id == "send" && it.outgoing } && options.any { it.id == "decline" }
+
 /** Spinner copy inside the tapped button while `state.isRunning` (A116). */
 fun runningLabel(isSend: Boolean): String = if (isSend) "Sending…" else "Confirming…"
 

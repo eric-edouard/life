@@ -240,6 +240,21 @@ extension LifeStore {
         await write({ try await $0.revokePairedApp(client, confirmed: true) }) { await self.refreshSettings() }
     }
 
+    /// His change of a connected Life. Nil when done, else why not.
+    func changeConnectedLife(_ change: ConnectedLifeChange) async -> String? {
+        await write({ try await $0.manageConnectedLife(change) }) { await self.refreshConnectedLives() }
+    }
+
+    /// A new invite for someone else's Life; the one before stops working.
+    func inviteLife(_ change: ConnectedLifeChange) async -> (invite: ConnectedLifeInvite?, failure: String?) {
+        if let why = whyOutOfReach { return (nil, why) }
+        do {
+            return (try ConnectedLifeInvite.parsed(try await api.manageConnectedLife(change)), nil)
+        } catch {
+            return (nil, MCPError.of(error).reason)
+        }
+    }
+
     /// His tap on Sleep now, after his "Are you sure?": his computer sleeps until it is woken where it is.
     func sleepHost() async -> String? {
         // No read after: the computer is asleep and answers nothing until it is woken.

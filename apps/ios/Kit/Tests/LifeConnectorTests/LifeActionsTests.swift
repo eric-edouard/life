@@ -111,6 +111,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func mintPairingCode() throws -> MintedPairingCode {
         try MintedPairingCode.parsed(try wireText("life/mint_pairing_code.json"))
     }
+    func readConnectedLives(peer _: String?) async throws -> VersionedReadResponse<ConnectedLives> {
+        throw CancellationError()
+    }
+    func manageConnectedLife(_: ConnectedLifeChange) -> String { "{}" }
     func sleepHost() -> String { "{}" }
     func changeAIAccount(_ request: AIAccountChangeRequest) -> AIAccountChanged { request.unsure }
     func changeDesign(_: DesignChange) -> String { "{}" }

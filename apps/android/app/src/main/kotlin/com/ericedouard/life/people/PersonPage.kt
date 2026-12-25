@@ -54,6 +54,8 @@ import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenInLifeToggleRow
 import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.lives.PersonLifeSection
+import com.ericedouard.life.settings.livesScene
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -159,6 +161,7 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                 val subjectRef = read?.party?.ref ?: ref
                 val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
                 if (subjectRef != "person:me") {
+                    read?.party?.takeIf { it.kind == Party.Kind.PERSON }?.let { PersonLifeSection(livesScene(app), it) }
                     HowLifeHandles(
                         app = app,
                         title = "How Life handles this",

@@ -772,6 +772,7 @@ class App(application: Application) : AndroidViewModel(application) {
         design = Design.builtIn
         store.playback.forget()
         store.pairedApps.forget()
+        store.connectedLives.forget()
         store.profileChanges.forget()
         withContext(Dispatchers.IO) {
             store.reads.dropOthers()

@@ -422,6 +422,23 @@ public enum Metrics {
         public static let agentRow: CGFloat = 96
         /// Privacy and you: what he connects and the line to Life, a source's line, his name, the bar of how far back
         /// and its handle, a quote's rule, and the locked logins.
+        /// Two people and the line between their Lives: a face, the picture at its widest, the line, his phone in it, a card on that phone.
+        public static let lifeFace: CGFloat = 74
+        public static let lifePicture: CGFloat = 350
+        public static let lifeLine: CGFloat = 10
+        public static let lifePhone = CGSize(width: 48, height: 78)
+        public static let lifePhoneRadius: CGFloat = 11
+        public static let lifeCard = CGSize(width: 30, height: 12)
+        public static let lifeCardRadius: CGFloat = 4
+        /// Where the phone goes, and how small it is, once Life answers by itself.
+        public static let lifePhoneDrop: CGFloat = 50
+        public static let lifePhoneAside: CGFloat = 0.54
+        public static let lifeDot: CGFloat = 14
+        /// A connected Life's face in its row, and beside its line in the thread.
+        public static let lifeRowFace: CGFloat = 52
+        public static let lifeLineFace: CGFloat = 28
+        /// An invite's square to scan.
+        public static let lifeCode: CGFloat = 232
         public static let connectDisc: CGFloat = 72
         public static let connectLine: CGFloat = 64
         public static let connectLineHeight: CGFloat = 6

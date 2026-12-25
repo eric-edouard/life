@@ -76,6 +76,8 @@ import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.lives.DirectAnswer
+import com.ericedouard.life.settings.livesScene
 import com.ericedouard.life.settings.OwnWordsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
@@ -378,6 +380,8 @@ private fun SettledWords(
     timeline: ThreadTimeline?,
     timelineIndex: Int,
 ) {
+    val direct = remember(entry.words, entry.answer) { DirectAnswer.of(entry.words, entry.answer) }
+    if (direct != null) return DirectAnswerRow(livesScene(app), direct, entry.at)
     val context = LocalContext.current
     val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }
     val words = remember(parts) { AnswerPart.plainText(parts) }

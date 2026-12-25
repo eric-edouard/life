@@ -26,7 +26,7 @@ import com.ericedouard.life.settings.phone.ComputerSleep
 
 @Serializable enum class AiPage { Memory, Agents, SpendingLimit, Limits, Models }
 
-@Serializable enum class PrivacyPage { Sources, AboutYou, Hidden, ConnectedApps, Receipts, Diagnostics }
+@Serializable enum class PrivacyPage { Sources, AboutYou, Hidden, ConnectedLives, ConnectedApps, Receipts, Diagnostics }
 
 /** A page Settings pushes. */
 @Serializable sealed interface SettingsPath {
@@ -40,6 +40,13 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data class Phone(val page: PhonePage) : SettingsPath
     /** One of Life's sections this app has no area for. */
     @Serializable data class Section(val id: String) : SettingsPath
+    /** One Life connected to his, by its id. */
+    @Serializable data class ConnectedLife(val id: String) : SettingsPath
+    /** What that Life and his asked each other. */
+    @Serializable data class ConnectedLifeHistory(val id: String) : SettingsPath
+    @Serializable data class LifeInstructions(val id: String) : SettingsPath
+    /** Connects another: `person` and `name` when he came from their page, `hasCode` when he starts from their invite. */
+    @Serializable data class ConnectLife(val person: String? = null, val name: String? = null, val hasCode: Boolean = false) : SettingsPath
     /** A setting typed or with parts, on its own page. */
     @Serializable data class Value(val key: String) : SettingsPath
     /** Signs a messaging network in again. */

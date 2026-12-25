@@ -668,6 +668,6 @@ extension View {
             .environment(life.integrationsStore).environment(life.agentsStore).environment(life.agentWorkStore)
             .environment(life.peopleStore).environment(life.personStore).environment(life.personReachStore)
             .environment(life.mattersStore)
-            .environment(life.linksStore)
+            .environment(life.linksStore).environment(life.connectedLivesStore)
     }
 }
