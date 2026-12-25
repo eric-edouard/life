@@ -113,7 +113,7 @@ describe("verifyScopedRunOf", () => {
 describe("promotion rehearsal: scoped repair recheck", () => {
   test("rechecks the failed group first, then immediately dispatches full proof on the same candidate", async () => {
     await using r = await rehearsalOf();
-    const broken = await landReviewed(r, "app.txt", "broken\n", "broken");
+    await landReviewed(r, "app.txt", "broken\n", "broken");
     advance(r);
     await step(r);
     expect(r.runs.at(-1)?.group).toBe("all");
@@ -150,12 +150,12 @@ describe("promotion rehearsal: scoped repair recheck", () => {
     finishRun(r, "success");
     const done = await step(r);
     expect(done.phase).toBe("idle");
-    expect(tip(r, "production")).toBe(fullState.candidate);
+    expect(tip(r, "production")).toBe(fullState.candidate ?? "");
   });
 
   test("starts the next repair round without dispatching group=all when scoped precheck fails", async () => {
     await using r = await rehearsalOf();
-    const broken = await landReviewed(r, "app.txt", "broken\n", "broken");
+    await landReviewed(r, "app.txt", "broken\n", "broken");
     advance(r);
     await step(r);
     finishRun(r, "failure", "Static checks (Linux)");
