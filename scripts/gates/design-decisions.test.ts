@@ -278,9 +278,11 @@ const checks: Record<string, () => void> = {
   "settings-left-pendant-right": () => {
     expect(app("Root/PhoneControls")).not.toContain(".buttonStyle(.glass)");
     // Off the Duo's rail. Titles never fold: a large one over the chat list's filters made it tremble.
-    expect(app("Root/PhoneControls")).toContain(
-      "ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing)"
+    const controls = app("Root/PhoneControls");
+    expect(controls).toContain(
+      "let settingsPlacement: ToolbarItemPlacement = rail == nil ? .topBarLeading : .topBarTrailing"
     );
+    expect(controls).toContain("ToolbarItem(placement: settingsPlacement)");
     expect(app("Messaging/MessagingTab")).toContain(
       ".navigationBarTitleDisplayMode(.inline)"
     );
@@ -355,9 +357,9 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).toContain(".stationaryNavigationBar()");
       expect(app(screen)).not.toContain("LinearGradient");
     }
-    expect(rootView).toContain(
-      "if !isPhraseShown, setupLine != nil || sideBar != nil"
-    );
+    expect(rootView).toContain("if !isPhraseShown, let setupLine");
+    expect(rootView).toContain("if sideBar != nil, !isPhraseShown");
+    expect(rootView).toContain("ToolbarItem(placement: .principal)");
     const messagingTab = app("Messaging/MessagingTab");
     expect(messagingTab).toContain(".toolbarTitleDisplayMode(.inline)");
     expect(messagingTab).toContain(
@@ -377,7 +379,7 @@ const checks: Record<string, () => void> = {
     // never a turn in the thread nor an inline mark atop a Messaging screen; a sheet, which covers it, repeats it inline.
     const connection = app("Root/ConnectionToast");
     for (const part of [
-      "OutOfReachNotice.of(isOffline: life.isOffline)",
+      "OutOfReachNotice.of(isOffline: reachability.isOffline)",
       "accessibilityID: AID.noticeOutOfReach",
       "accessibilityID: AID.noticeBack",
       "stay: .seconds(4)",
@@ -739,7 +741,8 @@ describe("composer", () => {
 
   // The owner, 23 Dec 2026: a draft's answers and the chat's "Draft ready" pill in the thread's own glass.
   test("a draft's answers and the chat's pill are the bars' glass", () => {
-    expect(app("Items/DraftAnswerBar")).toContain(
+    expect(app("Items/DraftAnswerBar")).toContain(".buttonStyle(DraftPill(");
+    expect(app("DesignSystem/DraftPill")).toContain(
       ".glassEffect(glass.interactive(isEnabled), in: .capsule)"
     );
     expect(app("Messaging/NewMessagesPill")).toContain(
