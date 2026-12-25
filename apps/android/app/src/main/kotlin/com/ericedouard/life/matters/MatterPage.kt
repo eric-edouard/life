@@ -49,6 +49,7 @@ import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
@@ -143,6 +144,8 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     card, app.store.answers, cardNow = { app.thread.page.cardToAnswer(request.ref) }, check = { app.check(request.ref) },
                     discard = { option -> card.card?.let { app.discard(option, it) } },
                     signIns = app.store.signIns, refresh = app::refresh,
+                    api = app.store::api,
+                    onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
