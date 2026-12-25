@@ -15,10 +15,10 @@ import { isMeasuredCopy } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { SECRETS, secretIn } from "../../core/secret";
-import type { MacLinkAddress } from "../connector/connector-http";
-import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";
-import { isPairedPhone } from "../connector/oauth-store";
+import type { MacLinkAddress } from "./connector-http";
+import { PUBLIC_PORT, WEB_PORT } from "./connector-http";
 import { provePairing } from "./oauth";
+import { isPairedPhone } from "./oauth-store";
 
 // The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone Life
 // paired gets through: its first connection proves the pairing code from the Mac's QR (`life/pair/1`) and binds its

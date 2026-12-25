@@ -6,8 +6,7 @@ import { Duplex, PassThrough, Readable, Writable } from "node:stream";
 import type { RecvStream, SendStream } from "@number0/iroh";
 
 import { SECRETS } from "../../core/secret";
-import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";
-import { isPairedPhone } from "../connector/oauth-store";
+import { PUBLIC_PORT, WEB_PORT } from "./connector-http";
 import type { MacLinkConnection, PipeStream } from "./mac-link";
 import {
   acmeAnswers,
@@ -21,6 +20,7 @@ import {
   WEB_RELAY_ID,
 } from "./mac-link";
 import { pair } from "./oauth";
+import { isPairedPhone } from "./oauth-store";
 
 /** A phone's stream, made up: `request` read in pieces, the answer kept as written, slowly (a phone on a slow link). */
 function streamOf(request: Uint8Array) {

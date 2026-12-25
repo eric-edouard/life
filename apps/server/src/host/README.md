@@ -9,7 +9,7 @@ A folder uses only the folders above it, with no exceptions.
 | `platform/` | The one place that knows which computer it is on: the Mac's and the Windows PC's operations, chosen once. |
 | `health/` | Job, watcher and spending health, the networks the owner must sign in, and the record of what the owner changed. |
 | `open-requests/` | The open requests, as host code reads them. |
-| `connector/` | What every connector call needs: its address, its keys, its paired apps. |
+| `connector/` | What every connector call needs: its address, keys, paired apps, OAuth issuer, Mac link, computer screen and remote unlock sessions. |
 | `updates/` | Updating and starting the host safely. |
 | `processes/` | The long-running jobs Life supervises: the voice server, the archive copier, the search model. |
 | `outputs/` | What Life writes for the owner: the report, the Past calendar, the appointments. |
@@ -32,7 +32,7 @@ A folder uses only the folders above it, with no exceptions.
 | `status/` | Life's answer to "how are you?": the snapshot, the job cards, readiness. |
 | `night/` | The nightly run and the backfill. |
 | `commands/` | The `bun life` commands. |
-| `http/` | The connector's routes, tools and event streams, the issuer, the brand. |
+| `http/` | The connector's routes, tools and event streams, the web address and the brand. It runs none of `commands/`. |
 | `windows/` | The Windows app: its supervisor, tray, setup page and updates. It runs none of `commands/`. |
 
 The two files at the root start everything: `cli.ts` is the `bun life` command, `gateway.ts` the connector's process.

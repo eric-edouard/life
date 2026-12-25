@@ -1,3 +1,4 @@
+import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import type { z } from "zod";
 
 import { clock } from "../../core/clock";
@@ -11,6 +12,7 @@ import {
 } from "../../events/channel-events-poll";
 import type { PollParams } from "../../events/events";
 import {
+  EventPollError,
   eventTypes,
   MAX_POLL_WAIT_MS,
   MESSAGE_RECEIVED,
@@ -34,21 +36,39 @@ export const listEvents = () => {
   return { ...list, events: [...list.events, ...channelEventTypes()] };
 };
 
+// The Events extension's provisional error code for an unknown event name.
+const NOT_FOUND = -32_023;
+
+const toProtocolError = (error: unknown): never => {
+  if (error instanceof EventPollError) {
+    throw new ProtocolError(
+      error.kind === "not_found" ? NOT_FOUND : INVALID_PARAMS,
+      error.message,
+      error.data
+    );
+  }
+  throw error;
+};
+
 /** `events/poll`: the caller's requests for the owner settled since `cursor` (`pollOwnerRequests`), calls, payments and arrivals (`pollChannelEvents`, without what he deleted), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
 const readEvents = async (
   p: z.infer<typeof PollParams>,
   agent: string | undefined,
   reader: Reader
 ) => {
-  if (p.name === CHAT_CHANGED) {
-    return pollChatChanges(p.arguments, p.cursor, reader);
+  try {
+    if (p.name === CHAT_CHANGED) {
+      return pollChatChanges(p.arguments, p.cursor, reader);
+    }
+    if (isChannelEvent(p.name)) {
+      return await pollChannelEvents(p, () => deletionsNow());
+    }
+    return OWNER_REQUEST_EVENTS.includes(p.name)
+      ? pollOwnerRequests(p.name, p.cursor, agent)
+      : await pollMessagesReceived(p);
+  } catch (error) {
+    return toProtocolError(error);
   }
-  if (isChannelEvent(p.name)) {
-    return await pollChannelEvents(p, () => deletionsNow());
-  }
-  return OWNER_REQUEST_EVENTS.includes(p.name)
-    ? pollOwnerRequests(p.name, p.cursor, agent)
-    : await pollMessagesReceived(p);
 };
 
 /** Bound replay at delivery, preserving each source's cursor; old backlogs still drain page by page. */

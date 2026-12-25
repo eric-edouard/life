@@ -125,7 +125,7 @@ describe("swift proof inputs at the requested revision", () => {
     const inputs = [
       "apps/server/src/core/model-selection.ts",
       "apps/server/src/core/engine.ts",
-      "apps/server/src/host/http/oauth.ts",
+      "apps/server/src/host/connector/oauth.ts",
       "apps/server/src/host/setup/init.ts",
       "scripts/gates/baselines.ts",
       "rules/swift-tests/example.yml",

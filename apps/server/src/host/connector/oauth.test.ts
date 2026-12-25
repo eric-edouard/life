@@ -14,6 +14,16 @@ import { SECRETS, writeSecret } from "../../core/secret";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import type { Admitted } from "../http/auth";
+import { admittedPort, ownerTokens } from "../http/auth";
+import { hostUpdateRoutes } from "../http/host-update-routes";
+import { createMcp } from "../http/mcp";
+import * as macSteps from "../setup/mac-steps";
+import {
+  createIssuer,
+  pair,
+  provePairing as provePairingWithProof,
+} from "./oauth";
 import {
   hasPairedPhone,
   isPairedClient,
@@ -21,17 +31,7 @@ import {
   readPairedApps,
   readPairingCodeEnds,
   revokePairedApp,
-} from "../connector/oauth-store";
-import * as macSteps from "../setup/mac-steps";
-import type { Admitted } from "./auth";
-import { admittedPort, ownerTokens } from "./auth";
-import { hostUpdateRoutes } from "./host-update-routes";
-import { createMcp } from "./mcp";
-import {
-  createIssuer,
-  pair,
-  provePairing as provePairingWithProof,
-} from "./oauth";
+} from "./oauth-store";
 
 const PHONE_PROOF = "p".repeat(43);
 const provePairing = (code: string, ids: string[], now?: number) =>

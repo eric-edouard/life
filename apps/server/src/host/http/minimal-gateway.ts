@@ -8,6 +8,8 @@ import { z } from "zod";
 import { realTime } from "../../core/clock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { PUBLIC_PORT, text } from "../connector/connector-http";
+import type { IssuerState } from "../connector/oauth";
+import { createIssuer } from "../connector/oauth";
 import { isPairedClient } from "../connector/oauth-store";
 import {
   isUpdateChecksAllowed,
@@ -16,8 +18,6 @@ import {
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { hostUpdateRoutes } from "./host-update-routes";
-import type { IssuerState } from "./oauth";
-import { createIssuer } from "./oauth";
 
 // Continuous authenticated minimal gateway: boots before preflight/migration, stays reachable throughout
 // Preflight -> Migrating -> Verifying (and in diagnostic mode on failure), and promotes atomically in-place
