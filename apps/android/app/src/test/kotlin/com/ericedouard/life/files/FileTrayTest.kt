@@ -5,9 +5,6 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.readFile
-import com.ericedouard.life.connector.uploadFile
 import com.ericedouard.life.thread.ThreadKit.Companion.until
 import java.io.File
 import java.util.concurrent.CountDownLatch

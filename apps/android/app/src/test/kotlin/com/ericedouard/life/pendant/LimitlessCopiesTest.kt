@@ -1,7 +1,7 @@
 package com.ericedouard.life.pendant
 
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay

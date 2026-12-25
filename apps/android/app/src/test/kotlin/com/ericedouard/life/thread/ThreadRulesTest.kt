@@ -5,8 +5,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.answers.RequestThreadItem
-import com.ericedouard.life.connector.Handed
-import com.ericedouard.life.connector.MainSessionLine
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import java.time.Instant
 import java.time.LocalDate
@@ -158,16 +156,27 @@ class ThreadRulesTest {
         assertEquals("Tell Kit\n\nBook the plumber", field.text.toString())
     }
 
-    @Test fun blockLoadingShowsUntilTheBlockArrives() {
+    @Test fun blockLoadingShowsUntilBlockStepOrNonWhitespaceWords() {
         val parsed = MainSessionLine.parse("""{"kind":"block_loading","type":"visual"}""")
         assertEquals(MainSessionLine.BlockLoading("visual"), parsed)
         assertNull(MainSessionLine.parse("""{"kind":"block_loading","type":""}"""))
         val live = LiveAnswer()
+        live.draw(MainSessionLine.Step("Drawing", "chart"))
         live.draw(parsed!!)
         assertEquals("visual", live.loadingBlock)
-        // Unrelated streamed words keep the loading placeholder steady until the block replaces it.
-        live.draw(MainSessionLine.Words("Here it is:"))
+        assertNull(live.step)
+        // Whitespace-only chunks keep the loading slot steady.
+        live.draw(MainSessionLine.Words(" \n "))
         assertEquals("visual", live.loadingBlock)
+        // Non-whitespace fallback words clear the loading slot.
+        live.draw(MainSessionLine.Words("Plain fallback."))
+        assertNull(live.loadingBlock)
+        // A new tool step clears it too.
+        live.draw(parsed)
+        live.draw(MainSessionLine.Step("Checking", "calendar"))
+        assertNull(live.loadingBlock)
+        // And the block itself clears it.
+        live.draw(parsed)
         live.draw(MainSessionLine.Block)
         assertNull(live.loadingBlock)
     }

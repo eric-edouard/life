@@ -2,7 +2,7 @@ package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
-import com.ericedouard.life.connector.FilteredChats
+import com.ericedouard.life.settings.networks.FilteredChats
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
@@ -24,6 +24,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.ericedouard.life.settings.networks.ChatFilter
+import com.ericedouard.life.settings.networks.ChatFilterChange
+import com.ericedouard.life.settings.networks.ChatFiltersModel
 
 /** His chat filters end to end against a made-up Life that holds two of them. */
 class ChatFiltersTest {

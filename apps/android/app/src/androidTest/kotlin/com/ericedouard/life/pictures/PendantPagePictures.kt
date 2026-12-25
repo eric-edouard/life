@@ -37,7 +37,7 @@ import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScreenLink

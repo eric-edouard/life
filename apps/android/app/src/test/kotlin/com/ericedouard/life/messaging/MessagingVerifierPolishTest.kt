@@ -4,14 +4,9 @@ import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswerEnd
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatOpen
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.PageChat
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.pageOf
 import java.io.File

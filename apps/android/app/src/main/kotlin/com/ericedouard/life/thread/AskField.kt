@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand

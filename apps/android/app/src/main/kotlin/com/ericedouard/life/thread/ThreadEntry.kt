@@ -7,13 +7,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.WireInstant
-import com.ericedouard.life.connector.AskCode
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Handed
-import com.ericedouard.life.connector.MainSessionLine
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.WireEntry
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.voice.VoiceTurn
 import kotlinx.serialization.Serializable
 
@@ -56,6 +50,7 @@ data class ThreadEntry(
     /** Asked with "Hey Life", which the pendant heard: its words are whole. */
     val isFromWake: Boolean = false,
     val reminder: Reminder? = null,
+    val reminders: List<Reminder> = emptyList(),
     /** Confirmed writes for this exchange (`MemoryReceipt`, row A080). */
     val memoryReceipt: MemoryReceipt? = null,
     /** Life's reaction to the owner's bubble (row A079). */
@@ -98,7 +93,7 @@ data class ThreadEntry(
             phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
-            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder,
+            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
             memoryReceipt = w.memoryReceipt, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
         )
     }
@@ -142,11 +137,17 @@ class LiveAnswer {
             is MainSessionLine.Status ->
                 if (progress == Stage.Sending || progress == Stage.Received) progress = if (line.isQueued) Stage.Queued else Stage.Received
             is MainSessionLine.Thinking -> { progress = Stage.Thinking; step = null }
-            is MainSessionLine.Step -> { progress = Stage.Thinking; step = line; startsRun = true }
-            is MainSessionLine.BlockLoading -> loadingBlock = line.type
+            is MainSessionLine.Step -> { progress = Stage.Thinking; step = line; startsRun = true; loadingBlock = null }
+            is MainSessionLine.BlockLoading -> { loadingBlock = line.type; step = null }
             MainSessionLine.Block -> { startsRun = true; loadingBlock = null }
             is MainSessionLine.Words -> {
                 if (line.text.isEmpty()) return
+                val isWhitespaceOnly = line.text.trim().isEmpty()
+                // Preserve loading slot across whitespace-only chunks; non-whitespace words mean plain fallback.
+                if (loadingBlock != null) {
+                    if (isWhitespaceOnly) return
+                    loadingBlock = null
+                }
                 step = null
                 if (runs.isEmpty() || startsRun) runs += line.text else runs[runs.lastIndex] += line.text
                 startsRun = false

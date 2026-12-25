@@ -1,16 +1,9 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.ChatList
-import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.TranslatedText
-import com.ericedouard.life.connector.adaptMessageToChatLanguage
-import com.ericedouard.life.connector.readChatList
+import com.ericedouard.life.files.ThreadFile
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async

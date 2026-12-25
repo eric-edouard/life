@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -35,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -44,11 +44,17 @@ import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.phone.ComputerStepSheet
 
 /** A row that opens something: its name, and what it is now. */
 @Composable
-fun SettingsRow(title: String, detail: String? = null, isFlagged: Boolean = false, open: () -> Unit) =
-    PlainRow(title, detail, Modifier.clickable(role = Role.Button, onClick = open), isFlagged)
+fun SettingsRow(title: String, detail: String? = null, isFlagged: Boolean = false, isEnabled: Boolean = true, open: () -> Unit) =
+    PlainRow(
+        title,
+        detail,
+        Modifier.alpha(if (isEnabled) 1f else 0.45f).clickable(enabled = isEnabled, role = Role.Button, onClick = open),
+        isFlagged,
+    )
 
 /** A row that opens a page of Settings. */
 @Composable

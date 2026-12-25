@@ -6,9 +6,7 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswerEnd
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatTarget
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
