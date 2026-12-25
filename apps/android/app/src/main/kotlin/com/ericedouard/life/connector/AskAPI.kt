@@ -6,7 +6,6 @@ import java.util.UUID
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
@@ -36,29 +35,126 @@ data class AskRequest(
     val opened: Boolean? = null,
     /** His Done or Later on one ring of a reminder, alone. */
     val reminder: ReminderAnswer? = null,
+    /** This phone's reminder ringing sync (`PhoneRinging`, `reminder-ringing.ts`), alone. */
+    val ringing: PhoneRinging? = null,
 )
 
-/** His Done or Later on one ring, as the phone showed it: safe to send again, and a late one changes no newer ring. */
-@Serializable data class ReminderAnswer(val answer: Word, val id: String, val revision: Int, val ring: Int) {
-    @Serializable enum class Word { @SerialName("done") DONE, @SerialName("later") LATER }
+/** His Done, Later, Stop or Undo on one ring, matching `main-session-wire.ts`. */
+@Serializable data class ReminderAnswer(
+    val answer: Word,
+    val id: String,
+    val revision: Int,
+    val ring: Int,
+    val at: String? = null,
+    val due: String? = null,
+    val answeredAt: String? = null,
+    val minutes: Int? = null,
+) {
+    @Serializable enum class Word {
+        @SerialName("done") DONE,
+        @SerialName("later") LATER,
+        @SerialName("stop") STOP,
+        @SerialName("undo") UNDO,
+    }
 
-    constructor(answer: Word, to: Reminder) : this(answer, to.id, to.revision, to.ring)
+    constructor(
+        answer: Word,
+        to: Reminder,
+        at: String? = null,
+        due: String? = null,
+        answeredAt: String? = null,
+    ) : this(answer, to.id, to.revision, to.ring, at = at, due = due, answeredAt = answeredAt)
 }
+
+/** Life's reply to a reminder tap (`{done, why, reminder}`). */
+@Serializable data class ReminderAnswered(
+    val done: Boolean = false,
+    val why: String? = null,
+    val reminder: Reminder? = null,
+)
+
+/** One ring Life asks this phone to schedule locally (`PhoneRing`, `reminder-ringing.ts`). */
+@Serializable data class PhoneRing(
+    val at: String,
+    val due: String,
+    val id: String,
+    val pushId: String,
+    val title: String,
+    val line: String? = null,
+    val repeat: Repeat? = null,
+    val revision: Int,
+    val ring: Int,
+    /** Wall-clock local time (`2026-11-19T09:00`), Gregorian, no timezone. */
+    val wall: String? = null,
+    /** True when the reminder should ring as an alarm through silent mode. */
+    val alarm: Boolean? = null,
+) {
+    @Serializable enum class Repeat {
+        @SerialName("day") DAY,
+        @SerialName("minute") MINUTE,
+    }
+
+    /** The same reminder once more, at `at`: set locally for an offline Later before Life hears it. */
+    fun later(at: String): PhoneRing = copy(at = at, due = at, repeat = null, wall = null)
+}
+
+/** Life's reply to `ringing`: the rings to schedule locally and the reminder ids removed. */
+@Serializable data class PhoneRings(
+    val plan: List<PhoneRing> = emptyList(),
+    val gone: List<String> = emptyList(),
+)
+
+/** A ring this phone holds with an **exact** alarm, so Life skips pushing a duplicate for it. */
+@Serializable data class HeldRing(
+    val at: String,
+    val id: String,
+    val revision: Int,
+    val repeat: Boolean? = null,
+    val wall: String? = null,
+    val alarm: Boolean? = null,
+) {
+    constructor(ring: PhoneRing, asAlarm: Boolean = false) : this(
+        at = ring.at,
+        id = ring.id,
+        revision = ring.revision,
+        repeat = if (ring.repeat == null) null else true,
+        wall = ring.wall,
+        alarm = if (asAlarm) true else null,
+    )
+}
+
+/** Phone's ringing report sent to `ask_life` (`ringing`). */
+@Serializable data class PhoneRinging(
+    val isAllowed: Boolean,
+    val held: List<HeldRing>? = null,
+    val pushToken: String? = null,
+    val isAlarmRefused: Boolean? = null,
+)
 
 /** Ask Life: each line it streams goes to `onLine`, on the connection's thread; the call ends on its answer. */
 suspend fun LifeAPI.askLife(request: AskRequest, answerKey: String? = null, onLine: (MainSessionLine) -> Unit = {}): String =
     call("ask_life", wireJson.encodeToJsonElement(request).jsonObject, answerKey) { MainSessionLine.parse(it)?.let(onLine) }
 
 /** Whether Life holds his Done or Later. A call cut off is made once more: the same answer to the same ring is one. */
-suspend fun LifeAPI.answerReminder(answer: ReminderAnswer): Boolean {
+suspend fun LifeAPI.answerReminder(answer: ReminderAnswer): Boolean =
+    runCatching { answerReminderResult(answer).done }.getOrDefault(false)
+
+/** Sends a reminder answer with a stable key across one retry and returns Life's full reply. */
+suspend fun LifeAPI.answerReminderResult(answer: ReminderAnswer): ReminderAnswered {
     val key = UUID.randomUUID().toString()
-    suspend fun answered() = try {
+    suspend fun attempt(): ReminderAnswered? = try {
         val text = askLife(AskRequest(reminder = answer), key)
-        failingAsLifeError { (wireJson.parseToJsonElement(text).jsonObject["done"] as? JsonPrimitive)?.booleanOrNull == true }
+        failingAsLifeError { wireJson.decodeFromString<ReminderAnswered>(text) }
     } catch (e: LifeError) {
-        if (e.isLost) null else false
+        if (e.isLost) null else throw e
     }
-    return answered() ?: answered() ?: false
+    return attempt() ?: attempt() ?: throw LifeError.TimedOut
+}
+
+/** Syncs this phone's ringing state with Life (`ask_life.ringing`). */
+suspend fun LifeAPI.ringing(request: PhoneRinging): PhoneRings {
+    val text = askLife(AskRequest(ringing = request))
+    return failingAsLifeError { wireJson.decodeFromString<PhoneRings>(text) }
 }
 
 /** A line the session streams before its answer, as far as this phone draws them. */
