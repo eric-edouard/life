@@ -194,7 +194,6 @@ class CardStandingTest {
             ),
         ).card("w1")!!.card!!
         assertTrue(whoCard.isAboutWho)
-        assertEquals("Trip", whoCard.matterLine())
         val said = whoCard.cardWords.single() as CardWord.Said
         assertEquals("See you soon", said.said.text)
 
@@ -317,5 +316,37 @@ class CardStandingTest {
         ).card("p2")!!.card!!
         assertEquals(listOf("other"), multi.multiSelectRows(isOutOfReach = false).map { it.id })
         assertEquals(listOf("none"), multi.oneTapOptions.map { it.id })
+    }
+
+    @Test fun matterRowExistsForDraftSettledAndQueuedRequests() {
+        val matterJson = ""","matter":{"id":"matter_aaaaaaaaaaaa","name":"Move Rowan’s piano to the new flat"}"""
+        val draftItem = page(
+            cardJson(
+                "dr_piano",
+                options = """[{"id":"send","label":"Send","outgoing":true}]""",
+                extra = """$matterJson,"draft":{"to":"Avery","channel":"whatsapp","text":"Lift is free at 2 pm."}""",
+            ),
+        ).card("dr_piano")!!
+        val settledItem = page(
+            cardJson(
+                "set_piano",
+                isOpen = false,
+                closed = matterJson,
+            ),
+        ).card("set_piano")!!
+        val queuedItem = page(
+            cardJson(
+                "q_piano",
+                isOpen = true,
+                extra = matterJson,
+            ),
+        ).card("q_piano")!!
+
+        assertEquals("Move Rowan’s piano to the new flat", draftItem.matterRef?.name)
+        assertEquals("matter_aaaaaaaaaaaa", draftItem.matterRef?.id)
+        assertEquals("Move Rowan’s piano to the new flat", settledItem.matterRef?.name)
+        assertEquals("matter_aaaaaaaaaaaa", settledItem.matterRef?.id)
+        assertEquals("Move Rowan’s piano to the new flat", queuedItem.matterRef?.name)
+        assertEquals("matter_aaaaaaaaaaaa", queuedItem.matterRef?.id)
     }
 }

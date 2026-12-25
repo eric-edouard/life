@@ -45,6 +45,7 @@ import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
+import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
@@ -56,6 +57,7 @@ import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietLinkRow
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
@@ -197,6 +199,13 @@ data class CardPage(val ref: String) : Page {
                                 isRunning = states[activeRef]?.isRunning == true,
                                 onUndo = { app.store.answers.tell(AnswerRequest.undoing(activeRef)) },
                             )
+                        }
+                    }
+                }
+                if (phase is CardLoadPhase.Ask || phase == CardLoadPhase.AlreadyHandled || phase == CardLoadPhase.DraftDiscarded) {
+                    ask?.matterRef?.let { matter ->
+                        QuietLinkRow(matter.name, Modifier.padding(top = 12.dp)) {
+                            app.pages.open(MatterPage(matter.id, matter.name))
                         }
                     }
                 }

@@ -3,17 +3,28 @@ package com.ericedouard.life.matters
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.WireInstant
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.failingAsLifeError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.people.PersonNow
-import com.ericedouard.life.connector.failingAsLifeError
+import java.time.LocalDate
 
 /** A matter in full (`read_matter`). */
 suspend fun LifeAPI.readMatter(id: String): Matter {
@@ -45,16 +56,14 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     if (!isWritten) throw LifeError.Refused(text)
 }
 
-/** A matter as far as its page draws it (the iPhone's `Matter`). One only a card names has no record: open, and Life's. */
+/** A matter as far as its page and History draw it (the iPhone's `Matter`). Never decodes `situation`, branch names, or prompt titles. */
 @Serializable data class Matter(
     val id: String,
     val name: String,
     /** `closing`, `done`, `dormant`, `moving`, `stuck` or `waiting_on_someone`. */
     val status: String,
-    val goal: Goal? = null,
-    val project: Project? = null,
-    val deadline: WireInstant? = null,
-    val situation: List<PersonNow.Situation> = emptyList(),
+    /** Where it stands and its open pieces (`matterNow`), lossy-decoded so malformed payloads never fail `Matter`. */
+    @Serializable(with = LossyMatterNowReader::class) val matterNow: Now? = null,
     val steps: List<Step> = emptyList(),
     val agents: List<Agent> = emptyList(),
     /** What waits on him about it. */
@@ -69,13 +78,13 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     /** His words on it, oldest first. */
     val told: List<Told> = emptyList(),
     val sources: List<Source> = emptyList(),
-    /** What Life does not know about it. */
-    val unknowns: List<String> = emptyList(),
-    /** Optional bespoke visual briefing (A177), lossy-decoded; suppressed when closed (`Matter.activeVisual`). */
+    /** Optional bespoke visual briefing, lossy-decoded; suppressed when closed (`Matter.activeVisual`). */
     @Serializable(with = RequestForOwner.LossyVisualReader::class) val visual: RequestForOwner.CardVisual? = null,
 ) {
-    @Serializable data class Goal(val text: String)
-    @Serializable data class Project(val name: String)
+    /** Model-written headline and open pieces (`matterNow`). */
+    data class Now(val headline: String? = null, val parts: List<Part> = emptyList())
+    data class Part(val title: String, val text: String = "", val date: String? = null)
+
     @Serializable data class Request(val ref: String, val title: String? = null, val question: String? = null)
 
     /** One thing that happened or is to do. `ending`: it is over. */
@@ -92,11 +101,10 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     @Serializable data class Watch(val expects: String, val who: String? = null, val until: WireInstant? = null)
 
     /** Its worker's hold on it: `running`, `parked` or `idle`. */
-    @Serializable data class Work(val agent: String? = null, val lease: String = "idle", val lastResult: String? = null)
-    @Serializable data class Agent(
-        val id: String, val title: String, val name: String? = null, val notes: String = "", val outcome: String? = null,
-        val branch: String? = null, val link: String? = null,
-    )
+    @Serializable data class Work(val agent: String? = null, val lease: String = "idle")
+
+    /** Only the worker's own name and external link: prompt title, branch and working notes never enter the phone. */
+    @Serializable data class Agent(val id: String, val name: String? = null, val link: String? = null)
 
     /** `kind` `redraft`: a change he asked of its draft. */
     @Serializable data class Told(val at: WireInstant, val words: String, val kind: String = "")
@@ -109,4 +117,38 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
         val quote: String? = null,
         val audio: RequestForOwner.Clip.Audio? = null,
     )
+
+    object LossyMatterNowReader : KSerializer<Now?> {
+        override val descriptor: SerialDescriptor = buildClassSerialDescriptor("life.MatterNow")
+
+        override fun deserialize(decoder: Decoder): Now? {
+            val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return null
+            val o = element as? JsonObject ?: return null
+            val headline = if ("headline" in o && o["headline"] !is JsonNull) {
+                val p = o["headline"] as? JsonPrimitive ?: return null
+                if (!p.isString) return null
+                p.content.trim().ifEmpty { null }
+            } else null
+            val parts = if ("parts" in o && o["parts"] !is JsonNull) {
+                val arr = o["parts"] as? JsonArray ?: return null
+                arr.map { item ->
+                    val po = item as? JsonObject ?: return null
+                    val title = (po["title"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null } ?: return null
+                    val text = if ("text" in po && po["text"] !is JsonNull) {
+                        (po["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+                    } else ""
+                    val date = if ("date" in po && po["date"] !is JsonNull) {
+                        val raw = (po["date"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim() ?: return null
+                        raw.takeIf { runCatching { LocalDate.parse(it) }.isSuccess }
+                    } else null
+                    Part(title = title, text = text, date = date)
+                }
+            } else emptyList()
+            return if (headline == null && parts.isEmpty()) null else Now(headline = headline, parts = parts)
+        }
+
+        override fun serialize(encoder: Encoder, value: Now?) {
+            throw SerializationException("Read from Life, never written.")
+        }
+    }
 }
