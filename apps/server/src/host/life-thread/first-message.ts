@@ -416,7 +416,9 @@ export async function readFirstMessageRecords(people: People, now: Date) {
           count: waitingVoices.length,
           ref: "voices" as const,
           todayCount: waitingVoices.filter((item) =>
-            item.clips.some((c) => c.at && localDate(c.at) === today)
+            item.clips.some(
+              (c) => c.at !== null && c.at !== "" && localDate(c.at) === today
+            )
           ).length,
         }
       : undefined;
@@ -624,7 +626,8 @@ export function firstMessageOf(
     ? { ...tell, refs: refsOfMessage(tell.message, shown) }
     : null;
   // Never interrupt with `tell` for voices alone: voices belong in `message` only.
-  const told = rawTold?.refs.every((r) => r === "voices") ? null : rawTold;
+  const told =
+    rawTold?.refs.every((r) => r === "voices") === true ? null : rawTold;
   const refs = message === null ? [] : refsOfMessage(message, shown);
   if (message === null || refs.some((r) => told?.refs.includes(r) === true)) {
     return { message: null, refs: {}, tell: told, until };
