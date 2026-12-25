@@ -369,7 +369,7 @@ private struct WatchCardDetailView: View {
                 } else if !card.isSensitive {
                     if card.canSend {
                         Button {
-                            run(.send, label: "Sending…")
+                            run(.send, label: UICopy.sending)
                         } label: {
                             Text("Send").frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
                         }
@@ -388,7 +388,7 @@ private struct WatchCardDetailView: View {
                         Button {
                             run(.later, label: "Saving…")
                         } label: {
-                            Text("Later").frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                            Text(UICopy.later).frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
                         }
                     }
                 }
