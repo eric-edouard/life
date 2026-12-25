@@ -1336,3 +1336,93 @@ func wireEntry(
     try await until { thread.entries.first?.phase == .answered }
     #expect(thread.live[id] == nil)
 }
+
+/// Regression cases (#4922): an ask that may have left keeps its key across cut -> refused retries, cannot be withdrawn
+/// as waiting after a cut -> offline, adopts Life's settled answer if a Stop was lost, and survives an app kill mid-try.
+@MainActor @Test func cutOffAskTracksMayHaveGoneAcrossRetriesStopAndRelaunch() async throws {
+    // 1. Cut then refused: manual `askAgain` reuses the original key instead of minting a new UUID.
+    let life1 = FakeLife()
+    let calls1 = Mutex(0)
+    life1.asked = { _ in
+        let n = calls1.withLock {
+            $0 += 1
+            return $0
+        }
+        switch n {
+        case 1: throw MCPError.streamDropped
+        case 2: throw MCPError.refused("Temporarily busy")
+        default: return #"{"kind":"reply","entry":10,"text":"Sent once.","refs":[],"acts":[]}"#
+        }
+    }
+    let thread1 = LifeThread(api: life1)
+    let id1 = try #require(thread1.ask("Send person one hello", screen: MainSessionScreen()))
+    try await until { thread1.entries.first(where: { $0.id == id1 })?.phase == .failed }
+    let firstKey = try #require(life1.askedKeys.withLock { $0.first })
+    #expect(thread1.entries.first(where: { $0.id == id1 })?.mayHaveGone == true)
+    thread1.askAgain(id1, screen: MainSessionScreen())
+    try await until { thread1.entries.first(where: { $0.id == id1 })?.phase == .answered }
+    let keys1 = life1.askedKeys.withLock { $0 }
+    #expect(keys1.count == 3 && Set(keys1) == [firstKey])
+
+    // 2. Cut then offline: row stays `.sending` (never `.waiting`) and `drop(waiting:)` cannot withdraw it.
+    let life2 = FakeLife()
+    let calls2 = Mutex(0)
+    life2.asked = { _ in
+        let n = calls2.withLock {
+            $0 += 1
+            return $0
+        }
+        if n == 1 { throw MCPError.streamDropped }
+        throw MCPError.offline
+    }
+    let thread2 = LifeThread(api: life2)
+    let id2 = try #require(thread2.ask("Send person two hi", screen: MainSessionScreen()))
+    try await until { calls2.withLock { $0 } >= 2 && thread2.live[id2]?.connection == .offline }
+    #expect(thread2.entries.first(where: { $0.id == id2 })?.phase == .sending)
+    thread2.drop(waiting: id2)
+    #expect(thread2.entries.first(where: { $0.id == id2 })?.phase == .sending)
+
+    // 3. Lost Stop: a row marked stopped locally adopts Life's settled answer on refresh.
+    let life3 = FakeLife()
+    life3.asked = { _ in throw MCPError.offline }
+    let thread3 = LifeThread(api: life3)
+    let id3 = try #require(thread3.ask("Check calendar", screen: MainSessionScreen()))
+    try await until { thread3.entries.first(where: { $0.id == id3 })?.phase == .waiting }
+    let key3 = try #require(thread3.entries.first(where: { $0.id == id3 })?.key)
+    thread3.drop(waiting: id3)
+    #expect(thread3.entries.first(where: { $0.id == id3 })?.phase == .stopped)
+    let settled = try wireEntry(42, words: "Check calendar", answer: "Free at 3.", askKey: key3)
+    thread3.adopt([settled])
+    #expect(thread3.entries.first(where: { $0.id == id3 })?.phase == .answered)
+    #expect(thread3.entries.first(where: { $0.id == id3 })?.answer == "Free at 3.")
+
+    // 4. App killed mid-try: restored thread keeps `.sending` + `mayHaveGone == true` and reuses the same key.
+    let dir = FileManager.default.temporaryDirectory.appending(path: "life-thread-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let cache = ReadCache(directory: dir)
+    let (holdStream, holdCont) = AsyncStream.makeStream(of: Void.self)
+    let life4 = FakeLife()
+    life4.asked = { _ in
+        for await _ in holdStream {}
+        throw MCPError.cancelled
+    }
+    let thread4 = LifeThread(api: life4, cache: cache)
+    let id4 = try #require(thread4.ask("Book flight", screen: MainSessionScreen()))
+    try await until { life4.askedKeys.withLock { $0.count } == 1 }
+    let key4 = try #require(life4.askedKeys.withLock { $0.first })
+    await thread4.savesWritten()
+
+    // Relaunch against the same cache before the old call settled.
+    let life4b = FakeLife()
+    life4b.asked = { _ in #"{"kind":"reply","entry":55,"text":"Booked.","refs":[],"acts":[]}"# }
+    let restored = LifeThread(api: life4b, cache: cache)
+    holdCont.finish()
+    let restoredRow = try #require(restored.entries.first(where: { $0.id == id4 }))
+    #expect(restoredRow.phase == .sending && restoredRow.mayHaveGone == true)
+    restored.drop(waiting: id4)
+    #expect(restored.entries.first(where: { $0.id == id4 })?.phase == .sending)
+    await restored.sendWaiting(screen: MainSessionScreen())
+    #expect(restored.entries.first(where: { $0.id == id4 })?.phase == .answered)
+    #expect(life4b.askedKeys.withLock { $0 } == [key4])
+}

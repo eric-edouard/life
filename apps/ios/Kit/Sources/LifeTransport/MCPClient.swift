@@ -86,6 +86,9 @@ public struct MCPClient: Sendable {
     static let actionIdleTimeoutSeconds: TimeInterval = 15
     /// Asking a card with files gives up after this many seconds: the Mac reads every file whole before it answers.
     static let askWithFilesTimeoutSeconds: TimeInterval = 300
+    /// Shown when a secret (password, code, or session cookie) would leave without the end-to-end encrypted Mac link.
+    public static let macLinkRequiredReason =
+        "Passwords leave this phone only over Life’s encrypted link. Pair it again by scanning the code on your computer."
 
     let session: LifeSession
     let http: LifeHTTP
@@ -116,7 +119,8 @@ public struct MCPClient: Sendable {
     /// Nil: the Life paired now. `timeout`: optional override (e.g. `NotificationService`'s 20 s budget).
     public func call(
         _ tool: String, _ arguments: some Encodable & Sendable = [:] as [String: String], answerKey: String? = nil,
-        for target: PairingTarget? = nil, timeout: TimeInterval? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
+        for target: PairingTarget? = nil, timeout: TimeInterval? = nil, requiresMacLink: Bool = false,
+        onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString
         do {
@@ -125,7 +129,7 @@ public struct MCPClient: Sendable {
                     method: "tools/call", name: tool, arguments: arguments, progressToken: token,
                     answerKey: answerKey),
                 timeout: timeout ?? (onProgress == nil ? Self.readTimeoutSeconds : Self.actionIdleTimeoutSeconds),
-                for: target, onProgress: onProgress)
+                for: target, requiresMacLink: requiresMacLink, onProgress: onProgress)
         } catch {
             // A call with no progress streamed is recorded here, whatever the tool (`life.call.failed`); one that acts
             // streams its steps, so its failure is its `life.action`'s, and recording both would count one twice.
@@ -155,11 +159,14 @@ public struct MCPClient: Sendable {
     /// fresh one after a 401: the one request path of every connector call.
     private func attempt(
         _ envelope: Envelope<some Encodable>, timeout: TimeInterval, for target: PairingTarget?,
-        onProgress: (@Sendable (Data) -> Void)?
+        requiresMacLink: Bool = false, onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
         let body = try JSONEncoder().encode(envelope)
         // One pairing for the whole call, its retry included: its URL, clientID and bearer, never a later pairing's.
         let pairing = try await session.pairing(for: target)
+        if requiresMacLink, pairing.macLink == nil {
+            throw MCPError.failed(Self.macLinkRequiredReason)
+        }
         let url = pairing.origin.appending(path: "mcp")
         var bearer = try await session.bearer(of: pairing)
         for attempt in 0...1 {

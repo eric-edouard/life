@@ -101,6 +101,7 @@ struct DraftAnswerBar: View {
     private var line: (words: String, isTrouble: Bool)? {
         switch state {
         case .notSent(let why): (words: why, isTrouble: true)
+        case .partlySent(let why): (words: why, isTrouble: true)
         case .open(let failure?): (words: failure, isTrouble: true)
         case .mayHaveGone: (words: PhoneCopy.mayHaveGoneLine(destination.network ?? "Mail"), isTrouble: true)
         case .later(let until?): (words: LaterWords.backLine(until, now: now), isTrouble: false)
@@ -176,7 +177,7 @@ struct DraftAnswerBar: View {
         guard context == .card || context == .matter else { return false }
         return switch state {
         case .open, .notSent, .busy: answers.hasLater || answers.closes != nil || !more.isEmpty
-        case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone: false
+        case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone, .partlySent: false
         }
     }
 

@@ -34,7 +34,7 @@ private suspend fun LifeAPI.signIn(network: String, flow: String?, step: SignInS
             if (answers.isNotEmpty()) putJsonObject("answers") { answers.forEach { (id, typed) -> put(id, typed) } }
         },
         // Adding a network's bridge takes minutes, with a word every few seconds.
-        silenceSeconds = NETWORK_SECONDS, onProgress = {},
+        silenceSeconds = NETWORK_SECONDS, isSecret = true, onProgress = {},
     )
     return failingAsLifeError { LifeAPI.json.decodeFromString<WireReply>(text).read() }
 }

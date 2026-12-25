@@ -19,8 +19,9 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
         answerKey: String? = null,
         isChange: Boolean = answerKey != null,
         silenceSeconds: Long? = null,
+        isSecret: Boolean = false,
         onProgress: ((String) -> Unit)? = null,
-    ): String = client.call(pairingId, tool, arguments, answerKey, isChange, silenceSeconds, onProgress)
+    ): String = client.call(pairingId, tool, arguments, answerKey, isChange, silenceSeconds, isSecret, onProgress)
 
     /** One plain request (`MCPClient.exchange`). */
     internal suspend fun exchange(

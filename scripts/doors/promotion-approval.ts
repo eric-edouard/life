@@ -48,6 +48,7 @@ const TRUST_BOUNDARY: Bun.Glob[] = [
   "scripts/doors/**",
   "scripts/release/**",
   "scripts/packaging/**",
+  "apps/android/release/**",
   "tools/**",
   "package.json",
   "bunfig.toml",

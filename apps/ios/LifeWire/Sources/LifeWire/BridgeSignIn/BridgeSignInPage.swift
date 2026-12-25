@@ -79,6 +79,20 @@ public enum BridgeSignInPage {
         return true
     }
 
+    /// Returns whether a caught `signIn` script message comes from the main frame on an allowed `https:` page matching
+    /// the web view's current host.
+    public static func acceptsCaughtMessage(isMainFrame: Bool, frameURL: URL?, pageURL: URL?) -> Bool {
+        guard isMainFrame, let frameURL, Self.isAllowed(frameURL), frameURL.scheme?.lowercased() == "https" else {
+            return false
+        }
+        if let pageURL {
+            guard pageURL.scheme?.lowercased() == "https",
+                frameURL.host?.lowercased() == pageURL.host?.lowercased()
+            else { return false }
+        }
+        return true
+    }
+
     /// Returns whether the web view should request desktop layout to match a bridge's desktop `userAgent`.
     public static func prefersDesktopContent(for userAgent: String?) -> Bool {
         guard let userAgent, !userAgent.isEmpty else { return false }

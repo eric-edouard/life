@@ -4,9 +4,12 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.settings.networks.answerNetworkSignIn
 import com.ericedouard.life.settings.networks.appOf
+import com.ericedouard.life.settings.networks.startNetworkSignIn
 import com.ericedouard.life.ui.qrSquares
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.RGBLuminanceSource
@@ -234,5 +237,30 @@ class NetworkSignInTest {
         assertEquals(SignInStep.Field.Kind.Email, kind("email", "email"))
         assertEquals(SignInStep.Field.Kind.Text, kind("x", "domain"))
         assertFalse("its words come from the phone here", SignInStep("L", "S", display = SignInStep.Display(SignInStep.Display.Kind.Code)).words("whatsapp") == null)
+    }
+
+    @Test fun networkSignInRefusesWithoutMacLink() = runBlocking<Unit> {
+        val paired = life.pair()
+        store.held = paired
+        val untrusted = MCPClient(
+            store,
+            trustsLoopback = false,
+            http = { LifeOAuth.defaultHttp.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build() },
+        )
+        val untrustedApi = LifeAPI(untrusted, paired.pairingId)
+
+        val startError = runCatching { untrustedApi.startNetworkSignIn("whatsapp", null) }.exceptionOrNull()
+        assertTrue(startError is LifeError.Failed)
+        assertEquals(MCPClient.NOT_ENCRYPTED, (startError as LifeError.Failed).message)
+        assertFalse(startError.hasGone)
+
+        val answerError = runCatching {
+            untrustedApi.answerNetworkSignIn("whatsapp", SignInStep("WA1", "phone-input"), mapOf("phone" to "+33600000001"))
+        }.exceptionOrNull()
+        assertTrue(answerError is LifeError.Failed)
+        assertEquals(MCPClient.NOT_ENCRYPTED, (answerError as LifeError.Failed).message)
+        assertFalse(answerError.hasGone)
+
+        assertTrue("no sign-in request leaves without a Mac link", sent.isEmpty())
     }
 }

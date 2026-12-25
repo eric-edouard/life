@@ -672,7 +672,8 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
-        let text = try await client.call("reconnect_messaging_network", request, timeout: 40, onProgress: { _ in })
+        let text = try await client.call(
+            "reconnect_messaging_network", request, timeout: 40, requiresMacLink: true, onProgress: { _ in })
         return try NetworkReconnectReply.parsed(text)
     }
 

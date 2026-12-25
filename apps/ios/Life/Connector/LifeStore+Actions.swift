@@ -135,7 +135,7 @@ extension LifeStore {
     {
         let delivery = SendTap.delivery(for: request, on: requestForOwner)
         if delivery == .sendNow, isOutOfReach { return false }
-        var request = request.retried(after: state(of: .answer(ref: request.ref)))
+        var request = request
         if let requestForOwner, requestForOwner.unlocksHost(for: request) {
             switch await unlockHostOutcome() {
             case .unlocked: request.ownerVerified = true

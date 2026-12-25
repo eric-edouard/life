@@ -71,6 +71,24 @@ internal struct BridgeSignInTests {
         #expect(!BridgeSignInPage.prefersDesktopContent(for: nil))
     }
 
+    /// Regression case (#4688): caught `signIn` messages are accepted only from the main frame on an allowed `https:`
+    /// page matching the web view's current host, never from subframes or mismatched origins.
+    @Test internal func caughtMessageRequiresMainFrameAndMatchingHttpsHost() throws {
+        let main = try #require(URL(string: "https://www.instagram.com/accounts/login/"))
+        let sameHost = try #require(URL(string: "https://WWW.INSTAGRAM.COM/direct/inbox/"))
+        let otherHost = try #require(URL(string: "https://evil.example/frame"))
+        let blank = try #require(URL(string: "about:blank"))
+        let localhost = try #require(URL(string: "https://localhost/login"))
+
+        #expect(BridgeSignInPage.acceptsCaughtMessage(isMainFrame: true, frameURL: main, pageURL: sameHost))
+        #expect(BridgeSignInPage.acceptsCaughtMessage(isMainFrame: true, frameURL: main, pageURL: nil))
+        #expect(!BridgeSignInPage.acceptsCaughtMessage(isMainFrame: false, frameURL: main, pageURL: sameHost))
+        #expect(!BridgeSignInPage.acceptsCaughtMessage(isMainFrame: true, frameURL: otherHost, pageURL: main))
+        #expect(!BridgeSignInPage.acceptsCaughtMessage(isMainFrame: true, frameURL: blank, pageURL: main))
+        #expect(!BridgeSignInPage.acceptsCaughtMessage(isMainFrame: true, frameURL: localhost, pageURL: localhost))
+        #expect(!BridgeSignInPage.acceptsCaughtMessage(isMainFrame: true, frameURL: nil, pageURL: main))
+    }
+
     @Test(arguments: [
         ("www.example.com", "www.example.com", true),
         (".example.com", "example.com", true),

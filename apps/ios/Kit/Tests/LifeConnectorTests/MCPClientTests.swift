@@ -617,3 +617,19 @@ private func header(_ seen: Seen, _ name: String) -> String? {
         try await MCPLifeAPI(client: revokedMcp).setLiveActivityToken(token, askId: nil)
     }
 }
+
+/// Regression case (#5129): `reconnect_messaging_network` refuses to send passwords, codes, or cookies when the pairing
+/// has no end-to-end encrypted Mac link, and makes zero network requests.
+@Test func reconnectMessagingNetworkRefusesWithoutMacLink() async throws {
+    let host = newHost()
+    let calls = Mutex(0)
+    let mcp = client(host: host) { _ in
+        calls.withLock { $0 += 1 }
+        return .json(resultMessage(#"{"status":"done","network":"instagram"}"#))
+    }
+    let api = MCPLifeAPI(client: mcp)
+    await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+        _ = try await api.reconnectMessagingNetwork(.start("instagram"))
+    }
+    #expect(calls.withLock { $0 } == 0)
+}

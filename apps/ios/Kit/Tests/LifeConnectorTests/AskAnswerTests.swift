@@ -152,12 +152,21 @@ private func failed(_ send: String) throws -> ActionFailure? {
     #expect(OwnerRequestNotification.answer(OwnerRequestNotification.later, typed: nil, to: card) != nil)
 }
 
-/// A site on a port of its own keeps it: the form names the origin Life signs in on.
-@Test func aSignInSiteKeepsItsPort() throws {
+/// A site on a port of its own keeps it: the form names the origin Life signs in on, lowercased so look-alike
+/// capital-I hosts (`exampIe.com`) cannot pass as `example.com` (#5109).
+@Test func aSignInSiteKeepsItsPortAndLowercasesHost() throws {
     let need = try decoded(
         RequestForOwner.Need.self,
         #"{"kind":"signin","url":"https://accounts.example.com:8443/login","account":"work","line":"x"}"#)
     #expect(need.signInSite == "accounts.example.com:8443")
+    let lookAlike = try decoded(
+        RequestForOwner.Need.self,
+        #"{"kind":"signin","url":"https://exampIe.com/login","account":"work","line":"x"}"#)
+    #expect(lookAlike.signInSite == "exampie.com")
+    let lookAlikePort = try decoded(
+        RequestForOwner.Need.self,
+        #"{"kind":"signin","url":"https://ExampIe.com:8443/login","account":"work","line":"x"}"#)
+    #expect(lookAlikePort.signInSite == "exampie.com:8443")
     let plain = try decoded(RequestForOwner.Need.self, #"{"kind":"signin","url":"http://a.example.com/","line":"x"}"#)
     #expect(plain.signInSite == nil)
 }

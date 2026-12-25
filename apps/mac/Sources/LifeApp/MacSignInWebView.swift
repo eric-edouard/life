@@ -20,7 +20,7 @@ struct MacSignInWebView: NSViewRepresentable {
         if step.fields.contains(where: { $0.sources.contains { [.requestHeader, .requestBody].contains($0.type) } }) {
             configuration.userContentController.addUserScript(
                 WKUserScript(
-                    source: BridgeSignInPage.requestHook, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+                    source: BridgeSignInPage.requestHook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             configuration.userContentController.add(catcher, name: Catcher.handler)
         }
         let view = WKWebView(frame: .zero, configuration: configuration)
@@ -40,11 +40,11 @@ struct MacSignInWebView: NSViewRepresentable {
     func updateNSView(_ nsView: WKWebView, context: Context) {}
 
     static func dismantleNSView(_ nsView: WKWebView, coordinator: Catcher) {
+        coordinator.stop()
         nsView.stopLoading()
         nsView.navigationDelegate = nil
         nsView.uiDelegate = nil
         nsView.configuration.userContentController.removeAllScriptMessageHandlers()
-        coordinator.watch = nil
     }
 
     @MainActor final class Catcher: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
@@ -89,12 +89,26 @@ struct MacSignInWebView: NSViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let body = message.body as? [String: Any], let url = body["url"] as? String,
+            guard !isDone,
+                BridgeSignInPage.acceptsCaughtMessage(
+                    isMainFrame: message.frameInfo.isMainFrame,
+                    frameURL: message.frameInfo.request.url,
+                    pageURL: view?.url
+                ),
+                let body = message.body as? [String: Any], let url = body["url"] as? String,
                 BridgeSignInCatch.shouldCaptureRequest(url, for: step)
             else { return }
             let headers = (body["headers"] as? [String: Any] ?? [:]).mapValues { "\($0)" }
             found.requests.append(.init(url: url, headers: headers, body: body["body"] as? String))
             Task { await check() }
+        }
+
+        /// Stops capture immediately and wipes any in-memory session values on view teardown.
+        func stop() {
+            isDone = true
+            found = BridgeSignInCatch()
+            view = nil
+            watch = nil
         }
 
         private func script(_ source: String, arguments: [String: Any] = [:]) async -> [String: Any]? {
@@ -121,20 +135,22 @@ struct MacSignInWebView: NSViewRepresentable {
                 guard !isDone, let view, let url = view.url?.absoluteString,
                     BridgeSignInCatch.matches(url, step.waitForUrlPattern)
                 else { continue }
-                found.cookies = await view.configuration.websiteDataStore.httpCookieStore.allCookies()
-                    .map { .init(name: $0.name, domain: $0.domain, value: $0.value) }
+                let cookies = await view.configuration.websiteDataStore.httpCookieStore.allCookies()
+                    .map { BridgeSignInCatch.Cookie(name: $0.name, domain: $0.domain, value: $0.value) }
+                guard !isDone else { return }
+                found.cookies = cookies
                 let names = step.fields.flatMap(\.sources).filter { $0.type == .localStorage }.map(\.name)
                 if !names.isEmpty,
                     let stored = await script(
                         BridgeSignInPage.readLocalStorage, arguments: ["names": names])
                 {
-                    found.localStorage = stored.mapValues { "\($0)" }
+                    if !isDone { found.localStorage = stored.mapValues { "\($0)" } }
                 }
                 if let js = step.extractJs,
                     let extracted = await script(
                         "return await (\(js));")
                 {
-                    found.extracted = extracted.mapValues { "\($0)" }
+                    if !isDone { found.extracted = extracted.mapValues { "\($0)" } }
                 }
                 guard !isDone, case .ready(let answers) = found.answers(for: step) else { continue }
                 isDone = true

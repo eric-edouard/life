@@ -321,7 +321,9 @@ struct AskActionsSection: View {
                 // Cream only when the server sends an explicit recommendation (SHARED-RULES §3).
                 : requestForOwner.filledPick
         let handedPassed = action.steps.contains { $0.kind == .handed && $0.passedAt != nil }
-        let blocked = !isConfirmed && isOnce && failure?.canTryAgain == false ? tapped : nil
+        let blocked =
+            !isConfirmed && isOnce && (failure?.canTryAgain == false || failure?.stopped?.remainder != nil)
+            ? tapped : nil
         let isOutOfReach = life.isOutOfReach
         // Never a second send, event or run Life refuses (`mayHaveHappened` or `retry == .no`), and never an outward
         // action while his computer is out of reach (SHARED-RULES §5).
