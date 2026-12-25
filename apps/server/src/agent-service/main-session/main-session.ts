@@ -14,7 +14,10 @@ import {
 } from "../../agent-service-reads/open-questions";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
-import { reportToDeveloper } from "../../core/developer-reporting";
+import {
+  durationBucketOf,
+  reportToDeveloper,
+} from "../../core/developer-reporting";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -138,6 +141,7 @@ interface ActiveAsk {
   /** Settles at its running turn's next step ended: when words its runtime refused are offered again. */
   moved?: PromiseWithResolvers<void>;
   phase: AskPhase;
+  startedAt: number;
   /** Gives its running turn his next ask's words (`Runtime.steer`): the answer of its own they may get, when the runtime took them. */
   steer?: (next: Ask, entry: number) => Promise<FollowUp | undefined>;
 }
@@ -901,6 +905,24 @@ export async function cancelMainSessionWake(
   }
 }
 
+const stopPhaseOf = (
+  h: Pick<Heard, "lines" | "phase">
+): "queued" | "streaming" | "tool_running" => {
+  if (h.phase === "queued" || h.phase === "opening") {
+    return "queued";
+  }
+  for (let i = h.lines.length - 1; i >= 0; i -= 1) {
+    const kind = h.lines[i]?.kind;
+    if (kind === "step") {
+      return "tool_running";
+    }
+    if (kind === "words" || kind === "block") {
+      return "streaming";
+    }
+  }
+  return "streaming";
+};
+
 /**
  * His Stop of the exact queued, opening, or running ask kept under `key` (a late Stop leaves the next ask alone). Why
  * not, when nothing matching runs.
@@ -912,6 +934,18 @@ export async function stopMainSession(
   const h = asksOf.get(agentService.db)?.get(key);
   if (!h || h.phase === "settled") {
     return "Life is not answering anything now.";
+  }
+  if (!h.abort.signal.aborted) {
+    const now = clock().getTime();
+    reportToDeveloper(
+      LIFE_STATE_DIR,
+      {
+        event: "life_ask_stopped",
+        phase: stopPhaseOf(h),
+        elapsedBucket: durationBucketOf(Math.max(0, now - h.startedAt)),
+      },
+      now
+    );
   }
   h.abort.abort();
   await h.cancelRun?.();
@@ -1074,6 +1108,7 @@ export function askLife(
       abort: new AbortController(),
       entry,
       phase: "queued",
+      startedAt: received,
     };
     const end = answer(agentService, ask, entry, say, handle, () => {
       isAsked = true;

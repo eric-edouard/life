@@ -553,7 +553,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   phone message search, a daily active-install heartbeat (`install_active`: coarse booleans for phone, pendant, backup,
   agent service and voice, plus `arch`, `osMajor` and `ramBucket`, once per UTC day), closed-enum `feature_used` counts
   (memory search, card answers, to-dos, etc.), frustration/lifecycle signals (`card_draft_edited`, `card_withdrawn`,
-  `app_revoked`; schemas reserved for `life_ask_stopped` and `setting_toggled` using closed enums and buckets only), phone session/dwell/latency/network/worker/push/permission
+  `life_ask_stopped`, `app_revoked`, `setting_toggled` using closed enums and buckets only), phone session/dwell/latency/network/worker/push/permission
   summaries (`app_session`, `screen_dwell`, `read_latency`, `network_state_changed`, `worker_run`, `push_event`,
   `permission_state`), each step of a computer update once (offered, downloading, installing, started, with the
   versions before and after), and the phone's setup, pairing, voice training and sync steps. His paired phone posts them to its
