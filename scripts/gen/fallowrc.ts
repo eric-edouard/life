@@ -188,25 +188,32 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
   [
     "agent-service-owner-requests",
     words("apps/server/src/agent-service/owner-requests/**"),
-    [...AGENT_SERVICE_WITH_RUNTIMES, ...HOST_ZONES, ...words("wire")],
+    [
+      ...AGENT_SERVICE_WITH_RUNTIMES,
+      ...words("host-acts host-health host-owner-requests wire"),
+    ],
   ],
   [
     "agent-service-assignments",
     words("apps/server/src/agent-service/assignments/**"),
-    [...AGENT_SERVICE_WITH_OWNER_REQUESTS, ...HOST_ZONES, ...words("wire")],
+    [
+      ...AGENT_SERVICE_WITH_OWNER_REQUESTS,
+      ...words(
+        "host-acts host-matters host-messaging host-owner-requests wire"
+      ),
+    ],
   ],
   [
     "agent-service-agent-turns",
     words("apps/server/src/agent-service/agent-turns/**"),
-    [...AGENT_SERVICE_WITH_ASSIGNMENTS, ...HOST_ZONES, ...words("wire")],
+    [...AGENT_SERVICE_WITH_ASSIGNMENTS, ...words("host-owner-requests wire")],
   ],
   [
     "agent-service-moves",
     words("apps/server/src/agent-service/moves/**"),
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
-      ...HOST_ZONES,
-      ...words("agent-service-agent-turns wire"),
+      ...words("agent-service-agent-turns host-acts wire"),
     ],
   ],
   [
@@ -214,8 +221,9 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
     words("apps/server/src/agent-service/wakes/**"),
     [
       ...AGENT_SERVICE_WITH_ASSIGNMENTS,
-      ...HOST_ZONES,
-      ...words("agent-service-agent-turns agent-service-moves wire"),
+      ...words(
+        "agent-service-agent-turns agent-service-moves host-health host-matters wire"
+      ),
     ],
   ],
   [

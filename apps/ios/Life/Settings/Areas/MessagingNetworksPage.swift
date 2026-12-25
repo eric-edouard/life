@@ -194,7 +194,7 @@ private struct NetworkList: View {
                 HStack(spacing: Metrics.Spacing.m) {
                     ProductTile(
                         product: KnownProduct(id: network.source), name: network.label,
-                        size: Metrics.Settings.networkTile)
+                        size: Metrics.Settings.networkTile, appearance: network.integration?.appearance)
                     SettingsRowWords(title: network.label, detail: network.detail, isFlagged: network.isFlagged)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if network.connection == MessagingNetwork.signedIn {
@@ -229,7 +229,8 @@ private struct NetworkList: View {
         } label: {
             VStack(spacing: Metrics.Spacing.s) {
                 ProductTile(
-                    product: KnownProduct(id: network.source), name: network.label, size: Metrics.Settings.networkAdd)
+                    product: KnownProduct(id: network.source), name: network.label, size: Metrics.Settings.networkAdd,
+                    appearance: network.integration?.appearance)
                 Text(network.label).font(.heading).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)

@@ -83,7 +83,8 @@ struct ChatsPage: View {
         } label: {
             VStack(spacing: Metrics.Spacing.s) {
                 ProductTile(
-                    product: KnownProduct(id: app.network), name: app.name, size: Metrics.Day.appMark)
+                    product: KnownProduct(id: app.network), name: app.name, size: Metrics.Day.appMark,
+                    appearance: app.appearance)
                 VStack(spacing: Metrics.Spacing.optical) {
                     Text(app.name).font(.heading).foregroundStyle(Palette.fg)
                     if let word = word(app) {

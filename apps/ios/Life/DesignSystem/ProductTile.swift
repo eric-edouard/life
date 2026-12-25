@@ -2,17 +2,18 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// A product's mark alone, in its own colour, grey when off. The first letter of `name` only for a product this app
-/// doesn't know.
+/// A product's mark alone, in its own colour, grey when off. For a product this app doesn't know, uses its server-sent
+/// `appearance` symbol and accent when present, otherwise the first letter of `name`.
 struct ProductMark: View {
     let product: KnownProduct?
     let name: String
     var size = Metrics.Settings.nameMark
     var isOn = true
+    var appearance: IntegrationAppearance?
 
     var body: some View {
         mark
-            .foregroundStyle(isOn ? ProductTile.color(product) : Palette.faint)
+            .foregroundStyle(isOn ? ProductTile.color(product, appearance: appearance) : Palette.faint)
             .frame(width: size, height: size)
             .opacity(isOn ? 1 : Metrics.Opacity.pending)
             .accessibilityHidden(true)
@@ -29,8 +30,12 @@ struct ProductMark: View {
                     .scaledToFit()
             }
         case nil:
-            Text(name.prefix(1).uppercased())
-                .font(size < Metrics.Settings.hiddenBadgeLarge ? .lineStrong : .settingsFigure).fixedSize()
+            if let symbol = appearance?.symbol, !symbol.isEmpty {
+                Image(systemName: symbol).resizable().scaledToFit().accessibilityHidden(true)
+            } else {
+                Text(name.prefix(1).uppercased())
+                    .font(size < Metrics.Settings.hiddenBadgeLarge ? .lineStrong : .settingsFigure).fixedSize()
+            }
         }
     }
 }
@@ -46,23 +51,59 @@ struct ProductTile: View {
     var isRound = false
     /// A tile that stands alone in a drawing needs a fill the page or sheet behind it can't swallow.
     var fill: Color?
+    /// Server-sent symbol and accent for an external plugin integration (`product == nil`).
+    var appearance: IntegrationAppearance?
 
     /// A product's own colour, for its mark and the lines it draws.
-    static func color(_ product: KnownProduct?) -> Color {
-        guard let color = product?.color else { return Palette.muted }
-        return Palette.token(dark: color.dark, light: color.light)
+    static func color(_ product: KnownProduct?, appearance: IntegrationAppearance? = nil) -> Color {
+        if let color = product?.color {
+            return Palette.token(dark: color.dark, light: color.light)
+        }
+        return accentColor(appearance?.accent) ?? Palette.muted
+    }
+
+    /// Resolves a server-sent 6-digit hex accent (solid or light/dark pair) into a dynamic colour.
+    static func accentColor(_ accent: IntegrationAppearance.Accent?) -> Color? {
+        switch accent {
+        case let .solid(value):
+            guard let rgb = hex(value) else { return nil }
+            return Palette.token(dark: rgb, light: rgb)
+        case let .pair(light, dark):
+            guard let lightRGB = hex(light), let darkRGB = hex(dark) else { return nil }
+            return Palette.token(dark: darkRGB, light: lightRGB)
+        case nil:
+            return nil
+        }
+    }
+
+    private static func hex(_ raw: String) -> UInt32? {
+        let digits = raw.hasPrefix("#") ? raw.dropFirst() : raw[...]
+        guard digits.count == 6 else { return nil }
+        return UInt32(digits, radix: 16)
     }
 
     private static let well = Palette.token(dark: KnownProduct.well.dark, light: KnownProduct.well.light)
 
+    private var pluginAccent: Color? {
+        guard product == nil else { return nil }
+        return Self.accentColor(appearance?.accent)
+    }
+
     var body: some View {
         let shape = isRound ? AnyShape(.circle) : AnyShape(.rect(cornerRadius: size * 0.29))
-        ProductMark(product: product, name: name, size: size * (isRound ? 0.5 : 0.58), isOn: isOn)
-            .opacity(isOn && isHidden ? Metrics.Opacity.faded : 1)
-            .frame(width: size, height: size)
-            .background(isOn ? fill ?? Self.well : Palette.tint, in: shape)
-            .overlay(alignment: .bottomTrailing) { if isOn, isHidden { closedEye } }
-            .accessibilityHidden(true)
+        ProductMark(
+            product: product, name: name, size: size * (isRound ? 0.5 : 0.58), isOn: isOn, appearance: appearance
+        )
+        .opacity(isOn && isHidden ? Metrics.Opacity.faded : 1)
+        .frame(width: size, height: size)
+        .background {
+            shape.fill(isOn ? fill ?? Self.well : Palette.tint)
+            if isOn, fill == nil, let accent = pluginAccent {
+                shape.fill(accent.opacity(0.12))
+            }
+        }
+        .overlay(alignment: .bottomTrailing) { if isOn, isHidden { closedEye } }
+        .accessibilityHidden(true)
     }
 
     private var closedEye: some View {

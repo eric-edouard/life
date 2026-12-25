@@ -54,7 +54,7 @@ struct PastPage: View {
             HStack(spacing: Metrics.Spacing.m) {
                 ProductTile(
                     product: KnownProduct(id: source.source), name: source.name, size: Metrics.Settings.waitingIcon,
-                    isOn: isTicked)
+                    isOn: isTicked, appearance: source.appearance)
                 Text(source.name).font(.rowTitle).foregroundStyle(Palette.fg)
                 Spacer(minLength: 0)
                 Glyph(.tick, size: Metrics.Spacing.xl).foregroundStyle(Palette.fg).opacity(isTicked ? 1 : 0)

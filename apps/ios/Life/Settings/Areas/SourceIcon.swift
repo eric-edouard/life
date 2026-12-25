@@ -9,6 +9,7 @@ struct SourceIcon: View {
 
     var body: some View {
         ProductTile(
-            product: source.product, name: source.name, size: size, isOn: source.isOn, isHidden: source.isHidden)
+            product: source.product, name: source.name, size: size, isOn: source.isOn, isHidden: source.isHidden,
+            appearance: source.appearance)
     }
 }
