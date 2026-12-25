@@ -605,7 +605,7 @@ test("the poll caches only scoped, expiring decisions and clears them on timeout
   expect(readAgentChoices(path)?.accounts).toBeUndefined();
 });
 
-test("a removed OpenRouter default cannot silently become the first Pi model", async () => {
+test("Pi catalog exposes user-selectable OpenRouter models alongside Flash", async () => {
   const flash = "openrouter/deepseek/deepseek-v4.1-flash-1214";
   const pi = {
     ...provider,
@@ -619,6 +619,7 @@ test("a removed OpenRouter default cannot silently become the first Pi model", a
     config: () => Promise.resolve({ ...config, providers: [pi] }),
   });
   expect(catalog[0]?.models.map((m) => [m.slug, m.isDefault])).toEqual([
+    ["openrouter/other", true],
     [flash, false],
   ]);
 });

@@ -24,8 +24,8 @@ const LIMITS = {
   fetchTimeoutMs: 5000,
   maxHostsPerTier: 3,
   million: 1_000_000,
-  minContextTokens: 1_048_576,
-  minOutputTokens: 131_072,
+  minContextTokens: 200_000,
+  minOutputTokens: 16_384,
   standardUsdDecimals: 2,
   subDimeDecimals: 3,
   subDimeUsd: 0.1,
@@ -33,6 +33,10 @@ const LIMITS = {
 
 /** Strict host-tag validator: rejects routing separators (`@`, `=`, `,`, `:`, whitespace). */
 const VALID_HOST = /^[a-z0-9][a-z0-9._/-]*$/iu;
+/** Providers excluded from OpenRouter ZDR routing so no data goes to Anthropic or OpenAI. */
+const EXCLUDED_ZDR_PROVIDERS = new Set(["anthropic", "openai"]);
+export const isExcludedZdrHost = (tag: string): boolean =>
+  EXCLUDED_ZDR_PROVIDERS.has(tag.split("/")[0]?.toLowerCase() ?? "");
 const FAST_TAG = /(?:^|\/)(?:fast|ultrafast)(?:$|\/)/iu;
 const WIRE_KEYS = {
   contextLength: "context_length",
@@ -151,7 +155,6 @@ const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
   const params = stringListOf(row[WIRE_KEYS.supportedParameters]);
   const isEligible =
     isNonEmptyString(id) &&
-    id === FLASH_MODEL &&
     ctx >= LIMITS.minContextTokens &&
     mods.includes("text") &&
     mods.includes("image") &&
@@ -192,6 +195,7 @@ const parseEndpointEntry = (
   const isHealthy =
     isNonEmptyString(tag) &&
     VALID_HOST.test(tag) &&
+    !isExcludedZdrHost(tag) &&
     zdrTags.has(tag) &&
     (status === undefined || status === 0) &&
     ctx >= LIMITS.minContextTokens &&
@@ -234,7 +238,8 @@ const addZdrRow = (
   if (
     isNonEmptyString(modelId) &&
     isNonEmptyString(tag) &&
-    VALID_HOST.test(tag)
+    VALID_HOST.test(tag) &&
+    !isExcludedZdrHost(tag)
   ) {
     const set = zdrByModel.get(modelId) ?? new Set<string>();
     set.add(tag);
@@ -323,11 +328,7 @@ const ensureModelEndpoints = async (
   catalog: OpenRouterCatalogSnapshot,
   fetcher: FetchLike = fetch
 ): Promise<OpenRouterEndpointEntry[] | undefined> => {
-  if (
-    model !== FLASH_MODEL ||
-    !catalog.models.some((entry) => entry.id === model)
-  )
-    return undefined;
+  if (!catalog.models.some((entry) => entry.id === model)) return undefined;
   const concrete = model;
   const existing = catalog.endpointsByModel.get(concrete);
   if (existing) {
@@ -406,11 +407,7 @@ const openRouterHostsOf = (
   catalog: OpenRouterCatalogSnapshot | undefined = cachedOpenRouterCatalog()
 ): ResolvedOpenRouterHosts | undefined => {
   if (catalog) {
-    if (
-      model !== FLASH_MODEL ||
-      !catalog.models.some((entry) => entry.id === model)
-    )
-      return undefined;
+    if (!catalog.models.some((entry) => entry.id === model)) return undefined;
     const concrete = model;
     const endpoints = catalog.endpointsByModel.get(concrete);
     const picked = endpoints

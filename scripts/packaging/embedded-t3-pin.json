@@ -92,8 +92,8 @@
     },
     {
       "file": "0014-pi-openrouter-flash.patch",
-      "purpose": "Constrain Pi OpenRouter payloads to Flash 1214 on approved zero-retention hosts, even for inherited models. Remove when the T3 provider supports host routing restrictions directly.",
-      "sha256": "df62c2a65c14f2fcc432bc8c383d6b37f86359864c08812e96d578aa0e3de5b2"
+      "purpose": "Enforce zero-retention routing (excluding Anthropic and OpenAI hosts) and enable OpenRouter ZDR web search on full Pi turns (disabled on read-only threads) for any selected OpenRouter model. Remove when the T3 provider supports host routing restrictions directly.",
+      "sha256": "dbf69f353d2780c57556c4f5ceddecdf51f4260228ea502cac6efabd4892517c"
     },
     {
       "file": "0015-warm-host-mcp-gateway.patch",

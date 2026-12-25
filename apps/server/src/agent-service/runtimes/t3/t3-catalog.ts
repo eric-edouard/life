@@ -8,7 +8,6 @@ import {
 import { clock, MIN, realTime } from "../../../core/clock";
 import { memoryCodexHome } from "../../../core/codex-login";
 import { writeJson } from "../../../core/files";
-import { isOtherOpenRouterModel } from "../../../core/model-selection";
 import type {
   ModelSelection,
   SelectionOption,
@@ -296,7 +295,7 @@ export function t3RefusalOf(
 function setupRefusalOf(
   config: T3Config,
   id: string,
-  picked: "codex" | "claudeAgent"
+  picked: "codex" | "claudeAgent" | "pi"
 ) {
   const accounts = config.providers.filter(
     (p) =>
@@ -306,6 +305,12 @@ function setupRefusalOf(
   );
   const account = accounts[0];
   const provider = providerBySetupInstance(picked);
+  if (picked === "pi") {
+    if (accounts.length !== 1 || account?.instanceId !== id) {
+      return "Life needs OpenRouter ready in AI accounts. To choose an account and model yourself, open Settings › AI usage.";
+    }
+    return undefined;
+  }
   const subscription =
     provider?.isSetupSubscription?.(account?.auth.type) === true;
   if (
@@ -355,14 +360,12 @@ function catalogOf(config: T3Config) {
       displayName: p.displayName,
       driver: p.driver,
       instanceId: p.instanceId,
-      models: p.models
-        .filter((m) => !isOtherOpenRouterModel(m.slug))
-        .map((m) => ({
-          isDefault: m.isDefault === true,
-          name: m.name,
-          options: descriptorsOf(m, config.modelCapabilityProfiles),
-          slug: m.slug,
-        })),
+      models: p.models.map((m) => ({
+        isDefault: m.isDefault === true,
+        name: m.name,
+        options: descriptorsOf(m, config.modelCapabilityProfiles),
+        slug: m.slug,
+      })),
     }));
 }
 export type T3Catalog = Awaited<ReturnType<typeof readT3Catalog>>;
@@ -401,7 +404,7 @@ function assertSetupProviderSelection(
   instance: T3Catalog[number],
   s: {
     instanceId: string;
-    setupProvider: "codex" | "claudeAgent" | "none";
+    setupProvider: "codex" | "claudeAgent" | "pi" | "none";
     model?: string | null;
   }
 ): void {
@@ -442,8 +445,7 @@ function resolveCatalogModel(
 ): T3Catalog[number]["models"][number] {
   const model =
     named === null
-      ? (instance.models.find((m) => m.isDefault) ??
-        (instance.driver === "pi" ? undefined : instance.models[0]))
+      ? (instance.models.find((m) => m.isDefault) ?? instance.models[0])
       : instance.models.find((m) => m.slug === named);
   if (model === undefined) {
     throw new SelectionRefused(
@@ -486,7 +488,7 @@ export async function requireT3Selection(
   client: T3CatalogClient,
   s: {
     instanceId: string;
-    setupProvider?: "codex" | "claudeAgent" | "none";
+    setupProvider?: "codex" | "claudeAgent" | "pi" | "none";
     model?: string | null;
     options?: readonly SelectionOption[];
   }

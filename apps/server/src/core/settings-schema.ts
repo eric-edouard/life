@@ -199,8 +199,10 @@ export const Settings = z
         /** Predict the owner's next follow-up in Ask Life's composer (default true). */
         promptSuggestions: z.boolean().optional(),
         defaultSelection: SettingSelection.optional(),
-        // Only a setup pick grants this default. OpenRouter alone grants no agent provider.
-        setupProvider: z.enum(["codex", "claudeAgent", "none"]).optional(),
+        // A setup pick grants this default (Claude, ChatGPT/Codex, or OpenRouter via Pi).
+        setupProvider: z
+          .enum(["codex", "claudeAgent", "pi", "none"])
+          .optional(),
         off: z.boolean().optional(),
         requestedWorkSince: z.iso.datetime().optional(),
         instanceDefaults: z

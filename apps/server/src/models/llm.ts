@@ -170,23 +170,27 @@ const requireProvider = (engine: Engine): Provider => {
 };
 
 /** The T3 instances whose provider Life can also call by itself, and the engine that does. */
-const ENGINE_OF_INSTANCE = new Map<string, Engine>([
-  ...BUILTIN_ENGINES.flatMap((engine) => {
+const ENGINE_OF_INSTANCE = new Map<string, Engine>(
+  BUILTIN_ENGINES.flatMap((engine) => {
     const id = PROVIDERS[engine].setupInstanceId;
     return id !== undefined ? [[id, engine] as const] : [];
-  }),
-  ["pi", "openrouter"],
-]);
+  })
+);
 
 /** The model provider corresponding to a T3 setup instance id, if any. */
 export const providerBySetupInstance = (
   instanceId: string | undefined
-): (Provider & { setupInstanceId: "claudeAgent" | "codex" }) | undefined =>
+):
+  | (Provider & { setupInstanceId: "claudeAgent" | "codex" | "pi" })
+  | undefined =>
   instanceId === undefined
     ? undefined
     : Object.values(PROVIDERS).find(
-        (p): p is Provider & { setupInstanceId: "claudeAgent" | "codex" } =>
-          p.setupInstanceId === instanceId
+        (
+          p
+        ): p is Provider & {
+          setupInstanceId: "claudeAgent" | "codex" | "pi";
+        } => p.setupInstanceId === instanceId
       );
 
 /** Whether all required API keys for `engine` are configured (without making any network call). */

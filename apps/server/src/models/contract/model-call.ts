@@ -207,7 +207,7 @@ export interface Provider {
   /** Whether T3 accounts on this driver must use Life's isolated home instead of a user or managed home. */
   requiresIsolatedHome?: true;
   /** T3 agent instance id corresponding to this provider when chosen in setup (`setupProvider`). */
-  setupInstanceId?: "claudeAgent" | "codex";
+  setupInstanceId?: "claudeAgent" | "codex" | "pi";
   /** Subscription plan wording shown in setup refusals (e.g. "Claude Pro or Max"); defaults to `accountLabel ?? label`. */
   subscriptionLabel?: string;
 }

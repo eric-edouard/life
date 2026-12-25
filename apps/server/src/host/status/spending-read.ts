@@ -12,6 +12,7 @@ import type { Basis, TurnSpent } from "../../memory/runs/run-log";
 import { spendOfTurn } from "../../memory/runs/run-log";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
 import { readEngine } from "../../models/llm";
+import { readOpenRouterKeyUsage } from "../../models/runtime-auth";
 import type { RegisteredAgents } from "../agents/registered-agents";
 import type {
   DaySpending,
@@ -190,11 +191,20 @@ async function readOpenRouterSpending(
     .filter((t) => t.model?.includes(":openrouter/") === true)
     .map((t) => ({ ...t, delegated_usd: null }));
   const engine = readEngine();
-  const credits =
-    engine === "openrouter"
-      ? ((await readEngineCheckFor(engine)).credits ?? undefined)
-      : undefined;
-  if (rows.length === 0 && onIt.length === 0 && credits === undefined) {
+  const usesOpenRouter =
+    engine === "openrouter" || rows.length > 0 || onIt.length > 0;
+  const [credits, keyUsage] = usesOpenRouter
+    ? await Promise.all([
+        readEngineCheckFor("openrouter").then((r) => r.credits ?? undefined),
+        readOpenRouterKeyUsage(),
+      ])
+    : [undefined, undefined];
+  if (
+    rows.length === 0 &&
+    onIt.length === 0 &&
+    credits === undefined &&
+    keyUsage === undefined
+  ) {
     return {};
   }
   const billed = rows.reduce((n, p) => n + p.billedUsd, 0);
@@ -222,6 +232,11 @@ async function readOpenRouterSpending(
               amount: Math.round(credits * 100) / 100,
               currency: "USD" as const,
             },
+          }),
+      ...(keyUsage === undefined
+        ? {}
+        : {
+            totalMonthly: amountOf(keyUsage.usageMonthly, "meteredUsageCost"),
           }),
       memoryAndVoice: {
         hasCompleteCostData: rows.every((p) => p.hasCompleteCostData),

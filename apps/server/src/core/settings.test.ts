@@ -265,14 +265,13 @@ test("convert saved OpenRouter pins just once, keep other accounts and reject un
     expect(migrated.changed).toBe(true);
     const converted = migrated.settings;
     expect(converted.openrouter).toEqual({ speed: "balanced" });
-    const next = { ...pin, model: PI_FLASH };
     expect(converted.agentService).toMatchObject({
-      defaultSelection: next,
+      defaultSelection: pin,
       scopes: {
-        "project:sample": { selection: next },
+        "project:sample": { selection: pin },
         "area:home": { selection: other },
       },
-      instanceDefaults: { pi: { model: PI_FLASH } },
+      instanceDefaults: { pi: { model: pin.model } },
     });
     expect(readSettings(file)).toEqual(converted);
     const backups = readdirSync(dir).filter((name) =>

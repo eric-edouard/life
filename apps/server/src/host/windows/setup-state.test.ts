@@ -496,8 +496,10 @@ describe("windows-setup-claude", (): void => {
     expect(html.indexOf('data-ai="both"')).toBeGreaterThan(
       html.indexOf("More options")
     );
-    expect(html).toContain("agents send work and context");
-    expect(html).toContain("DeepSeek alone is for memory only");
+    expect(html).toContain("runs your memory, voice, Ask Life and agents");
+    expect(html).toContain(
+      "OpenRouter uses zero data retention providers only"
+    );
     S.ai = "codex";
     expect(aiCommand()).toStrictEqual(["ai", "codex"]);
     expect(ui.ai()).toContain('data-ai="codex"');

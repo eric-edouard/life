@@ -3916,11 +3916,11 @@ test.skipIf(!browser)(
       await page.locator("#name").focus();
       await page.keyboard.press("Enter");
       await page
-        .locator("h2.q", { hasText: "Which AI should Life use for memory?" })
+        .locator("h2.q", { hasText: "Which AI should Life use?" })
         .waitFor();
       expect(
         await page.evaluate(() => document.activeElement?.textContent)
-      ).toBe("Which AI should Life use for memory?");
+      ).toBe("Which AI should Life use?");
 
       // Radiogroup arrow navigation on How far back step.
       await page.route("**/app", (route) =>

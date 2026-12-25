@@ -14,10 +14,10 @@ struct AIStep: View {
             answer: setup.aiAnswer,
             act: act
         ) {
-            Part(at: 0) { Question("Which AI should Life use for memory?") }
+            Part(at: 0) { Question("Which AI should Life use?") }
             Part(at: 1) {
                 Lead(
-                    "Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only."
+                    "It runs your memory, voice, Ask Life and agents. OpenRouter uses zero data retention providers only, so nothing goes to Anthropic or OpenAI."
                 )
             }
             Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, isAccountsPage: false) }

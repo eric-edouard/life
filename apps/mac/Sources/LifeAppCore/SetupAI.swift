@@ -164,12 +164,11 @@ extension Setup {
         let followsPick =
             askLife?.source == .custom || askLife?.source == .inheritedAgents || askLife?.source == .handOver
         let hasNoAccount = askLife?.hasNoAccount == true || (!followsPick && overview?.agents.hasNoAccount == true)
-        if askLife?.source == .memoryOnly
-            || (engine == "openrouter" && askLife?.source != .inheritedSetup && (!followsPick || hasNoAccount))
-        {
-            return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
+        if askLife?.source == .memoryOnly {
+            return .memoryOnly("OpenRouter is set for memory only. Choose an account in AI accounts for Ask Life.")
         }
-        let setupId: String? = followsPick ? nil : (engine == "codex" ? "codex" : "claudeAgent")
+        let setupId: String? =
+            followsPick ? nil : (engine == "openrouter" ? "pi" : engine == "codex" ? "codex" : "claudeAgent")
         let expectedId = askLife?.instanceId ?? setupId
         let row = agents?.first { $0.instanceId == expectedId }
         if let row, !(row.enabled && row.signedIn && row.ready) {

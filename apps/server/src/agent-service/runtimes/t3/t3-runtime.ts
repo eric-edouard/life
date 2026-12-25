@@ -331,7 +331,8 @@ async function selectionForTurn(
   )
     return primary;
   const id = selected.instanceId;
-  const setupProvider = id === "codex" || id === "claudeAgent" ? id : undefined;
+  const setupProvider =
+    id === "codex" || id === "claudeAgent" || id === "pi" ? id : undefined;
   if (agent.selection.setupProvider && !setupProvider) return primary;
   try {
     return await requireT3Selection(client, {

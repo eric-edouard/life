@@ -123,7 +123,7 @@ internal struct AIAccountsRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
 
         let text: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(text.contains("Which AI should Life use for memory?"))
+        #expect(text.contains("Which AI should Life use?"))
         #expect(!text.contains("Agent accounts"))
     }
 

@@ -320,8 +320,8 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     expect(asked[0]?.body.model).toBe(FLASH_MODEL);
     expect(asked[0]?.body.reasoning_effort).toBe("medium");
     expect(hostsAsked()).toEqual(["deepinfra/fp8"]);
-    await expect(routed("a/b@deepinfra/fp8")).rejects.toThrow(
-      "requires DeepSeek Flash"
+    await expect(routed("a/b@anthropic")).rejects.toThrow(
+      "excludes Anthropic and OpenAI hosts"
     );
     await expect(
       routed(`${FLASH_MODEL}@deepinfra/fp8 allmodels:x/y@refuseless=high`)

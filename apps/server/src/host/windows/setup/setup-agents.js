@@ -929,15 +929,10 @@ const agentsReadinessOf = (engine, overview) => {
   const hasNoAccount =
     askLife?.hasNoAccount === true ||
     (!followsPick && overview?.agents.hasNoAccount === true);
-  if (
-    askLife?.source === "memory_only" ||
-    (engine === "openrouter" &&
-      askLife?.source !== "inherited_setup" &&
-      (!followsPick || hasNoAccount))
-  ) {
+  if (askLife?.source === "memory_only") {
     return {
       detail:
-        "DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.",
+        "OpenRouter is set for memory only. Choose an account in AI accounts for Ask Life.",
       kind: "memory_only",
       label: "Memory only",
     };
@@ -945,7 +940,13 @@ const agentsReadinessOf = (engine, overview) => {
   const { rows, why } = AGENTS;
   const instanceId =
     askLife?.instanceId ??
-    (followsPick ? undefined : engine === "codex" ? "codex" : "claudeAgent");
+    (followsPick
+      ? undefined
+      : engine === "openrouter"
+        ? "pi"
+        : engine === "codex"
+          ? "codex"
+          : "claudeAgent");
   const row = rows?.find((r) => r.instanceId === instanceId);
   if (row !== undefined && !(row.enabled && row.signedIn && row.ready)) {
     return notReady(

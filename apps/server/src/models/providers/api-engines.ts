@@ -129,7 +129,54 @@ export const openrouter: Provider = {
   hasSpeedRouting: true,
   modelFor: (tier) => openRouterRouteFor(tier),
   pricedAs: OPENROUTER_DEEPSEEK,
+  setupInstanceId: "pi",
 };
+
+/** OpenRouter's key usage (`GET /api/v1/key`): the key's own monthly metered spend and limit. */
+const KeyUsage = z.object({
+  data: z.object({
+    limit: z.number().nullable().optional(),
+    limit_reset: z.string().nullable().optional(),
+    usage_monthly: z.number().optional(),
+  }),
+});
+
+/**
+ * OpenRouter's key-level monthly spend (`GET /api/v1/key`), covering memory, voice, and Pi agents on Life's key.
+ * Privacy: only the key goes to OpenRouter (same boundary as `readCredits`). Returns undefined offline or on error.
+ */
+export async function readOpenRouterKeyUsage(
+  key: string | undefined = readRouterKey(ROUTERS.openrouter.key)
+): Promise<
+  | { limit?: number | null; limitReset?: string | null; usageMonthly: number }
+  | undefined
+> {
+  if (!key) {
+    return undefined;
+  }
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/key", {
+      headers: { authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) {
+      return undefined;
+    }
+    const { data } = KeyUsage.parse(await res.json());
+    if (data.usage_monthly === undefined) {
+      return undefined;
+    }
+    return {
+      ...(data.limit !== undefined ? { limit: data.limit } : {}),
+      ...(data.limit_reset !== undefined
+        ? { limitReset: data.limit_reset }
+        : {}),
+      usageMonthly: data.usage_monthly,
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 /** OpenRouter's credits, as its API reports them: the total he bought and the total he spent. */
 const Credits = z.object({

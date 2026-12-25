@@ -322,10 +322,11 @@ export async function runT3Turn(
         : undefined;
     statusTracker?.settle(settledCompleted, completedRunId);
 
-    // Only completed non-continuation main-session turns wait briefly for T3's prompt suggestion;
-    // continuation runs emit no Claude suggestion and non-main turns never sample (patch 0010).
+    // Only completed non-continuation main-session turns on drivers that emit suggestions wait briefly;
+    // Pi emits no prompt suggestions, continuation runs emit none, and non-main turns never sample (patch 0010).
     const waitForSuggestion =
       agent.isMainSession === true &&
+      modelSelection.instanceId !== "pi" &&
       settings().agentService?.promptSuggestions !== false &&
       end.ok &&
       followers.length === 1 &&

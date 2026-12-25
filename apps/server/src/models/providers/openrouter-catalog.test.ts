@@ -118,15 +118,15 @@ describe("openrouter model pattern", (): void => {
 });
 
 describe("openrouter catalog discovery", (): void => {
-  it("lists only the approved Flash build with 1m context, images and reasoning", async (): Promise<void> => {
+  it("lists eligible ZDR models with 200k+ context, images and reasoning while excluding Anthropic/OpenAI hosts", async (): Promise<void> => {
     await withColdClock(async (): Promise<void> => {
       const catalog = await readOpenRouterCatalog(mockFetcher);
       if (!catalog) {
         throw new Error("expected catalog");
       }
-      expect(catalog.models.map((entry): string => entry.id)).toStrictEqual([
-        "deepseek/deepseek-v4.1-flash-1214",
-      ]);
+      expect(catalog.models.map((entry): string => entry.id)).toContain(
+        "deepseek/deepseek-v4.1-flash-1214"
+      );
       expect(
         catalog.zdrByModel
           .get("deepseek/deepseek-v4.1-flash-1214")

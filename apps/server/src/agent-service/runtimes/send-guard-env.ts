@@ -14,6 +14,7 @@ import {
   ROOT_SESSIONS,
   TURN_RECIPIENTS,
 } from "../../core/paths";
+import { memoryPiHome, syncPiOpenRouterAuth } from "../../core/pi-login";
 import { UNDER_AGENT } from "../../core/write-allowlists";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { SendFacts } from "./tool-guard";
@@ -62,18 +63,21 @@ export const readGuardEnv = (): Record<string, string> => ({
 
 /**
  * What the embedded T3 server runs with beyond its own launch (`t3LaunchOf`), so its instances and hooks inherit it: his
- * shell's (`cliEnv`: his home and PATH), Life's own Codex home (made here: Codex refuses a missing one), the guard's, the agents'
+ * shell's (`cliEnv`: his home and PATH), Life's own Codex home (made here: Codex refuses a missing one), Life's own
+ * isolated Pi home (`PI_CODING_AGENT_DIR`), the guard's, the agents'
  * mark (`UNDER_AGENT`), `LIFE_BUN` (this executable, which runs as Bun under `BUN_BE_BUN=1` so packaged hosts without
  * developer tools can run `bun x` / `bun add -g`), and `BUN_BE_BUN` so a packaged Life's bun runs the guard's script.
  * No secret of Life's.
  */
 export const agentEnvOf = (): Record<string, string> => {
   mkdirSync(memoryCodexHome, { mode: 0o700, recursive: true });
+  syncPiOpenRouterAuth();
   return {
     ...cliEnv(),
     // T3's own way to a Codex instance's home: every one that names none runs here, an added account sharing it. It
     // wins over one his shell exports (`cliEnv` passes none on).
     CODEX_HOME: memoryCodexHome,
+    PI_CODING_AGENT_DIR: memoryPiHome,
     ...readGuardEnv(),
     ...UNDER_AGENT,
     BUN_BE_BUN: "1",
