@@ -195,6 +195,7 @@ public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead {
 
         public let agents: Agents
         public let creditLeft: Amount?
+        public let totalMonthly: Amount?
         public let memoryAndVoice: MemoryAndVoice
     }
 

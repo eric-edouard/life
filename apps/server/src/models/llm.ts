@@ -80,7 +80,7 @@ const EFFORTS = new Set([
   "max",
 ]);
 
-/** The engine a person's portrait is drawn on (`portraitEngine`), else his main one. Only Claude draws (`host/matters/person-portrait-inputs.ts`). */
+/** The engine a person's portrait is drawn on (`portraitEngine`), else his main one. */
 export const readPortraitEngine = (from = settings()): Engine =>
   from.portraitEngine ?? readEngine(from);
 
@@ -126,7 +126,11 @@ export function mainSessionLlm(service = settings().agentService): Llm {
     picked?.model ??
     service?.instanceDefaults?.[picked?.instanceId ?? ""]?.model;
   const judge = llmFor("judge", engine);
-  return engine !== undefined && model !== undefined && !llmOverride()
+  // API engines require routed model specs (`router:model@hosts=effort`), not bare Pi catalog slugs.
+  return engine !== undefined &&
+    engine !== "openrouter" &&
+    model !== undefined &&
+    !llmOverride()
     ? { ...judge, model }
     : judge;
 }
@@ -176,12 +180,17 @@ const ENGINE_OF_INSTANCE = new Map<string, Engine>(
 /** The model provider corresponding to a T3 setup instance id, if any. */
 export const providerBySetupInstance = (
   instanceId: string | undefined
-): (Provider & { setupInstanceId: "claudeAgent" | "codex" }) | undefined =>
+):
+  | (Provider & { setupInstanceId: "claudeAgent" | "codex" | "pi" })
+  | undefined =>
   instanceId === undefined
     ? undefined
     : Object.values(PROVIDERS).find(
-        (p): p is Provider & { setupInstanceId: "claudeAgent" | "codex" } =>
-          p.setupInstanceId === instanceId
+        (
+          p
+        ): p is Provider & {
+          setupInstanceId: "claudeAgent" | "codex" | "pi";
+        } => p.setupInstanceId === instanceId
       );
 
 /** Whether all required API keys for `engine` are configured (without making any network call). */

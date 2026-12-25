@@ -18,7 +18,17 @@ import com.ericedouard.life.settings.amount
     /** Dollars charged this month, what the spending limit counts. */
     val month: Money? = null,
 ) {
-    @Serializable data class OpenRouter(val creditLeft: Money? = null, val memoryAndVoice: MemoryAndVoice) {
+    @Serializable data class OpenRouter(
+        val agents: Agents? = null,
+        val creditLeft: Money? = null,
+        val totalMonthly: Money? = null,
+        val memoryAndVoice: MemoryAndVoice,
+    ) {
+        @Serializable data class Agents(
+            val meteredUsageCost: Money? = null,
+            val tokens: Long = 0,
+        )
+
         @Serializable data class MemoryAndVoice(
             val meteredUsageCost: Money,
             /** About what the month ends at; null in its first days. */

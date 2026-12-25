@@ -423,14 +423,13 @@ test("a redrawn one takes the place of a shown one, which shows meanwhile until 
   expect(isKept()).toBe(false);
 });
 
-test("it is drawn on Claude's strongest model whatever memory's level and engine are", async () => {
+test("it is drawn on the configured engine's deep model whatever memoryTier is", async () => {
   const { engine, memoryTier } = readSettings();
   try {
-    setSettings({ engine: "openrouter", memoryTier: null });
+    setSettings({ engine: "openrouter", memoryTier: "fast" });
     await pass();
     expect(ask.mock.calls[0]?.[0].llm).toMatchObject({
-      engine: "claude",
-      model: "opus",
+      engine: "openrouter",
     });
   } finally {
     setSettings({ engine: engine ?? null, memoryTier: memoryTier ?? null });

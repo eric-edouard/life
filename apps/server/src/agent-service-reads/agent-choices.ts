@@ -206,7 +206,9 @@ export function providerFamilyOf(
     ? "Codex"
     : driver === "claudeAgent"
       ? "Claude"
-      : "AI provider";
+      : driver === "pi"
+        ? "OpenRouter"
+        : "AI provider";
 }
 
 /** Display label for an instance id from `choices`, falling back to known driver names. */

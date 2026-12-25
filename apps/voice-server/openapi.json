@@ -2777,7 +2777,7 @@
           },
           "engine": {
             "type": "string",
-            "enum": ["claude", "codex"],
+            "enum": ["claude", "codex", "openrouter"],
             "description": "Which subscription runs AI on the Mac: Claude Max or ChatGPT Codex"
           },
           "heyLife": {
@@ -3177,7 +3177,13 @@
           },
           "provider": {
             "type": "string",
-            "enum": ["openai", "anthropic", "claude-code", "codex"]
+            "enum": [
+              "openai",
+              "anthropic",
+              "claude-code",
+              "codex",
+              "openrouter"
+            ]
           },
           "raw": {
             "type": "array",
@@ -3198,7 +3204,13 @@
                 },
                 "provider": {
                   "type": "string",
-                  "enum": ["openai", "anthropic", "claude-code", "codex"]
+                  "enum": [
+                    "openai",
+                    "anthropic",
+                    "claude-code",
+                    "codex",
+                    "openrouter"
+                  ]
                 },
                 "reasoningEffort": {
                   "type": ["string", "null"]
@@ -3798,6 +3810,9 @@
                   "type": "string",
                   "format": "date-time"
                 },
+                "costUsd": {
+                  "type": "number"
+                },
                 "inputTokens": {
                   "type": "number"
                 },
@@ -3812,7 +3827,7 @@
                 },
                 "provider": {
                   "type": "string",
-                  "enum": ["claude-code", "codex"]
+                  "enum": ["claude-code", "codex", "openrouter"]
                 }
               },
               "required": [
@@ -7225,7 +7240,7 @@
                   },
                   "engine": {
                     "type": "string",
-                    "enum": ["claude", "codex"],
+                    "enum": ["claude", "codex", "openrouter"],
                     "description": "Which subscription runs AI on the Mac: Claude Max or ChatGPT Codex"
                   },
                   "heyLife": {

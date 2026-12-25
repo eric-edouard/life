@@ -50,6 +50,9 @@ function modelCallsOf(r: {
       ? [
           {
             at: r.at.toISOString(),
+            ...("costUsd" in c && c.costUsd !== undefined
+              ? { costUsd: c.costUsd }
+              : {}),
             inputTokens: c.inputTokens,
             latencyMs: c.latencyMs,
             model: c.model ?? r.model,

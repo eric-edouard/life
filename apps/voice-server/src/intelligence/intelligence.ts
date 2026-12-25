@@ -112,6 +112,7 @@ async function execute(
     const t0 = performance.now();
     const answer = await provider.call(call);
     const made: RawCall = {
+      ...(answer.costUsd === undefined ? {} : { costUsd: answer.costUsd }),
       inputTokens: answer.inputTokens,
       latencyMs: Math.round(performance.now() - t0),
       ...stamp(provider),

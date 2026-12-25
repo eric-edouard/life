@@ -10,6 +10,7 @@ export class MacGone extends Error {
 }
 
 export interface ModelReply {
+  costUsd?: number;
   inputTokens: number;
   outputTokens: number;
   text: string;

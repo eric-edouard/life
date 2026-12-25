@@ -69,9 +69,8 @@ function standingOf(ref: string, people: People): PortraitStanding {
 }
 
 /**
- * Draws the portraits whose input changed (`writePersonPortrait`) of everyone with a situation, or `only` one of them.
- * Only Claude draws one: with another main engine and no `portraitEngine`, nothing is read or asked. The watcher's
- * `watch.person-portrait` runs it.
+ * Draws the portraits whose input changed (`writePersonPortrait`) of everyone with a situation, or `only` one of them,
+ * using `readPortraitEngine()`. The watcher's `watch.person-portrait` runs it.
  */
 export async function writePersonPortraits({
   mayAsk = () => mayAskEngine(readPortraitEngine()),
@@ -79,15 +78,17 @@ export async function writePersonPortraits({
 }: { mayAsk?: () => Promise<boolean>; only?: string } = {}) {
   const counted = readExchangeCounts();
   // Uncounted, no one can say which months are theirs: the night counts first.
-  if (readPortraitEngine() !== "claude" || !counted) {
+  if (!counted) {
     return { failed: 0, written: 0 };
   }
+  const engine = readPortraitEngine();
   return await writePersonPortrait({
+    engine,
     isEveryone: only === undefined,
     mayAsk,
-    // Read right before each call: another engine picked meanwhile sends nothing more to Claude.
+    // Read right before each call: switching engines meanwhile finishes on the next pass rather than sending to the old one.
     readInput: async (ref) =>
-      readPortraitEngine() === "claude"
+      readPortraitEngine() === engine
         ? personPortraitInputNow(ref, await readPeople(), counted)
         : undefined,
     standingOf: async (ref) => standingOf(ref, await readPeople()),
@@ -99,7 +100,7 @@ export async function writePersonPortraits({
 export async function readPersonPortraitNow(ref: string, loaded?: People) {
   try {
     const people = loaded ?? (await readPeople());
-    return readPortraitEngine() === "claude" && isDrawn(ref, people)
+    return isDrawn(ref, people)
       ? readPersonPortrait(ref, standingOf(ref, people))
       : undefined;
   } catch (error) {

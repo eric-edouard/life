@@ -289,11 +289,12 @@ export function readPersonPortrait(
 }
 
 /**
- * Draws the portrait of each of `subjects` whose input has none yet (`writePageParts`), on Claude's strongest model
- * whatever `memoryTier` says. One hidden whose input is still the same shows again with no call.
+ * Draws the portrait of each of `subjects` whose input has none yet (`writePageParts`), on the chosen engine's deep
+ * model whatever `memoryTier` says. One hidden whose input is still the same shows again with no call.
  */
 export const writePersonPortrait = ({
   dir = PERSON_PORTRAIT_DIR,
+  engine,
   standingOf,
   ...given
 }: Pick<
@@ -301,6 +302,7 @@ export const writePersonPortrait = ({
   "isEveryone" | "mayAsk" | "readInput" | "subjects"
 > & {
   dir?: string;
+  engine?: Parameters<typeof begin>[3];
   standingOf: (ref: string) => Promise<PortraitStanding>;
 }) => {
   const readShown = async (ref: string) =>
@@ -308,7 +310,7 @@ export const writePersonPortrait = ({
   return writePageParts<PersonPortraitInput, Portrait>("person-portrait", {
     ...given,
     begin: () =>
-      begin("person-portrait", "deep", {}, "claude", {
+      begin("person-portrait", "deep", {}, engine, {
         // Asked once: a timeout never sends the same words again unread.
         ephemeral: true,
         isTierPinned: true,

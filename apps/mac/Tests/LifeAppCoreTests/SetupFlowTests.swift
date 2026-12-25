@@ -1774,7 +1774,7 @@ internal func d4AICapabilityProof() async throws {
     setup.flows["ai"] = Flow(lines: [], cancellable: true)
     await setup.readAgents()
     if case .ready = setup.aiReadiness?.memory, case .memoryOnly(let note) = setup.aiReadiness?.agents {
-        #expect(note.contains("DeepSeek covers memory only"))
+        #expect(note.contains("OpenRouter is set for memory only"))
     } else {
         Issue.record(
             "Expected DeepSeek memoryOnly agents status even with signed-in ChatGPT row, got \(String(describing: setup.aiReadiness))"

@@ -40,6 +40,7 @@ test("the page carries the callback with its state, the challenge, the limit and
   expect(url.searchParams.get("code_challenge")).toBe("a-b_c");
   expect(url.searchParams.get("code_challenge_method")).toBe("S256");
   expect(url.searchParams.get("limit")).toBe("20");
+  expect(url.searchParams.get("usage_limit_type")).toBe("monthly");
   expect(url.searchParams.get("key_label")).toBe("Life");
 });
 

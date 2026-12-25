@@ -8,11 +8,7 @@ import type { Engine } from "./engine";
 import { keptReader } from "./file-read-cache";
 import { writeWhole } from "./files";
 import { withSyncLock } from "./lock";
-import {
-  PI_FLASH,
-  RETIRED_RUNTIME_INSTANCES,
-  isOtherOpenRouterModel,
-} from "./model-selection";
+import { PI_FLASH, RETIRED_RUNTIME_INSTANCES } from "./model-selection";
 import { LIFE_STATE_DIR } from "./paths";
 import { HOME, isAppState, isPathInAppState } from "./platform";
 import type { Preferences } from "./preferences";
@@ -123,10 +119,9 @@ function convertRuntimes(raw: unknown) {
   return true;
 }
 
-/** One-time conversion. Only model fields are changed. Reject unrelated invalid data before writing. */
+/** One-time conversion. Removes retired `openrouter.model` field; keeps any user-chosen OpenRouter ZDR models. */
 function convertFlash(raw: unknown) {
   if (!isObject(raw)) return false;
-  let changed = false;
   const route = raw.openrouter;
   if (
     isObject(route) &&
@@ -135,29 +130,9 @@ function convertFlash(raw: unknown) {
   ) {
     delete route.model;
     if (!Object.keys(route).length) delete raw.openrouter;
-    changed = true;
+    return true;
   }
-  const service = raw.agentService;
-  if (!isObject(service)) return changed;
-  const values = (v: unknown) => (isObject(v) ? Object.values(v) : []);
-  for (const selection of [
-    service.defaultSelection,
-    ...values(service.instanceDefaults),
-    ...values(service.roleSelections),
-    ...values(service.scopes).map((scope) =>
-      isObject(scope) ? scope.selection : undefined
-    ),
-  ]) {
-    if (
-      isObject(selection) &&
-      typeof selection.model === "string" &&
-      isOtherOpenRouterModel(selection.model.trim())
-    ) {
-      selection.model = PI_FLASH;
-      changed = true;
-    }
-  }
-  return changed;
+  return false;
 }
 
 /** The pacing numbers that are now constants of their rules (his yes of 22 Dec 2026). */

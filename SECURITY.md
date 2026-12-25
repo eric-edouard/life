@@ -95,10 +95,13 @@ then nothing is read for this and nothing leaves.
 
 ## Agents
 
-On Mac and Windows an explicit ChatGPT or Claude setup pick authorizes agent work and context on that subscription
-when no agent default was set. Combined setup uses Claude for agents. OpenRouter alone grants no agent account.
-Life checks the primary T3 instance, subscription type, absence of custom endpoints and a single authenticated account
-of that driver before sending a setup-selected turn. No login material is copied. Choose a specific account and model
+On Mac and Windows an explicit ChatGPT, Claude, or OpenRouter setup pick authorizes agent work and context on that
+provider when no agent default was set. Combined setup uses Claude for agents. OpenRouter agents run through Pi in
+Life's isolated `MACHINE_DIR/pi` home (seeded with Life's OpenRouter key mode 600, keeping personal `~/.pi/agent/`
+keys out), enforcing zero data retention (`zdr: true`, `data_collection: "deny"`, excluding Anthropic and OpenAI hosts)
+and enabling OpenRouter's ZDR `openrouter:web_search` server tool on full turns only (off on `life-reads-` threads).
+Life checks the primary T3 instance, subscription type (for Claude/ChatGPT), absence of custom endpoints and a single
+authenticated account of that driver before sending a setup-selected turn. Choose a specific account and model
 in Settings › AI usage › Agent AI, or turn off Run agents there. Changing memory settings alone grants nothing.
 
 Choosing a backup in AI accounts allows T3 to hand Ask Life's conversation context, including earlier turns,

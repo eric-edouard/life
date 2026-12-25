@@ -95,8 +95,17 @@ process.on("exit", () => queue.close());
 queue.warm();
 const s = services(config, db, {
   audio: audioStore(config),
-  // Not on Windows yet: the call was never made there.
-  runModelCall: process.platform === "win32" ? null : runVoiceModelCall,
+  // On Windows only OpenRouter runs voice AI (CLI subscription runners are macOS-only).
+  runModelCall:
+    process.platform === "win32"
+      ? (call) =>
+          call.engine === "openrouter"
+            ? runVoiceModelCall(call)
+            : Promise.resolve({
+                canRetryLater: false,
+                unrun: "Only OpenRouter runs voice AI on Windows.",
+              })
+      : runVoiceModelCall,
   queue,
   search: searchFor(db),
 });

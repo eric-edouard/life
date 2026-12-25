@@ -1,5 +1,4 @@
 import { UNLINKED } from "../../core/agent-acts";
-import { isOtherOpenRouterModel } from "../../core/model-selection";
 // The tool guard: the few calls an agent of his own Life may not make, all of them Life's own doors (writing to Life as
 // him, T3's threads, the provider's pages). No app, site or mail program is named here: what goes out in his name is the
 // agent's judgment under its brief (his words of 24 Dec 2026: "We shouldn't have like provider specific messaging
@@ -250,9 +249,6 @@ function t3RefusalOf(c: GuardedCall, f: SendFacts) {
     });
   }
   if (c.tool_name.endsWith("delegate_task")) {
-    const model = fieldOf(targetOf(c.tool_input), "model");
-    if (typeof model === "string" && isOtherOpenRouterModel(model.trim()))
-      return "OpenRouter uses DeepSeek Flash.";
     return isElsewhere(c.tool_input)
       ? "A delegated task runs on this Mac only: leave out `target.environmentId`."
       : undefined;

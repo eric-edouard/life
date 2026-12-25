@@ -23,11 +23,12 @@ const Spending = z
     modelRuns: z.array(
       z.object({
         at: OffsetInstant,
+        costUsd: z.number().optional(),
         inputTokens: z.number(),
         latencyMs: z.number().nullable(),
         model: z.string(),
         outputTokens: z.number(),
-        provider: z.enum(["claude-code", "codex"]),
+        provider: z.enum(["claude-code", "codex", "openrouter"]),
       })
     ),
     unsettled: z

@@ -1,17 +1,22 @@
-// The voice server's one model call (who each voice is), run on the owner's subscription by the Claude Code or Codex
-// program: the one entry of `models/` the voice server may import. The recorded words are data: the program runs in an
-// empty folder with no tools, settings or MCP servers. The caller names the engine and the model, so Life's own engine
-// (an OpenRouter one included) never runs it. It gives back the program's raw output; the voice server reads it.
-// Privacy: the recording's words and the names in it go to Anthropic or OpenAI under the owner's own login. Off: the
-// voice server's AI switch.
+// The voice server's one model call (who each voice is), run by the Claude Code or Codex
+// program on the owner's subscription, or through OpenRouter with zero data retention enforced:
+// the one entry of `models/` the voice server may import. The recorded words are data: the program runs in an
+// empty folder with no tools, settings or MCP servers, and OpenRouter calls run tool-free with `zdr: true` and
+// `data_collection: "deny"`. It gives back the raw output; the voice server reads it.
+// Privacy: the recording's words and the names in it go to the owner's chosen provider (Anthropic, OpenAI, or
+// OpenRouter ZDR hosts). Off: the voice server's AI switch.
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { z } from "zod";
 
 import { cliEnv } from "../core/cli-env";
 import { checkCodexHome, memoryCodexHome } from "../core/codex-login";
 import { isThere } from "../core/files";
 import { exec } from "../core/proc";
+import { OPENROUTER_MODELS, openrouter } from "./providers/api-engines";
+import { askRoutes, readRouterKey, ROUTERS } from "./providers/api-routes";
 import { claudeEnvOf, readClaudeLoginDir } from "./providers/claude";
 import { withCodexCatalog } from "./providers/codex/codex-catalog";
 import {
@@ -26,7 +31,7 @@ import {
 
 export interface VoiceModelCall {
   effort?: string | undefined;
-  engine: "claude" | "codex";
+  engine: "claude" | "codex" | "openrouter";
   maxTokens: number;
   model: string;
   prompt: string;
@@ -194,6 +199,78 @@ async function runCodex(
   });
 }
 
+async function runOpenRouter(call: VoiceModelCall): Promise<VoiceModelOutput> {
+  if (!readRouterKey(ROUTERS.openrouter.key)) {
+    return waits("OpenRouter API key is not set.");
+  }
+  const model = openrouter.modelFor?.("main") ?? OPENROUTER_MODELS.main;
+  const system = `${call.system}\n\nReturn only valid JSON matching this JSON Schema:\n${JSON.stringify(call.schema)}`;
+  const answer = await askRoutes({
+    deadline: performance.now() + call.timeoutMs,
+    images: [],
+    input: call.prompt,
+    llm: { effort: call.effort, engine: "openrouter", model },
+    system,
+  });
+  if (answer.refusal) {
+    if (answer.failure === "timed_out") {
+      return { status: 1, stderr: answer.refusal, stdout: "", timedOut: true };
+    }
+    const status = answer.failure?.startsWith("http_")
+      ? Number(answer.failure.slice(5))
+      : undefined;
+    if (
+      answer.failure === "no_key" ||
+      status === 401 ||
+      status === 402 ||
+      status === 403
+    ) {
+      return waits(answer.refusal);
+    }
+    return {
+      status: status ?? 1,
+      stderr: answer.refusal,
+      stdout: "",
+      timedOut: false,
+    };
+  }
+  const parsed = OpenRouterVoiceFields.safeParse(answer.fields).data;
+  const costUsd =
+    parsed?.spentByRouter?.openrouter?.isPriced === true
+      ? parsed.spentByRouter.openrouter.costUsd
+      : undefined;
+  return {
+    status: 0,
+    stderr: "",
+    stdout: JSON.stringify({
+      ...(costUsd === undefined ? {} : { costUsd }),
+      inputTokens: parsed?.tokens?.input ?? 0,
+      outputTokens: parsed?.tokens?.output ?? 0,
+      text: answer.text,
+    }),
+    timedOut: false,
+  };
+}
+
+const OpenRouterVoiceFields = z.object({
+  spentByRouter: z
+    .object({
+      openrouter: z
+        .object({
+          costUsd: z.number().optional(),
+          isPriced: z.boolean().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+  tokens: z
+    .object({
+      input: z.number().optional(),
+      output: z.number().optional(),
+    })
+    .optional(),
+});
+
 /** Runs one call to its end. Never throws: a run that could not start says why. Nothing of it stays on disk. */
 export async function runVoiceModelCall(
   call: VoiceModelCall,
@@ -205,6 +282,14 @@ export async function runVoiceModelCall(
     verify = verifyCodexBinary,
   }: Partial<CodexParts> & { claude?: string | null } = {}
 ): Promise<VoiceModelOutput> {
+  if (call.engine === "openrouter") {
+    try {
+      return await runOpenRouter(call);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      return refused(why);
+    }
+  }
   let folder: string | undefined;
   try {
     folder = await mkdtemp(join(tmpdir(), FOLDER));

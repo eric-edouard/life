@@ -166,13 +166,15 @@ export const intelligenceStates = [
   "failed",
   "waiting",
 ] as const;
-// claude-code and codex: the server runs the call on the owner's subscription. openai and
-// anthropic are paid APIs, kept so old runs decode; nothing calls them any more.
+// claude-code and codex: the server runs the call on the owner's subscription. openrouter:
+// runs through OpenRouter with zero data retention enforced. openai and anthropic are paid APIs,
+// kept so old runs decode; nothing calls them any more.
 export const intelligenceProviders = [
   "openai",
   "anthropic",
   "claude-code",
   "codex",
+  "openrouter",
 ] as const;
 export type IntelligenceProvider = (typeof intelligenceProviders)[number];
 
@@ -184,6 +186,7 @@ export interface TurnRef {
 }
 
 export interface RawCall {
+  costUsd?: number;
   inputTokens: number;
   latencyMs: number;
   // Absent on historical calls; the run's provider and model describe those.

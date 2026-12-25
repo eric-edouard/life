@@ -2,11 +2,6 @@ import { constants, copyFileSync, existsSync, readFileSync } from "node:fs";
 
 import { z } from "zod";
 
-import {
-  isOtherOpenRouterModel,
-  PI_FLASH,
-  ModelSelection,
-} from "../../../core/model-selection";
 import { writePrivate } from "../../../core/secret";
 import { MAIN_THREAD, READS_THREAD } from "../tool-guard";
 
@@ -143,15 +138,8 @@ export function t3SettingsOf(
 ): Record<string, unknown> {
   const parsed = storedSettings.safeParse(current);
   const stored: Record<string, unknown> = parsed.success ? parsed.data : {};
-  // Convert the embedded server's own saved choice before T3 starts. Keep its account and options.
-  const backup = ModelSelection.extend({ model: z.string().trim() }).safeParse(
-    stored.fallbackModelSelection
-  ).data;
   return {
     ...stored,
-    ...(backup && isOtherOpenRouterModel(backup.model)
-      ? { fallbackModelSelection: { ...backup, model: PI_FLASH } }
-      : {}),
     ...("projectSettingsOverrides" in stored
       ? {
           projectSettingsOverrides: projectOverridesOf(

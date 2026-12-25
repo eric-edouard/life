@@ -4,16 +4,7 @@ import { OPENROUTER_DEEPSEEK } from "./prices";
 
 export const FLASH_MODEL = OPENROUTER_DEEPSEEK.slice("openrouter:".length);
 export const PI_FLASH = `openrouter/${FLASH_MODEL}`;
-export const isOtherOpenRouterModel = (id: string) =>
-  id.startsWith("openrouter/") && id !== PI_FLASH;
-export const SelectedModel = z
-  .string()
-  .trim()
-  .min(1)
-  .refine(
-    (id) => !isOtherOpenRouterModel(id),
-    "OpenRouter uses DeepSeek Flash."
-  );
+export const SelectedModel = z.string().trim().min(1);
 
 // What an agent runs on, as T3 names it (`ModelSelection`, T3's `contracts/src/modelSelection.ts`): one of T3's provider
 // instances, a model it offers and that model's options. Life names no provider: an instance, its models and their
@@ -43,8 +34,8 @@ export type ModelSelection = z.infer<typeof ModelSelection>;
 
 /** What an agent runs on before T3 confirms it (`requireT3Selection`): an instance, a model (null: the instance's default), its options. */
 export interface AgentSelection {
-  /** A setup default must prove subscription access again before each turn. */
-  setupProvider?: "codex" | "claudeAgent" | "none";
+  /** A setup default must prove access again before each turn. */
+  setupProvider?: "codex" | "claudeAgent" | "pi" | "none";
   instanceId: string;
   model: string | null;
   options?: SelectionOption[];

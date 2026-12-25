@@ -693,7 +693,7 @@ export function createStepsUI(ctx) {
     const codex = codexControls(S);
     const privacy =
       selected === "openrouter" || selected === "both"
-        ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
+        ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20 a month; change it on OpenRouter any time.</div>`
         : "";
     return `${cards}${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
   };
@@ -703,7 +703,7 @@ export function createStepsUI(ctx) {
     voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
     ai: () =>
-      `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p>${memoryControls(false)}`,
+      `${mark()}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter uses zero data retention providers only, so nothing goes to Anthropic or OpenAI.</p>${memoryControls(false)}`,
     backup() {
       const { checkedBackup, hasBackup, saveWhy, settings } =
         /** @type {{ checkedBackup: boolean, hasBackup: boolean, saveWhy: string, settings: { backup?: { repository: string } | null } }} */ (

@@ -13,7 +13,9 @@ export function runProviderDiagnosticOf(
       ? "claudeAgent"
       : provider === "Codex"
         ? "codex"
-        : instanceId;
+        : provider === "OpenRouter"
+          ? "pi"
+          : instanceId;
   const cause =
     end.providerFailure !== "usage_limit"
       ? "failed"

@@ -7,7 +7,6 @@ import { z } from "zod";
 import { MIN } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
-import { FLASH_MODEL } from "../../core/model-selection";
 import { readOpenRouterKey } from "../../core/secret";
 import type { OpenRouterSpeed } from "../../core/settings";
 import { OpenRouterSpeed as OpenRouterSpeedSchema } from "../../core/settings";
@@ -20,7 +19,7 @@ import {
   leftMs,
   NONE,
 } from "../contract/model-call";
-import { readOpenRouterHosts } from "./openrouter-catalog";
+import { isExcludedZdrHost, readOpenRouterHosts } from "./openrouter-catalog";
 
 /** Placeholder host prefix in a deferred route (`@auto:<speed>`), expanded asynchronously in `askRoutes`. */
 export const DYNAMIC_OPENROUTER_HOST = "auto";
@@ -165,15 +164,16 @@ const expandDynamicRoutes = async (
 
 export async function askRoutes(call: ModelCall): Promise<Answer> {
   const rawHosts = routesOf(call.llm.model, call.llm.engine);
+  if (rawHosts.some(({ router }) => router !== call.llm.engine)) {
+    throw new Error("Choose one provider.");
+  }
   if (
     rawHosts.some(
-      ({ router, model }) =>
-        router !== call.llm.engine ||
-        (router === "openrouter" && model !== FLASH_MODEL)
+      ({ host, router }) => router === "openrouter" && isExcludedZdrHost(host)
     )
   ) {
     throw new Error(
-      "Choose one provider. OpenRouter requires DeepSeek Flash 1214."
+      "OpenRouter ZDR routing excludes Anthropic and OpenAI hosts."
     );
   }
   if (!rawHosts.length) {

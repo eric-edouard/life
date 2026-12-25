@@ -183,18 +183,16 @@ test("a new situation redoes the person now alone; a month told again redraws th
   expect(ask).toHaveBeenCalledTimes(2);
 });
 
-test("with OpenRouter as his main engine and no pick, nothing is read, asked or shown; his pick of Claude draws", async () => {
-  await drawAll();
-  expect(await shown()).toBeDefined();
+test("with OpenRouter as his main engine and no pick, portraits draw and show on OpenRouter; his pick of Claude overrides", async () => {
   setSettings({ engine: "openrouter" });
-  history("Your pear jam won the ribbon.");
-  expect(await writePersonPortraits()).toEqual({ failed: 0, written: 0 });
-  expect(engineCheck).not.toHaveBeenCalled();
-  expect(ask).toHaveBeenCalledTimes(1);
-  expect(await shown()).toBeUndefined();
+  expect((await drawAll()).written).toBe(1);
+  expect(ask.mock.calls.at(-1)?.[0].llm.engine).toBe("openrouter");
+  expect(await shown()).toBeDefined();
 
   setSettings({ portraitEngine: "claude" });
+  history("Your pear jam won the ribbon.");
   expect((await writePersonPortraits()).written).toBe(1);
+  expect(ask.mock.calls.at(-1)?.[0].llm.engine).toBe("claude");
   expect(await shown()).toBeDefined();
 });
 

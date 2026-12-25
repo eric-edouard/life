@@ -103,8 +103,8 @@ export const Settings = z
       .optional(),
     /** The model runner for imports and historical model backfills; absent, his `engine` (`readBackfillEngine`). */
     backfillEngine: Engine.optional(),
-    /** Who draws the portraits on people's pages; absent, his `engine`, and only when that is Claude (`readPortraitEngine`). No other engine draws one. */
-    portraitEngine: z.literal("claude").optional(),
+    /** Who draws the portraits on people's pages; absent, his `engine` (`readPortraitEngine`). */
+    portraitEngine: Engine.optional(),
     /**
      * The local day (`YYYY-MM-DD`) the backfill reads his history from: absent means no backfill. His pick of a range in
      * setup is the approval; the month's amount and the quota's reserve bound it (`host/night/backfill.ts`).
@@ -199,8 +199,10 @@ export const Settings = z
         /** Predict the owner's next follow-up in Ask Life's composer (default true). */
         promptSuggestions: z.boolean().optional(),
         defaultSelection: SettingSelection.optional(),
-        // Only a setup pick grants this default. OpenRouter alone grants no agent provider.
-        setupProvider: z.enum(["codex", "claudeAgent", "none"]).optional(),
+        // A setup pick grants this default (Claude, ChatGPT/Codex, or OpenRouter via Pi).
+        setupProvider: z
+          .enum(["codex", "claudeAgent", "pi", "none"])
+          .optional(),
         off: z.boolean().optional(),
         requestedWorkSince: z.iso.datetime().optional(),
         instanceDefaults: z

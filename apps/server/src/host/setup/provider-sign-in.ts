@@ -15,6 +15,7 @@ import { sha256Hasher } from "../../core/hash";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { syncPiOpenRouterAuth } from "../../core/pi-login";
 import { exec, isAbortError, sleepAbortable } from "../../core/proc";
 import { readOpenRouterKey, writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";
@@ -68,6 +69,7 @@ export const authUrlOf = (parts: {
   url.searchParams.set("code_challenge", parts.challenge);
   url.searchParams.set("code_challenge_method", "S256");
   url.searchParams.set("limit", "20");
+  url.searchParams.set("usage_limit_type", "monthly");
   url.searchParams.set("key_label", "Life");
   return url.toString();
 };
@@ -182,6 +184,7 @@ export async function signInOpenRouter(
     return { error: "OpenRouter refused the key's exchange.", ok: false };
   }
   writeSignInKey(openRouterKeyName(), key);
+  syncPiOpenRouterAuth(undefined, key);
   return { ok: true };
 }
 

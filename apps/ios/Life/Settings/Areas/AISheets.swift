@@ -126,9 +126,19 @@ struct AIAccountSheet: View {
     @ViewBuilder private func memory(_ memory: AIAccountsOverview.Memory) -> some View {
         if memory.engine == "openrouter" {
             let router = spending?.openRouter
+            let total = router?.totalMonthly?.words ?? router?.memoryAndVoice.meteredUsageCost.words ?? "Unknown"
+            let agentsCost =
+                router == nil
+                ? "Unknown"
+                : (router?.agents.meteredUsageCost?.words
+                    ?? ((router?.agents.tokens ?? 0) > 0 ? "Unknown" : "$0.00"))
             FactPair(facts: [
                 ("Credit left", router?.creditLeft?.words ?? "Unknown"),
-                ("Spent this month", router?.memoryAndVoice.meteredUsageCost.words ?? "Unknown"),
+                ("Spent this month", total),
+            ])
+            FactPair(facts: [
+                ("Memory and voice", router?.memoryAndVoice.meteredUsageCost.words ?? "Unknown"),
+                ("Ask Life and agents", agentsCost),
             ])
         } else if let usage = memory.usage {
             AILimitBar(

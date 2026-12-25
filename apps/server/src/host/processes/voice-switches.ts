@@ -12,7 +12,7 @@ import { effectiveVoiceTranscriberOf } from "../platform/computer";
 // `PUT /switches` endpoint. Never infers cloud transcription from languages, legacy values, or credentials.
 
 /** Voice's engines: voice follows Life's `engine` when it is one of them. */
-const VOICE_ENGINES = new Set<string>(["claude", "codex"]);
+const VOICE_ENGINES = new Set<string>(["claude", "codex", "openrouter"]);
 
 /** Writes `body` to voice's `/switches`, retrying while voice comes up; returns the last error on failure. */
 async function writeVoiceSwitches(
