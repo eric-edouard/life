@@ -1,8 +1,8 @@
 {
-  "agent-service-brief.v25.md": {
+  "agent-service-brief.v26.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 27/27 passed (live claude/haiku, fabricated inputs). v25: offer to book/act on owner's yes before pre-verifying login/card",
-    "sha256": "c41c56157c93213b5fca9a82c268c08478ba45dd909f867e2763ba1fcebd4170"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 27/27 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v26: mirror owner organic voice in drafts (#5744)",
+    "sha256": "321f5f350f7118d12c005037e2216e81327a05f17d74f5a58d630491456fe4f3"
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
@@ -117,10 +117,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live claude/haiku, fabricated inputs)",
     "sha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232"
   },
-  "main-session.v40.md": {
+  "main-session.v41.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v40: nuked retired phrase and which_person block references",
-    "sha256": "99061ed03a5ec12809bc1520110660c91fcb6e8e98346ebf82edff543db8b8fe"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v41: mirror owner organic voice in drafts (#5744)",
+    "sha256": "735d46858e8cf057226193fe5ccd949488883862d370ff267d5cf1a44a0511e6"
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",
@@ -266,12 +266,12 @@
   },
   "owner-request-rules.v7.md": {
     "receipt": "prompts/rechecks/owner-request-rules.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act; 2/2 passed (live claude/haiku, fabricated inputs, 25 Dec 2026)",
     "sha256": "c23ec6704558e1b88e1887f6b07e7c656d1ab140d93fd9d217162b05efe78eb5"
   },
   "owner-request-self-check.v2.md": {
     "receipt": "prompts/rechecks/owner-request-self-check.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live claude/haiku, fabricated inputs, 25 Dec 2026)",
     "sha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4"
   },
   "owner-rule.v1.md": {
