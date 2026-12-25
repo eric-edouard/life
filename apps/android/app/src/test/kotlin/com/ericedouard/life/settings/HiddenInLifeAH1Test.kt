@@ -142,6 +142,30 @@ class HiddenInLifeAH1Test {
         )
     }
 
+    @Test fun oneToOneChatInfoExposesIndependentChatAndPersonHideToggles() {
+        val dm = PageChat(
+            ref = "chat:whatsapp|1",
+            person = "person:ana",
+            name = "Ana Silva",
+            marks = ChatRow.Marks(hiddenInLife = false),
+        )
+        val hiddenChatOnly = HiddenInLife(
+            chats = listOf(HiddenInLife.Chat(ref = "chat:whatsapp|1", name = "Ana Silva", source = "whatsapp")),
+        )
+        val actions = dm.hiddenInLifeActions(hiddenChatOnly)
+        assertEquals(2, actions.size)
+        assertEquals(HiddenInLifeTarget.Chat("chat:whatsapp|1", "Ana Silva"), actions[0].target)
+        assertTrue(actions[0].isHidden)
+        assertEquals(HiddenInLifeTarget.Person("person:ana", "Ana Silva"), actions[1].target)
+        assertFalse(actions[1].isHidden)
+
+        // Group chat without a person exposes only the chat toggle.
+        val group = dm.copy(person = null, isGroup = true)
+        val groupActions = group.hiddenInLifeActions(HiddenInLife())
+        assertEquals(1, groupActions.size)
+        assertEquals(HiddenInLifeTarget.Chat("chat:whatsapp|1", "Ana Silva"), groupActions[0].target)
+    }
+
     /** Temporary reveal turns off and purges caches on Settings exit, backgrounding, or closing the last hidden view. */
     @Test fun temporaryRevealPurgesOnLeaveAndBackground() {
         val purges = mutableListOf<Boolean>()

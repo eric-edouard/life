@@ -306,6 +306,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     fun confirmReview() {
         val shown = review ?: return
         val targetChat = into ?: return
+        val liveTray = app.tray.of(fileSubject)
+        val liveReadyFiles = ChatFiles.readyFiles(liveTray.map { it.sent }, app.chats.composers[pageTarget].attachments)
+            ?: return
         val latestList = app.chats.list.newest
         val card = consumeReviewedTranslatedSend(
             store = app.chats.composers,
@@ -317,6 +320,10 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             sendsFromHere = latestList?.sendsFromHere,
             networks = app.chats.networksForReach(activeTarget, targetChat.source).orEmpty(),
             newest = ChatComposerRules.newestIn(targetChat, model.messages, chat),
+            files = liveReadyFiles,
+            capturedTrayIds = liveTray.map { it.id },
+            readLiveTrayIds = { app.tray.of(fileSubject).map { it.id } },
+            consumeTray = { app.tray.asked(fileSubject) },
         )
         translationJob?.cancel()
         review = null

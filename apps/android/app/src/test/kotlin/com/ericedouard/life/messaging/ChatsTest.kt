@@ -189,6 +189,37 @@ class ChatsTest {
         assertEquals("true", asked.words("archived").last())
     }
 
+    @Test fun readEarlierStopsOnRepeatedOrZeroNewRowCursor() = runBlocking {
+        // Repeating cursor with zero new rows clears `earlier` immediately.
+        answers { before, _ ->
+            if (before == null) page(0..2, "c2") else page(0..2, "c2")
+        }
+        list.refresh()
+        assertEquals(3, list.rows.size)
+        list.readEarlier()
+        assertEquals(2, asked.size)
+        assertEquals(3, list.rows.size)
+        list.readEarlier()
+        assertEquals("cleared cursor must stop further requests", 2, asked.size)
+
+        // Cyclic cursor (c2 -> c3 -> c2) with new rows stops once c2 repeats.
+        val cyclic = ChatListModel(api) { ChatListShape() }
+        answers { before, _ ->
+            when (before) {
+                null -> page(0..1, "c2")
+                "c2" -> page(2..3, "c3")
+                else -> page(4..5, "c2")
+            }
+        }
+        cyclic.refresh()
+        cyclic.readEarlier()
+        cyclic.readEarlier()
+        assertEquals(6, cyclic.rows.size)
+        val callsAfterCycle = asked.size
+        cyclic.readEarlier()
+        assertEquals(callsAfterCycle, asked.size)
+    }
+
     /** His filter shows what is held of it at once; whether nothing is there is Life's to say. */
     @Test fun aFilterShowsWhatIsHeldThenWhatLifeHas() = runBlocking {
         val chats = Chats(api) { false }

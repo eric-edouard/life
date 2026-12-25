@@ -246,4 +246,70 @@ class ChatTranslationTest {
         assertEquals("Hello", sent?.draft?.translation)
         assertTrue(store[target].isEmpty)
     }
+
+    @Test fun consumeReviewedTranslatedSendPreservesFilesAndConsumesTray() {
+        val store = ComposerStore<ThreadFile>()
+        val wa = ChatRef("whatsapp", "1")
+        val target = ChatPageTarget.Chat(wa)
+        val file = ThreadFile(id = "file_${"a".repeat(64)}", name = "photo.jpg", type = "image/jpeg", size = 42L)
+        store[target] = ComposerStore.Slot(
+            bubbles = listOf(
+                ComposerBubble(words = "Hello", translated = "สวัสดี", translatedFrom = "Hello"),
+            ),
+            seenUpTo = MessageRef("whatsapp", "1"),
+        )
+        val review = TranslationReview(
+            his = "English",
+            theirs = "Thai",
+            channel = "whatsapp",
+            indices = listOf(0),
+            bubbles = store[target].bubbles,
+            count = 1,
+        )
+        var trayIds = listOf("tray-1")
+        var trayConsumed = 0
+
+        // Tray changed after capture -> refused without sending or consuming.
+        assertNull(
+            consumeReviewedTranslatedSend(
+                store = store,
+                pageTarget = target,
+                review = review,
+                sendsAsTyped = false,
+                targetChat = wa,
+                isLifeOutOfReach = false,
+                sendsFromHere = true,
+                networks = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "ready")),
+                newest = MessageRef("whatsapp", "1"),
+                files = listOf(file),
+                capturedTrayIds = listOf("tray-stale"),
+                readLiveTrayIds = { trayIds },
+                consumeTray = { trayConsumed++; trayIds = emptyList() },
+            ),
+        )
+        assertEquals(0, trayConsumed)
+        assertFalse(store[target].isEmpty)
+
+        // Matching tray -> includes attached files and consumes tray once.
+        val sent = consumeReviewedTranslatedSend(
+            store = store,
+            pageTarget = target,
+            review = review,
+            sendsAsTyped = false,
+            targetChat = wa,
+            isLifeOutOfReach = false,
+            sendsFromHere = true,
+            networks = listOf(ListedNetwork("whatsapp", "WhatsApp", state = "ready")),
+            newest = MessageRef("whatsapp", "1"),
+            files = listOf(file),
+            capturedTrayIds = listOf("tray-1"),
+            readLiveTrayIds = { trayIds },
+            consumeTray = { trayConsumed++; trayIds = emptyList() },
+        )
+        assertNotNull(sent)
+        assertEquals(listOf(file), sent?.draft?.files)
+        assertEquals(1, trayConsumed)
+        assertTrue(trayIds.isEmpty())
+        assertTrue(store[target].isEmpty)
+    }
 }

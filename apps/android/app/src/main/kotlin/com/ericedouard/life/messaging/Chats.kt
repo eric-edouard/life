@@ -757,6 +757,7 @@ class ChatListModel(
     var problem by mutableStateOf<String?>(null)
         private set
     private var failuresInARow by mutableIntStateOf(0)
+    private val seenEarlierCursors = mutableSetOf<String>()
     /** Why the rows shown may be old: cached from last launch, or repeated failures. */
     val staleBecause: String?
         get() = when {
@@ -783,6 +784,7 @@ class ChatListModel(
         } ?: return@withLock false
         if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return@withLock false
         // He left the tab meanwhile (`keepNewest`).
+        seenEarlierCursors.clear()
         pages = if (held.isNotEmpty() && pages.size < held.size) read.take(1) else read
         shapeRead = asked
         isStaleFromCache = false
@@ -810,6 +812,10 @@ class ChatListModel(
         val includeHidden = showsHiddenInLife()
         val epoch = hiddenEpoch()
         if (cursor == null || api == null || !isWanted()) return@withLock
+        if (cursor in seenEarlierCursors) {
+            pages = pages.dropLast(1) + pages.last().copy(earlier = null)
+            return@withLock
+        }
         isReadingEarlier = true
         isEarlierMissing = false
         val read = try {
@@ -821,7 +827,19 @@ class ChatListModel(
         }
         // Paired again meanwhile, reveal mode/epoch changed, or he left the tab (`keepNewest`): it would follow nothing.
         if (api()?.pairingId != api.pairingId || pages.lastOrNull()?.earlier != cursor || epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return@withLock
-        if (read != null) pages += read else isEarlierMissing = true
+        if (read == null) {
+            isEarlierMissing = true
+            return@withLock
+        }
+        val existingKeys = pages.flatMapTo(mutableSetOf()) { page -> page.chats.map { it.key } }
+        val addedCount = read.chats.count { it.key !in existingKeys }
+        val nextCursor = paginationNextCursor(cursor, read.earlier, addedCount, seenEarlierCursors)
+        seenEarlierCursors += cursor
+        pages = if (addedCount <= 0) {
+            pages.dropLast(1) + pages.last().copy(earlier = nextCursor)
+        } else {
+            pages + read.copy(earlier = nextCursor)
+        }
     }
 
     /** One that failed waits for his tap, or for the list to be read again. */
@@ -835,6 +853,7 @@ class ChatListModel(
     fun keepNewest() {
         pages = pages.take(1)
         every = every.take(1)
+        seenEarlierCursors.clear()
         isEarlierMissing = false
     }
 
@@ -842,6 +861,7 @@ class ChatListModel(
     fun purgeInMemoryAndDisk(clearDisk: Boolean = true) {
         pages = emptyList()
         every = emptyList()
+        seenEarlierCursors.clear()
         loadedAt = null
         isEarlierMissing = false
         isStaleFromCache = false
@@ -854,6 +874,7 @@ class ChatListModel(
     fun forget() {
         pages = emptyList()
         loadedAt = null
+        seenEarlierCursors.clear()
         isEarlierMissing = false
         isStaleFromCache = false
         every = emptyList()
