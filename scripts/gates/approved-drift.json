@@ -53,7 +53,7 @@
   },
   {
     "after": [
-      "\"/[^\\\\s@<>()\\\"“”]+@[^\\\\s@<>()\\\"“”]+\\\\.[a-z]{2,}/gi\"",
+      "\"/[^\\\\s@<>()\\\"\u201c\u201d]+@[^\\\\s@<>()\\\"\u201c\u201d]+\\\\.[a-z]{2,}/gi\"",
       "\"/^[^\\\\s@<>]+@[^\\\\s@<>]+$/\""
     ],
     "before": ["\"/^[^\\\\s@<>,;]+@[^\\\\s@<>,;]+\\\\.[^\\\\s@<>,;]+$/\""],
@@ -98,11 +98,11 @@
   },
   {
     "after": [
-      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|messaging-sign-in|open-life|pair-an-app|quit|set-up-life|teach-your-voice)\\\"\\\\}$/\""
+      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|messaging-sign-in|move-life|open-life|pair-an-app|quit|set-up-life|teach-your-voice)\\\"\\\\}$/\""
     ],
     "before": ["\"/^\\\\{\\\"click\\\":\\\"(pair-an-app|quit)\\\"\\\\}$/\""],
     "key": "const:CLICK",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the tray opens the voice step. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the tray opens Life's window (Open Life, #4748). Then, on 23 Dec 2026, decided for him, not his own pick or words on this click: he had told the coordinator at 02:43 that day \"Feel free to make recommended decisions on my behalf\". A click on a tray row that is broken or waits on him sends the same open-life: Life's window holds its fix. A row the window can't fix has no click. The Mac's menu shows the fix in the row itself instead. Then 25 Dec 2026 (plan/2026-12-25-platform-parity.md W2-D2, PR #5756): closes Windows tray parity with Mac's inline messaging sign-in action by adding `messaging-sign-in`."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts\u2026, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the tray opens the voice step. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the tray opens Life's window (Open Life, #4748). Then, on 23 Dec 2026, decided for him, not his own pick or words on this click: he had told the coordinator at 02:43 that day \"Feel free to make recommended decisions on my behalf\". A click on a tray row that is broken or waits on him sends the same open-life: Life's window holds its fix. A row the window can't fix has no click. The Mac's menu shows the fix in the row itself instead. Then 25 Dec 2026 (plan/2026-12-25-platform-parity.md W2-D2, PR #5756): closes Windows tray parity with Mac's inline messaging sign-in action by adding `messaging-sign-in`. Then 25 Dec 2026 (Move Life UI, PR #5784 / #5804): adds `move-life` tray action."
   },
   {
     "after": null,
@@ -235,7 +235,7 @@
       "{\"answer\":true,\"block\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "key": "const:LINES",
-    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: how many log lines an activity page holds. 24 Dec 2026 owner-approved V1 (plan/2026-12-24-life-improvements-v2.md, revisions 29–30; PR #5398): Ask Life streams a compacting line so the main session pill shows \"Compacting…\" during confirmed compaction. 25 Dec 2026 (#5579): Ask Life streams a block_delta line for incremental rich visual HTML streaming."
+    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: how many log lines an activity page holds. 24 Dec 2026 owner-approved V1 (plan/2026-12-24-life-improvements-v2.md, revisions 29\u201330; PR #5398): Ask Life streams a compacting line so the main session pill shows \"Compacting\u2026\" during confirmed compaction. 25 Dec 2026 (#5579): Ask Life streams a block_delta line for incremental rich visual HTML streaming."
   },
   {
     "after": [
@@ -321,19 +321,19 @@
     "after": null,
     "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
     "key": "const:OLD_FILE",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"attention:\""],
     "key": "const:OLD_KEY",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"\\\"not-worth-naming\\\"\""],
     "key": "const:OLD_KIND",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
@@ -400,13 +400,13 @@
   },
   {
     "after": [
-      "[\"address\",\"agents\",\"ai\",\"backup\",\"computer_screen\",\"langs\",\"messaging\",\"pair\",\"power\",\"sources\",\"voice\"]"
+      "[\"address\",\"agents\",\"ai\",\"backup\",\"computer_screen\",\"langs\",\"messaging\",\"move\",\"pair\",\"power\",\"sources\",\"voice\"]"
     ],
     "before": [
       "[\"address\",\"ai\",\"backup\",\"langs\",\"messaging\",\"phone\",\"sources\"]"
     ],
     "key": "const:SETUP_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup's `power` page asks for never sleep, Always on picked. Then his pick of design option A on 22 Dec 2026 (#4633): setup's `voice` page teaches Life his voice through his pendant, on both computers. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page joins setup. 24 Dec 2026 owner direction to keep only the current phone-based setup."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup's `power` page asks for never sleep, Always on picked. Then his pick of design option A on 22 Dec 2026 (#4633): setup's `voice` page teaches Life his voice through his pendant, on both computers. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page joins setup. 24 Dec 2026 owner direction to keep only the current phone-based setup. Then 25 Dec 2026 (Move Life UI, PR #5784): adds the `move` setup page."
   },
   {
     "after": null,
@@ -461,7 +461,7 @@
   {
     "after": null,
     "before": [
-      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '\u2026'\"",
       "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
       "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
       "sha256:406d81e36563cf42"
@@ -598,12 +598,15 @@
     "ruling": "2026-12-11 B-VOICE A-polish owner authorization: retire unused capability discovery route and regenerate OpenAPI; per-route token enforcement stays."
   },
   {
-    "after": ["\"/^# Me\\\\n\\\\n((?!#)[^\\\\n]+(?:\\\\n(?!#)[^\\\\n]+)*)/\""],
+    "after": [
+      "\"/^# Me\\\\r?\\\\n\\\\r?\\\\n((?!#)[^\\\\r\\\\n]+(?:\\\\r?\\\\n(?!#)[^\\\\r\\\\n]+)*)/\""
+    ],
     "before": [
+      "\"/^# Me\\\\n\\\\n((?!#)[^\\\\n]+(?:\\\\n(?!#)[^\\\\n]+)*)/\"",
       "[\"at\",\"cuts\",\"kind\",\"note\",\"oldHashes\",\"said\",\"schemaVersion\",\"shown\",\"withSources\"]"
     ],
     "key": "const:ABOUT",
-    "ruling": "B-MEMORY plan (Fable review): value unchanged, renamed CORRECTION_NON_REF_FIELDS beside refsOfCorrection; the action log imports it"
+    "ruling": "B-MEMORY plan (Fable review): value unchanged, renamed CORRECTION_NON_REF_FIELDS beside refsOfCorrection; the action log imports it Then 25 Dec 2026 (PR #5845): accept Windows CRLF line endings alongside LF; no behaviour change on LF."
   },
   {
     "after": null,
@@ -670,7 +673,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[’'`-]/g\""],
+    "before": ["\"/[\u2019'`-]/g\""],
     "key": "const:JOINERS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -684,7 +687,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[A-Za-zÀ-ÖØ-öø-ÿ]/\""],
+    "before": ["\"/[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]/\""],
     "key": "const:LATIN",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -727,13 +730,15 @@
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": ["{\"$\":\"USD\",\"£\":\"GBP\",\"฿\":\"THB\",\"€\":\"EUR\"}"],
+    "after": [
+      "{\"$\":\"USD\",\"\u00a3\":\"GBP\",\"\u0e3f\":\"THB\",\"\u20ac\":\"EUR\"}"
+    ],
     "before": ["\"/[^\\\\p{L}\\\\p{M}\\\\p{N}\\\\s]/gu\""],
     "key": "const:SYMBOLS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": ["\"/[฀-๿]/\""],
+    "after": ["\"/[\u0e00-\u0e7f]/\""],
     "before": ["\"/[\\\\u0E00-\\\\u0E7F]/\""],
     "key": "const:THAI",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
@@ -800,13 +805,13 @@
       "\"Ask him with a card instead (`request_decision` with the message as its draft): Life sends it on his yes.\""
     ],
     "key": "const:CARD",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20) Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20) Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
   },
   {
     "after": ["sha256:710cd71d5efd6b51"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21 Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `sleep_host`, his phone's tap alone with its confirm. Then the owner's \"remote unlock, yes\" and \"go ahead, build it\" of 21 Dec 2026: `ask_owner_to_unlock_host`, an agent's ask whose card only his Face ID tap answers. Then the owner's yes of 22 Dec 2026 to his phone using a saved limit reset and allowing usage access, asking \"Are you sure?\" each time: `change_ai_account`, his phone's tap alone with its confirm. Then 25 Dec 2026 (owner-approved Peer Link plan/2026-12-25-peer-link.md and UX picks, PR #5759): adds phone-only `manage_connected_life`."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21 Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `sleep_host`, his phone's tap alone with its confirm. Then the owner's \"remote unlock, yes\" and \"go ahead, build it\" of 21 Dec 2026: `ask_owner_to_unlock_host`, an agent's ask whose card only his Face ID tap answers. Then the owner's yes of 22 Dec 2026 to his phone using a saved limit reset and allowing usage access, asking \"Are you sure?\" each time: `change_ai_account`, his phone's tap alone with its confirm. Then 25 Dec 2026 (owner-approved Peer Link plan/2026-12-25-peer-link.md and UX picks, PR #5759): adds phone-only `manage_connected_life`."
   },
   {
     "after": [
@@ -816,13 +821,13 @@
       "\"/\\\\b((obs|unit|matter|dec|agt|asg|apt)_[0-9a-f]{6,}|personal agent|main session|request_decision|life's connector)\\\\b/i\""
     ],
     "key": "const:INTERNAL",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:af435e2b835bf0d3"],
     "before": ["sha256:eb12b3e813f95250"],
     "key": "const:RECIPIENT_RULE",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": [
@@ -832,7 +837,7 @@
       "\"Before you stop, call `set_wait` (what you wait for, until when) or `finish`.\""
     ],
     "key": "const:REMINDER",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": [
@@ -849,7 +854,7 @@
       "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16\u2013D20); Owner-approved matter at turn start and spending attribution (#2789)"
   },
   {
     "after": ["sha256:d173f841b6e0b7c7"],
@@ -861,7 +866,7 @@
     "after": ["sha256:46b57c6e1673f803"],
     "before": ["sha256:b17db9279e136f7d"],
     "key": "prompt:prompts/spending-stop.v2.md",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:0d1836ba1ef23536"],
@@ -873,7 +878,7 @@
     "after": ["sha256:c5ec63f4bc5e62c9"],
     "before": ["sha256:d9e811998921de10"],
     "key": "tool:answer_assignment_question",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:7f3698f934921566"],
@@ -912,16 +917,16 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it. Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately, let Life judge when to notify unless he also sets `interrupt`."
   },
   {
-    "after": ["sha256:12e0170d39746acd"],
+    "after": ["sha256:cc3a3e5047840aac"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offer on a matter. The owner, 25 Dec 2026: \"yes to both, build iPhone and Android together full send\" (plan/2026-12-25-matter-page-levels.md; PR #5721): his own read, never an agent's, carries `matterBriefing` and its drawing."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offer on a matter. The owner, 25 Dec 2026: \"yes to both, build iPhone and Android together full send\" (plan/2026-12-25-matter-page-levels.md; PR #5721): his own read, never an agent's, carries `matterBriefing` and its drawing. Then 25 Dec 2026 (PR #5817 / #5844): align Hide in Life and tool description clarity; help text only."
   },
   {
     "after": ["sha256:9456f8b4073d7dc6"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws.; owner approved 22 Dec 2026 in chat: follow less, and how asleep and let go are stored and read (plan/2026-12-22-quiet-attention.md); help text only (#4931): what `lastStep` and `lastStepAt` tell. The owner, 23 Dec 2026, on the finding that `lastStep` told things that had not happened: \"are you fixing it ? If no, whats the plan ?\" The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The count is of requests that wait on him, not the inbox's part. Steps on no matter are asked for with `read_day`'s section `open` (plan/2026-12-22-quiet-attention.md: ruled 22 Dec, and \"His own steps: no card, the rest when he asks\" approved 23 Dec)."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws.; owner approved 22 Dec 2026 in chat: follow less, and how asleep and let go are stored and read (plan/2026-12-22-quiet-attention.md); help text only (#4931): what `lastStep` and `lastStepAt` tell. The owner, 23 Dec 2026, on the finding that `lastStep` told things that had not happened: \"are you fixing it ? If no, whats the plan ?\" The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The count is of requests that wait on him, not the inbox's part. Steps on no matter are asked for with `read_day`'s section `open` (plan/2026-12-22-quiet-attention.md: ruled 22 Dec, and \"His own steps: no card, the rest when he asks\" approved 23 Dec)."
   },
   {
     "after": ["sha256:12a803469192b874"],
@@ -933,7 +938,7 @@
     "after": ["sha256:4815f341a92c7693"],
     "before": ["sha256:795d205f717952e9"],
     "key": "tool:read_observation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20). Short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
   },
   {
     "after": ["sha256:d099d472f4936117"],
@@ -947,7 +952,7 @@
     ],
     "before": ["sha256:8f12bb54e0d29b1f"],
     "key": "tool:read_people_and_organization_pictures",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20). Short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
   },
   {
     "after": ["sha256:e63bdaf69f0a95fa"],
@@ -959,13 +964,13 @@
     "after": ["sha256:7ba5dabaf53fb756"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No opening screen: the first page holds every open request. Then #3522 (#5264): for any caller but his phone a page is held to about 80,000 characters, since the whole page was past agents' tool-result limits; `earlier` pages back, so nothing is lost. A bug fix. Owner approved 24 Dec 2026 (plan/2026-12-24-life-improvements-v2.md, V10 visibility-only scope approved for implementation, #5468): optional `includeHidden` parameter for temporary reveal of hidden items."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No opening screen: the first page holds every open request. Then #3522 (#5264): for any caller but his phone a page is held to about 80,000 characters, since the whole page was past agents' tool-result limits; `earlier` pages back, so nothing is lost. A bug fix. Owner approved 24 Dec 2026 (plan/2026-12-24-life-improvements-v2.md, V10 visibility-only scope approved for implementation, #5468): optional `includeHidden` parameter for temporary reveal of hidden items."
   },
   {
-    "after": ["sha256:7fa3fe33dabac97a"],
+    "after": ["sha256:5316b6cedc5a6690"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): the tool says a matter of a scope with an agent choice goes to an agent on it. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated forward_owner_ask_to_agent tool schema/description. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. Owner ruling 23 Dec 2026 (\"make sure that, you know, agents know that they can do that too\", on waiting for things said in recordings): the help names every wait an agent can hold. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. Owner approved 23 Dec 2026 (\"Yes, let's do all of that telling the main life now, letting it wait by itself\", plan/2026-12-23-reminders.md): \"remind me\" when something happens is Life's own too. Owner approved on 24 Dec 2026 (plan/2026-12-24-outcome-continuity.md; PRs #5414 and #5415): match a Matter by goal rather than shared person/chat, keep independent asks separate, and scope task-specific stops to `to` (stopping the agent affects all its work)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): the tool says a matter of a scope with an agent choice goes to an agent on it. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated forward_owner_ask_to_agent tool schema/description. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. Owner ruling 23 Dec 2026 (\"make sure that, you know, agents know that they can do that too\", on waiting for things said in recordings): the help names every wait an agent can hold. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. Owner approved 23 Dec 2026 (\"Yes, let's do all of that telling the main life now, letting it wait by itself\", plan/2026-12-23-reminders.md): \"remind me\" when something happens is Life's own too. Owner approved on 24 Dec 2026 (plan/2026-12-24-outcome-continuity.md; PRs #5414 and #5415): match a Matter by goal rather than shared person/chat, keep independent asks separate, and scope task-specific stops to `to` (stopping the agent affects all its work). Then 25 Dec 2026 (PR #5765 / #5844): clarify worker thread delivery and tool descriptions; help text only."
   },
   {
     "after": ["Unsend for everyone"],
@@ -1038,10 +1043,10 @@
     "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks. Owner's nuke of Apify (19 Dec 2026): no `apify` kind. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2; #4702): the help lists the facts the AI usage picture reads."
   },
   {
-    "after": ["sha256:fddb2a6dbc44bee7"],
+    "after": ["sha256:febb5121f3caeb9a"],
     "before": ["sha256:6ceb8cd99c7ec341"],
     "key": "tool:set_assignment_wake_conditions",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Owner requested discoverable transcript waits (20 Dec 2026). Show Voice availability and explain the Matter wake and fallback. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6). Owner, 23 Dec 2026, to the proactive Life thread: \"Yes, let's do all of that ... it matches the words, not the meaning, but we could do both, right?\" (plan/2026-12-23-reminders.md, \"Meaning as well as words\"; #5286): a registered agent's wait may carry `meaning`."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Owner requested discoverable transcript waits (20 Dec 2026). Show Voice availability and explain the Matter wake and fallback. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6). Owner, 23 Dec 2026, to the proactive Life thread: \"Yes, let's do all of that ... it matches the words, not the meaning, but we could do both, right?\" (plan/2026-12-23-reminders.md, \"Meaning as well as words\"; #5286): a registered agent's wait may carry `meaning`. Then 25 Dec 2026 (PR #5765 / #5818 / #5844): document recurring schedules, peer-reply wake, and tool description clarity; help text only."
   },
   {
     "after": [
@@ -1251,13 +1256,13 @@
       "[\"decision\",\"episode\",\"file\",\"matter\",\"message\",\"observation\",\"turn\",\"unit\"]"
     ],
     "after": null,
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30; then Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra) removed the constant: delete_from_memory's targets are now checked per ref kind in deletion-targets.ts, with no separate list."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30; then Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra) removed the constant: delete_from_memory's targets are now checked per ref kind in deletion-targets.ts, with no separate list."
   },
   {
     "key": "const:HIS_ONLY_KINDS",
     "before": ["[\"matter-reopened\",\"deferred\",\"decision-dismissed\"]"],
     "after": ["[\"matter-reopened\",\"deferred\",\"owner-request-dismissed\"]"],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "key": "const:ACCOUNT_REFUSED",
@@ -1572,7 +1577,7 @@
   {
     "after": null,
     "before": [
-      "\"— Posted by an AI agent for this account, not reviewed before posting.\""
+      "\"\u2014 Posted by an AI agent for this account, not reviewed before posting.\""
     ],
     "key": "const:AGENT_POST_SIGNATURE",
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
@@ -1625,10 +1630,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:10ed973cbd727a59"],
+    "after": ["sha256:97dbb19e36643477"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `settings never-sleep` (grant, lift, revoke) is his write, refused to agents. The same day's \"remote unlock, yes\": `settings unlock` (install, remove) is his write, refused to agents. Then the owner's decision of 22 Dec 2026 (the Mac dictation helper goes): `voice key` is gone with the pasted Claude token it kept, so there is nothing left to refuse. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): voice owner-confirm is his write, refused to agents. Then the owner's call for full Mac and Windows setup parity (22 Dec 2026, plan/2026-12-22-onboarding-unblock-pilots.md, section F, row 1): `backup unsaved-key` (shows a backup key he hasn't said he saved) and `backup key-saved` are setup's own, refused to agents. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): `computer-screen ask`, which shows him a permission, is his alone, refused to agents. Then The owner's decisions of 30 Nov 2026 (docs/plans/2026-11-30-hostedbyme-relay.md, \"Deletes\": host/http/tailscale.ts and its CLI command), done after the web address's second 7-day watch (23 Dec 2026, #1746 step 4): `connect` is gone, so there is nothing left to refuse. Then #5133 (23 Dec 2026), no new ruling: under the direction session's ruling, under his word of 20 Nov 2026 (SECURITY.md, the send guard) an agent is already refused his connector's `delete_from_memory`, `correct_memory` and `answer_request_for_owner`, and `.claude/rules/agent-service.md` gives a `bun life` command that writes as him its own refusal beside its connector twin: `memory delete`, `memory correct` and `memory answer-request-for-owner` join the list. Then #5136 (23 Dec 2026), no new ruling: the plan that carries out the owner's ruling that Life's agents start fresh (plan/2026-12-23-fresh-agents.md) chose one ChatGPT sign-in for all of Life, so `voice sign-in-chatgpt` is gone and there is nothing left to refuse. Then the owner's yes of 23 Dec 2026 to the settings in Life's window (plan/2026-12-23-overview-controls.md, point 3): `settings choose`, his tap there, is his alone, refused to agents. 24 Dec 2026 owner direction to keep only the current phone-based setup. Then 25 Dec 2026 (owner-approved Peer Link plan/2026-12-25-peer-link.md, PR #5740): `peer` CLI commands belong to the owner alone, refused to agents."
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `settings never-sleep` (grant, lift, revoke) is his write, refused to agents. The same day's \"remote unlock, yes\": `settings unlock` (install, remove) is his write, refused to agents. Then the owner's decision of 22 Dec 2026 (the Mac dictation helper goes): `voice key` is gone with the pasted Claude token it kept, so there is nothing left to refuse. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): voice owner-confirm is his write, refused to agents. Then the owner's call for full Mac and Windows setup parity (22 Dec 2026, plan/2026-12-22-onboarding-unblock-pilots.md, section F, row 1): `backup unsaved-key` (shows a backup key he hasn't said he saved) and `backup key-saved` are setup's own, refused to agents. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): `computer-screen ask`, which shows him a permission, is his alone, refused to agents. Then The owner's decisions of 30 Nov 2026 (docs/plans/2026-11-30-hostedbyme-relay.md, \"Deletes\": host/http/tailscale.ts and its CLI command), done after the web address's second 7-day watch (23 Dec 2026, #1746 step 4): `connect` is gone, so there is nothing left to refuse. Then #5133 (23 Dec 2026), no new ruling: under the direction session's ruling, under his word of 20 Nov 2026 (SECURITY.md, the send guard) an agent is already refused his connector's `delete_from_memory`, `correct_memory` and `answer_request_for_owner`, and `.claude/rules/agent-service.md` gives a `bun life` command that writes as him its own refusal beside its connector twin: `memory delete`, `memory correct` and `memory answer-request-for-owner` join the list. Then #5136 (23 Dec 2026), no new ruling: the plan that carries out the owner's ruling that Life's agents start fresh (plan/2026-12-23-fresh-agents.md) chose one ChatGPT sign-in for all of Life, so `voice sign-in-chatgpt` is gone and there is nothing left to refuse. Then the owner's yes of 23 Dec 2026 to the settings in Life's window (plan/2026-12-23-overview-controls.md, point 3): `settings choose`, his tap there, is his alone, refused to agents. 24 Dec 2026 owner direction to keep only the current phone-based setup. Then 25 Dec 2026 (owner-approved Peer Link plan/2026-12-25-peer-link.md, PR #5740): `peer` CLI commands belong to the owner alone, refused to agents. Then 25 Dec 2026 (PR #5767 Move Life CLI, PR #5842 telemetry, PR #5847 plugin lifecycle CLI): adds `move` and `plugin` CLI commands to owner-only writes refused to agents."
   },
   {
     "after": null,
@@ -1821,10 +1826,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:fa33fb5125e1d081"],
+    "after": ["sha256:dd7857c1bd299213"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask. Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files. The owner said yes on 23 Dec 2026, 02:43 (\"Yes to all six decisions\"): his phone may say it opened the app, `opened` (#4751). `closed` (#4729) was not in that question: the coordinating agent (T3 thread THE UNBLOCKER) decided it under the owner's mandate of 23 Dec 2026, 02:43 (\"Feel free to make recommended decisions on my behalf\"), because it only makes Life hold a message it would otherwise have sent. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. He approved its design on 23 Dec 2026 (docs/design/2026-12-23-reminders): his tap may also be Stop or Undo. Then the owner's \"go\" of 23 Dec 2026 (21:56 UTC) to the pictures of answering from a notification: `fromNotification` marks an answer tapped on one, so its ending is always pushed and a closed question refuses it (#5219, the Mac's half)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask. Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files. The owner said yes on 23 Dec 2026, 02:43 (\"Yes to all six decisions\"): his phone may say it opened the app, `opened` (#4751). `closed` (#4729) was not in that question: the coordinating agent (T3 thread THE UNBLOCKER) decided it under the owner's mandate of 23 Dec 2026, 02:43 (\"Feel free to make recommended decisions on my behalf\"), because it only makes Life hold a message it would otherwise have sent. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. He approved its design on 23 Dec 2026 (docs/design/2026-12-23-reminders): his tap may also be Stop or Undo. Then the owner's \"go\" of 23 Dec 2026 (21:56 UTC) to the pictures of answering from a notification: `fromNotification` marks an answer tapped on one, so its ending is always pushed and a closed question refuses it (#5219, the Mac's half). Then 25 Dec 2026 (PR #5844): unhobble tool descriptions and clarify phone-only/cancel semantics; help text only."
   },
   {
     "after": ["sha256:958b197d9b555233"],
@@ -1839,10 +1844,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:dce2c9d33911a45a"],
+    "after": ["sha256:148b63cb2b14af4f"],
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_pending_owner_requests",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offers or opening screen; broken setup, and `waiting` as the badge. Then faces on notifications (owner, 23 Dec 2026: \"the avatars like the images of the users if a reply or draft or a matter concerns them directly\", #5016): the page names three added fields, `onlyParty`, `mailParty` and `isPartyGuessed`"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offers or opening screen; broken setup, and `waiting` as the badge. Then faces on notifications (owner, 23 Dec 2026: \"the avatars like the images of the users if a reply or draft or a matter concerns them directly\", #5016): the page names three added fields, `onlyParty`, `mailParty` and `isPartyGuessed` Then 25 Dec 2026 (PR #5844): fix tool description contradictions; help text only."
   },
   {
     "after": ["sha256:2372db0f019716f6"],
@@ -1851,10 +1856,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the tool's text names an agent's T3 selection, not a runtime. Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired."
   },
   {
-    "after": ["sha256:8a7d7a278b87b6f5"],
+    "after": ["sha256:7de26c87d92b5394"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; its sign-in need page states a Drop closes the whole site for the task (ask-sign-in-page v2, owner-approved 19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; the description no longer lists a paid web run. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): the card hold names his `cardMaxHoldHours` preference (#3704), worded within 600 characters (#3718). Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): its settings block lists the new `agentService.scopes` key. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): an agent's card names its `push`; to ask once something happens, wait for it first, then ask. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the same rules in fewer words, within 600 characters (#4797). Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): one line offers `showsComputer` when only his hands can go on. Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" The tool now explains the message ID and mandatory phone approval. Then 25 Dec 2026 (owner-approved plan/2026-12-25-focused-computer-screen-captcha.md, PR #5742): documents optional `computerFocus` bounds on `showsComputer` and `withdraw` once solved (wording-only third-person adjustment \"once you see it clear\" -> \"once it clears\" to keep prompt-source-contracts at 2)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; its sign-in need page states a Drop closes the whole site for the task (ask-sign-in-page v2, owner-approved 19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; the description no longer lists a paid web run. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): the card hold names his `cardMaxHoldHours` preference (#3704), worded within 600 characters (#3718). Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): its settings block lists the new `agentService.scopes` key. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): an agent's card names its `push`; to ask once something happens, wait for it first, then ask. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the same rules in fewer words, within 600 characters (#4797). Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): one line offers `showsComputer` when only his hands can go on. Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" The tool now explains the message ID and mandatory phone approval. Then 25 Dec 2026 (owner-approved plan/2026-12-25-focused-computer-screen-captcha.md, PR #5742): documents optional `computerFocus` bounds on `showsComputer` and `withdraw` once solved (wording-only third-person adjustment \"once you see it clear\" -> \"once it clears\" to keep prompt-source-contracts at 2). Then 25 Dec 2026 (PR #5811 / #5844): keep SUBMIT_REQUEST_FOR_OWNER description third-person and clear; help text only."
   },
   {
     "after": null,
@@ -1915,10 +1920,10 @@
     "ruling": "Owner request to fix Ask Life attribution (16 Dec 2026, #3256). Tool help allows quotes from a recent owner ask and excludes agent replies."
   },
   {
-    "after": ["sha256:5848a97348029b85"],
+    "after": ["sha256:5d11d3e9ba796eca"],
     "before": ["sha256:b40f22a67722973c"],
     "key": "tool:create_matter",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read, with the agent searching old messages when his words call for it (#5227): one ask found that way may need several Matters, so a repeat is the same ask and `name` (a fix from that PR's review)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read, with the agent searching old messages when his words call for it (#5227): one ask found that way may need several Matters, so a repeat is the same ask and `name` (a fix from that PR's review). Then 25 Dec 2026 (PR #5765 / #5844): unhobble own-matter and tool description clarity; help text only."
   },
   {
     "after": null,
@@ -1950,7 +1955,9 @@
   },
   {
     "after": null,
-    "before": ["\"/[?？؟;]|ไหม|มั้ย|หรือเปล่า|ใช่ไหม|est-ce|qu['’]est-ce/i\""],
+    "before": [
+      "\"/[?\uff1f\u061f\u037e]|\u0e44\u0e2b\u0e21|\u0e21\u0e31\u0e49\u0e22|\u0e2b\u0e23\u0e37\u0e2d\u0e40\u0e1b\u0e25\u0e48\u0e32|\u0e43\u0e0a\u0e48\u0e44\u0e2b\u0e21|est-ce|qu['\u2019]est-ce/i\""
+    ],
     "key": "const:QUESTION",
     "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters."
   },
@@ -2055,7 +2062,7 @@
   {
     "after": null,
     "before": ["1"],
-    "key": "refusal:Not done: `${def.key}` changes only on his phone: Settings → Messaging.",
+    "key": "refusal:Not done: `${def.key}` changes only on his phone: Settings \u2192 Messaging.",
     "ruling": "Owner-approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md, B4): retire the phone setting rule so any door carrying his words can change messaging settings."
   },
   {
@@ -2576,16 +2583,16 @@
     "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, \"still in building phase -> no legacy\"): agent-service/runtimes/web-fetch.ts had no callers and was removed."
   },
   {
-    "after": ["Waiting for your computer…"],
-    "before": ["Goes when you’re back"],
+    "after": ["Waiting for your computer\u2026"],
+    "before": ["Goes when you\u2019re back"],
     "key": "copy:UICopy.queued",
-    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §5 & §12, BUILD-PLAN Lane U1): queued answers say \"Waiting for your computer…\" with Cancel instead of \"Goes when you’re back\"."
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES \u00a75 & \u00a712, BUILD-PLAN Lane U1): queued answers say \"Waiting for your computer\u2026\" with Cancel instead of \"Goes when you\u2019re back\"."
   },
   {
     "after": null,
-    "before": ["Pick a time…"],
+    "before": ["Pick a time\u2026"],
     "key": "copy:UICopy.pickTime",
-    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §11, #3557): Later is one tap with no menu or time picker; superseded Pick a time… copy removed."
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES \u00a711, #3557): Later is one tap with no menu or time picker; superseded Pick a time\u2026 copy removed."
   },
   {
     "after": null,
@@ -2673,7 +2680,7 @@
     "after": null,
     "before": ["\"Agent: \""],
     "key": "const:AGENT_TITLE",
-    "ruling": "Owner ruling 18 Dec 2026: Life's embedded T3 threads are prefixed with \"Life · \" via lifeTitleOf without the old \"Agent: \" prefix."
+    "ruling": "Owner ruling 18 Dec 2026: Life's embedded T3 threads are prefixed with \"Life \u00b7 \" via lifeTitleOf without the old \"Agent: \" prefix."
   },
   {
     "after": ["\"/^Command exited with code (-?\\\\d+)\\\\b/m\""],
@@ -2713,7 +2720,7 @@
     "after": ["sha256:98f08f33175d83c8"],
     "before": ["sha256:2a4402a4cc002d50"],
     "key": "tool:read_integrations",
-    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778). Approved by the Unblocker (thread 3e4de0be) under the owner's delegation of 23 Dec 2026 (\"Feel free to make recommended decisions on my behalf\"), not the owner's own ruling (#4930): `howFarBack` choices show no price while a source just turned on is still counted. Undo: restore the old help text and drop this part."
+    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn\u2019t be read (#4778). Approved by the Unblocker (thread 3e4de0be) under the owner's delegation of 23 Dec 2026 (\"Feel free to make recommended decisions on my behalf\"), not the owner's own ruling (#4930): `howFarBack` choices show no price while a source just turned on is still counted. Undo: restore the old help text and drop this part."
   },
   {
     "after": ["sha256:d63f41cecbdb11e8"],
@@ -3363,16 +3370,16 @@
     "ruling": "Owner ruling 22 Dec 2026 (nuke voice-quiet, plan/2026-12-22-nuke-voice-quiet.md): the Mac helper, its dictation detection and its token are removed."
   },
   {
-    "after": ["\"memory-episodes.v12\""],
+    "after": ["\"memory-episodes.v13\""],
     "before": ["\"memory-episodes.v11\""],
     "key": "const:EPISODES_PROMPT",
-    "ruling": "Owner approved v12 on 22 Dec 2026 (\"yes\" to the line \"an order you give an AI is that AI's work, not your to-do\"): the to_do row and the type rule say so, with one example; a message dictated to a person and a reminder the owner asks for stay the owner's."
+    "ruling": "Owner approved v12 on 22 Dec 2026 (\"yes\" to the line \"an order you give an AI is that AI's work, not your to-do\"): the to_do row and the type rule say so, with one example; a message dictated to a person and a reminder the owner asks for stay the owner's. Then 25 Dec 2026 (PR #5777): bumped to v13 to surface voice-match provenance and overheard status to episodes."
   },
   {
-    "after": ["sha256:ebc8bb80967520a6"],
+    "after": ["sha256:5dc94836265aca49"],
     "before": ["sha256:8b6e3b610bb23bcc"],
-    "key": "prompt:prompts/memory-episodes.v12.md",
-    "ruling": "Owner approved v12 on 22 Dec 2026 (\"yes\" to the line \"an order you give an AI is that AI's work, not your to-do\"): the to_do row and the type rule say so, with one example; a message dictated to a person and a reminder the owner asks for stay the owner's."
+    "key": "prompt:prompts/memory-episodes.v13.md",
+    "ruling": "Owner approved v12 on 22 Dec 2026 (\"yes\" to the line \"an order you give an AI is that AI's work, not your to-do\"): the to_do row and the type rule say so, with one example; a message dictated to a person and a reminder the owner asks for stay the owner's. Then 25 Dec 2026 (PR #5777): bumped to v13 to surface voice-match provenance and overheard status to episodes."
   },
   {
     "after": null,
@@ -3556,7 +3563,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[-−]$/\""],
+    "before": ["\"/[-\u2212]$/\""],
     "key": "const:SIGN",
     "ruling": "Owner ruling 23 Dec 2026 (\"yes to both\", then \"yes it's good, go\" to accepting this PR's removals, #4939): the table, document and timeline answer blocks are retired, and with them the check of their numbers."
   },
@@ -3628,11 +3635,11 @@
   },
   {
     "after": [
-      "[\"address\",\"ai\",\"agents\",\"computer_screen\",\"langs\",\"messaging\",\"sources\",\"backup\",\"pair\",\"voice\"]"
+      "[\"address\",\"ai\",\"agents\",\"computer_screen\",\"langs\",\"messaging\",\"move\",\"sources\",\"backup\",\"pair\",\"voice\"]"
     ],
     "before": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"phone\"]"],
     "key": "const:WINDOWS_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): setup gains the address step (pick the web address) before phone pairing. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the voice step, after pairing. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page joins setup on Windows. Then the owner's \"maximum parity with mac\" (22 Dec 2026) and his yes to messaging on Windows (plan/2026-12-22-windows-messaging.md, section 6): the Messaging page joins setup on Windows."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): setup gains the address step (pick the web address) before phone pairing. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the voice step, after pairing. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page joins setup on Windows. Then the owner's \"maximum parity with mac\" (22 Dec 2026) and his yes to messaging on Windows (plan/2026-12-22-windows-messaging.md, section 6): the Messaging page joins setup on Windows. Then 25 Dec 2026 (Move Life UI, PR #5784 / #5804): adds the `move` setup page on Windows."
   },
   {
     "after": null,
@@ -3787,5 +3794,86 @@
     "before": ["\"This was from earlier: say it again if you still want it.\""],
     "key": "const:TOO_OLD",
     "ruling": "Owner, 25 Dec 2026, on his notifications: \"The title, the description is wrong\" and \"for sure some copies needs to get amended\": plain words, a first sentence that stands as the title."
+  },
+  {
+    "after": [
+      "\"/\\\\r?\\\\n[ \\\\t]*\\\\r?\\\\n/\"",
+      "\"/\\\\r?\\\\n\\\\r?\\\\n/\""
+    ],
+    "before": ["\"/\\\\n\\\\s*\\\\n/\""],
+    "key": "const:BLANK_LINE",
+    "ruling": "25 Dec 2026 (PR #5845): accept Windows CRLF blank lines alongside LF; no behaviour change on LF."
+  },
+  {
+    "after": ["\"/^\\\\d+\\\\.[ \\\\t]+(?=\\\\S)/m\""],
+    "before": ["\"/^\\\\d+\\\\.\\\\s/m\""],
+    "key": "const:GOAL_START",
+    "ruling": "25 Dec 2026 (PR #5845): require horizontal whitespace before non-whitespace on goal list items for Windows CRLF safety; no behaviour change on valid goals."
+  },
+  {
+    "after": ["\"/^# Me(?:\\\\r?\\\\n)+/\""],
+    "before": ["\"/^# Me\\\\n+/\""],
+    "key": "const:ME_HEADING",
+    "ruling": "25 Dec 2026 (PR #5845): accept Windows CRLF line endings on # Me heading; no behaviour change on LF."
+  },
+  {
+    "after": null,
+    "before": ["\"http://127.0.0.1:47615\""],
+    "key": "const:EMBEDDER_URL",
+    "ruling": "25 Dec 2026 (PR #5766): deterministic per-macOS-user loopback port isolation for shared Mac mini; primary user (UID 501) and non-macOS keep the exact same port (47615)."
+  },
+  {
+    "after": null,
+    "before": ["\"http://127.0.0.1:8008\""],
+    "key": "const:HOMESERVER_URL",
+    "ruling": "25 Dec 2026 (PR #5766): deterministic per-macOS-user loopback port isolation for shared Mac mini; primary user (UID 501) and non-macOS keep the exact same port (8008)."
+  },
+  {
+    "after": null,
+    "before": ["47614"],
+    "key": "const:IDENTITY_PORT",
+    "ruling": "25 Dec 2026 (PR #5766): deterministic per-macOS-user loopback port isolation for shared Mac mini; primary user (UID 501) and non-macOS keep the exact same port (47614)."
+  },
+  {
+    "after": null,
+    "before": ["46200"],
+    "key": "const:OWN_PORT",
+    "ruling": "25 Dec 2026 (PR #5766): deterministic per-macOS-user loopback port isolation for shared Mac mini; primary user (UID 501) and non-macOS keep the exact same port (46200)."
+  },
+  {
+    "after": null,
+    "before": ["47616"],
+    "key": "const:PORT",
+    "ruling": "25 Dec 2026 (PR #5766): deterministic per-macOS-user loopback port isolation for shared Mac mini; primary user (UID 501) and non-macOS keep the exact same port (47616)."
+  },
+  {
+    "after": null,
+    "before": ["\"http://127.0.0.1:47613\""],
+    "key": "const:VOICE_URL",
+    "ruling": "25 Dec 2026 (PR #5766): deterministic per-macOS-user loopback port isolation for shared Mac mini; primary user (UID 501) and non-macOS keep the exact same port (47613)."
+  },
+  {
+    "after": null,
+    "before": ["{\"claude\":\"claude-sonnet-5-5\",\"codex\":\"gpt-6.1-sol\"}"],
+    "key": "const:MAC_MODELS",
+    "ruling": "25 Dec 2026 (PR #5810): owner-approved OpenRouter ZDR support replaces static MAC_MODELS map with dynamic provider/model catalog."
+  },
+  {
+    "after": ["[\"claude-code\",\"codex\",\"openrouter\"]"],
+    "before": ["[\"claude-code\",\"codex\"]"],
+    "key": "const:MAC_PROVIDERS",
+    "ruling": "25 Dec 2026 (PR #5810): owner-approved OpenRouter ZDR support adds `openrouter` to MAC_PROVIDERS."
+  },
+  {
+    "after": ["[\"claude\",\"codex\",\"openrouter\"]"],
+    "before": ["[\"claude\",\"codex\"]"],
+    "key": "const:VOICE_ENGINES",
+    "ruling": "25 Dec 2026 (PR #5810): owner-approved OpenRouter ZDR support adds `openrouter` to VOICE_ENGINES."
+  },
+  {
+    "after": null,
+    "before": ["\"/^(?:project|area):/\""],
+    "key": "const:PROJECT_OR_AREA",
+    "ruling": "25 Dec 2026 (PR #5817): Hide in Life parity refactored project/area prefix check; unused constant removed."
   }
 ]
