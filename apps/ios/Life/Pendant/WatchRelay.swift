@@ -53,7 +53,12 @@ final class WatchRelay: NSObject {
         var stamped = glance
         stamped.sequence = nextSequence
         stamped.sentAt = now
-        guard let data = try? JSONEncoder().encode(stamped) else { return }
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(stamped)
+        } catch {
+            return
+        }
         lastSequence = nextSequence
         UserDefaults.standard.set(NSNumber(value: nextSequence), forKey: Self.sequenceKey)
         latestGlanceData = data
@@ -114,7 +119,12 @@ final class WatchRelay: NSObject {
         sent = nil
         let seq = nextSnapshotSequence(now: now)
         let wiped = WatchSnapshot.cleared(sequence: seq, sentAt: now)
-        guard let data = try? JSONEncoder().encode(wiped) else { return }
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(wiped)
+        } catch {
+            return
+        }
         lastSnapshot = wiped
         latestSnapshotData = data
         pushContext()
@@ -136,7 +146,12 @@ final class WatchRelay: NSObject {
         guard candidate.hasContentChange(from: lastSnapshot) else { return }
         var stamped = candidate
         stamped.sequence = nextSnapshotSequence(now: now)
-        guard let data = try? JSONEncoder().encode(stamped) else { return }
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(stamped)
+        } catch {
+            return
+        }
         lastSnapshot = stamped
         latestSnapshotData = data
         pushContext()
@@ -159,7 +174,11 @@ final class WatchRelay: NSObject {
         if let latestGlanceData { context[WatchMessage.glance] = latestGlanceData }
         if let latestSnapshotData { context[WatchMessage.snapshot] = latestSnapshotData }
         guard !context.isEmpty else { return }
-        try? session.updateApplicationContext(context)
+        do {
+            try session.updateApplicationContext(context)
+        } catch {
+            return
+        }
     }
 
     private func set(recording: Bool) async -> [String: Any] {
@@ -168,7 +187,10 @@ final class WatchRelay: NSObject {
     }
 
     private func answer(_ data: Data) async -> [String: Any] {
-        guard let request = try? JSONDecoder.json().decode(WatchCardAnswer.self, from: data) else {
+        let request: WatchCardAnswer
+        do {
+            request = try JSONDecoder.json().decode(WatchCardAnswer.self, from: data)
+        } catch {
             return encodeReply(WatchActionReply(ok: false, outcome: "Not done", detail: "Couldn’t read that request."))
         }
         guard let answerCard else {
@@ -178,7 +200,12 @@ final class WatchRelay: NSObject {
     }
 
     private func encodeReply(_ reply: WatchActionReply) -> [String: Any] {
-        guard let data = try? JSONEncoder().encode(reply) else { return [:] }
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(reply)
+        } catch {
+            return [:]
+        }
         return [WatchMessage.actionReply: data]
     }
 }

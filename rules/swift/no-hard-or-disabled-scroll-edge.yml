@@ -8,6 +8,9 @@ ignores:
 - '**/.build/**'
 - '**/DerivedData/**'
 - '**/Frameworks/**'
+# ChatPage keeps soft edge at the bottom and hides the top edge effect so interactive zoom-dismiss never flashes
+# a top black gradient when cancelled (the owner, 25 Dec 2026; codified in scripts/gates/design-decisions.test.ts).
+- '**/Messaging/ChatPage.swift'
 rule:
   any:
   - pattern: '$VIEW.scrollEdgeEffectHidden()'
