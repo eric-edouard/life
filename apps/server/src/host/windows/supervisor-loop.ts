@@ -1,6 +1,8 @@
 import { MIN, SECOND } from "../../core/clock";
+import { reportToDeveloper } from "../../core/developer-reporting";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { runningImport } from "../integrations/unfinished-imports";
 import type { Child } from "../platform/children";
 import {
@@ -363,6 +365,8 @@ export function supervisorOf(machine: SupervisorMachine) {
     return rows;
   }
 
+  const retryCounts = new Map<string, number>();
+
   /**
    * His "Try again", in the tray or in Life's window: that part alone starts now, whether it runs or waits out its delay,
    * and everything is read again. A part kept stopped for a task stays stopped (`whileStopped`). Answers whether it runs.
@@ -371,6 +375,15 @@ export function supervisorOf(machine: SupervisorMachine) {
     if (isQuitting || held.has(id)) {
       return false;
     }
+    const attempt = Math.min(20, (retryCounts.get(id) ?? 0) + 1);
+    retryCounts.set(id, attempt);
+    reportToDeveloper(LIFE_STATE_DIR, {
+      event: "ui_failure",
+      surface: "host_start",
+      action: "retry",
+      attempt,
+      platform: "windows",
+    });
     if (id === "nightly") {
       nightlyNow();
     }

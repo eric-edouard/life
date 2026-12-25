@@ -1,4 +1,4 @@
-import { chip, h, spinner } from "./overview-draw.js";
+import { chip, h, reportUiFailure, spinner } from "./overview-draw.js";
 import { askFirst } from "./overview-panel.js";
 
 // Universal Life settings on Windows: two-column layout driven by `SettingsView` (`GET /status/settings`) and saved
@@ -810,6 +810,7 @@ export function createSettings({ back, call }) {
             ? [
                 h("p", { class: "quiet" }, loadError),
                 chip("Try again", () => {
+                  reportUiFailure("settings", "retry");
                   void load();
                 }),
               ]
@@ -945,6 +946,7 @@ export function createSettings({ back, call }) {
               {
                 class: "chip",
                 click: () => {
+                  reportUiFailure("settings", "retry");
                   void load();
                 },
                 "data-focus": "retry",

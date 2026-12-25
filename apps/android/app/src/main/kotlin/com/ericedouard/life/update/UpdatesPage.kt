@@ -122,7 +122,10 @@ private fun Choices(app: App) {
     @Composable
     fun choice(words: String, action: Action, isPrimary: Boolean) {
         if (status != null && updates.allows(action, status)) {
-            Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) { app.store.scope.launch { updates.choose(action, status) } }
+            Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
+                if (action == Action.Retry) app.store.reportUiFailure("updates", "retry")
+                app.store.scope.launch { updates.choose(action, status) }
+            }
         }
     }
     if (app.hasNewVersion) Box(Modifier.inset.padding(vertical = 8.dp)) { NewVersion(app.laterVersion.offered, updates.isPhonesTurn) }

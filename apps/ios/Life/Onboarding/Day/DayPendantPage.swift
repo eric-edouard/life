@@ -147,6 +147,7 @@ struct DayPendantPage: View {
                 DayButton(title: "Open iPhone Settings") { openAppSettings() }
             } else if failure != nil {
                 DayButton(title: failure?.missedScan == true ? "Look again" : "Try again", isBusy: isStarting) {
+                    onboarding.reporter.uiFailure("pendant_pair", action: "retry")
                     look()
                 }
             } else if isSearching {

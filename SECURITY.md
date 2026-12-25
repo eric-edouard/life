@@ -525,8 +525,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → Privacy → People and services → Usage and diagnostics
   has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
-  disk exception, app, server or host failure. Known host errors distinguish setup, account checks, voice service,
-  voice feed, spoken requests and pendant presses. Ask Life distinguishes failure to start, provider
+  disk exception, app, server or host failure, along with the closed platform (`ios`, `android`, `macos` or `windows`),
+  numeric phone build when present, and numeric HTTP status (`100`–`599`) for server/app errors. Known host errors distinguish setup,
+  account checks, voice service, voice feed, spoken requests, pendant presses, archive, memory, bridges, chat sync,
+  translations, watcher, Windows host, web address, computer screen and person pictures. Post-setup UI failure states
+  and repeated "Try again" taps also report under Share error reports (`ui_failure`: closed surface enum, `shown` or
+  `retry`, attempt count `1`–`20`, optional previous surface enum, platform, and numeric phone build; from phones via
+  `POST /reporting/phone`, from Mac via `life settings report-failure`, and from Windows overview via loopback `POST /ui-failure`
+  and tray retries). Ask Life distinguishes failure to start, provider
   failure, lost reply stream, stopped agent host, an empty reply and other interruptions.
   A computer update that failed, rolled back or needs help, and a data migration that failed, are fixed categories of
   their own, with no reason, path or data.
@@ -548,7 +554,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   voice setup and Pendant screen reports include the numeric phone app build when available, whole seconds since
   opening and fixed states. The newest passage is classified as `none`, `recent`, `old`, `ahead` or `unavailable`.
   The newest stored audio end compared with the phone clock is `ahead` (over one minute), `not_ahead` or `unknown`.
-  No speech timestamps or transcript text leave. Nothing is sent before the phone is paired. Both include the host release. Each switch has its own random install ID, written
+  No speech timestamps or transcript text leave. Nothing is sent before the phone is paired. Both switches include the
+  host release and closed platform (`macos` or `windows` for host events; `ios` or `android` when reported by a phone;
+  omitted on older phone builds). Each switch has its own random install ID, written
   at Life's start where none is stored and replaced after turning off and on. Turning off stops new requests
   immediately. Already sent or in-flight events cannot be recalled. No outbound queue.
   PostHog sees connection IP and request time. Profiles and GeoIP are disabled. No replay, log lines, stack text,

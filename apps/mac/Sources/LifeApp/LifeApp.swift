@@ -86,6 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
         if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.keptScreenUse) }
         supervisor.onFirstInfo = { [weak self] info in self?.correctGuess(info) }
+        supervisor.onFailureRetry = { _ in
+            UiFailureReporter.shared.record("host_start", action: "retry") { _ = await Helper.run($0) }
+        }
         if origin == .person {
             if isReturning {
                 SetupWindow.show(supervisor: supervisor, step: UserDefaults.standard.string(forKey: Setup.keptStep))

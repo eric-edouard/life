@@ -264,7 +264,9 @@ fun PairPendantSheet(
             if (phase.reason == Reason.DidNotPair) kind?.let { Said("To restart it, ${it.restart}") }
             val fixes = phase.reason.fix
             if (fixes != null) Wide(fixes.label, primary = true) { fix(fixes) }
-            else Wide(if (phase.reason == Reason.NoneHeard) "Scan again" else "Try again", primary = true, scanAgain)
+            else Wide(if (phase.reason == Reason.NoneHeard) "Scan again" else "Try again", primary = true) {
+                scanAgain()
+            }
         }
     }
     if (phase != PendantPairing.Paired) {

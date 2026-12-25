@@ -562,7 +562,12 @@ describe("developer reporting", (): void => {
         ).ok
       ).toBe(true);
       expect(send.mock.calls).toStrictEqual([
-        [Bun.env.LIFE_STATE_DIR, "crash", Date.parse(upload.begin)],
+        [
+          Bun.env.LIFE_STATE_DIR,
+          "crash",
+          Date.parse(upload.begin),
+          { phoneBuild: upload.build.appBuild, platform: "ios" },
+        ],
       ]);
     } finally {
       send.mockRestore();

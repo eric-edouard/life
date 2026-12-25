@@ -11,10 +11,20 @@ import PendantProtocol
 @MainActor
 final class OnboardingReporter {
     private let life: LifeStore
+    private let uiFailures = PhoneReport.FailureTracker.shared
     private var stepShownAt: Date?
     private var pairing: (kind: DeviceKind, since: Date, state: String?, isPaired: Bool, firmware: String?)?
 
     init(life: LifeStore) { self.life = life }
+
+    /// Records a post-setup UI failure shown or "Try again" tap (`reporting.diagnostics`).
+    func uiFailure(_ surface: String, action: String) {
+        send(uiFailures.record(surface, action: action))
+    }
+
+    func clearUiFailure(_ surface: String) {
+        uiFailures.clear(surface)
+    }
 
     /// A step shown: its seconds are those spent in the step before.
     func shown(_ stage: OnboardingStage, now: Date = .now) {

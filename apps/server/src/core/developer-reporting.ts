@@ -88,8 +88,19 @@ const Failures = z
     "speech_upload_failing",
     "speech_upload_deferred",
     "speech_upload_waiting",
+    "archive_failed",
+    "memory_failed",
+    "bridge_failed",
+    "chat_sync_failed",
+    "translation_failed",
+    "watch_failed",
+    "windows_host_failed",
+    "web_address_failed",
+    "computer_screen_failed",
+    "person_pictures_failed",
   ])
   .or(ProviderFailure);
+const SAFE_STEP = /^[a-z0-9_.-]+$/u;
 /** Never forward a log field. Only a fixed failure category goes to PostHog EU under Share error reports. */
 const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
   switch (step) {
@@ -98,6 +109,7 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
     case "watch.codex":
     case "supervisor":
     case "embedder.model":
+    case "setup-reporting":
       return "host_setup_failed";
     case "startup-admission":
       return "host_migration_failed";
@@ -112,8 +124,24 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
     case "watch.hear_press":
       return "pendant_press_failed";
     default:
-      return "run_error";
+      break;
   }
+  if (typeof step !== "string" || !SAFE_STEP.test(step)) {
+    return "run_error";
+  }
+  if (step.startsWith("archive.")) return "archive_failed";
+  if (step.startsWith("memory.")) return "memory_failed";
+  if (step.startsWith("bridge.")) return "bridge_failed";
+  if (step.startsWith("chat-sync.")) return "chat_sync_failed";
+  if (step.startsWith("watch.translations.")) return "translation_failed";
+  if (step.startsWith("watch.")) return "watch_failed";
+  if (step.startsWith("windows.") || step.startsWith("windows-update"))
+    return "windows_host_failed";
+  if (step.startsWith("web-address.")) return "web_address_failed";
+  if (step.startsWith("computer-screen.")) return "computer_screen_failed";
+  if (step.startsWith("person-pictures.")) return "person_pictures_failed";
+  if (step.startsWith("host-update.")) return "host_update_failed";
+  return "run_error";
 };
 const Features = z.enum(["life_asked", "messages_searched"]);
 const HostVersion = z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/u);
@@ -131,16 +159,72 @@ const Seconds = z.int().nonnegative().max(THIRTY_DAYS_IN_SECONDS);
 const PendantKind = z.enum(["omi", "limitless"]);
 // A firmware version as numbers alone ("1.1.20", "3.0.19"): never the raw text a device sent.
 const FirmwareVersion = z.string().regex(/^\d{1,3}(\.\d{1,5}){1,3}$/u);
-// New screen observations carry the public iPhone build, never a free-form version or a device identifier.
+// New screen observations carry the numeric phone build (iOS YYYYMMDD.HHMM or Android VERSION_CODE),
+// never a free-form version or a device identifier.
 // Keep the original payloads unchanged so an older host can still accept their setup steps.
 const PhoneBuild = z
   .string()
-  .regex(/^[0-9]{8}\.[0-9]{4}$/u)
+  .regex(/^(?:[0-9]{8}\.[0-9]{4}|[0-9]{1,10})$/u)
   .optional();
+const Platform = z.enum(["ios", "android", "macos", "windows"]);
+type Platform = z.infer<typeof Platform>;
+const PhonePlatform = z.enum(["ios", "android"]).optional();
+const HOST_PLATFORM: "macos" | "windows" =
+  process.platform === "win32" ? "windows" : "macos";
+
+const UiSurface = z.enum([
+  "pairing",
+  "onboarding",
+  "pendant_pair",
+  "pendant_sync",
+  "pendant_update",
+  "voice_setup",
+  "hey_life",
+  "ask_life",
+  "chat_list",
+  "chat_send",
+  "card_action",
+  "backup",
+  "updates",
+  "sign_in",
+  "computer_screen",
+  "web_address",
+  "whatsapp_import",
+  "ai_setup",
+  "settings",
+  "matter",
+  "person",
+  "artifact_preview",
+  "host_start",
+  "activity",
+  "other",
+]);
+const UiFailureEvent = z.strictObject({
+  event: z.literal("ui_failure"),
+  surface: UiSurface,
+  action: z.enum(["shown", "retry"]),
+  attempt: z.int().min(1).max(20),
+  prevSurface: UiSurface.optional(),
+  platform: Platform.optional(),
+  phoneBuild: PhoneBuild,
+});
+type UiFailureEvent = z.infer<typeof UiFailureEvent>;
+
+const DiagnosticContext = z
+  .strictObject({
+    platform: Platform.optional(),
+    phoneBuild: PhoneBuild,
+    httpStatus: z.int().min(100).max(599).optional(),
+  })
+  .optional();
+type DiagnosticContext = z.infer<typeof DiagnosticContext>;
+
 const PhoneEvent = z.union([
+  UiFailureEvent,
   z.strictObject({
     event: z.literal("voice_setup_state"),
     phoneBuild: PhoneBuild,
+    platform: PhonePlatform,
     seconds: Seconds,
     step: z.enum(["voice", "hey_life"]),
     state: z.enum([
@@ -174,6 +258,7 @@ const PhoneEvent = z.union([
   z.strictObject({
     event: z.literal("pendant_sync_state"),
     phoneBuild: PhoneBuild,
+    platform: PhonePlatform,
     seconds: Seconds,
     state: z.enum([
       "no_queue",
@@ -205,6 +290,7 @@ const PhoneEvent = z.union([
         "onboarding_step_done",
         "onboarding_step_skipped",
       ]),
+      platform: PhonePlatform,
       seconds: Seconds,
       step: z.enum([
         "pair",
@@ -229,6 +315,7 @@ const PhoneEvent = z.union([
     .object({
       event: z.literal("pendant_pairing_state"),
       kind: PendantKind,
+      platform: PhonePlatform,
       seconds: Seconds,
       state: z.enum([
         "idle",
@@ -251,6 +338,7 @@ const PhoneEvent = z.union([
     .object({
       event: z.literal("pendant_pairing_failed"),
       kind: PendantKind,
+      platform: PhonePlatform,
       reason: z.enum([
         "nothing_answered",
         "did_not_pair",
@@ -265,6 +353,7 @@ const PhoneEvent = z.union([
     .object({
       event: z.literal("pendant_chosen"),
       kind: PendantKind,
+      platform: PhonePlatform,
       reason: z.enum(["closest", "not_closest"]),
       seconds: Seconds,
     })
@@ -273,6 +362,7 @@ const PhoneEvent = z.union([
     .object({
       event: z.enum(["pendant_paired", "pendant_first_sync_done"]),
       kind: PendantKind,
+      platform: PhonePlatform,
       seconds: Seconds,
     })
     .strict(),
@@ -282,6 +372,7 @@ const PhoneEvent = z.union([
       event: z.literal("pendant_firmware_read"),
       firmware: FirmwareVersion,
       kind: PendantKind,
+      platform: PhonePlatform,
       seconds: Seconds,
     })
     .strict(),
@@ -291,6 +382,7 @@ const PhoneEvent = z.union([
       event: z.literal("pendant_firmware_update"),
       from: FirmwareVersion,
       kind: z.literal("omi"),
+      platform: PhonePlatform,
       reason: z
         .enum(["upload_failed", "timed_out", "not_installed", "no_reconnect"])
         .optional(),
@@ -311,14 +403,18 @@ const MAX_PENDING = 8;
 const DEADLINE = 1500;
 let pending: Promise<void>[] = [];
 
-/** What every event carries: the release, a switch's random ID and PostHog's privacy fields. Pure. */
-const basePropertiesOf = (distinctId: string): Record<string, unknown> =>
+/** What every event carries: the release, a switch's random ID, optional closed platform, and PostHog's privacy fields. Pure. */
+const basePropertiesOf = (
+  distinctId: string,
+  platform?: Platform
+): Record<string, unknown> =>
   Object.fromEntries([
     ["$app_version", RELEASE],
     ["$ip", "0.0.0.0"],
     ["distinct_id", distinctId],
     ["$process_person_profile", false],
     ["$geoip_disable", true],
+    ...(platform ? [["platform", platform]] : []),
   ]);
 
 // Privacy: only fixed events, numeric versions, elapsed seconds and an independent random ID per switch to PostHog EU.
@@ -326,28 +422,65 @@ const basePropertiesOf = (distinctId: string): Record<string, unknown> =>
 const captureOf = (
   reporting: z.infer<typeof Reporting> | undefined,
   report: unknown,
-  at: number
+  at: number,
+  context?: DiagnosticContext
 ): { event: string; properties: Record<string, unknown> } | undefined => {
-  const isDiagnostic = Failures.safeParse(report).success;
+  const isFailure = Failures.safeParse(report).success;
+  const uiFailure = UiFailureEvent.safeParse(report);
+  const isDiagnostic = isFailure || uiFailure.success;
   const consent = isDiagnostic ? reporting?.diagnostics : reporting?.analytics;
-  const phone = PhoneEvent.or(HostUpdateEvent).safeParse(report);
+  const phone = !uiFailure.success
+    ? PhoneEvent.safeParse(report)
+    : ({ success: false } as const);
+  const hostUpdate = HostUpdateEvent.safeParse(report);
   if (
     !(
       consent &&
       at >= consent[1] &&
-      (isDiagnostic || Features.safeParse(report).success || phone.success)
+      (isDiagnostic ||
+        Features.safeParse(report).success ||
+        phone.success ||
+        hostUpdate.success)
     )
   ) {
     return undefined;
   }
-  const { event, ...details } = phone.success
-    ? phone.data
-    : { event: String(report) };
+  const parsedContext = isFailure ? DiagnosticContext.safeParse(context) : null;
+  if (parsedContext && !parsedContext.success) {
+    return undefined;
+  }
+  const { event, ...details } = uiFailure.success
+    ? uiFailure.data
+    : phone.success
+      ? phone.data
+      : hostUpdate.success
+        ? hostUpdate.data
+        : { event: String(report) };
+  // Never stamp host OS onto an older phone event that omitted `platform`.
+  const platform: Platform | undefined = uiFailure.success
+    ? (uiFailure.data.platform ?? HOST_PLATFORM)
+    : phone.success
+      ? phone.data.platform
+      : isFailure
+        ? (parsedContext?.data?.platform ?? HOST_PLATFORM)
+        : HOST_PLATFORM;
+  const extraContext =
+    isFailure && parsedContext?.data
+      ? {
+          ...(parsedContext.data.phoneBuild
+            ? { phoneBuild: parsedContext.data.phoneBuild }
+            : {}),
+          ...(parsedContext.data.httpStatus !== undefined
+            ? { httpStatus: parsedContext.data.httpStatus }
+            : {}),
+        }
+      : {};
   const properties: Record<string, unknown> = {
     ...details,
-    ...basePropertiesOf(consent[0]),
+    ...extraContext,
+    ...basePropertiesOf(consent[0], platform),
   };
-  if (isDiagnostic) {
+  if (isFailure) {
     properties.$exception_list = [
       {
         type: event,
@@ -360,7 +493,7 @@ const captureOf = (
     ];
     properties.$exception_fingerprint = event;
   }
-  return { event: isDiagnostic ? "$exception" : event, properties };
+  return { event: isFailure ? "$exception" : event, properties };
 };
 
 /** One built event to PostHog EU, unless no project is built in, this is a test or a measured copy, or 8 wait already. */
@@ -401,7 +534,8 @@ const sendToDeveloper = (payload: {
 const reportToDeveloper = (
   state: string | undefined,
   event: Event,
-  at = clock().getTime()
+  at = clock().getTime(),
+  context?: DiagnosticContext
 ): void => {
   if (!PROJECT || state === undefined || state === "") {
     return;
@@ -411,7 +545,8 @@ const reportToDeveloper = (
     const payload = captureOf(
       Reporting.optional().parse(raw?.reporting),
       event,
-      at
+      at,
+      context
     );
     if (payload) {
       sendToDeveloper(payload);
@@ -430,9 +565,12 @@ const drainReporting = async (): Promise<void> => {
 export {
   basePropertiesOf,
   captureOf,
+  DiagnosticContext,
   drainReporting,
   PhoneEvent,
   reportToDeveloper,
   runFailureOf,
   sendToDeveloper,
+  UiFailureEvent,
+  UiSurface,
 };

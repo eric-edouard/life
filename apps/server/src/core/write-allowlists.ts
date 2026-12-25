@@ -48,6 +48,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
     "reset",
     "mac-step",
     "setup-report",
+    "report-failure",
     "never-sleep",
   ],
   "setup-languages": true,

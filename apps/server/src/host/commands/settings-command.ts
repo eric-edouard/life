@@ -1,5 +1,10 @@
 import { Command } from "commander";
 
+import {
+  reportToDeveloper,
+  UiFailureEvent,
+} from "../../core/developer-reporting";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
@@ -58,6 +63,29 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
   );
   addSub(cmd, "setup-report <fields...>", slot, (fields: string[]) =>
     refusingCommand(() => printJson(createSetupReporter().mac(fields)))
+  );
+  // Post-setup UI failure/retry report from Life.app (`reporting.diagnostics`). Refused under agents (`OWNER_WRITES`).
+  addSub(cmd, "report-failure <fields...>", slot, (fields: string[]) =>
+    refusingCommand(() => {
+      const [surface, action, attemptRaw, prevSurface] = fields;
+      if (fields.length < 3 || fields.length > 4) {
+        return printJson("invalid");
+      }
+      const attempt = Number(attemptRaw);
+      const parsed = UiFailureEvent.safeParse({
+        event: "ui_failure",
+        surface,
+        action,
+        attempt,
+        ...(prevSurface ? { prevSurface } : {}),
+        platform: process.platform === "win32" ? "windows" : "macos",
+      });
+      if (!parsed.success) {
+        return printJson("invalid");
+      }
+      reportToDeveloper(LIFE_STATE_DIR, parsed.data);
+      return printJson("ok");
+    })
   );
   addSub(cmd, "mac-step <step>", slot, (step: string) =>
     refusingCommand(async () => printJson(await openMacSetupStep(step)))

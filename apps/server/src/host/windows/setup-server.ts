@@ -17,9 +17,14 @@ import claudeMark from "../../../../../assets/marks/providers/claude.svg" with {
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
 import { MIN, SECOND } from "../../core/clock";
+import {
+  reportToDeveloper,
+  UiFailureEvent,
+} from "../../core/developer-reporting";
 import { ENGINE_CHOICES } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { isObject, settings } from "../../core/settings";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
 import {
@@ -734,6 +739,7 @@ export function serveSetup(
       [
         "/run",
         "/event",
+        "/ui-failure",
         "/network/sign-in",
         "/overview/press",
         "/overview/import",
@@ -835,6 +841,21 @@ export function serveSetup(
       return reporter.step(isObject(asked) ? asked.step : undefined)
         ? new Response(undefined, { status: 204 })
         : text("not a setup step", 400);
+    })
+    // Post-setup UI failure/retry observation from the Windows overview page (`reporting.diagnostics`).
+    .post("/ui-failure", async (c) => {
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
+        return text("not our page", 403);
+      }
+      const asked: unknown = await c.req.json().catch(() => null);
+      const parsed = UiFailureEvent.safeParse(
+        isObject(asked) ? { ...asked, platform: "windows" } : null
+      );
+      if (!parsed.success) {
+        return text("not a ui failure", 400);
+      }
+      reportToDeveloper(LIFE_STATE_DIR, parsed.data);
+      return new Response(undefined, { status: 204 });
     })
     .route("/", overview.app)
     .notFound(() => text("not found", 404));
