@@ -9,7 +9,6 @@ export const PluginManifest = z.object({
   id: PluginId,
   name: z.string().min(1).max(80),
 });
-export type PluginManifest = z.infer<typeof PluginManifest>;
 
 /** Runtime module contract exported as `default` or `plugin` by a plugin's entry module. */
 export interface LifePlugin {

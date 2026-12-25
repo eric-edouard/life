@@ -29,7 +29,6 @@ export type {
   MessagingSignals,
   OpenRouterSpeed,
   PayWith,
-  PluginId,
   Settings,
   VoiceTranscriber,
 } from "./settings-schema";
@@ -42,7 +41,6 @@ export {
   OpenRouterSpeed,
   PayerRef,
   PayWith,
-  PluginId,
   ScopeKey,
   SERVICE_DEFAULTS,
   Settings,

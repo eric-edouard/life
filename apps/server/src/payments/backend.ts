@@ -40,17 +40,6 @@ export function registerPaymentsBackend(
   });
 }
 
-/** Unregisters a plugin payments backend (refuses built-in `"money"`). Returns whether an entry was removed. */
-export function unregisterPaymentsBackend(id: string): boolean {
-  if (id === BUILT_IN_MONEY) {
-    return false;
-  }
-  return backends.delete(id);
-}
-
-/** Registered payments backend ids. */
-export const paymentsBackendIds = (): readonly string[] => [...backends.keys()];
-
 /** The active backend, or undefined while payments are off or the configured id is not registered. */
 export const payments = (): PaymentsBackend | undefined => {
   const id = settings().payments?.backend;

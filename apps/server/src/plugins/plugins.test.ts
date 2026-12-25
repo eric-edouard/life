@@ -10,17 +10,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { setSettings, settings } from "../core/settings";
-import {
-  payments,
-  paymentsBackendIds,
-  registerPaymentsBackend,
-  unregisterPaymentsBackend,
-} from "../payments/backend";
+import { payments, registerPaymentsBackend } from "../payments/backend";
 import { money } from "../payments/money";
 import { loadPlugins } from "./loader";
 
 const createdDirs: string[] = [];
-const registeredIds: string[] = [];
 const originalPaymentsSetting = settings().payments;
 
 function makeTempDir(prefix = "life-plugins-"): string {
@@ -44,9 +38,6 @@ function writePlugin(
 }
 
 afterEach(() => {
-  for (const id of registeredIds.splice(0)) {
-    unregisterPaymentsBackend(id);
-  }
   setSettings({ payments: originalPaymentsSetting ?? null });
   for (const dir of createdDirs.splice(0)) {
     rmSync(dir, { force: true, recursive: true });
@@ -54,10 +45,7 @@ afterEach(() => {
 });
 
 describe("LifePlugin v1 & payments registry", () => {
-  test("built-in money backend is pre-registered and cannot be unregistered or overwritten", () => {
-    expect(paymentsBackendIds()).toContain("money");
-    expect(unregisterPaymentsBackend("money")).toBe(false);
-
+  test("built-in money backend is pre-registered and cannot be overwritten", () => {
     setSettings({ payments: { backend: "money" } });
     expect(payments()).toBe(money);
 
@@ -73,7 +61,6 @@ describe("LifePlugin v1 & payments registry", () => {
 
   test("loads an out-of-tree payments plugin, serves between/readSync, and sanitizes account via Payment schema", async () => {
     const root = makeTempDir();
-    registeredIds.push("acme-bank");
     writePlugin(
       root,
       "acme-bank",
@@ -116,7 +103,6 @@ export default {
 
     const result = await loadPlugins(root);
     expect(result).toEqual({ loaded: ["acme-bank"], skipped: [] });
-    expect(paymentsBackendIds()).toContain("acme-bank");
 
     setSettings({ payments: { backend: "acme-bank" } });
     const backend = payments();
@@ -137,7 +123,6 @@ export default {
 
   test("rejects malformed payment returned by plugin between() via Zod boundary wrapper", async () => {
     const root = makeTempDir();
-    registeredIds.push("bad-rows");
     writePlugin(
       root,
       "bad-rows",
@@ -256,6 +241,22 @@ export default {
       `throw new Error("boom during import");`
     );
 
+    // 7. Symlinked plugin folder
+    const outsidePlugin = makeTempDir("life-outside-plugin-");
+    writeFileSync(
+      join(outsidePlugin, "plugin.json"),
+      JSON.stringify({
+        entry: "index.mjs",
+        id: "symlink-dir",
+        name: "Symlink Dir",
+      })
+    );
+    writeFileSync(
+      join(outsidePlugin, "index.mjs"),
+      `export default { id: "symlink-dir", name: "Symlink Dir" };`
+    );
+    symlinkSync(outsidePlugin, join(root, "symlink-dir"));
+
     const result = await loadPlugins(root);
     expect(result.loaded).toEqual([]);
     const skippedByDir = new Map(result.skipped.map((s) => [s.dir, s.reason]));
@@ -264,10 +265,12 @@ export default {
       "money",
       "path-traversal",
       "spoof-dir",
+      "symlink-dir",
       "symlink-escape",
       "throws-on-load",
     ]);
     expect(skippedByDir.get("path-traversal")).toContain("escapes");
+    expect(skippedByDir.get("symlink-dir")).toContain("symlinked");
     expect(skippedByDir.get("symlink-escape")).toContain("escapes");
     expect(skippedByDir.get("spoof-dir")).toContain("does not match folder");
     expect(skippedByDir.get("money")).toContain("already registered");

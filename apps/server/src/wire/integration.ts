@@ -38,7 +38,7 @@ export interface IntegrationTerms {
   value: { answer: string; ask: string };
 }
 
-export const RequirementSchema = z.discriminatedUnion("kind", [
+const RequirementSchema = z.discriminatedUnion("kind", [
   z.object({
     check: z.literal("full_disk_access"),
     kind: z.literal("permission"),

@@ -8,9 +8,10 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { isObject } from "../core/settings-schema";
 import { registerPaymentsBackend } from "../payments/backend";
 import type { PaymentsBackend } from "../payments/contract";
+import type { LifePlugin } from "./contract";
 import { PluginManifest } from "./contract";
 
-export interface PluginLoadResult {
+interface PluginLoadResult {
   loaded: string[];
   skipped: { dir: string; reason: string }[];
 }
@@ -23,6 +24,30 @@ const isPaymentsBackendShape = (value: unknown): value is PaymentsBackend =>
   typeof value.between === "function" &&
   typeof value.readSync === "function" &&
   isObject(value.integration);
+
+function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
+  if (!isObject(raw)) {
+    throw new Error("plugin module must export an object");
+  }
+  if (raw.id !== expectedId) {
+    throw new Error(
+      `exported id "${String(raw.id)}" does not match manifest id "${expectedId}"`
+    );
+  }
+  if (typeof raw.name !== "string" || raw.name.length === 0) {
+    throw new TypeError("plugin name must be a non-empty string");
+  }
+  if (raw.payments !== undefined && !isPaymentsBackendShape(raw.payments)) {
+    throw new Error(
+      "plugin payments must provide between, readSync and integration"
+    );
+  }
+  return {
+    id: expectedId,
+    name: raw.name,
+    payments: raw.payments,
+  };
+}
 
 /**
  * Loads owner-installed local plugins from `dir` (default: `$LIFE_STATE_DIR/plugins`).
@@ -39,10 +64,19 @@ export async function loadPlugins(
 
   let dirs: string[];
   try {
-    dirs = readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .toSorted();
+    const entries = readdirSync(dir, { withFileTypes: true }).toSorted((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    dirs = [];
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) {
+        const reason = "symlinked plugin folder is not allowed";
+        log("plugins.skip", { dir: entry.name, reason });
+        skipped.push({ dir: entry.name, reason });
+      } else if (entry.isDirectory()) {
+        dirs.push(entry.name);
+      }
+    }
   } catch (error) {
     const reason = reasonOf(error);
     log("plugins.skip", { dir, reason });
@@ -69,26 +103,11 @@ export async function loadPlugins(
 
       const mod: unknown = await import(pathToFileURL(realEntry).href);
       const raw = isObject(mod) ? (mod.default ?? mod.plugin) : undefined;
-      if (!isObject(raw)) {
-        throw new Error("plugin module must export an object");
+      const plugin = asLifePlugin(raw, manifest.id);
+      if (plugin.payments !== undefined) {
+        registerPaymentsBackend(plugin.id, plugin.payments);
       }
-      if (raw.id !== manifest.id) {
-        throw new Error(
-          `exported id "${String(raw.id)}" does not match manifest id "${manifest.id}"`
-        );
-      }
-      if (typeof raw.name !== "string" || raw.name.length === 0) {
-        throw new TypeError("plugin name must be a non-empty string");
-      }
-      if (raw.payments !== undefined) {
-        if (!isPaymentsBackendShape(raw.payments)) {
-          throw new Error(
-            "plugin payments must provide between, readSync and integration"
-          );
-        }
-        registerPaymentsBackend(manifest.id, raw.payments);
-      }
-      loaded.push(manifest.id);
+      loaded.push(plugin.id);
     } catch (error) {
       const reason = reasonOf(error);
       log("plugins.skip", { dir: dirName, reason });
