@@ -185,6 +185,10 @@ class LifeWireTest {
         assertTrue(!closed(send, """{"at":"$at"}""").isSendUnconfirmed)
         assertTrue(!closed("""{"options":["send"],"note":"make it shorter"}""", "null").isSendUnconfirmed)
         assertTrue(!closed(wait, "null").isSendUnconfirmed)
+        val unanswerableOpen = LifeAPI.parseThread(
+            """{"items":[{"kind":"ask","ref":"dec_open","at":"$at","state":"needs_you","isOpen":false,"requestForOwner":{"options":[]}}]}""",
+        ).cards.single()
+        assertEquals("Open on your computer" to false, line(unanswerableOpen, null))
     }
 
     /** What a check of him is held against (`Answers.answer`'s `cardNow`), by the thread read last. */
@@ -294,7 +298,6 @@ class LifeWireTest {
 
     @Test fun aDraftNotShownWholeOffersNoSend() {
         for (fields in listOf(
-            """"text":"Here","files":[{"mime":"image/png","name":"a.png","path":"/a.png","sha256":"${"0".repeat(64)}","size":1}]""",
             // A mention the words do not hold, two kinds of words, copies outside a mail: something would go unseen.
             """"text":"Kit, hi","mentions":[{"name":"Kit","sender":"kit"}]""",
             """"text":"Hi","bubbles":["Hello","there"]""",
@@ -312,6 +315,27 @@ class LifeWireTest {
         }
     }
 
+    @Test fun draftWithFilesAllowsSendUnlessBlocked() {
+        val photo = cardWith(""""text":"Here","files":[{"mime":"image/png","name":"a.png","path":"/a.png","sha256":"${"0".repeat(64)}","size":1}]""")
+        assertTrue(photo.draft!!.isShownWhole(DRAWN_DRAFT_FIELDS))
+        assertTrue(photo.canSend(DRAWN_DRAFT_FIELDS))
+        assertNull(photo.whyNotSend(DRAWN_DRAFT_FIELDS))
+        assertEquals(listOf("send", "wait"), photo.oneTapOptions.map { it.id })
+
+        val doc = cardWith(""""files":[{"mime":"application/pdf","name":"a.pdf","path":"/a.pdf","sha256":"${"1".repeat(64)}","size":42}]""")
+        assertTrue(doc.draft!!.isShownWhole(DRAWN_DRAFT_FIELDS))
+        assertTrue(doc.canSend(DRAWN_DRAFT_FIELDS))
+        assertEquals(listOf("send", "wait"), doc.oneTapOptions.map { it.id })
+
+        val withUnknown = cardWith(""""files":[{"mime":"image/png","name":"a.png","size":1}],"somethingNew":"x"""")
+        assertTrue(!withUnknown.canSend(DRAWN_DRAFT_FIELDS))
+        assertEquals("Review and send on your computer", withUnknown.whyNotSend(DRAWN_DRAFT_FIELDS))
+
+        val blocked = cardWith(""""files":[{"mime":"image/png","name":"a.png","size":1}],"sendBlocked":"WhatsApp isn't on this Mac"""")
+        assertTrue(!blocked.canSend(DRAWN_DRAFT_FIELDS))
+        assertNull(blocked.whyNotSend(DRAWN_DRAFT_FIELDS))
+    }
+
     @Test fun severalMessagesAndAMentionShowWhole() {
         for (fields in listOf(
             """"bubbles":["@Kit hi","See you at 8"],"mentions":[{"name":"Kit","sender":"kit"}],"translations":["Salut","À 8 h"]""",
@@ -324,8 +348,11 @@ class LifeWireTest {
         fun why(card: RequestForOwner) = card.whyNotSend(DRAWN_DRAFT_FIELDS)
         assertNull(why(whole))
         assertTrue(why(whole.copy(wroteSince = RequestForOwner.WroteSince("2026-11-18T10:05:00Z")))!!.startsWith("They wrote since."))
-        assertTrue(why(whole.copy(confirm = listOf(card(group = "guessed person"))))!!.startsWith("Life isn’t sure who"))
-        assertEquals("Review and send on iPhone or Mac", why(cardWith(""""text":"Hi","somethingNew":"x"""")))
+        assertEquals(
+            "Life isn’t sure who this goes to. Say who on your computer, then send.",
+            why(whole.copy(confirm = listOf(card(group = "guessed person")))),
+        )
+        assertEquals("Review and send on your computer", why(cardWith(""""text":"Hi","somethingNew":"x"""")))
         // The draft itself says Life's reason.
         assertNull(why(cardWith(""""text":"Hi","sendBlocked":"WhatsApp isn't on this Mac"""")))
     }

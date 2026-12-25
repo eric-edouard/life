@@ -368,7 +368,7 @@ fun RequestCard(
         } else if (hasLoadingProof) {
             Line(CardLine("Loading attached files…"))
         } else if (!hasUnavailableProof && !card.multiSelect && card.options.size > oneTap.size + handledForms) {
-            Line(CardLine("More answers on your iPhone or Mac"))
+            Line(CardLine("More answers on your computer"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val tap = { option: Option ->

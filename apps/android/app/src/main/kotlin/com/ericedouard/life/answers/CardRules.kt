@@ -115,14 +115,14 @@ fun RequestForOwner.whyNotSend(
     if (draft?.sendBlocked != null) return null
     if (isRedoing) return "Life is changing it. Send waits for the new words."
     if (wroteSince != null) return "They wrote since. Life is redrafting it, and Send waits."
-    if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on iPhone or Mac, then send."
+    if (isRecipientGuessed) return "Life isn’t sure who this goes to. Say who on your computer, then send."
     options.firstOrNull { it.outgoing && requiresProofReview(it) }?.let { sendOption ->
         unavailableProofReason(sendOption.id, failedReviewFileIDs)?.let { return it }
         if (loadedReviewFileIDs == null || isProofBlocked(sendOption, failedReviewFileIDs, loadedReviewFileIDs)) {
             return "Loading attached files…"
         }
     }
-    return "Review and send on iPhone or Mac"
+    return "Review and send on your computer"
 }
 
 fun RequestForOwner.picked(request: AnswerRequest): List<Option> = options.filter { it.id in request.options }

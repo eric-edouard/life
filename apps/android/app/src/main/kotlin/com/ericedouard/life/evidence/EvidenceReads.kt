@@ -28,7 +28,7 @@ class EvidenceReads(private val api: () -> LifeAPI?) {
                     }
                     null -> {
                         visuals.remove(ref)
-                        words[ref] = "This isn’t shown on Android yet. Open it on your iPhone or Mac."
+                        words[ref] = "This isn’t shown on Android yet. Open it on your computer."
                     }
                 }
             }

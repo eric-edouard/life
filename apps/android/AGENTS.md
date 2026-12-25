@@ -163,8 +163,8 @@ more case of `pageOf` (`App.kt`).
   `MainActivity`, one at a time, each hearing only its own end. What passed counts for the card he tapped alone: `Answers` looks at the
   card as it stands (`cardNow`) before it sends. Unlocking his computer has no key yet, so no option that `unlocksHost` is offered.
 - A send is offered only when the screen draws every field that goes out, verbatim (`DRAWN_DRAFT_FIELDS`, beside
-  `DraftBlock`): a draft holding any other (files, a field added later) says "Review and send
-  on iPhone or Mac". Add a field there only with its drawing. Whom an `@name` notifies is not drawn apart: Life refuses a name that is
+  `DraftBlock`): a draft holding any other (a field added later) says "Review and send
+  on your computer". Add a field there only with its drawing. Whom an `@name` notifies is not drawn apart: Life refuses a name that is
   not theirs as the card is asked (`mentionProblemOf`).
 - Both pairings live in app-private preferences, sealed by a Keystore key (`PairingStore`, `Kept`, no backup). Life's has a pairing id new on
   each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
