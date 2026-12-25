@@ -459,7 +459,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
   const { answerSubmittedRequest } =
     await import("../../memory/needs-owner/answer-submitted-request");
   const { recordDelivered } =
-    await import("../../memory/owner-requests/owner-request-delivery");
+    await import("../../memory/owner-requests/record-delivered");
   const { submitAgentRequest } =
     await import("../owner-requests/owner-request-asks");
   setSettings({ budget: { monthlyUsd: 100 } });
