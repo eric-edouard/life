@@ -952,6 +952,79 @@ describe("hey-life-verified: heard on this computer", () => {
     });
   }
 
+  for (const check of ["wake", "everything"] as const) {
+    it(`recovers an owner greeting under ${check} with a mandatory send hold`, async () => {
+      const heard = heardOf(
+        [turn("0", 0, 4)],
+        said(0, "Hey, light, send the note")
+      );
+      const { answer } = await run(
+        heard,
+        () => HIS,
+        ({ db }) => setSwitches(db, { heyLifeCheck: check })
+      );
+      expect(answer).toEqual({
+        text: "Hey, Life, send the note",
+        isPartlyUnconfirmed: true,
+      });
+    });
+  }
+
+  for (const words of [
+    "Hey like",
+    "Hey likely call home",
+    "We like that song",
+    "Wait hey like call home",
+    "Hey Luke call home",
+  ]) {
+    it(`does not recover ${words}`, async () => {
+      const { answer, speech } = await run(
+        heardOf([turn("0", 0, 5)], said(0, words)),
+        () => HIS
+      );
+      expect(answer).toEqual({ why: "no_wake" });
+      expect(speech.ranges).toEqual([]);
+    });
+  }
+
+  it("keeps a late or paused sound-alike out of the phone wake", async () => {
+    for (const words of [
+      said(1.5, "Hey like call home"),
+      [...said(0, "Hey"), ...said(2, "like call home")],
+    ]) {
+      const { answer } = await run(
+        heardOf([turn("0", 0, 5)], words),
+        () => HIS
+      );
+      expect(answer).toEqual({ why: "no_wake" });
+    }
+  });
+
+  it("never borrows a later owner sample for a sound-alike or joins it across speakers", async () => {
+    for (const turns of [
+      [turn("0", 0, 1), turn("0", 1.1, 5)],
+      [turn("0", 0, 0.4), turn("1", 0.5, 5)],
+      [turn("0", 0, 5), turn("1", 0.4, 1)],
+    ]) {
+      const { answer } = await run(
+        heardOf(turns, said(0, "Hey like call home now")),
+        () => HIS
+      );
+      expect(answer).toEqual({ why: "no_wake" });
+    }
+  });
+
+  it("refuses a guest greeting even when the owner speaks next", async () => {
+    const { answer } = await run(
+      heardOf(
+        [turn("0", 0, 2), turn("1", 2.5, 5)],
+        [...said(0, "Hey like call home"), ...said(2.5, "yes please")]
+      ),
+      ([from]) => (from < 2 ? CLARA : HIS)
+    );
+    expect("why" in answer).toBe(true);
+  });
+
   it("asks no voice of the identity service when the transcript already fails", async () => {
     const { answer, speech } = await run(
       heardOf([turn("0", 0, 4)], said(0, "hey live add test oat")),

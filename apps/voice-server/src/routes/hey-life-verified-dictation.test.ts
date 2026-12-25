@@ -271,6 +271,26 @@ describe("Hey Life verified words: the route", (): void => {
     });
   });
 
+  it("requires a hold-capable phone for an owner wake heard as a sound-alike", async () => {
+    await world(async (env, speech, services) => {
+      enrolHim(env);
+      speech.heard.words = ["Hey,", "like,", "when", "is", "lunch?"].map(
+        (word, i) => spokenWord(i * 0.5, word)
+      );
+      expect(await (await postVerified(services)).json()).toEqual({
+        text: null,
+        why: "unsure_voice",
+      });
+      const response = await postVerified(services, {
+        partlyUnconfirmed: true,
+      });
+      expect(await response.json()).toEqual({
+        isPartlyUnconfirmed: true,
+        text: "Hey, Life, when is lunch?",
+      });
+    });
+  });
+
   it("refuses partly-unconfirmed words unless the client opts in with partlyUnconfirmed=1", async (): Promise<void> => {
     await world(async (env, speech, services): Promise<void> => {
       enrolHim(env);

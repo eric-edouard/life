@@ -94,7 +94,9 @@ const HEY_LIFE_VERIFIED_DESCRIPTION =
   "Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI. Under " +
   '`heyLifeCheck` = `wake` (the default), `text` starts at the first "Hey Life" whose voice is confirmed his ' +
   "(clean >=1.5 s stretch of its turn, or a later turn of the same speaker label), cuts clearly non-owner speakers " +
-  "after it, and sets `isPartlyUnconfirmed: true` when any kept word is not in a turn confirmed his. Under " +
+  "after it, and sets `isPartlyUnconfirmed: true` when any kept word is not in a turn confirmed his. " +
+  "In either mode, a phone wake recovered from a close opening sound-alike requires its own confirmed turn and " +
+  "always sets `isPartlyUnconfirmed: true` so outgoing messages wait for a tap. Under " +
   "`everything` (and for continuations), every kept word must be in a clean >=1.5 s turn confirmed his, and an " +
   "unsure or too short post-wake turn gives none; else `text` is null with `why`, and the pendant's ask stays his " +
   "ask. Nothing is kept: the server logs a reason, counts and times, never words. Device token only.";
