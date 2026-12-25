@@ -25,15 +25,14 @@ import {
   INSTRUCTIONS,
   OwnerInstruction,
 } from "../../memory/matters/instructions";
-import { readCardActs } from "../../memory/owner-requests/requests-for-owner";
 import type { CardActRow } from "../../memory/owner-requests/requests-for-owner";
+import { readCardActs } from "../../memory/owner-requests/requests-for-owner";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,
   LEDGER,
 } from "../../memory/store/memory-paths";
-import { turnsWithDeletedTwin } from "../../memory/units/twin-deletions";
-import { clip } from "../../memory/units/units";
+import { clip, turnsWithDeletedTwin } from "../../memory/units/units";
 import { AppointmentEvent } from "../../records/appointment-event";
 import { Correction } from "../../records/correction";
 import { isListed, LedgerEntry, stands } from "../../records/ledger-entry";

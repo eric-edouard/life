@@ -2,11 +2,11 @@ import { DAY } from "../../core/clock";
 import {
   isCitedOnlyByFrozen,
   latestReading,
-} from "../../memory/corrections/status-folds";
+} from "../../memory/corrections/corrections";
 import { readObservationsForUnits } from "../../memory/index/memory-reads";
 import { readObservationsNewSince } from "../../memory/index/observations-new-since";
-import { placed } from "../../memory/pages/page-format";
-import { forReaders } from "../../memory/pages/status-inputs";
+import { placed } from "../../memory/pages/pages";
+import { forReaders } from "../../memory/pages/situation-reads";
 import { pagedNow } from "../../memory/people/closeness";
 import { peopleReadsOf } from "../../memory/people/people-reads";
 import { readPeople } from "../../memory/people/read-people";

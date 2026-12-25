@@ -38,3 +38,6 @@ export const readOwnerLanguages = () => readOwnerEntry()?.languages;
 // ponytail: English when the setting names a language with no code; a picker that stores codes would end the guess.
 export const readTranslateInto = () =>
   languageCodeOf(settings().memoryLanguage) ?? "en";
+
+export type { Readability, ReadabilityOf } from "./message-readability";
+export { isForeignChat, loadReadability } from "./message-readability";

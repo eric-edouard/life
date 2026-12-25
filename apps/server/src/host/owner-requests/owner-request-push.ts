@@ -29,7 +29,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import type { NetworkIdentity } from "../../memory/people/network-identity";
 import { withNetworkIdentity } from "../../memory/people/network-identity";
 import { readPeople } from "../../memory/people/read-people";
-import { requestSubjectOf } from "../../memory/people/voice-guesses";
+import { requestSubjectOf } from "../../memory/people/voice-naming";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked } from "../../memory/store/memory-lock";
 import { CORRECTIONS, MEMORY } from "../../memory/store/memory-paths";

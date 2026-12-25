@@ -1,6 +1,9 @@
 import { tiesNow } from "../../memory/identity/ties";
-import { readMentions } from "../../memory/people/mentions";
-import { placementOf, readPeople } from "../../memory/people/read-people";
+import {
+  placementOf,
+  readMentions,
+  readPeople,
+} from "../../memory/people/read-people";
 
 /** The kept mention counts and how they were placed, shared without a terminal context. */
 export const readMentionSummary = async () => {

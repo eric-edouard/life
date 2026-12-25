@@ -22,9 +22,9 @@ import {
   time,
 } from "../../memory/time/zone-store";
 import { when } from "../../memory/time/zone-time";
-import { LIFE_MAIL } from "../../memory/units/life-mail";
 import type { describeFiles } from "../../memory/units/message-files";
 import { enabledSources, listening } from "../../memory/units/sources";
+import { LIFE_MAIL } from "../../memory/units/units";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine } from "../../records/ledger-entry";
 import type { Card } from "../health/card";

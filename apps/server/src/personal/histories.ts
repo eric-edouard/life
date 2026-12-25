@@ -52,8 +52,7 @@ import {
   prepareChangedPeriods,
 } from "../memory/units/period-writer";
 import { foundQuotes } from "../memory/units/quote-check";
-import { dayUnitId } from "../memory/units/unit-ids";
-import { clip } from "../memory/units/units";
+import { clip, dayUnitId } from "../memory/units/units";
 import { callCharsOf } from "../models/llm";
 import { IN_PERSON } from "../models/prompt-parts";
 import { QUOTE_CHARS } from "../records/fields";

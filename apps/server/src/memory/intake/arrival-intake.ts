@@ -79,3 +79,6 @@ export const readRecentVoice = (
       ),
     };
   }, readStore);
+
+export { HOME_ARRIVAL, readHomeArrival } from "./arrival-home";
+export { nameVoicesOnArrival } from "./voice-naming-on-arrival";

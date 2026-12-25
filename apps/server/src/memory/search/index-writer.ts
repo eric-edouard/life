@@ -787,3 +787,5 @@ export async function reindex(path = INDEX) {
     db.close(true);
   }
 }
+
+export { embedNew, embedderNow } from "./vectors";

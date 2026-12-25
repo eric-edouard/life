@@ -5,10 +5,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
-import {
-  adminCommandProblemOf,
-  readAdminUses,
-} from "../../memory/asks/admin-command";
+import { adminCommandProblemOf, readAdminUses } from "../../memory/asks/access";
 import { adminNeedOf } from "../../memory/asks/needs";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";

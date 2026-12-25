@@ -11,7 +11,7 @@ import {
   readChatPictureIndex,
   readHandlePictureIndex,
 } from "../../memory/identity/party";
-import { HOME_ARRIVAL } from "../../memory/intake/arrival-home";
+import { HOME_ARRIVAL } from "../../memory/intake/arrival-intake";
 import {
   eventIdsOf,
   OWNER_REQUESTS,

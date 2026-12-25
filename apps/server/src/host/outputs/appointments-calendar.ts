@@ -19,8 +19,12 @@ import {
   readPreferences,
   settings,
 } from "../../core/settings";
+import type { Planned } from "../../memory/appointments/appointments";
 import {
+  isAhead,
   isAppointmentEvent,
+  isArrival,
+  plannedOf,
   readAppointmentCalendar,
   readAppointmentEvents,
   readCalendarArrivals,
@@ -48,12 +52,6 @@ import {
   mapLinksOf,
   reconcile,
 } from "../../memory/appointments/calendar-events";
-import type { Planned } from "../../memory/appointments/planned-appointments";
-import {
-  isAhead,
-  isArrival,
-  plannedOf,
-} from "../../memory/appointments/planned-appointments";
 import { isChatMessageTouched } from "../../memory/corrections/chat-deletions";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";

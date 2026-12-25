@@ -1,6 +1,6 @@
 import { digest } from "../../core/hash";
 import { readAppended } from "../../core/jsonl";
-import { normalize } from "../../memory/identity/unit-names";
+import { normalize } from "../../memory/identity/party";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { LedgerEntry, stands } from "../../records/ledger-entry";
 import type { Snapshot } from "../../todo-list/backend";

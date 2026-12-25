@@ -20,19 +20,17 @@ import {
 } from "../../memory/corrections/chat-deletions";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import {
-  baseLanguageOf,
-  readOwnerLanguages,
-  readTranslateInto,
-} from "../../memory/identity/languages";
 import type {
   Readability,
   ReadabilityOf,
-} from "../../memory/identity/message-readability";
+} from "../../memory/identity/languages";
 import {
+  baseLanguageOf,
   isForeignChat,
   loadReadability,
-} from "../../memory/identity/message-readability";
+  readOwnerLanguages,
+  readTranslateInto,
+} from "../../memory/identity/languages";
 import { openProjection } from "../../memory/store/projection";
 import type { ChatMessage, MessageTranslation } from "../../wire/chat-message";
 import { voiceNoteOf } from "../../wire/chat-message";

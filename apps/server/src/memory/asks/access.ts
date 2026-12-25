@@ -70,3 +70,6 @@ export const accessLineOf = (
         `${i + 1}. ${step.text}${step.status && step.status !== "missing" ? ` (${step.status})` : ""}`
     )
     .join("\n");
+
+export { adminCommandProblemOf, readAdminUses } from "./admin-command";
+export { canSignInNow } from "./sign-in-ready";

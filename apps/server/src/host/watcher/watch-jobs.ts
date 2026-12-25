@@ -6,8 +6,11 @@ import { isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { sweepSendFiles } from "../../memory/owner-requests/requests-for-owner";
 import { writePersonPictures } from "../../memory/people/person-pictures";
-import { readSearchedTexts } from "../../memory/search/index-writer";
-import { embedderNow, embedNew } from "../../memory/search/vectors";
+import {
+  embedNew,
+  embedderNow,
+  readSearchedTexts,
+} from "../../memory/search/index-writer";
 import { processingSince } from "../../memory/store/memory-lock";
 import { readySources, SOURCES } from "../../memory/units/sources";
 import { isModelProviderReachable } from "../../models/llm";

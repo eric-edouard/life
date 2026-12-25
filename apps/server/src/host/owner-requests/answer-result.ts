@@ -9,18 +9,18 @@ import { readAccessStatuses } from "../../memory/asks/access";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import { readMatterBookAndRecords } from "../../memory/matters/matters";
 import type {
+  EndByHisWord,
   OwnerAnswer,
   StartAgent,
 } from "../../memory/needs-owner/answer-owner-request";
 import {
-  answerRequestForOwner,
   LATER,
+  answerRequestForOwner,
   liftLaterOf,
+  resolveOptionClosureOf,
 } from "../../memory/needs-owner/answer-owner-request";
-import type { EndByHisWord } from "../../memory/needs-owner/answer-submitted-request";
 import type { BubbleEdit } from "../../memory/needs-owner/hand-edit";
 import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
-import { resolveOptionClosureOf } from "../../memory/needs-owner/owner-request-context";
 import { askRevision } from "../../memory/needs-owner/owner-request-revision";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
 import { readVersionClosures } from "../../memory/needs-owner/submitted-request-version-reads";
