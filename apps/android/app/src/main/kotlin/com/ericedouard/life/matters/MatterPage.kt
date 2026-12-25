@@ -56,6 +56,8 @@ import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.Matter
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.settings.AreYouSure
+import com.ericedouard.life.settings.HiddenInLifeTarget
+import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -97,6 +99,16 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                 val now = Instant.now()
                 val hasDraft = matter?.requestsForOwner.orEmpty().any { app.thread.page?.card(it.ref)?.draft != null }
                 Head(matter, name, hasDraft, clock, now)
+                if (name != null) {
+                    val isHidden = app.hiddenInLife?.matterIDs?.contains(id) == true
+                    SettingsRow(
+                        if (isHidden) "Show in Life" else "Hide in Life",
+                        if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+                    ) {
+                        val target = HiddenInLifeTarget.Matter(id, name)
+                        if (isHidden) app.showInLife(target) else app.hideInLife(target)
+                    }
+                }
                 problem?.let {
                     QuietNote(it)
                     Pill("Try again", primary = false) { attempt++ }

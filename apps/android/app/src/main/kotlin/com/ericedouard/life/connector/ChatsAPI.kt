@@ -17,6 +17,7 @@ import java.util.Base64
  * or the one after `before`. `held` itself when Life says nothing changed since. */
 suspend fun LifeAPI.readChatList(
     isArchived: Boolean, isByPerson: Boolean, sources: List<String>? = null, before: String? = null, held: ChatList? = null,
+    includeHidden: Boolean = false,
 ): ChatList {
     val text = call("read_chat_list", buildJsonObject {
         if (isArchived) put("archived", true)
@@ -24,6 +25,7 @@ suspend fun LifeAPI.readChatList(
         sources?.let { put("sources", JsonArray(it.map(::JsonPrimitive))) }
         before?.let { put("before", it) }
         held?.let { put("ifNot", it.version) }
+        if (includeHidden) put("includeHidden", true)
     })
     return withContext(Dispatchers.Default) {
         failingAsLifeError {
@@ -145,6 +147,7 @@ const val PICTURES_AT_ONCE = 64
     /** His own marks, kept by Life alone. `mutedUntil`: an instant, or `always`. `notify`: `on`, `quiet`, `off`, or null: the default. */
     @Serializable data class Marks(
         val pinned: Int? = null, val mutedUntil: String? = null, val markedUnread: Boolean = false, val archived: Boolean = false, val notify: String? = null,
+        val hiddenInLife: Boolean = false,
     )
 
     @Serializable data class Newest(val id: String, val at: WireInstant)

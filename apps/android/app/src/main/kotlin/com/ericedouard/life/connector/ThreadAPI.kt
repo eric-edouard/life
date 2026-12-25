@@ -22,14 +22,16 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /** A page of his thread as Life wrote it, for a phone that keeps it: the newest, or the one before `before`. */
-suspend fun LifeAPI.readLifeConversationText(before: HistoryCursor? = null): String =
+suspend fun LifeAPI.readLifeConversationText(before: HistoryCursor? = null, includeHidden: Boolean = false): String =
     call("read_life_conversation", buildJsonObject {
         before?.let { put("before", it.before) }
         before?.beforeId?.let { put("beforeId", it) }
+        if (includeHidden) put("includeHidden", true)
     })
 
 /** The newest page of his thread. */
-suspend fun LifeAPI.readLifeConversation(): ThreadPage = LifeAPI.parseThread(readLifeConversationText())
+suspend fun LifeAPI.readLifeConversation(includeHidden: Boolean = false): ThreadPage =
+    LifeAPI.parseThread(readLifeConversationText(includeHidden = includeHidden))
 
 fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError {
     val root = wireJson.parseToJsonElement(text).jsonObject

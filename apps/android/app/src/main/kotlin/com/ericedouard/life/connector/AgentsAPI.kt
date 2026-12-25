@@ -24,8 +24,10 @@ suspend fun LifeAPI.readRegisteredAgents(held: RegisteredAgents? = null): Regist
 }
 
 /** What they are on now (`read_agent_work`). */
-suspend fun LifeAPI.readAgentWork(): AgentWork {
-    val text = call("read_agent_work")
+suspend fun LifeAPI.readAgentWork(includeHidden: Boolean = false): AgentWork {
+    val text = call("read_agent_work", buildJsonObject {
+        if (includeHidden) put("includeHidden", true)
+    })
     return failingAsLifeError { LifeAPI.json.decodeFromString<AgentWork>(text) }
 }
 

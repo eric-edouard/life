@@ -40,6 +40,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, PrivacyPage.ConnectedApps.title, "What can reach Life?", SettingsAsk.of(SettingsArea.Privacy)) { ConnectedAppsRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.AboutYou) ->
         SettingsFrame(app, PrivacyPage.AboutYou.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { AboutYouRows(app, it) }
+    SettingsPath.Privacy(PrivacyPage.Hidden) -> HiddenInLifeContent(app)
     SettingsPath.Privacy(PrivacyPage.Diagnostics) ->
         SettingsFrame(app, PrivacyPage.Diagnostics.title, "What can Life’s developer see?", SettingsAsk.of(SettingsArea.Privacy)) { DiagnosticsRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.Receipts) -> ReadReceiptsContent(app)
@@ -78,6 +79,7 @@ private val PrivacyPage.title
     get() = when (this) {
         PrivacyPage.Sources -> "Data sources"
         PrivacyPage.AboutYou -> "About you"
+        PrivacyPage.Hidden -> "Hidden"
         PrivacyPage.ConnectedApps -> "Connected apps"
         PrivacyPage.Receipts -> "Read receipts and typing"
         PrivacyPage.Diagnostics -> "Usage and diagnostics"
@@ -125,6 +127,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             PrivacyPage.entries.forEach {
                 val line = when (it) {
                     PrivacyPage.Sources -> sourcesLine(view, model)
+                    PrivacyPage.Hidden -> "People, chats, and matters"
                     PrivacyPage.ConnectedApps -> connectedAppsLine(view.pairedApps)
                     else -> null
                 }

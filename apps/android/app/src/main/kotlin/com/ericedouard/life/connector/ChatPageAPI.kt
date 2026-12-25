@@ -24,13 +24,16 @@ data class ChatTarget(val chat: String? = null, val person: String? = null)
 val ChatRow.target: ChatTarget? get() = ref?.let { ChatTarget(chat = it) } ?: person?.let { ChatTarget(person = it) }
 
 /** A page of a chat (`read_messaging_chat_page`): its newest messages, or those `before` or `after` a cursor, or `around` a message. */
-suspend fun LifeAPI.readChatPage(target: ChatTarget, before: String? = null, after: String? = null, around: String? = null): ChatPageRead {
+suspend fun LifeAPI.readChatPage(
+    target: ChatTarget, before: String? = null, after: String? = null, around: String? = null, includeHidden: Boolean = false,
+): ChatPageRead {
     val text = call("read_messaging_chat_page", buildJsonObject {
         target.chat?.let { put("chat", it) }
         target.person?.let { put("person", it) }
         before?.let { put("before", it) }
         after?.let { put("after", it) }
         around?.let { put("around", it) }
+        if (includeHidden) put("includeHidden", true)
     })
     return failingAsLifeError { LifeAPI.json.decodeFromString<WireChatPage>(text).read() }
 }
@@ -218,7 +221,7 @@ data class ChatPageDraft(
     )
 
     /** A 1:1's person, and how drafts for them notify in every chat: his pick. */
-    @Serializable data class PersonNotify(val person: String, val notify: String? = null)
+    @Serializable data class PersonNotify(val person: String, val notify: String? = null, val hiddenInLife: Boolean? = null)
 
     val chats: List<String> get() = merged?.map { it.ref } ?: listOfNotNull(ref)
 

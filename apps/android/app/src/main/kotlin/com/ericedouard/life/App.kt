@@ -22,10 +22,12 @@ import com.ericedouard.life.cards.AppointmentPage
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.cardToAnswer
+import com.ericedouard.life.connector.ChatMarksChange
 import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.connector.changeHiddenInLife
 import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
 import com.ericedouard.life.connector.readNextCalendarEvent
@@ -55,6 +57,9 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.settings.HiddenInLife
+import com.ericedouard.life.settings.HiddenInLifeTarget
+import com.ericedouard.life.settings.HiddenRevealController
 import com.ericedouard.life.settings.LookChanges
 import com.ericedouard.life.settings.NetworkSignIn
 import com.ericedouard.life.settings.PairPage
@@ -62,6 +67,7 @@ import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.SettingsPlace
 import com.ericedouard.life.settings.SleptComputer
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.share.Shared
@@ -110,6 +116,9 @@ class App(application: Application) : AndroidViewModel(application) {
         get() = getApplication<Application>().getSystemService(AccessibilityManager::class.java)
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
+    val hidden: HiddenRevealController = HiddenRevealController(onPurge = ::purgeHiddenCaches)
+    val hiddenInLife: HiddenInLife? get() = store.settingsModel.view?.hiddenInLife
+
     val thread = ThreadModel(
         store::api,
         store.answers,
@@ -121,6 +130,8 @@ class App(application: Application) : AndroidViewModel(application) {
             store.pairing.load()?.pairingId == pairingId &&
                 store.settingsModel.refresh()?.let { it.readFrom == pairingId } == true
         },
+        showsHiddenInLife = { hidden.showsHiddenInLife },
+        hiddenEpoch = { hidden.epoch },
     ) { pairingId, page ->
         val now = System.currentTimeMillis()
         lastHomeThreadRead.value = Triple(pairingId, page, now)
@@ -249,6 +260,9 @@ class App(application: Application) : AndroidViewModel(application) {
         discards.endAll()
         thread.wentToBackground()
         tray.left()
+        if (hidden.resetForBackground()) {
+            pages.closeAll(Tab.Life)
+        }
     }
 
     /** What a failed ask needs, on his computer: its page of AI accounts. */
@@ -267,7 +281,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api)
-    val people = People(store::api)
+    val people = People(store::api, showsHiddenInLife = { hidden.showsHiddenInLife }, hiddenEpoch = { hidden.epoch })
     val matters = Matters(store::api, viewModelScope)
     val chats = Chats(
         store::api,
@@ -276,6 +290,8 @@ class App(application: Application) : AndroidViewModel(application) {
         cache = store.reads,
         unsureUnsendsFile = File(application.filesDir, "unsure-unsends.json"),
         unsureForwardsFile = File(application.filesDir, "unsure-forwards.json"),
+        showsHiddenInLife = { hidden.showsHiddenInLife },
+        hiddenEpoch = { hidden.epoch },
         sendDoor = object : ChatSendDoor {
             override suspend fun askAndSend(
                 card: OwnerComposedMessage,
@@ -318,7 +334,19 @@ class App(application: Application) : AndroidViewModel(application) {
 
     init {
         store.showInFront = showInFront
+        store.showsHiddenInLife = { hidden.showsHiddenInLife }
+        store.hiddenEpoch = { hidden.epoch }
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
+        // Leaving Settings automatically ends temporary "Show hidden" reveal and purges caches (#5468).
+        viewModelScope.launch {
+            var wasInSettings = false
+            snapshotFlow { pages.stack(Tab.Life).any { it.page is SettingsPlace } }.collect { isInSettings ->
+                if (wasInSettings && !isInSettings && hidden.onLeftSettings()) {
+                    refreshAfterVisibilityChange()
+                }
+                wasInSettings = isInSettings
+            }
+        }
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
@@ -567,6 +595,64 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         toasts.post(Toast("Draft discarded", action = undo), about, Discards.UNDO_MILLIS)
         if (pages.top.page == CardPage(card.ref)) pages.back()
+    }
+
+    /** Toggles temporary "Show hidden for now" inside `Settings > Privacy > Hidden` (#5468). */
+    suspend fun setShowsHiddenInLife(show: Boolean) {
+        if (!hidden.setRevealing(show)) return
+        store.settingsModel.refresh()
+        refreshAfterVisibilityChange()
+    }
+
+    /** Hides a person, chat, or matter in Life with Undo toast (#5468). */
+    fun hideInLife(target: HiddenInLifeTarget) {
+        viewModelScope.launch {
+            val api = store.api() ?: return@launch toasts.say("Life isn’t reachable right now.")
+            try {
+                api.changeHiddenInLife(ChatMarksChange(target.scope, hiddenInLife = true))
+                store.settingsModel.refresh()
+                hidden.afterHide()
+                refreshAfterVisibilityChange()
+                toasts.post(Toast("Hidden in Life", action = Toast.Action("Undo") { showInLife(target, showToast = false) }))
+            } catch (e: LifeError) {
+                toasts.post(Toast("Couldn’t hide in Life", detail = e.reason, tone = Toast.Tone.Problem))
+            }
+        }
+    }
+
+    /** Restores visibility of a hidden person, chat, or matter in Life (#5468). */
+    fun showInLife(target: HiddenInLifeTarget, showToast: Boolean = true) {
+        viewModelScope.launch {
+            val api = store.api() ?: return@launch toasts.say("Life isn’t reachable right now.")
+            try {
+                api.changeHiddenInLife(ChatMarksChange(target.scope, hiddenInLife = false))
+                store.settingsModel.refresh()
+                refreshAfterVisibilityChange()
+                if (showToast) toasts.say("Shown in Life")
+            } catch (e: LifeError) {
+                toasts.post(Toast("Couldn’t show in Life", detail = e.reason, tone = Toast.Tone.Problem))
+            }
+        }
+    }
+
+    private fun purgeHiddenCaches(clearDetails: Boolean) {
+        chats.purgeHiddenCaches(includeLists = true)
+        people.forget()
+        store.agents.forgetWork()
+        thread.clearRevealedHistory()
+        store.reads.clear()
+        if (clearDetails) {
+            matters.forget()
+            store.clearClipCache()
+        }
+    }
+
+    private fun refreshAfterVisibilityChange() {
+        viewModelScope.launch { thread.refresh() }
+        viewModelScope.launch { chats.list.refresh() }
+        viewModelScope.launch { chats.archived.refresh() }
+        viewModelScope.launch { people.loadDirectory() }
+        viewModelScope.launch { store.agents.refreshWork() }
     }
 
     /** He asks for the thread again: Try again, on a read that failed. */

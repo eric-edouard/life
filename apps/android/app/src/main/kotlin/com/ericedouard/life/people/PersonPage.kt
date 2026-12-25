@@ -38,6 +38,7 @@ import com.ericedouard.life.connector.PersonNow
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterRow
 import com.ericedouard.life.messaging.ChatInfo
+import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -72,6 +73,16 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                 if (name != null) Head(app, read?.party, name)
                 if (chatModel != null && chat != null) {
                     SettingsRow("Chat settings", chat.networks.joinToString(" · ") { NetworkName.of(it) }.ifEmpty { null }) { isChatInfoOpen = true }
+                }
+                if (ref != "person:me" && name != null) {
+                    val isHidden = app.hiddenInLife?.personRefs?.contains(ref) == true
+                    SettingsRow(
+                        if (isHidden) "Show in Life" else "Hide in Life",
+                        if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+                    ) {
+                        val target = HiddenInLifeTarget.Person(ref, name)
+                        if (isHidden) app.showInLife(target) else app.hideInLife(target)
+                    }
                 }
                 problem?.let {
                     QuietNote(it)

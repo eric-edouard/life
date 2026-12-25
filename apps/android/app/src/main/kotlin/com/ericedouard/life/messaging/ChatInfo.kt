@@ -34,6 +34,7 @@ import com.ericedouard.life.connector.PageChat
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SwitchRow
+import com.ericedouard.life.settings.hiddenInLifeAction
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
@@ -119,6 +120,17 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
                     // The open page is read: only his own mark makes it unread.
                     if (marks.markedUnread) SettingsRow("Mark as read", receipts.takeIf { isOn }) { mark(ChatMark.Read) }
                     else SettingsRow("Mark as unread") { mark(ChatMark.Unread) }
+                }
+                chat.hiddenInLifeAction(app.hiddenInLife)?.let { action ->
+                    SettingsRow(
+                        if (action.isHidden) "Show in Life" else "Hide in Life",
+                        if (action.isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+                    ) {
+                        if (isOn) {
+                            if (action.isHidden) app.showInLife(action.target) else app.hideInLife(action.target)
+                            close()
+                        }
+                    }
                 }
             }
             // View-only on this page: stays enabled even when Life is out of reach.

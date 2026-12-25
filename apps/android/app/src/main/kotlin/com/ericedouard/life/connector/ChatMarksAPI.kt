@@ -52,6 +52,49 @@ suspend fun LifeAPI.changePersonNotify(person: String, level: String?) = confirm
     level,
 )
 
+/** Reversible Hide in Life change payload for `change_local_chat_state` (matches Swift `ChatMarksChange`, #5468). */
+data class ChatMarksChange(
+    val scope: Scope,
+    val hiddenInLife: Boolean? = null,
+) {
+    sealed interface Scope {
+        data class Chats(val chats: List<ReadTo>) : Scope
+        data class Person(val ref: String) : Scope
+        data class Matter(val id: String) : Scope
+        data class Source(val source: String) : Scope
+    }
+
+    fun toArguments(): JsonObject = buildJsonObject {
+        when (scope) {
+            is Scope.Chats -> put("chats", JsonArray(scope.chats.map { (chat, message) ->
+                buildJsonObject {
+                    put("chat", chat)
+                    if (message != null) put("readInLifeThrough", message)
+                }
+            }))
+            is Scope.Person -> put("person", scope.ref)
+            is Scope.Matter -> put("matter", scope.id)
+            is Scope.Source -> put("source", scope.source)
+        }
+        hiddenInLife?.let { put("hiddenInLife", it) }
+    }
+}
+
+/** `change_local_chat_state`'s answer: each scope's marks as they now stand (`ChatMarksResult`, #5468). */
+@Serializable data class ChatMarksResult(val marks: List<Scope> = emptyList()) {
+    @Serializable data class Scope(
+        val scope: String = "",
+        val notify: String? = null,
+        val hiddenInLife: Boolean? = null,
+    )
+}
+
+/** Applies a Hide/Show visibility toggle via `change_local_chat_state`. */
+suspend fun LifeAPI.changeHiddenInLife(change: ChatMarksChange): ChatMarksResult {
+    val answer = call("change_local_chat_state", change.toArguments(), isChange = true)
+    return failingAsLifeError { LifeAPI.json.decodeFromString<ChatMarksResult>(answer) }
+}
+
 private suspend fun LifeAPI.changeLocalChatState(change: JsonObjectBuilder.() -> Unit): String =
     call("change_local_chat_state", buildJsonObject(change), isChange = true)
 

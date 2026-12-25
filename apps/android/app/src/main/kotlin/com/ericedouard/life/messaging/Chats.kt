@@ -105,6 +105,8 @@ class Chats(
     unsureUnsendsFile: File? = null,
     unsureForwardsFile: File? = null,
     private val enablePrefetch: Boolean = true,
+    private val showsHiddenInLife: () -> Boolean = { false },
+    private val hiddenEpoch: () -> Long = { 0L },
     private val keptByPerson: () -> Boolean,
 ) {
     /** Only these networks; null: all. Kept until he changes it, or the app closes. */
@@ -115,8 +117,8 @@ class Chats(
     val isByPerson: Boolean get() = pickedByPerson ?: keptByPerson()
     private val shape get() = ChatListShape(isByPerson, sources)
 
-    val list = ChatListModel(api, isArchived = false, cache = cache) { shape }
-    val archived = ChatListModel(api, isArchived = true) { shape }
+    val list = ChatListModel(api, isArchived = false, cache = cache, showsHiddenInLife = showsHiddenInLife, hiddenEpoch = hiddenEpoch) { shape }
+    val archived = ChatListModel(api, isArchived = true, showsHiddenInLife = showsHiddenInLife, hiddenEpoch = hiddenEpoch) { shape }
     val pictures = ChatPictures(api)
     val media = ChatMedia(api, chatFilesDir)
     val voiceTranscripts = VoiceNoteTranscriptCache(api)
@@ -302,14 +304,15 @@ class Chats(
     private fun heldPage(target: ChatTarget): ChatPageModel? =
         pages[target] ?: messagePages.values.firstOrNull { it.effectiveTarget == target }
 
+    private fun newPageModel(target: ChatTarget) =
+        ChatPageModel(api, target, showsHiddenInLife = showsHiddenInLife, hiddenEpoch = hiddenEpoch) { media.dropChat(chatTempKey(it)) }
+
     fun page(target: ChatTarget, around: String? = null): ChatPageModel {
         if (target.chat == null && target.person == null) {
-            if (around == null) return ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
-            return messagePages.getOrPut(around) {
-                ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
-            }
+            if (around == null) return newPageModel(target)
+            return messagePages.getOrPut(around) { newPageModel(target) }
         }
-        val page = pages.remove(target) ?: ChatPageModel(api, target) { media.dropChat(chatTempKey(it)) }
+        val page = pages.remove(target) ?: newPageModel(target)
         pages[target] = page
         pages.values
             .filterNot { it.isOpen || it === page || chatSends[it.target]?.hasUnfinishedWork == true }
@@ -568,18 +571,20 @@ class Chats(
         if (targets.isEmpty()) return
         val pairingId = api.pairingId
         prefetchJob = scope.launch {
+            val epoch = hiddenEpoch()
+            if (showsHiddenInLife()) return@launch
             for ((target, _) in targets) {
-                if (!currentCoroutineContext().isActive || api()?.pairingId != pairingId || isOutOfReach()) return@launch
+                if (!currentCoroutineContext().isActive || api()?.pairingId != pairingId || isOutOfReach() || epoch != hiddenEpoch() || showsHiddenInLife()) return@launch
                 val existing = pages[target]
                 if (existing?.isOpen == true) continue
                 val pageRead = try {
-                    api.readChatPage(target)
+                    api.readChatPage(target, includeHidden = false)
                 } catch (_: LifeError) {
                     if (isOutOfReach()) return@launch
                     continue
                 }
-                if (!currentCoroutineContext().isActive || api()?.pairingId != pairingId || isOutOfReach()) return@launch
-                val targetPage = pages.getOrPut(target) { ChatPageModel(this@Chats.api, target) { media.dropChat(chatTempKey(it)) } }
+                if (!currentCoroutineContext().isActive || api()?.pairingId != pairingId || isOutOfReach() || epoch != hiddenEpoch() || showsHiddenInLife()) return@launch
+                val targetPage = pages.getOrPut(target) { newPageModel(target) }
                 targetPage.seed(pageRead)
             }
         }
@@ -675,6 +680,17 @@ data class ChatListShape(val isByPerson: Boolean = false, val sources: List<Stri
 class ChatListModel(
     private val api: () -> LifeAPI?,
     val isArchived: Boolean,
+    /** Cancels prefetch and purges list, page, and picture caches after a hide/reveal reset (#5468). */
+    fun purgeHiddenCaches(includeLists: Boolean) {
+        cancelPrefetch()
+        pages.values.filterNot { it.isOpen }.forEach { pages.remove(it.target) }
+        pictures.forget()
+        if (includeLists) {
+            list.purgeInMemoryAndDisk()
+            archived.purgeInMemoryAndDisk()
+        }
+    }
+
     private val cache: ReadCache? = null,
     private val shape: () -> ChatListShape,
 ) {
