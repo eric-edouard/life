@@ -421,6 +421,17 @@ class LiveNotificationController(
         }
     }
 
+    /** Cancels the active notification and stale timer without clearing persisted dismissed/terminal history. */
+    fun dismissCurrent() {
+        synchronized(lock) {
+            staleJob?.cancel()
+            staleJob = null
+            currentValue = null
+            lastUpdatedMs = 0L
+            sink.cancel()
+        }
+    }
+
     fun clear() {
         synchronized(lock) {
             staleJob?.cancel()

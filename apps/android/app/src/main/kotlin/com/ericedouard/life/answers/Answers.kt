@@ -82,6 +82,7 @@ class Answers(
         cardNow: () -> RequestForOwner? = { null },
         failedReviewFileIDs: Set<String> = emptySet(),
         loadedReviewFileIDs: Set<String>? = null,
+        queueIfOutOfReach: Boolean = true,
     ): Job? {
         follow()
         val isSend = card.isSend(request)
@@ -89,7 +90,7 @@ class Answers(
             (isSend && !card.canSend(drawn, failedReviewFileIDs, loadedReviewFileIDs)) ||
             card.requiresProofReview(request, failedReviewFileIDs, loadedReviewFileIDs)
         ) return null
-        val delivery = SendTap.delivery(request, card)
+        val delivery = if (queueIfOutOfReach) SendTap.delivery(request, card) else DeliveryMode.SEND_NOW
         if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
         if (card.mayHaveGone(request, runs[request.ref], given[request.ref], unsure.value)) return null
         if (card.isSentInPart(runs[request.ref], given[request.ref])) return null
@@ -123,13 +124,13 @@ class Answers(
 
     /** An answer that says nothing of the card's words, so it names no version: Later, Undo, his mark, or Stop while Life
      * changes a draft (which goes once his ask to change it has ended). Any other is refused. */
-    fun tell(request: AnswerRequest): Job? {
+    fun tell(request: AnswerRequest, queueIfOutOfReach: Boolean = true): Job? {
         follow()
         val isLater = request == AnswerRequest.later(request.ref)
         val isOther = request == AnswerRequest.undoing(request.ref) || request == AnswerRequest.stoppingRevision(request.ref) ||
             request.rate?.let { request == AnswerRequest.rating(request.ref, it) } == true
         if (!isLater && !isOther) return null
-        val delivery = if (isLater) DeliveryMode.QUEUE_IF_OUT_OF_REACH else DeliveryMode.SEND_NOW
+        val delivery = if (isLater && queueIfOutOfReach) DeliveryMode.QUEUE_IF_OUT_OF_REACH else DeliveryMode.SEND_NOW
         if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
         return leave(request, delivery) {
             if (request.stopRevise == true) runs.states.first { it[request.ref]?.isRunning != true }

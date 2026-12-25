@@ -7,13 +7,17 @@ import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
-/** Receives phone-pushed snapshots over the Wearable Data Layer even while the watch UI is closed. */
+/**
+ * Receives phone-pushed snapshots (`WatchWire.SNAPSHOT_PATH`) and live command replies
+ * (`WatchWire.REPLY_PATH`) over the Wearable Data Layer even while the watch UI is closed.
+ */
 class WatchDataListenerService : WearableListenerService() {
     override fun onDataChanged(dataEvents: DataEventBuffer) {
         val store = WatchSnapshotStore.of(applicationContext)
@@ -26,6 +30,12 @@ class WatchDataListenerService : WearableListenerService() {
                 }
                 DataEvent.TYPE_DELETED -> store.wipeLocal()
             }
+        }
+    }
+
+    override fun onMessageReceived(messageEvent: MessageEvent) {
+        if (messageEvent.path == WatchWire.REPLY_PATH) {
+            PhoneCommandClient.of(applicationContext).deliverReply(messageEvent.data)
         }
     }
 

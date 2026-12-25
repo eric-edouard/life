@@ -66,6 +66,7 @@ class SyncService : Service() {
                 launch { keepLink(store) }
                 launch { keepTelling(store) }
                 launch { keepHeartbeat(store) }
+                launch { store.locationSwitch.isEnabled.collect { locator.look() } }
                 launch { locator.run() }
             }
         }
