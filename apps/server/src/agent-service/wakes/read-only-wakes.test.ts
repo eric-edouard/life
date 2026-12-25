@@ -315,24 +315,23 @@ describe("read-only power and sessions", () => {
 
   it("dead channel.* events do not bypass the stranger inferred-matter trust boundary", async () => {
     const t = setup();
-    const { appendMatterEvent } =
-      await import("../../memory/matters/matter-writer");
+    const { seedMatterEvents } = await import("../../test-data/test-matters");
     const { MATTER_INDEX } = await import("../../memory/matters/matter-index");
     const { MATTER_LOG } = await import("../../memory/store/memory-paths");
     const { rmSync } = await import("node:fs");
     const matterId = "matter_00000000c001";
     const at = clock().toISOString();
-    appendMatterEvent({
-      at,
-      by: "model",
-      goal: "Stranger inquiry",
-      kind: "opened",
-      matterId,
-      origin: "inferred",
-      people: [],
-      primary: { at, channel: "whatsapp", ref: "stranger-chat" },
-      projects: [],
-    });
+    seedMatterEvents([
+      {
+        at,
+        goal: "Stranger inquiry",
+        id: matterId,
+        origin: "inferred",
+        people: [],
+        primary: { at, channel: "whatsapp", ref: "stranger-chat" },
+        projects: [],
+      },
+    ]);
     const id = register(t.agentService, {
       brief: "Test brief",
       runtime: "fake",
@@ -357,11 +356,21 @@ describe("read-only power and sessions", () => {
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'e1', ?, '{}', ?)",
       [work, "channel.created", at]
     );
-    // Advance past DEFAULT_SETTLE_MS (60s) so wakeDue actually reaches isRefusedOnItsMatter.
-    advance(60_000);
+    // Advance past EVENT_GAP_MS (10 min) and DEFAULT_SETTLE_MS (60 s) so dueOf is actually due
+    // and wakeDue reaches isRefusedOnItsMatter.
+    advance(HOUR);
     try {
       await wakeDue(t.agentService);
       expect(t.fake.said).toHaveLength(0);
+
+      // Control: in the exact same due setup, an explicit message.received event wakes the agent,
+      // proving channel.created was refused by isRefusedOnItsMatter rather than skipped as not-yet-due.
+      seeding(t.agentService.db).run(
+        "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'e2', ?, '{}', ?)",
+        [work, "message.received", at]
+      );
+      await wakeDue(t.agentService);
+      expect(t.fake.said).toHaveLength(1);
     } finally {
       rmSync(MATTER_LOG, { force: true });
       rmSync(MATTER_INDEX, { force: true });
