@@ -1,21 +1,14 @@
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { z } from "zod";
 
 import { clock, HOUR } from "../../core/clock";
 import { readJson } from "../../core/files";
-import { MACHINE_DIR, resticBinaryPath } from "../../core/platform";
+import { MACHINE_DIR } from "../../core/platform";
 import { exec } from "../../core/proc";
-import {
-  interpretResticBackup,
-  parseResticSummary,
-  parseResticTaggedSnapshotId,
-  RESTIC_COMPLETE_TAG,
-  resticBackupArgs,
-  resticCompleteTagArgs,
-} from "../../core/restic";
+import { RESTIC_COMPLETE_TAG } from "../../core/restic";
 import { expand, settings } from "../../core/settings";
 import { readBackupTarget } from "../platform/backup-target";
 import type { VoicePaths } from "../processes/voice";
@@ -27,7 +20,11 @@ import {
   backupSettingsOf,
   cloudFoldersOf,
   isBackupReady,
+  resolveResticBinary,
+  runResticBackupAndTag,
 } from "./backup";
+
+export { resolveResticBinary };
 import type { ActiveHostLease, LeasePlatform, ParkedState } from "./move-lease";
 import {
   clearParkedState,
@@ -152,14 +149,6 @@ const ResticSnapshotList = z.array(
     time: z.string(),
   })
 );
-
-/** Resolves the bundled restic binary first (packaged macOS/Windows apps), falling back to PATH for checkouts. */
-export function resolveResticBinary(
-  execDir = dirname(process.execPath)
-): string {
-  const bundled = resticBinaryPath(execDir);
-  return existsSync(bundled) ? bundled : (Bun.which("restic") ?? "restic");
-}
 
 /** Resolves a cloud folder (`iCloud Drive`, `OneDrive`, …) or direct `restic` directory to the restic repository path. */
 export function repositoryPathOf(folderOrRepo: string): string {
@@ -353,36 +342,18 @@ async function snapshotVoiceIntoRepo(
         );
       }
     }
-    const backed = await runExec(
-      [resticBin, ...resticBackupArgs("voice", staging)],
-      { env, timeout: HOUR }
-    );
-    const outcome = interpretResticBackup(backed.code, backed.stderr);
-    const parsed = outcome.complete
-      ? parseResticSummary(backed.stdout)
-      : undefined;
-    if (!outcome.complete || !parsed) {
-      throw new MoveError(
-        "voice_backup_failed",
-        outcome.error ?? "Voice restic backup did not return a snapshot summary"
-      );
+    const backed = await runResticBackupAndTag({
+      env,
+      kind: "voice",
+      resticBin,
+      runExec,
+      staging,
+    });
+    if (!backed.ok) {
+      throw new MoveError("voice_backup_failed", backed.error);
     }
-    const tagged = await runExec(
-      [resticBin, ...resticCompleteTagArgs(parsed.snapshot_id), "--json"],
-      { env, timeout: HOUR }
-    );
-    if (tagged.code !== 0) {
-      throw new MoveError(
-        "voice_backup_failed",
-        `Voice restic tag failed: ${tagged.stderr.trim()}`
-      );
-    }
-    const rewritten = parseResticTaggedSnapshotId(
-      tagged.stdout,
-      parsed.snapshot_id
-    );
-    if (rewritten !== parsed.snapshot_id) {
-      return rewritten;
+    if (backed.rewrittenId !== backed.originalId) {
+      return backed.rewrittenId;
     }
     const latest = await findLatestCompleteSnapshot(
       resticBin,
@@ -390,7 +361,7 @@ async function snapshotVoiceIntoRepo(
       "voice",
       runExec
     );
-    return latest?.id ?? parsed.snapshot_id;
+    return latest?.id ?? backed.originalId;
   } finally {
     rmSync(staging, { force: true, recursive: true });
   }

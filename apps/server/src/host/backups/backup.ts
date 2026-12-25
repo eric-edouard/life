@@ -15,7 +15,7 @@ import { readJson, writeJson } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { isOn } from "../../core/outputs";
-import { HOME, MACHINE_DIR } from "../../core/platform";
+import { HOME, MACHINE_DIR, resticBinaryPath } from "../../core/platform";
 import { exec } from "../../core/proc";
 import {
   interpretResticBackup,
@@ -265,6 +265,73 @@ async function ensureResticRepo(
   }
 }
 
+/** Resolves the bundled restic binary first (packaged macOS/Windows apps), falling back to PATH for checkouts. */
+export function resolveResticBinary(
+  execDir = dirname(process.execPath)
+): string {
+  const bundled = resticBinaryPath(execDir);
+  return existsSync(bundled) ? bundled : (Bun.which("restic") ?? "restic");
+}
+
+/** Runs `restic backup` + `restic tag --add complete --json` and returns the summary with the rewritten snapshot ID. */
+export async function runResticBackupAndTag({
+  env,
+  kind,
+  resticBin,
+  runExec,
+  staging,
+}: {
+  env: Record<string, string | undefined>;
+  kind: "life" | "voice";
+  resticBin: string;
+  runExec: typeof exec;
+  staging: string;
+}): Promise<
+  | {
+      ok: true;
+      originalId: string;
+      parsed: NonNullable<ReturnType<typeof parseResticSummary>>;
+      rewrittenId: string;
+    }
+  | { error: string; ok: false }
+> {
+  const r = await runExec([resticBin, ...resticBackupArgs(kind, staging)], {
+    env,
+    timeout: HOUR,
+  });
+  const outcome = interpretResticBackup(r.code, r.stderr);
+  const parsed = outcome.complete ? parseResticSummary(r.stdout) : undefined;
+  if (!outcome.complete || !parsed) {
+    return {
+      error:
+        typeof outcome.error === "string" && outcome.error.length > 0
+          ? outcome.error
+          : "restic backup: missing snapshot summary",
+      ok: false,
+    };
+  }
+  const tagged = await runExec(
+    [resticBin, ...resticCompleteTagArgs(parsed.snapshot_id), "--json"],
+    { env, timeout: HOUR }
+  );
+  if (tagged.code !== 0) {
+    return {
+      error: `restic tag failed: ${tagged.stderr.trim().slice(-300)}`,
+      ok: false,
+    };
+  }
+  const rewrittenId = parseResticTaggedSnapshotId(
+    tagged.stdout,
+    parsed.snapshot_id
+  );
+  return {
+    ok: true,
+    originalId: parsed.snapshot_id,
+    parsed,
+    rewrittenId,
+  };
+}
+
 /** Runs `restic backup` and qualifies complete (exit-0) snapshots with `complete`; partial exit-3 never qualifies. */
 async function snapshotAndQualify(
   runExec: typeof exec,
@@ -274,18 +341,24 @@ async function snapshotAndQualify(
   missed: string[],
   { env, staging }: { env: Record<string, string | undefined>; staging: string }
 ) {
-  const r = await runExec(["restic", ...resticBackupArgs("life", staging)], {
+  const r = await runResticBackupAndTag({
     env,
-    timeout: HOUR,
+    kind: "life",
+    resticBin: "restic",
+    runExec,
+    staging,
   });
-  const outcome = interpretResticBackup(r.code, r.stderr);
-  const parsed = outcome.complete ? parseResticSummary(r.stdout) : undefined;
-  if (typeof outcome.error === "string" && outcome.error.length > 0) {
-    missed.push(outcome.error);
-  } else if (!parsed) {
-    missed.push("restic backup: missing snapshot summary");
+  if (!r.ok) {
+    missed.push(r.error);
+    return undefined;
   }
-  return parsed ? await tagCompleteSnapshot(parsed, run, missed) : undefined;
+  const snapshotId =
+    r.rewrittenId !== r.originalId
+      ? r.rewrittenId
+      : await findTaggedSnapshotId(r.originalId, run, missed);
+  return snapshotId === undefined
+    ? undefined
+    : { ...r.parsed, snapshot_id: snapshotId };
 }
 /** Whether `entry` is a restic snapshot JSON record rewritten from `originalId`. */
 const hasOriginalSnapshotId = (
@@ -343,44 +416,6 @@ const findTaggedSnapshotId = async (
     );
   }
   return matched;
-};
-
-const resolveTaggedSnapshotId = async (
-  originalId: string,
-  tagStdout: string,
-  run: (cmd: string[]) => Promise<{ code: number; stdout: string }>,
-  missed: string[]
-): Promise<string | undefined> => {
-  const parsedId = parseResticTaggedSnapshotId(tagStdout, originalId);
-  if (parsedId !== originalId) {
-    return parsedId;
-  }
-  return await findTaggedSnapshotId(originalId, run, missed);
-};
-
-/** The snapshot tagged `complete`, under the new ID `restic tag` gives it (the old one is gone). */
-const tagCompleteSnapshot = async (
-  parsed: NonNullable<ReturnType<typeof parseResticSummary>>,
-  run: (cmd: string[]) => Promise<{ code: number; stdout: string }>,
-  missed: string[]
-) => {
-  const tagged = await run([
-    "restic",
-    ...resticCompleteTagArgs(parsed.snapshot_id),
-    "--json",
-  ]);
-  const snapshotId =
-    tagged.code === 0
-      ? await resolveTaggedSnapshotId(
-          parsed.snapshot_id,
-          tagged.stdout,
-          run,
-          missed
-        )
-      : undefined;
-  return snapshotId === undefined
-    ? undefined
-    : { ...parsed, snapshot_id: snapshotId };
 };
 
 /** Reuses prior hashes and refuses to snapshot any staging that failed partway. */
