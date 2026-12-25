@@ -133,14 +133,16 @@ internal fun HiddenInLifeToggleRow(
     target: HiddenInLifeTarget,
     isHidden: Boolean,
     isEnabled: Boolean,
+    title: String? = null,
+    subtitle: String? = null,
     onToggled: (() -> Unit)? = null,
 ) {
     LaunchedEffect(app.hiddenInLife == null) {
         if (app.hiddenInLife == null) app.store.settingsModel.refresh()
     }
     SettingsRow(
-        if (isHidden) "Show in Life" else "Hide in Life",
-        if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+        title ?: if (isHidden) "Show in Life" else "Hide in Life",
+        subtitle ?: if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
         isEnabled = isEnabled,
     ) {
         if (isHidden) app.showInLife(target) else app.hideInLife(target)
