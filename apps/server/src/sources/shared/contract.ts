@@ -253,10 +253,12 @@ export type Descriptor = {
   reach?: { handles: (d: ReachHandles) => string[]; order: number };
   /** Single implementer (GitHub): its ids hold `/` in the id, so the chat ends at the last `/` (`idPartsOf`, `normalize.ts`). */
   idParts?: "last-slash";
-  /** Single implementer (Apple Mail): moved to junk or trash after it was read, a mail's id by a stored message (glossary "junk mail"); `close-junked-matters.ts`, the nightly. */
+  /** Mail sources (Apple Mail, Gmail): moved to junk or trash after it was read, a mail's id by a stored message (glossary "junk mail"); `close-junked-matters.ts`, the nightly. */
   junkMail?: {
     idOfMessage: (message: string) => string | undefined;
-    readSkipped: (ids: readonly string[]) => ReadonlySet<string>;
+    readSkipped: (
+      ids: readonly string[]
+    ) => ReadonlySet<string> | Promise<ReadonlySet<string>>;
   };
   /** Single implementer (WhatsApp on Windows): the old text-only link until the bridge replaces it (`append`, `isReplaced`), and the account it asks about (`askedLogin`, `adopt`: his Yes) (`host/platform/whatsapp-live.ts`, `host/windows/whatsapp-move.ts`). */
   linked?: {

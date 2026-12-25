@@ -5,7 +5,7 @@ import { sourceOf } from "../units/sources";
 import { isClosingMatter, isOpenMatter } from "./matter-events";
 import { appendMatterEvents } from "./matter-writer";
 
-// Closes open/closing matters whose every raw record is a mail Mail.app since moved to junk or trash.
+// Closes open/closing matters whose every raw record is a mail since moved to junk or trash.
 
 /** The raw records `m` rests on: its primary, its sources and its steps' refs, newest last, one per ref. */
 function rawRefsOf(m: MatterNow) {
@@ -38,9 +38,11 @@ function mailIdOfRef(ref: string) {
  * that it was spam, so code drops it, `why` junked. The log's fold decides after his reopen, as for every writer.
  * The ids written.
  */
-export function closeJunkedMatters(
+export async function closeJunkedMatters(
   matters: readonly MatterNow[],
-  readSkipped: (mailIds: string[]) => ReadonlySet<string>,
+  readSkipped: (
+    mailIds: string[]
+  ) => ReadonlySet<string> | Promise<ReadonlySet<string>>,
   opts: { at: string; d?: Deletions; file?: string }
 ) {
   const resting = matters
@@ -55,7 +57,7 @@ export function closeJunkedMatters(
   if (ids.length === 0) {
     return [];
   }
-  const skipped = readSkipped([...new Set(ids)]);
+  const skipped = await readSkipped([...new Set(ids)]);
   const closing = resting.filter(({ refs }) =>
     refs.every((r) => skipped.has(mailIdOfRef(r.ref) ?? ""))
   );

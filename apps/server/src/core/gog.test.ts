@@ -1,7 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { gogCall, gogJson, googleAccountsOf } from "./gog";
+import { readJson } from "./files";
+import type { GogRunner } from "./gog";
+import {
+  GMAIL_SCOPE,
+  gogCall,
+  gogJson,
+  googleAccountsOf,
+  latestGoogleAccountsIfRead,
+  readGoogleAccounts,
+  readGoogleConsentRevision,
+  recordGoogleConsentRevision,
+} from "./gog";
+import { LIFE_STATE_DIR } from "./paths";
 import { exec } from "./proc";
 import { SECRETS, writeSecret } from "./secret";
 
@@ -225,4 +238,89 @@ test("google-unchecked-offline: an account gog couldn't try is unchecked, not si
       "OAuth token expired or revoked (invalid_grant); run 'gog auth add <email>' to re-authorize."
     )[0]?.isUnchecked
   ).toBeUndefined();
+});
+
+describe("gog-accounts.json cache", () => {
+  const cachePath = join(LIFE_STATE_DIR, "gog-accounts.json");
+  const revisionPath = join(LIFE_STATE_DIR, "google-consent-revision");
+  const sampleRun: GogRunner = () =>
+    Promise.resolve({
+      code: 0,
+      stderr: "",
+      stdout: JSON.stringify({
+        accounts: [
+          {
+            email: "ana@example.test",
+            scopes: [GMAIL_SCOPE],
+            valid: true,
+          },
+        ],
+      }),
+    });
+
+  beforeEach(() => {
+    rmSync(cachePath, { force: true, recursive: true });
+    rmSync(revisionPath, { force: true });
+    process.env[VAR] = "test-keyring-password";
+  });
+
+  afterEach(() => {
+    rmSync(cachePath, { force: true, recursive: true });
+    rmSync(revisionPath, { force: true });
+    latestGoogleAccountsIfRead();
+  });
+
+  it("persists accounts on read and invalidates memory and disk when consent revision changes", async () => {
+    recordGoogleConsentRevision();
+    const rev1 = readGoogleConsentRevision();
+    const accounts = await readGoogleAccounts(sampleRun);
+    expect(accounts).toEqual([
+      { address: "ana@example.test", scopes: [GMAIL_SCOPE], valid: true },
+    ]);
+    expect(readJson(cachePath)).toEqual({ accounts, revision: rev1 });
+    expect(latestGoogleAccountsIfRead()).toEqual(accounts);
+
+    // Changing consent revision invalidates both in-memory latestAccounts and stale disk cache.
+    recordGoogleConsentRevision();
+    expect(latestGoogleAccountsIfRead()).toBeUndefined();
+
+    // Cold-start read picks up a valid disk cache matching the current consent revision.
+    const rev2 = readGoogleConsentRevision();
+    writeFileSync(cachePath, JSON.stringify({ accounts, revision: rev2 }));
+    expect(latestGoogleAccountsIfRead()).toEqual(accounts);
+  });
+
+  it("ignores malformed or wrong-shape cache files", () => {
+    recordGoogleConsentRevision();
+    const rev = readGoogleConsentRevision();
+    mkdirSync(LIFE_STATE_DIR, { recursive: true });
+
+    writeFileSync(cachePath, "{not valid json");
+    expect(latestGoogleAccountsIfRead()).toBeUndefined();
+
+    writeFileSync(
+      cachePath,
+      JSON.stringify({ accounts: "not-an-array", revision: rev })
+    );
+    expect(latestGoogleAccountsIfRead()).toBeUndefined();
+
+    writeFileSync(
+      cachePath,
+      JSON.stringify({
+        accounts: [{ address: "", scopes: [], valid: true }],
+        revision: rev,
+      })
+    );
+    expect(latestGoogleAccountsIfRead()).toBeUndefined();
+  });
+
+  it("does not throw from readGoogleAccounts when writing the cache fails", async () => {
+    recordGoogleConsentRevision();
+    mkdirSync(cachePath, { recursive: true });
+    const accounts = await readGoogleAccounts(sampleRun);
+    expect(accounts).toEqual([
+      { address: "ana@example.test", scopes: [GMAIL_SCOPE], valid: true },
+    ]);
+    expect(latestGoogleAccountsIfRead()).toEqual(accounts);
+  });
 });

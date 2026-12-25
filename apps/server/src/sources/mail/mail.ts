@@ -87,6 +87,8 @@ export interface MailAccount {
   address?: string;
   addresses: string[];
   id: string;
+  /** The sign-in address from `Accounts4.sqlite`, when it is an email address. */
+  login?: string;
   name: string;
 }
 
@@ -194,6 +196,7 @@ export function mailAccounts(
       ...(address ? { address } : {}),
       addresses: sorted,
       id,
+      ...(login ? { login } : {}),
       name: known?.name ?? id,
     };
   });
@@ -364,7 +367,9 @@ const isSkipped = (r: Row): boolean => mailboxesOf(r).some(isSkippedMailbox);
 const isSent = (r: Row): boolean =>
   mailboxesOf(r).some((url) => SENT.test(mailboxName(url)));
 
-/** His mail since `since`, less the accounts in `gmailReads`: gog reads those (`accountsGmailReads`). */
+const ICLOUD_ADDRESS = /@(?:icloud|me|mac)\.com$/i;
+
+/** His mail since `since`, less the accounts in `gmailReads` and normalized Message-IDs in `skipMessageIds`: gog reads those. */
 export function readMail(
   since: Date,
   before?: Date,
@@ -372,10 +377,12 @@ export function readMail(
     root = mailRoot(),
     accountsDb = ACCOUNTS_DB,
     gmailReads = [],
+    skipMessageIds,
   }: {
     root?: string;
     accountsDb?: string;
     gmailReads?: readonly string[];
+    skipMessageIds?: ReadonlySet<string>;
   } = {}
 ): SourceEvent[] {
   const accounts = mailAccounts(root, accountsDb);
@@ -389,8 +396,20 @@ export function readMail(
   const accountOf = (r: Row) =>
     addressOf.get(parseMailboxUrl(r.mailbox)?.account ?? "");
   const gmail = new Set(gmailReads.map((a) => a.toLowerCase()));
+  // Match both primary address and sign-in (for Gmail Send-As-only accounts), without skipping iCloud accounts signed in with a Gmail Apple ID.
+  const gmailAccountIds = new Set(
+    accounts
+      .filter(
+        (a) =>
+          (a.address !== undefined && gmail.has(a.address.toLowerCase())) ||
+          (a.login !== undefined &&
+            gmail.has(a.login.toLowerCase()) &&
+            !(a.address !== undefined && ICLOUD_ADDRESS.test(a.address)))
+      )
+      .map((a) => a.id)
+  );
   const rows = messagesSince(since, root, before).filter(
-    (r) => !gmail.has(accountOf(r)?.toLowerCase() ?? "")
+    (r) => !gmailAccountIds.has(parseMailboxUrl(r.mailbox)?.account ?? "")
   );
   // A message in a skipped mailbox is skipped everywhere: Gmail keeps a draft's copy in All Mail too.
   const seen = new Set(rows.filter(isSkipped).map(idOf));
@@ -398,6 +417,10 @@ export function readMail(
   for (const r of rows) {
     const id = idOf(r);
     if (seen.has(id)) {
+      continue;
+    }
+    const headerId = normalizeMessageId(r.header);
+    if (headerId && skipMessageIds?.has(headerId)) {
       continue;
     }
     seen.add(id);

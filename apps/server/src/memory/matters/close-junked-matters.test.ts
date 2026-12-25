@@ -78,19 +78,19 @@ const junk = (ids: string[]) =>
   new Set(ids.filter((id) => id === "mail:redeliver@parcel.test"));
 const matters = (file: string) => readUnmergedMatters(NO_DELETIONS, file);
 
-it("junked-mail-closes-matter: a matter resting only on mail moved to junk closes, why junked", () => {
+it("junked-mail-closes-matter: a matter resting only on mail moved to junk closes, why junked", async () => {
   const mixed = "matter_00000000a006";
+  const gmailOnly = "matter_00000000a007";
+  const gmailRef: RawRef = {
+    ...SCAM,
+    channel: "gmail",
+    ref: "msg:gmail|gmail:t/redeliver@parcel.test",
+  };
   const file = logWith({
     matter_00000000a001: [SCAM],
     matter_00000000a002: [SCAM, CHAT],
-    [mixed]: [
-      SCAM,
-      {
-        ...SCAM,
-        channel: "gmail",
-        ref: "msg:gmail|gmail:t/redeliver@parcel.test",
-      },
-    ],
+    [mixed]: [SCAM, gmailRef],
+    [gmailOnly]: [gmailRef],
   });
   const run = () =>
     closeJunkedMatters(matters(file), junk, {
@@ -98,7 +98,7 @@ it("junked-mail-closes-matter: a matter resting only on mail moved to junk close
       d: NO_DELETIONS,
       file,
     });
-  expect(run()).toEqual(["matter_00000000a001"]);
+  expect(await run()).toEqual(["matter_00000000a001"]);
   const [closed, open] = matters(file);
   expect(closed?.closed).toMatchObject({
     ending: "dropped",
@@ -107,9 +107,29 @@ it("junked-mail-closes-matter: a matter resting only on mail moved to junk close
   });
   expect(open?.lifecycle).toBe("open");
   expect(matters(file).find((m) => m.id === mixed)?.lifecycle).toBe("open");
-  expect(run()).toEqual([]);
+  expect(matters(file).find((m) => m.id === gmailOnly)?.lifecycle).toBe("open");
+  expect(await run()).toEqual([]);
+  // When Gmail also reports its message in SPAM/TRASH, both gmail-only and mixed matters close (#2588).
   expect(
-    closeJunkedMatters(matters(file), () => new Set(), {
+    await closeJunkedMatters(
+      matters(file),
+      async (ids) =>
+        new Set(
+          ids.filter(
+            (id) =>
+              id === "mail:redeliver@parcel.test" ||
+              id === "gmail:t/redeliver@parcel.test"
+          )
+        ),
+      {
+        at: "2026-12-03T05:00:00.000Z",
+        d: NO_DELETIONS,
+        file,
+      }
+    )
+  ).toEqual([mixed, gmailOnly]);
+  expect(
+    await closeJunkedMatters(matters(file), () => new Set(), {
       at: "2026-12-03T05:00:00.000Z",
       d: NO_DELETIONS,
       file,
@@ -117,11 +137,11 @@ it("junked-mail-closes-matter: a matter resting only on mail moved to junk close
   ).toEqual([]);
 });
 
-it("junked-mail-closes-matter: his reopen stays final", () => {
+it("junked-mail-closes-matter: his reopen stays final", async () => {
   const file = logWith({ matter_00000000a003: [SCAM] });
   const at = "2026-12-03T05:00:00.000Z";
   expect(
-    closeJunkedMatters(matters(file), junk, { at, d: NO_DELETIONS, file })
+    await closeJunkedMatters(matters(file), junk, { at, d: NO_DELETIONS, file })
   ).toEqual(["matter_00000000a003"]);
   appendMatterEvent(
     {
@@ -135,7 +155,7 @@ it("junked-mail-closes-matter: his reopen stays final", () => {
   );
   expect(matters(file)[0]?.lifecycle).toBe("open");
   expect(
-    closeJunkedMatters(matters(file), junk, {
+    await closeJunkedMatters(matters(file), junk, {
       at: "2026-12-04T05:00:00.000Z",
       d: NO_DELETIONS,
       file,
@@ -144,7 +164,7 @@ it("junked-mail-closes-matter: his reopen stays final", () => {
   expect(matters(file)[0]?.lifecycle).toBe("open");
 });
 
-it("junked-mail-closes-matter: a later reading's source counts, and one mail still in the open requests keeps it open", () => {
+it("junked-mail-closes-matter: a later reading's source counts, and one mail still in the open requests keeps it open", async () => {
   const file = logWith({
     matter_00000000a004: [SCAM],
     matter_00000000a005: [SCAM, QUOTE],
@@ -164,7 +184,7 @@ it("junked-mail-closes-matter: a later reading's source counts, and one mail sti
     matters(file).find((m) => m.id === "matter_00000000a004")?.sources
   ).toContainEqual(CHAT);
   expect(
-    closeJunkedMatters(matters(file), junk, {
+    await closeJunkedMatters(matters(file), junk, {
       at: "2026-12-03T05:00:00.000Z",
       d: NO_DELETIONS,
       file,
@@ -172,13 +192,13 @@ it("junked-mail-closes-matter: a later reading's source counts, and one mail sti
   ).toEqual([]);
 });
 
-it("junked-mail-closes-matter: closes a matter resting on a Gmail message moved to spam or trash", () => {
+it("junked-mail-closes-matter: closes a matter resting on a Gmail message moved to spam or trash", async () => {
   const GMAIL_SCAM = {
     at: "2026-12-01T10:00:00.000Z",
     ref: "msg:gmail|gmail:th-scam/<scam@fake.test>",
   };
   const file = logWith({ matter_00000000a006: [GMAIL_SCAM] });
-  const closed = closeJunkedMatters(
+  const closed = await closeJunkedMatters(
     matters(file),
     (ids) =>
       new Set(ids.filter((id) => id === "gmail:th-scam/<scam@fake.test>")),

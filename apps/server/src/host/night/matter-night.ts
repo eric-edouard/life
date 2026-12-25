@@ -103,17 +103,17 @@ export const runNightlyMatterSweep = async (now: Date) => {
   );
   // A matter resting only on mail Mail or Gmail since moved to junk or trash closes (case junked-mail-closes-matter).
   try {
-    const junkSources = enabledSources()
-      .map((s) => s.junkMail)
-      .filter((j): j is NonNullable<typeof j> => j !== undefined);
-    if (junkSources.length > 0) {
-      closeJunkedMatters(
+    const junkReaders = enabledSources().flatMap((s) =>
+      s.junkMail ? [s.junkMail.readSkipped] : []
+    );
+    if (junkReaders.length > 0) {
+      await closeJunkedMatters(
         readOpenMatters(),
-        (ids) => {
+        async (ids) => {
           const skipped = new Set<string>();
-          for (const j of junkSources) {
+          for (const readSkipped of junkReaders) {
             try {
-              for (const id of j.readSkipped(ids)) {
+              for (const id of await readSkipped(ids)) {
                 skipped.add(id);
               }
             } catch (e) {

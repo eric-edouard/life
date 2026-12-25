@@ -154,7 +154,7 @@ describe("protected matters", () => {
     expect(s.now().lifecycle).toBe("open");
   });
 
-  it("junked-mail-spares-protected: a protected matter resting on one junked mail stays open; an optional one closes", () => {
+  it("junked-mail-spares-protected: a protected matter resting on one junked mail stays open; an optional one closes", async () => {
     const closed = (reason: MatterFollowedFor | undefined) => {
       const { file } = logWith(reason);
       return closeJunkedMatters(
@@ -167,9 +167,9 @@ describe("protected matters", () => {
         { at: LATER, d: NO_DELETIONS, file }
       );
     };
-    expect(closed("money")).toEqual([]);
-    expect(closed(undefined)).toEqual([]);
-    expect(closed("none")).toEqual([ID]);
+    expect(await closed("money")).toEqual([]);
+    expect(await closed(undefined)).toEqual([]);
+    expect(await closed("none")).toEqual([ID]);
   });
 
   it("past-closure-kept-on-rebuild: the fold keeps a drop written before the rule", () => {
