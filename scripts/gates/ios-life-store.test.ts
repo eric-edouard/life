@@ -13,7 +13,7 @@ import { swiftCodeOf } from "./gate-source.test";
 const APP = "apps/ios/Life/";
 const INJECTED_IN = `${APP}Root/LifeApp.swift`;
 const SYNC_STORE = `${APP}Sync/SyncStore.swift`;
-const SERVER_CLIENT_INIT = /\bServerClient(?:\.init)?\s*\(/u;
+const SERVER_CLIENT_INIT = /\bServerClient(?:\.(?:init|pinned))?\s*\(/u;
 
 /** A top-level type or extension with its body: the formatter closes it on the first brace at the margin. */
 const TOP_LEVEL =
@@ -138,12 +138,15 @@ test("ios-life-store: no ServerClient is constructed outside Sync/SyncStore.swif
         "// ServerClient() in a comment is fine\nlet c = ServerClient(server: { nil }, token: { nil })",
       [`${APP}DesignSystem/Explicit.swift`]:
         "let c = ServerClient.init(server: { nil }, token: { nil })",
+      [`${APP}DesignSystem/Pinned.swift`]:
+        "let c = ServerClient.pinned(pairing)",
       [`${APP}DesignSystem/Ok.swift`]:
         "// ServerClient() in a comment\nlet c: ServerClient? = nil",
     })
   ).toEqual([
     `${APP}DesignSystem/Bad.swift`,
     `${APP}DesignSystem/Explicit.swift`,
+    `${APP}DesignSystem/Pinned.swift`,
   ]);
 });
 

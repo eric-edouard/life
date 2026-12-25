@@ -286,8 +286,8 @@ export const connectionsOf = (
     checking: sources.flatMap((s) =>
       s.bridge?.hasOwnArchive === true &&
       // Without a check there, Windows holds an import alone: nothing is being checked.
-      s.linked === undefined &&
-      (!checks.has(s.bridge.name) || isWarmingBridge(s.bridge.name))
+      ((!checks.has(s.bridge.name) && s.linked === undefined) ||
+        isWarmingBridge(s.bridge.name))
         ? [s.name]
         : []
     ),
