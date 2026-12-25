@@ -2191,7 +2191,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 |---|---|
 | File | [prompts/life-first-message.v5.md](../prompts/life-first-message.v5.md), v5 |
 | Used when | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
-| Re-checked | pending live eval recheck after adding voicesToName proactive surfacing (owner requested 25 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v5: voicesToName proactive surfacing (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before, and `mayWrite`. Context: `me`, `areas`, Life's `voice`. |
@@ -3136,7 +3136,7 @@ Answer in {{owner}}'s language. Lead with what matters, keep simple answers shor
 |---|---|
 | File | [prompts/main-session.v40.md](../prompts/main-session.v40.md), v40 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | pending live eval recheck after nuking retired phrase and which_person block references (owner approved 25 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v40: nuked retired phrase and which_person block references (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/main-brief-prompt.ts](../apps/server/src/agent-service/assignments/main-brief-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3374,7 +3374,7 @@ This `t3-code` MCP server is Life's own embedded runtime, not {{owner}}'s person
 |---|---|
 | File | [prompts/setup-interview.v4.md](../prompts/setup-interview.v4.md), v4 |
 | Used when | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`). |
-| Re-checked | pending live eval recheck after replacing retired which_person with question (owner approved 25 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 25 Dec 2026). v4: replaced retired which_person with question (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
