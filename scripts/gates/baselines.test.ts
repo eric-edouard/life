@@ -301,35 +301,41 @@ test("baselines: existing past-due and closed-issue rows are listed; new past-du
         head: retiring(max),
       },
     });
-  const open = () => "open" as const;
-  expect(datedProblemsOf(read(1), "2026-12-25", open)).toEqual({
+  expect(datedProblemsOf(read(1), "2026-12-25")).toEqual({
     blocking: [],
     listed: [
       "scripts/gates/retiring.json: #2872 old is past due (2026-12-24) with 1 uses left",
     ],
   });
-  expect(datedProblemsOf(read(0), "2026-12-25", open)).toEqual({
+  expect(datedProblemsOf(read(0), "2026-12-25")).toEqual({
     blocking: [],
     listed: [],
   });
-  expect(datedProblemsOf(read(1), "2026-12-24", open)).toEqual({
-    blocking: [],
-    listed: [],
-  });
-  expect(datedProblemsOf(read(1), "2026-12-20", () => "closed")).toEqual({
-    blocking: [],
-    listed: [
-      "#2872 is closed but rows in scripts/gates/exemptions.json or scripts/gates/retiring.json still name it",
-    ],
-  });
-  expect(datedProblemsOf(read(1), "2026-12-20", () => "unread")).toEqual({
+  expect(datedProblemsOf(read(1), "2026-12-24")).toEqual({
     blocking: [],
     listed: [],
   });
   // A new row that is already past due against the base still blocks.
-  expect(datedProblemsOf(read(1, "[]"), "2026-12-25", open)).toEqual({
+  expect(datedProblemsOf(read(1, "[]"), "2026-12-25")).toEqual({
     blocking: [
       "scripts/gates/retiring.json: #2872 old is past due (2026-12-24) with 1 uses left",
+    ],
+    listed: [],
+  });
+  // An issue-less retiring row is accepted and still checked by due date.
+  const noIssue = JSON.stringify([
+    { args: ["old", "apps"], due: "2026-12-24", max: 1, until: "cleanup" },
+  ]);
+  expect(
+    datedProblemsOf(
+      readerOf({
+        "scripts/gates/retiring.json": { base: "[]", head: noIssue },
+      }),
+      "2026-12-25"
+    )
+  ).toEqual({
+    blocking: [
+      "scripts/gates/retiring.json: old is past due (2026-12-24) with 1 uses left",
     ],
     listed: [],
   });
@@ -337,7 +343,6 @@ test("baselines: existing past-due and closed-issue rows are listed; new past-du
     {
       due: "2026-12-10",
       gate: "whole-reads",
-      issue: 2881,
       path: "apps/x/",
       reason: "r",
     },
@@ -347,8 +352,7 @@ test("baselines: existing past-due and closed-issue rows are listed; new past-du
       readerOf({
         "scripts/gates/exemptions.json": { base: "[]", head: exemptionRow },
       }),
-      "2026-12-17",
-      open
+      "2026-12-17"
     )
   ).toEqual({
     blocking: [
@@ -364,8 +368,7 @@ test("baselines: existing past-due and closed-issue rows are listed; new past-du
           head: exemptionRow,
         },
       }),
-      "2026-12-17",
-      open
+      "2026-12-17"
     )
   ).toEqual({
     blocking: [],

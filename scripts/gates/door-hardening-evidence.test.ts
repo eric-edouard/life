@@ -89,8 +89,7 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
       checkRetiringMerge(
         (side) => readRetiringAt(side === "base" ? base : tree, f.dir),
         (args, side) =>
-          runGitGrep(args, { cwd: f.dir, ref: side === "base" ? base : tree }),
-        () => true
+          runGitGrep(args, { cwd: f.dir, ref: side === "base" ? base : tree })
       ).errors;
     expect(
       checkRetiring(next, (args) => runGitGrep(args, { cwd: f.dir, ref: tree }))
@@ -115,8 +114,7 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
       checkRetiringMerge(
         (side) =>
           JSON.stringify([{ ...docsOnly, max: side === "base" ? 1 : 0 }]),
-        (_args, side) => ({ matches: side === "base" ? ["hit"] : [] }),
-        () => true
+        (_args, side) => ({ matches: side === "base" ? ["hit"] : [] })
       ).errors
     ).toEqual([]);
     expect(() => readRetiringAt("bad-reference", f.dir)).toThrow("cannot read");
@@ -129,8 +127,7 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
     expect(
       checkRetiringMerge(
         (side) => JSON.stringify(side === "base" ? old : next),
-        () => ({ error: "failed", matches: [] }),
-        () => true
+        () => ({ error: "failed", matches: [] })
       ).errors.join(",")
     ).toContain("search failed");
   } finally {

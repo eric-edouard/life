@@ -17,15 +17,12 @@ import { readRenames } from "./check-scope";
 import type { Exemption } from "./exemptions";
 import {
   exemptionKey,
-  issueStateReader,
   laterDuesOf,
   overdueOf,
   parseExemptions,
 } from "./exemptions";
 import type { RetiringEntry } from "./retiring";
 import { parseRetiringList, patternOf, runGitGrep } from "./retiring";
-
-export { issueStateReader } from "./exemptions";
 
 /**
  * In-code ratchet tables by file: each holds `const NAME … = <literal>` for each name. Not `APPLE_PRIMITIVES`: it lists
@@ -492,7 +489,10 @@ export const withoutNewSwiftRules = (
 };
 
 const retiringKey = (entry: RetiringEntry) =>
-  JSON.stringify([entry.issue, entry.args]);
+  JSON.stringify([entry.issue ?? null, entry.args]);
+
+const retiringPatternKey = (entry: RetiringEntry) =>
+  `${entry.issue !== undefined ? `#${entry.issue} ` : ""}${patternOf(entry.args)}`;
 
 export type Side = "base" | "head";
 /** A file's text on a side, or undefined when that side lacks it. */
@@ -619,8 +619,8 @@ export function baselineRisesOf(
     // The base is read loosely: an entry from before `due` existed still has its `max`.
     const baseList = JSON.parse(retiring.base) as RetiringEntry[];
     const headList = parseRetiringList(retiring.head);
-    // Keyed by issue and pattern, not pathspec: a moved file keeps its entry; entries sharing a pattern sum.
-    const keyOf = (e: RetiringEntry) => `#${e.issue} ${patternOf(e.args)}`;
+    // Keyed by optional issue and pattern, not pathspec: a moved file keeps its entry; entries sharing a pattern sum.
+    const keyOf = retiringPatternKey;
     const maxes = (list: RetiringEntry[]) => {
       const out: Record<string, number> = {};
       for (const e of list) {
@@ -729,12 +729,8 @@ export interface DatedProblems {
   listed: string[];
 }
 
-/** The head's dated rows past due on `today`, and the issues they name that are closed. Pure. */
-export function datedProblemsOf(
-  read: ReadAt,
-  today: string,
-  issueState: (issue: number) => "open" | "closed" | "unread"
-): DatedProblems {
+/** The head's dated rows past due on `today`. Pure. */
+export function datedProblemsOf(read: ReadAt, today: string): DatedProblems {
   const exemptions = parseExemptions(
     read("head", EXEMPTIONS) ?? "[]",
     EXEMPTIONS
@@ -755,7 +751,7 @@ export function datedProblemsOf(
     ? new Set(baseRetList.map(retiringKey))
     : undefined;
   const baseRetPats = baseRetList
-    ? new Set(baseRetList.map((e) => `#${e.issue} ${patternOf(e.args)}`))
+    ? new Set(baseRetList.map(retiringPatternKey))
     : undefined;
   const blocking: string[] = [];
   const listed: string[] = [];
@@ -765,22 +761,12 @@ export function datedProblemsOf(
     (isNew ? blocking : listed).push(msg);
   }
   for (const e of overdueOf(retiring, today)) {
-    const msg = `${RETIRING}: #${e.issue} ${e.args[0]} is past due (${e.due}) with ${e.max} uses left`;
+    const msg = `${RETIRING}: ${retiringPatternKey(e)} is past due (${e.due}) with ${e.max} uses left`;
     const isNew =
       baseRetKeys !== undefined &&
       !baseRetKeys.has(retiringKey(e)) &&
-      !baseRetPats?.has(`#${e.issue} ${patternOf(e.args)}`);
+      !baseRetPats?.has(retiringPatternKey(e));
     (isNew ? blocking : listed).push(msg);
-  }
-  const issues = [
-    ...new Set([...exemptions, ...retiring].map((row) => row.issue)),
-  ].toSorted();
-  for (const issue of issues) {
-    if (issueState(issue) === "closed") {
-      listed.push(
-        `#${issue} is closed but rows in ${EXEMPTIONS} or ${RETIRING} still name it`
-      );
-    }
   }
   return { blocking, listed };
 }
@@ -860,11 +846,7 @@ if (import.meta.main) {
     values.base ??
     gitOut(LIFE_CODE_DIR, ["merge-base", "origin/main", "HEAD"]).trim();
   const read = readerOf(base);
-  const dated = datedProblemsOf(
-    read,
-    clock().toISOString().slice(0, 10),
-    issueStateReader()
-  );
+  const dated = datedProblemsOf(read, clock().toISOString().slice(0, 10));
   for (const item of dated.listed) {
     process.stdout.write(`listed: ${item}\n`);
   }
