@@ -39,6 +39,7 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
+import com.ericedouard.life.unlock.UnlockPage
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.update.UpdateRow
 import kotlinx.coroutines.awaitCancellation
@@ -220,7 +221,13 @@ fun App.openSettings(opening: SettingsOpening) {
     }
     when (val sheet = opening.sheet) {
         is SettingsSheet.Detail -> pages.open(SettingDetailPage(sheet.title, sheet.keys))
-        is SettingsSheet.Own -> pages.open(if (sheet.key == BACKUP) BackupPage else SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key)))
+        is SettingsSheet.Own -> pages.open(
+            when (sheet.key) {
+                BACKUP -> BackupPage
+                SettingsMap.UNLOCK_FROM_PHONE -> UnlockPage
+                else -> SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key))
+            },
+        )
         null -> {}
     }
 }

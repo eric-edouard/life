@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +53,7 @@ import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.privacy.listed
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.signin.PhoneBiometry
 
 private val TILE_DRAWN_KEYS = listOf(SettingsMap.UNLOCK_FROM_PHONE, SettingsMap.SCREEN_ON_PHONE, "voice.listensToCalls", "openAtLogin")
 private val STEP_WAVES = listOf(5f, 11f, 18f, 9f, 22f, 14f, 7f, 16f, 24f, 10f, 18f, 8f, 13f, 5f)
@@ -101,6 +103,8 @@ internal fun ConnectionAndSetupPage(app: App) {
         val isLinked = isReached == true
         val setup = ComputerSetupSummary.of(view)
         val isDeveloperShown = app.store.settings.isDeveloperShown
+        val unlockBiometry = PhoneBiometry.current(LocalContext.current)
+        val unlockState = app.store.unlockStore.state(view)
 
         val tiles = buildList<@Composable () -> Unit> {
             add {
@@ -125,8 +129,8 @@ internal fun ConnectionAndSetupPage(app: App) {
                 add {
                     PlaceTile(
                         title = setting.label,
-                        words = setting.notYet ?: "Not on Android yet",
-                        isFlagged = false,
+                        words = unlockState.summary(unlockBiometry),
+                        isFlagged = app.store.unlockStore.memory.isLeftTyped,
                         picture = TilePicture.Unlock,
                         marks = emptyList(),
                     ) { app.openSettings(SettingsMap.openingOf(setting)) }

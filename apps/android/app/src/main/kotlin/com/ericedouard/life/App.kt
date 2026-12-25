@@ -18,6 +18,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.DraftEditStore
+import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.MatterHoldLease
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
@@ -892,6 +893,9 @@ class App(application: Application) : AndroidViewModel(application) {
             LinkAction.Pair, LinkAction.Ignore -> {}
         }
     }
+
+    /** One explicit tap to unlock his computer over the Mac link (C3). */
+    suspend fun unlockHost(): HostUnlock.Outcome = store.unlockHost()
 
     /** A `life:` ref tapped in Life's words, or linked. */
     fun openRef(ref: String) {

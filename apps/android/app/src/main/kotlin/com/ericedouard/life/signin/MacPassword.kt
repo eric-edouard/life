@@ -239,21 +239,53 @@ class MacPassword(
         }
     }
 
+    /** Outcome of `keepAfter`: one strong biometric prompt, then a host check (`beforeSave`), then sealed storage. */
+    sealed interface KeepAfter {
+        data object Kept : KeepAfter
+        data object Cancelled : KeepAfter
+        data object BiometryLocked : KeepAfter
+        data class Refused(val why: String) : KeepAfter
+        data object NotKept : KeepAfter
+    }
+
     /**
      * Direct save behind `BIOMETRIC_STRONG` (for C3 Unlock reuse). Returns `false` when strong biometrics are
-     * unavailable or authentication is cancelled.
+     * unavailable, authentication is cancelled, or the pairing swept meanwhile.
      */
-    suspend fun keep(password: String, link: String, reason: String): Boolean {
-        if (!canKeep || link.isBlank() || password.isEmpty()) return false
+    suspend fun keep(password: String, link: String, reason: String): Boolean =
+        keepAfter(password, link, reason) { null } == KeepAfter.Kept
+
+    /**
+     * Single-prompt save for C3 Unlock: prepares the hardware Keystore cipher, authenticates `BIOMETRIC_STRONG` once,
+     * runs `beforeSave` (e.g. turning on `host.unlockFromPhone` on the Mac), and seals/stores ONLY if `beforeSave`
+     * returns `null`, `isCancelled` is still false, and no pairing `sweep` happened meanwhile.
+     */
+    suspend fun keepAfter(
+        password: String,
+        link: String,
+        reason: String,
+        isCancelled: () -> Boolean = { false },
+        beforeSave: suspend () -> String?,
+    ): KeepAfter {
+        if (!canKeep || link.isBlank() || password.isEmpty()) return KeepAfter.NotKept
+        val pairing = sweeps
         val cipher = try {
             withContext(Dispatchers.IO) { cipherToSave() }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return false
+            return KeepAfter.NotKept
         }
-        if (authenticateBiometric(reason, cipher) !is Outcome.Passed) return false
-        return withContext(Dispatchers.IO) { sealAndStore(password, link, cipher) }
+        when (val outcome = authenticateBiometric(reason, cipher)) {
+            is Outcome.NotPassed -> return if (outcome.isLockout) KeepAfter.BiometryLocked else KeepAfter.Cancelled
+            is Outcome.Passed -> {}
+        }
+        if (pairing != sweeps || isCancelled()) return KeepAfter.Cancelled
+        val refusal = beforeSave()
+        if (refusal != null) return KeepAfter.Refused(refusal)
+        if (pairing != sweeps || isCancelled()) return KeepAfter.Cancelled
+        val stored = withContext(Dispatchers.IO) { sealAndStore(password, link, cipher, expectedSweeps = pairing) }
+        return if (stored) KeepAfter.Kept else if (pairing != sweeps) KeepAfter.Cancelled else KeepAfter.NotKept
     }
 
     /** Deletes the stored password for `link` (and deletes the Keystore alias when no items remain). */

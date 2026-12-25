@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.unlock.ComputerUnlockControls
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -161,12 +163,16 @@ data class ComputerState(
     }
 }
 
-/** His computer: how it is, putting it to sleep, then its settings. */
+/** His computer: how it is, unlocking and putting it to sleep, then its settings. */
 @Composable
 internal fun ComputerArea(app: App) {
     val state = app.computerState
+    DisposableEffect(app) {
+        onDispose { app.store.unlockStore.dismiss() }
+    }
     SettingsFrame(app, SettingsArea.Computer.title, state.line(app.isLifeReached), SettingsAsk.of(SettingsArea.Computer)) { view ->
         LaptopPicture(state)
+        ComputerUnlockControls(app, state)
         when (state.power) {
             ComputerState.Power.Awake -> SleepNow(app)
             ComputerState.Power.Asleep -> Said("Wake it at the computer.")
