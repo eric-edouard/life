@@ -1,0 +1,17 @@
+id: swift-no-hard-or-disabled-scroll-edge
+language: Swift
+severity: error
+message: keep native soft vertical scroll edge blur (never hide or use .hard)
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  any:
+  - pattern: '$VIEW.scrollEdgeEffectHidden()'
+  - pattern: '$VIEW.scrollEdgeEffectHidden(true)'
+  - pattern: '$VIEW.scrollEdgeEffectHidden(true, $$$ARGS)'
+  - pattern: '$VIEW.scrollEdgeEffectHidden(for: $$$ARGS)'
+  - pattern: '$VIEW.scrollEdgeEffectStyle(.hard, $$$ARGS)'

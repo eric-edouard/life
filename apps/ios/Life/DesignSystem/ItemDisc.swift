@@ -9,6 +9,8 @@ enum ItemFace: Equatable {
     case initial(String)
     /// A network's own mark (`NetworkMark`): a fix of a network that signed Life out.
     case network(String)
+    /// The mark of the provider an agent runs on (`ProviderMark`).
+    case provider(String)
     /// An SF Symbol (onboarding's rows).
     case symbol(String)
     /// An icon Life names by key (`LifeIcon`): the ask's own, else its matter's.
@@ -35,6 +37,7 @@ struct ItemDisc: View {
             switch face {
             case .party(let party): Face(party: party, size: size)
             case .initial(let letter): Text(letter.uppercased()).font(.rowTitle).foregroundStyle(Palette.muted)
+            case .provider(let driver): ProviderMark(driver: driver, size: bare ?? 22)
             case .network(let network): NetworkMark(network: network, size: bare ?? 22)
             // A filled symbol weighs more than the stroked marks: bare, it is drawn lighter and a little smaller.
             case .symbol(let name):

@@ -113,14 +113,6 @@
       "status": "needed"
     },
     {
-      "label": "Remove Unlock from iPhone",
-      "caption": "Unlock is still on your computer. This removes it, and asks for your computer's password once.",
-      "id": "unlock",
-      "section": "host",
-      "canOpen": true,
-      "status": "needed"
-    },
-    {
       "label": "Backup setup",
       "caption": "Keeps an encrypted copy of your memory",
       "id": "backup",
@@ -265,9 +257,7 @@
     "state": "on"
   },
   "hostUnlock": {
-    "hasRule": true,
-    "isLocked": false,
-    "isUnsafe": false
+    "isLocked": false
   },
   "sections": [
     {
@@ -2431,7 +2421,7 @@
       "hasLiveDefault": true,
       "info": {
         "default": "Your ChatGPT or Claude subscription from setup. With DeepSeek alone, choose an agent account separately.",
-        "effect": "Agents that name no choice of their own start here. One that is signed out or removed stops new work until you pick another.",
+        "effect": "Picking another AI moves Ask Life, every agent and every project to it. One that is signed out or removed stops new work until you pick another.",
         "note": "Agents send workspace and context data to the provider of the program you pick.",
         "title": "Agents run on",
         "what": "The default provider, model and thinking effort for Ask Life and other agents. Your memory provider stays separate."
@@ -2894,25 +2884,21 @@
       "value": true
     },
     {
-      "caption": "Unlock your computer from your phone with Face ID",
+      "caption": "Unlock your computer from your phone with Touch ID or Face ID",
       "control": {
         "kind": "switch"
       },
       "default": false,
       "info": {
         "default": "Off until you give your iPhone the key.",
-        "effect": "Your phone keeps your computer's password behind Face ID, and Life types it at the lock screen. One catch: a harmful program already on your computer could see it too.",
+        "effect": "Your phone keeps your computer's password behind Touch ID or Face ID, and Life types it at the lock screen. One catch: a harmful program already on your computer could see it too.",
         "note": "On a Mac, it also needs Accessibility for Life, in System Settings.",
         "title": "Unlock from iPhone",
-        "what": "Lets you unlock your computer's lock screen from your phone with Face ID, and lets your agents ask you to when a locked computer stops their work."
+        "what": "Lets you unlock your computer's lock screen from your phone with Touch ID or Face ID, and lets your agents ask you to when a locked computer stops their work."
       },
       "isChanged": false,
       "key": "host.unlockFromPhone",
       "label": "Unlock from iPhone",
-      "macStep": {
-        "id": "unlock",
-        "status": "needed"
-      },
       "rules": ["typed"],
       "section": "host",
       "value": false

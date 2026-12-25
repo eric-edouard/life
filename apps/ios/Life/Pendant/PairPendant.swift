@@ -81,7 +81,7 @@ struct PairPendant: View {
     private func actions(_ stage: PendantPairStage) -> PairPendantLook.Actions {
         .init(
             act: { act(stage) }, refuse: { look(skippingTried: true) }, choose: choose, lookAgain: { look() },
-            openGuide: { door?.open(.pendantLightGuide) })
+            openGuide: { door?.open(.pendantLightGuide, zoom: .system) })
     }
 
     private func act(_ stage: PendantPairStage) {

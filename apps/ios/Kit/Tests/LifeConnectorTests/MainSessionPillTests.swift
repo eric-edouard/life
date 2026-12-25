@@ -90,7 +90,7 @@ struct MainSessionPillTests {
         #expect(idle.modelTitle == "Opus 4.7")
         #expect(idle.effort == "High")
         #expect(idle.voiceOverLabel == "Claude, Opus 4.7, High effort")
-        #expect(idle.context?.summary == "48k / 200k")
+        #expect(idle.contextText == "48k / 200k")
         #expect(idle.context?.fraction == 0.24)
         #expect(idle.cacheText == "Warm, 10m left")
 
@@ -127,11 +127,12 @@ struct MainSessionPillTests {
         #expect(compacting.isCompacting == true)
         #expect(compacting.voiceOverLabel == "Compacting conversation")
 
-        // Missing context is omitted (never invented)
+        // Missing usage keeps the label but has no invented reading.
         let unavailable = MainSessionPillPresentation(
             status: MainSessionStatus(provider: "codex", providerName: "Codex", model: "Synthetic"),
             settings: nil, isCompacting: false, isWorking: false, isOutOfReach: false, now: base
         )
+        #expect(unavailable.contextText == "Unknown")
         #expect(unavailable.context == nil)
         #expect(unavailable.cacheText == "Unknown")
     }

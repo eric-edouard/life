@@ -87,8 +87,8 @@ public struct DraftView: View {
     public var isBoxed: Bool
     /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
     public var maxChatHeight: CGFloat?
-    /// Opens the draft's chat page ("See full chat", the head): only the app hands it.
-    public var openChat: (() -> Void)?
+    /// Opens the draft's chat page ("See full chat", the head): only the app hands it, with the tapped source ID.
+    public var openChat: ((String?) -> Void)?
     /// The part drawn (`all` but on iPhone Duo's split card).
     public var section: Section = .all
 
@@ -104,7 +104,8 @@ public struct DraftView: View {
         confirmed: Int = 0, step: String? = nil, reveal: DraftReveal = .still,
         check: String? = nil, isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, editing: Int? = nil,
         isAside: Bool = false, thumbnails: DraftThumbnails? = nil, landed: Int = 0, continuesRun: Bool = false,
-        isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all,
+        isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: ((String?) -> Void)? = nil,
+        section: Section = .all,
         isGuessed: Bool = false
     ) {
         (self.card, self.draft, self.recipient, self.context) = (card, draft, recipient, context)
@@ -123,7 +124,7 @@ public struct DraftView: View {
         requestForOwner: RequestForOwner, context: Context, delivery: DraftDelivery = .notSent,
         isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
         isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, section: Section = .all,
-        openChat: (() -> Void)? = nil
+        openChat: ((String?) -> Void)? = nil
     ) {
         guard let draft = requestForOwner.draft else { return nil }
         self.init(
@@ -182,15 +183,17 @@ public struct DraftView: View {
     public var body: some View {
         VStack(alignment: isOnHisSide ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
             header
-            if showsOutgoing, !isNoteOverBubbles, let shownNote {
-                Text(shownNote).font(.line).foregroundStyle(Palette.muted)
-            }
             if draft.isMail {
+                if showsOutgoing, !isNoteOverBubbles, let shownNote {
+                    Text(shownNote).font(.line).foregroundStyle(Palette.muted)
+                }
                 if showsOutgoing { mail }
             } else if let maxChatHeight {
                 ViewThatFits(in: .vertical) {
                     chat
-                    ScrollView { chat }.defaultScrollAnchor(.bottom)
+                    ScrollView { chat }
+                        .defaultScrollAnchor(.bottom)
+                        .scrollEdgeEffectStyle(.soft, for: .vertical)
                 }
                 .frame(maxHeight: maxChatHeight)
                 .fixedSize(horizontal: false, vertical: true)
@@ -297,34 +300,30 @@ public struct DraftView: View {
     // MARK: A chat
 
     private var chat: some View {
-        // On the chat page, its messages' own rhythm: nothing moves when they take their place.
-        VStack(
-            alignment: isOnHisSide ? .trailing : .leading,
-            spacing: isOnHisSide ? Metrics.Spacing.optical : Metrics.Spacing.compact
-        ) {
-            chatLines
+        let recentLines = showsRecent ? draft.chatLines(calendar: calendar) : []
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            if !recentLines.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+                    ForEach(recentLines.indices, id: \.self) { i in
+                        line(recentLines[i])
+                            .anchorPreference(key: DraftContextEnd.self, value: .bottom) {
+                                i == recentLines.indices.last ? $0 : nil
+                            }
+                    }
+                }
+            }
+            if showsOutgoing {
+                // One shared outgoing chat draft composition across chat, card, matter and notification.
+                OutgoingDraftStack(note: shownNote) {
+                    outgoingChatBubbles
+                }
+                .padding(.top, recentLines.isEmpty ? Metrics.Spacing.zero : Metrics.Spacing.row)
+            }
         }
     }
 
-    @ViewBuilder private var chatLines: some View {
-        if showsRecent {
-            let lines = draft.chatLines(calendar: calendar)
-            ForEach(lines.indices, id: \.self) { i in
-                line(lines[i])
-                    .anchorPreference(key: DraftContextEnd.self, value: .bottom) {
-                        i == lines.indices.last ? $0 : nil
-                    }
-            }
-        }
-        if showsOutgoing, isNoteOverBubbles, let shownNote {
-            // Under the chat's last messages, right over his outgoing bubbles: it names them, never the message above.
-            Text(shownNote).font(.line).foregroundStyle(Palette.muted)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.top, Metrics.Spacing.s)
-        }
-        if !showsOutgoing {
-            EmptyView()
-        } else if let reaction = draft.reaction, let quoted = draft.quoted {
+    @ViewBuilder private var outgoingChatBubbles: some View {
+        if let reaction = draft.reaction, let quoted = draft.quoted {
             // Nothing proves which of the last messages it is: the message reacted to shows apart, as Life stamped
             // it, the emoji on its corner.
             quote(quoted).padding(.top, Metrics.Spacing.s)
@@ -336,31 +335,69 @@ public struct DraftView: View {
                     .offset(x: -Metrics.Spacing.s, y: Metrics.Spacing.m)
                 }
                 .padding(.bottom, Metrics.Spacing.m)
+                .messageSide(isMine: true)
         } else {
             // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
             // on the first file, then each next file alone. On the chat page, a bubble whose message landed leaves.
             let files = draft.files ?? []
-            if isCaptionApart { fileBubbles(files[...]) }
-            // One view from Life's first step to the message: what it holds changes, never the bubble.
-            if landed < 1 {
-                copyable(drafted(draftContent, words: draft.bubbleWords.first), draft.bubbleWords.first).transition(
-                    .identity)
+            let leadingFileEntries =
+                isCaptionApart ? (hasDraftPhotoGallery ? otherDraftFiles : indexedFiles(files[...])) : []
+            let trailingFileEntries =
+                !isCaptionApart ? (hasDraftPhotoGallery ? otherDraftFiles : indexedFiles(files.dropFirst())) : []
+            let hasLeadingGallery = hasDraftPhotoGallery && isCaptionApart
+            let leadingCount = (hasLeadingGallery ? 1 : 0) + leadingFileEntries.count
+            let hasPrimary = landed < 1
+            let trailingOffset = leadingCount + (hasPrimary ? 1 : 0)
+            let extraWords = Array(draft.bubbleWords.enumerated().dropFirst(max(1, landed)))
+            let extraOffset = trailingOffset + trailingFileEntries.count
+            let run = DraftRunLayout(
+                total: extraOffset + extraWords.count,
+                continuesRun: continuesRun || landed > 0
+            )
+
+            if hasLeadingGallery {
+                drafted(
+                    draftPhotoGallery, isFirstOfRun: run.isFirst(at: 0), isLastOfRun: run.isLast(at: 0)
+                ).messageSide(isMine: true)
             }
-            if !isCaptionApart { fileBubbles(files.dropFirst()) }
+            if !leadingFileEntries.isEmpty {
+                fileBubbles(leadingFileEntries, startAt: hasLeadingGallery ? 1 : 0, in: run)
+            }
+            // One view from Life's first step to the message: what it holds changes, never the bubble.
+            if hasPrimary {
+                copyable(
+                    drafted(
+                        draftContent, words: draft.bubbleWords.first,
+                        isFirstOfRun: run.isFirst(at: leadingCount), isLastOfRun: run.isLast(at: leadingCount)
+                    ),
+                    draft.bubbleWords.first
+                ).transition(.identity)
+            }
+            if !trailingFileEntries.isEmpty {
+                fileBubbles(trailingFileEntries, startAt: trailingOffset, in: run)
+            }
             // Each next bubble whole, in order, as it goes: it separates from the one before, a beat later.
-            ForEach(Array(draft.bubbleWords.enumerated().dropFirst(max(1, landed))), id: \.offset) { i, bubble in
-                copyable(drafted(draftBubbleText(Text(bubble), index: i), bubble: i, words: bubble), bubble)
-                    .appears(
-                        .asymmetric(
-                            insertion: .opacity.combined(with: .offset(y: -Metrics.Spacing.xl))
-                                .animation(Motion.turn.delay(Double(i) * DraftReveal.beat)),
-                            // Rewritten into fewer, it folds back into the one above; sent, its message took its place.
-                            removal: isRedrafting
-                                ? .opacity.combined(with: .offset(y: -Metrics.Spacing.xl)).animation(Motion.yields)
-                                : .identity),
-                        reduced: .asymmetric(insertion: Motion.fade, removal: .identity)
-                    )
-                    .zIndex(-Double(i))
+            ForEach(Array(extraWords.enumerated()), id: \.element.offset) { step, entry in
+                let position = extraOffset + step
+                let (i, bubble) = entry
+                copyable(
+                    drafted(
+                        draftBubbleText(Text(bubble), index: i), bubble: i, words: bubble,
+                        isFirstOfRun: run.isFirst(at: position), isLastOfRun: run.isLast(at: position)
+                    ),
+                    bubble
+                )
+                .appears(
+                    .asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: -Metrics.Spacing.xl))
+                            .animation(Motion.turn.delay(Double(i) * DraftReveal.beat)),
+                        // Rewritten into fewer, it folds back into the one above; sent, its message took its place.
+                        removal: isRedrafting
+                            ? .opacity.combined(with: .offset(y: -Metrics.Spacing.xl)).animation(Motion.yields)
+                            : .identity),
+                    reduced: .asymmetric(insertion: Motion.fade, removal: .identity)
+                )
+                .zIndex(-Double(i))
             }
         }
     }
@@ -395,12 +432,60 @@ public struct DraftView: View {
         .messageSide(isMine: line.isMine)
     }
 
-    /// One bubble of his per file, in order.
-    @ViewBuilder private func fileBubbles(_ files: ArraySlice<RequestForOwner.Draft.File>) -> some View {
-        ForEach(Array(zip(files.indices, files)), id: \.0) { index, file in
-            opens(index, file) { drafted(draftFile(index, file)) }
-                .messageSide(isMine: true)
+    /// One bubble of his per file, in order, preserving each file's original index in `draft.files`.
+    @ViewBuilder private func fileBubbles(
+        _ files: [(index: Int, file: RequestForOwner.Draft.File)], startAt offset: Int, in run: DraftRunLayout
+    ) -> some View {
+        ForEach(Array(files.enumerated()), id: \.element.index) { step, entry in
+            let position = offset + step
+            drafted(
+                opens(entry.index, entry.file) { draftFile(entry.index, entry.file) },
+                isFirstOfRun: run.isFirst(at: position), isLastOfRun: run.isLast(at: position)
+            )
+            .messageSide(isMine: true)
         }
+    }
+
+    private func indexedFiles(_ slice: ArraySlice<RequestForOwner.Draft.File>)
+        -> [(index: Int, file: RequestForOwner.Draft.File)]
+    {
+        zip(slice.indices, slice).map { (index: $0, file: $1) }
+    }
+
+    private var draftPhotos: RequestMediaGallery {
+        RequestMediaGallery.draftPhotos(card: card, files: draft.files)
+    }
+
+    private var hasDraftPhotoGallery: Bool { !draftPhotos.isEmpty }
+
+    private var otherDraftFiles: [(index: Int, file: RequestForOwner.Draft.File)] {
+        (draft.files ?? []).enumerated().compactMap { index, file in
+            file.isPhoto ? nil : (index: index, file: file)
+        }
+    }
+
+    private var draftPhotoGallery: some View {
+        RequestMediaGalleryView(
+            gallery: draftPhotos,
+            thumbnails: thumbnails,
+            namespace: opening?.namespace,
+            zoomPrefix: "\(zoomScope)/gallery",
+            onOpen: opening.map { opening in
+                { items, initialIndex, zoomID in
+                    let photoItems = items.compactMap { item -> DraftPhotoItem? in
+                        guard case .draftFile(_, let originalIndex) = item.source else { return nil }
+                        return DraftPhotoItem(index: originalIndex, name: item.name)
+                    }
+                    guard !photoItems.isEmpty else { return }
+                    if let openPhotos = opening.openPhotos {
+                        openPhotos(card, photoItems, initialIndex, zoomID)
+                    } else if photoItems.indices.contains(initialIndex) {
+                        let picked = photoItems[initialIndex]
+                        opening.open(card, picked.index, picked.name, zoomID)
+                    }
+                }
+            }
+        )
     }
 
     /// A file of the draft: a photo or a video as its thumbnail (`GET /files/<card>/<n>`), anything else its chip.
@@ -443,6 +528,15 @@ public struct DraftView: View {
         if let opening, !card.isEmpty {
             let id = "\(zoomScope)/file\(index)"
             Button {
+                if file.isPhoto, let openPhotos = opening.openPhotos {
+                    let photos = (draft.files ?? []).enumerated().compactMap { offset, candidate -> DraftPhotoItem? in
+                        candidate.isPhoto ? DraftPhotoItem(index: offset, name: candidate.name) : nil
+                    }
+                    if photos.count > 1, let initialIndex = photos.firstIndex(where: { $0.index == index }) {
+                        openPhotos(card, photos, initialIndex, id)
+                        return
+                    }
+                }
                 opening.open(card, index, file.name, id)
             } label: {
                 content()
@@ -458,13 +552,21 @@ public struct DraftView: View {
         look.isCaptionApart && !(draft.files ?? []).isEmpty && !draft.bubbleWords.isEmpty
     }
 
-    /// The draft's own bubble: its subject (a new issue's title), the message it replies to, its first file, its words.
+    /// The draft's own bubble: its subject (a new issue's title), the message it replies to, its photos/first file, its words.
     private var draftContent: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+        let layout =
+            draft.quoted != nil
+            ? AnyLayout(BubbleHuggingColumn(spacing: Metrics.Spacing.xs))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.s))
+        return layout {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
             if let quoted = draft.quoted { quote(quoted, onSent: !isDrafted) }
-            if !isCaptionApart, let file = draft.files?.first {
-                opens(0, file) { draftFile(0, file) }
+            if !isCaptionApart {
+                if hasDraftPhotoGallery {
+                    draftPhotoGallery
+                } else if let file = draft.files?.first {
+                    opens(0, file) { draftFile(0, file) }
+                }
             }
             if !draft.bubbleWords.isEmpty { draftBubbleText(words, index: 0) }
         }
@@ -496,9 +598,9 @@ public struct DraftView: View {
                     Metrics.Opacity.dim + Metrics.Opacity.faded)
             }
         }
-        .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.s).frame(
-            maxWidth: .infinity, alignment: .leading
-        )
+        .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
+        .padding(.leading, look.hasQuoteBar ? Metrics.Spacing.tight : Metrics.Spacing.zero)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
         .overlay(alignment: .leading) { if look.hasQuoteBar { accent.frame(width: Metrics.Stroke.quoteBar) } }
         .clipShape(.rect(cornerRadius: Metrics.Radius.control))
@@ -530,11 +632,14 @@ public struct DraftView: View {
     }
 
     /// A bubble of the draft (`bubble`, from 0), read as one message: what it is while it goes, then that it went.
-    private func drafted(_ content: some View, bubble i: Int = 0, words: String? = nil) -> some View {
+    private func drafted(
+        _ content: some View, bubble i: Int = 0, words: String? = nil,
+        isFirstOfRun: Bool, isLastOfRun: Bool
+    ) -> some View {
         let isConfirmed = isConfirmed(bubble: i)
         let said: String? = words.flatMap { words in isConfirmed.map { "\($0 ? "Sent" : "Sending"): \(words)" } }
         return DraftBubble(
-            look: look, isFirstOfRun: i == 0 && !continuesRun, isLastOfRun: i >= draft.bubbleWords.count - 1,
+            look: look, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun,
             isSolid: isConfirmed != nil,
             step: i == 0 ? step : nil, isChanging: isRedrafting, isAside: isAside || editing.map { $0 != i } ?? false,
             tap: edit.map { edit in { edit(i) } }
@@ -577,18 +682,25 @@ public struct DraftView: View {
                         .frame(maxWidth: .infinity, alignment: .leading),
                     draft.bubbleWords.first, beside: .trailing)
             }
-            ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
-                opens(index, file) {
-                    if file.isPhoto || file.isVideo, !card.isEmpty {
-                        draftFile(index, file)
-                    } else {
-                        Label(
-                            "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))",
-                            systemImage: file.glyph
-                        )
-                        .font(.line)
-                        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
-                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+            if hasDraftPhotoGallery {
+                draftPhotoGallery
+                ForEach(otherDraftFiles, id: \.index) { entry in
+                    opens(entry.index, entry.file) {
+                        if entry.file.isVideo, !card.isEmpty {
+                            draftFile(entry.index, entry.file)
+                        } else {
+                            mailFileChip(entry.file)
+                        }
+                    }
+                }
+            } else {
+                ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
+                    opens(index, file) {
+                        if file.isPhoto || file.isVideo, !card.isEmpty {
+                            draftFile(index, file)
+                        } else {
+                            mailFileChip(file)
+                        }
                     }
                 }
             }
@@ -606,6 +718,16 @@ public struct DraftView: View {
     }
 
     // MARK: Parts
+
+    private func mailFileChip(_ file: RequestForOwner.Draft.File) -> some View {
+        Label(
+            "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))",
+            systemImage: file.glyph
+        )
+        .font(.line)
+        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+    }
 
     private func fileRow(_ name: String, size: Int?, glyph: String) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
@@ -665,12 +787,15 @@ public struct DraftThumbnails {
     public enum Source: Hashable, Sendable {
         case chatFile(token: String)
         case draftFile(card: String, index: Int)
+        case requestFile(id: String)
+        case reviewFile(card: String, index: Int, sha256: String)
 
         /// Its key in `Thumbnails`: a chat file's shares its chat bubble's.
-        var key: String {
+        var key: String? {
             switch self {
             case .chatFile(let token): token
             case .draftFile(let card, let index): "\(card)/\(index)"
+            case .requestFile, .reviewFile: nil
             }
         }
     }
@@ -688,10 +813,10 @@ private struct DraftThumb: View {
     let isVideo: Bool
     let loader: DraftThumbnails?
     /// With its key: a tile reused for another file never keeps the last one's picture.
-    @State private var loaded: (key: String, image: UIImage)?
+    @State private var loaded: (source: DraftThumbnails.Source, image: UIImage)?
     /// Decoded once while the app runs (`Thumbnails`): drawn at once when the tile comes back.
     private var image: UIImage? {
-        loaded.flatMap { $0.key == source.key ? $0.image : nil } ?? Thumbnails.image(source.key)
+        loaded.flatMap { $0.source == source ? $0.image : nil } ?? source.key.flatMap { Thumbnails.image($0) }
     }
 
     var body: some View {
@@ -714,9 +839,20 @@ private struct DraftThumb: View {
             guard image == nil, let loader,
                 let image = await loader.load(source)
             else { return }
-            Thumbnails.keep(image, for: source.key)
-            loaded = (source.key, image)
+            if let key = source.key { Thumbnails.keep(image, for: key) }
+            loaded = (source, image)
         }
+    }
+}
+
+/// One photo entry of a draft for swipe paging across related draft images.
+public struct DraftPhotoItem: Sendable, Equatable {
+    public let index: Int
+    public let name: String
+
+    public init(index: Int, name: String) {
+        self.index = index
+        self.name = name
     }
 }
 
@@ -726,12 +862,21 @@ public struct DraftFileOpening {
     public let open: (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void
     public let namespace: Namespace.ID
     public let openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)?
+    public let openPhotos:
+        ((_ card: String, _ items: [DraftPhotoItem], _ initialIndex: Int, _ zoomFrom: String) -> Void)?
 
     public init(
         open: @escaping (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void,
         namespace: Namespace.ID,
-        openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)? = nil
-    ) { (self.open, self.namespace, self.openChat) = (open, namespace, openChat) }
+        openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)? = nil,
+        openPhotos: ((_ card: String, _ items: [DraftPhotoItem], _ initialIndex: Int, _ zoomFrom: String) -> Void)? =
+            nil
+    ) {
+        self.open = open
+        self.namespace = namespace
+        self.openChat = openChat
+        self.openPhotos = openPhotos
+    }
 }
 
 extension EnvironmentValues {
@@ -747,9 +892,11 @@ private struct ChatHead: View {
     let isGuessed: Bool
     let look: ChatLook
     /// Opens its chat page (P5): the head's tap, and its menu beside Open in <app>; none where nothing can push a page.
-    let openChat: (() -> Void)?
+    let openChat: ((String?) -> Void)?
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.draftFileOpening) private var opening
+    @State private var zoomScope = UUID()
     /// The system took no app for the chat's link: said under the head.
     @State private var isUnopened = false
 
@@ -763,53 +910,57 @@ private struct ChatHead: View {
     }
 
     private func head(_ url: URL?) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
+        let headID = "\(zoomScope.uuidString)-head"
+        let fullID = "\(zoomScope.uuidString)-full"
+        return HStack(spacing: Metrics.Spacing.m) {
             if let openChat {
-                Button(action: openChat) { who }.buttonStyle(.plain).accessibilityHint("Opens the chat")
+                let button = Button {
+                    openChat(opening?.namespace != nil ? headID : nil)
+                } label: {
+                    who
+                }
+                .buttonStyle(.plain).accessibilityHint("Opens the chat")
+                if let ns = opening?.namespace {
+                    button.matchedTransitionSource(id: headID, in: ns)
+                } else {
+                    button
+                }
             } else {
                 who
             }
             Spacer(minLength: 0)
             if let openChat, !draft.isMail {
-                Button(PhoneCopy.seeFullChat, action: openChat)
+                let button = Button(PhoneCopy.seeFullChat) { openChat(opening?.namespace != nil ? fullID : nil) }
                     .font(.metaStrong)
                     .foregroundStyle(look.accent)
                     .frame(minHeight: Metrics.tapTarget)
                     .contentShape(.rect)
                     .buttonStyle(.plain)
-            }
-            if let openChat {
-                // The whole chat in Life, or the network's own app, one tap away (P5).
-                Menu {
-                    Button(action: openChat) {
-                        Label {
-                            Text(PhoneCopy.seeFullChat)
-                        } icon: {
-                            Glyph.image(.bubble)
-                        }
-                    }
-                    if let url {
-                        Button {
-                            open(url)
-                        } label: {
-                            Label {
-                                Text(UICopy.openChat(NetworkName.app(recipient.network)))
-                            } icon: {
-                                Glyph.image(.open)
-                            }
-                        }
-                    }
-                } label: {
-                    arrow
+                if let ns = opening?.namespace {
+                    button.matchedTransitionSource(id: fullID, in: ns)
+                } else {
+                    button
                 }
-                .accessibilityLabel("Chat")
-            } else if let url {
+            }
+            if let url {
                 Button {
                     open(url)
                 } label: {
                     arrow
                 }
                 .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(NetworkName.app(recipient.network)))
+            } else if let openChat, draft.isMail {
+                let button = Button {
+                    openChat(opening?.namespace != nil ? fullID : nil)
+                } label: {
+                    arrow
+                }
+                .buttonStyle(.plain).accessibilityLabel(PhoneCopy.seeFullChat)
+                if let ns = opening?.namespace {
+                    button.matchedTransitionSource(id: fullID, in: ns)
+                } else {
+                    button
+                }
             }
         }
     }
@@ -884,7 +1035,11 @@ extension View {
         _ pair: TranslationSession.Configuration?, then done: @escaping @MainActor @Sendable () async -> Void
     ) -> some View {
         translationTask(pair) { @concurrent session in
-            try? await session.prepareTranslation()
+            do {
+                try await session.prepareTranslation()
+            } catch {
+                // Downloaded or not, `done` still runs so the caller can clear the configuration.
+            }
             await done()
         }
     }

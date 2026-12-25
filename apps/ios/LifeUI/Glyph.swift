@@ -5,12 +5,13 @@ public struct Glyph: View {
         case bookmark, search, mic, plus, photo, clip, send, close, fold, offline, mac, computer, open, tick, bubble,
             calendar,
             pin, doc,
-            person, undo, back, arrowDown,
+            person, users, undo, back, arrowDown,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, share, trash, info, minus,
             translate,
-            playOff, phone, more, sparkle, lock, unlock, blankKey, faceID, plane, pendant, pencil, chat, hidden, key,
+            playOff, phone, phoneIncoming, phoneOutgoing, phoneMissed, video, more, sparkle, lock, unlock, blankKey,
+            faceID, touchID, plane, pendant, pencil, chat, hidden, key,
             wifi, switchModel
 
         fileprivate var path: (d: String, weight: CGFloat) {
@@ -76,6 +77,11 @@ public struct Glyph: View {
                     1.8
                 )
             case .doc: ("M7 3h7l5 5v13H7zM14 3v5h5", 1.8)
+            case .users:
+                (
+                    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+                    1.8
+                )
             case .person: ("M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM5 20a7 7 0 0 1 14 0", 1.8)
             case .clock: ("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2", 1.8)
             case .undo: ("M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11", 2)
@@ -109,6 +115,27 @@ public struct Glyph: View {
             case .playOff: ("M8 6.5 18 12 8 17.5ZM4 4l16 16", 1.8)
             case .phone:
                 ("M8.5 2.5h7a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM10.5 18.5h3", 1.8)
+            // Lucide's phone-incoming, phone-outgoing, phone-missed and video (lucide-static 1.89.0).
+            case .phoneIncoming:
+                (
+                    "M16 2v6h6m0-6-6 6M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+                    1.8
+                )
+            case .phoneOutgoing:
+                (
+                    "m16 8 6-6M22 8V2h-6M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+                    1.8
+                )
+            case .phoneMissed:
+                (
+                    "m16 2 6 6m0-6-6 6M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384",
+                    1.8
+                )
+            case .video:
+                (
+                    "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z",
+                    1.8
+                )
             case .more: ("M5.5 12h0M12 12h0M18.5 12h0", 3)
             case .lock:
                 (
@@ -126,6 +153,12 @@ public struct Glyph: View {
             case .faceID:
                 (
                     "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.5V11M15 9.5V11M9 15q3 2.2 6 0",
+                    1.8
+                )
+            // Lucide's fingerprint-pattern (lucide-static 1.89.0).
+            case .touchID:
+                (
+                    "M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4M14 13.12c0 2.38 0 6.38-1 8.88M17.29 21.02c.12-.6.43-2.3.5-3.02M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .131-5.354 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2M8.65 22c.21-.66.45-1.32.57-2M9 6.8a6 6 0 0 1 9 5.2v2",
                     1.8
                 )
             case .sparkle: ("M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z", 1.8)

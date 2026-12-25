@@ -31,6 +31,7 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 | [Phone setup: a day with Life](2026-12-23-phone-onboarding/index.html) | Everything on the phone after the computer's setup, and the whole Hey Life setup: each step switches on one moment of a day, the finale plays it back. 125 states, made-up data. | Picked |
 | [Settings, one level down](2026-12-23-settings-depth/index.html) | Approved (23 Dec): the pages under Settings' first screen, and what to do when something is off or not set up. Extends Settings, in pictures and wins where they differ. Corrections to the drawing in its [README](2026-12-23-settings-depth/README.md) |
 | [Computer load](2026-12-24-computer-load/index.html) | Approved (24 Dec): the computer's processor, memory and disk on Settings > Computer, drawn as the parts themselves. Places, colours, words and limits: its [README](2026-12-24-computer-load/README.md) |
+| [Preferences](2026-12-24-preferences/index.html) | Built (24 Dec): editable Life voice and preferences in Settings, with history and reset to default. |
 | [Reminders](2026-12-23-reminders/index.html) | Approved (23 Dec): how reminders and notifications feel, in eleven stories to play. New parts, the two choices made and what differs from the plan in its [README](2026-12-23-reminders/README.md) |
 | [Home Screen widgets](2026-12-23-widgets/index.html) | Approved (23 Dec): the one thing that needs him, in three sizes and three states. What differs in the build: its [README](2026-12-23-widgets/README.md) |
 | [Questions in the chat](2026-12-23-questions-in-chat/index.html) | Built (23 Dec) on the owner's "end to end without me"; he judges it live. Every question shows, one is open, a tap folds it into one line. Decisions in its [README](2026-12-23-questions-in-chat/README.md) |
@@ -72,6 +73,9 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Everyday actions in Life](2026-12-24-conversation-core.html) | Interactive study of everyday actions in Life's conversation: payments, drafts, choices, links, places, file proofs and agent-drawn comparisons. | Open |
+| [One draft, three levels of detail](2026-12-24-one-draft.html) | Interactive study showing one outgoing draft across catch-up, thread, request and chat views with shared inline editing. | Open |
+| [Requests in conversation](2026-12-24-request-interactions.html) | Interactive study of every request kind and presentation state in conversation, with timeline and progressive disclosure. | Open |
 | [Naming voices](2026-12-18-voice-naming/index.html) | The voices to name as one list (Life's guess and why on each row, nothing ticked), a row opening that one voice, and "One by one" walking all of them: listen first, then one big answer, Me first when Life has no guess. | [Picked](philosophy.md#18-dec-2026) |
 | [Life Vault](2026-12-17-vault/index.html) | Try a task with or without a login, choose a source, describe recurring access or authorize a Mac operation once. All values and outcomes are simulated. | Open |
 | [Setup: your web address](2026-12-09-web-address/index.html) | Setup's last step on the Mac: the random hostedbyme.app address already there (Continue, nothing to type), or "Pick my own", where the name itself becomes the field, checked as he types (free, taken with suggestions, retired, not allowed, malformed, relay unreachable), the public and pick-once lines, then the certificate and "Your Life is online". One design, every state. | Open |

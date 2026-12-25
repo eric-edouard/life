@@ -65,7 +65,7 @@ struct BackupSheet: View {
             backUpPhone: sync.isPaired ? { backUp() } : nil,
             openFull: {
                 close()
-                door.openSettings(.phone(.phoneBackup))
+                door.openSettings(.phone(.phoneBackup), zoom: .system)
             }
         ) {
             if finishing.isShown {

@@ -51,6 +51,11 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { isMatterAuthorizedForUnattendedWork } from "../../memory/matters/matter-subject";
 import { readPeople } from "../../memory/people/read-people";
+import {
+  workerSkillLines,
+  skillContextOf,
+  readSkillSelections,
+} from "../../memory/reads/skill-guidance";
 import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
@@ -318,6 +323,24 @@ const resumedSessionOf = (
 };
 
 /** Dispatches a wake turn in its runtime using the frozen, revalidated `events`. */
+function optionalWorkerSkillLines(matterIdRaw: string | null): string[] {
+  if (matterIdRaw === null || matterIdRaw === "") {
+    return [];
+  }
+  try {
+    const matterId = readMergedInto()(matterIdRaw);
+    const selected = readSkillSelections()[matterId];
+    if (selected === undefined || selected.length === 0) {
+      return [];
+    }
+    const context = readMatterById(matterId);
+    return context ? workerSkillLines([skillContextOf(context)], selected) : [];
+  } catch {
+    // Optional skill guidance never blocks a worker wake.
+    return [];
+  }
+}
+
 async function dispatchWake(
   agentService: AgentService,
   {
@@ -372,6 +395,7 @@ async function dispatchWake(
   const session = resumed?.ref ?? null;
   const power = activeTurnCredentialOf(db, turn)?.power;
   const moved = [
+    ...optionalWorkerSkillLines(s.matter_id),
     ...(requestedWorkSince() === undefined
       ? movedLinesOf(agentService, move)
       : []),

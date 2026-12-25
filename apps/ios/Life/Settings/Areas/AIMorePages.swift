@@ -45,16 +45,18 @@ private struct AIPlaceTiles: View {
             PlaceTileGrid {
                 PlaceTile(
                     title: "AI accounts", words: overview?.accounts.map { "\($0.count) signed in" } ?? "Unknown",
-                    act: { door.open(.aiSheet(.accounts)) }
+                    zooming: { door.open(.aiSheet(.accounts), zoom: .from($0)) }
                 ) { AIMarks(marks: accountMarks(overview), size: Metrics.Settings.aiPlaceMark) }
                 PlaceTile(
                     title: "Backup AI",
                     words: backup.map { backup in
                         backup.name.map { backup.unused == nil ? $0 : "Not used now" } ?? "Nobody"
                     } ?? "Unknown",
-                    act: { door.open(.aiSheet(.backup)) }
+                    zooming: { door.open(.aiSheet(.backup), zoom: .from($0)) }
                 ) { relay(backup, overview) }
-                PlaceSettingTile(key: SettingsMap.accountDefaults, words: chosen) { _ in AIPlacePicture(what: .dots) }
+                PlaceSettingTile(key: SettingsMap.accountDefaults, words: chosen) { _ in
+                    AIMarks(marks: accountMarks(overview), size: Metrics.Settings.aiPlaceMark)
+                }
                 PlaceSettingTile(key: AgentScopes.key, words: projects) { value in
                     ZStack {
                         AIPlacePicture(what: .folder)
@@ -149,7 +151,7 @@ private struct AIMarks: View {
 /// The small pictures of Accounts and models, on one 140 by 80 box.
 private struct AIPlacePicture: View {
     enum What: Equatable {
-        case dots, folder, months
+        case folder, months
         case meaning(isOn: Bool)
     }
 
@@ -158,20 +160,10 @@ private struct AIPlacePicture: View {
     var body: some View {
         PlacePicture { context in
             switch what {
-            case .dots: Self.dots(in: context)
             case .folder: Self.folder(in: context)
             case .months: Self.months(in: context)
             case .meaning(let isOn): Self.meaning(isOn: isOn, in: context)
             }
-        }
-    }
-
-    private static func dots(in context: GraphicsContext) {
-        for index in 0..<ThinkingDepth.dots {
-            let x: CGFloat = 10 + CGFloat(index) * 9.2
-            let y: CGFloat = 40 + CGFloat(sin(Double(index) * 1.1)) * 9
-            let color: Color = index < 9 ? Palette.ai : Palette.frame
-            context.block(CGRect(x: x - 3.6, y: y - 3.6, width: 7.2, height: 7.2), radius: 3.6, color)
         }
     }
 
@@ -217,8 +209,9 @@ private struct AILimitsRow: View {
         let limits = SettingsMap.limits.compactMap { settings.value?.setting($0) }
         let own = limits.count(where: \.isChanged)
         SettingsRowButton(
-            title: "Limits", detail: own == 0 ? "Nothing changed" : "\(own) of \(limits.count) set by you"
-        ) { door.openSettings(.ai(.limits)) }
+            title: "Limits", detail: own == 0 ? "Nothing changed" : "\(own) of \(limits.count) set by you",
+            zooming: { door.openSettings(.ai(.limits), zoom: .from($0)) }
+        )
         .padding(.top, Metrics.Spacing.l)
     }
 }
@@ -229,6 +222,7 @@ struct AIModelsPage: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let setting = settings.value?.setting(SettingsMap.accountDefaults)
@@ -270,13 +264,14 @@ struct AIModelsPage: View {
         let words =
             setting.isUnavailable
             ? "Unknown" : AISelection(own)?.words(in: choices, withAccount: false) ?? "Default model"
+        let cardSource = zoomID(zoomScope, "account-\(id)")
         return Button {
-            door.open(.aiSheet(.model(.account(id, name: name))))
+            door.open(.aiSheet(.model(id, name: name)), zoom: .from(cardSource))
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.row) {
-                ThinkingPicture(
+                ProductTile(
                     product: settings.value?.aiOverview?.product(ofAccount: id, named: name) ?? KnownProduct(id: id),
-                    name: name, depth: ThinkingDepth(own, in: choices), isSmall: true)
+                    name: name, size: Metrics.tapTarget, isRound: true)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
                     Text(words).font(.line).foregroundStyle(Palette.muted)
@@ -291,6 +286,7 @@ struct AIModelsPage: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .pageZoomSource(cardSource)
     }
 
     private func clear(_ setting: Setting) {

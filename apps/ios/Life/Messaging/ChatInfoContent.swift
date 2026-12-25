@@ -2,7 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its faces and name over its
+/// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its face and name over its
 /// network and who is in it, its network's trouble when it can't send (silence while it can), then everything Life
 /// alone keeps about it, under PhoneCopy.onlyInLife: how a draft ready here notifies, for this chat and, on a 1:1, for its
 /// person (Default with what it comes to, On, Quiet, Off), Pin, Mute (until when) and Archive as their state, Mark as
@@ -34,9 +34,8 @@ struct ChatInfoContent: View {
         let text: String
     }
 
-    let faces: [ChatFace]
-    var more = 0
-    let name: String
+    let avatar: ChatFace
+    private var name: String { avatar.name }
     /// "WhatsApp · 7 people".
     let subline: String
     /// Its networks, newest first: one, or a merged chat's, marked beside its subline.
@@ -56,10 +55,14 @@ struct ChatInfoContent: View {
     var offWhy = ""
     /// The last mark he tapped here, when Life refused it.
     var failure: Failure?
+    var isHiddenInLife = false
+    var isPersonHiddenInLife = false
     let showsHidden: Bool
     var tap: (ChatMarkTap) -> Void = { _ in }
     /// His notify pick for the person (nil: back to the default).
     var notifyPerson: (ChatNotify?) -> Void = { _ in }
+    var hideChat: ((Bool) -> Void)?
+    var hidePerson: ((Bool) -> Void)?
     var showHidden: (Bool) -> Void = { _ in }
 
     var body: some View {
@@ -91,11 +94,7 @@ struct ChatInfoContent: View {
 
     private var identity: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            if faces.count > 1 {
-                StackedFaces(faces: faces, size: Metrics.Chat.rowFace, more: more)
-            } else {
-                (faces.first ?? ChatFace(name: name, kind: nil)).drawn(size: Metrics.profileFace)
-            }
+            avatar.drawn(size: Metrics.profileFace)
             Text(name).font(.profileName).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
                 .padding(.top, Metrics.Spacing.xs)
             HStack(spacing: Metrics.Spacing.xs) {
@@ -143,6 +142,20 @@ struct ChatInfoContent: View {
             }
             Row(title: PhoneCopy.archive, state: state(.archive)) {
                 RowSwitch(title: PhoneCopy.archive, isOn: marks.isArchived) { tap($0 ? .archive : .unarchive) }
+            }
+            if let hideChat {
+                Row(title: PhoneCopy.hideInLife, detail: "Keep this chat out of lists, search, and alerts") {
+                    RowSwitch(title: PhoneCopy.hideInLife, isOn: isHiddenInLife, set: hideChat)
+                }
+            }
+            if let person, let hidePerson {
+                let firstName = person.name.split(separator: " ").first.map(String.init) ?? person.name
+                Row(
+                    title: "Hide \(firstName) in Life",
+                    detail: "Keep direct chats with \(firstName) out of sight"
+                ) {
+                    RowSwitch(title: "Hide \(person.name) in Life", isOn: isPersonHiddenInLife, set: hidePerson)
+                }
             }
             // A one-shot act, not a state: a plain row he taps, its words the act it does now.
             Button {

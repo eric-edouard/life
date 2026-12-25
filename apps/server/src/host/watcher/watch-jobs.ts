@@ -34,7 +34,6 @@ import {
 import { sweepDraftFiles } from "../owner-requests/draft-files";
 import { hostPlatform } from "../platform/host-platform";
 import { reconcileNeverSleep } from "../platform/never-sleep";
-import { checkOldUnlock } from "../platform/unlock-mac";
 import {
   ensureEmbedderModel,
   isEmbedderModelDisabled,
@@ -355,13 +354,6 @@ const WATCH_JOB_DEFINITIONS: {
     every: MIN,
     name: "watch.never-sleep",
     run: () => (isOwnLife() && !TEST ? reconcileNeverSleep() : undefined),
-  },
-  {
-    every: MIN,
-    // The old Unlock's rule without its files would let an empty password in: checked every minute, whatever the switch.
-    name: "watch.unlock-repair",
-    run: () =>
-      hostPlatform.unlocksFromPhone && !TEST ? checkOldUnlock() : undefined,
   },
   {
     every: MIN,

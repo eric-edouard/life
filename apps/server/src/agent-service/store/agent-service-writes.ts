@@ -19,6 +19,10 @@ import {
 } from "../../agent-service-reads/agent-service-shape";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  keptFileOwnerCursorOf,
+  readKeptFileOwners,
+} from "../../agent-service-reads/ask-files";
 import type { HandedRecord } from "../../agent-service-reads/handed-work-reads";
 import { handedRecordName } from "../../agent-service-reads/handed-work-reads";
 import {
@@ -191,6 +195,23 @@ export const saveCursor = (db: Database, name: string, value: string | null) =>
         "insert into cursor (name, value) values (?, ?) on conflict (name) do update set value = excluded.value",
         [name, value]
       );
+
+/** Records that `agent` (and optional `assignment`) kept private file `id`, so only authorized owners may attach it to a request. */
+export function recordKeptFileOwner(
+  db: Database,
+  id: string,
+  owner: { agent: string; assignment?: string }
+) {
+  const existing = readKeptFileOwners(db, id);
+  const already = existing.some(
+    (o) => o.agent === owner.agent && o.assignment === owner.assignment
+  );
+  if (already) {
+    return;
+  }
+  const next = [...existing, { ...owner, at: clock().toISOString() }];
+  saveCursor(db, keptFileOwnerCursorOf(id), JSON.stringify({ owners: next }));
+}
 
 /**
  * The agent service's cursor over the ledger for his spoken and told asks (`agent-service/main-session/spoken-and-told-ask-intake.ts`): how many lines it has read, and

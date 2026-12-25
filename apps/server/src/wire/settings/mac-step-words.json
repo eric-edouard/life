@@ -28,10 +28,6 @@
       "label": "Never sleep setup",
       "caption": "Lets Life keep your computer awake with its lid closed"
     },
-    "unlock": {
-      "label": "Remove Unlock from iPhone",
-      "caption": "Unlock is still on your computer. This removes it, and asks for your computer's password once."
-    },
     "pair": {
       "label": "Pair an app",
       "caption": "Shows a code to connect another phone or app"

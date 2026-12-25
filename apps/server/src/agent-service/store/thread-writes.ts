@@ -250,14 +250,14 @@ export const unlinkThreadEntryTurn = (db: Database, entryId: number) =>
 
 /**
  * Writes an answer or error outcome onto non-deleted `thread_entry` `entryId` and clears any live progress. An ask from
- * a notification ends on any error, never left open for a retry: nobody is there to see it.
+ * a notification ends on any error, never left open for a retry: nobody is there to see it. `isQuiet` owes no push.
  */
 export function recordThreadEntryOutcome(
   db: Database,
   entryId: number,
   outcome:
     | { answer: string; answeredAt: string; refs: readonly string[] }
-    | { answeredAt: string | null; error: string }
+    | { answeredAt: string | null; error: string; isQuiet?: boolean }
 ) {
   writing(db, () => {
     runWrite(db, "delete from cursor where name = ?", [
@@ -285,6 +285,7 @@ export function recordThreadEntryOutcome(
     if (
       row &&
       answeredAt !== null &&
+      !("isQuiet" in outcome && outcome.isQuiet === true) &&
       (isFromNotification ||
         SPOKEN_KEY.test(row.key ?? "") ||
         row.wakeStart !== null)

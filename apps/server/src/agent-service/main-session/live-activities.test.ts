@@ -6,15 +6,33 @@ import {
   spyOn,
   test,
 } from "bun:test";
+import { rmSync } from "node:fs";
 
+import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
+import {
+  CHAT_MARKS,
+  changeLocalChatState,
+} from "../../host/messaging/chat-marks";
 import { faceIdRequestOf } from "../../host/owner-requests/face-id-check";
+import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import * as readPeopleModule from "../../memory/people/read-people";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { LiveActivityUpdate } from "../../phone-push/voice-server-push";
 import * as push from "../../phone-push/voice-server-push";
+import { MatterEvent } from "../../records/matter-event";
+import { fakePeople } from "../../test-data/messaging-fake";
+import { register } from "../assignments/assignment-writes";
 import { liveActivityRowsOf } from "../store/thread-writes";
-import { flush, seeding, setup, T0 } from "../test-support/test-agent-service";
+import {
+  asgOf,
+  flush,
+  seeding,
+  setup,
+  T0,
+} from "../test-support/test-agent-service";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife } from "./main-session";
 import { turnsIn } from "./main-session-turn-state";
@@ -50,7 +68,7 @@ const later = (ms: number) => setSystemTime(new Date(T0 + ms));
 
 /** An ask typed in the app, open, with its activity. */
 function typed(key = KEY, words = "Get the bike fixed") {
-  const { agentService } = setup();
+  const { agentService, dir } = setup();
   const { db } = agentService;
   const seed = seeding(db);
   const ask = { inApp: true as const, key, words };
@@ -76,6 +94,7 @@ function typed(key = KEY, words = "Get the bike fixed") {
   return {
     agentService,
     db,
+    dir,
     entry,
     hand,
     post: () => postLiveActivities(db),
@@ -389,4 +408,117 @@ test("through the main session: a typed ask's grounded steps and its answer reac
     "answering",
     "answered",
   ]);
+});
+
+test("agentsAround hides running workers on explicitly hidden matters and matters linked to hidden people or chats", async () => {
+  const t = typed();
+  const hiddenPersonWorker = register(t.agentService, {
+    brief: "Secret person task",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  const visibleWorker = register(t.agentService, {
+    brief: "Visible bike task",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  const hiddenAsg = asgOf(t.agentService, hiddenPersonWorker);
+  const visibleAsg = asgOf(t.agentService, visibleWorker);
+  t.seed.run("update assignment set matter_id = ? where id = ?", [
+    "matter_000000000091",
+    hiddenAsg,
+  ]);
+  t.seed.run("update assignment set matter_id = ? where id = ?", [
+    "matter_000000000092",
+    visibleAsg,
+  ]);
+  t.seed.run(
+    "insert into turn (agent_id, assignment_id, matter_id, cause, started_at, begun_at) values (?, ?, ?, 'start', ?, ?)",
+    [hiddenPersonWorker, hiddenAsg, "matter_000000000091", at(0), at(0)]
+  );
+  t.seed.run(
+    "insert into turn (agent_id, assignment_id, matter_id, cause, started_at, begun_at) values (?, ?, ?, 'start', ?, ?)",
+    [visibleWorker, visibleAsg, "matter_000000000092", at(0), at(0)]
+  );
+
+  appendJsonl(MATTER_LOG, MatterEvent, [
+    {
+      at: at(0),
+      by: "model",
+      goal: "Private matter with Northwind",
+      id: "mev_000000000091",
+      kind: "opened",
+      matterId: "matter_000000000091",
+      origin: "inferred",
+      people: ["person:northwind"],
+      primary: { at: at(0), channel: "gmail", ref: "msg:gmail|gmail:t91/m91" },
+      projects: [],
+      title: "Secret Northwind Matter",
+    },
+    {
+      at: at(0),
+      by: "model",
+      goal: "Tune bicycle",
+      id: "mev_000000000092",
+      kind: "opened",
+      matterId: "matter_000000000092",
+      origin: "inferred",
+      people: ["person:alder"],
+      primary: { at: at(0), channel: "gmail", ref: "msg:gmail|gmail:t92/m92" },
+      projects: [],
+      title: "Visible Bike Matter",
+    },
+  ]);
+
+  const basePeople = fakePeople(
+    { "+15550100001": "person:northwind", "+15550100002": "person:alder" },
+    {
+      "person:northwind": { name: "Northwind" },
+      "person:alder": { name: "Alder" },
+    }
+  );
+  const realPeople = await readPeopleModule.readPeople();
+  const peopleSpy = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
+    ...realPeople,
+    ...basePeople,
+    canon: (ref: string) => ref,
+    holdersOf: () => [],
+    nameOf: (ref: string) => basePeople.partyOf(ref).name,
+    refOf: (ref: string) => ref,
+    truth: {
+      ...realPeople.truth,
+      people: [
+        ...realPeople.truth.people,
+        ...basePeople.truth.people.map((p) => ({
+          ...p,
+          aliases: [],
+          handles: { email: [], phone: [], whatsapp: [] },
+          name: basePeople.partyOf(p.id).name,
+          projects: [],
+        })),
+      ],
+    },
+  });
+
+  try {
+    await changeLocalChatState(
+      { hiddenInLife: true, person: "person:northwind" },
+      { clientId: "phone" },
+      undefined,
+      (r) => r
+    );
+    await t.post();
+    expect(told).toHaveLength(1);
+    expect(told[0]?.around.agentCount).toBe(1);
+    expect(told[0]?.around.agents.map((a) => a.title)).toEqual([
+      "Visible Bike Matter",
+    ]);
+  } finally {
+    peopleSpy.mockRestore();
+    rmSync(CHAT_MARKS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
+    rmSync(MATTER_INDEX, { force: true });
+    rmSync(`${MATTER_INDEX}-wal`, { force: true });
+    rmSync(`${MATTER_INDEX}-shm`, { force: true });
+  }
 });

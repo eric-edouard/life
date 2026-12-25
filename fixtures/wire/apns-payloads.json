@@ -85,8 +85,8 @@
   "thread.failed": {
     "aps": {
       "alert": {
-        "body": "Tap to see why.",
-        "title": "Life couldn't do what you asked"
+        "body": "Open Life to see what happened.",
+        "title": "Life couldn't finish this"
       },
       "mutable-content": 1,
       "category": "life.thread",

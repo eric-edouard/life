@@ -16,6 +16,8 @@ export interface MatterBatchItem {
   channel: string;
   chat?: string;
   chatState?: ChatState;
+  /** Already screened lines from the same group, for context only. */
+  earlierInGroup?: string[];
   matterKey?: string;
   people: string[];
   /** Canonical ref (`msg:<source>|<id>`, voice turn `job:turn@at`, payment id, or to-do key). */

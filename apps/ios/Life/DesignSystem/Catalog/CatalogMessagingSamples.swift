@@ -65,30 +65,30 @@ extension CatalogView {
                 // New, pinned, an organization, a group someone types in, his draft, muted with news, marked unread, a refused mark.
                 VStack(spacing: Metrics.Spacing.zero) {
                     ChatListRow(
-                        faces: [ana], networks: ["whatsapp"], name: "Lena Moreau", time: "08:12",
+                        avatar: ChatFace(name: "Lena Moreau"), networks: ["whatsapp"], time: "08:12",
                         preview: "See you at 6, I'll bring the keys and the bottle opener we forgot last time",
                         unread: 3, isPinned: true)
                     ChatListRow(
-                        faces: [ana], networks: ["imessage"], name: "Lena Moreau", time: "07:40",
+                        avatar: ChatFace(name: "Lena Moreau"), networks: ["imessage"], time: "07:40",
                         preview: "You: perfect", isPinned: true)
                     ChatListRow(
-                        faces: [ChatFace(Self.organization)], networks: ["whatsapp"], name: "North Sails",
+                        avatar: ChatFace(name: "North Sails", kind: .organization), networks: ["whatsapp"],
                         time: "Tue", preview: "Your sail is ready")
                     ChatListRow(
-                        faces: group, networks: ["telegram"], name: "Climbing Sundays", time: "Tue",
+                        avatar: ChatFace(name: "Climbing Sundays", isGroup: true), networks: ["telegram"], time: "Tue",
                         preview: "Sara: Photo", typing: "Sara is typing")
                     ChatListRow(
-                        faces: [ChatFace(Self.people[1])], networks: ["imessage", "whatsapp"], name: "Sara",
+                        avatar: ChatFace(name: "Sara"), networks: ["imessage", "whatsapp"],
                         time: "Mon", preview: "You: thanks!", draft: "8 works for me")
                     ChatListRow(
-                        faces: group, networks: ["whatsapp"], name: "Building 4B", time: "Sun",
+                        avatar: ChatFace(name: "Building 4B", isGroup: true), networks: ["whatsapp"], time: "Sun",
                         preview: "Noor: the lift is fixed", previewMark: .photo, unread: 24, isMuted: true,
-                        more: 18)
+                        members: 20)
                     ChatListRow(
-                        faces: [ana], networks: ["instagram"], name: "Lena Moreau", time: "1 Dec",
+                        avatar: ChatFace(name: "Lena Moreau"), networks: ["instagram"], time: "1 Dec",
                         preview: "Voice message", previewMark: .wave, isMarkedUnread: true)
                     ChatListRow(
-                        faces: [], networks: ["line"], name: "+66 81 234 5678", time: "30 Nov",
+                        avatar: ChatFace(name: "+66 81 234 5678"), networks: ["line"], time: "30 Nov",
                         preview: "Missed call", failure: "Not archived: your computer isn't answering")
                 }
             },
@@ -108,8 +108,7 @@ extension CatalogView {
                         .navigationBarTitleDisplayMode(.inline)
                         .chatPageHead(
                             ChatPageHead(
-                                faces: isTyping ? [ana] : group,
-                                name: isTyping ? "Lena Moreau" : "Climbing Sundays",
+                                avatar: isTyping ? ana : ChatFace(name: "Climbing Sundays", isGroup: true),
                                 subline: isTyping ? "WhatsApp" : "Telegram · 7 people", isTyping: isTyping,
                                 opens: isTyping
                                     ? [
@@ -170,11 +169,21 @@ extension CatalogView {
                 // A GIF's loop from its page's file; none in the gallery, so what it says when it can't play.
                 LoopingVideo(url: URL(filePath: "/dev/null"), open: Self.whatsApp)
             },
-            Sample("CallLine", route: ("messaging", 10)) {
+            Sample("CallCard", route: ("messaging", 10)) {
+                let sampleAt = Date(timeIntervalSince1970: 1_765_314_240)
                 VStack(spacing: Metrics.Spacing.s) {
-                    CallLine(text: "Missed video call · 21:04", isMissed: true)
-                    CallLine(text: "Missed call · 18:30", isMissed: true)
-                    CallLine(text: "Call · 12 min")
+                    CallCard(
+                        call: ChatCall(seconds: 0, video: true, missed: true), at: sampleAt, look: whatsapp)
+                    CallCard(
+                        call: ChatCall(seconds: 720, video: false, missed: false), at: sampleAt, look: whatsapp,
+                        isMine: true)
+                    CallCard(
+                        call: ChatCall(seconds: 0, video: false, missed: true), at: sampleAt, look: whatsapp,
+                        isMine: true)
+                    CallCard(
+                        call: ChatCall(seconds: 0, video: false, missed: false), at: sampleAt, look: whatsapp)
+                    CallCard(
+                        call: ChatCall(seconds: nil, video: true, missed: false), at: sampleAt, look: whatsapp)
                 }
             },
             Sample("DeletedLine", route: ("messaging", 11)) {
@@ -350,7 +359,7 @@ extension CatalogView {
                 // network's), its Quiet pick unconfirmed (`{}`), so back on Default; a group out of reach as its
                 // sheet shows it, the notice first (since this morning); a merged chat no list holds.
                 ChatInfoContent(
-                    faces: [ana], name: "Lena Moreau", subline: "WhatsApp", networks: ["whatsapp"],
+                    avatar: ChatFace(name: "Lena Moreau"), subline: "WhatsApp", networks: ["whatsapp"],
                     open: Self.whatsApp,
                     networkNotices: [
                         ChatNetworkNotice(title: "WhatsApp sending paused", source: "whatsapp", reach: nil)
@@ -369,17 +378,17 @@ extension CatalogView {
                             now: now),
                         mark: notice.mark)
                     ChatInfoContent(
-                        faces: group, more: 3, name: "Climbing Sundays", subline: "Telegram · 7 people",
+                        avatar: ChatFace(name: "Climbing Sundays", isGroup: true), subline: "Telegram · 7 people",
                         networks: ["telegram"], marks: .init(isArchived: true, isUnread: true), isMarkable: false,
                         offWhy: notice.messagingWords, showsHidden: true)
                 }
                 ChatInfoContent(
-                    faces: [ana], name: "Lena Moreau", subline: "WhatsApp and iMessage",
+                    avatar: ChatFace(name: "Lena Moreau"), subline: "WhatsApp and iMessage",
                     networks: ["whatsapp", "imessage"], showsHidden: false)
             },
             Sample("ForwardRow", route: ("messaging", 22)) {
-                ForwardRow(faces: [ana], network: "whatsapp", name: "Lena Moreau")
-                ForwardRow(faces: group, network: "telegram", name: "Climbing Sundays")
+                ForwardRow(avatar: ChatFace(name: "Lena Moreau"), network: "whatsapp")
+                ForwardRow(avatar: ChatFace(name: "Climbing Sundays", isGroup: true), network: "telegram")
             },
             Sample("ChatOpenLink", route: ("messaging", 15)) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {

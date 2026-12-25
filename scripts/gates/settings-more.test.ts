@@ -15,7 +15,7 @@ const TO_MORE = /\.more\(/g;
 /** Not a tap: the page's own switch, or a comparison with a setting's home. */
 const NOT_A_TAP = /(?:\bcase |== )$/;
 const PLACE_ROW =
-  /^\s*title: area\.placeTitle,[^{}]*\)\s*\{\s*door\.openSettings\($/;
+  /^\s*title: area\.placeTitle,[^{}]*(?:\)\s*|zooming:\s*)\{\s*door\.openSettings\($/;
 /** Search's line for it. */
 const PLACE_FOUND = /\bpage\(area\.placeTitle, area, $/;
 
@@ -33,8 +33,12 @@ const strayMoreIn = (text: string) =>
 test("a tap that opens a named place is recognised unless its row carries its name", () => {
   const row = (title: string) =>
     `SettingsRowButton(title: ${title}, detail: "a", id: AID.x(y)) { door.openSettings(.more(.phone)) }`;
+  const zoomingRow = (title: string) =>
+    `SettingsRowButton(title: ${title}, detail: "a", id: AID.x(y), zooming: { door.openSettings(.more(.phone), zoomFrom: $0) })`;
   expect(strayMoreIn(row("area.placeTitle"))).toEqual([]);
   expect(strayMoreIn(row('"Unlock"'))).toEqual([1]);
+  expect(strayMoreIn(zoomingRow("area.placeTitle"))).toEqual([]);
+  expect(strayMoreIn(zoomingRow('"Unlock"'))).toEqual([1]);
   expect(strayMoreIn("else { door.openSettings(.more(.computer)) }")).toEqual([
     1,
   ]);

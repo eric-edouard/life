@@ -22,7 +22,6 @@ const sessionWith = (
   const recorded: string[] = [];
   const session = createUnlockSession({
     command: () => command,
-    hasOldInstall: () => Promise.resolve(false),
     isOn: () => true,
     record: (what) => {
       recorded.push(what);
@@ -81,19 +80,12 @@ test("unlock-session-stalled: past its own limit the helper is ended and that is
   expect(await session.start()).toEqual({ key: KEY, status: "ready" });
 });
 
-test("unlock-session-refused: off, an old install, no helper, and the helper's own word", async () => {
-  const cases = [
-    { more: { isOn: () => false }, why: "off" },
-    {
-      more: { hasOldInstall: () => Promise.resolve(true) },
-      why: "old-install",
-    },
-  ] as const;
-  for (const { more, why } of cases) {
-    const { recorded, session } = sessionWith(helper("exit 0"), more);
-    expect(await session.start()).toEqual({ status: "refused", why });
-    expect(recorded).toEqual([`unlock: refused, ${why}`]);
-  }
+test("unlock-session-refused: off, no helper, and the helper's own word", async () => {
+  const { recorded, session } = sessionWith(helper("exit 0"), {
+    isOn: () => false,
+  });
+  expect(await session.start()).toEqual({ status: "refused", why: "off" });
+  expect(recorded).toEqual(["unlock: refused, off"]);
   expect(await sessionWith(undefined).session.start()).toEqual({
     status: "refused",
     why: "unavailable",

@@ -135,6 +135,7 @@ from [exports](../apps/server/src/host/backups/export.ts). For other state, see 
 | `state/memory/period-cursors.sqlite` | Derived | its next reader (`readChangedPeriods`): every period dirty once, outputs gated by their stored inputs |
 | `state/memory/photo-descriptions.sqlite` | State |  |
 | `state/memory/recorded-days.json` | Derived | Step `recorded-days` |
+| `state/memory/skill-selections.json` | Derived | the observer's next passes, selecting in-scope skills for each matter again |
 | `state/memory/vectors.sqlite` | Derived | the watcher's embed timer, every searched text again (local model, `embedNew`) |
 | `state/message-translations.sqlite` | State |  |
 | `state/watch/apple-health.sqlite` | State |  |

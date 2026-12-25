@@ -248,15 +248,6 @@ public struct AgentSignIn: Decodable, Sendable, Equatable {
 /// `life settings never-sleep grant`'s answer: whether macOS' admin rule for never sleep is in place.
 public struct NeverSleepGranted: Decodable, Sendable { public let granted: Bool }
 
-/// `life settings unlock remove`'s answer: whether his admin prompt went through, whether he declined it, whether
-/// the lock screen was left changed, and whether rules Life didn't write stayed there.
-public struct UnlockAnswer: Decodable, Sendable {
-    public let removed: Bool
-    public let declined: Bool
-    public let notPutBack: Bool
-    public let otherRulesLeft: Bool
-}
-
 /// `life archive whatsapp-history status|start` (`whatsappHistory`, `sources/whatsapp/whatsapp-history.ts`).
 public struct WhatsAppHistory: Decodable, Equatable, Sendable {
     public enum Phase: String, Decodable, Equatable, Sendable {

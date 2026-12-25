@@ -1,0 +1,15 @@
+id: swift-no-collapsible-or-hiding-header
+language: Swift
+severity: error
+message: keep fixed headers inline and visible on scroll (no .large titles or hidesBarsOnSwipe)
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  any:
+  - pattern: $VIEW.navigationBarTitleDisplayMode(.large)
+  - kind: simple_identifier
+    regex: ^hidesBarsOnSwipe$

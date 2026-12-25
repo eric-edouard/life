@@ -124,7 +124,6 @@ const ESCAPES: Record<string, number> = {
   "apps/ios/NotificationService/NotificationService.swift": 1,
   "apps/ios/Shared/AppGroup.swift": 1,
   "apps/ios/Watch/App/PhoneLink.swift": 2,
-  "apps/mac/Sources/UnlockRules/UnlockRun.swift": 1,
 };
 
 /** The escapes of one file with no reason: no `//` on its line, nor in the comment right above it (lines holding an
@@ -437,6 +436,29 @@ const missingBudgetWorkers = (
         )
     )
     .map(([activity]) => activity);
+test("a cold HealthKit wake restores the sleep observer synchronously after setup", () => {
+  const reader = readFileSync(
+    `${LIFE_CODE_DIR}/apps/ios/Life/Health/AppleHealthReader.swift`,
+    "utf8"
+  );
+  const launch = reader.slice(
+    reader.indexOf("func start(client:"),
+    reader.indexOf("task = Task {")
+  );
+  expect(launch).toContain(
+    "if UserDefaults.standard.bool(forKey: Self.sleepObserverKey)"
+  );
+  expect(launch).toContain("installSleepObserverIfNeeded()");
+  expect(launch).not.toContain("isProtectedDataAvailable");
+  expect(launch).toContain(
+    "UIApplication.shared.applicationState != .background"
+  );
+  expect(reader).toContain("if syncOnLaunch { await sync(client()) }");
+  expect(reader).toContain(
+    "UserDefaults.standard.set(asked, forKey: Self.sleepObserverKey)"
+  );
+});
+
 test("every background activity is admitted by its worker and crash proof is never shipped", () => {
   const sources = Object.fromEntries(
     Object.values(BACKGROUND_WORKERS).map((file) => [

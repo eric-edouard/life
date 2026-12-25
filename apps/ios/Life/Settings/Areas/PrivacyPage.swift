@@ -40,8 +40,12 @@ struct PrivacyPage: View {
         SettingsGroupTitle(title: "Data sharing", isFirst: true).padding(.bottom, Metrics.Spacing.m)
         DataSharingMap(
             sources: on.isEmpty ? Array((sources ?? []).prefix(8)) : on, recipients: shared.recipients,
-            openSources: { door.openSettings(.privacy(.sources)) },
-            open: { door.openSettings(.privacy($0.kind == .developer ? .diagnostics : .sharedWith($0.id))) })
+            openSources: { door.openSettings(.privacy(.sources), zoom: .from($0)) },
+            open: { recipient, source in
+                door.openSettings(
+                    .privacy(recipient.kind == .developer ? .diagnostics : .sharedWith(recipient.id)),
+                    zoom: .from(source))
+            })
         if !shared.unknown.isEmpty {
             SettingsAside(text: "Unknown right now: \(shared.unknown.formatted(.list(type: .and))).")
         }
@@ -51,6 +55,7 @@ struct PrivacyPage: View {
         let on = sources?.count(where: \.isOn)
         row("Data sources", on.map { $0 == 1 ? "1 source on" : "\($0) sources on" } ?? "Unknown", .sources)
         row("About you", "Profile, language, people", .aboutYou)
+        row("Hidden", "People, chats, and matters", .hidden)
         let apps = ConnectedAppsPage.grouped(view.pairedApps).count
         row(
             "Connected apps", apps == 0 ? "None" : apps == 1 ? "1 app can reach Life" : "\(apps) apps can reach Life",
@@ -62,9 +67,10 @@ struct PrivacyPage: View {
     }
 
     private func row(_ title: String, _ detail: String, _ part: PrivacyPart) -> some View {
-        SettingsRowButton(title: title, detail: detail, id: AID.settingsSection("privacy.\(part)")) {
-            door.openSettings(.privacy(part))
-        }
+        SettingsRowButton(
+            title: title, detail: detail, id: AID.settingsSection("privacy.\(part)"),
+            zooming: { door.openSettings(.privacy(part), zoom: .from($0)) }
+        )
     }
 }
 
@@ -77,6 +83,7 @@ struct PrivacyPartView: View {
         case .sources: DataSourcesPage()
         case .otherSources: OtherSourcesPage()
         case .aboutYou: AboutYouPage()
+        case .hidden: HiddenInLifePage()
         case .connectedApps: ConnectedAppsPage()
         case .receipts: ReadReceiptsPage()
         case .diagnostics: UsageAndDiagnosticsPage()

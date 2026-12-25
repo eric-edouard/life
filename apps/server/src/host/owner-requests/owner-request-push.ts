@@ -10,8 +10,13 @@ import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
 import { SourceName } from "../../core/source-name";
 import type { StoredDraft } from "../../memory/asks/draft";
+import type { Party } from "../../memory/identity/party";
 import { readDraftShown } from "../../memory/lookups/draft-shown";
 import { effectOf } from "../../memory/matters/instructions";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import {
@@ -21,6 +26,8 @@ import {
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import type { NetworkIdentity } from "../../memory/people/network-identity";
+import { withNetworkIdentity } from "../../memory/people/network-identity";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -32,6 +39,7 @@ import {
   notifyRemovals,
 } from "../../phone-push/voice-server-push";
 import type { ChatNotify } from "../../records/chat-mark";
+import { ME } from "../../records/people-file";
 import { WATCH } from "../../voice-server/voice-store";
 import { personOfChat } from "../messaging/chat-list";
 import {
@@ -40,6 +48,7 @@ import {
   readChatMarks,
   readOnceEach,
 } from "../messaging/chat-marks";
+import { readHiddenSubjectsNow } from "../messaging/hidden-in-life";
 import { readListedRequests } from "../open-requests/open-requests";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
@@ -73,7 +82,11 @@ type Open = Pick<
   "deadline" | "group" | "pushId" | "ref"
 > & {
   draft?: StoredDraft | null;
-  matter?: { id: string } | null;
+  mailParty?: { ref: string } | null;
+  matter?: { id: string; onlyParty?: { ref?: string } | null } | null;
+  networkIdentity?: { party?: { ref: string } | null } | null;
+  onMatters?: readonly { id: string }[] | null;
+  subject?: string | null;
 };
 
 /** The one push a card has: its kind and its id, never a word of it. */
@@ -108,7 +121,11 @@ function gateStatesOf(now: Date) {
       states.flatMap(([id, x]) => (x.state === "delivered" ? [] : [id]))
     ),
     projects: new Map(
-      open.flatMap((d) => (d.project ? [[d.id, d.project] as const] : []))
+      open.flatMap((d) =>
+        d.project !== undefined && d.project !== ""
+          ? [[d.id, d.project] as const]
+          : []
+      )
     ),
     // His hand edit counts as silent (amendment O): a card he already wrote himself is never pushed as new.
     silent: new Set(
@@ -281,18 +298,28 @@ export async function cardPushLevelsNow(
   );
 }
 
-/** The one rule, on cards the gate let through: `none` for one delivered silent or edited by hand, or whose chat notifies `off`. */
+/** Resolves whether each card targets a hidden person, chat or matter (read once per push pass). */
+async function hiddenMatcherNow(now: Date) {
+  const visibility = await readHiddenSubjectsNow(now);
+  return (c: Omit<Open, "pushId">) => visibility.isRequestHidden(c);
+}
+
+/** The one rule, on cards the gate let through: `none` for one delivered silent, edited by hand, hidden in Life, or whose chat notifies `off`. */
 async function decideLevels(
   cards: readonly Omit<Open, "pushId">[],
   now: Date,
   gates: ReturnType<typeof gateStatesOf>,
-  notifyOf: typeof cardNotifyNow
+  notifyOf: typeof cardNotifyNow,
+  isHiddenOf?: (c: Omit<Open, "pushId">) => boolean
 ): Promise<Map<string, CardPushLevel>> {
   const agents = cards.filter((c) => c.group === "agent question");
+  const isHidden = isHiddenOf ?? (await hiddenMatcherNow(now));
   const silent = agents.flatMap((c) =>
-    gates.silent.has(c.ref) ? [[c.ref, "none"] as const] : []
+    gates.silent.has(c.ref) || isHidden(c) ? [[c.ref, "none"] as const] : []
   );
-  const mayPush = agents.filter((c) => !gates.silent.has(c.ref));
+  const mayPush = agents.filter(
+    (c) => !(gates.silent.has(c.ref) || isHidden(c))
+  );
   if (mayPush.length === 0) {
     return new Map(silent);
   }
@@ -324,8 +351,9 @@ async function decideLevels(
 
 /**
  * Pushes what is new among `open` (in their order) since the last look, then remembers it; the first run (no
- * state) pushes nothing. A `whole` look holds every open card, and what was open at the last one and is not now is
- * removed from his phone; without it `open` holds only some kinds, and nothing is removed.
+ * state) pushes nothing. A `whole` look holds every open card, and what was open at the last one and is not now (or
+ * became hidden in Life) is removed from his phone; hidden cards stay recorded in `seen` without pushing so unhiding
+ * never floods duplicate backlogged notifications. Without `whole`, `open` holds only some kinds, and nothing is removed.
  */
 async function pushNew(
   open: Open[],
@@ -339,15 +367,18 @@ async function pushNew(
   if (!(before || whole)) {
     return;
   }
+  const isHidden = await hiddenMatcherNow(now);
   const cutoff = daysBefore(today, FORGET_DAYS);
-  const seen = Object.fromEntries([
+  const seen: Record<string, string> = Object.fromEntries([
     ...Object.entries(before?.seen ?? {}).filter(([, day]) => day > cutoff),
-    ...open.flatMap((c) => [
+    ...open.flatMap((c): [string, string][] => [
       [c.pushId, today],
       [subjectIdOf(c), today],
     ]),
   ]);
-  const looked = whole ? open.map((c) => c.pushId) : before?.open;
+  const looked = whole
+    ? open.filter((c) => !isHidden(c)).map((c) => c.pushId)
+    : before?.open;
   const removalTimestamps: Map<string, string> = pendingRemovalsOf(
     before,
     looked,
@@ -380,7 +411,7 @@ async function pushNew(
   }
   await removeEditedNotifications(edited, before);
   const fresh = open.filter((c) => !isSeen(c, before.seen));
-  const levels = await decideLevels(fresh, now, gates, notifyOf);
+  const levels = await decideLevels(fresh, now, gates, notifyOf, isHidden);
   await pushInOrder(
     fresh.flatMap((c): CardPush[] => {
       const level = levels.get(c.ref);
@@ -405,11 +436,19 @@ export async function cardNotifyNow(now: Date) {
     draft: Partial<Pick<StoredDraft, "channel" | "chat">> | null | undefined
   ): ChatNotify => {
     const source = draft?.channel;
-    const m = source ? messagingOf(source) : undefined;
-    if (!(source && m && draft?.chat)) {
+    const chat = draft?.chat;
+    const m =
+      source !== undefined && source !== "" ? messagingOf(source) : undefined;
+    if (
+      source === undefined ||
+      source === "" ||
+      m === undefined ||
+      chat === undefined ||
+      chat === ""
+    ) {
       return "on";
     }
-    const key = m.readChatKeyOf()(draft.chat);
+    const key = m.readChatKeyOf()(chat);
     const summary = m
       .chatList(now, undefined, { chats: [key], only: true })
       .find((c) => c.chat === key);
@@ -458,28 +497,76 @@ export async function pushNewRequestsForOwner(now = clock()) {
   await pushNew(open, true, now, gates);
 }
 
+const OWNER_REF = `person:${ME}`;
+
+interface LockedDraftCard {
+  confirm: LockedDraftCard[];
+  draft: StoredDraft | null;
+  mailParty?: Party;
+  networkIdentity?: NetworkIdentity | null;
+  ref: string;
+}
+
 /** Pushes the new open requests alone, from the requests' lines: no `readRequestsForOwner`, for while a run holds the memory lock. */
-const pushNewSubmittedRequests = (now = clock()) => {
+const pushNewSubmittedRequests = async (now = clock()) => {
   const gates = gateStatesOf(now);
-  return pushNew(
-    agentQuestionsNow(now)
-      .filter(
-        (d) =>
-          d.state === "open" &&
-          !(gates.notDelivered.has(d.id) || gates.hidden.has(d.id))
-      )
-      .map((d) => ({
-        deadline: d.deadline,
-        draft: d.draft,
-        group: "agent question" as const,
-        matter: d.matter ? { id: d.matter } : null,
-        pushId: pushIdOf(d.id),
-        ref: d.id,
-      })),
-    false,
-    now,
-    gates
+  const eligible = agentQuestionsNow(now).filter(
+    (d) =>
+      d.state === "open" &&
+      !(gates.notDelivered.has(d.id) || gates.hidden.has(d.id))
   );
+  if (eligible.length === 0) {
+    return await pushNew([], false, now, gates);
+  }
+  const people = await readPeople();
+  const mergedInto = readMergedInto();
+  const open: Open[] = eligible.map((d) => {
+    const matterId =
+      d.matter !== undefined && d.matter !== ""
+        ? mergedInto(d.matter)
+        : undefined;
+    const storedMatter =
+      matterId !== undefined ? readMatterById(matterId) : undefined;
+    const nonOwnerPeople = storedMatter
+      ? [
+          ...new Set(
+            storedMatter.people
+              .map((p) => people.canon(p))
+              .filter((p) => p !== OWNER_REF)
+          ),
+        ]
+      : [];
+    const onlyParty =
+      nonOwnerPeople.length === 1 && nonOwnerPeople[0] !== undefined
+        ? { ref: nonOwnerPeople[0] }
+        : undefined;
+    const seedCard: LockedDraftCard = {
+      confirm: [],
+      draft: d.draft ?? null,
+      ref: d.id,
+    };
+    const identified = withNetworkIdentity(seedCard, new Map(), people);
+    return {
+      deadline: d.deadline,
+      draft: d.draft,
+      group: "agent question" as const,
+      ...(identified.mailParty !== undefined
+        ? { mailParty: identified.mailParty }
+        : {}),
+      matter:
+        matterId !== undefined
+          ? { id: matterId, ...(onlyParty ? { onlyParty } : {}) }
+          : null,
+      ...(identified.networkIdentity !== undefined &&
+      identified.networkIdentity !== null
+        ? { networkIdentity: identified.networkIdentity }
+        : {}),
+      pushId: pushIdOf(d.id),
+      ref: d.id,
+      subject: d.subject ?? null,
+    };
+  });
+  return await pushNew(open, false, now, gates);
 };
 
 /** What makes the watcher look at once (`onFileChange`): a request line, or his correction that settles a card (a

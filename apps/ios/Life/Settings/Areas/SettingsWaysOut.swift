@@ -87,7 +87,8 @@ extension OutsideThreadDoor {
                     : .init(
                         title: "Go without a backup?",
                         message: "If your computer breaks, everything in Life is lost.", action: "Go without",
-                        isDestructive: true, act: act)))
+                        isDestructive: true, act: act)),
+            zoom: .system)
     }
 
     func confirmStopUsing(_ name: String, then act: @escaping () -> Void) {
@@ -97,7 +98,8 @@ extension OutsideThreadDoor {
                     title: "Stop using \(name)?",
                     message:
                         "Life no longer reads or sends \(name) messages. What it already knows stays. Turn it on again in Data sources.",
-                    action: "Stop using it", isDestructive: true, act: act)))
+                    action: "Stop using it", isDestructive: true, act: act)),
+            zoom: .system)
     }
 }
 

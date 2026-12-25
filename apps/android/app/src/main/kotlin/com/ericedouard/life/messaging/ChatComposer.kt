@@ -68,9 +68,10 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
-    val pageTarget = model.target.toPageTarget() ?: return
+    val activeTarget = model.effectiveTarget
+    val pageTarget = activeTarget.toPageTarget() ?: return
     val brand = Brand.current
-    val sends = remember(model.target) { app.chats.sends(model.target) }
+    val sends = remember(activeTarget) { app.chats.sends(activeTarget) }
     val chat = model.chat
     val list = app.chats.list.newest
     val sendsFromHere = list?.sendsFromHere

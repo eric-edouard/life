@@ -1,91 +1,183 @@
 import LifeNavigation
+import LifeReadState
+import LifeThreadState
 import LifeUI
+import LifeWire
 import SwiftUI
 
-/// A Settings page: its title and question at the top of one scroll, "Ask for any change" floating under it. The bar
-/// names the page only once its big title has scrolled away.
+/// A Settings page: its title and question at the top of one scroll, with the real shared `AskComposer` floating under
+/// it in place. Uses an inline bar title only when `bar` is specified; otherwise only the scrolling title.
 struct SettingsPageScaffold<Content: View>: View {
     let title: String
     var titleFont = TypeStep.settingsTitle
     var question: String?
-    /// The bar's own words, kept there whatever is scrolled (the first screen's "Settings").
+    /// The bar's own inline title, shown only when specified (e.g. the first screen's "Settings").
     var bar: String?
-    /// What the pill asks about; nil draws none.
+    /// What the composer asks about; nil draws none.
     var ask: SettingsAsk?
     @ViewBuilder let content: Content
 
-    @State private var isTitleAway = false
-    /// A field on this page has the software keyboard: the pill gives it the room.
-    @State private var isTypingHere = false
+    @State private var askWords = ""
+    @State private var resultsDismissed = false
+    @FocusState private var isAsking: Bool
+    /// Another field on this page has the software keyboard: the composer gives it the room.
+    @State private var isTypingElsewhere = false
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
+    @Environment(LifeThread.self) private var thread: LifeThread?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    // The first screen has none while a card stands in its place.
-                    if !title.isEmpty {
-                        Text(title).font(titleFont).foregroundStyle(Palette.fg)
-                            .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+        let typed = askWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found =
+            ask?.findsSettings == true && !typed.isEmpty ? SettingsFind.matches(typed, in: settings?.value) : []
+        let panel: SettingsAskPanel =
+            ask == nil || resultsDismissed
+            ? .hidden : .current(isFocused: isAsking, text: typed, hasMatches: !found.isEmpty)
+
+        ZStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                        // The first screen has none while a card stands in its place.
+                        if !title.isEmpty {
+                            Text(title).font(titleFont).foregroundStyle(Palette.fg)
+                                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                        }
+                        if let question {
+                            Text(question).font(.titleLight).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    if let question {
-                        Text(question).font(.titleLight).foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    .padding(.bottom, Metrics.Spacing.l)
+                    content
                 }
-                .padding(.bottom, Metrics.Spacing.l)
-                content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.bottom, Metrics.Spacing.xl)
+                .readingWidth()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.bottom, Metrics.Spacing.xl)
-            .readingWidth()
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .background(Palette.bg)
+            .accessibilityHidden(panel != .hidden)
+
+            if let ask, panel != .hidden {
+                askResults(ask: ask, panel: panel, found: found)
+                    .transition(.opacity)
+            }
         }
-        .onScrollGeometryChange(for: Bool.self) { scroll in
-            scroll.contentOffset.y + scroll.contentInsets.top > Metrics.tapTarget
-        } action: { _, isAway in
-            isTitleAway = isAway
-        }
-        .fadesUnderBar(Palette.bg)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .background(Palette.bg)
-        .navigationTitle(bar ?? title)
+        .motion(Motion.standard, value: panel)
+        .navigationTitle(bar ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(bar ?? title).font(.rowTitle).foregroundStyle(Palette.fg)
-                    .opacity(bar != nil || isTitleAway ? 1 : 0)
-                    .motion(Motion.standard, value: isTitleAway)
-                    .accessibilityHidden(bar == nil && !isTitleAway)
-            }
-        }
-        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-            if let ask, !isTypingHere {
-                AskForChangePill(ask: ask).background {
-                    LinearGradient(
-                        stops: [
-                            .init(color: Palette.bg.opacity(0), location: 0), .init(color: Palette.bg, location: 0.45),
-                        ], startPoint: .top, endPoint: .bottom
-                    )
-                    .padding(.top, -Metrics.Spacing.l)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
+            if panel != .hidden {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        resultsDismissed = true
+                        isAsking = false
+                    } label: {
+                        Glyph(.close, size: Metrics.Spacing.l)
+                    }
+                    .accessibilityLabel("Close suggestions")
                 }
             }
         }
-        // Read as the keyboard comes, so closing the pill's own sheet, its keyboard still up, never hides the pill.
+        .onChange(of: askWords) { resultsDismissed = false }
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            if let ask, !isTypingElsewhere {
+                SettingsAskComposer(ask: ask, words: $askWords, isFocused: $isAsking) { words, input in
+                    send(words, input: input, ask: ask)
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notice in
             let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
             let hasKeys = end.map { KeyboardNotice.hasKeys(end: $0, screen: (notice.object as? UIScreen)?.bounds) }
-            setTyping(hasKeys == true && door?.isSettingsUncovered != false)
+            setTypingElsewhere(hasKeys == true && !isAsking && door?.isSettingsUncovered != false)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            setTyping(false)
+            setTypingElsewhere(false)
+        }
+        .onChange(of: isAsking) { _, active in
+            if active {
+                resultsDismissed = false
+                setTypingElsewhere(false)
+            }
         }
     }
 
-    private func setTyping(_ isTyping: Bool) {
-        guard isTyping != isTypingHere else { return }
-        Motion.animate(Motion.keyboard) { isTypingHere = isTyping }
+    private func askResults(ask: SettingsAsk, panel: SettingsAskPanel, found: [SettingsFind]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                switch panel {
+                case .hidden:
+                    EmptyView()
+                case .suggestions:
+                    if let lead = ask.lead {
+                        Text(lead).font(.titleLight).foregroundStyle(Palette.fg)
+                    }
+                    ForEach(ask.examples, id: \.self) { example in
+                        Button {
+                            askWords = example
+                            isAsking = true
+                        } label: {
+                            Text(example).font(.settingsFigure).foregroundStyle(Palette.fg)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                        .accessibilityHint("Puts these words in the field")
+                    }
+                    if ask.findsSettings {
+                        SettingsRowButton(
+                            title: "All settings", detail: "A to Z", id: AID.settingsAll,
+                            zooming: { source in
+                                dismissAsk()
+                                door?.openSettings(.all, zoom: .from(source))
+                            }
+                        )
+                    }
+                case .matches:
+                    VStack(spacing: Metrics.Spacing.zero) {
+                        ForEach(found) { item in
+                            SettingsRowButton(
+                                title: item.title, detail: item.detail, id: item.accessibilityID,
+                                zooming: { source in
+                                    dismissAsk()
+                                    door?.openSettings(item, in: settings?.value, zoom: .from(source))
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.vertical, Metrics.Spacing.l)
+            .readingWidth()
+        }
+        .defaultScrollAnchor(panel == .matches ? .top : .bottom)
+        .id(panel == .matches)
+        .scrollDismissesKeyboard(.interactively)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .background(Palette.bg)
+    }
+
+    private func send(_ words: String, input: MainSessionRequest.Input, ask: SettingsAsk) {
+        let screen = MainSessionScreen(open: ask.screen, tab: "settings")
+        guard thread?.ask(words, screen: screen, input: input) != nil else { return }
+        dismissAsk()
+        thread?.scroll.go(.bottom)
+        door?.closeAll(in: .life)
+    }
+
+    private func dismissAsk() {
+        askWords = ""
+        isAsking = false
+    }
+
+    private func setTypingElsewhere(_ isTyping: Bool) {
+        guard isTyping != isTypingElsewhere else { return }
+        Motion.animate(Motion.keyboard) { isTypingElsewhere = isTyping }
     }
 }

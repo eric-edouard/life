@@ -10,7 +10,6 @@ import { allowlistEnv } from "../../core/proc";
 import { isUnlockOn } from "../../core/settings";
 import { recordOwnerChange } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
-import { hasUnlockToRemove, readUnlock } from "../platform/unlock-mac";
 
 /** Why the helper typed nothing, in its own words (`UnlockReport.Why`, Swift). */
 const HELPER_WHYS = [
@@ -48,7 +47,6 @@ export type UnlockWhy =
   | (typeof HELPER_WHYS)[number]
   | "busy"
   | "off"
-  | "old-install"
   | "unavailable";
 
 export type UnlockStart =
@@ -72,7 +70,6 @@ export interface UnlockDeps {
   /** How long it may take once it has the password: past its own hard limit. */
   answerMs: number;
   isOn: () => boolean;
-  hasOldInstall: () => Promise<boolean>;
   record: (what: string) => void;
 }
 
@@ -82,16 +79,12 @@ const DEPS: UnlockDeps = {
     const helper = hostPlatform.unlockHelper();
     return helper === undefined ? undefined : [helper];
   },
-  hasOldInstall: async () => {
-    const { hasRule } = await readUnlock();
-    return hasUnlockToRemove(hasRule);
-  },
   isOn: isUnlockOn,
   readyMs: 20_000,
   record: (what) =>
     recordOwnerChange({
       act: "host",
-      allowedBy: "his Face ID in his app",
+      allowedBy: "his biometric confirmation in his app",
       from: "tap",
       ref: "unlock",
       what,
@@ -205,9 +198,6 @@ export function createUnlockSession(overrides: Partial<UnlockDeps> = {}) {
     current = undefined;
     if (!deps.isOn()) {
       return refuse("off");
-    }
-    if (await deps.hasOldInstall()) {
-      return refuse("old-install");
     }
     const command = deps.command();
     if (command === undefined) {

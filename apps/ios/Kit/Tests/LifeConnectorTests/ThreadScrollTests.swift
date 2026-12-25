@@ -141,46 +141,96 @@ import Testing
     #expect(state.pinnedTurnID(in: thread.timeline(calendar: calendar)) == added)
 }
 
-/// Regression case N1: tapping selected L at root jumps to `.bottom` once, suppresses duplicate bounces while
-/// already scrolling or settled at bottom, releases a pinned turn, and still reaches late arrivals when scrolled up.
-@MainActor @Test func scrollToLatestIfNeededJumpsOnceWithoutRepeatedBouncing() throws {
+/// Dedicated scroll-to-bottom taps always issue a fresh `.bottom` token: never blocked by a stale pending `.bottom`
+/// jump, interrupted jumps, pinned turns, late arrivals, or repeated taps, while stale yielded tasks cannot clear or
+/// stomp newer jumps or user drags.
+@MainActor @Test func scrollToBottomAlwaysIssuesFreshTokensAndHandlesInterruptionsAndPinnedTurns() throws {
     let thread = LifeThread(api: FakeLife(), cache: nil)
+    var state = ThreadScrollState()
 
-    // Already settled at bottom: no jump or bounce.
-    #expect(thread.isAtBottom && thread.keepsBottomOnGrowth)
-    #expect(!thread.scrollToLatestIfNeeded())
-    #expect(thread.scroll.jump == nil)
-
-    // Scrolled up in reading mode (including after late arrivals): first tap queues `.bottom` once.
+    // Scrolled up in reading mode (including after late arrivals): first tap queues `.bottom`.
     thread.isAtBottom = false
     thread.keepsBottomOnGrowth = false
-    #expect(thread.scrollToLatestIfNeeded())
+    state.beginUserDrag()
+    state.applyGeometry(isAtBottom: false, isHisScroll: true)
+    #expect(state.mode == .reading)
+
+    thread.scroll.go(.bottom)
     let firstJump = try #require(thread.scroll.jump)
     #expect(firstJump.target == .bottom)
 
-    // Second tap while jump is still pending: ignored (same token, no bounce).
-    #expect(!thread.scrollToLatestIfNeeded())
-    #expect(thread.scroll.jump == firstJump)
-
-    // ThreadView consumes token and starts animated scroll: rapid repeat tap mid-flight is ignored.
+    // Repeated tap while previous `.bottom` jump is still pending (stale/unconsumed): issues a fresh token so SwiftUI
+    // `.onChange` fires again, and the superseded token cannot clear the newer jump.
+    thread.scroll.go(.bottom)
+    let secondJump = try #require(thread.scroll.jump)
+    #expect(secondJump.target == .bottom)
+    #expect(secondJump.token != firstJump.token)
     thread.scroll.clear(firstJump.token)
-    thread.keepsBottomOnGrowth = true
-    thread.isScrollingToBottom = true
-    #expect(!thread.scrollToLatestIfNeeded())
+    #expect(thread.scroll.jump == secondJump)
+
+    // User interrupts the jump with a drag before the yielded scroll task fires: clears pending jump and stays reading.
+    let movesBeforeDrag = thread.scroll.moves
+    thread.scroll.dragged()
+    #expect(thread.scroll.jump == nil)
+    #expect(thread.scroll.moves == movesBeforeDrag + 1)
+    state.beginUserDrag()
+    state.applyGeometry(isAtBottom: false, isHisScroll: true)
+    #expect(state.mode == .reading)
+
+    // Subsequent tap after interruption works immediately.
+    thread.scroll.go(.bottom)
+    let thirdJump = try #require(thread.scroll.jump)
+    #expect(thirdJump.target == .bottom)
+    state.applyJump(thirdJump.target)
+    #expect(state.mode == .bottom)
+    #expect(state.anchorsBottomOnSizeChanges)
+    thread.scroll.clear(thirdJump.token)
     #expect(thread.scroll.jump == nil)
 
-    // Scroll settles at bottom: repeat tap at bottom is ignored.
-    thread.isAtBottom = true
-    thread.isScrollingToBottom = false
-    #expect(!thread.scrollToLatestIfNeeded())
-    #expect(thread.scroll.jump == nil)
-
-    // Short pinned answer (`isAtBottom == true` but `keepsBottomOnGrowth == false`): tap releases pin once.
-    thread.keepsBottomOnGrowth = false
-    #expect(thread.scrollToLatestIfNeeded())
+    // Pinned turn (short or tall): tapping scroll-to-bottom issues a fresh `.bottom` jump and releases the pin.
+    let pinnedID = UUID()
+    state.applyJump(.pin(pinnedID))
+    #expect(state.mode == .pinned(pinnedID))
+    #expect(!state.anchorsBottomOnSizeChanges)
+    thread.scroll.go(.bottom)
     let unpinJump = try #require(thread.scroll.jump)
     #expect(unpinJump.target == .bottom)
+    state.applyJump(unpinJump.target)
+    #expect(state.mode == .bottom)
+    #expect(state.anchorsBottomOnSizeChanges)
     thread.scroll.clear(unpinJump.token)
-    thread.keepsBottomOnGrowth = true
-    #expect(!thread.scrollToLatestIfNeeded())
+    #expect(thread.scroll.jump == nil)
+}
+
+@Test func scrollBottomOffsetAccountsForInsetsAndShortContent() {
+    // Tall thread scrolled up above composer + compact tabs bottom inset.
+    #expect(
+        ThreadScrollBottom.offsetY(contentHeight: 2400, boundsHeight: 844, topInset: 98, bottomInset: 132)
+            == 1688
+    )
+    // Keyboard raised: larger bottom inset shifts target offset further down so newest turn stays above composer.
+    #expect(
+        ThreadScrollBottom.offsetY(contentHeight: 2400, boundsHeight: 844, topInset: 98, bottomInset: 420)
+            == 1976
+    )
+    // Short thread fitting inside the viewport clamps to the top inset rather than scrolling past top.
+    #expect(
+        ThreadScrollBottom.offsetY(contentHeight: 200, boundsHeight: 844, topInset: 98, bottomInset: 132)
+            == -98
+    )
+}
+
+@Test func bottomJumpDuringDecelerationDoesNotRevertToReadingWhenNotPlacedByUser() {
+    var state = ThreadScrollState()
+    state.beginUserDrag()
+    state.applyGeometry(isAtBottom: false, isHisScroll: true)
+    #expect(state.mode == .reading)
+
+    // User taps explicit ↓ while still decelerating: `isPlacedByHim` becomes false, so leftover deceleration ticks
+    // report `isHisScroll: false` and cannot revert `.bottom` back to `.reading`.
+    state.applyJump(.bottom)
+    #expect(state.mode == .bottom)
+    state.applyGeometry(isAtBottom: false, isHisScroll: false)
+    #expect(state.mode == .bottom)
+    #expect(state.anchorsBottomOnSizeChanges)
 }

@@ -4,6 +4,7 @@ import { digest } from "../../core/hash";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import { isoDateTime } from "../../records/fields";
 import type { StoredDraft } from "../asks/draft";
+import type { StoredReviewFile } from "../asks/review-files";
 import type { RequestForOwner } from "./requests-for-owner";
 
 // The revision a card's answer names (`cardVersion`): the answer's schema, the version of a card's act-read fields, and
@@ -125,6 +126,18 @@ export interface RequestVersionAction {
   doneSeen?: { eventId?: string; state: string };
   /** For `ending`: the closing ref basis (`closingRefs[0].ref`). */
   endingBasis?: string;
+  /** Bound review files whose bytes/metadata must match the revision the owner inspected. */
+  reviewFiles?: readonly Pick<
+    StoredReviewFile,
+    | "changed"
+    | "id"
+    | "label"
+    | "mime"
+    | "name"
+    | "optionId"
+    | "sha256"
+    | "size"
+  >[];
 }
 
 const canonicalClosuresOf = (closures: readonly RequestVersionClosure[]) =>
@@ -148,10 +161,24 @@ export function cardVersionOf(
   d: Pick<
     RequestForOwner,
     "about" | "draft" | "goal" | "group" | "options" | "ref" | "subject"
-  > & { askAgainAt?: string | null },
+  > & {
+    askAgainAt?: string | null;
+    reviewFiles?: readonly Pick<
+      StoredReviewFile,
+      | "changed"
+      | "id"
+      | "label"
+      | "mime"
+      | "name"
+      | "optionId"
+      | "sha256"
+      | "size"
+    >[];
+  },
   act: RequestVersionAction = {}
 ): string {
   const askAgainAt = act.askAgainAt ?? d.askAgainAt;
+  const reviewFiles = act.reviewFiles ?? d.reviewFiles;
   return digest(
     "sha256",
     JSON.stringify({
@@ -186,6 +213,20 @@ export function cardVersionOf(
         ...(o.verifiesOwner ? { verifiesOwner: true } : {}),
       })),
       ref: d.ref,
+      ...(reviewFiles && reviewFiles.length > 0
+        ? {
+            reviewFiles: reviewFiles.map((f) => ({
+              ...(f.changed === undefined ? {} : { changed: f.changed }),
+              id: f.id,
+              ...(f.label === undefined ? {} : { label: f.label }),
+              mime: f.mime,
+              name: f.name,
+              ...(f.optionId === undefined ? {} : { optionId: f.optionId }),
+              sha256: f.sha256,
+              size: f.size,
+            })),
+          }
+        : {}),
       subject: d.subject,
     }),
     16

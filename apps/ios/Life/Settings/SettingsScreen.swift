@@ -28,8 +28,9 @@ struct SettingsScreen: View {
             PageRouter(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 })) {
                 SettingsHome()
                     .toolbar { CloseItem { dismiss() } }
-                    .navigationDestination(for: SettingsPath.self) { page in
-                        SettingsPageView(page: page).toolbar { CloseItem { dismiss() } }
+                    .navigationDestination(for: SettingsStep.self) { step in
+                        SettingsPageView(page: step.page).toolbar { CloseItem { dismiss() } }
+                            .modifier(PageTransition(source: step.zoomFrom))
                     }
             }
             .background(Palette.sheet)
@@ -46,7 +47,8 @@ struct SettingsScreen: View {
     private func openInitial() {
         guard !hasOpenedInitial, door.settingsPath.isEmpty, let initial else { return }
         switch initial {
-        case .phone(let page): door.settingsPath = SettingsLinks.pages[page.rawValue] ?? [.phone(page)]
+        case .phone(let page):
+            door.settingsPath = (SettingsLinks.pages[page.rawValue] ?? [.phone(page)]).map { SettingsStep($0) }
         case .reconnectNetwork: return
         case .setting(let key):
             let view = settings.value
@@ -54,8 +56,8 @@ struct SettingsScreen: View {
                 if view == nil { return }
                 break
             }
-            door.settingsPath = place.path
-            if let setting = place.setting.flatMap({ view?.setting($0) }) { door.openSetting(setting) }
+            door.settingsPath = place.path.map { SettingsStep($0) }
+            if let setting = place.setting.flatMap({ view?.setting($0) }) { door.openSetting(setting, zoom: .system) }
         }
         hasOpenedInitial = true
     }

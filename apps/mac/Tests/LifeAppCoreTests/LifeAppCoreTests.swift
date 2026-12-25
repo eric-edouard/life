@@ -228,7 +228,7 @@ private actor Gateway {
 func setupExplicitKnownStep() throws {
     // setup-explicit-known-step: done, broken, and outside-only steps can be reopened explicitly.
     let firstRun = SetupStep.firstRun(try setupCatalog())
-    for target in [SetupStep.ai, .backup, .address, .power, .agents, .unlock] {
+    for target in [SetupStep.ai, .backup, .address, .power, .agents] {
         let live = SetupStep.live(firstRun: firstRun, explicit: target, isKnown: { _ in true })
         #expect(live == [target])
         #expect(SetupStep.shown(reached: target, firstRun: firstRun, explicit: target, live: live) == target)

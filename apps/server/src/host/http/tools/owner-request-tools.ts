@@ -44,7 +44,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   access: "reversible",
   connector: {
     fields: { draft: ConnectorDraft.optional() },
-    omit: ["said", "sendNow"],
+    omit: ["reviewFiles", "said", "sendNow"],
   },
   // His phone's typed card is the connector's alone (`submitRequestAtConnector`); the agent tool server's `submitRequestForOwner` refuses one forced in.
   agentTool: { omit: ["typed"] },
@@ -157,10 +157,10 @@ export const ASK_OWNER_TO_UNLOCK_HOST = sharedWrite({
   name: "ask_owner_to_unlock_host",
   run: (args, caller) => askOwnerToUnlockHost(args, caller),
   says: [
-    "Ask the owner to unlock his computer with Face ID (`why` or `ref`); waits ~50 s.",
+    "Ask the owner to unlock his computer with Touch ID or Face ID (`why` or `ref`); waits ~50 s.",
     [
-      "Ask the owner to unlock his computer when work needs it unlocked (the screen is locked): an ask of him, never an act; only his Face ID tap on his iPhone unlocks it, through his own Unlock from iPhone.",
-      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline, pushed now) to his paired iPhone and waits ~50 s per call. Returns `status`: `unlocked` (he unlocked it and the computer reads unlocked now), `still_locked` (he answered with Face ID but the computer still reads locked), `declined` (Not now), `answered_without_face_id` (his words alone, `note`: nothing unlocked), `withdrawn`, `expired`, `pending` with `ref` (call again with `ref` to keep waiting), or `unavailable` with `why` (no paired iPhone, not macOS, Unlock from iPhone off or not installed, or the computer isn't locked now: nothing to do).",
+      "Ask the owner to unlock his computer when work needs it unlocked (the screen is locked): an ask of him, never an act; only his biometric confirmation on his iPhone unlocks it, through his own Unlock from iPhone.",
+      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline, pushed now) to his paired iPhone and waits ~50 s per call. Returns `status`: `unlocked` (he unlocked it and the computer reads unlocked now), `still_locked` (he confirmed with biometrics but the computer still reads locked), `declined` (Not now), `answered_without_face_id` (his words alone, `note`: nothing unlocked), `withdrawn`, `expired`, `pending` with `ref` (call again with `ref` to keep waiting), or `unavailable` with `why` (no paired iPhone, not macOS, Unlock from iPhone off or not installed, or the computer isn't locked now: nothing to do).",
     ].join(" "),
   ],
   turnRules: REQUESTS_FACE_ID,
@@ -172,6 +172,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     input: z.object({
       after: z.string().optional().describe("A card's ref: the page after it"),
       ifNot: IfNot,
+      includeHidden: z.boolean().optional(),
       limit: z.int().min(1).max(MAX_PAGE).optional().describe("Default 50"),
       pushId: z
         .string()
@@ -180,11 +181,12 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         .describe("A push's card id: only that card"),
     }),
     name: "read_pending_owner_requests",
-    run: ({ after, ifNot, limit = 50, pushId }, { can }) =>
+    run: ({ after, ifNot, includeHidden, limit = 50, pushId }, { can }) =>
       readPendingOwnerRequests(limit, {
         after,
         his: can.isHisRead,
         ifNot,
+        includeHidden,
         pushId,
       }),
     says: [
@@ -223,6 +225,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         .optional()
         .describe("An instant: the page ending there"),
       ifNot: IfNot,
+      includeHidden: z.boolean().optional(),
       pushId: z
         .string()
         .optional()
@@ -232,11 +235,12 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_life_conversation",
-    run: async ({ beforeId, before, ifNot, pushId }, call) => {
+    run: async ({ beforeId, before, ifNot, includeHidden, pushId }, call) => {
       const page = await readLifeConversation({
         beforeId,
         before,
         ifNot,
+        includeHidden,
         isHisPhone: call.isHisPhone,
         pushId,
       });
@@ -250,7 +254,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     says: [
       "His thread with Life, a page of 3 days, oldest first (JSON `items`: his asks with Life's answers and the work handed on, and cards with their state); `earlier` as `before` pages back; the first page also has every open request of Life's own.",
       [
-        "His thread with Life, a page of 3 days, oldest first (JSON): `items`, each `kind` `entry` (his ask to Life: `id`, `at`, `words`, Life's `answer` (Markdown with Life's blocks) or `error` (one with neither past ten minutes reads as ended unanswered), `refs` it cites, `reactions`, `answeredAt`, and `handed`, work handed on: `kind`, `since`, `estimateMs` (from `since`: its agent's eta when it gave one), `doing` (its agent's quiet line, else null), `matter` (the matter its work is",
+        "His thread with Life, a page of 3 days, oldest first (JSON): `items`, each `kind` `entry` (his ask to Life: `id`, `at`, `words`, Life's `answer` (Markdown with Life's blocks) or `error` (one with neither past ten minutes reads as ended unanswered), `refs` it cites, `reactions`, `answeredAt`, and `handed`, work handed on: `kind`, `since`, `estimateMs` (from `since`: its agent's eta when it gave one), `doing` (its agent's quiet line, else null), `provider` (its agent's T3 provider kind; absent when unknown), `matter` (the matter its work is",
         "on, else null), `running` (whether it still runs)) or `ask` (a card or Life's own check: `ref`, `at`, `state`, `isOpen` (whether `card` is an open one), `later` (until when his Later holds it, else null) and `card`: an open one as `read_pending_owner_requests` gives it, its `matter` and `onMatters` each with its `icon` key when it has one; a closed one the card as he was asked it (an agent's card as `read_pending_owner_requests` gives it: its `draft`, `context`, `options`…, no `matter`), with his `answer`,",
         "`sent`, `withdrawn` (`why`, `replacedBy`: the card that took its place) and `undo` (null: none; `line`, what the other side will see when it deletes a sent message, else null)). `state`: `needs_you`, `later`, `under_way`, `waiting_on_someone`, `settled` or `outdated`. A held card is no item yet; an entry citing what he deleted is not shown. `earlier`: pass it as `before` for the page before (null: none). The first page also has every open request of Life's own, as now, and the steps of his he ended while he can undo them. For any caller but his phone a page is held to about 80,000 characters: `earlier` then starts just before the oldest thing shown, and `openRequestsLeftOut` counts the open requests not shown (`read_pending_owner_requests` lists them).",
       ].join(" "),

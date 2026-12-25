@@ -73,7 +73,7 @@ struct UpdatesSheet: View {
 
     private func follow() {
         close()
-        door.openSettings(.updates)
+        door.openSettings(.updates, zoom: .system)
     }
 
     private func updatePhone() {

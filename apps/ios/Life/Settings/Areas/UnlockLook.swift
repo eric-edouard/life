@@ -12,32 +12,58 @@ struct UnlockRoundKey: View {
     var isDisabled = false
     /// The key has left the button for the computer's lock.
     var isKeyAway = false
+    var manage: (() -> Void)?
     let act: () -> Void
 
     /// The cream key: a tap unlocks now.
-    private var look: RoundKey<AnyView>.Look {
+    private var look: RoundKey<UnlockRoundKeyMark>.Look {
         let isLive = state.canUnlockNow && !isDisabled
         return phase.isSending ? .quiet : isLive ? .filled : state.isReady ? .plain : .quiet
     }
 
     var body: some View {
         RoundKey(
-            title: "Unlock", note: phase == .idle ? state.note : nil, look: look, isDisabled: isDisabled, action: act
+            title: "Unlock", note: phase == .idle ? state.note : nil, look: look, isDisabled: isDisabled,
+            action: act
         ) {
-            AnyView(mark)
+            UnlockRoundKeyMark(state: state, phase: phase, isKeyAway: isKeyAway)
         }
         .accessibilityIdentifier(AID.unlockNow)
+        .modifier(UnlockManageMenu(isReady: state.isReady, manage: manage))
     }
+}
 
-    /// Gone while the key is on its way to the computer's lock.
-    private var mark: some View {
+/// Gone while the key is on its way to the computer's lock.
+private struct UnlockRoundKeyMark: View {
+    let state: UnlockState
+    let phase: UnlockStore.Phase
+    let isKeyAway: Bool
+
+    var body: some View {
         let isGone = phase.isSending || (isKeyAway && phase != .unlocked)
-        return Glyph(phase == .looking ? .faceID : state.isReady ? .key : .blankKey)
-            .opacity(isGone ? 0 : 1)
-            .motion(Motion.standard, value: isGone)
-            .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
-                UnlockFlightAnchors.Value(key: $0)
+        Glyph(
+            phase == .looking
+                ? (PhoneBiometry.current.sensor == .touch ? .touchID : .faceID)
+                : state.isOpen ? .unlock : state.isReady ? .key : .blankKey
+        )
+        .opacity(isGone ? 0 : 1)
+        .motion(Motion.standard, value: isGone)
+        .anchorPreference(key: UnlockFlightAnchors.self, value: .bounds) {
+            UnlockFlightAnchors.Value(key: $0)
+        }
+    }
+}
+
+private struct UnlockManageMenu: ViewModifier {
+    let isReady: Bool
+    let manage: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            if isReady, let manage {
+                Button("Change or turn off", action: manage)
             }
+        }
     }
 }
 
@@ -63,12 +89,14 @@ struct RoundKey<Mark: View>: View {
                     .glassEffect(.control.interactive(!isDisabled), in: .circle)
                 Text(title).font(.lineStrong)
                     .foregroundStyle(isDisabled || look == .quiet ? Palette.muted : Palette.fg)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let note {
                     Text(note).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(maxWidth: note == nil ? nil : Metrics.Settings.roundKeyNote)
+            .frame(maxWidth: Metrics.Settings.roundKeyNote)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -111,12 +139,11 @@ struct UnlockTroubleBlock: View {
 struct UnlockSheetLook: View {
     let state: UnlockState
     let close: () -> Void
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         SetupStage(
-            title: title, lead: lead, button: state == .noFaceID ? UnlockTrouble.noFaceID.button : "Done",
-            isMain: state == .noFaceID, id: AID.unlockDone, act: act
+            title: title, lead: lead, button: "Done",
+            isMain: state == .noBiometry, id: AID.unlockDone, act: close
         ) {
             LaptopPicture(screen: .locked).frame(width: Metrics.Settings.sleepLaptop)
         }
@@ -125,7 +152,7 @@ struct UnlockSheetLook: View {
     private var title: String {
         switch state {
         case .atComputerOnly: "Unlock it at the computer"
-        case .noFaceID: UnlockTrouble.noFaceID.title
+        case .noBiometry: UnlockTrouble.noBiometry.title
         default: "Unlock from iPhone"
         }
     }
@@ -133,16 +160,8 @@ struct UnlockSheetLook: View {
     private var lead: String {
         switch state {
         case .atComputerOnly: "A Windows computer can’t be unlocked from a phone."
-        case .noFaceID: UnlockTrouble.noFaceID.detail
+        case .noBiometry: UnlockTrouble.noBiometry.detail
         default: "Life couldn’t read this from your computer."
-        }
-    }
-
-    private func act() {
-        if state == .noFaceID, let url = URL(string: UIApplication.openSettingsURLString) {
-            openURL(url)
-        } else {
-            close()
         }
     }
 }
@@ -156,7 +175,8 @@ struct UnlockSetupRow: View {
     var body: some View {
         let state = life.unlock.state(settings.value)
         if state != .unknown {
-            SettingsRowButton(title: "Unlock", detail: state.summary) { door.open(.computerUnlock) }
+            SettingsRowButton(
+                title: "Unlock", detail: state.summary, zooming: { door.open(.computerUnlock, zoom: .from($0)) })
         }
     }
 }
@@ -169,7 +189,7 @@ struct UnlockSetupRow: View {
                     ForEach(
                         [
                             UnlockState.ready(isUntried: true, isOpen: false), .ready(isUntried: false, isOpen: true),
-                            .off, .noPassword(again: .wrong), .noFaceID, .oldUnlockThere,
+                            .off, .noPassword(again: .wrong), .noBiometry,
                         ], id: \.self
                     ) { state in
                         UnlockRoundKey(state: state) { /* made up */  }

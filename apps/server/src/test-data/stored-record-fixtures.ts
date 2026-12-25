@@ -323,6 +323,13 @@ export const HISTORICAL_STORED_LINES = [
     reject: '{"kind":"set","previous":"15","value":"17"}',
     source: "5cb86cd05:unchanged outside-records stored schema",
   },
+  {
+    line: '{"at":"2026-10-09T10:00:00.000Z","description":"Keep scheduling replies to Sam short with one concrete time.","id":"lsk_0123456789ab","kind":"learned","madeBy":{"engine":"claude","model":"m","prompt":"memory-learned-skills.v1","run":"r1"},"reason":"Avery shortened multi-option drafts to Sam.","refs":["dec_0123456789ab"],"schemaVersion":1,"text":"Suggest one concrete time in a short reply."}',
+    name: "LearnedSkillEvent",
+    reject:
+      '{"at":"2026-10-09T10:00:00.000Z","description":"Keep scheduling replies to Sam short with one concrete time.","id":"lsk_0123456789ab","kind":"learned","madeBy":{"engine":"claude","model":"m","prompt":"memory-learned-skills.v1","run":"r1"},"reason":"Avery shortened multi-option drafts to Sam.","refs":["dec_0123456789ab"],"schemaVersion":99,"text":"Suggest one concrete time in a short reply.","extra":true}',
+    source: "learned-skills-v1:first stored shape of learned-skills.jsonl",
+  },
 ] as const;
 
 // Discriminants and optional-field omissions of the same pre-B-BASE schemas (5cb86cd05).

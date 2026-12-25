@@ -4,6 +4,8 @@ import type {
   AssignmentRow,
   EventRow,
 } from "../../agent-service-reads/agent-service-read";
+import { consumedAsksOf } from "../../agent-service-reads/handed-work-reads";
+import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { asDataOf } from "../../core/data-tag";
 import { Refused } from "../../core/refused";
 import { ASK_TOLD } from "../../events/events";
@@ -47,4 +49,31 @@ export function forwardedWordsOf(
       throw error;
     }
   });
+}
+
+/** Earlier requests are context, never a new event or permission. Keep outstanding ones and the latest
+ * reported request on a Matter or explicit direct wait. Recheck deletion and assignment ownership for every quote. */
+export function priorAsksOf(service: AgentService, s: AssignmentRow) {
+  const { db } = service;
+  const rows = consumedAsksOf(db, s.id, currentSubjectOf(db, s.id)?.handed);
+  // Matter waits live on the Matter. A wake can consume one before this packet is read.
+  const ongoing =
+    s.matter_id !== null ||
+    (s.wait_until !== null && s.wait_until.length > 0 && !s.wait_is_default);
+  const asks = rows.flatMap(({ record }, index) => {
+    const reported = record.deliveredAt !== undefined;
+    if (reported && (index !== rows.length - 1 || !ongoing)) {
+      return [];
+    }
+    try {
+      const { words } = readForwardedOwnerAsk(service, s, record.ask);
+      return [{ ask: record.ask, reported, words }];
+    } catch (error) {
+      if (error instanceof Refused) return [];
+      throw error;
+    }
+  });
+  return asks.length
+    ? [asDataOf("previous_requests", JSON.stringify(asks))]
+    : [];
 }

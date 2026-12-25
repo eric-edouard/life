@@ -70,15 +70,16 @@ struct ComputerConnectionPage: View {
                             .frame(maxWidth: .infinity)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Button(PhoneCopy.tryAgain) { Task { await retry() } }
+                    Button(PhoneCopy.tryAgain) { retryTapped() }
                         .buttonStyle(.pill(.filled, isBusy: isChecking))
                         .accessibilityIdentifier("connection.check")
                 }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     if let remote = view?.setting("connector.origin") {
                         SettingsRowButton(
-                            title: "Away from home", detail: remote.now, id: AID.settingsRow(remote.key)
-                        ) { door.openSetting(remote) }
+                            title: "Away from home", detail: remote.now, id: AID.settingsRow(remote.key),
+                            zooming: { door.openSetting(remote, zoom: .from($0)) }
+                        )
                     }
                     if let connector = view?.setting("connector") {
                         SettingsLiveSwitch(
@@ -90,21 +91,25 @@ struct ComputerConnectionPage: View {
                         SettingsRowButton(
                             title: "Connected apps",
                             detail: apps == 0 ? "None" : apps == 1 ? "1 app" : "\(apps) apps",
-                            id: AID.settingsSection("privacy.connectedApps")
-                        ) { door.openSettings(.privacy(.connectedApps)) }
+                            id: AID.settingsSection("privacy.connectedApps"),
+                            zooming: { door.openSettings(.privacy(.connectedApps), zoom: .from($0)) }
+                        )
                     }
-                    SettingsRowButton(title: GlanceCopy.pairAgain) {
-                        door.openSettings(.phone(.pair))
-                    }
-                    SettingsRowButton(title: "Details", detail: "Addresses, checks, forget") {
-                        door.openSettings(.connectionDetails)
-                    }
+                    SettingsRowButton(
+                        title: GlanceCopy.pairAgain, zooming: { door.openSettings(.phone(.pair), zoom: .from($0)) }
+                    )
+                    SettingsRowButton(
+                        title: "Details", detail: "Addresses, checks, forget",
+                        zooming: { door.openSettings(.connectionDetails, zoom: .from($0)) }
+                    )
                 }
             }
         }
         .notesOpening(.connection)
         .task { await life.refreshSettings() }
     }
+
+    private func retryTapped() { Task { await retry() } }
 
     private func lineStatus(title: String, health: LineHealth) -> some View {
         let detail: String =
@@ -204,7 +209,7 @@ struct ConnectionDetailsPage: View {
                 ForEach(connections) { connection in
                     VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                         SettingsGroupTitle(title: connection.name)
-                        ConnectionPage(connection: connection) { door.openSettings(.phone(.pair)) }
+                        ConnectionPage(connection: connection) { door.openSettings(.phone(.pair), zoom: .system) }
                     }
                 }
                 if let view { ConnectorAddress(address: view.connectorAddress) }

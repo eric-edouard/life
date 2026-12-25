@@ -113,7 +113,7 @@ export function extraDesignDecisionChecksOf({
       const ask = askScreen();
       expect(ask).toContain("struct CardFullScreenView");
       expect(ask).toContain("DraftDelivery(action)");
-      expect(ask).toContain("try? await Task.sleep(for: .seconds(1))");
+      expect(ask).toContain("try await Task.sleep(for: .seconds(1))");
       expect(ask).toContain("resignKeyboard()");
     },
     "phone-appearance": () => {
@@ -203,8 +203,8 @@ export function extraDesignDecisionChecksOf({
       const rootView = app("Root/RootView");
       const phoneControls = app("Root/PhoneControls");
       // Two buttons, never merged, and each page grows out of its own in the native bar (the owner, 23 Dec 2026).
-      expect(rootView).toContain(
-        ".modifier(PhoneControls(scope: Self.lifeScope))"
+      expect(rootView).toMatch(
+        /\.modifier\(\s*PhoneControls\(scope: Self\.lifeScope, isRailOnly: isSessionPillExpanded, centerY: \$settingsCenterY\)\s*\)/
       );
       expect(phoneControls).toContain(
         ".matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)"
@@ -293,7 +293,7 @@ export function extraDesignDecisionChecksOf({
       expect(app("Root/OutsideThread")).toContain(
         ".navigationTransition(.zoom(sourceID:"
       );
-      expect(app("Items/ItemRow")).toContain("zoomFrom: zoomID(row)");
+      expect(app("Items/ItemRow")).toContain("zoom: .from(zoomID(row))");
     },
   };
 }

@@ -108,7 +108,7 @@ struct ChatFilterPage: View {
                     action: GlanceCopy.remove, isDestructive: true
                 ) {
                     Task { if await list.changeFilter(.remove(id: filter.id)) { dismiss() } }
-                }))
+                }), zoom: .system)
     }
 }
 

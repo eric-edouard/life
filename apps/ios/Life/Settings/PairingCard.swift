@@ -330,7 +330,7 @@ struct PairingPage: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, Metrics.Spacing.s)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Scan") { Task { await startScanning() } }.buttonStyle(.pill(.filled))
+                    Button("Scan") { beginScanning() }.buttonStyle(.pill(.filled))
                     Button("Paste a link instead") { pasteLink() }.buttonStyle(.pill(.quiet))
                     SettingsFailure(text: refusal).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 }
@@ -345,6 +345,8 @@ struct PairingPage: View {
         case .done: (life.pairOffer?.isAllKept ?? false) ? PhoneCopy.paired : PhoneCopy.notPaired
         }
     }
+
+    private func beginScanning() { Task { await startScanning() } }
 
     private func startScanning() async {
         let isAllowed = await AVCaptureDevice.requestAccess(for: .video)

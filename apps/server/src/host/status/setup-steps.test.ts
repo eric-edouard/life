@@ -1,18 +1,12 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 
-import {
-  readSettings,
-  SETTINGS,
-  Settings,
-  writeSettings,
-} from "../../core/settings";
+import { Settings } from "../../core/settings";
 import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
 import {
   GOOGLE_UNCHECKED_WHY,
   googleMissingOf,
   integrationHealthOf,
 } from "../integrations/integration-health";
-import * as unlockMac from "../platform/unlock-mac";
 import { macStepStatusOf } from "../setup/mac-steps";
 import type { SetupStepFact } from "../setup/shared-setup-facts";
 import { backupStepOf } from "../setup/shared-setup-facts";
@@ -23,7 +17,6 @@ import {
   howFarBackStepOf,
   messagingStepOf,
   pendantStepsOf,
-  readSetupSteps,
   setupStepsOf,
 } from "./setup-steps";
 
@@ -185,24 +178,6 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
   expect(
     backupStepOf({ off: true, repository: "/made/up" }, false, { okAt }, NOW)
   ).toEqual({ state: "skipped", undo: { key: "backup", value: true } });
-});
-
-test("setup-steps-unlock-paused: with half of it in the lock screen and his switch on, it is no step and nothing broken", async () => {
-  const was = readSettings();
-  writeSettings(SETTINGS, { ...was, host: { unlockFromPhone: true } });
-  const read = spyOn(unlockMac, "readUnlock").mockResolvedValue({
-    hasRule: true,
-    isLocked: false,
-    isUnsafe: false,
-  });
-  try {
-    const ids = (await readSetupSteps()).map((s) => s.id);
-    expect(ids).toContain("backup");
-    expect(ids).not.toContain("unlock");
-  } finally {
-    read.mockRestore();
-    writeSettings(SETTINGS, was);
-  }
 });
 
 test("setup-steps-pendant: the voice steps are there with or without a pendant; a silent voice server is unknown", () => {

@@ -43,4 +43,10 @@ public final class PartyBook {
     public func startOver() {
         generation.next(); (byRef, readAt, insertionOrder) = ([:], [:], []); pictures.clear()
     }
+
+    /// Clears in-memory party metadata and hidden picture files without advancing pairing generation.
+    public func clearMemory(removingPictureIDs ids: Set<String> = []) {
+        (byRef, readAt, insertionOrder) = ([:], [:], [])
+        pictures.dropMemory(removingDiskIDs: ids)
+    }
 }

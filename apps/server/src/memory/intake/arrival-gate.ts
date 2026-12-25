@@ -64,6 +64,16 @@ function freshOf(b: Built, read: ArrivalReads) {
   );
 }
 
+export function isGroupChat(b: Built) {
+  if (kindOf(b.unit.source) !== "chat") {
+    return false;
+  }
+  const others = new Set(
+    b.messages.filter((m) => !m.fromMe).map((m) => m.sender)
+  );
+  return !isDirect(b.unit.source, b.unit.key, others.size);
+}
+
 /** The proactive-core plan's layer 1 (its 3.3), in order: the first rule that matches holds the unit for the night. */
 const RULES: [string, (s: Seen) => boolean][] = [
   [
@@ -74,17 +84,10 @@ const RULES: [string, (s: Seen) => boolean][] = [
   ],
   [
     "group-not-his",
-    ({ b, fresh, read }) => {
-      const others = new Set(
-        b.messages.filter((m) => !m.fromMe).map((m) => m.sender)
-      );
-      return (
-        kindOf(b.unit.source) === "chat" &&
-        !isDirect(b.unit.source, b.unit.key, others.size) &&
-        b.messages.every((m) => !m.fromMe) &&
-        fresh.every((m) => !holdsName(m.text, read.ownerNames))
-      );
-    },
+    ({ b, fresh, read }) =>
+      isGroupChat(b) &&
+      b.messages.every((m) => !m.fromMe) &&
+      fresh.every((m) => !holdsName(m.text, read.ownerNames)),
   ],
 ];
 

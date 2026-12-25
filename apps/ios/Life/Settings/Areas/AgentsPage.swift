@@ -17,9 +17,9 @@ struct AgentsPage: View {
         SettingsPageScaffold(title: "Agents", question: lines.flatMap(AgentLine.atWork), ask: .automation) {
             if let lines {
                 AgentRows(lines: lines) {
-                    door.open(.aiSheet(.agent($0)))
+                    door.open(.aiSheet(.agent($0)), zoom: .system)
                 } ask: {
-                    door.open(.settingsAsk(.automation))
+                    door.open(.settingsAsk(.automation), zoom: .system)
                 }
             } else {
                 ReadWait(state: agentsRead[""])

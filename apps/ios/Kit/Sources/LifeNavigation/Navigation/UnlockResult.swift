@@ -8,8 +8,8 @@ public struct UnlockResult: Equatable, Sendable {
         /// Another try is still being made there.
         case stillUnlocking
         case trouble(UnlockTrouble)
-        /// Something only the computer can allow or take away first.
-        case allowTyping, removeOldUnlock
+        /// Something only the computer can allow first.
+        case allowTyping
         /// The switch is off: nothing to say, the key says "Tap to turn on".
         case off
     }
@@ -46,7 +46,6 @@ public struct UnlockResult: Equatable, Sendable {
             case "field-disabled": .trouble(.mustWait)
             case "no-field": .trouble(.noField)
             case "no-accessibility", "no-post-access": .allowTyping
-            case "old-install": .removeOldUnlock
             case "busy": .stillUnlocking
             case "off": .off
             default: .trouble(.unsure)
@@ -60,7 +59,7 @@ public struct UnlockResult: Equatable, Sendable {
 
 /// What went wrong, in the approved words: it takes the place of the two round keys, with one way on.
 public enum UnlockTrouble: String, CaseIterable, Sendable {
-    case wrong, unsure, noField, anotherUser, mustWait, leftTyped, alreadyOpen, outOfReach, faceChanged, noFaceID
+    case wrong, unsure, noField, anotherUser, mustWait, leftTyped, alreadyOpen, outOfReach, faceChanged, noBiometry
 
     public var title: String {
         switch self {
@@ -72,8 +71,8 @@ public enum UnlockTrouble: String, CaseIterable, Sendable {
         case .leftTyped: "Your password may still be typed there"
         case .alreadyOpen: "Already unlocked"
         case .outOfReach: "Can’t reach your computer"
-        case .faceChanged: "Face ID changed"
-        case .noFaceID: "Needs Face ID"
+        case .faceChanged: "\(PhoneBiometry.current.name) changed"
+        case .noBiometry: "Needs \(PhoneBiometry.current.name)"
         }
     }
 
@@ -88,11 +87,11 @@ public enum UnlockTrouble: String, CaseIterable, Sendable {
         case .alreadyOpen: "It was open before Life typed anything."
         case .outOfReach: "Nothing was typed."
         case .faceChanged: "So this iPhone forgot the password, to keep it safe."
-        case .noFaceID: "It keeps your password behind your face. Turn it on in your iPhone’s settings."
+        case .noBiometry: PhoneBiometry.current.help
         }
     }
 
-    public enum Way: Sendable, Equatable { case typeAgain, tryAgain, done, seeWhatToCheck, openPhoneSettings }
+    public enum Way: Sendable, Equatable { case typeAgain, tryAgain, done, seeWhatToCheck }
 
     public var way: Way {
         switch self {
@@ -100,7 +99,7 @@ public enum UnlockTrouble: String, CaseIterable, Sendable {
         case .unsure, .noField, .anotherUser, .leftTyped: .tryAgain
         case .mustWait, .alreadyOpen: .done
         case .outOfReach: .seeWhatToCheck
-        case .noFaceID: .openPhoneSettings
+        case .noBiometry: .done
         }
     }
 
@@ -110,7 +109,6 @@ public enum UnlockTrouble: String, CaseIterable, Sendable {
         case .tryAgain: "Try again"
         case .done: "Done"
         case .seeWhatToCheck: "See what to check"
-        case .openPhoneSettings: "Open phone settings"
         }
     }
 }

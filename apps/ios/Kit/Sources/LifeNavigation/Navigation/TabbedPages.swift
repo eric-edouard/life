@@ -14,7 +14,7 @@ public protocol TabbedPage {
     var isFieldPage: Bool { get }
     /// The id of the ask this page shows, if it is an ask's page.
     var askID: UUID? { get }
-    /// A page that takes the whole height (a chat page, its composer at the bottom): the tabs hide while it is on top.
+    /// A page that takes the whole height (a full-screen preview): the tabs hide while it is on top.
     var hidesTabs: Bool { get }
     /// A page only on its way to another (a draft-ready tap still reading): going anywhere else closes it, whichever
     /// tab holds it, so it never lands under him later.
@@ -31,17 +31,16 @@ extension TabbedPage {
 
 /// Which tabs the app shows: the system's (where its tabs are not a bar at the bottom: its side bar on the Duo unfolded
 /// and in regular width, or the Duo's side rail),
-/// Life's compact tabs (a compact-width iPhone: bare icons under the field), or none (there, while he types or
+/// Life's compact tabs (a compact-width iPhone: bare icons under the field), or hidden (there, while he types or
 /// on a page that hides them).
 public enum TabsShown: Equatable, Sendable {
-    case system, compact, none
+    case system, compact, hidden
 }
 
 /// Outcome of tapping a tab bar item (`TabbedPages.selectOrReselect`).
 public enum TabReselectAction: Equatable, Sendable {
-    case none
+    case noChange
     case poppedOverlays
-    case scrollToLatest
 }
 
 /// What is open over each tab: each tab's pushed pages (its path) and the modals over both, and the selected tab. Every
@@ -64,7 +63,7 @@ public final class TabbedPages<Page: TabbedPage> {
     }
 
     public private(set) var shown: [Shown] = []
-    public var settingsPath: [SettingsPath] = []
+    public var settingsPath: [SettingsStep] = []
     public var forwardPath: [ChatRef] = []
     public var selectedTab = AppTab.life
     /// How long away still comes back on the last tab (`launchTab`).
@@ -119,7 +118,7 @@ public final class TabbedPages<Page: TabbedPage> {
     /// or only the Settings sheet showing it.
     public func isUncovered(_ path: SettingsPath) -> Bool {
         guard let top = modals.last else { return true }
-        return top.what.modalNavigation == .settings && settingsPath.last == path
+        return top.what.modalNavigation == .settings && settingsPath.last?.page == path
     }
 
     /// Which tabs show: where the system's bar would sit at the bottom (no tab side bar, no side rail) Life's own, hidden
@@ -128,7 +127,7 @@ public final class TabbedPages<Page: TabbedPage> {
     public func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {
         guard isTabBarAtBottom else { return .system }
         let isHiddenByPage = pages(in: selectedTab).last?.what.hidesTabs == true
-        return isKeyboardUp || isFieldFocused || isHiddenByPage ? .none : .compact
+        return isKeyboardUp || isFieldFocused || isHiddenByPage ? .hidden : .compact
     }
 
     /// Opens `what` over whatever is open; a page of the other tab selects it.
@@ -161,19 +160,19 @@ public final class TabbedPages<Page: TabbedPage> {
     public func closeOverlays() { setPath(of: selectedTab, to: []) }
 
     /// Handles tapping a tab: switches tabs when different, pops pushed pages when the selected tab is not at root,
-    /// or asks Life's root thread to scroll to latest once when already at root with no modal covering it.
+    /// and does nothing when already at root or covered by a modal.
     @discardableResult
     public func selectOrReselect(_ tab: AppTab) -> TabReselectAction {
         guard tab == selectedTab else {
             selectedTab = tab
-            return .none
+            return .noChange
         }
-        guard modals.isEmpty else { return .none }
+        guard modals.isEmpty else { return .noChange }
         if !pages(in: tab).isEmpty {
             closeOverlays()
             return .poppedOverlays
         }
-        return tab == .life ? .scrollToLatest : .none
+        return .noChange
     }
 
     /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.
@@ -215,6 +214,33 @@ public final class TabbedPages<Page: TabbedPage> {
         close(Array(list[level...]))
     }
 
+    /// Dismisses any hidden pushed pages (and pages stacked above them), hidden modals, and matching `settingsPath`
+    /// entries. Returns whether anything was dismissed.
+    @discardableResult
+    public func dismissPages(
+        where isHidden: (Page) -> Bool,
+        popHiddenSettingsPath: (SettingsPath) -> Bool = { _ in false }
+    ) -> Bool {
+        var didDismiss = false
+        for tab in [AppTab.life, .messaging] {
+            let stack = pages(in: tab)
+            if let firstHidden = stack.firstIndex(where: { isHidden($0.what) }) {
+                close(Array(stack[firstHidden...]))
+                didDismiss = true
+            }
+        }
+        let openModals = modals
+        if let firstHidden = openModals.firstIndex(where: { isHidden($0.what) }) {
+            close(Array(openModals[firstHidden...]))
+            didDismiss = true
+        }
+        if let firstHidden = settingsPath.firstIndex(where: { popHiddenSettingsPath($0.page) }) {
+            settingsPath = Array(settingsPath.prefix(firstHidden))
+            didDismiss = true
+        }
+        return didDismiss
+    }
+
     private func pages(in tab: AppTab) -> [Shown] { shown.filter { $0.what.isPushed && $0.tab == tab } }
 
     private func setPath(of tab: AppTab, to path: [Shown]) {
@@ -250,5 +276,60 @@ public enum KeyboardNotice {
     public static func hasKeys(end: CGRect, screen: CGRect?) -> Bool {
         let shown: CGFloat = screen.map { $0.maxY - end.minY } ?? end.height
         return isOnScreen(end: end, screen: screen) && min(shown, end.height) > 120
+    }
+}
+
+/// Tracks hidden views opened outside temporary reveal (Settings → Privacy → Hidden) and whether any hidden content
+/// was viewed since the last full background purge.
+public struct HiddenContentSession: Sendable, Equatable {
+    public private(set) var activeViewIDs: Set<UUID> = []
+    public private(set) var hasOpenedHiddenContent = false
+
+    public init() {}
+
+    public func suppressesDiskCache(isRevealing: Bool) -> Bool {
+        isRevealing || !activeViewIDs.isEmpty
+    }
+
+    @discardableResult
+    public mutating func beginView() -> UUID {
+        let id = UUID()
+        activeViewIDs.insert(id)
+        hasOpenedHiddenContent = true
+        return id
+    }
+
+    /// Ends a hidden view opened via `beginView()`. Returns `true` when the last active hidden view closed and
+    /// detail/media/picture caches must be purged immediately.
+    public mutating func endView(_ id: UUID) -> Bool {
+        guard activeViewIDs.remove(id) != nil else { return false }
+        return activeViewIDs.isEmpty
+    }
+
+    public mutating func noteHiddenRead() { hasOpenedHiddenContent = true }
+
+    /// Captures hidden-visit state before dismissing pages on background (clearing active IDs so dismissal callbacks do
+    /// not double-purge).
+    public mutating func prepareBackgroundReset(isRevealing: Bool, hasAnyHidden: Bool) -> (
+        shouldInspect: Bool, hadHiddenContent: Bool, hadActiveView: Bool
+    ) {
+        let hadActiveView = !activeViewIDs.isEmpty
+        let hadHiddenContent = hasOpenedHiddenContent || hadActiveView
+        let shouldInspect = isRevealing || hadHiddenContent || hasAnyHidden
+        if shouldInspect { activeViewIDs.removeAll() }
+        return (shouldInspect, hadHiddenContent, hadActiveView)
+    }
+
+    /// Consumes `hasOpenedHiddenContent` when a full background purge runs.
+    public mutating func finishBackgroundPurge(wasRevealed: Bool, dismissedHidden: Bool, hadHiddenContent: Bool) -> Bool
+    {
+        guard wasRevealed || dismissedHidden || hadHiddenContent else { return false }
+        hasOpenedHiddenContent = false
+        return true
+    }
+
+    public mutating func reset() {
+        activeViewIDs.removeAll()
+        hasOpenedHiddenContent = false
     }
 }

@@ -14,31 +14,23 @@ enum AISheet {
     case reset(AccountPlanUsage, creditId: String?)
     /// One of `SettingsMap.limits`.
     case limit(String)
-    case model(AIModelTarget)
+    case model(String, name: String)
     /// AI by project: every area and project with a choice of its own, or one of them by its id.
     case scopes
     case scope(String)
     case agent(String)
 }
 
-/// Whose model and effort he picks.
-enum AIModelTarget: Hashable {
-    case agents, askLife
-    /// What this account starts with.
-    case account(String, name: String)
-}
-
 extension OutsideThreadDoor {
     /// Opens an AI usage setting where it is drawn; false for any other setting.
-    func openAISetting(_ key: String) -> Bool {
+    func openAISetting(_ key: String, zoom: ZoomOrigin) -> Bool {
         if key == AgentScopes.key {
-            open(.aiSheet(.scopes))
+            open(.aiSheet(.scopes), zoom: zoom)
             return true
         }
         switch SettingsMap.aiPage(of: key) {
-        case .limits: open(.aiSheet(.limit(key)))
-        case .agents where key == SettingsMap.askLifeAI: open(.aiSheet(.model(.askLife)))
-        case let page? where key != SettingsMap.memoryEffort: openSettings(.ai(page))
+        case .limits: open(.aiSheet(.limit(key)), zoom: zoom)
+        case let page? where key != SettingsMap.memoryEffort: openSettings(.ai(page), zoom: zoom)
         default: return false
         }
         return true
@@ -60,7 +52,7 @@ struct AISheetView: View {
                 await life.actOnAIAccount(.useSavedReset(creditId: creditId), on: account)
             }
         case .limit(let key): AILimitSheet(key: key, close: close)
-        case .model(let target): AIModelSheet(target: target, close: close)
+        case .model(let id, let name): AIModelSheet(id: id, name: name, close: close)
         case .scopes: AIScopesSheet(close: close)
         case .scope(let id): AIScopeSheet(id: id, close: close)
         case .agent(let id): AgentSheet(id: id, close: close)
@@ -88,6 +80,7 @@ struct AIAccountSheet: View {
     let close: () -> Void
     @State private var spending: ModelSpending?
     @State private var isAsking = false
+    @State private var zoomScope = UUID()
     @State private var said: AIAccountActResult?
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -200,9 +193,11 @@ struct AIAccountSheet: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            let useSource = zoomID(zoomScope, "use-\(creditId ?? title)")
             GlassKey(title: "Use", isDisabled: life.isOutOfReach || life.isActingOnAIAccount) {
-                door.open(.aiSheet(.reset(account, creditId: creditId)))
+                door.open(.aiSheet(.reset(account, creditId: creditId)), zoom: .from(useSource))
             }
+            .pageZoomSource(useSource)
             .accessibilityLabel("Use \(title)")
         }
     }
@@ -221,7 +216,8 @@ struct AIAccountSheet: View {
                         said = await life.actOnAIAccount(.allowUsageAccess, on: account)
                         isAsking = false
                     }
-                }))
+                }),
+            zoom: .system)
     }
 }
 
@@ -323,6 +319,7 @@ struct AIAccountsSheet: View {
     @State private var spending: ModelSpending?
     @State private var openingStepId: String?
     @State private var failure: String?
+    @State private var zoomScope = UUID()
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
@@ -355,15 +352,9 @@ struct AIAccountsSheet: View {
                     ForEach(addSteps) { step in
                         let label =
                             addSteps.count == 1 ? "Add one on your computer" : "Open \(step.label) on your computer"
-                        Button(label) {
-                            Task {
-                                (openingStepId, failure) = (step.id, nil)
-                                failure = await life.openMacSetupStep(step.id)
-                                openingStepId = nil
-                            }
-                        }
-                        .buttonStyle(.pill(.quiet, isBusy: openingStepId == step.id))
-                        .disabled(openingStepId != nil || life.isOutOfReach)
+                        Button(label) { openAddStep(step.id) }
+                            .buttonStyle(.pill(.quiet, isBusy: openingStepId == step.id))
+                            .disabled(openingStepId != nil || life.isOutOfReach)
                     }
                 }
             }
@@ -374,10 +365,19 @@ struct AIAccountsSheet: View {
         .task { if let read = await life.readSpending() { spending = read } }
     }
 
+    private func openAddStep(_ stepId: String) {
+        Task {
+            (openingStepId, failure) = (stepId, nil)
+            failure = await life.openMacSetupStep(stepId)
+            openingStepId = nil
+        }
+    }
+
     private func accountRow(_ share: AccountShare, in overview: AIAccountsOverview) -> some View {
         let product = overview.product(ofAccount: share.id, named: share.name)
+        let source = zoomID(zoomScope, "account-\(share.id)")
         return Button {
-            door.open(.aiSheet(.account(share.id)))
+            door.open(.aiSheet(.account(share.id)), zoom: .from(source))
         } label: {
             HStack(alignment: .top, spacing: Metrics.Spacing.content) {
                 ProductTile(product: product, name: share.name, size: Metrics.Settings.accountLogo)
@@ -405,6 +405,7 @@ struct AIAccountsSheet: View {
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .pageZoomSource(source)
     }
 
     private func computerAddSteps(in view: SettingsView?) -> [MacStep] {
@@ -423,10 +424,10 @@ struct AIAccountsSheet: View {
     }
 }
 
-/// The account, the model and the effort of the agents, of Ask Life alone, or of one account's start. A draft until
-/// Save: Life takes one whole choice.
+/// One account's default model and effort.
 struct AIModelSheet: View {
-    let target: AIModelTarget
+    let id: String
+    let name: String
     let close: () -> Void
     @State private var edited: AgentMenu?
     @State private var isSaving = false
@@ -436,26 +437,16 @@ struct AIModelSheet: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let view = settings.value
-        let setting = view?.setting(key)
+        let setting = settings.value?.setting(SettingsMap.accountDefaults)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if target == .askLife {
-                askLifeLead(view: view, setting: setting)
-            }
             if let setting, !setting.isUnavailable {
                 let menu = edited ?? stored(setting)
-                if let account = menu.account { thinking(menu, on: account) }
-                AIChoiceLines(menu: menu, showsAccounts: !isAccount) { next in (edited, failure) = (next, nil) }
+                AIChoiceLines(menu: menu, showsAccounts: false) { next in (edited, failure) = (next, nil) }
                     .disabled(isSaving)
                 if let edited {
                     Button("Save") { save(edited, setting) }
                         .buttonStyle(.pill(.filled, isBusy: isSaving))
                         .disabled(edited.draft == nil || life.isOutOfReach)
-                } else if target == .agents, setting.isChanged {
-                    DefaultLine(word: setting.words(setting.default) ?? SettingRow.notSet, differs: true) {
-                        write(.null, setting)
-                    }
-                    .disabled(isSaving || life.isOutOfReach)
                 }
                 SettingsFailure(text: failure)
             } else if setting != nil {
@@ -464,78 +455,20 @@ struct AIModelSheet: View {
                 ReadWait(state: settings[""])
             }
         }
-        .sheetScroll { SheetHeader(title: title(setting), close: close) }
+        .sheetScroll { SheetHeader(title: name, close: close) }
         .fittedSheet()
         .onChange(of: setting?.value) { edited = nil }
         .task { await life.refreshSettings() }
     }
 
-    @ViewBuilder private func askLifeLead(view: SettingsView?, setting: Setting?) -> some View {
-        let current = view?.aiOverview?.askLife.effective ?? setting?.now
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            if let current, !current.isEmpty {
-                SettingsFactRow(title: "Current", detail: current)
-            }
-            if let moving = view?.aiOverview?.askLife.switch {
-                SettingsNoteLine(
-                    text: moving.status == .failed
-                        ? "Could not switch to \(moving.target): \(moving.reason)"
-                        : "Pending switch to \(moving.target): \(moving.reason)"
-                )
-            }
-            Text("Changes apply on your next message. Any reply in progress stays on the current model.")
-                .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var key: String {
-        switch target {
-        case .agents: SettingsMap.agentAI
-        case .askLife: SettingsMap.askLifeAI
-        case .account: SettingsMap.accountDefaults
-        }
-    }
-
-    private func title(_ setting: Setting?) -> String {
-        switch target {
-        case .agents: "Model and effort"
-        case .askLife: setting?.label ?? "Ask Life AI"
-        case .account(_, let name): name
-        }
-    }
-
     private func stored(_ setting: Setting) -> AgentMenu {
-        switch target {
-        case .agents, .askLife: AgentMenu(choices: setting.choices ?? [], stored: setting.value)
-        case .account(let id, _):
-            AgentMenu(choices: life.agentChoices, stored: AccountDefaults(setting.value).selection(of: id))
-        }
-    }
-
-    private var isAccount: Bool { if case .account = target { true } else { false } }
-
-    private func thinking(_ menu: AgentMenu, on account: String) -> some View {
-        let choices = life.agentChoices
-        let name = menu.accounts.compactMap(\.agent).first { $0.instanceId == account }?.account ?? account
-        return ThinkingPicture(
-            product: settings.value?.aiOverview?.product(ofAccount: account, named: name) ?? KnownProduct(id: account),
-            name: name, depth: ThinkingDepth(menu.draft ?? .null, in: choices))
+        AgentMenu(choices: life.agentChoices, stored: AccountDefaults(setting.value).selection(of: id))
     }
 
     private func save(_ menu: AgentMenu, _ setting: Setting) {
         guard let draft = menu.draft else { return }
-        switch target {
-        case .agents: write(draft, setting)
-        case .askLife: write(AISelection.forAskLife(draft), setting)
-        // Every account's start is in one value: only this one's changes.
-        case .account(let id, _):
-            let change = { (held: SettingValue) in AccountDefaults(held).setting(id, to: draft) }
-            write(change(setting.value), setting) { await life.changeSetting(setting, confirmed: $0, by: change) }
-        }
-    }
-
-    private func write(_ value: SettingValue, _ setting: Setting) {
-        write(value, setting) { await life.changeSetting(setting, to: value, confirmed: $0) }
+        let change = { (held: SettingValue) in AccountDefaults(held).setting(id, to: draft) }
+        write(change(setting.value), setting) { await life.changeSetting(setting, confirmed: $0, by: change) }
     }
 
     /// `value` is what it comes to as he sees it, which "Are you sure?" is asked about.
@@ -585,10 +518,9 @@ struct AIModelSheet: View {
     #Preview("Accounts") {
         AIPreview.showing(.long) { AIAccountsSheet(spending: AIPreview.spending, close: { /* made up */  }) }
     }
-    #Preview("Model") { AIPreview.showing(.normal) { AIModelSheet(target: .agents, close: { /* made up */  }) } }
     #Preview("Model, one account") {
         AIPreview.showing(.normal) {
-            AIModelSheet(target: .account("claude", name: "Claude"), close: { /* made up */  })
+            AIModelSheet(id: "claude", name: "Claude", close: { /* made up */  })
         }
     }
 #endif

@@ -23,7 +23,7 @@ struct TextPick: Equatable {
 }
 
 /// A made-up answer drawn with his text and spacing: a tap on words or on a gap picks it, two fingers make it larger or
-/// smaller. It scrolls in its own window, fading at both ends.
+/// smaller. It scrolls in its own window, with native soft edges.
 struct TextSizeSample: View {
     let pick: TextPick
     let choose: (TextPick) -> Void
@@ -32,11 +32,6 @@ struct TextSizeSample: View {
     @Environment(\.designCatalog) private var catalog
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let fades: [Gradient.Stop] = [
-        .init(color: .clear, location: 0), .init(color: .black, location: 0.05),
-        .init(color: .black, location: 0.92), .init(color: .clear, location: 1),
-    ]
 
     var body: some View {
         ScrollViewReader { reader in
@@ -50,6 +45,7 @@ struct TextSizeSample: View {
                         }
                     }
             }
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
             .scrollIndicators(.hidden)
             .onChange(of: pick) { _, new in
                 guard let part = new.part else { return }
@@ -61,7 +57,6 @@ struct TextSizeSample: View {
             }
         }
         .frame(height: Metrics.Settings.textSample)
-        .mask { LinearGradient(stops: Self.fades, startPoint: .top, endPoint: .bottom) }
         .simultaneousGesture(
             MagnifyGesture()
                 .onChanged { pinch($0.magnification, false) }

@@ -3,6 +3,8 @@ import type {
   AssignmentRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
+  agentOf,
+  agentWaitOf,
   handedSteps,
   intentionOf,
   lastSweptEnd,
@@ -28,6 +30,7 @@ import {
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/needs-owner/matter-list";
+import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -41,8 +44,9 @@ import { clip } from "../../memory/units/units";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
-import { cardOutcomeOf, chatContextLinesOf } from "./chat-context";
+import { cardDraftOf, cardOutcomeOf, chatContextLinesOf } from "./chat-context";
 import { firstTurnOf } from "./first-turns";
+import { priorAsksOf } from "./forwarded-ask";
 
 // What a packet holds beside its own matter: the instruction an older assignment is anchored on and the resumed wake record (`resumedRecordOf`, with the steps it shows handed to its turn, `handStepsTo`).
 
@@ -104,15 +108,17 @@ async function readMatterRecord(
   { db }: AgentService,
   s: AssignmentRow,
   turn: number,
-  cards?: SubmittedRequestForOwner[]
+  cards: SubmittedRequestForOwner[],
+  power?: AgentPower
 ) {
   const intention = intentionLineOf(intentionOf(db, s.id));
-  if (intention) {
+  if (intention !== undefined) {
     return intention;
   }
-  const m = s.matter_id
-    ? await oneMatter([s.matter_id], { prefer: s.matter_id })
-    : undefined;
+  const m =
+    s.matter_id !== null && s.matter_id.length > 0
+      ? await oneMatter([s.matter_id], { prefer: s.matter_id })
+      : undefined;
   const handed = handedSteps(db, s.id);
   const fresh = (m?.steps ?? []).filter((x) => !handed.has(x.ref));
   const shown = fresh.slice(-RECORD_STEPS);
@@ -136,6 +142,7 @@ async function readMatterRecord(
           })
         )
       : `No matter holds ${s.matter_id ?? "its step"} now.`,
+    ...(power === "full" ? saidLineOf(s, m?.goal?.text) : []),
     "Its steps new to you (never shown to you before):",
     ...(shown.length > 0
       ? [
@@ -156,7 +163,7 @@ async function readMatterRecord(
           `(and ${fresh.length - shown.length} older, listed next time: \`read_matter\`)`,
         ]
       : []),
-    ...(m ? hisDraftChangesOf(db, m.id, s.id, cards) : []),
+    ...(m && power === "full" ? hisDraftChangesOf(db, m.id, s.id, cards) : []),
     ...(workingDoc ? [workingDoc] : []),
   ].join("\n");
 }
@@ -175,7 +182,7 @@ export function hisDraftChangesOf(
     (t) => t.kind === "redraft"
   );
   const editedCandidates = all.filter(
-    (d) => isPending(d) && d.changed?.includes("edit:hand")
+    (d) => isPending(d) && d.changed?.includes("edit:hand") === true
   );
   const owners = requestAssignmentsOf(db, editedCandidates);
   const edited = editedCandidates.find((d) => owners.get(d.id) === asg);
@@ -216,10 +223,80 @@ export function marksLinesOf(
   return lines.length > 0 ? [asDataOf("marks", lines.join("\n"))] : [];
 }
 
-/** What a resumed session opens with: a matter's record (plus its first-turn line if first), or `NOTES.md` on an own wake after a runtime switch / session change; then his marks on its cards since its last turn (`marksLinesOf`) and what else of Life's is on its chat (`chatContextLinesOf`); null when none of these. */
+/** His starting words on a matter assignment when they differ from the matter's own goal. */
+export const saidLineOf = (
+  s: Pick<AssignmentRow, "matter_id" | "said">,
+  goalText?: string
+) =>
+  s.said !== null &&
+  s.said.length > 0 &&
+  s.matter_id !== null &&
+  s.said !== goalText
+    ? [`## His words starting this work\n${JSON.stringify(s.said)}`]
+    : [];
+
+export function waitLinesOf(a: AgentRow, s: AssignmentRow, resuming = false) {
+  const held = agentWaitOf(a, s);
+  if (!held || (resuming && held.isDefault)) return [];
+  return [
+    [
+      `## Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}`,
+      `Reason: ${JSON.stringify(held.reason)}`,
+      `Until: ${held.until}`,
+      `Wakes on: ${held.events.length > 0 ? JSON.stringify(held.events) : "nothing but the time"}`,
+    ].join("\n"),
+  ];
+}
+
+/** Attach the same active Later the phone sees, plus current draft/steering state, once per packet including on resume. */
+export function readPendingTiming(
+  pending: SubmittedRequestForOwner[],
+  isFullPower = false
+) {
+  const now = clock();
+  const laterUntil = pending.some((d) => d.state === "open")
+    ? readLaterUntil(now)
+    : undefined;
+  return pending.map((d) => {
+    const isHandEdited =
+      d.handEditedAt !== undefined || d.changed?.includes("edit:hand") === true;
+    return {
+      id: d.id,
+      asked: d.at,
+      question: d.question,
+      deadline: d.deadline,
+      ...(d.state === "waiting" ? { state: d.state } : {}),
+      laterUntil:
+        d.state === "open" ? laterUntil?.(d.id, d.deadline) : undefined,
+      ...(isFullPower
+        ? cardDraftOf(d)
+        : isHandEdited
+          ? d.handEditedAt === undefined
+            ? {}
+            : { editedByHand: d.handEditedAt }
+          : cardDraftOf(d)),
+      ...(isFullPower && d.revision !== undefined
+        ? { revision: { at: d.revision.at, words: d.revision.words } }
+        : {}),
+      ...(d.notSent || askerStateOf(d, now) === "lapsed"
+        ? cardOutcomeOf(d)
+        : {}),
+    };
+  });
+}
+
+export const pendingCardsOf = (
+  pending: ReturnType<typeof readPendingTiming>
+) =>
+  pending.length
+    ? asDataOf("pending_cards", JSON.stringify(pending))
+    : undefined;
+
+/** Current work and outstanding decisions even after provider compaction. */
 export async function resumedRecordOf(
   agentService: AgentService,
   {
+    a,
     isOwn,
     power,
     s,
@@ -235,18 +312,34 @@ export async function resumedRecordOf(
   }
 ): Promise<string | null> {
   const prevTurns = lastTurns(agentService.db, s.id).filter((t) => t.id < turn);
-  const { cards, hidden, marks } = readPacketRecords(agentService.db, s, {
-    turn,
-  });
+  const { cards, earlier, hidden, marks, pending } = readPacketRecords(
+    agentService.db,
+    s,
+    {
+      power,
+      turn,
+      resuming: true,
+    }
+  );
   const chat = await chatContextLinesOf(agentService.db, s, cards, power);
+  // A resumed provider may have compacted away a pending decision or the result of an earlier act.
+  const pendingLine = pendingCardsOf(pending);
+  const agent = a ?? agentOf(agentService.db, s.agent_id);
+  const decisions = [
+    ...(agent ? waitLinesOf(agent, s, true) : []),
+    ...(power === "full" ? priorAsksOf(agentService, s) : []),
+    ...(pendingLine !== undefined ? [pendingLine] : []),
+    ...earlier,
+  ];
   if (isOwn) {
-    const lines = [...hidden, ...chat, ...marks];
+    const lines = [...hidden, ...decisions, ...chat, ...marks];
     return lines.length > 0 ? lines.join("\n") : null;
   }
   return [
-    await readMatterRecord(agentService, s, turn, cards),
+    await readMatterRecord(agentService, s, turn, cards, power),
     ...(prevTurns.length > 0 ? [] : [firstTurnOf(s).trim()]),
     ...hidden,
+    ...decisions,
     ...chat,
     ...marks,
   ].join("\n");
@@ -293,7 +386,8 @@ export function visibleCardsOf(all: SubmittedRequestForOwner[]) {
 const earlierCardsOf = (
   db: AgentService["db"],
   s: AssignmentRow,
-  all: SubmittedRequestForOwner[]
+  all: SubmittedRequestForOwner[],
+  limit: number
 ): string[] => {
   const matterNow = readMergedInto();
   const owners = requestAssignmentsOf(db, all);
@@ -316,7 +410,7 @@ const earlierCardsOf = (
       );
     })
     .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
-    .slice(0, 5)
+    .slice(0, limit)
     .map((d) =>
       JSON.stringify({
         asked: d.at,
@@ -343,20 +437,27 @@ export const hiddenSourcesLinesOf = (): string[] => {
 export const readPacketRecords = (
   db: AgentService["db"],
   s: AssignmentRow,
-  { turn }: { turn?: number } = {}
+  {
+    power,
+    turn,
+    resuming = false,
+  }: { power?: AgentPower; turn?: number; resuming?: boolean } = {}
 ): {
   cards: SubmittedRequestForOwner[];
   earlier: string[];
   hidden: string[];
   marks: string[];
-  pending: ReturnType<typeof pendingOwnerRequestsOf>;
+  pending: ReturnType<typeof readPendingTiming>;
 } => {
   const cards = visibleCardsOf(agentQuestionsNow());
   return {
     cards,
-    earlier: earlierCardsOf(db, s, cards),
+    earlier: earlierCardsOf(db, s, cards, resuming ? 1 : 5),
     hidden: hiddenSourcesLinesOf(),
     marks: marksLinesOf(db, s, turn, cards),
-    pending: pendingOwnerRequestsOf(db, s, cards),
+    pending: readPendingTiming(
+      pendingOwnerRequestsOf(db, s, cards),
+      power === "full"
+    ),
   };
 };

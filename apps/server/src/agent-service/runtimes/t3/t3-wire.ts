@@ -153,10 +153,13 @@ export const T3ProviderThread = z.object({
   providerInstanceId: z.string().optional(),
   providerSessionId: z.string().nullable(),
   status: z.string(),
+  updatedAt: z.string().optional(),
 });
 
 /** A task a thread delegated (`OrchestrationV2Subagent`): its child thread, the run that made it, how it stands, what runs it. */
 export const T3Subagent = z.object({
+  id: z.string().optional(),
+  startedAt: z.iso.datetime({ offset: true }).nullish().catch(null),
   childThreadId: z.string().nullable(),
   /** Whether T3 still owes the parent its result: `pending` or `claimed` until a run of the parent took it. */
   completionDelivery: z.object({ state: z.string() }).nullish(),
@@ -179,6 +182,8 @@ const ResetAt = z.iso
 /** A turn item: what the agent says, thinks and does (`OrchestrationV2TurnItem`), as far as Life maps it. */
 export const T3TurnItem = z
   .object({
+    afterTokenCount: z.number().nullable().optional(),
+    completedAt: z.string().nullable().optional(),
     /** An `error` item's failure (T3's session open, for one). */
     failure: z
       .object({
@@ -193,6 +198,7 @@ export const T3TurnItem = z
     messageId: z.string().optional(),
     parentItemId: z.string().nullable().optional(),
     phase: z.string().optional(),
+    providerThreadId: z.string().nullable().optional(),
     providerTurnId: z.string().nullable().optional(),
     runId: z.string().nullable(),
     status: z.string(),
@@ -200,6 +206,7 @@ export const T3TurnItem = z
     title: z.string().nullable().optional(),
     toolName: z.string().nullable().optional(),
     type: z.string(),
+    updatedAt: z.string().nullable().optional(),
   })
   .loose();
 export type T3TurnItem = z.infer<typeof T3TurnItem>;

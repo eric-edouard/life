@@ -38,8 +38,9 @@ extension View {
     }
 
     /// A small sheet sized to what it shows, its scroll's content and bars, never a half-empty detent (UI review, 9 Dec);
-    /// the system stops it at full height when it holds more. `.medium` until its first measure.
-    func fittedSheet() -> some View { modifier(FittedSheet()) }
+    /// the system stops it at full height when it holds more. `.medium` until its first measure. Pass `expands: true`
+    /// while a keyboard-driven stage is active so the sheet uses `.large` instead of a cramped fixed height.
+    func fittedSheet(expands: Bool = false) -> some View { modifier(FittedSheet(expands: expands)) }
 
     private var sheetScrolled: some View {
         ScrollView {
@@ -61,9 +62,7 @@ extension View {
 
     /// `sheetBars` with no buttons.
     func sheetBars<Head: View>(@ViewBuilder head: () -> Head) -> some View {
-        // On the sheet's own fill, so what scrolls under the title never shows through it.
         let top = head().padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
-            .background { SheetFill() }
         return safeAreaBar(edge: .top, spacing: 0) { top }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
     }
@@ -99,17 +98,19 @@ extension ToolbarContent {
     }
 }
 
-extension EnvironmentValues {
-    /// What the sheet around this view is filled with.
-    @Entry fileprivate var sheetFill = Palette.sheet
-}
-
-private struct SheetFill: View {
-    @Environment(\.sheetFill) private var fill
-    var body: some View { fill }
+extension View {
+    /// Keeps the native navigation bar stationary and visible across scroll direction changes on iOS 27+.
+    @ViewBuilder func stationaryNavigationBar() -> some View {
+        if #available(iOS 27.0, *) {
+            toolbarMinimizationBehavior(.never, for: .navigationBar)
+        } else {
+            self
+        }
+    }
 }
 
 private struct FittedSheet: ViewModifier {
+    var expands = false
     @State private var height: CGFloat = 0
 
     private static var homeIndicator: CGFloat {
@@ -125,9 +126,8 @@ private struct FittedSheet: ViewModifier {
                 // A detent's height stops above the home indicator, which iOS adds itself: counted once.
                 self.height = height - Self.homeIndicator
             }
-            .presentationDetents(height > 0 ? [.height(height)] : [.medium])
+            .presentationDetents(expands ? [.large] : height > 0 ? [.height(height)] : [.medium])
             .presentationDragIndicator(.visible)
-            .environment(\.sheetFill, Palette.raised)
             .presentationBackground(Palette.raised)
     }
 }

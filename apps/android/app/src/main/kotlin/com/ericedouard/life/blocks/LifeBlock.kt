@@ -11,6 +11,9 @@ import kotlinx.serialization.json.JsonPrimitive
 /** One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON (the iPhone's `LifeBlock`,
  * the server's `wire/answer-blocks.ts`). An unknown kind or a body that does not read whole is dropped. */
 sealed interface LifeBlock {
+    data class Contact(val contacts: List<Entry>) : LifeBlock {
+        data class Entry(val name: String, val number: String, val isOrganization: Boolean = false, val ref: String? = null)
+    }
     data class Phrase(val lang: String, val mine: String, val text: String, val to: String?) : LifeBlock
     data class Place(val name: String, val address: String) : LifeBlock
     /** What Life asks him: one question, or up to four at once. */
@@ -61,6 +64,7 @@ sealed interface LifeBlock {
             val o = body as? JsonObject ?: JsonObject(emptyMap())
             fun string(key: String) = o[key].words()?.ifEmpty { null }
             return when (kind) {
+                "contact" -> contacts(o)?.let(::Contact)
                 "items" -> refs(body)?.ifEmpty { null }?.let(::Items)
                 "pictures" -> refs(body)?.ifEmpty { null }?.let(::Pictures)
                 "settings" -> {
@@ -108,6 +112,18 @@ sealed interface LifeBlock {
                 Question.Asked(asked(answers) ?: return@mapNotNull null, q.string("recommended"), name, question, (q["several"] as? JsonPrimitive)?.content == "true")
             }
             return read.takeIf { it.size == items.size }
+        }
+
+        private fun contacts(o: JsonObject): List<Contact.Entry>? {
+            fun entry(item: JsonObject): Contact.Entry? {
+                val name = item["name"].words()?.trim()?.ifEmpty { null } ?: return null
+                val number = item["number"].words()?.trim()?.ifEmpty { null } ?: return null
+                return Contact.Entry(name, number, item["kind"].words() == "organization", item["ref"].words()?.trim()?.ifEmpty { null })
+            }
+            val list = (o["contacts"] as? JsonArray)?.let { items ->
+                items.mapNotNull { (it as? JsonObject)?.let(::entry) }.takeIf { it.size == items.size }
+            } ?: listOfNotNull(entry(o))
+            return list.takeIf { it.size in 1..8 }
         }
 
         private fun people(value: JsonElement?): List<WhichPerson.Person>? {

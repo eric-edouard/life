@@ -23,6 +23,7 @@ import * as runs from "../runs/run";
 import { CORRECTIONS } from "../store/memory-paths";
 import type { Built } from "../units/units";
 import {
+  chunksOf,
   MAX_CHUNKS_PER_TICK,
   runMatterArrival,
   screenChunk,
@@ -246,6 +247,90 @@ describe("runMatterArrival (appointment shell)", () => {
   });
 
   // night-never-screened-held: the night reads what the day's gate held.
+  test("group follow-ups retain the named addressee and partial answer as context only", async () => {
+    const dir = tempDir();
+    const group = sampleBuilt();
+    group.unit.key = "120363000000000001@g.us";
+    const line = (minute: number, sender: string, text: string) => ({
+      at: new Date(GATHERED.getTime() + minute * 60_000).toISOString(),
+      fromMe: false,
+      id: `part${minute}`,
+      sender,
+      text,
+    });
+    group.messages = [
+      line(0, "person:p-one", "P Two, when does the workshop start?"),
+      line(1, "person:p-two", "The doors open at nine."),
+    ];
+    const batches: Record<string, unknown>[][] = [];
+    const run = () =>
+      runMatterArrival(
+        { at: GATHERED, built: [group], fileEvents: [], fileLines: new Map() },
+        people,
+        {
+          mayStart: anytime,
+          appointments: false,
+          file: join(dir, "matter-log.jsonl"),
+          night: true,
+          now: new Date("2026-12-03T05:00:00.000Z"),
+          online: anytime,
+          seenPath: join(dir, "matter-seen.json"),
+          observerAsk: (payload) => {
+            if (isObject(payload) && Array.isArray(payload.items)) {
+              batches.push(payload.items.filter(isObject));
+            }
+            return Promise.resolve({ actions: [] });
+          },
+        }
+      );
+    expect((await run()).items).toBe(2);
+    group.messages.push(
+      {
+        ...line(2, "person:p-one", "I meant the afternoon session."),
+        at: "2026-12-02T10:16:00.000Z",
+      },
+      line(3, "person:p-one", "On Saturday.")
+    );
+    expect((await run()).items).toBe(2);
+    const batch = batches[1] ?? [];
+    expect(batch.map((i) => i.ref)).toEqual([
+      "msg:whatsapp|part2",
+      "msg:whatsapp|part3",
+    ]);
+    expect(batch[0]?.earlierInGroup).toEqual([
+      expect.stringContaining("P One: P Two, when does the workshop start?"),
+      expect.stringContaining("P Two: The doors open at nine."),
+    ]);
+    expect(batch[1]?.earlierInGroup).toBeUndefined();
+    expect(
+      chunksOf(
+        [{ ...askItem, earlierInGroup: ["before"] }, askItem],
+        askItem.text.length * 2
+      )
+    ).toHaveLength(2);
+    expect((await run()).items).toBe(0);
+    expect(batches).toHaveLength(2);
+    group.messages.push(
+      ...Array.from({ length: 7 }, (_, i) =>
+        line(i + 4, "person:p-one", "x".repeat(500))
+      )
+    );
+    expect((await run()).items).toBe(7);
+    group.messages.push(line(11, "person:p-one", "Can you take over instead?"));
+    expect((await run()).items).toBe(1);
+    const prior = batches[3]?.[0]?.earlierInGroup;
+    expect(prior).toHaveLength(6);
+    expect(prior).toEqual(
+      Array.from({ length: 6 }, (): unknown =>
+        expect.stringContaining(`${"x".repeat(320)}…`)
+      )
+    );
+    group.unit.key = "direct";
+    group.messages.push(line(12, "person:p-one", "Thanks."));
+    expect((await run()).items).toBe(1);
+    expect(batches[4]?.[0]?.earlierInGroup).toBeUndefined();
+  });
+
   test("night-never-screened-held: a group message he never wrote in, held all day, is collected by the night's pass", async () => {
     const dir = tempDir();
     const seenPath = join(dir, "matter-seen.json");

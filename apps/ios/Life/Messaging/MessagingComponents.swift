@@ -7,28 +7,30 @@ import UIKit
 // bubbles. They take plain values; the screens map Kit's chat models onto them. Bubbles are `MessageBubble` (LifeUI),
 // coloured by the network's `ChatLook`; nothing here writes a colour of its own.
 
-/// Someone a chat row or a chat's head shows: the name their initial comes from, and their picture's id when Life has
-/// one. What they are shapes it; nil: a group, or no one known.
-struct ChatFace: Hashable {
-    let name: String
-    let kind: Party.Kind?
-    var pictureID: String?
-
-    init(name: String, kind: Party.Kind?, pictureID: String? = nil) {
-        (self.name, self.kind, self.pictureID) = (name, kind, pictureID)
+extension ChatFace {
+    init(_ party: Party) {
+        self.init(name: party.name, kind: party.kind, picture: party.picture.map { .one($0.id) })
     }
-    init(_ party: Party) { (name, kind, pictureID) = (party.name, party.kind, party.picture?.id) }
 
-    func drawn(size: CGFloat) -> Face { Face(name: name, kind: kind, pictureID: pictureID, size: size) }
+    func drawn(size: CGFloat) -> Face {
+        Face(name: name, kind: kind, pictureID: pictureID, size: size, isGroup: isGroup)
+    }
 
-    /// A chat's faces: its own picture, a group's members stacked (with how many more), or its name's initial in its
-    /// hue (none for a bare number, which shows the no-one mark). `kind`: a 1:1's party's; Life sends no kind for a group.
-    static func of(_ picture: ChatPicture?, name: String, kind: Party.Kind?) -> (faces: [ChatFace], more: Int) {
-        switch picture {
-        case .one(let id): ([ChatFace(name: name, kind: kind, pictureID: id)], 0)
-        case .stack(let ids, let more): (ids.map { ChatFace(name: name, kind: nil, pictureID: $0) }, more)
-        case nil: (name.contains(where: \.isLetter) ? [ChatFace(name: name, kind: kind)] : [], 0)
-        }
+    func badged(networks: [String]) -> some View {
+        drawn(size: Metrics.Chat.rowFace)
+            .overlay(alignment: .bottomTrailing) {
+                // Each network's mark on a ring of the page's ground, stacked, the newest whole on top (the owner, 23 Dec 2026).
+                if !networks.isEmpty {
+                    HStack(spacing: -Metrics.Chat.badgeOverlap) {
+                        ForEach(Array(networks.enumerated()), id: \.element) { place, network in
+                            NetworkMark(network: network, size: Metrics.Chat.badge)
+                                .padding(Metrics.Spacing.optical).background(Palette.bg, in: .circle)
+                                .zIndex(Double(networks.count - place))
+                        }
+                    }
+                    .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.optical)
+                }
+            }
     }
 }
 
@@ -50,7 +52,9 @@ extension View {
 
 extension View {
     /// A chat page under its head.
-    func chatPageHead(_ head: ChatPageHead) -> some View { modifier(ChatPageBar(head: head)) }
+    func chatPageHead(_ head: ChatPageHead, zoomFrom: String? = nil) -> some View {
+        modifier(ChatPageBar(head: head, zoomFrom: zoomFrom))
+    }
 }
 
 extension View {

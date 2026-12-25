@@ -90,7 +90,7 @@ class CardStandingTest {
         val ask = page(
             cardJson(
                 "c1",
-                extra = ""","deadline":"2026-12-24T18:00:00Z","doneSeenBy":"payment","needs":[{"kind":"amount"}]""",
+                extra = ""","deadline":"2026-12-24T18:00:00Z","doneSeenBy":"payment","needs":[{"kind":"amount","line":"42 EUR"}]""",
             ),
         ).card("c1")!!.card!!
         assertNotNull(ask.deadlineLine(clock))
@@ -121,7 +121,7 @@ class CardStandingTest {
                 "fix:signed-out/whatsapp",
                 group = "fix",
                 options = """[{"id":"signin","label":"Sign in","signsIn":true}]""",
-                extra = ""","needs":[{"kind":"signin","site":"https://web.whatsapp.com"}]""",
+                extra = ""","needs":[{"kind":"signin","line":"Sign in to WhatsApp","site":"https://web.whatsapp.com"}]""",
             ),
         ).card("fix:signed-out/whatsapp")!!.card!!
         assertTrue(signInCard.isSignIn)
@@ -293,5 +293,29 @@ class CardStandingTest {
         assertNull(missingFallback.visual)
         val badRefs = page(cardJson("v6", extra = ""","visual":{"html":"<p>Hi</p>","fallback":"Hi","refs":[123]}""")).card("v6")!!.card!!
         assertNull(badRefs.visual)
+    }
+
+    @Test fun proofBoundOptionsAreExcludedFromAndroidOneTapAndMultiSelectRows() {
+        val sha = "c".repeat(64)
+        val review = ""","reviewFiles":[{"index":0,"id":"file_$sha","name":"proof.png","mime":"image/png","size":64,"sha256":"$sha","optionId":"approve","available":true}]"""
+        val single = page(
+            cardJson(
+                "p1",
+                options = """[{"id":"approve","label":"Approve"},{"id":"other","label":"Other"},{"id":"drop","label":"Drop","plainNo":true}]""",
+                extra = ""","recommended":"approve"$review""",
+            ),
+        ).card("p1")!!.card!!
+        assertEquals(listOf("other", "drop"), single.oneTapOptions.map { it.id })
+        assertNull("must not promote another option when proof-bound primary is withheld", single.primaryOption)
+
+        val multi = page(
+            cardJson(
+                "p2",
+                options = """[{"id":"approve","label":"Approve"},{"id":"other","label":"Other"},{"id":"none","label":"None","plainNo":true}]""",
+                extra = ""","multiSelect":true$review""",
+            ),
+        ).card("p2")!!.card!!
+        assertEquals(listOf("other"), multi.multiSelectRows(isOutOfReach = false).map { it.id })
+        assertEquals(listOf("none"), multi.oneTapOptions.map { it.id })
     }
 }

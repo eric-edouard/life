@@ -60,7 +60,6 @@ import {
 import { readWaitingCount } from "../open-requests/open-requests";
 import { hostPlatform } from "../platform/host-platform";
 import { isHeldByLife } from "../platform/never-sleep";
-import { readOldUnlockAlert } from "../platform/unlock-mac";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
@@ -738,8 +737,6 @@ export function createOverview(
       backup: backupControlsOf(controls),
       "phone-app": appControlsOf(controls),
     };
-    // The old Unlock's alert outranks everything this node can say.
-    const [unlockAlert] = readOldUnlockAlert();
     const nodes = {
       computer: nodeOnThisComputer(
         overviewNodeOf({
@@ -756,15 +753,6 @@ export function createOverview(
           status: hasGatewayStartFailed()
             ? "Life didn't fully start"
             : "Life is running",
-          ...(unlockAlert && {
-            action: {
-              does: { kind: "page", page: "unlock" },
-              words: "Remove",
-            },
-            health: "broken",
-            line: unlockAlert.line,
-            status: unlockAlert.title,
-          }),
         }),
         host.computerWord
       ),

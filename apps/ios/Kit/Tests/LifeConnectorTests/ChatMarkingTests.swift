@@ -396,6 +396,7 @@ private func whatsappReads(
         switch change.scope {
         case .chats(let chats): "chats \(chats.map(\.chat))"
         case .person(let person): "person \(person)"
+        case .matter(let matter): "matter \(matter)"
         case .source(let source): "source \(source)"
         case .filter(let filter): "list \(filter)"
         }

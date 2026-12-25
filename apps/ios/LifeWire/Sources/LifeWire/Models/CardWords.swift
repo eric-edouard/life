@@ -16,6 +16,7 @@ public enum NeedPart: Sendable, Equatable {
     case payCode(PayCode, rows: [NeedRow])
     case code(text: String, label: String?, canCopy: Bool)
     case link(RequestForOwner.Need)
+    case place(RequestForOwner.Need)
     case event([NeedRow])
     case call(Call)
     case command(AdminCommand)
@@ -68,6 +69,7 @@ extension RequestForOwner {
         let specials: [NeedPart] = needs.compactMap {
             switch $0.kind {
             case .link: NeedPart.link($0)
+            case .place: $0.placeBlock != nil ? NeedPart.place($0) : nil
             case .event: NeedPart.event($0.rows)
             case .call: $0.call.map(NeedPart.call)
             case .admin: $0.adminCommand.map(NeedPart.command)
@@ -77,7 +79,7 @@ extension RequestForOwner {
             }
         }
         let rows = needs.filter {
-            ![.link, .event].contains($0.kind) && $0.call == nil && $0.adminCommand == nil
+            ![.link, .event].contains($0.kind) && $0.placeBlock == nil && $0.call == nil && $0.adminCommand == nil
                 && !(group == .fix && $0.codeNeed != nil)
         }.flatMap(\.rows)
         let others = rows.filter { $0.glyph != .amount }

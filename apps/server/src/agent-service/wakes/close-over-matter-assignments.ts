@@ -1,9 +1,12 @@
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { openAssignments } from "../../agent-service-reads/agent-service-read";
 import { canonicalAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
+import { isRequestedAssignment } from "../../agent-service-reads/requested-work";
+import { requestedWorkSince } from "../../core/settings";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import {
+  isClosedMatterNow,
   isClosingMatter,
   isOpenMatter,
 } from "../../memory/matters/matter-events";
@@ -14,6 +17,7 @@ import {
 import type { MatterNow } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
+import { withdrawClosedMatterRequests } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 
 // Retired as a waker (#2443, C2): embedding wide-net (`matter.related`) wakes are removed (candidate lookup by meaning
@@ -63,8 +67,11 @@ export const matterEndOutcomeOf = (
  * each matter from the index (`readMatterById`). Open targets keep their carrying assignment;
  * other agent service assignments close as duplicates only when a merge separates their original matter ids. The selector is shared with lease routing.
  */
-export function matterEndsOf(agentService: AgentService): MatterEnd[] {
-  const onMatters = openAssignments(agentService.db).filter(
+export function matterEndsOf(
+  agentService: AgentService,
+  open = openAssignments(agentService.db)
+): MatterEnd[] {
+  const onMatters = open.filter(
     (a): a is typeof a & { matter_id: string } => a.matter_id !== null
   );
   if (onMatters.length === 0) {
@@ -72,6 +79,8 @@ export function matterEndsOf(agentService: AgentService): MatterEnd[] {
   }
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
+  const since = requestedWorkSince();
+  const sinceMs = since === undefined ? undefined : Date.parse(since);
   const ends: MatterEnd[] = [];
   const winners = new Map<string, AssignmentRow | undefined>();
   for (const a of onMatters) {
@@ -82,8 +91,21 @@ export function matterEndsOf(agentService: AgentService): MatterEnd[] {
     }
     const outcome = matterEndOutcomeOf(a.opened_by, m);
     if (outcome) {
+      // Under requests-only, keep pre-period suspended assignments intact; only close in-period requested work on closures at or after `since`.
+      if (
+        since !== undefined &&
+        sinceMs !== undefined &&
+        !(
+          isRequestedAssignment(agentService.db, a, since) &&
+          isClosedMatterNow(m) &&
+          m.closed?.at !== undefined &&
+          Date.parse(m.closed.at) >= sinceMs
+        )
+      ) {
+        continue;
+      }
       ends.push({ assignment: a.id, outcome });
-    } else if (m && isOpenMatter(m)) {
+    } else if (sinceMs === undefined && m && isOpenMatter(m)) {
       if (!winners.has(canonical)) {
         winners.set(
           canonical,
@@ -107,12 +129,29 @@ export function matterEndsOf(agentService: AgentService): MatterEnd[] {
   return ends;
 }
 
-/** Closes assignments on over or missing matters and merged duplicates (`matterEndsOf`), releasing their leases. */
+/** Closes assignments on over or missing matters and merged duplicates (`matterEndsOf`), releasing their leases, and withdraws non-hand-edited open agent cards on closed matters. */
 export async function endAgentsOnOverMatters(agentService: AgentService) {
-  if (openAssignments(agentService.db).length === 0) {
-    return;
+  const open = openAssignments(agentService.db);
+  let closedAny = false;
+  if (open.length > 0) {
+    for (const e of matterEndsOf(agentService, open)) {
+      await closeAssignment(agentService, e.assignment, e.outcome);
+      closedAny = true;
+    }
   }
-  for (const e of matterEndsOf(agentService)) {
-    await closeAssignment(agentService, e.assignment, e.outcome);
-  }
+  const remaining = closedAny ? openAssignments(agentService.db) : open;
+  const remainingMatters = remaining.flatMap((s) =>
+    s.matter_id === null ? [] : [s.matter_id]
+  );
+  const deferredMatters =
+    remainingMatters.length > 0
+      ? (() => {
+          const matterNow = readMergedInto();
+          return new Set(remainingMatters.map((id) => matterNow(id)));
+        })()
+      : undefined;
+  await withdrawClosedMatterRequests(agentService.db, {
+    deferredMatters,
+    since: requestedWorkSince(),
+  });
 }

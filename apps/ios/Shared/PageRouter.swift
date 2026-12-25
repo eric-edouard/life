@@ -7,5 +7,6 @@ internal struct PageRouter<Element: Hashable, Content: View>: View {
 
     internal var body: some View {
         NavigationStack(path: $path, root: content)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
     }
 }

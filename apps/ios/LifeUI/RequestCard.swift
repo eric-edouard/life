@@ -5,21 +5,27 @@ private let kGroupedNeedPartCount: Int = 2
 
 /// A card's body, the same in the app and the expanded notification, which differ only by their slots: `people` (the
 /// app's read-along clips, voice chips, network identity and person cards), `link` (the app's `LinkCard`, the
-/// notification's rows) and `bankApp` (the app's, which opens it). One order: people, the card's words (`cardWords`),
-/// its needs (`needParts`), its bank app, what a tap leads to (`needsFoot`), its plan.
-public struct RequestCard<People: View, Link: View, Bank: View>: View {
+/// notification's rows), `place` (the app's `PlaceAnswer`, the notification's rows) and `bankApp` (the app's, which
+/// opens it). One order: people, the card's words (`cardWords`), its needs (`needParts`), its bank app, what a tap
+/// leads to (`needsFoot`), its plan.
+public struct RequestCard<People: View, Link: View, Place: View, Bank: View>: View {
     let requestForOwner: RequestForOwner
     let people: People
     let link: (RequestForOwner.Need) -> Link
+    let place: (RequestForOwner.Need) -> Place
     let bankApp: (BankApp) -> Bank
     /// Whether a call's button is drawn: the app dials, a notification's extension can't.
     var canCall = true
 
     public init(
         requestForOwner: RequestForOwner, @ViewBuilder people: () -> People,
-        @ViewBuilder link: @escaping (RequestForOwner.Need) -> Link, @ViewBuilder bankApp: @escaping (BankApp) -> Bank
+        @ViewBuilder link: @escaping (RequestForOwner.Need) -> Link,
+        @ViewBuilder place: @escaping (RequestForOwner.Need) -> Place,
+        @ViewBuilder bankApp: @escaping (BankApp) -> Bank
     ) {
-        (self.requestForOwner, self.people, self.link, self.bankApp) = (requestForOwner, people(), link, bankApp)
+        (self.requestForOwner, self.people, self.link, self.place, self.bankApp) = (
+            requestForOwner, people(), link, place, bankApp
+        )
     }
 
     public var body: some View {
@@ -49,6 +55,7 @@ public struct RequestCard<People: View, Link: View, Bank: View>: View {
                 case .code(let text, let label, let canCopy):
                     FixCodeBox(text: text, label: label, canCopy: canCopy)
                 case .link(let need): link(need)
+                case .place(let need): place(need)
                 case .event(let rows): EventBox(rows: rows)
                 case .call(let call): CallBox(call: call, canCall: canCall)
                 case .command(let command): CommandBox(command: command)
@@ -88,12 +95,12 @@ public struct RequestCard<People: View, Link: View, Bank: View>: View {
     }
 }
 
-extension RequestCard where People == EmptyView, Link == NeedRows, Bank == EmptyView {
-    /// The notification's body: its links as rows, no people to pick, no bank app nor call button (an extension opens no app).
+extension RequestCard where People == EmptyView, Link == NeedRows, Place == NeedRows, Bank == EmptyView {
+    /// The notification's body: its links and places as rows, no people to pick, no bank app nor call button (an extension opens no app).
     public init(requestForOwner: RequestForOwner) {
         self.init(
             requestForOwner: requestForOwner, people: { EmptyView() }, link: { NeedRows(rows: $0.rows) },
-            bankApp: { _ in EmptyView() })
+            place: { NeedRows(rows: $0.rows) }, bankApp: { _ in EmptyView() })
         canCall = false
     }
 }

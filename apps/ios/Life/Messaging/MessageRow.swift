@@ -34,6 +34,7 @@ struct MessageRow: View {
     let item: ChatPage.Item
     let chat: ChatPageChat
     let isGroup: Bool
+    var pageView: () -> UIView? = { nil }
     let jump: (MessageRef, ChatRef) -> Void
     /// Lifts this message into the page's `MessageFocus`; nil puts it back.
     let focus: (FocusedMessage?) -> Void
@@ -98,7 +99,8 @@ struct MessageRow: View {
     private var isMine: Bool { message.fromMe }
     /// A group's others: the face's gutter on every bubble, the face on a run's first.
     private var hasGutter: Bool { isGroup && !isMine && !isLine }
-    private var isLine: Bool { message.kind == .call || message.kind == .system }
+    private var isLine: Bool { message.kind == .system }
+    private var isCall: Bool { message.kind == .call }
     /// The first message through another network of a merged chat: its mark stands over it, and no bubble joins across.
     private var changesNetwork: Bool { chat.networks.count > 1 && page.isNetworkChange(at: item.index) }
     private var opensRun: Bool { item.place.opensRun || changesNetwork }
@@ -114,8 +116,10 @@ struct MessageRow: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             content
             MessageCaption(
-                status: isNewest && isMine && !isLine ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
-                openVersions: isEdited ? { door.open(.messageVersions(message.id)) } : nil, isMine: isMine
+                status: isNewest && isMine && !isLine && !isCall
+                    ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
+                openVersions: isEdited ? { door.open(.messageVersions(message.id), zoom: .system) } : nil,
+                isMine: isMine
             )
             .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
         }
@@ -160,11 +164,7 @@ struct MessageRow: View {
     /// The message as drawn, its long press lifting it into the page's `MessageFocus`; hidden in place while lifted.
     private var shown: some View {
         drawn
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .named(ChatPage.space))
-            } action: {
-                drawnAt.frame = $0
-            }
+            .background { UIViewRefAnchor { drawnAt.view = $0 } }
             .opacity(isFocused ? 0 : 1)
             .swipeToReply(canReply ? { reply() } : nil)
             .contentShape(.rect)
@@ -200,9 +200,9 @@ struct MessageRow: View {
 
     @ViewBuilder private var kind: some View {
         if let call = message.call {
-            CallLine(
-                text: call.line(at: message.at, calendar: .autoupdatingCurrent), isMissed: call.missed,
-                isHighlighted: isHighlighted)
+            CallCard(
+                call: call, at: message.at, look: look, isMine: isMine, isFirstOfRun: opensRun,
+                isLastOfRun: closesRun, isHighlighted: isHighlighted)
         } else if message.kind == .system {
             CallLine(text: message.text, isHighlighted: isHighlighted)
         } else if let unavailable = message.unavailable {
@@ -376,11 +376,32 @@ struct MessageRow: View {
             let thumb = thumbnail(file.token)
             Button {
                 // Full size only here, on his tap: the page grows out of the tile, its thumb shown until the file comes.
-                door.open(
-                    .file(
-                        FilePresentation(
-                            name: file.name ?? ChatPage.word(of: file.kind), source: .chat(file.token), preview: thumb)),
-                    zoomFrom: zoomID(zoomScope, file.token))
+                // Photos page across visible photos in the loaded chat window; other files open alone.
+                let presentation: FilePresentation
+                if file.kind == .photo {
+                    let photos = page.shown
+                        .filter { $0.look.body != .hidden }
+                        .flatMap(\.message.files)
+                        .filter { $0.kind == .photo && $0.present }
+                        .map { photo in
+                            FileItem(
+                                name: photo.name ?? ChatPage.word(of: photo.kind),
+                                source: .chat(photo.token),
+                                preview: thumbnail(photo.token)
+                            )
+                        }
+                    if let initialIndex = photos.firstIndex(where: { $0.id == "chat:\(file.token)" }), photos.count > 1
+                    {
+                        presentation = FilePresentation(items: photos, initialIndex: initialIndex)
+                    } else {
+                        presentation = FilePresentation(
+                            name: file.name ?? ChatPage.word(of: file.kind), source: .chat(file.token), preview: thumb)
+                    }
+                } else {
+                    presentation = FilePresentation(
+                        name: file.name ?? ChatPage.word(of: file.kind), source: .chat(file.token), preview: thumb)
+                }
+                door.open(.file(presentation), zoom: .from(zoomID(zoomScope, file.token)))
             } label: {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
@@ -422,7 +443,7 @@ struct MessageRow: View {
         }
         if messaging.isUnpairedToSend {
             acts.insert(
-                .init(title: PhoneCopy.pairAgainToSend) { door.openSettings(.phone(.pair)) }, at: 0)
+                .init(title: PhoneCopy.pairAgainToSend) { door.openSettings(.phone(.pair), zoom: .system) }, at: 0)
         }
         if !message.text.isEmpty {
             acts.append(
@@ -443,7 +464,7 @@ struct MessageRow: View {
             acts.append(.init(title: open.label, mark: .open) { ChatOpenLink.follow(open, toasts: toasts) })
         }
         return FocusedMessage(
-            id: message.id, frame: drawnAt.frame, isMine: isMine, when: when,
+            id: message.id, frame: drawnAt.frame(in: pageView()), isMine: isMine, when: when,
             acts: acts,
             bubble: AnyView(drawn), bar: AnyView(bar))
     }
@@ -462,7 +483,7 @@ struct MessageRow: View {
         case .forward:
             return MessageFocusAct(
                 title: PhoneCopy.forward, isTile: true, mark: .forward, isEnabled: !isOff
-            ) { door.open(.forward(ForwardPresentation(message: message))) }
+            ) { door.open(.forward(ForwardPresentation(message: message)), zoom: .system) }
         case .translate:
             return MessageFocusAct(
                 title: translationVisibility.isShown(automatically: isTranslated)
@@ -475,7 +496,7 @@ struct MessageRow: View {
 
     /// The reaction bar over it, where its chat takes reactions now and it is a message one reacts to.
     @ViewBuilder private var bar: some View {
-        if canAct, item.look.body == .bubble, !isLine,
+        if canAct, item.look.body == .bubble, !isLine, !isCall,
             let quick = chat.takes(in: message.chat)?.reaction.quick(mostUsed: mostUsed, mine: mine)
         {
             ReactionBar(
@@ -506,7 +527,7 @@ struct MessageRow: View {
     private var isTranslated: Bool { message.translation != nil }
 
     private var canReply: Bool {
-        chat.takes(in: message.chat)?.reply == true && canAct && !isLine && message.deleted == nil
+        chat.takes(in: message.chat)?.reply == true && canAct && !isLine && !isCall && message.deleted == nil
     }
 
     /// Whether an act going to its chat may go now (`canSend`: paired to send, Life in reach, the network `ok`).
@@ -558,7 +579,7 @@ struct MessageRow: View {
                     page.unsend(message.id, animate: { Motion.animate(Motion.standard, $0) }) { [messaging, message] in
                         Self.why(await messaging.act(.unsend(message))).map { "Not unsent: \($0)" }
                     }
-                }))
+                }), zoom: .system)
     }
 
     /// Why a chat act didn't go, in Life's words; nil once done.
@@ -590,11 +611,12 @@ struct MessageRow: View {
                 // Life has no thumb to give: its tile says it couldn't load.
                 image = nil
             }
+            guard !Task.isCancelled else { return }
             if let image {
                 Thumbnails.keep(image, for: token)
                 // Fades in over its tile's tint (a link's picture too); a thumb already decoded shows at once.
                 Motion.animate(Motion.standard) { thumbnails[token] = image }
-            } else if !Task.isCancelled {
+            } else {
                 failedThumbnails.insert(token)
             }
         }
@@ -645,13 +667,13 @@ struct MessageRow: View {
     }
 }
 
-extension ChatPicture {
-    /// Its one picture's id; nil for a stack.
-    fileprivate var oneID: String? { if case .one(let id) = self { id } else { nil } }
-}
-
-/// Where a message is drawn in its page, kept outside SwiftUI's state: it changes on every scroll frame, and only the
-/// long press reads it.
+/// Where a message is drawn in its page, computed lazily on long press from its mounted `UIView` so scrolling incurs
+/// zero per-frame geometry callbacks.
 @MainActor private final class DrawnAt {
-    var frame = CGRect.zero
+    weak var view: UIView?
+
+    func frame(in container: UIView?) -> CGRect {
+        guard let view else { return .zero }
+        return view.convert(view.bounds, to: container)
+    }
 }

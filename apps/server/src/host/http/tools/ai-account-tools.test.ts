@@ -135,3 +135,20 @@ test("a used reset is still done when its owner change can't be written", async 
   expect(used.isError).toBe(false);
   expect(JSON.parse(used.text)).toEqual({ result: "done", usage });
 });
+
+test("turning on asks T3 to enable its OpenRouter instance, and no other", async () => {
+  door = answering({ json: [], kind: "done" });
+  const on = { act: "turn_on", confirmed: true, instanceId: "pi" };
+  expect((await call(await phone(), { ...on, instanceId: "x" })).isError).toBe(
+    true
+  );
+  expect(door).not.toHaveBeenCalled();
+  const done = await call(await phone(), on);
+  expect(JSON.parse(done.text)).toEqual({ result: "done" });
+  expect(door.mock.calls.map(([body]): unknown => JSON.parse(body))).toEqual([
+    { instanceId: "pi", op: "enable" },
+  ]);
+  expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)?.what).toBe(
+    "turned on an AI account"
+  );
+});

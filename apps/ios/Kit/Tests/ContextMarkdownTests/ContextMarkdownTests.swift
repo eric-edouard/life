@@ -298,3 +298,26 @@ func aNumberedListUnderALineOfWordsIsAListWhateverItsFirstNumber(newline: String
     #expect(items.map(\.marker) == ["☑", "☐", "•"])
     #expect(items.map { words($0.text) } == ["Tickets", "Hotel", "Plain"])
 }
+
+@Test func requestSectionsKeepPeopleAndNestedActionsInTheirNumberedStep() throws {
+    let blocks = ContextMarkdown.blocks(
+        """
+        ## Who needs a reply?
+
+        1. **[Mina](life:person:p_1)** confirmed.
+           - Review [the plan](https://example.org/plan).
+        2. [Lee](life:person:p_2) is waiting.
+        """)
+    guard blocks.count == 2, case .heading(level: 2, _) = blocks[0], case .list(let steps) = blocks[1] else {
+        Issue.record("Expected a heading and one numbered list")
+        return
+    }
+    #expect(steps.map(\.marker) == ["1.", "2."])
+    #expect(
+        steps.flatMap(\.text).compactMap(\.link) == [
+            .life(ref: "person:p_1", words: "Mina"), .life(ref: "person:p_2", words: "Lee"),
+        ])
+    let first = try #require(steps.first)
+    #expect(first.text.first?.isBold == true)
+    #expect(first.items.flatMap(\.text).compactMap(\.link).count == 1)
+}

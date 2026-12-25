@@ -102,13 +102,12 @@ describe("main session HTTP", (): void => {
     expect(
       await (await post({ react: { entry: 1, with: "❤️" } })).json()
     ).toEqual({ done: true });
-    expect(
-      t.agentService.db
-        .query("select reactions from thread_entry where id = 1")
-        .get()
-    ).toEqual({
-      reactions: expect.stringContaining('"by":"owner","with":"❤️"'),
-    });
+    const reactionRow = t.agentService.db
+      .query<{ reactions: string }, []>(
+        "select reactions from thread_entry where id = 1"
+      )
+      .get();
+    expect(reactionRow?.reactions).toContain('"by":"owner","with":"❤️"');
     expect(t.fake.said).toHaveLength(1);
     expect(await (await post({ key: "k-none", stop: true })).json()).toEqual({
       done: false,
@@ -239,7 +238,7 @@ describe("main session HTTP", (): void => {
     expect(
       await (await post({ key: "entry_aabbccddeeff", stop: true })).json()
     ).toEqual({ done: true });
-    const voiceLast = JSON.parse(
+    const voiceLast: unknown = JSON.parse(
       (await queuedVoice.text()).trim().split("\n").at(-1) ?? "{}"
     );
     expect(voiceLast).toMatchObject({
@@ -249,7 +248,7 @@ describe("main session HTTP", (): void => {
     // The concurrent typed ask is untouched and finishes normally.
     t.fake.hear(runningRef, { kind: "words", text: "Calendar clear." });
     t.fake.exit(runningRef);
-    const typedLast = JSON.parse(
+    const typedLast: unknown = JSON.parse(
       (await runningTyped.text()).trim().split("\n").at(-1) ?? "{}"
     );
     expect(typedLast).toMatchObject({
@@ -266,7 +265,7 @@ describe("main session HTTP", (): void => {
     const voiceRef = t.fake.said[1]?.ref ?? "";
     t.fake.hear(voiceRef, { kind: "words", text: "Dimmed." });
     t.fake.exit(voiceRef);
-    const racingLast = JSON.parse(
+    const racingLast: unknown = JSON.parse(
       (await racingVoice.text()).trim().split("\n").at(-1) ?? "{}"
     );
     expect(racingLast).toMatchObject({

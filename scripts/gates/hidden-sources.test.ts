@@ -32,6 +32,8 @@ const DOORS: Record<string, string> = {
   "memory/needs-owner/matter-list.ts":
     "read_matters, read_matter, auto-assignment",
   "memory/reads/changes.ts": "read_observation, read_memory_changes",
+  "memory/reads/learned-skills.ts":
+    "learned situational skills: excludes hidden-source evidence at read time",
   "memory/lookups/find-refs.ts":
     "fetch: units, episodes, observations, matters",
   "memory/reads/matter-thread.ts": "a matter's thread",

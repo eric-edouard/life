@@ -28,9 +28,10 @@ struct AllSettingsPage: View {
                     if words.isEmpty, index == 0 || found[index - 1].letter != item.letter {
                         SettingsGroupTitle(title: item.letter)
                     }
-                    SettingsRowButton(title: item.title, detail: item.detail, id: item.accessibilityID) {
-                        door.openSettings(item, in: view)
-                    }
+                    SettingsRowButton(
+                        title: item.title, detail: item.detail, id: item.accessibilityID,
+                        zooming: { door.openSettings(item, in: view, zoom: .from($0)) }
+                    )
                 }
             }
         }

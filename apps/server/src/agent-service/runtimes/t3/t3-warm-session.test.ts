@@ -92,11 +92,11 @@ async function unloadsAfter(
   await first.ended;
   // The next turn waits for the first one's end (`unloading`) before it starts.
   await rt.talk(t3TestAgent(over), first.ref, "Next", () => undefined);
-  if (over.isMainSession !== false) {
-    // A previous successful projection can arrive after first.ended. Even if
-    // the next turn never succeeds, it must not display that projection.
-    expect(readMainSessionStatus()).toBeNull();
-  }
+  // A previous successful projection can arrive after first.ended. Even if
+  // the next turn never succeeds, it must not display that projection.
+  expect(
+    over.isMainSession === false ? null : readMainSessionStatus()
+  ).toBeNull();
   return unloads;
 }
 
@@ -174,4 +174,291 @@ test("a main session turn leaves no scheduled job behind: one that planned its o
 
 test("a worker's session is never kept, however quiet", async () => {
   expect(await unloadsAfter({}, { isMainSession: false })).toBe(1);
+});
+
+test("main-session status settles immediately on turn end, survives post-turn stop interrupt, preserves same-session context on next send, and clears on fresh session", async () => {
+  const f = fakeT3Runtime();
+  const { clientOf } = f.deps;
+  const completedAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 600_000).toISOString();
+  const providerThread = {
+    ...THREAD,
+    contextUsage: { maxTokens: 200_000, usedTokens: 48_000 },
+    driver: "codex",
+    pendingBackgroundTasks: [],
+    providerInstanceId: "codex",
+  };
+  const providerTurn = {
+    completedAt,
+    id: "pturn_1",
+    model: "gpt-test",
+    providerThreadId: "pt_1",
+    runAttemptId: "att_1",
+    status: "completed",
+    tokenUsage: {
+      promptCacheExpiresAt: expiresAt,
+      promptCacheTtlMs: 600_000,
+      updatedAt: completedAt,
+      usedTokens: 52_000,
+    },
+    turnTokenUsage: {
+      cachedInputTokens: 45_000,
+      inputTokens: 50_000,
+      outputTokens: 500,
+      usageStatus: "complete" as const,
+    },
+  };
+  const completedRun = {
+    ...RUN,
+    activeAttemptId: "att_1",
+    completedAt,
+    modelSelection: { model: "gpt-test", provider: "codex" },
+    providerInstanceId: "codex",
+    providerThreadId: "pt_1",
+    status: "completed" as const,
+  };
+  let projectionRelease = Promise.withResolvers<void>();
+  f.deps.clientOf = (endpoint) => {
+    const client = clientOf(endpoint);
+    return {
+      ...client,
+      armMcpDoors: () => Promise.resolve(),
+      disarmMcpDoors: () =>
+        Promise.resolve({ hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 }),
+      projection: async () => {
+        await projectionRelease.promise;
+        // Simulate post-turn `thread.stop` flipping the just-completed run to `interrupted` in T3's projection.
+        return {
+          messages: [],
+          providerThreads: [providerThread],
+          providerTurns: [providerTurn],
+          runs: [{ ...completedRun, status: "interrupted" }],
+          subagents: [],
+          turnItems: [item({ toolName: "Read" })],
+        };
+      },
+      unloadThread: () => Promise.resolve(),
+    };
+  };
+
+  const rt = t3RuntimeOf(f.deps);
+  const first = await rt.talk(t3TestAgent(), null, "Hi", () => undefined);
+  f.play(first.ref, {
+    event: { payload: providerThread, type: "provider-thread.updated" },
+    kind: "event",
+    sequence: 1,
+  });
+  f.play(first.ref, {
+    event: { payload: providerTurn, type: "provider-turn.updated" },
+    kind: "event",
+    sequence: 2,
+  });
+  f.play(first.ref, {
+    event: {
+      payload: { ...completedRun, threadId: first.ref },
+      type: "run.updated",
+    },
+    kind: "event",
+    sequence: 3,
+  });
+  await first.ended;
+
+  // Immediately after first.ended — before isLeftQuiet's delayed projection even resolves — status is already settled.
+  const immediate = readMainSessionStatus();
+  expect(immediate?.threadId).toBe(first.ref);
+  expect(immediate?.context).toEqual({
+    maxTokens: 200_000,
+    usedTokens: 52_000,
+  });
+  expect(immediate?.cache?.state).toBe("warm");
+  expect(immediate?.cache?.cachedPercent).toBe(90);
+
+  // Release delayed projection (where thread.stop flipped run.status to "interrupted"): warmth stays intact.
+  projectionRelease.resolve();
+  const second = await rt.talk(
+    t3TestAgent(),
+    first.ref,
+    "Next",
+    () => undefined
+  );
+  const duringSecond = readMainSessionStatus();
+  expect(duringSecond?.threadId).toBe(first.ref);
+  expect(duringSecond?.context).toEqual({
+    maxTokens: 200_000,
+    usedTokens: 52_000,
+  });
+  expect(duringSecond?.cache?.state).toBe("unknown");
+
+  // Starting a fresh session clears stale context immediately.
+  projectionRelease = Promise.withResolvers<void>();
+  projectionRelease.resolve();
+  const secondMsgId = String(
+    t3Dispatched(f, "message.dispatch").at(-1)?.messageId
+  );
+  f.run(second.ref, secondMsgId, "completed", 2);
+  await second.ended;
+  await rt.talk(
+    t3TestAgent(),
+    first.ref,
+    "Fresh",
+    () => undefined,
+    undefined,
+    true
+  );
+  expect(readMainSessionStatus()).toBeNull();
+});
+
+test("failed follow-up turn before a new projection preserves context without re-crediting prior warm cache, and stale post-turn refresh cannot overwrite a newer turn", async () => {
+  const f = fakeT3Runtime();
+  const { clientOf } = f.deps;
+  const completedAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 600_000).toISOString();
+  const providerThread = {
+    ...THREAD,
+    contextUsage: { maxTokens: 200_000, usedTokens: 48_000 },
+    driver: "codex",
+    pendingBackgroundTasks: [],
+    providerInstanceId: "codex",
+  };
+  const providerTurn = {
+    completedAt,
+    id: "pturn_1",
+    model: "gpt-test",
+    providerThreadId: "pt_1",
+    runAttemptId: "att_1",
+    status: "completed",
+    tokenUsage: {
+      promptCacheExpiresAt: expiresAt,
+      promptCacheTtlMs: 600_000,
+      updatedAt: completedAt,
+      usedTokens: 52_000,
+    },
+    turnTokenUsage: {
+      cachedInputTokens: 45_000,
+      inputTokens: 50_000,
+      outputTokens: 500,
+      usageStatus: "complete" as const,
+    },
+  };
+  const completedRun = {
+    ...RUN,
+    activeAttemptId: "att_1",
+    completedAt,
+    modelSelection: { model: "gpt-test", provider: "codex" },
+    providerInstanceId: "codex",
+    providerThreadId: "pt_1",
+    status: "completed" as const,
+  };
+  let projectionRelease = Promise.withResolvers<void>();
+  let projectionRuns = [completedRun];
+  f.deps.clientOf = (endpoint) => {
+    const client = clientOf(endpoint);
+    return {
+      ...client,
+      armMcpDoors: () => Promise.resolve(),
+      disarmMcpDoors: () =>
+        Promise.resolve({ hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 }),
+      projection: async () => {
+        await projectionRelease.promise;
+        return {
+          messages: [],
+          providerThreads: [providerThread],
+          providerTurns: [providerTurn],
+          runs: projectionRuns,
+          subagents: [],
+          turnItems: [item({ toolName: "Read" })],
+        };
+      },
+      unloadThread: () => Promise.resolve(),
+    };
+  };
+
+  const rt = t3RuntimeOf(f.deps);
+  const first = await rt.talk(t3TestAgent(), null, "Hi", () => undefined);
+  const firstSnapshot = {
+    messages: [],
+    providerThreads: [providerThread],
+    providerTurns: [providerTurn],
+    runs: [{ ...completedRun, threadId: first.ref }],
+    subagents: [],
+    turnItems: [item({ toolName: "Read" })],
+  };
+  f.play(first.ref, {
+    kind: "snapshot",
+    projection: firstSnapshot,
+    sequence: 1,
+  });
+  await first.ended;
+  expect(readMainSessionStatus()?.cache?.state).toBe("warm");
+
+  // Release Turn 1's quiet projection so Turn 2 starts cleanly on the same warm thread.
+  projectionRelease.resolve();
+  const second = await rt.talk(
+    t3TestAgent(),
+    first.ref,
+    "Follow-up",
+    () => undefined
+  );
+  // T3 replays Turn 1's completed snapshot before Turn 2 has a run, then the stream drops (Turn 2 fails).
+  f.play(first.ref, {
+    kind: "snapshot",
+    projection: firstSnapshot,
+    sequence: 2,
+  });
+  f.play(first.ref, { kind: "ended", why: "stream closed" });
+  const secondEnd = await second.ended;
+  expect(secondEnd.ok).toBe(false);
+
+  // Context stays preserved, but Turn 1's warm cache is never re-credited on Turn 2's failure.
+  const afterFailure = readMainSessionStatus();
+  expect(afterFailure?.threadId).toBe(first.ref);
+  expect(afterFailure?.context).toEqual({
+    maxTokens: 200_000,
+    usedTokens: 52_000,
+  });
+  expect(afterFailure?.cache?.state).toBe("unknown");
+
+  // Delayed post-turn refresh from a completed turn must never overwrite a newer fresh session started while it awaited.
+  projectionRelease = Promise.withResolvers<void>();
+  const third = await rt.talk(t3TestAgent(), null, "Restart", () => undefined);
+  const thirdLaunch = f.calls.findLast((c) => c.kind === "launch")?.value;
+  const thirdInitial = thirdLaunch?.initialMessage;
+  const thirdMsgId =
+    typeof thirdInitial === "object" &&
+    thirdInitial !== null &&
+    "messageId" in thirdInitial
+      ? String(thirdInitial.messageId)
+      : "";
+  const thirdRun = {
+    ...completedRun,
+    id: "run_3",
+    threadId: third.ref,
+    userMessageId: thirdMsgId,
+  };
+  projectionRuns = [thirdRun];
+  f.play(third.ref, {
+    kind: "snapshot",
+    projection: {
+      ...firstSnapshot,
+      runs: [thirdRun],
+    },
+    sequence: 1,
+  });
+  await third.ended;
+  expect(readMainSessionStatus()?.cache?.state).toBe("warm");
+
+  // Start a brand-new session (`ref = null`, so it doesn't await third's unload) before third's projection resolves.
+  const fourth = await rt.talk(
+    t3TestAgent(),
+    null,
+    "Brand new",
+    () => undefined
+  );
+  expect(readMainSessionStatus()).toBeNull();
+  projectionRelease.resolve();
+  await Bun.sleep(10);
+  expect(readMainSessionStatus()).toBeNull();
+  f.play(fourth.ref, { kind: "ended", why: "aborted" });
+  await fourth.ended;
+  expect(readMainSessionStatus()).toBeNull();
 });

@@ -22,7 +22,7 @@ public final class UnlockStore {
         public var caption: String? {
             switch self {
             case .idle: nil
-            case .looking: "Look at your iPhone"
+            case .looking: PhoneBiometry.current.prompt
             case .sending(isSlow: false): "Unlocking…"
             case .sending: "Still unlocking…"
             case .unlocked: "Unlocked"
@@ -30,30 +30,34 @@ public final class UnlockStore {
         }
     }
 
-    /// What a Face ID check for saving came to.
+    /// Marks when a settings read began talking to the computer, so a read started before a save never undoes it.
+    public struct ReadToken: Equatable, Sendable {
+        fileprivate let revision: UInt64
+        fileprivate let link: String?
+    }
+
+    /// What a biometric check for saving came to.
     public enum Look: Equatable, Sendable { case passed, cancelled, locked }
 
     /// What keeping a password came to.
     public enum Saved: Equatable, Sendable {
-        case kept, cancelled, faceLocked, notKept
+        case kept, cancelled, biometryLocked, notKept
         /// The computer's switch wouldn't go on, and why.
         case refused(String)
     }
 
-    /// What only the app can ask of this iPhone: Face ID, the keys of the Unlock this replaced, and a tap back.
+    /// What only the app can ask of this iPhone: biometrics and a tap back.
     public struct Device: Sendable {
-        let hasFaceID: @MainActor @Sendable () -> Bool
+        let hasBiometry: @MainActor @Sendable () -> Bool
         let look: @Sendable (String) async -> Look
-        let deleteOldKeys: @MainActor @Sendable () -> Void
         /// True: it opened.
         let feel: @MainActor @Sendable (Bool) -> Void
 
         @preconcurrency public init(
-            hasFaceID: @escaping @MainActor @Sendable () -> Bool, look: @escaping @Sendable (String) async -> Look,
-            deleteOldKeys: @escaping @MainActor @Sendable () -> Void = { /* none here */  },
+            hasBiometry: @escaping @MainActor @Sendable () -> Bool, look: @escaping @Sendable (String) async -> Look,
             feel: @escaping @MainActor @Sendable (Bool) -> Void = { _ in /* none here */ }
         ) {
-            (self.hasFaceID, self.look, self.deleteOldKeys, self.feel) = (hasFaceID, look, deleteOldKeys, feel)
+            (self.hasBiometry, self.look, self.feel) = (hasBiometry, look, feel)
         }
     }
 
@@ -78,6 +82,10 @@ public final class UnlockStore {
     /// The computer's password, one item shared with "Run once".
     private let passwords: MacPassword
     private let device: Device
+    /// Monotonic revision bumped on save, forget and pairing changes to reject pre-save stale settings reads.
+    @ObservationIgnored private var revision: UInt64 = 0
+    /// True after a successful save until a fresh post-save settings read lands for this pairing.
+    private var awaitingServerOn = false
 
     @preconcurrency public init(
         passwords: MacPassword, device: Device, defaults: UserDefaults = .standard,
@@ -87,24 +95,31 @@ public final class UnlockStore {
         (self.unlockedFor, self.busyFor) = (unlockedFor, busyFor)
     }
 
-    public var hasFaceID: Bool { device.hasFaceID() }
+    public var hasBiometry: Bool { device.hasBiometry() }
     public var isBusy: Bool { phase != .idle && phase != .unlocked }
+
+    public func beginRead() -> ReadToken { ReadToken(revision: revision, link: link) }
 
     public func state(_ view: SettingsView?) -> UnlockState {
         var held = memory
         // "Run once" can have forgotten it.
-        if held.hasPassword, let link, !passwords.isKept(for: link) { held.forgot(held.again) }
-        return UnlockState.of(view, memory: held, hasFaceID: hasFaceID)
+        if held.hasPassword, let link, passwords.isMissing(for: link) { held.forgot(held.again) }
+        return UnlockState.of(
+            view, memory: held, hasBiometry: hasBiometry,
+            isSwitchConfirmed: awaitingServerOn && held.hasPassword)
     }
 
     /// The pairing as loaded, and each change of it, never before: a sweep before it is known would delete a good
-    /// password. Another computer's, an unpaired one's and the old signing keys all go.
+    /// password. Another computer's and an unpaired one's go.
     public func paired(_ link: String?) {
         passwords.sweep(keeping: link)
         // Another computer's, or an unpaired one's, goes with its password.
         defaults.set(kept.filter { $0.key == link }, forKey: Self.memoryKey)
-        device.deleteOldKeys()
-        if self.link != link { (phase, trouble, gate) = (.idle, nil, nil) }
+        if self.link != link || link == nil {
+            revision += 1
+            awaitingServerOn = false
+            (phase, trouble, gate) = (.idle, nil, nil)
+        }
         self.link = link
         memory = Self.memory(link.flatMap { kept[$0] })
     }
@@ -117,6 +132,7 @@ public final class UnlockStore {
 
     /// The computer refused the password "Run once" sent: it is gone, and Unlock asks for it again.
     public func adminRefused() {
+        awaitingServerOn = false
         if memory.hasPassword { keep { $0.forgot(.wrong) } }
     }
 
@@ -136,13 +152,14 @@ public final class UnlockStore {
         defaults.set(all, forKey: Self.memoryKey)
     }
 
-    /// What a read of the computer says: the switch off forgets the password, an open computer ends the red card.
-    public func read(_ view: SettingsView?) {
+    /// What a read of the computer says: a fresh off switch forgets the password, an open computer ends the red card.
+    /// Reads started before a save (`token`) never undo that save when they land late.
+    public func read(_ view: SettingsView?, from token: ReadToken? = nil) {
         guard let view, let host = view.hostUnlock else { return }
-        if let setting = view.setting(SettingsMap.unlockFromPhone), !setting.isUnavailable, !setting.value.isOn,
-            memory.hasPassword
-        {
-            keep { $0.forgot(nil) }
+        if let token, token != beginRead() { return }
+        if let setting = view.setting(SettingsMap.unlockFromPhone), !setting.isUnavailable {
+            awaitingServerOn = false
+            if !setting.value.isOn && memory.hasPassword { keep { $0.forgot(nil) } }
         }
         // Only a read that says open: one that couldn't tell leaves the red card.
         guard host.isLocked == false else { return }
@@ -150,24 +167,32 @@ public final class UnlockStore {
         if trouble == .leftTyped { trouble = nil }
     }
 
-    /// Face ID, then the computer's switch, then the item: a read that still says off forgets a kept password, so
+    /// Biometrics, then the computer's switch, then the item: a fresh read that says off forgets a kept password, so
     /// nothing is kept until the switch is on. `turnOn` answers why it wouldn't.
     public func save(_ password: String, turnOn: () async -> String?) async -> Saved {
         guard let link else { return .cancelled }
+        let requested = beginRead()
         switch await device.look("Keep your computer’s password") {
         case .passed: break
         case .cancelled: return .cancelled
-        case .locked: return .faceLocked
+        case .locked: return .biometryLocked
         }
+        guard requested == beginRead() else { return .cancelled }
         if let why = await turnOn() { return .refused(why) }
-        guard self.link == link, passwords.keep(password, for: link) else { return .notKept }
+        guard requested == beginRead() else { return .cancelled }
+        guard passwords.keep(password, for: link) else { return .notKept }
+        // Invalidate every read begun before the save completed, including ones started during turnOn.
+        revision += 1
         keep { $0.saved() }
+        awaitingServerOn = true
         trouble = nil
         return .kept
     }
 
     /// His "Turn off": the one password this iPhone keeps for this computer goes, whoever kept it.
     public func forget() {
+        revision += 1
+        awaitingServerOn = false
         keep { $0.forgot(nil) }
         if let link { passwords.forget(link) }
         trouble = nil
@@ -209,6 +234,7 @@ public final class UnlockStore {
             phase = .idle
             return .cancelled
         case .faceChanged:
+            awaitingServerOn = false
             keep { $0.forgot(.faceChanged) }
             (phase, trouble) = (.idle, .faceChanged)
             return .failed(UnlockTrouble.faceChanged.title)
@@ -224,6 +250,7 @@ public final class UnlockStore {
     }
 
     private func end(_ result: UnlockResult) -> HostUnlockOutcome {
+        if result.forgets { awaitingServerOn = false }
         keep { $0.took(result) }
         phase = .idle
         switch result.shows {
@@ -240,9 +267,9 @@ public final class UnlockStore {
             trouble = found
             device.feel(false)
             return .failed(found.title)
-        case .allowTyping, .removeOldUnlock:
+        case .allowTyping:
             gate = result.shows
-            return .failed(result.shows == .allowTyping ? "Let Life type there" : "Remove the old Unlock first")
+            return .failed("Let Life type there")
         case .off: return .failed(UnlockState.off.summary)
         }
     }

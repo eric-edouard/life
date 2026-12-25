@@ -79,4 +79,27 @@ class CardNotificationTest {
         assertEquals("Friday at nine?\n€120 deposit", CardNotification.body(card))
         assertEquals("", CardNotification.subtitle(card(asker = "life"), clock24))
     }
+
+    @Test fun proofBoundApprovalsFailClosedInNotificationsWhileDeclinesStayAvailable() {
+        val sha = "a".repeat(64)
+        val review = ""","reviewFiles":[{"index":0,"id":"file_$sha","name":"proof.png","mime":"image/png","size":128,"sha256":"$sha","available":true}]"""
+        val proofDraft = drafted(
+            more = review,
+            options = """[{"id":"send","label":"Send","outgoing":true},{"id":"discard","label":"Discard","role":"discard"},{"id":"drop","label":"Don't send","plainNo":true}]""",
+        )
+        assertEquals(proofDraft.title, CardNotification.title(proofDraft))
+        assertEquals(listOf("option:discard", "option:drop", "later"), ids(proofDraft))
+        assertNull(CardNotification.answer("send", null, proofDraft))
+        assertNotNull(CardNotification.answer("option:discard", null, proofDraft))
+        assertNotNull(CardNotification.answer("option:drop", null, proofDraft))
+
+        val proofChoice = card(
+            options = """[{"id":"approve","label":"Use this version"},{"id":"reject","label":"Decline","role":"decline"}]""",
+            more = """"recommended":"approve"$review""",
+        )
+        assertEquals(listOf("option:reject", "reply", "later"), ids(proofChoice))
+        assertNull(CardNotification.answer("option:approve", null, proofChoice))
+        assertNotNull(CardNotification.answer("option:reject", null, proofChoice))
+        assertNotNull(CardNotification.answer("reply", "Fix the header", proofChoice))
+    }
 }

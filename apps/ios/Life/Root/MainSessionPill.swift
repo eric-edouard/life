@@ -5,28 +5,11 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Invisible principal-toolbar anchor that reports the exact native header center and available width between
-/// Settings and Pendant without drawing a second glass surface.
-struct MainSessionHeaderAnchor: View {
-    @Binding var frame: CGRect
-
-    var body: some View {
-        Color.clear
-            .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
-            .accessibilityHidden(true)
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .global)
-            } action: {
-                if $0.width > 0 && $0.height > 0 { frame = $0 }
-            }
-    }
-}
-
 /// Hosts the single expanding Liquid Glass session pill above the Life tab's `NavigationStack` so it stays centered
 /// in the native header when collapsed and grows downward in place into one continuous glass shape when expanded,
 /// without clipping in `UINavigationBar`, moving the thread, or disturbing top scroll-edge blur.
 struct MainSessionPillHost: ViewModifier {
-    let anchor: CGRect
+    let settingsCenterY: CGFloat?
     let isVisible: Bool
     @Binding var isExpanded: Bool
 
@@ -67,19 +50,18 @@ struct MainSessionPillHost: ViewModifier {
                             expandedWidth: expandedWidth,
                             openModelSettings: {
                                 Motion.animate(Motion.toast) { isExpanded = false }
-                                door.open(.aiSheet(.model(.askLife)))
+                                door.openSettings(.ai(.agents), zoom: .system)
                             }
                         )
-                        .padding(.top, topOffset)
+                        .frame(height: isExpanded ? nil : Metrics.tapTarget)
+                        .offset(y: topOffset)
                     }
-                    .ignoresSafeArea(.container, edges: .top)
                 }
             }
     }
 
     private var collapsedMaxWidth: CGFloat {
-        if anchor.width > 80 { return anchor.width }
-        return max(140, containerFrame.width - 136)
+        max(140, containerFrame.width - 136)
     }
 
     private var expandedWidth: CGFloat {
@@ -88,12 +70,9 @@ struct MainSessionPillHost: ViewModifier {
     }
 
     private var topOffset: CGFloat {
-        guard anchor.height > 0, containerFrame.height > 0 else {
-            return Metrics.Spacing.s
-        }
-        let collapsedHeight: CGFloat = Metrics.tapTarget - Metrics.Spacing.s
-        let localCenterY = anchor.midY - containerFrame.minY
-        return max(localCenterY - collapsedHeight / 2, Metrics.Spacing.s)
+        // A rail has no top buttons. Use the tab’s safe top edge, independent of scroll position.
+        guard let settingsCenterY, containerFrame.height > 0 else { return Metrics.Spacing.xs }
+        return settingsCenterY - containerFrame.minY - Metrics.tapTarget / 2
     }
 }
 
@@ -124,14 +103,16 @@ struct MainSessionPill: View {
         }
         // T3 publishes its final projection after the answer, sometimes after
         // the phone's last thread refresh. Reuse the conditional conversation read.
-        .task(id: isExpanded) {
-            guard isExpanded else { return }
-            while !Task.isCancelled {
-                if !life.isOutOfReach {
-                    _ = await life.refreshItemsChecked(sparingResults: true, onlyNews: true)
-                }
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+        .task(id: isExpanded) { await pollWhileExpanded() }
+    }
+
+    private func pollWhileExpanded() async {
+        guard isExpanded else { return }
+        while !Task.isCancelled {
+            if !life.isOutOfReach {
+                _ = await life.refreshItemsChecked(sparingResults: true, onlyNews: true)
             }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
         }
     }
 
@@ -165,10 +146,10 @@ struct MainSessionPill: View {
             }
             .padding(.top, isExpanded ? Metrics.Spacing.s : Metrics.Spacing.zero)
             .frame(width: isExpanded ? expandedWidth : nil)
-            .frame(maxWidth: isExpanded ? expandedWidth : collapsedMaxWidth)
             .glassEffect(.bar.interactive(), in: shape)
             .clipShape(shape)
         }
+        .frame(maxWidth: isExpanded ? expandedWidth : collapsedMaxWidth)
         .motion(Motion.toast, value: isExpanded)
         .motion(Motion.standard, value: model.isCompacting)
     }
@@ -181,7 +162,6 @@ struct MainSessionPill: View {
                 Text("Compacting…")
                     .font(.lineStrong)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(1)
             }
         } else {
             HStack(spacing: Metrics.Spacing.xs) {
@@ -191,13 +171,11 @@ struct MainSessionPill: View {
                 Text(model.modelTitle)
                     .font(.lineStrong)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(1)
-                    .layoutPriority(1)
                 if let effort = model.effort {
                     Text(effort)
                         .font(.line)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+                        .layoutPriority(1)
                 }
             }
         }
@@ -216,25 +194,24 @@ struct MainSessionPill: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if let context = model.context {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    HStack(spacing: Metrics.Spacing.s) {
-                        Text("Context")
-                            .font(.line)
-                            .foregroundStyle(Palette.muted)
-                        Spacer(minLength: Metrics.Spacing.s)
-                        Text(context.summary)
-                            .font(.lineStrong)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.fg)
-                            .lineLimit(1)
-                    }
-                    if let fraction = context.fraction {
-                        ProgressBar(value: fraction)
-                    }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text("Context")
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                    Spacer(minLength: Metrics.Spacing.s)
+                    Text(model.contextText)
+                        .font(.lineStrong)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.fg)
+                        .multilineTextAlignment(.trailing)
                 }
-                .accessibilityElement(children: .combine)
+                // Keep the row height stable while T3 refreshes its measurements.
+                ProgressBar(value: model.context?.fraction ?? 0)
+                    .opacity(model.context?.fraction == nil ? 0 : 1)
+                    .accessibilityHidden(model.context?.fraction == nil)
             }
+            .accessibilityElement(children: .combine)
 
             HStack(spacing: Metrics.Spacing.s) {
                 Text("Cache")
@@ -244,7 +221,6 @@ struct MainSessionPill: View {
                 Text(model.cacheText)
                     .font(.lineStrong)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(1)
                     .multilineTextAlignment(.trailing)
             }
             .accessibilityElement(children: .combine)

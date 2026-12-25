@@ -33,10 +33,6 @@ extension SettingsAlert {
         switch self {
         case .leftTyped:
             Words(title: UnlockTrouble.leftTyped.title, line: UnlockTrouble.leftTyped.detail)
-        case .oldUnlock:
-            Words(
-                title: "Your computer could open without a password",
-                line: "A part of the old Unlock is still on it.")
         case .offline: Words(title: "This iPhone is offline", line: "Life comes back as soon as you’re online.")
         case .outOfReach:
             Words(
@@ -75,7 +71,6 @@ extension SettingsAlert {
     /// The page it stays on, whatever he puts away.
     var home: String {
         switch self {
-        case .oldUnlock: "Computer setup"
         case .leftTyped: "Computer"
         case .offline, .outOfReach: "Connection"
         case .memoryAIStopped: "Memory AI"
@@ -89,7 +84,6 @@ extension SettingsAlert {
     /// When he would be reminded of it, under how long its reminder is off.
     var about: String {
         switch self {
-        case .oldUnlock: "When it could open"
         case .leftTyped: "While it is typed there"
         case .offline, .outOfReach: "When it can’t be reached"
         case .memoryAIStopped: "When Life can’t learn"
@@ -104,25 +98,25 @@ extension SettingsAlert {
 
 extension OutsideThreadDoor {
     /// Straight to `alert`'s fix, which remembers that he opened it.
-    func fix(_ alert: SettingsAlert, in repairs: Binding<SettingsRepairs>) {
+    func fix(_ alert: SettingsAlert, in repairs: Binding<SettingsRepairs>, zoom: ZoomOrigin) {
         let didNotHold = repairs.wrappedValue.didNotHold(alert, now: .now)
         repairs.wrappedValue.open(alert, now: .now)
-        open(alert.fix.landing, isRepair: true, didNotHold: didNotHold)
+        open(alert.fix.landing, isRepair: true, didNotHold: didNotHold, zoom: zoom)
     }
 
     /// The place a fix lands on.
-    func open(_ landing: SettingsFix.Landing, isRepair: Bool, didNotHold: Bool = false) {
+    func open(_ landing: SettingsFix.Landing, isRepair: Bool, didNotHold: Bool = false, zoom: ZoomOrigin) {
         switch landing {
-        case .page(let path): openSettings(path)
+        case .page(let path): openSettings(path, zoom: zoom)
         case .computerStep(let id):
-            self.open(.setupStep(.init(id: id, isRepair: isRepair, didNotHold: didNotHold)))
+            self.open(.setupStep(.init(id: id, isRepair: isRepair, didNotHold: didNotHold)), zoom: zoom)
         // The Pendant page with none paired is the drawn pairing page, back and all.
-        case .pairPendant: openSettings(.area(.pendant))
+        case .pairPendant: openSettings(.area(.pendant), zoom: zoom)
         case .interview:
             interviewAsks += 1
             closeAll(in: .life)
-        case .reach: self.open(.reachComputer)
-        case .syncPendant: self.open(.pendantSheet(.sync))
+        case .reach: self.open(.reachComputer, zoom: zoom)
+        case .syncPendant: self.open(.pendantSheet(.sync), zoom: zoom)
         }
     }
 }
@@ -215,6 +209,7 @@ struct SettingsAlertCard: View {
     @State private var failure: String?
     /// The toasts were told this card says it.
     @State private var isSaying = false
+    @State private var zoomScope = UUID()
 
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
@@ -232,7 +227,7 @@ struct SettingsAlertCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Never put off: it stays until the lock screen is safe again.
-                if !isOwn && alert != .oldUnlock && alert != .leftTyped {
+                if !isOwn && alert != .leftTyped {
                     PutAwayButton(
                         id: AID.settingsAlertAway, reminder: alert.id, title: words.title, home: alert.home)
                 }
@@ -262,22 +257,24 @@ struct SettingsAlertCard: View {
                     .buttonStyle(.pill(.quiet, size: .row, isBusy: isLeaving))
                     .accessibilityIdentifier(AID.settingsAlertWayOut)
             }
+            let fixID = zoomID(zoomScope, alert.id)
             Button(isOpen ? "Continue" : alert.fix.button) {
                 if alert != .leftTyped {
-                    door.fix(alert, in: $repairs)
+                    door.fix(alert, in: $repairs, zoom: .from(fixID))
                 } else if case .ready = life.unlock.state(settings.value) {
                     Task {
                         _ = await life.unlockHostOutcome()
                         // Something only the computer can allow or take away: the sheet shows it. The Computer page,
                         // where the card is its own, opens it itself.
-                        if !isOwn, life.unlock.gate != nil { door.open(.computerUnlock) }
+                        if !isOwn, life.unlock.gate != nil { door.open(.computerUnlock, zoom: .from(fixID)) }
                     }
                 } else {
                     // Trying again needs the key, or something only the computer can allow first.
-                    door.open(.computerUnlock)
+                    door.open(.computerUnlock, zoom: .from(fixID))
                 }
             }
             .buttonStyle(.pill(.filled, size: .row))
+            .pageZoomSource(fixID)
             .accessibilityIdentifier(AID.settingsAlertFix)
         }
         .disabled(isLeaving)
@@ -289,7 +286,7 @@ struct SettingsAlertCard: View {
             door.confirmNoBackup(isStopped: true) { run { await life.leaveOut(.backup) } }
         case .signedOut(let source, let name):
             door.confirmStopUsing(name) { run { await life.leaveOut(.source(source, name: name)) } }
-        case .leftTyped, .oldUnlock, .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped:
+        case .leftTyped, .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped:
             break
         }
     }

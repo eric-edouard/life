@@ -156,6 +156,34 @@ async function pagedIds(
   throw new Error("never ended");
 }
 
+test("group headers use the roster including silent members and distinguish participant pictures", async () => {
+  line.add(LINE, { at: at(1), id: lineId(0), sender: "@a" });
+  const group = { chat: `chat:line|${LINE}` };
+  const page = (photo: boolean) =>
+    chatPageReader(
+      chatFoldReader({
+        ...deps,
+        chatPictures: () => (photo ? { [group.chat]: "p_group" } : {}),
+        people: () =>
+          Promise.resolve(
+            fakePeople(
+              { "@a": "person:ash", "@b": "person:bea" },
+              {
+                "person:ash": { name: "Ash", picture: "p_ash" },
+                "person:bea": { name: "Bea" },
+              }
+            )
+          ),
+      }),
+      callSources
+    )(group);
+  expect((await page(false)).chat).toMatchObject({
+    memberNames: ["Ash", "Bea"],
+    picture: { stack: ["p_ash"] },
+  });
+  expect((await page(true)).chat.picture).toEqual({ id: "p_group" });
+});
+
 test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name messages as read gives them", async (): Promise<void> => {
   line.add(LINE, { at: at(1), id: lineId(0), sender: "@a", text: "photo" });
   line.add(LINE, {

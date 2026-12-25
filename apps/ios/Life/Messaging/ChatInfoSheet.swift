@@ -12,6 +12,7 @@ import SwiftUI
 struct ChatInfoSheet: View {
     let target: ChatPageTarget
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(MessagingStore.self) private var messaging
     @Environment(PartyBook.self) private var parties
     @Environment(\.dismiss) private var dismiss
@@ -43,11 +44,32 @@ struct ChatInfoSheet: View {
     }
 
     private func content(_ chat: ChatPageChat) -> some View {
-        let (faces, more) = ChatFace.of(chat.picture, name: chat.name, kind: chat.partyKind)
         let personDefault = networkNotify(chat.networks.first)
         let person = person(of: chat)
+        let hidden = settingsRead.value?.hiddenInLife
+        let chatHidden =
+            target.chatRef.map {
+                SettingsView.HiddenInLife.isChatHidden(hidden, ref: $0, loadedMark: chat.marks.hiddenInLife)
+            } ?? false
+        let personHidden =
+            chat.personNotify.map {
+                SettingsView.HiddenInLife.isPersonHidden(hidden, ref: $0.person, loadedMark: $0.hiddenInLife == true)
+            } ?? false
+        let chatToggle: ((Bool) -> Void)? = target.chatRef.map { ref in
+            { hide in
+                let item = HiddenInLifeTarget.chat(ref: ref, name: chat.name)
+                Task { _ = hide ? await life.hideInLife(item) : await life.showInLife(item) }
+            }
+        }
+        let personToggle: ((Bool) -> Void)? = chat.personNotify.flatMap { info in
+            guard info.person != "person:me" else { return nil }
+            return { hide in
+                let item = HiddenInLifeTarget.person(ref: info.person, name: chat.name)
+                Task { _ = hide ? await life.hideInLife(item) : await life.showInLife(item) }
+            }
+        }
         return ChatInfoContent(
-            faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks, open: chat.open,
+            avatar: chat.face, subline: chat.subline, networks: chat.networks, open: chat.open,
             networkNotices: page.networkNotices.map {
                 ChatNetworkNotice(
                     title: $0.title, message: PhoneCopy.everythingBelowWorks, source: $0.source, reach: $0.reach)
@@ -57,7 +79,8 @@ struct ChatInfoSheet: View {
             marks: page.marks.map(shown), person: person,
             chatDefault: person.map { $0.notify ?? personDefault } ?? personDefault, personDefault: personDefault,
             isMarkable: !life.isOutOfReach, offWhy: OutOfReachNotice.of(isOffline: life.isOffline).messagingWords,
-            failure: failure, showsHidden: page.showsHidden,
+            failure: failure, isHiddenInLife: chatHidden, isPersonHiddenInLife: personHidden,
+            showsHidden: page.showsHidden,
             tap: { mark in
                 tapped = Self.row(of: mark)
                 Task { await page.mark(mark) }
@@ -66,6 +89,8 @@ struct ChatInfoSheet: View {
                 guard let person = chat.personNotify?.person else { return }
                 Task { await messaging.list.notify(notify, for: .person(person)) }
             },
+            hideChat: chatToggle,
+            hidePerson: personToggle,
             showHidden: { page.showsHidden = $0 }
         )
     }

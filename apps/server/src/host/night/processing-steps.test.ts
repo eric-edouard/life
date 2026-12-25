@@ -156,3 +156,11 @@ it("reserve leaves current evidence and local processing active and rechecks opt
   expect(visited).not.toContain("pages");
   expect(visited).not.toContain("conversation-summaries");
 });
+
+it("learned-skills is registered as an enrichment nightly step only", () => {
+  const step = processingStepOf("learned-skills");
+  expect(step.inNight).toBe(true);
+  expect(step.enrichment).toBe(true);
+  expect(step.logStep).toBe("memory.learned-skills");
+  expect(step.perNight).toBeTruthy();
+});

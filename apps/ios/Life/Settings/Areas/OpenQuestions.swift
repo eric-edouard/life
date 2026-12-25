@@ -13,9 +13,15 @@ struct FixRows: View {
         if !fixes.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 ForEach(fixes) { fix in
-                    SettingsRowButton(title: fix.title, isFlagged: fix.isBrokenSetup, id: AID.askRow(fix.ref)) {
-                        if fix.isBrokenSetup { door.openFix(of: fix) } else { door.openAsk(.ref(fix.ref)) }
-                    }
+                    SettingsRowButton(
+                        title: fix.title, isFlagged: fix.isBrokenSetup, id: AID.askRow(fix.ref),
+                        zooming: {
+                            if fix.isBrokenSetup {
+                                door.openFix(of: fix, zoom: .from($0))
+                            } else {
+                                door.openAsk(.ref(fix.ref), zoom: .from($0))
+                            }
+                        })
                 }
             }
         }
@@ -36,16 +42,22 @@ struct WhoRows: View {
             ForEach(rows, id: \.self) { row in
                 switch row {
                 case .voices:
-                    SettingsRowButton(title: PhoneCopy.nameVoices(voices), id: AID.voicesRow) {
-                        door.openAsk(.voices())
-                    }
+                    SettingsRowButton(
+                        title: PhoneCopy.nameVoices(voices), id: AID.voicesRow,
+                        zooming: {
+                            door.openAsk(.voices(), zoom: .from($0))
+                        })
                 case .people(let refs):
-                    SettingsRowButton(title: PhoneCopy.confirmPeople(refs.count), id: AID.peopleRow) {
-                        door.openAsk(.people(refs))
-                    }
+                    SettingsRowButton(
+                        title: PhoneCopy.confirmPeople(refs.count), id: AID.peopleRow,
+                        zooming: {
+                            door.openAsk(.people(refs), zoom: .from($0))
+                        })
                 case .ask(let ref):
                     if let ask = cards.ask(ref) {
-                        SettingsRowButton(title: ask.title, id: AID.askRow(ref)) { door.openAsk(.ref(ref)) }
+                        SettingsRowButton(
+                            title: ask.title, id: AID.askRow(ref), zooming: { door.openAsk(.ref(ref), zoom: .from($0)) }
+                        )
                     }
                 case .matter: EmptyView()
                 }

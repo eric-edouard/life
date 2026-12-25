@@ -3615,7 +3615,7 @@ test.skipIf(!browser)(
         await page.locator(".steps li.bad").waitFor();
         ai.requirements = requirements;
         ai.state = "working";
-        await integrationReads(page, 2);
+        await integrationReads(page, 3);
         return await page.locator(".steps li.bad").count();
       } finally {
         await page.close();

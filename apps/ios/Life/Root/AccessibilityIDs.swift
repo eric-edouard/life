@@ -84,10 +84,19 @@ enum AID {
     static let vaultDisconnect = "settings.vault.1password.disconnect"
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
+    static let settingsPreferences = "settings.preferences"
+    static func preferenceRow(_ key: String) -> String { "settings.preferences.\(key)" }
+    static let preferenceEdit = "settings.preferences.edit"
+    static let preferenceSave = "settings.preferences.save"
+    static let preferenceReset = "settings.preferences.reset"
+    static let preferenceResetAll = "settings.preferences.resetAll"
+    static let preferenceUndo = "settings.preferences.undo"
 
-    // Unlock on the computer's page, and its sheet's one button
+    // Unlock on the computer's page, and its sheet's controls
     static let unlockNow = "host.unlock.now"
     static let unlockDone = "host.unlock.done"
+    static let unlockPassword = "host.unlock.password"
+    static let unlockSave = "host.unlock.save"
     /// "Finish at your computer"'s one button: open the window there (again), or Done.
     static let finishAct = "host.finish.act"
 
@@ -129,6 +138,12 @@ enum AID {
     static func draftMore(_ ref: String) -> String { "draft.more.\(ref)" }
     static func draftChange(_ ref: String) -> String { "draft.change.\(ref)" }
     static func draftEdit(_ ref: String) -> String { "draft.edit.\(ref)" }
+    static func draftExpand(_ ref: String) -> String { "draft.expand.\(ref)" }
+    static func askExpand(_ ref: String) -> String { "ask.expand.\(ref)" }
+    static func draftChat(_ ref: String) -> String { "draft.chat.\(ref)" }
+    static func fromLife(_ ref: String) -> String { "thread.fromLife.\(ref)" }
+    static func fromLifeDismiss(_ ref: String) -> String { "thread.fromLife.dismiss.\(ref)" }
+    static func fromLifeDismissUndo(_ ref: String) -> String { "thread.fromLife.dismissUndo.\(ref)" }
     static func matterHold(_ id: String) -> String { "matter.hold.\(id)" }
     // The folded voices row and its card (`VoicesRow`)
     static let voicesRow = "voices.row"

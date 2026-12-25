@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { digitsOf } from "../core/phone-digits";
 import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 
 // The main session's answer (Life v4): its Markdown, with Life's own components as fenced blocks, ```life:<kind>
@@ -8,7 +9,14 @@ import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
-const CATALOG = 5;
+const CATALOG = 6;
+
+/** A phone number's allowed characters; dialable when it holds 7 to 15 digits. */
+const PHONE_NUMBER = /^\+?[\d\s().-]+$/;
+const hasDialableDigits = (number: string) => {
+  const digits = digitsOf(number).length;
+  return PHONE_NUMBER.test(number) && digits >= 7 && digits <= 15;
+};
 
 /** Visual block limits in UTF-8 bytes (aligned with `AnswerBlocks.swift` on iOS). */
 export const VISUAL_HTML_MAX_BYTES = 64_000;
@@ -90,6 +98,29 @@ const AskedQuestion = z
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** One quick contact: who to call, their dialable number, avatar shape (`kind`), and optional `life:` ref. */
+const ContactItem = z
+  .object({
+    kind: z.enum(["person", "organization"]).optional(),
+    name: z.string().trim().min(1).max(120),
+    number: z.string().trim().min(1).max(40).refine(hasDialableDigits, {
+      message: "a contact `number` must be a phone number (7–15 digits)",
+    }),
+    ref: LifeRef.optional(),
+  })
+  .strict();
+
+/** Single contact object `{name, number, ...}` normalizes to `{contacts: [...]}` so one or several share one shape. */
+const contactShapeOf = (body: unknown): unknown => {
+  if (!isRecord(body) || body.contacts !== undefined) {
+    return body;
+  }
+  if (body.name !== undefined || body.number !== undefined) {
+    return { contacts: [body] };
+  }
+  return body;
+};
+
 /**
  * The two spellings of a question that say exactly one thing, read into the shape the phone draws before the checks: a
  * plain question with its `name`, `question` or `several` beside `answers` is one of `questions`, and a bare string among
@@ -131,6 +162,25 @@ const questionShapeOf = (body: unknown): unknown => {
 };
 
 export const BLOCKS = {
+  /** One or several phone contacts to call: person (circle) or organization (rounded square) avatar, name, bold number, glass call button. */
+  contact: {
+    body: z.preprocess(
+      contactShapeOf,
+      z
+        .object({
+          contacts: z.array(ContactItem).min(1).max(8),
+        })
+        .strict()
+    ),
+    example: {
+      kind: "organization",
+      name: "Made Up Clinic",
+      number: "+33 1 42 68 50 00",
+    },
+    guide:
+      'one or several phone contacts to call instead of Markdown `tel:` links: `{name, number, kind?, ref?}` or `{contacts: [...]}` (1 to 8), `kind` `"person"` (default) or `"organization"`, optional `ref` (`life:person:…`) when resolved in Life; the phone dials only on an explicit tap',
+    since: 6,
+  },
   /** Things that wait: asks, matters, their steps, his reminders, drawn live in their states. */
   items: {
     body: z.array(LifeRef).min(1).max(8),
@@ -397,6 +447,13 @@ export function parseBlock(
     : { error: "shape" };
 }
 
+/** A contact block's body as checked. */
+export type ContactBody = z.infer<(typeof BLOCKS)["contact"]["body"]>;
+
+/** A checked block's contact body, if it is a contact block. */
+export const contactOf = (b: AnswerBlock): ContactBody | undefined =>
+  b.kind === "contact" ? BLOCKS.contact.body.safeParse(b.body).data : undefined;
+
 /** A visual block's body as checked. */
 export type VisualBody = z.infer<(typeof BLOCKS)["visual"]["body"]>;
 
@@ -470,6 +527,11 @@ export function blockRefsOf(b: AnswerBlock): string[] {
   }
   if (b.kind === "visual") {
     return (visualOf(b)?.refs ?? []).map((r) => r.slice(LIFE.length));
+  }
+  if (b.kind === "contact") {
+    return (contactOf(b)?.contacts ?? []).flatMap((c) =>
+      c.ref !== undefined ? [c.ref.slice(LIFE.length)] : []
+    );
   }
   return [];
 }

@@ -13,6 +13,9 @@ public enum ChatPicture: Decodable, Sendable, Equatable {
     case one(String)
     case stack([String], more: Int)
 
+    /// A participant stack never identifies the conversation itself.
+    public var oneID: String? { if case .one(let id) = self { id } else { nil } }
+
     private enum Keys: String, CodingKey { case id, stack, more }
 
     public init(from decoder: any Decoder) throws {
@@ -135,6 +138,30 @@ public struct ChatMarks: Decodable, Sendable, Equatable {
     public var markedUnread: Bool
     /// How it notifies, its own pick; nil: it follows its person's, then its network's (§8.2).
     public var notify: ChatNotify?
+    /// Whether this chat is hidden in Life (V10 reversible visibility; absent when not hidden).
+    public var hiddenInLife: Bool
+
+    public init(
+        pinned: Int? = nil, mutedUntil: ChatMute? = nil, archived: Bool = false, markedUnread: Bool = false,
+        notify: ChatNotify? = nil, hiddenInLife: Bool = false
+    ) {
+        (self.pinned, self.mutedUntil, self.archived, self.markedUnread, self.notify, self.hiddenInLife) =
+            (pinned, mutedUntil, archived, markedUnread, notify, hiddenInLife)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pinned, mutedUntil, archived, markedUnread, notify, hiddenInLife
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pinned = try c.decodeIfPresent(Int.self, forKey: .pinned)
+        mutedUntil = try c.decodeIfPresent(ChatMute.self, forKey: .mutedUntil)
+        archived = try c.decode(Bool.self, forKey: .archived)
+        markedUnread = try c.decode(Bool.self, forKey: .markedUnread)
+        notify = try c.decodeIfPresent(ChatNotify.self, forKey: .notify)
+        hiddenInLife = try c.decodeIfPresent(Bool.self, forKey: .hiddenInLife) ?? false
+    }
 
     /// Whether it is muted at `now`: always, or until a time still ahead.
     public func isMuted(at now: Date) -> Bool {
@@ -358,6 +385,7 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let person: String?
     public let name: String
     public let isGroup: Bool
+    public let memberNames: [String]?
     public let members: Int
     /// What its face shows a 1:1's party as; nil: a group or no one known.
     public let partyKind: Party.Kind?
@@ -402,6 +430,11 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public struct PersonNotify: Decodable, Sendable, Equatable {
         public let person: String
         public let notify: ChatNotify?
+        public let hiddenInLife: Bool?
+
+        public init(person: String, notify: ChatNotify?, hiddenInLife: Bool? = nil) {
+            (self.person, self.notify, self.hiddenInLife) = (person, notify, hiddenInLife)
+        }
     }
 }
 
@@ -443,11 +476,15 @@ public struct Sticker: Decodable, Sendable, Equatable {
     public let token: String
 }
 
-/// A call line in a chat: how long (nil while unknown), video or voice, missed.
+/// A call in a chat: how long in seconds (nil while unknown), video or voice, missed/unanswered.
 public struct ChatCall: Decodable, Sendable, Equatable {
     public let seconds: Int?
     public let video: Bool
     public let missed: Bool
+
+    public init(seconds: Int?, video: Bool, missed: Bool) {
+        (self.seconds, self.video, self.missed) = (seconds, video, missed)
+    }
 }
 
 /// One emoji on a message (glossary "chat reaction"): how many put it, whether he did, and who ("You" for him).

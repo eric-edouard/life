@@ -7,6 +7,7 @@ import { computerHandoffShownLine } from "../asks/computer-handoff";
 import { Cursor, StoredDraft } from "../asks/draft";
 import type { RequestNeed } from "../asks/needs";
 import { accessOf, amountOf, isQrAskingOtherOf } from "../asks/needs";
+import { StoredReviewFile } from "../asks/review-files";
 import { SubmittedRequestId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
 import { isDay, when } from "../time/zone-time";
@@ -54,6 +55,8 @@ export const SubmittedRequestDetails = Ask.extend({
   project: optionalNonemptyText,
   /** A remainder card's: the answered card whose draft bubbles stopped, this one holding the unsent ones (`sendOnAnswer`). */
   remainderOf: SubmittedRequestId.optional(),
+  /** Private review/proof files (images or PDFs) bound to this request revision at submission; separate from outbound `draft.files`. */
+  reviewFiles: z.array(StoredReviewFile).min(1).max(12).optional(),
   schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   /** His typed card's: the newest message his phone showed when he started typing, and those shown in its second (`Cursor`): "someone wrote since" counts from it (`sinceOf`). */
   seenUpTo: Cursor.optional(),

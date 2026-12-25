@@ -26,6 +26,8 @@ struct DraftCard: View {
     var isSent = false
     /// On the chat page: it goes right after another message of his.
     var continuesRun = false
+    /// Bound review file ids whose proof preview failed to load on the parent card screen.
+    var failedReviewFileIDs: Set<String> = []
     var answered: ((String) -> Void)?
 
     @Environment(LifeStore.self) private var life
@@ -49,10 +51,12 @@ struct DraftCard: View {
     /// A card as Life gives it, on the card page or the matter page.
     init(
         requestForOwner: RequestForOwner, context: DraftView.Context, isAnswerable: Bool = true, isSent: Bool = false,
-        answered: ((String) -> Void)? = nil
+        failedReviewFileIDs: Set<String> = [], answered: ((String) -> Void)? = nil
     ) {
         card = .request(requestForOwner)
-        (self.context, self.isAnswerable, self.isSent, self.answered) = (context, isAnswerable, isSent, answered)
+        (self.context, self.isAnswerable, self.isSent, self.failedReviewFileIDs, self.answered) = (
+            context, isAnswerable, isSent, failedReviewFileIDs, answered
+        )
     }
 
     /// One of a chat page's drafts, in its chat. `active` is his send of it from this page (`ChatSends.activeDraft`).
@@ -255,7 +259,11 @@ struct DraftCard: View {
             // The matter page draws no head: only Send says who it goes to.
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
-            whyNotSend: whyNotSend(draft), now: life.now(),
+            whyNotSend: whyNotSend(draft),
+            whyNotOption: { option in
+                card.request?.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs)
+            },
+            now: life.now(),
             pick: { pick($0) }, later: { later() }, edit: card.canHandEdit ? { beginEdit(0) } : nil,
             change: card.canRevise ? { beginChange() } : nil,
             canEdit: editing == nil && !life.isOutOfReach,
@@ -273,8 +281,16 @@ struct DraftCard: View {
 
     private var isSavingEdit: Bool { cards.isSavingEdit(of: card.ref, cardVersion: card.cardVersion) }
 
-    /// Send waits on the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
+    /// Send waits on intact bound proof files and the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
+    /// On `.card`, `RequestReviewFilesView` already shows the single proof error beside Retry, while `whyNotOption` disables
+    /// Send and `moreMenu` options and preserves their accessible reason.
     private func whyNotSend(_ draft: RequestForOwner.Draft) -> String? {
+        if context != .card, let sendID = answers.send?.id,
+            let proofWhy = card.request?.unavailableProofReason(
+                forOption: sendID, failedFileIDs: failedReviewFileIDs)
+        {
+            return proofWhy
+        }
         if life.isOutOfReach { return "Your computer is offline" }
         return messaging.whyNotSendDraft(through: draft.isMail ? nil : draft.channel, in: card.chatTarget)
     }
@@ -282,6 +298,8 @@ struct DraftCard: View {
     // MARK: His taps
 
     private func pick(_ option: RequestForOwner.Option) {
+        guard card.request?.unavailableProofReason(forOption: option.id, failedFileIDs: failedReviewFileIDs) == nil
+        else { return }
         if option.isDiscard {
             life.discardDraft(card.ref, cardVersion: card.cardVersion, option: option.id, in: card.chatTarget)
             cards.setAsideDraftEdit(card.ref)
@@ -383,10 +401,13 @@ struct DraftCard: View {
         }
     }
 
-    private var openChat: (() -> Void)? {
+    private var openChat: ((String?) -> Void)? {
         guard let target = card.chatTarget else { return nil }
         let name = card.recipient.name
-        return { door?.open(.chatPage(ChatPagePresentation(target: target, name: name, revealsDraft: true))) }
+        return { source in
+            door?.open(
+                .chatPage(ChatPagePresentation(target: target, name: name, revealsDraft: true)), zoom: .of(source))
+        }
     }
 
     /// His look in the network's own app, where a send that may have gone is checked.

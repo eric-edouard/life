@@ -3,8 +3,10 @@ import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { join } from "node:path";
 
 import { clock, HOUR, MIN } from "../../core/clock";
-import { agentWorkOf } from "../../host/agents/agent-work";
+import { agentWorkOf, phoneAgentWorkOf } from "../../host/agents/agent-work";
 import { register } from "../assignments/assignment-writes";
+import { delegatedTasksOf } from "../runtimes/t3/t3-delegated-tasks";
+import { t3EventOf } from "../runtimes/t3/t3-wire";
 import { asgOf, seeding, setup } from "../test-support/test-agent-service";
 import { openAgentServiceStore, writing } from "./agent-service-writes";
 import { recordTurnPlan, recordTurnPlanAtOnce } from "./turn-writes";
@@ -38,6 +40,18 @@ it("lists each worker's open turn with its task list's progress and running step
       ).lastInsertRowid
     );
   open(main, now - MIN, true);
+  const reminder = register(t.agentService, {
+    brief: "Private instructions",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  seeding(db).run("update agent set role = 'reminders' where id = ?", [
+    reminder,
+  ]);
+  open(reminder, now - MIN, true);
+  expect(phoneAgentWorkOf(db, now).running.map((row) => row.title)).toEqual([
+    "Checking reminders",
+  ]);
   const first = open(worker, now - 5 * MIN, true);
   recordTurnPlanAtOnce(db, worker, "Recipe index");
   expect(agentWorkOf(db, now).running[0]).toMatchObject({
@@ -128,5 +142,88 @@ it("a task list update never waits for a busy store: it throws at once and the n
   } finally {
     own.close();
     holder.close();
+  }
+});
+
+it("the phone counts actual child tasks, even without a child thread, only during their owning turn", () => {
+  const t = setup();
+  const db = t.agentService.db;
+  const worker = register(t.agentService, {
+    brief: "Sort receipts",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  const now = clock().getTime();
+  const turnId = Number(
+    seeding(db).run(
+      "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'event', ?)",
+      [worker, asgOf(t.agentService, worker), iso(now)]
+    ).lastInsertRowid
+  );
+  const noop = () => undefined;
+  const tasks = delegatedTasksOf({
+    changed: noop,
+    client: { follow: () => noop },
+    heard: noop,
+    linked: noop,
+    toolStarted: noop,
+    turnId,
+    usdOf: () => 0,
+  });
+  const hear = tasks.follow("root", (id) => id === "run");
+  const row = (id: string, status: string, runId = "run") => ({
+    childThreadId: id === "native" ? null : id,
+    id,
+    runId,
+    status,
+    origin: id === "native" ? "provider_native" : "app_owned",
+    prompt: "private input",
+    title: "private title",
+    progress: "private progress",
+    startedAt: id === "early" ? iso(now - MIN) : null,
+    driver: "codex",
+  });
+  let sequence = 0;
+  const emit = (payload: ReturnType<typeof row>) =>
+    hear({
+      kind: "event",
+      sequence: ++sequence,
+      event: t3EventOf({ type: "subagent.updated", payload }),
+    });
+  const phone = () => phoneAgentWorkOf(db, now).running;
+  try {
+    emit(row("old", "running", "previous"));
+    emit(row("native", "running"));
+    emit(row("child", "pending"));
+    const first = phone();
+    expect(first).toHaveLength(3);
+    expect(new Set(first.map((w) => w.turn)).size).toBe(3);
+    const child = first[2];
+    if (child === undefined) {
+      throw new Error("expected pending child work item");
+    }
+    expect(child).toMatchObject({
+      isStarting: true,
+      matter: null,
+      since: iso(now),
+    });
+    expect(JSON.stringify(first)).not.toContain("private");
+    expect(agentWorkOf(db, now).running).toHaveLength(1);
+    emit(row("early", "running"));
+    expect(phone()[0]?.since).toBe(iso(now - MIN));
+    emit(row("early", "completed"));
+    emit(row("child", "running"));
+    emit(row("native", "idle"));
+    expect(phone().map((w) => w.turn)).toEqual([turnId, child.turn]);
+    emit(row("child", "completed"));
+    expect(phone()).toHaveLength(1);
+    emit(row("native", "running"));
+    seeding(db).run("update turn set ended_at = ? where id = ?", [
+      iso(now),
+      turnId,
+    ]);
+    expect(phone()).toEqual([]);
+  } finally {
+    tasks.close();
   }
 });

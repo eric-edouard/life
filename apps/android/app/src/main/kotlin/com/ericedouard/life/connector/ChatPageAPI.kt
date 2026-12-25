@@ -118,6 +118,7 @@ data class ChatPageDraft(
     val isRevisable: Boolean = false,
     val isRecipientGuessed: Boolean = false,
     val isPayment: Boolean = false,
+    val reviewFiles: List<RequestForOwner.ReviewFile> = emptyList(),
 ) {
     /** Whether the owner can ask Life to redo this draft (`revise`): revisable agent draft, not while redoing. */
     val canRevise: Boolean get() = isRevisable && draft != null && revision?.state != RequestForOwner.Revision.State.REDOING
@@ -161,6 +162,7 @@ data class ChatPageDraft(
                 isRevisable = obj["isRevisable"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
                 isRecipientGuessed = obj["isRecipientGuessed"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
                 isPayment = obj["isPayment"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
+                reviewFiles = obj["reviewFiles"]?.let { tolerant { wireJson.decodeFromJsonElement<List<RequestForOwner.ReviewFile>>(it) } }.orEmpty(),
             )
         }
     }
@@ -170,7 +172,33 @@ data class ChatPageDraft(
 @Serializable data class ReadThrough(val mine: String? = null, val theirs: String? = null, val delivered: String? = null)
 
 /** A link opening a chat in its own app (`PageChat.open` / `Member.open`). */
-@Serializable data class ChatOpen(val label: String, val url: String)
+@Serializable data class ChatOpen(val label: String, val url: String, val fallback: String? = null) {
+    /** Primary URL when safe to open; null if it would silently open a blank SMS/iMessage recipient. */
+    val safeUrl: String? get() = if (isBlankMessageRecipient(url)) null else url
+
+    /** Fallback URL when safe to open. */
+    val safeFallback: String? get() = fallback?.takeUnless(::isBlankMessageRecipient)
+
+    /** First safe URL to open (primary, else fallback); null when neither is safe. */
+    val openableUrl: String? get() = safeUrl ?: safeFallback
+
+    companion object {
+        /**
+         * Whether `raw` is an `sms:` / `imessage:` URL missing a concrete recipient (e.g. `sms:`, `sms://`,
+         * `sms:/open?addresses=...`), matching iOS `ChatOpen.isBlankMessageRecipient` (#5377).
+         */
+        fun isBlankMessageRecipient(raw: String): Boolean {
+            val colon = raw.indexOf(':')
+            if (colon <= 0) return false
+            val scheme = raw.substring(0, colon).lowercase()
+            if (scheme != "sms" && scheme != "imessage") return false
+            val rest = raw.substring(colon + 1)
+            val end = rest.indexOfFirst { it == '?' || it == '&' || it == '#' }
+            val recipient = (if (end >= 0) rest.substring(0, end) else rest).trim()
+            return recipient.isEmpty() || recipient.startsWith("/")
+        }
+    }
+}
 
 /** A chat page's own reach status for its head network (`chat.networkReach`). */
 @Serializable data class NetworkReach(val state: String = "unknown", val why: String? = null, val reads: Boolean = false)

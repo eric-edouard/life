@@ -112,7 +112,7 @@ private struct IncidentCard: View {
                         }
                         isResolving = false
                     }
-                }))
+                }), zoom: .system)
     }
 
     /// What it means for the owner, in time rather than page numbers; the raw pages are in the footnote.

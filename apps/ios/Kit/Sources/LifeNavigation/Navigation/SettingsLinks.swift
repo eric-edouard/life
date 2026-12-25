@@ -32,6 +32,7 @@ public enum SettingsLinks {
             "privacy/about-you": [.area(.privacy), .privacy(.aboutYou)],
             "privacy/connected-apps": [.area(.privacy), .privacy(.connectedApps)],
             "privacy/diagnostics": [.area(.privacy), .privacy(.diagnostics)],
+            "privacy/hidden": [.area(.privacy), .privacy(.hidden)],
             "privacy/other-sources": [.area(.privacy), .privacy(.sources), .privacy(.otherSources)],
             "privacy/receipts": [.area(.privacy), .more(.privacy), .privacy(.receipts)],
             "privacy/saved-logins": [.area(.privacy), .more(.privacy), .vault],

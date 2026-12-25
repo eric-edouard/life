@@ -39,7 +39,7 @@ struct ComputerStill: View {
                 isBesideKeys: isBesideKeys, shape: settings?.value?.hostComputer?.computerShape ?? .laptop
             ) { act in
                 switch act {
-                case .see: door?.open(.computerScreen)
+                case .see: door?.open(.computerScreen, zoom: .system)
                 case .turnOn: run { await life?.turnOnScreenOnPhone() }
                 case .finishSetup: finishSetup()
                 }
@@ -92,7 +92,7 @@ struct ComputerStill: View {
     private static let step = "computer_screen"
 
     /// "Not allowed yet": only the computer can.
-    private func finishSetup() { door?.open(.finishAtComputer(.screen)) }
+    private func finishSetup() { door?.open(.finishAtComputer(.screen), zoom: .system) }
 
     private func refreshSettings() {
         Task { await life?.refreshSettings() }

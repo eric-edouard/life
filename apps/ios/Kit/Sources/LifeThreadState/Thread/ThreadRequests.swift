@@ -291,8 +291,8 @@ public final class ThreadRequests {
     private let lease = MatterHoldLease()
     /// Each matter's take for his open hand edits: by the first naming it, released when the last ends.
     @ObservationIgnored private var matterTakes: [String: MatterHoldLease.Take] = [:]
-    /// Sessions awaiting hand-back cannot reacquire a hold during submission.
-    @ObservationIgnored private var committingDraftSessions: Set<UUID> = []
+    /// Sessions awaiting hand-back cannot reacquire a hold or be dismissed during submission.
+    private var committingDraftSessions: [UUID: String] = [:]
     private var pushedCards = PushedCards()
     /// Keep answered rows settled in place even after Life drops its own requests from the read.
     private var answeredAsks: [String: RequestThreadItem] = [:]
@@ -303,7 +303,11 @@ public final class ThreadRequests {
     public private(set) var pairing = 0
     private let cache: ReadCache?
     @ObservationIgnored private var restoredQueue = false
+    @ObservationIgnored private var restoredDismissedAppearances = false
     private static let queuedKey = "queued_answers"
+    private static let dismissedAppearancesKey = "dismissed_thread_appearances"
+    /// Pairing-scoped local presentation state for quietly dismissed independent `From Life` appearances.
+    public private(set) var dismissedAppearances = DismissedThreadAppearances()
 
     public struct Catchup: Equatable, Sendable {
         public let sent, dropped: Int
@@ -320,12 +324,35 @@ public final class ThreadRequests {
         public let ref: String, words: String
     }
 
-    /// `cache` keeps `queued` across launches.
+    /// `cache` keeps `queued` and `dismissedAppearances` across launches.
     public init(cache: ReadCache?, readStore: ReadStore<ThreadRead>? = nil) {
         self.readStore = readStore ?? ReadStore(generation: PairingGeneration())
         self.cache = cache
         lease.pairing = { [weak self] in self?.pairing ?? -1 }
         restoreQueuedIfNeeded()
+        restoreDismissedAppearancesIfNeeded()
+    }
+
+    /// Binds dismissed-appearance presentation state to the active pairing (`origin` + `clientID`), discarding any
+    /// state from another pairing.
+    public func setPairingScope(origin: URL?, clientID: String?) {
+        let scope = DismissedThreadAppearances.pairingScope(origin: origin, clientID: clientID)
+        guard dismissedAppearances.scope != scope else { return }
+        dismissedAppearances = DismissedThreadAppearances(scope: scope)
+        restoredDismissedAppearances = false
+        restoreDismissedAppearancesIfNeeded()
+    }
+
+    /// Restores dismissed independent appearances once protected storage is readable, without letting an empty locked
+    /// launch overwrite persisted state or leak across pairings.
+    public func restoreDismissedAppearancesIfNeeded() {
+        guard !restoredDismissedAppearances, let cache else { return }
+        guard
+            let saved: DismissedThreadAppearances = cache.loadJSON(
+                Self.dismissedAppearancesKey, restored: &restoredDismissedAppearances)
+        else { return }
+        dismissedAppearances.mergeMatching(saved)
+        restoredDismissedAppearances = true
     }
 
     /// Do not let an empty background launch replace answers held on the locked phone.
@@ -342,6 +369,8 @@ public final class ThreadRequests {
     /// Another Life, or none: nothing of the last one's asks or answers stays.
     public func startOver() {
         restoredQueue = true
+        restoredDismissedAppearances = true
+        dismissedAppearances = DismissedThreadAppearances(scope: dismissedAppearances.scope)
         resolutions = [:]
         pairing += 1
         matterTakes.values.forEach { $0.task.cancel() }
@@ -354,6 +383,14 @@ public final class ThreadRequests {
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
         (savedEdits, keptEdits, heldChanges, asked) = ([:], [:], [:], nil)
+    }
+
+    /// Clears cached read/card state and fences in-flight thread reads after a hidden-visibility reset, while preserving
+    /// durable offline queued answers, tap keys, and the active pairing counter.
+    public func clearRevealedReads() {
+        readStore.startOver()
+        resolutions = [:]
+        (pushedCards, answeredAsks, matterChecks) = (PushedCards(), [:], [:])
     }
 
     // MARK: Asks
@@ -409,21 +446,140 @@ public final class ThreadRequests {
 
     /// Agents' questions and drafts that wait on him: each a row in the thread at its own time until he answers it. With the
     /// broken setup of `SetupLine`, all the badge counts.
-    /// None whose answer waits for Life to be back, nor a draft he discarded (`isDiscarded`).
+    /// Resolves to one live revision per chain; drops superseded, withdrawn, queued, answered or discarded cards.
     public func threadRows(isDiscarded: (RequestForOwner) -> Bool) -> [RequestThreadItem] {
-        (read.value?.waiting ?? []).filter {
-            guard let card = $0.requestForOwner, !card.isBrokenSetup, answeredAsks[$0.ref] == nil else { return false }
-            return !isQueued($0.ref) && !isDiscarded(card)
+        var seen = Set<String>()
+        return (read.value?.waiting ?? []).compactMap { candidate in
+            let liveRef = latestRef(from: candidate.ref)
+            guard seen.insert(liveRef).inserted,
+                let live = ask(liveRef),
+                live.isAnswerable,
+                !isWithdrawn(liveRef),
+                let card = live.requestForOwner,
+                card.replacedBy == nil,
+                !card.isBrokenSetup,
+                answeredAsks[live.ref] == nil,
+                !isQueued(live.ref),
+                !isDiscarded(card)
+            else { return nil }
+            return live
+        }
+    }
+
+    /// Whether `ref` is currently a live, inline-eligible draft in the main Life thread that the persistent composer can edit.
+    public func canEditDraftInThread(_ ref: String, isDiscarded: (RequestForOwner) -> Bool) -> Bool {
+        let liveRef = latestRef(from: ref)
+        guard liveRef == ref, let live = ask(ref), let card = live.requestForOwner, answeredAsks[ref] == nil else {
+            return false
+        }
+        guard
+            case .inlineDraft = ThreadRequestPresentation.evaluate(
+                ask: live,
+                latestRef: liveRef,
+                isWithdrawn: isWithdrawn(ref),
+                isQueued: isQueued(ref),
+                isDiscarded: isDiscarded(card)
+            )
+        else { return false }
+        return true
+    }
+
+    /// Whether a draft edit for `ref` is waiting for matter hand-back before committing (`waitForHandBackAndCommit`).
+    public func isCommittingDraftEdit(_ ref: String) -> Bool {
+        committingDraftSessions.values.contains(ref)
+    }
+
+    /// Whether `ask` has no in-flight save, hand-back commit, queued flush, draft send, or redraft blocking quiet
+    /// thread dismissal.
+    public func canDismissIndependentAppearance(
+        _ ask: RequestThreadItem,
+        isActionRunning: Bool = false,
+        isAnsweringDraft: Bool = false,
+        isRedrafting: Bool? = nil
+    ) -> Bool {
+        let liveRef = latestRef(from: ask.ref)
+        let live = self.ask(liveRef) ?? ask
+        let card = live.requestForOwner
+        let redrafting = isRedrafting ?? (card.map { $0.wroteSince != nil || $0.isRedoing } ?? false)
+        guard !isActionRunning, !isAnsweringDraft, !redrafting else { return false }
+        let refs = live.ref == ask.ref ? [live.ref] : [live.ref, ask.ref]
+        return !refs.contains { ref in
+            isSavingQueued(ref)
+                || isCommittingDraftEdit(ref)
+                || isSavingEdit(of: ref, cardVersion: card?.cardVersion)
+                || savedEdits[ref]?.isTaken == false
+                || sentChange(ref) != nil
+        }
+    }
+
+    /// Quietly hides an independent `From Life` appearance for its current version and decision evidence without
+    /// modifying the underlying request, authorization, badge or notifications. Preserves any in-progress thread draft
+    /// edit while releasing the composer; refuses while a save, hand-back commit, send, or redraft is in flight.
+    @discardableResult
+    public func dismissIndependentAppearance(
+        _ ask: RequestThreadItem,
+        isActionRunning: Bool = false,
+        isAnsweringDraft: Bool = false,
+        isRedrafting: Bool? = nil
+    ) -> Bool {
+        guard
+            canDismissIndependentAppearance(
+                ask,
+                isActionRunning: isActionRunning,
+                isAnsweringDraft: isAnsweringDraft,
+                isRedrafting: isRedrafting
+            )
+        else { return false }
+        let liveRef = latestRef(from: ask.ref)
+        let live = self.ask(liveRef) ?? ask
+        guard dismissedAppearances.dismiss(live) else { return false }
+        if draftEdits[live.ref]?.chat == nil { setAsideDraftEdit(live.ref) }
+        if live.ref != ask.ref, draftEdits[ask.ref]?.chat == nil { setAsideDraftEdit(ask.ref) }
+        saveDismissedAppearances()
+        return true
+    }
+
+    /// Reverses quiet dismissal for `ref` if the pairing has not changed since dismissal.
+    @discardableResult
+    public func undoDismissIndependentAppearance(_ ref: String, pairing: Int) -> Bool {
+        guard pairing == self.pairing else { return false }
+        let liveRef = latestRef(from: ref)
+        var removed = dismissedAppearances.undo(ref: ref)
+        if liveRef != ref { removed = dismissedAppearances.undo(ref: liveRef) || removed }
+        if removed { saveDismissedAppearances() }
+        return removed
+    }
+
+    /// Whether `ask`'s independent `From Life` appearance is currently dismissed for its version and decision evidence.
+    public func isIndependentAppearanceDismissed(_ ask: RequestThreadItem) -> Bool {
+        dismissedAppearances.isDismissed(ask)
+    }
+
+    /// Refs among `asks` whose independent `From Life` appearance is currently dismissed.
+    public func dismissedIndependentRefs(among asks: [RequestThreadItem]) -> Set<String> {
+        Set(asks.filter { dismissedAppearances.isDismissed($0) }.map(\.ref))
+    }
+
+    private func saveDismissedAppearances() {
+        restoreDismissedAppearancesIfNeeded()
+        if restoredDismissedAppearances {
+            cache?.storeJSON(dismissedAppearances, key: Self.dismissedAppearancesKey)
         }
     }
 
     /// Whether his answer to `ref` waits for Life to be back.
     public func isQueued(_ ref: String) -> Bool { queued.holds(ref) }
 
-    /// How many requests wait on him now, less those he answered or discarded meanwhile: the app's badge.
-    public func waitingCount(isDiscarded: (RequestForOwner) -> Bool) -> Int? {
+    /// How many requests wait on him now, less those he answered, discarded, or hid in Life: the app's badge.
+    public func waitingCount(
+        isDiscarded: (RequestForOwner) -> Bool,
+        isHidden: (RequestForOwner) -> Bool = { _ in false }
+    ) -> Int? {
         read.value.map { read in
-            read.waiting.filter { !queued.holds($0.ref) && $0.requestForOwner.map(isDiscarded) != true }.count
+            read.waiting.filter { item in
+                !queued.holds(item.ref)
+                    && item.requestForOwner.map { isDiscarded($0) || isHidden($0) } != true
+            }.count
         }
     }
 
@@ -463,6 +619,23 @@ public final class ThreadRequests {
         }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
+        // Safe bounded cleanup: drop dismissed signatures for requests that closed, moved, or changed evidence.
+        let liveWaiting = read.waiting.compactMap { candidate -> RequestThreadItem? in
+            let liveRef = RequestThreadItem.latestRef(from: candidate.ref) { read.ask($0) }
+            guard let live = read.ask(liveRef),
+                live.isAnswerable,
+                !isWithdrawn(liveRef),
+                let card = live.requestForOwner,
+                card.replacedBy == nil,
+                !card.isBrokenSetup,
+                answeredAsks[live.ref] == nil,
+                !isQueued(live.ref)
+            else { return nil }
+            return live
+        }
+        if dismissedAppearances.prune(liveAsks: liveWaiting) {
+            saveDismissedAppearances()
+        }
     }
 
     /// Whether `ref` closed in `read`: withdrawn, or it or its newest card no longer answerable.
@@ -764,7 +937,7 @@ public final class ThreadRequests {
             guard let self else { return false }
             return startPairing == pairing && matterTakes[matter]?.token == token && isHolding(matter)
                 && !draftEdits.values.contains {
-                    $0.edit.matter == matter && self.committingDraftSessions.contains($0.session)
+                    $0.edit.matter == matter && self.committingDraftSessions[$0.session] != nil
                 }
         }
     }
@@ -841,9 +1014,9 @@ public final class ThreadRequests {
         _ submission: DraftEditSubmission, isCardBusy: @MainActor () -> Bool = { false }
     ) async -> AnswerRequest? {
         let (startPairing, ref) = (pairing, submission.edit.ref)
-        committingDraftSessions.insert(submission.session)
+        committingDraftSessions[submission.session] = ref
         if submission.edit.isByHand { await waitForMatterHandBack(submission.edit.matter) }
-        committingDraftSessions.remove(submission.session)
+        committingDraftSessions.removeValue(forKey: submission.session)
         guard startPairing == pairing else { return nil }
         if let request = commitDraftEdit(
             ref, text: nil, isCardBusy: isCardBusy(), expected: submission)

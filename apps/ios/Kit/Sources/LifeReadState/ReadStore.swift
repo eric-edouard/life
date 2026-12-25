@@ -11,6 +11,8 @@ public final class ReadStore<Value: Sendable> {
     private let capacity: Int
     private let generation: PairingGeneration
     private let flights: ReadFlights
+    /// Bumped on `startOver()` so in-flight reads from before a reset never repopulate memory or disk.
+    private var resetEpoch = 0
 
     public init(generation: PairingGeneration, capacity: Int = 1) {
         self.generation = generation
@@ -31,7 +33,10 @@ public final class ReadStore<Value: Sendable> {
 
     public func replace(_ state: ReadState<Value>, key: String = "") { (pages[key], confirmed[key]) = (state, nil) }
 
-    public func startOver() { (pages, confirmed) = ([:], [:]) }
+    public func startOver() {
+        resetEpoch &+= 1
+        (pages, confirmed) = ([:], [:])
+    }
 
     @discardableResult
     public func read(
@@ -55,7 +60,10 @@ public final class ReadStore<Value: Sendable> {
         keep: (@MainActor (String, Date) async -> Void)? = nil,
         note: @escaping @MainActor (ReadState<Value>.Event, Date) -> Void = { _, _ in }
     ) async -> ReadOutcome {
-        await flights.runChecked(key) { [self] in
+        let beganEpoch = resetEpoch
+        let flightKey = "\(beganEpoch)\0\(key)"
+        return await flights.runChecked(flightKey) { [self] in
+            guard beganEpoch == resetEpoch else { return .stalePairing }
             let (asked, began, held) = (now(), generation.current, self[key].value)
             @MainActor func apply(_ event: ReadState<Value>.Event) {
                 self.apply(event, key: key)
@@ -64,7 +72,7 @@ public final class ReadStore<Value: Sendable> {
             if held == nil { apply(.started) } else { note(.started, asked) }
             do {
                 let reply = try await fetch((held as? any VersionedRead)?.version)
-                guard began == generation.current else { return .stalePairing }
+                guard began == generation.current, beganEpoch == resetEpoch else { return .stalePairing }
                 switch reply {
                 case .unchanged(let version, _):
                     guard let held, (held as? any VersionedRead)?.version == version else { throw MCPError.unreadable }
@@ -80,7 +88,7 @@ public final class ReadStore<Value: Sendable> {
                 }
                 return .succeeded
             } catch {
-                guard began == generation.current else { return .stalePairing }
+                guard began == generation.current, beganEpoch == resetEpoch else { return .stalePairing }
                 let failure = error is DecodingError ? MCPError.unreadable : MCPError.of(error)
                 apply(.failed(failure))
                 return .of(failure)

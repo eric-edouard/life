@@ -3,9 +3,12 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.answers.BridgedNetworks
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.wireInstant
+import com.ericedouard.life.connector.ChatOpen
 import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.PageChat
+import com.ericedouard.life.connector.sourceOf
 import com.ericedouard.life.settings.Integration
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -144,6 +147,46 @@ fun ListedNetwork.noticeFor(integrations: List<Integration>?): Pair<String, Stri
 
 /** Section heading in `ChatInfo`: `"Chat settings"` when read-receipts note is shown, else `"Only in Life"`. */
 fun chatInfoHeading(receiptNote: String?): String = if (receiptNote != null) "Chat settings" else "Only in Life"
+
+/** One distinct network's safe open-in-app link for a chat page header or `ChatInfo` (A234, `ChatPageBar.swift`). */
+data class ChatNetworkOpen(val network: String, val open: ChatOpen)
+
+/**
+ * Safe open-in-app links for every distinct network on `chat`, newest first. Merged chats inspect every member's
+ * own link (not just `firstOrNull()`); blank `sms:`/`imessage:` links without a safe fallback are excluded (#5377).
+ */
+fun chatOpenLinks(chat: PageChat): List<ChatNetworkOpen> {
+    val merged = chat.merged
+    if (merged != null) {
+        val seen = mutableSetOf<String>()
+        return merged.sortedByDescending { it.last.at }.mapNotNull { member ->
+            val open = member.open ?: return@mapNotNull null
+            if (open.openableUrl == null) return@mapNotNull null
+            val network = sourceOf(member.ref)
+            if (!seen.add(network)) return@mapNotNull null
+            ChatNetworkOpen(network, open)
+        }
+    }
+    val open = chat.open?.takeIf { it.openableUrl != null } ?: return emptyList()
+    val network = chat.headNetwork ?: return emptyList()
+    return listOf(ChatNetworkOpen(network, open))
+}
+
+/** Where tapping a chat page's title/head navigates (A235, `ChatPageHeading.swift`). */
+sealed interface ChatHeadAction {
+    data class OpenPerson(val personRef: String, val name: String?, val chatTarget: ChatTarget) : ChatHeadAction
+    data object OpenChatInfo : ChatHeadAction
+}
+
+/** 1:1 chats with a known person/org open `PersonPage`; groups and unknown chats open `ChatInfo`. */
+fun chatHeadAction(chat: PageChat?, target: ChatTarget, fallbackName: String? = null): ChatHeadAction {
+    if (chat != null) {
+        val person = if (!chat.isGroup) chat.person ?: chat.personNotify?.person else null
+        return if (person != null) ChatHeadAction.OpenPerson(person, chat.name, target) else ChatHeadAction.OpenChatInfo
+    }
+    val person = target.person
+    return if (person != null) ChatHeadAction.OpenPerson(person, fallbackName, target) else ChatHeadAction.OpenChatInfo
+}
 
 fun networkName(source: String): String = NETWORK_NAMES[source] ?: source.replaceFirstChar(Char::uppercase)
 

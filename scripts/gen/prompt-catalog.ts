@@ -74,7 +74,7 @@ export const CATALOG: Record<string, Entry> = {
   "agent-service-brief": {
     frame: "brief",
     input:
-      "Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief.",
+      "Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id` and the `recipientRule`. Before it, the agent's own brief.",
     subgroup: "Briefs",
     when: "Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
@@ -188,7 +188,7 @@ export const CATALOG: Record<string, Entry> = {
   "life-voice": {
     frame: "voice",
     subgroup: "Briefs",
-    when: "Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`).",
+    when: "Every agent request uses the current preference or the corresponding default once (`lifeVoice`, `readInForce`).",
   },
   "main-session": {
     frame: "brief",
@@ -293,9 +293,15 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Matters",
     when: "Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`).",
   },
+  "memory-learned-skills": {
+    input:
+      "Input: `feedback` (recent owner feedback since cursor), `existing` learned skills, active `instructions`, and `now`.",
+    subgroup: "Night reading",
+    when: "Night step `learned skills`, at most one bounded tool-free call when new owner feedback exists (`learnSkills`, `memory/observer/learn-skills-writer.ts`).",
+  },
   "memory-matter-observer": {
     input:
-      "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`).",
+      "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`); optional `learnedSuggestions` (`index`, `read`) when active learned skills match the batch; when at least one meaning wait is open, `meaningWaits` (`id`, `meaning`, optional `person`, `since`).",
     subgroup: "Arrivals",
     when: "On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`), with no `items`.",
   },

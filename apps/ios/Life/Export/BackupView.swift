@@ -28,7 +28,7 @@ struct BackupView: View {
                             case .success(let folders): if let folder = folders.first { store.restore(folder) }
                             case .failure(let error): store.fail(error)
                             }
-                        })
+                        }, zoom: .system)
                 }
                 .buttonStyle(.pill(.quiet))
             }
@@ -81,7 +81,7 @@ struct BackupView: View {
                                 + "Playback audio is rebuilt from the restored recordings. If any step fails, the current "
                                 + "library stays.",
                             action: "Use it from the next launch", isDestructive: true
-                        ) { store.use(report) }))
+                        ) { store.use(report) }), zoom: .system)
             }
             .buttonStyle(.pill(.filled))
         case .switchScheduled:

@@ -222,28 +222,6 @@ private let names = [
     #expect(AgentScopes.isWider(try value(#"{"x":{"selection":{"instanceId":"a"}}}"#), than: .null))
 }
 
-// MARK: Thinking
-
-@Test func theDeeperItThinksTheMoreDotsWhateverT3sOrder() throws {
-    func choice(_ effort: String) -> String {
-        """
-        {"label":"","value":{"instanceId":"a","model":"m","options":[{"id":"effort","value":"\(effort)"}]},
-         "agent":{"account":"Claude","instanceId":"a","model":"M","modelId":"m","effort":"\(effort)"}}
-        """
-    }
-    func picked(_ effort: String) throws -> SettingValue {
-        try value(#"{"instanceId":"a","model":"m","options":[{"id":"effort","value":"\#(effort)"}]}"#)
-    }
-    let json = "[\(["high", "low", "medium"].map(choice).joined(separator: ","))]"
-    let choices = try JSONDecoder.wire.decode([Setting.Choice].self, from: Data(json.utf8))
-    let depths = try ["low", "medium", "high"].map { ThinkingDepth(try picked($0), in: choices) }
-    #expect(depths.map(\.full) == [5, 9, 14] && depths.allSatisfy(\.isSet))
-    #expect(depths[0].words == "Quick, and light on your plan")
-    let unset = ThinkingDepth(try value(#"{"instanceId":"a","model":"m"}"#), in: choices)
-    #expect(!unset.isSet && unset.words == "Its usual thinking")
-    #expect(ThinkingDepth(try picked("made-up"), in: choices).words == nil, "an effort it can't place claims nothing")
-}
-
 // MARK: The to-do app
 
 @Test func aMissingToDoAppIsNamed() {

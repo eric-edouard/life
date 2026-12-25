@@ -34,7 +34,7 @@ struct TextBubble<Media: View>: View {
             let column =
                 quote == nil
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
-                : AnyLayout(HuggingColumn(spacing: Metrics.Spacing.xs))
+                : AnyLayout(BubbleHuggingColumn(spacing: Metrics.Spacing.xs))
             column {
                 media
                     .clipShape(
@@ -100,10 +100,36 @@ struct TextBubble<Media: View>: View {
     private static func linked(
         _ text: String, in colour: Color, mentions: [RequestForOwner.Draft.Mention], mentionColour: Color
     ) -> AttributedString {
-        var words = AttributedString()
+        TextBubbleLinks.linked(text, in: colour, mentions: mentions, mentionColour: mentionColour)
+    }
+}
+
+private enum TextBubbleLinks {
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    private final class CachedLinked: NSObject {
+        let value: AttributedString
+        init(_ value: AttributedString) { self.value = value }
+    }
+
+    private static let cache: NSCache<NSString, CachedLinked> = {
+        let cache = NSCache<NSString, CachedLinked>()
+        cache.countLimit = 600
+        return cache
+    }()
+
+    static func linked(
+        _ text: String, in colour: Color, mentions: [RequestForOwner.Draft.Mention], mentionColour: Color
+    ) -> AttributedString {
+        let canCache = mentions.isEmpty
+        if canCache, let cached = cache.object(forKey: text as NSString) {
+            return cached.value
+        }
+        var words: AttributedString
         if mentions.isEmpty {
             words = AttributedString(text)
         } else {
+            words = AttributedString()
             for run in RequestForOwner.Draft.TextRun.runs(in: text, mentions: mentions) {
                 var part: AttributedString = .init(run.text)
                 if run.isMention {
@@ -113,45 +139,22 @@ struct TextBubble<Media: View>: View {
                 words.append(part)
             }
         }
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
-            return words
+        // Fast path: skip NSDataDetector for plain text that cannot contain a URL or email link.
+        if let detector = linkDetector,
+            text.contains(".") || text.contains("://") || text.contains("@")
+        {
+            for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let url = match.url, let range = Range(match.range, in: text),
+                    let start = AttributedString.Index(range.lowerBound, within: words),
+                    let end = AttributedString.Index(range.upperBound, within: words)
+                else { continue }
+                words[start..<end].link = url
+                words[start..<end].foregroundColor = colour
+            }
         }
-        for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            guard let url = match.url, let range = Range(match.range, in: text),
-                let start = AttributedString.Index(range.lowerBound, within: words),
-                let end = AttributedString.Index(range.upperBound, within: words)
-            else { continue }
-            words[start..<end].link = url
-            words[start..<end].foregroundColor = colour
+        if canCache {
+            cache.setObject(CachedLinked(words), forKey: text as NSString)
         }
         return words
-    }
-}
-
-/// Rows one under the other, each as wide as the widest needs: a row that fills its width (a quote) fills theirs, never
-/// the room there is.
-private struct HuggingColumn: Layout {
-    let spacing: CGFloat
-
-    private func width(_ room: CGFloat?, _ rows: Subviews) -> CGFloat {
-        rows.map { row in
-            let own = row.sizeThatFits(.unspecified).width
-            return row.sizeThatFits(.init(width: min(own, room ?? own), height: nil)).width
-        }.max() ?? 0
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-        let width = width(proposal.width, subviews)
-        let heights = subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }
-        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0)))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        var y = bounds.minY
-        let room = ProposedViewSize(width: bounds.width, height: nil)
-        for row in subviews {
-            row.place(at: CGPoint(x: bounds.minX, y: y), proposal: room)
-            y += row.sizeThatFits(room).height + spacing
-        }
     }
 }
