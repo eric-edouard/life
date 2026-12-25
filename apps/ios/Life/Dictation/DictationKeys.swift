@@ -21,8 +21,8 @@ struct DictationKeys: View {
     var onQueue: (() -> Void)?
     /// Optional clear/trash action shown when text is non-empty and not dictating.
     var clear: (() -> Void)?
-
-    @Namespace private var glassMorph
+    /// True when attachments are attached (including while uploading) so Send appears immediately and stays put.
+    var hasAttachments = false
 
     var body: some View {
         // Keep enough separation between Trash, Mic, and Send/Stop so tapping dictation never hits another action.
@@ -35,39 +35,36 @@ struct DictationKeys: View {
             let showsSparkle = sparkle?.isShown == true && !hasStop && !showsSend
             let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend)
             let showsClear = clear != nil && !isActiveDictation && dictation.phase == .rest
-            GlassEffectContainer(spacing: gap) {
-                HStack(spacing: gap) {
-                    if showsClear, let clear {
-                        ClearKey(clear: clear)
-                            .frame(width: slot, height: Metrics.tapTarget)
-                            .glassEffectID("clear", in: glassMorph)
-                            .transition(.scale(scale: 0.72).combined(with: .opacity))
-                    }
-                    DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: true)
+            // Plain HStack (no nested GlassEffectContainer inside ComposerGlass's clipped .barGlass): keeps each
+            // button's native Liquid Glass circle rock-solid without ghosting/disappearing when composer height changes.
+            HStack(spacing: gap) {
+                if showsClear, let clear {
+                    ClearKey(clear: clear)
                         .frame(width: slot, height: Metrics.tapTarget)
-                        .glassEffectID("mic", in: glassMorph)
-                    if showsTrailing {
-                        ZStack {
-                            if hasStop, let stop {
-                                StopKey(stop: stop, isCard: true)
-                                    .transition(.scale(scale: 0.78).combined(with: .opacity))
-                            } else if showsSparkle, let sparkle {
-                                SparkleKey(sparkle: sparkle)
-                                    .transition(.scale(scale: 0.78).combined(with: .opacity))
-                            } else if let send {
-                                // Off while a run's words are written: they land first.
-                                SendKey(
-                                    dictation: dictation,
-                                    isLit: isRunning || (hasWords && dictation.phase == .rest),
-                                    send: send, isCard: true, act: act, width: slot, network: network, onQueue: onQueue
-                                )
+                        .transition(.scale(scale: 0.78).combined(with: .opacity))
+                }
+                DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: true)
+                    .frame(width: slot, height: Metrics.tapTarget)
+                if showsTrailing {
+                    ZStack {
+                        if hasStop, let stop {
+                            StopKey(stop: stop, isCard: true)
                                 .transition(.scale(scale: 0.78).combined(with: .opacity))
-                            }
+                        } else if showsSparkle, let sparkle {
+                            SparkleKey(sparkle: sparkle)
+                                .transition(.scale(scale: 0.78).combined(with: .opacity))
+                        } else if let send {
+                            // Off while a run's words are written: they land first.
+                            SendKey(
+                                dictation: dictation,
+                                isLit: isRunning || (hasWords && dictation.phase == .rest),
+                                send: send, isCard: true, act: act, width: slot, network: network, onQueue: onQueue
+                            )
+                            .transition(.scale(scale: 0.78).combined(with: .opacity))
                         }
-                        .frame(width: slot, height: Metrics.tapTarget)
-                        .glassEffectID("trailing", in: glassMorph)
-                        .transition(.scale(scale: 0.72).combined(with: .opacity))
                     }
+                    .frame(width: slot, height: Metrics.tapTarget)
+                    .transition(.scale(scale: 0.78).combined(with: .opacity))
                 }
             }
             .motion(Motion.keyboard, value: showsTrailing)
@@ -76,18 +73,16 @@ struct DictationKeys: View {
             .motion(Motion.keyboard, value: showsSparkle)
             .motion(Motion.keyboard, value: isActiveDictation)
         } else {
-            GlassEffectContainer(spacing: gap) {
-                HStack(spacing: gap) {
-                    DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: false)
-                    if let stop, dictation.phase == .rest {
-                        StopKey(stop: stop, isCard: false)
-                    } else if let send {
-                        SendKey(
-                            dictation: dictation,
-                            isLit: isRunning || (hasWords && dictation.phase == .rest),
-                            send: send, isCard: false
-                        )
-                    }
+            HStack(spacing: gap) {
+                DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: false)
+                if let stop, dictation.phase == .rest {
+                    StopKey(stop: stop, isCard: false)
+                } else if let send {
+                    SendKey(
+                        dictation: dictation,
+                        isLit: isRunning || (hasWords && dictation.phase == .rest),
+                        send: send, isCard: false
+                    )
                 }
             }
         }
@@ -98,7 +93,7 @@ struct DictationKeys: View {
     }
 
     private var showsSend: Bool {
-        hasWords || isActiveDictation || dictation.isSending
+        hasWords || hasAttachments || isActiveDictation || dictation.isSending
     }
     private var isRunning: Bool { dictation.phase == .starting || dictation.phase == .listening }
 }

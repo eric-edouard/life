@@ -59,6 +59,8 @@ struct AskComposer<Plus: View>: View {
     var startsTalking: Binding<Bool> = .constant(false)
     /// Shared dictation owner (e.g. Life's root + pushed Matter pages); nil keeps a private per-field run (chats).
     var heldRun: FieldDictationRun?
+    /// True while attachments are present in the tray (even while uploading) so Send stays mounted in place.
+    var hasAttachments = false
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -208,7 +210,8 @@ struct AskComposer<Plus: View>: View {
                                             text = ""
                                             run.clearDictated()
                                         }
-                                    } : nil
+                                    } : nil,
+                                hasAttachments: hasAttachments
                             )
                         }
                         .transition(.opacity)
