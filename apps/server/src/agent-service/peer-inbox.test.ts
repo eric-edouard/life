@@ -203,7 +203,7 @@ describe("peer-inbox & peer-tools", () => {
         agent: peerAgentRow.id,
         can: agentToolCapabilitiesOf(peerAgentRow),
         isHisPhone: false,
-        reader: "agent",
+        reader: { id: peerAgentRow.id, kind: "agent" },
         report: () => undefined,
         server: { mode: "registered-agent-tools" },
       };
