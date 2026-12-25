@@ -3425,11 +3425,11 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-access-page](#ask-access-page) | v3 | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-admin-page](#ask-admin-page) | v1 | An agent opens the `admin` need's page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [ask-pages](#ask-pages) | v10 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
+| [ask-pages](#ask-pages) | v11 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-push-page](#ask-push-page) | v2 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-sign-in-page](#ask-sign-in-page) | v2 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [ask-visual-backfill](#ask-visual-backfill) | v1 | On host startup and watcher ticks for open agent requests without a visual (`backfillOpenAskVisuals`, `memory/owner-requests/ask-visual-backfill.ts`). |
+| [ask-visual-backfill](#ask-visual-backfill) | v2 | On host startup and watcher ticks for open agent requests without a visual (`backfillOpenAskVisuals`, `memory/owner-requests/ask-visual-backfill.ts`). |
 | [event-revision-asked](#event-revision-asked) | v3 | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
 | [owner-request-rules](#owner-request-rules) | v7 | Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch("ask/owner_request")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`). |
 | [owner-request-self-check](#owner-request-self-check) | v2 | First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`). |
@@ -3498,12 +3498,12 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 | | |
 |---|---|
-| File | [prompts/ask-pages.v10.md](../prompts/ask-pages.v10.md), v10 |
+| File | [prompts/ask-pages.v11.md](../prompts/ask-pages.v11.md), v11 |
 | Used when | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
-| Shown | One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`. |
+| Shown | One page for each heading: `draft`, `options`, `payment`, `plan`, `visual`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`. |
 | Parts | none |
 | Params | `{{answerIcons}}`, `{{lifeActIcons}}`, `{{owner}}`, `{{recipientRule}}` |
 
@@ -3523,8 +3523,8 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 `plan`, what happens after {{owner}}'s yes, on any card that presents one, never a numbered list in `context`: its steps in order, 1 to 12, each `{text, by, when?, channel?}`: `text` one line; `by` `agent` (you do it) or `owner` ({{owner}} does); `when` the muted second line (`"once Kit answers, by Thu"`); `channel` its icon, a source (`whatsapp`, `imessage`, `mail`, `phone`, as a draft's `channel`) or `payment`, `place`, `file`. `gathered` `{text}`, one line on what the plan rests on (`"From Kit's quote and two others"`), which opens the `context` (still required: what you found, as a few bullets, never the steps again); `gathered` goes only with `plan`. A plan never asks leave to read, research or draft: do those without a card.
 
 ## visual
-`visual`, optional `{html, fallback, title?, refs?}` rendered in Life's isolated offline WebKit sandbox in place of dense `context` prose so {{owner}} can understand the situation and decide in 5 seconds.
-- **Restraint rule:** omit `visual` on simple one-sentence asks (a quick confirmation, a straightforward yes/no). Use `visual` whenever metrics, quote diffs, audit flags, timelines, checklists, or multi-message excerpts would otherwise become a wall of prose.
+`visual`, optional `{html, fallback, title?, refs?}`, a drawing rendered in Life's isolated offline WebKit sandbox. It replaces your `context` on the card: your words, reasons and links disappear behind it.
+- **It must earn its place.** `context` is Markdown the card already draws well (headings, bold, lists, tables, quotes with their source, tappable links), and well-written Markdown is the right answer for most cards. Draw when seeing shows what reading makes {{owner}} work out (options weighed on several points, times that fit or clash, amounts that add up or fall short, a before and after, a place or a layout), or when the subject has a natural shape that is a pleasure to look at, like a trip with its flights and nights. The same facts put in tiles, boxes or label and value rows are not a reason, however many numbers there are.
 - **Separation of powers:** never duplicate `draft` wording or draw fake decision buttons inside `html` — the exact draft, recipient warning, sign-in/payment needs, and native answer buttons stay in Life's SwiftUI controls below/beside your visual.
 - **HTML contract:** fragment-only HTML/CSS/SVG/local-JS (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs or network calls, no endless animations or timers). Phone-first (`340–390pt`), zero borders/shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
 - **Links & fallback:** list every tappable `life:<ref>` used in `<a href="life:...">` inside `refs` (max 20, every ref must open via `fetch`). Always supply a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) and keep `context` populated as the record's plain-text summary.
@@ -3598,9 +3598,9 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 
 | | |
 |---|---|
-| File | [prompts/ask-visual-backfill.v1.md](../prompts/ask-visual-backfill.v1.md), v1 |
+| File | [prompts/ask-visual-backfill.v2.md](../prompts/ask-visual-backfill.v2.md), v2 |
 | Used when | On host startup and watcher ticks for open agent requests without a visual (`backfillOpenAskVisuals`, `memory/owner-requests/ask-visual-backfill.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-visual-backfill: ask-visual-backfill-simple-yes-no-null, ask-visual-backfill-quote-diff-visual; 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-visual-backfill: 5/5 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/ask-visual-cache.ts](../apps/server/src/memory/owner-requests/ask-visual-cache.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open request's `title`, `question`, `context`, `options`, `needs`, `hasDraft`, `draftTo`, `matter`, `subject`, and `allowedRefs`. |
@@ -3610,16 +3610,17 @@ A payment {{owner}} makes (a transfer, a bill paid online): `needs` with the `ac
 <details><summary>Full text</summary>
 
 ````md
-You design a compact, calm HTML visual card for one pending request waiting on {{owner}} in Life's iPhone app so {{owner}} can understand the situation and decide in 5 seconds.
+An agent wrote a request waiting on {{owner}} in Life's iPhone app. Its `context` is Markdown, which the card already draws well: headings, bold, lists, tables, quotes with their source, tappable links. You decide whether a drawing would serve {{owner}} better, and only then make it.
 
-Return JSON only: `{"visual": {"html": "...", "fallback": "...", "title": "...", "refs": ["life:..."]}}` or `{"visual": null}`.
+Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": "...", "title": "...", "refs": ["life:..."]}}`.
 
-Rules:
-- **Restraint:** Return `{"visual": null}` when the request is already short and obvious in 1–2 plain sentences (a quick confirmation, a simple yes/no, or a single short question). Return a visual whenever numbers, counts, quote diffs, audit flags, checklists, timelines, or multi-message context would otherwise read as a wall of prose.
-- **Separation of powers:** Never duplicate the outgoing `draft` text or draw fake decision buttons inside `html`. The exact draft, recipient warning, sign-in/payment needs, and native answer buttons are drawn separately by Life.
-- **No invented facts or refs:** Use only facts present in the input. Every `<a href="life:...">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs or refs.
-- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
-- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing the key facts for {{owner}}.
+- **The drawing must earn its place.** It replaces the `context`: the agent's words, reasons and links disappear behind it. Draw when seeing shows what reading makes {{owner}} work out: options weighed on several points, times that fit or clash, amounts that add up or fall short, a change from one state to another, a place or a layout. Draw too when the subject has a natural shape that is a pleasure to look at, like a trip with its flights and nights. Otherwise return `null`: the same facts put in tiles, boxes or label and value rows only make {{owner}} read them in pieces, however many numbers, statuses or steps there are.
+- **Reasoning, a message to read, words to say on a call and instructions to follow are text.**
+- **Lose nothing that matters.** Keep every fact, doubt and catch {{owner}} needs to decide. Speak to {{owner}} as "you", as the `context` does; its "I" is the agent, never {{owner}}. Use only facts in the input.
+- **Life draws the rest.** Never repeat the title, the question, the `draft`, the payment or sign-in needs, or the answers as buttons.
+- **Links:** every `<a href="life:...">` in `html` comes from `allowedRefs` and is listed in `refs`.
+- **HTML:** a fragment of HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
+- **Fallback:** a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) with the key facts for {{owner}}.
 ````
 
 </details>

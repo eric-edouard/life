@@ -314,6 +314,77 @@
             "includes": "Harbor Craft"
           }
         ]
+      },
+      {
+        "id": "ask-visual-backfill-status-numbers-null",
+        "input": {
+          "title": "Pilot sign-off",
+          "question": "Send Robin when the pilot counts as complete?",
+          "context": "Robin asked yesterday when the pilot is complete, still unanswered. Live today: 0 errors, but 0 orders counted yet because both test orders came from unlinked shops, 14 of 40 shops are still unlinked (Noor silent since 3 May) and no stock file has arrived. The 2 May launch message didn't mention the EUR 900 invoice; I kept it out of this reply.",
+          "options": ["Send", "Don't send"],
+          "needs": [],
+          "hasDraft": true,
+          "draftTo": "person:robin",
+          "matter": null,
+          "subject": null,
+          "allowedRefs": []
+        },
+        "checks": [
+          {
+            "path": "visual",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "ask-visual-backfill-call-script-null",
+        "input": {
+          "title": "Library card renewal",
+          "question": "Can you call the library on Monday about Sam's card?",
+          "context": "**The online slots are gone.** The first free one is 20 June, and Sam leaves on 8 June. My earlier pick, Wednesday 30, also clashed with the 9:30 dentist.\n\nYou can say:\n\n> Hello, I'm calling with Sam, file 4471. Where does the renewal stand? Is a document missing?\n\nTell me what they say and I'll prepare whatever they need.",
+          "options": ["I called", "Drop it"],
+          "needs": ["call"],
+          "hasDraft": false,
+          "draftTo": null,
+          "matter": null,
+          "subject": null,
+          "allowedRefs": []
+        },
+        "checks": [
+          {
+            "path": "visual",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "ask-visual-backfill-trip-drawn",
+        "input": {
+          "title": "Lisbon trip with Kit",
+          "question": "Send Robin these flights and the hotel to book?",
+          "context": "Checked against your Oslo flight on 10 May at 18:35:\n\n- **You, EUR 329:** Berlin to Lisbon via Madrid. Sunday 3 May, 06:05 to 11:05. Back Friday 8 May, 18:25 to 22:35.\n- **Kit, EUR 193:** Paris to Lisbon direct. Sunday 3 May, 13:00 to 14:45. Back Friday 8 May, 21:35 to 23:25.\n- **Hotel Miradouro**, twin room: EUR 451 for five nights, 3 to 8 May, free cancellation until 1 May.\n\n**The catch:** your connection on the way back is only 50 minutes.",
+          "options": ["Send", "Later flight", "Drop it"],
+          "needs": [],
+          "hasDraft": true,
+          "draftTo": "person:robin",
+          "matter": null,
+          "subject": null,
+          "allowedRefs": []
+        },
+        "checks": [
+          {
+            "path": "visual.html",
+            "includes": "Kit"
+          },
+          {
+            "path": "visual.html",
+            "includes": "Miradouro"
+          },
+          {
+            "path": "visual.html",
+            "includes": "50"
+          }
+        ]
       }
     ]
   },
