@@ -77,8 +77,10 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
         surface,
         action,
         attempt,
-        ...(prevSurface ? { prevSurface } : {}),
-        platform: process.platform === "win32" ? "windows" : "macos",
+        ...(prevSurface !== undefined && prevSurface !== ""
+          ? { prevSurface }
+          : {}),
+        platform: hostPlatform.resticPlatform === "win32" ? "windows" : "macos",
       });
       if (!parsed.success) {
         return printJson("invalid");
@@ -136,7 +138,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
           sub.outputHelp({ error: true });
           return 2;
         }
-        if (opts.setup) {
+        if (opts.setup === true) {
           if (changes.some((change) => !SETUP_SETTINGS.has(change.key))) {
             throw new Error(
               "Not done: --setup may change only setup settings."
@@ -146,7 +148,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
             await changeSetting(changes, "setup", "setup", { by: "tap" })
           );
         }
-        if (!opts.said) {
+        if (opts.said === undefined || opts.said === "") {
           sub.outputHelp({ error: true });
           return 2;
         }
@@ -155,7 +157,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
             changes,
             opts.said,
             "terminal",
-            opts.yes ? { by: "yes-flag" } : undefined
+            opts.yes === true ? { by: "yes-flag" } : undefined
           )
         );
       }),
@@ -172,7 +174,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
             [{ key, value: null }],
             opts.said,
             "terminal",
-            opts.yes ? { by: "yes-flag" } : undefined
+            opts.yes === true ? { by: "yes-flag" } : undefined
           )
         )
       ),
