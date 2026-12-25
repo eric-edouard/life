@@ -373,18 +373,19 @@ export const readStepObservationRefs = async <S extends Observation>(
   return [...refs, ...all.flatMap((o) => [o.id, o.unit])];
 };
 
-/** Step observations with source siblings, external superseding timestamps via `readObservationsByIds`, and step episodes. */
-export const readStepBookInputs = async <S extends Observation>(
-  refs: readonly string[],
+const ACTIONABLE_OBS_SQL = "type in ('promise', 'to_do', 'waiting_on_someone')";
+
+const finishStepBookInputs = async <S extends Observation>(
+  now: Awaited<ReturnType<typeof readHydratedObservations<S>>>,
+  unitIds: readonly string[],
   people: PeopleReads<S>,
-  indexPath = INDEX
+  indexPath: string
 ): Promise<{
   episodes: Episode[];
-  now: Awaited<ReturnType<typeof readStepObservations<S>>> & {
+  now: Awaited<ReturnType<typeof readHydratedObservations<S>>> & {
     extraAtById: Map<string, string>;
   };
 }> => {
-  const now = await readStepObservations(refs, people, indexPath);
   const loadedIds = new Set(now.observations.map((o) => o.id));
   const external = [...now.statusInputs.retired.values()]
     .filter((r) => r.by !== r.observation)
@@ -401,7 +402,7 @@ export const readStepBookInputs = async <S extends Observation>(
       : undefined;
   return {
     episodes: readEpisodesForUnits(
-      { extraIds: epIds, unitIds: refs },
+      { extraIds: epIds, unitIds },
       people.corrections,
       indexPath
     ),
@@ -413,6 +414,95 @@ export const readStepBookInputs = async <S extends Observation>(
     },
   };
 };
+
+/** Step observations with source siblings, external superseding timestamps via `readObservationsByIds`, and step episodes. */
+export const readStepBookInputs = async <S extends Observation>(
+  refs: readonly string[],
+  people: PeopleReads<S>,
+  indexPath = INDEX
+) =>
+  finishStepBookInputs(
+    await readStepObservations(refs, people, indexPath),
+    refs,
+    people,
+    indexPath
+  );
+
+/** Indexed matter-records inputs (C2): step refs, actionable owner-step observations, recent observations since `recentFromDay`, their source siblings, external superseding timestamps, and step episodes. */
+export const readMatterRecordInputs = async <S extends Observation>(
+  query: { recentFromDay: string; stepRefs: readonly string[] },
+  people: PeopleReads<S>,
+  indexPath = INDEX
+) => {
+  const now = await readHydratedObservations(
+    people,
+    indexPath,
+    (db, collect) => {
+      if (query.stepRefs.length > 0) {
+        const keys = JSON.stringify(query.stepRefs);
+        collect(
+          readObservationRows(
+            db,
+            `source_ref in (
+              select source_ref from observation_lines where id ${IN}
+              union select source_ref from observation_lines where unit ${IN}
+            )`,
+            keys,
+            keys
+          )
+        );
+      }
+      collect(
+        readObservationRows(
+          db,
+          `source_ref in (select source_ref from observation_lines where ${ACTIONABLE_OBS_SQL})`
+        )
+      );
+      collect(
+        readObservationRows(
+          db,
+          "source_ref in (select source_ref from observation_lines where date >= ?)",
+          query.recentFromDay
+        )
+      );
+    }
+  );
+  return finishStepBookInputs(now, query.stepRefs, people, indexPath);
+};
+
+/** Observations matching explicit `ids` or canonicalized `subjects`, with `source_ref` siblings for re-read succession (for `owner-request-poll-slices.ts`, C2). */
+export function readObservationsForIdsAndSubjects<S extends Observation>(
+  query: { ids: readonly string[]; subjects: readonly string[] },
+  people: PeopleReads<S>,
+  indexPath = INDEX
+) {
+  if (query.ids.length === 0 && query.subjects.length === 0) {
+    return emptyHydratedObservations(people, indexPath);
+  }
+  return readHydratedObservations(people, indexPath, (db, collect) => {
+    if (query.ids.length > 0) {
+      collect(
+        readObservationRows(
+          db,
+          `source_ref in (select source_ref from observation_lines where id ${IN})`,
+          JSON.stringify(query.ids)
+        )
+      );
+    }
+    if (query.subjects.length > 0) {
+      const raw = rawSubjectsFor(db, people, query.subjects);
+      if (raw.length > 0) {
+        collect(
+          readObservationRows(
+            db,
+            `source_ref in (select source_ref from observation_lines where id in (select obs_id from obs_subjects_raw where subject ${IN}))`,
+            JSON.stringify(raw)
+          )
+        );
+      }
+    }
+  });
+}
 
 /** Observations by `ids` as `observationsNow(people)` shows them filtered to those ids, in its shape (C2). */
 export function readObservationsByIds<S extends Observation>(

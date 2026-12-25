@@ -1,4 +1,4 @@
-export const MEMORY_STORE_VERSION = 7;
+export const MEMORY_STORE_VERSION = 8;
 
 const FTS = "tokenize = 'unicode61 remove_diacritics 2'";
 
@@ -49,6 +49,7 @@ create table observation_lines (
   date text not null,
   at text not null,
   channel text not null,
+  type text not null,
   source_ref text not null,
   importance integer not null,
   when_day text,
@@ -62,6 +63,7 @@ create index idx_obs_lines_date on observation_lines (date);
 create index idx_obs_lines_when on observation_lines (when_day) where when_day is not null;
 create index idx_obs_lines_source_ref on observation_lines (source_ref);
 create index idx_obs_lines_importance on observation_lines (importance);
+create index idx_obs_lines_type on observation_lines (type);
 create table obs_subjects_raw (
   obs_id text not null,
   subject text not null,
