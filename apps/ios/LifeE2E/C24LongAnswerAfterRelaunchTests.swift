@@ -5,9 +5,10 @@ import XCTest
 @MainActor internal final class C24LongAnswerAfterRelaunchTests: FlowTest {
     func testSessionPillStaysLevelWhileReadingHistory() {
         relaunchAllAnswered()
+        // Both tabs are on the screen's row, each with its own two buttons: Life's come first.
         let pill = app.buttons["thread.sessionPill"]
-        let settings = app.buttons["thread.settings"]
-        let pendant = app.buttons["Pendant, not recording"]
+        let settings = app.buttons["thread.settings"].firstMatch
+        let pendant = app.buttons["Pendant, not recording"].firstMatch
         appears(pill, "session model")
         appears(settings, "settings")
         comesToRest(pill)

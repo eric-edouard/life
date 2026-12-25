@@ -1,0 +1,80 @@
+import XCTest
+
+/// PH1: the thread's header is one level row, and a page opened from its buttons shows its own once its zoom has ended.
+@MainActor internal final class PH1PhoneHeaderTests: FlowTest {
+    /// Longer than a page's zoom: what it hides stays hidden after it.
+    private static let zoomEnds: TimeInterval = 2
+    /// A cream mark on the dark bar is about 250, the bar alone under 60.
+    private static let drawnMark: UInt8 = 150
+
+    private var gear: XCUIElement { app.buttons["thread.settings"].firstMatch }
+    private var pageGear: XCUIElement { app.buttons["pendant.settings"].firstMatch }
+
+    private func open() {
+        launch("H1", extraArguments: ["-fakePendant", "bluetoothOff", "-appearance", "Dark"])
+        appears(gear, "Settings")
+        appears(app.buttons[AID.sessionPill], "the session pill")
+        Thread.sleep(forTimeInterval: Self.zoomEnds)
+    }
+
+    internal func testThePillIsLevelWithTheTopButtons() throws {
+        open()
+        try XCTSkipIf(XCUIDevice.shared.hinge != nil, "the Duo's pill has a place of its own")
+        XCTAssertEqual(app.buttons[AID.sessionPill].frame.midY, gear.frame.midY, accuracy: 1)
+    }
+
+    internal func testPagesFromTheTopButtonsShowTheirOwn() { opensEachPageAndComesBack(tapsPendantGear: true) }
+
+    /// Unfolded and upright, the Duo draws the top buttons above the safe area, where no touch reached them. The Pendant's
+    /// gear is left alone: it stands in the corner where the simulator's tap opens Control Center.
+    internal func testTheTopButtonsAnswerOnTheDuoUnfoldedUpright() throws {
+        guard let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("only the Duo unfolds") }
+        addTeardownBlock { @MainActor in
+            XCUIDevice.shared.orientation = .portrait
+            hinge.angle = 0
+        }
+        hinge.angle = .pi
+        XCUIDevice.shared.orientation = .landscapeLeft
+        opensEachPageAndComesBack(tapsPendantGear: false)
+    }
+
+    private func opensEachPageAndComesBack(tapsPendantGear: Bool) {
+        open()
+        tapAndRest(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pendant, ")).firstMatch)
+        isDrawn(back, "the Pendant's Back")
+        isDrawn(pageGear, "the Pendant's gear")
+        if tapsPendantGear {
+            tapAndRest(pageGear)
+            isDrawn(back, "Back to the Pendant")
+            tapAndRest(back)
+            isDrawn(back, "the Pendant's Back, come back to")
+            isDrawn(pageGear, "the Pendant's gear, come back to")
+        }
+        tapAndRest(back)
+        isDrawn(gear, "the thread's gear")
+        tapAndRest(gear)
+        isDrawn(back, "Settings' Back")
+        tapAndRest(back)
+        isDrawn(gear, "the thread's gear again")
+    }
+
+    private func tapAndRest(_ button: XCUIElement) {
+        button.tap()
+        Thread.sleep(forTimeInterval: Self.zoomEnds)
+    }
+
+    /// The tree calls a button hittable while the system draws nothing in its place: only its pixels tell.
+    private func isDrawn(_ button: XCUIElement, _ what: String) {
+        guard button.exists, let image = button.screenshot().image.cgImage else {
+            XCTFail("\(what) is missing")
+            return
+        }
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height)
+        CGContext(
+            data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        )?
+        .draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        XCTAssertGreaterThan(pixels.max() ?? 0, Self.drawnMark, "\(what) is not drawn")
+    }
+}

@@ -17,6 +17,7 @@ struct MainSessionPillHost: ViewModifier {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.windowSizeClass) private var windowSizeClass
     @State private var containerFrame: CGRect = .zero
     @State private var safeAreaTop: CGFloat = 0
 
@@ -82,15 +83,20 @@ struct MainSessionPillHost: ViewModifier {
         let safeFloor = max(0, safeAreaTop)
         // A rail has no top buttons: rest cleanly below the top safe area.
         guard let settingsCenterY, containerFrame.height > 0 else { return safeFloor + Self.railTop }
-        // Vertically centered with the Settings gear (and Pendant on Duo unfolded portrait).
-        let aligned = settingsCenterY - containerFrame.minY - Metrics.tapTarget / 2
-        return max(safeFloor, aligned)
+        let gearY = settingsCenterY - containerFrame.minY
+        // The unfolded Duo keeps the place it has (the owner, 25 Dec 2026).
+        if windowSizeClass == .regular { return max(safeFloor, gearY - Metrics.tapTarget / 2) }
+        // Vertically centered with the Settings gear. The tab already starts under the safe area: counted once.
+        return max(safeFloor - containerFrame.minY, gearY - MainSessionPill.height / 2)
     }
 }
 
 /// Approved A: one continuous Liquid Glass pill centered in the native header that grows in place from top center,
 /// enclosing the centered model row at top and the context meter, cache status and "Change model" action below.
 struct MainSessionPill: View {
+    /// Collapsed, as drawn: less than the room it is laid out in.
+    static let height = Metrics.tapTarget - Metrics.Spacing.s
+
     @Binding var isExpanded: Bool
     let collapsedMaxWidth: CGFloat
     let expandedWidth: CGFloat
@@ -141,7 +147,7 @@ struct MainSessionPill: View {
             } label: {
                 headerRow(model)
                     .frame(maxWidth: isExpanded ? .infinity : nil)
-                    .frame(minHeight: Metrics.tapTarget - Metrics.Spacing.s)
+                    .frame(minHeight: Self.height)
                     .padding(.horizontal, isExpanded ? Metrics.Spacing.l : Metrics.Spacing.m)
                     .contentShape(.rect)
             }

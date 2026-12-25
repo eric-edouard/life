@@ -73,26 +73,32 @@ const blocksOf = (source: string, opener: RegExp) =>
   });
 
 // The system finds no zoom source in either: the page grew from the middle of the screen, not out of the button
-// (Life's top icons and the Pendant's gear, 23 Dec 2026). In a toolbar, the source goes on the item.
-test("no zoom source sits in a glass container or inside a toolbar item", () => {
-  const holders =
-    /\b(?:GlassEffectContainer|ToolbarItem)\b(?:\([^{}]*\))?\s*\{/g;
+// (Life's top icons and the Pendant's gear, 23 Dec 2026). On the toolbar item itself it is found, and kept hidden while
+// its page is up, with the Back or gear that takes the item's place (25 Dec 2026): `BarZoomSources` stands behind it.
+test("no zoom source sits in a glass container or on or in a toolbar item", () => {
+  const holders = /\bGlassEffectContainer\b(?:\([^{}]*\))?\s*\{/g;
   const source = /\.(?:pageZoomSource|matchedTransitionSource)\(/;
-  const bad =
-    "GlassEffectContainer(spacing: 4) { Row { Disc() }.pageZoomSource(id) }";
-  const good =
-    "ToolbarItem(placement: .a) { Disc() }.matchedTransitionSource(id: id, in: zoom)";
-  expect(blocksOf(bad, holders).some((block) => source.test(block))).toBe(true);
-  expect(blocksOf(good, holders).some((block) => source.test(block))).toBe(
-    false
-  );
-  expect(
-    files.filter((file) =>
-      blocksOf(code(file).join("\n"), holders).some((block) =>
-        source.test(block)
-      )
-    )
-  ).toEqual([]);
+  const inBar = /\bToolbarItem\b(?:\([^{}]*\))?\s*\{/g;
+  const onItem = (text: string) =>
+    /\bToolbarItem\(/.test(text) && /\.matchedTransitionSource\(/.test(text);
+  const isInside = (text: string) =>
+    [...blocksOf(text, holders), ...blocksOf(text, inBar)].some((block) =>
+      source.test(block)
+    );
+  for (const bad of [
+    "GlassEffectContainer(spacing: 4) { Row { Disc() }.pageZoomSource(id) }",
+    "ToolbarItem(placement: .a) { Disc().pageZoomSource(id) }",
+    "ToolbarItem(placement: .a) { Disc() }.matchedTransitionSource(id: id, in: zoom)",
+  ]) {
+    expect(isInside(bad) || onItem(bad)).toBe(true);
+  }
+  const good = "ToolbarItem(placement: .a) { Disc().zoomPlace(id) }";
+  expect(isInside(good) || onItem(good)).toBe(false);
+  expect(files.filter((file) => isInside(code(file).join("\n")))).toEqual([]);
+  // By file, since an item may stand in a variable. `PageShell` alone has both: it defines `pageZoomSource`.
+  expect(files.filter((file) => onItem(code(file).join("\n")))).toEqual([
+    "DesignSystem/PageShell.swift",
+  ]);
 });
 
 test("only OutsideThread presents anything over the thread", () => {

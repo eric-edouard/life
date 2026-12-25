@@ -28,6 +28,7 @@ struct PendantScreen: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.pageZoom) private var pageZoom
+    @Environment(\.pageID) private var pageID
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// The recovery button tapped last, and what came of it (`RowState.tap`).
     @State private var recovering: Recovery?
@@ -35,6 +36,7 @@ struct PendantScreen: View {
     /// The row he reads at the top of the page, which stays put when new speech lands above it.
     @State private var readRow: String?
     @State private var zoomScope: UUID = .init()
+    @State private var barPlaces = BarButtonPlaces()
 
     var body: some View {
         TimelineView(.explicit(capture.boundaries(after: .now))) { timeline in
@@ -70,32 +72,26 @@ struct PendantScreen: View {
             .background(Palette.bg)
         }
         .background(Palette.bg.ignoresSafeArea())
+        .overlay { if let pageZoom { BarZoomSources(places: barPlaces, zoom: pageZoom) } }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // On the item: the system finds no zoom source inside one.
-            if let pageZoom {
-                settingsItem
-                    .matchedTransitionSource(id: zoomID(zoomScope, "settings"), in: pageZoom)
-                    .prefersVerticalRail()
-            } else {
-                settingsItem.prefersVerticalRail()
-            }
+            ToolbarItem(placement: .topBarTrailing) { settingsButton }.prefersVerticalRail()
         }
         .accessibilityIdentifier("pendant.sheet")
     }
 
-    private var settingsItem: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                door?.open(.settings(nil), zoom: .from(zoomID(zoomScope, "settings")))
-            } label: {
-                Glyph(.settings, size: 24)
-                    .foregroundStyle(Palette.fg)
-                    .contentShape(.circle)
-            }
-            .accessibilityLabel(GlanceCopy.settings)
-            .accessibilityIdentifier("pendant.settings")
+    private var settingsButton: some View {
+        let id = zoomID(zoomScope, "settings")
+        return Button {
+            door?.open(.settings(nil), zoom: .from(id))
+        } label: {
+            Glyph(.settings, size: 24)
+                .foregroundStyle(Palette.fg)
+                .contentShape(.circle)
         }
+        .accessibilityLabel(GlanceCopy.settings)
+        .accessibilityIdentifier("pendant.settings")
+        .zoomPlace(id, in: barPlaces) { pageID.map { door?.isFrontLayer($0.uuidString) == true } ?? true }
     }
 
     // MARK: Status
