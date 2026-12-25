@@ -313,6 +313,7 @@ final class LifeStore {
                 case .failure(let error): .failed(error)
                 }
             self?.recordConnection(event, asked: asked)
+            self?.noteReadLatency(event, surface: "chat_list", asked: asked)
         }
         messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
         messaging.showsHiddenInLife = { [weak self] in self?.showsHiddenInLife == true }
@@ -345,6 +346,7 @@ final class LifeStore {
     func noteReach() {
         reachability.noteReach()
         thread.reach = !isOutOfReach ? .here : isOffline ? .offline : .computerNotAnswering
+        reportNetworkState(!isOutOfReach ? "online" : isOffline ? "offline" : "host_unreachable")
     }
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
     var isOffline: Bool { reachability.isOffline }
@@ -769,6 +771,7 @@ final class LifeStore {
     ) async -> ReadOutcome {
         await store.read(key: key, now: now, fetch: fetch, keep: keep) { [self] event, asked in
             recordConnection(event, asked: asked)
+            noteReadLatency(event, asked: asked)
             if case .succeeded(let value, _) = event {
                 received(value)
                 let pictures = parties.remember(value.parties, at: asked, pairing: parties.generation.current)
@@ -807,6 +810,7 @@ final class LifeStore {
     ) async -> ReadOutcome {
         await store.read(key: key, now: now, parse: parse, fetch: fetch, keep: keep) { [self] event, asked in
             recordConnection(event, asked: asked)
+            noteReadLatency(event, asked: asked)
             if case .succeeded(let value, _) = event {
                 parties.remember(value.parties, at: asked, pairing: parties.generation.current)
                 if let view = value as? SettingsView {
@@ -849,6 +853,39 @@ final class LifeStore {
             noteReach()
         }
         tellAskOutOfReach(triedAt: reachability.lastAsked)
+    }
+
+    private func noteReadLatency<Value: Sendable>(
+        _ event: ReadState<Value>.Event, surface: String? = nil, asked: Date
+    ) {
+        let outcome: String
+        switch event {
+        case .succeeded: outcome = "ok"
+        case .failed(.timedOut): outcome = "timeout"
+        case .failed(.cancelled), .started: return
+        case .failed: outcome = "error"
+        }
+        reportReadLatency(
+            surface: surface ?? Self.readSurface(for: Value.self),
+            durationSeconds: now().timeIntervalSince(asked),
+            outcome: outcome)
+    }
+
+    private static func readSurface<Value>(for _: Value.Type) -> String {
+        if Value.self == ThreadRead.self { return "ask_life" }
+        if Value.self == SettingsView.self || Value.self == IntegrationList.self
+            || Value.self == InstructionsView.self || Value.self == RegisteredAgents.self
+            || Value.self == ConnectedLives.self
+        {
+            return "settings"
+        }
+        if Value.self == Matter.self { return "matter" }
+        if Value.self == PersonNow.self || Value.self == ReachPage.self || Value.self == PeopleList.self {
+            return "person"
+        }
+        if Value.self == AgentWorkNow.self { return "activity" }
+        if Value.self == ComputerLoad.self || Value.self == ScreenToday.self { return "computer_screen" }
+        return "other"
     }
 
     /// The post of the "Hey Life" wake at `start` failed: with Life out of reach already, it still is. As for a read

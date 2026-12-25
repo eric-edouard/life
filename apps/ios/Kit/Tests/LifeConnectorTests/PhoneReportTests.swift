@@ -96,3 +96,122 @@ import Testing
     tracker.clear("updates")
     #expect(tracker.record("updates", action: "retry").attempt == 1)
 }
+
+@Test func usageTelemetryBucketsMatchServerBoundaries() {
+    #expect(PhoneReport.durationBucket(seconds: -1) == "<2s")
+    #expect(PhoneReport.durationBucket(seconds: .nan) == "<2s")
+    #expect(PhoneReport.durationBucket(seconds: 0) == "<2s")
+    #expect(PhoneReport.durationBucket(seconds: 1.99) == "<2s")
+    #expect(PhoneReport.durationBucket(seconds: 2) == "2-10s")
+    #expect(PhoneReport.durationBucket(seconds: 9.99) == "2-10s")
+    #expect(PhoneReport.durationBucket(seconds: 10) == "10-60s")
+    #expect(PhoneReport.durationBucket(seconds: 59.99) == "10-60s")
+    #expect(PhoneReport.durationBucket(seconds: 60) == "60-300s")
+    #expect(PhoneReport.durationBucket(seconds: 299.99) == "60-300s")
+    #expect(PhoneReport.durationBucket(seconds: 300) == "300s+")
+    #expect(PhoneReport.durationBucket(seconds: 9999) == "300s+")
+
+    #expect(PhoneReport.latencyBucket(ms: -5) == "<100ms")
+    #expect(PhoneReport.latencyBucket(ms: .infinity) == "<100ms")
+    #expect(PhoneReport.latencyBucket(ms: 0) == "<100ms")
+    #expect(PhoneReport.latencyBucket(ms: 99.9) == "<100ms")
+    #expect(PhoneReport.latencyBucket(ms: 100) == "100-500ms")
+    #expect(PhoneReport.latencyBucket(ms: 499.9) == "100-500ms")
+    #expect(PhoneReport.latencyBucket(ms: 500) == "0.5-2s")
+    #expect(PhoneReport.latencyBucket(ms: 1999.9) == "0.5-2s")
+    #expect(PhoneReport.latencyBucket(ms: 2000) == "2-10s")
+    #expect(PhoneReport.latencyBucket(ms: 9999.9) == "2-10s")
+    #expect(PhoneReport.latencyBucket(ms: 10000) == "10s+")
+}
+
+@Test func usageTelemetryBuildersEncodeExactServerSchemaJson() throws {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    let text = { (report: PhoneReport) in try #require(String(bytes: try encoder.encode(report), encoding: .utf8)) }
+
+    #expect(
+        try text(.appSession(startKind: "cold", durationBucket: "10-60s", build: "20261225.2215"))
+            == #"{"durationBucket":"10-60s","event":"app_session","phoneBuild":"20261225.2215","platform":"ios","startKind":"cold"}"#
+    )
+    #expect(
+        try text(.screenDwell(surface: "settings", prevSurface: "ask_life", dwellBucket: "2-10s", build: "bad"))
+            == #"{"dwellBucket":"2-10s","event":"screen_dwell","platform":"ios","prevSurface":"ask_life","surface":"settings"}"#
+    )
+    #expect(
+        try text(.readLatency(surface: "chat_list", bucketMs: "100-500ms", outcome: "ok", build: "20261225.2215"))
+            == #"{"bucketMs":"100-500ms","event":"read_latency","outcome":"ok","phoneBuild":"20261225.2215","platform":"ios","surface":"chat_list"}"#
+    )
+    #expect(
+        try text(.networkStateChanged(state: "online", durationBucket: "60-300s", build: "20261225.2215"))
+            == #"{"durationBucket":"60-300s","event":"network_state_changed","phoneBuild":"20261225.2215","platform":"ios","state":"online"}"#
+    )
+    #expect(
+        try text(.networkStateChanged(state: "offline", durationBucket: nil, build: nil))
+            == #"{"event":"network_state_changed","platform":"ios","state":"offline"}"#
+    )
+    #expect(
+        try text(.permissionState(permission: "notifications", state: "granted", build: "20261225.2215"))
+            == #"{"event":"permission_state","permission":"notifications","phoneBuild":"20261225.2215","platform":"ios","state":"granted"}"#
+    )
+}
+
+@Test @MainActor func usageTrackerTracksSessionsDwellNetworkAndPermissions() throws {
+    let t0 = Date(timeIntervalSince1970: 1_750_000_000)
+    let tracker = PhoneReport.UsageTracker(build: "20261225.2215")
+
+    // Cold then warm session.
+    #expect(tracker.endSession(now: t0) == nil)
+    tracker.beginSession(now: t0)
+    let cold = try #require(tracker.endSession(now: t0.addingTimeInterval(25)))
+    #expect(cold.event == "app_session")
+    #expect(cold.startKind == "cold")
+    #expect(cold.durationBucket == "10-60s")
+    #expect(cold.phoneBuild == "20261225.2215")
+
+    tracker.beginSession(now: t0.addingTimeInterval(30))
+    let warm = try #require(tracker.endSession(now: t0.addingTimeInterval(35)))
+    #expect(warm.startKind == "warm")
+    #expect(warm.durationBucket == "2-10s")
+
+    // Screen dwell on transition and leave.
+    #expect(tracker.enterSurface("ask_life", now: t0) == nil)
+    #expect(tracker.enterSurface("ask_life", now: t0.addingTimeInterval(5)) == nil)
+    let dwell1 = try #require(tracker.enterSurface("chat_list", now: t0.addingTimeInterval(12)))
+    #expect(dwell1.event == "screen_dwell")
+    #expect(dwell1.surface == "ask_life")
+    #expect(dwell1.prevSurface == nil)
+    #expect(dwell1.dwellBucket == "10-60s")
+
+    let dwell2 = try #require(tracker.leaveCurrentSurface(now: t0.addingTimeInterval(15)))
+    #expect(dwell2.surface == "chat_list")
+    #expect(dwell2.prevSurface == "ask_life")
+    #expect(dwell2.dwellBucket == "2-10s")
+
+    // Network transitions: initial seeds baseline, subsequent emit prior state's duration bucket.
+    #expect(tracker.recordNetworkState("online", now: t0) == nil)
+    #expect(tracker.recordNetworkState("online", now: t0.addingTimeInterval(5)) == nil)
+    let off = try #require(tracker.recordNetworkState("offline", now: t0.addingTimeInterval(70)))
+    #expect(off.event == "network_state_changed")
+    #expect(off.state == "offline")
+    #expect(off.durationBucket == "60-300s")
+    let back = try #require(tracker.recordNetworkState("online", now: t0.addingTimeInterval(75)))
+    #expect(back.state == "online")
+    #expect(back.durationBucket == "2-10s")
+
+    // Permission deduplication and granted -> denied => revoked.
+    let granted = try #require(tracker.recordPermission("notifications", state: "granted"))
+    #expect(granted.event == "permission_state")
+    #expect(granted.permission == "notifications")
+    #expect(granted.state == "granted")
+    #expect(tracker.recordPermission("notifications", state: "granted") == nil)
+    let revoked = try #require(tracker.recordPermission("notifications", state: "denied"))
+    #expect(revoked.state == "revoked")
+    #expect(tracker.recordPermission("notifications", state: "denied") == nil)
+
+    // Read latency.
+    let lat = tracker.readLatency(surface: "matter", durationSeconds: 0.75, outcome: "ok")
+    #expect(lat.event == "read_latency")
+    #expect(lat.surface == "matter")
+    #expect(lat.bucketMs == "0.5-2s")
+    #expect(lat.outcome == "ok")
+}

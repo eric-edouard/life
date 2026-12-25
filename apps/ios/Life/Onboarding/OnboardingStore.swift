@@ -26,6 +26,9 @@ final class OnboardingStore {
         self.capture = capture
         self.life = life
         reporter = OnboardingReporter(life: life)
+        permissions.onPermissionState = { [weak life] permission, state in
+            life?.reportPermission(permission, state: state)
+        }
         // A phone set up before its record named the computer takes the one it is paired with.
         if record.isBegun, record.computer == nil, let computer = life.pairedComputer {
             change { $0.computer = computer }

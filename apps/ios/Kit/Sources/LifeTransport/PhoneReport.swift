@@ -21,6 +21,114 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     public var action: String?
     public var attempt: Int?
     public var prevSurface: String?
+    public var startKind: String?
+    public var durationBucket: String?
+    public var dwellBucket: String?
+    public var bucketMs: String?
+    public var outcome: String?
+    public var permission: String?
+
+    /// Tracks in-memory usage telemetry (sessions, screen dwell, network transitions, permission changes).
+    /// Zero PII: only closed enum categories, coarse buckets, and normalized build strings.
+    @MainActor
+    public final class UsageTracker {
+        public static let shared = UsageTracker()
+        private let build: String?
+        private var sessionStartedAt: Date?
+        private var sessionStartKind = "cold"
+        private var hasHadSession = false
+        private var currentSurface: String?
+        private var currentSurfaceAt: Date?
+        private var prevSurface: String?
+        private var networkState: String?
+        private var networkStateAt: Date?
+        private var permissionStates: [String: String] = [:]
+
+        public init(build: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) {
+            self.build = PhoneReport.normalizedBuild(build)
+        }
+
+        public func beginSession(startKind: String? = nil, now: Date = .now) {
+            guard sessionStartedAt == nil else { return }
+            sessionStartedAt = now
+            sessionStartKind = startKind ?? (hasHadSession ? "warm" : "cold")
+            hasHadSession = true
+        }
+
+        public func endSession(now: Date = .now) -> PhoneReport? {
+            guard let started = sessionStartedAt else { return nil }
+            sessionStartedAt = nil
+            return PhoneReport.appSession(
+                startKind: sessionStartKind,
+                durationBucket: PhoneReport.durationBucket(seconds: now.timeIntervalSince(started)),
+                build: build)
+        }
+
+        public func enterSurface(_ surface: String, now: Date = .now) -> PhoneReport? {
+            guard currentSurface != surface else { return nil }
+            let report: PhoneReport? =
+                if let prior = currentSurface, let enteredAt = currentSurfaceAt {
+                    PhoneReport.screenDwell(
+                        surface: prior,
+                        prevSurface: prevSurface,
+                        dwellBucket: PhoneReport.durationBucket(seconds: now.timeIntervalSince(enteredAt)),
+                        build: build)
+                } else {
+                    nil
+                }
+            if let prior = currentSurface { prevSurface = prior }
+            currentSurface = surface
+            currentSurfaceAt = now
+            return report
+        }
+
+        public func leaveCurrentSurface(now: Date = .now) -> PhoneReport? {
+            guard let surface = currentSurface, let enteredAt = currentSurfaceAt else { return nil }
+            let prior = prevSurface
+            prevSurface = surface
+            currentSurface = nil
+            currentSurfaceAt = nil
+            return PhoneReport.screenDwell(
+                surface: surface,
+                prevSurface: prior,
+                dwellBucket: PhoneReport.durationBucket(seconds: now.timeIntervalSince(enteredAt)),
+                build: build)
+        }
+
+        public func readLatency(surface: String, durationSeconds: TimeInterval, outcome: String) -> PhoneReport {
+            PhoneReport.readLatency(
+                surface: surface,
+                bucketMs: PhoneReport.latencyBucket(ms: durationSeconds * 1000),
+                outcome: outcome,
+                build: build)
+        }
+
+        public func recordNetworkState(_ state: String, now: Date = .now) -> PhoneReport? {
+            guard networkState != state else { return nil }
+            guard networkState != nil, let since = networkStateAt else {
+                networkState = state
+                networkStateAt = now
+                return nil
+            }
+            let bucket = PhoneReport.durationBucket(seconds: now.timeIntervalSince(since))
+            networkState = state
+            networkStateAt = now
+            return PhoneReport.networkStateChanged(state: state, durationBucket: bucket, build: build)
+        }
+
+        public func recordPermission(_ permission: String, state: String) -> PhoneReport? {
+            let previous = permissionStates[permission]
+            let effective =
+                if (previous == "granted" || previous == "revoked"), state == "denied" {
+                    "revoked"
+                } else {
+                    state
+                }
+            guard previous != effective else { return nil }
+            permissionStates[permission] = effective
+            return PhoneReport.permissionState(permission: permission, state: effective, build: build)
+        }
+    }
 
     /// Tracks post-setup UI failure states and repeated "Try again" taps in memory (capped at 20 per surface).
     @MainActor
@@ -137,6 +245,90 @@ public struct PhoneReport: Codable, Equatable, Sendable {
         PhoneReport(
             event: "pendant_firmware_update", seconds: whole(seconds), kind: "omi", state: state, reason: reason,
             from: from, to: to, platform: "ios")
+    }
+
+    /// `app_session`: foreground session start kind and coarse duration bucket (`reporting.analytics`).
+    public static func appSession(
+        startKind: String, durationBucket: String, build: String? = nil
+    ) -> PhoneReport {
+        PhoneReport(
+            event: "app_session",
+            phoneBuild: normalizedBuild(build),
+            platform: "ios",
+            startKind: startKind,
+            durationBucket: durationBucket)
+    }
+
+    /// `screen_dwell`: coarse dwell time emitted when leaving a screen (`reporting.analytics`).
+    public static func screenDwell(
+        surface: String, prevSurface: String? = nil, dwellBucket: String, build: String? = nil
+    ) -> PhoneReport {
+        PhoneReport(
+            event: "screen_dwell",
+            phoneBuild: normalizedBuild(build),
+            platform: "ios",
+            surface: surface,
+            prevSurface: prevSurface,
+            dwellBucket: dwellBucket)
+    }
+
+    /// `read_latency`: bucketed read latency and outcome without URLs, queries, or error messages (`reporting.analytics`).
+    public static func readLatency(
+        surface: String, bucketMs: String, outcome: String, build: String? = nil
+    ) -> PhoneReport {
+        PhoneReport(
+            event: "read_latency",
+            phoneBuild: normalizedBuild(build),
+            platform: "ios",
+            surface: surface,
+            bucketMs: bucketMs,
+            outcome: outcome)
+    }
+
+    /// `network_state_changed`: transition between `online`, `offline`, and `host_unreachable` (`reporting.analytics`).
+    public static func networkStateChanged(
+        state: String, durationBucket: String? = nil, build: String? = nil
+    ) -> PhoneReport {
+        PhoneReport(
+            event: "network_state_changed",
+            state: state,
+            phoneBuild: normalizedBuild(build),
+            platform: "ios",
+            durationBucket: durationBucket)
+    }
+
+    /// `permission_state`: permission status determined or changed (`reporting.analytics`).
+    public static func permissionState(
+        permission: String, state: String, build: String? = nil
+    ) -> PhoneReport {
+        PhoneReport(
+            event: "permission_state",
+            state: state,
+            phoneBuild: normalizedBuild(build),
+            platform: "ios",
+            permission: permission)
+    }
+
+    /// Coarse duration bucket matching the server `DurationBucket` schema.
+    public static func durationBucket(seconds: TimeInterval) -> String {
+        guard seconds.isFinite, seconds >= 2 else { return "<2s" }
+        if seconds < 10 { return "2-10s" }
+        if seconds < 60 { return "10-60s" }
+        if seconds < 300 { return "60-300s" }
+        return "300s+"
+    }
+
+    /// Coarse latency bucket matching the server `LatencyBucket` schema.
+    public static func latencyBucket(ms: Double) -> String {
+        guard ms.isFinite, ms >= 100 else { return "<100ms" }
+        if ms < 500 { return "100-500ms" }
+        if ms < 2_000 { return "0.5-2s" }
+        if ms < 10_000 { return "2-10s" }
+        return "10s+"
+    }
+
+    private static func normalizedBuild(_ build: String?) -> String? {
+        build?.wholeMatch(of: /[0-9]{8}\.[0-9]{4}/).map { String($0.output) }
     }
 
     private static func whole(_ seconds: TimeInterval) -> Int {

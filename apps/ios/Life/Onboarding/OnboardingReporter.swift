@@ -127,4 +127,41 @@ extension LifeStore {
     func clearUiFailure(_ surface: String) {
         PhoneReport.FailureTracker.shared.clear(surface)
     }
+
+    /// Best-effort usage telemetry (`POST /reporting/phone`, gated by `reporting.analytics`).
+    func reportUsage(_ report: PhoneReport?) {
+        guard let report, isPaired, !isOutOfReach else { return }
+        let api = self.api
+        Task { try? await api.reportToDeveloper(report) }
+    }
+
+    func beginSession(startKind: String? = nil) {
+        PhoneReport.UsageTracker.shared.beginSession(startKind: startKind, now: now())
+    }
+
+    func endSession() {
+        reportUsage(PhoneReport.UsageTracker.shared.endSession(now: now()))
+    }
+
+    func enterSurface(_ surface: String) {
+        reportUsage(PhoneReport.UsageTracker.shared.enterSurface(surface, now: now()))
+    }
+
+    func leaveCurrentSurface() {
+        reportUsage(PhoneReport.UsageTracker.shared.leaveCurrentSurface(now: now()))
+    }
+
+    func reportReadLatency(surface: String, durationSeconds: TimeInterval, outcome: String) {
+        reportUsage(
+            PhoneReport.UsageTracker.shared.readLatency(
+                surface: surface, durationSeconds: durationSeconds, outcome: outcome))
+    }
+
+    func reportNetworkState(_ state: String) {
+        reportUsage(PhoneReport.UsageTracker.shared.recordNetworkState(state, now: now()))
+    }
+
+    func reportPermission(_ permission: String, state: String) {
+        reportUsage(PhoneReport.UsageTracker.shared.recordPermission(permission, state: state))
+    }
 }
