@@ -89,12 +89,12 @@ struct AskComposer<Plus: View>: View {
                         Motion.animate(Motion.standard) { run.fix(problem, text: text, focused: focused) }
                     }
                 }
-                .transition(.opacity)
+                .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
             } else if let pendantNotice {
                 ComposerErrorCard {
                     PendantNoticeLine(notice: pendantNotice)
                 }
-                .transition(.opacity)
+                .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
@@ -199,7 +199,15 @@ struct AskComposer<Plus: View>: View {
                                         run.clearDictated()
                                         queue(text, input)
                                     }
-                                }
+                                },
+                                clear: !text.isEmpty && !isDictationShown
+                                    ? {
+                                        Haptics.play(.light)
+                                        Motion.animate(Motion.standard) {
+                                            text = ""
+                                            run.clearDictated()
+                                        }
+                                    } : nil
                             )
                         }
                         .transition(.opacity)
@@ -255,6 +263,8 @@ struct AskComposer<Plus: View>: View {
             .motion(Motion.standard, value: isPendantActive)
             .motion(Motion.keyboard, value: isStacked)
         }
+        .motion(Motion.standard, value: dictation.problem != nil)
+        .motion(Motion.standard, value: pendantNotice?.id)
         .modifier(
             Dictating(
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
@@ -418,14 +428,12 @@ struct AskComposer<Plus: View>: View {
         }
     }
 
-    /// Lets Dictating insert the final words before exposing the editor, then exits dictation in one atomic
-    /// transaction so the preview never ghosts over the placeholder, `+`, or error card.
+    /// Lets Dictating insert the final words before exposing the editor, then smoothly exits dictation so buttons
+    /// and any error card transition cleanly instead of blinking.
     private func hideDictationAfterFinalWords() {
         Task { @MainActor in
             guard run.dictation.phase == .rest else { return }
-            var snap = Transaction()
-            snap.disablesAnimations = true
-            withTransaction(snap) { isDictationShown = false }
+            Motion.animate(Motion.standard) { isDictationShown = false }
         }
     }
 }

@@ -11,22 +11,32 @@ import UIKit.UIGestureRecognizerSubclass
     var tabsRoom: CGFloat = 0
 }
 
-private struct KeyboardLiftOffset: ViewModifier {
+private struct KeyboardLiftPadding: ViewModifier {
     let hasBottomTabs: Bool
+    let isActive: Bool
     @Environment(TabKeyboardLift.self) private var lift: TabKeyboardLift?
 
     func body(content: Content) -> some View {
         let base = hasBottomTabs ? (lift?.tabsRoom ?? 0) : 0
-        let delta = max(0, (lift?.height ?? 0) - base)
-        content.offset(y: -delta)
+        let delta = isActive ? max(0, (lift?.height ?? 0) - base) : 0
+        content.padding(.bottom, delta)
     }
 }
 
 extension View {
-    /// Translates only this bottom bar above the keyboard via GPU `.offset(y:)` inside `TabPager`, keeping the
-    /// underlying scroll view's safe area and SwiftUI layout graph untouched during interactive keyboard drag.
-    func keyboardLiftOffset(hasBottomTabs: Bool = false) -> some View {
-        modifier(KeyboardLiftOffset(hasBottomTabs: hasBottomTabs))
+    /// Pads a sibling overlay composer bar above the keyboard inside `TabPager` so UIKit hit-testing stays 100%
+    /// intact at every keyboard height while keeping the underlying `ThreadView` layout graph untouched at 120 FPS.
+    func keyboardLiftPadding(hasBottomTabs: Bool = false, isActive: Bool = true) -> some View {
+        modifier(KeyboardLiftPadding(hasBottomTabs: hasBottomTabs, isActive: isActive))
+    }
+}
+
+private final class KeyboardTrackerView: UIView {
+    var onLayout: (() -> Void)?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?()
     }
 }
 
@@ -104,7 +114,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
     let keyboardLift: TabKeyboardLift
     var onSelect: (AppTab) -> Void
 
-    private let keyboardTracker = UIView()
+    private let keyboardTracker = KeyboardTrackerView()
     private var displayed: AppTab
     private var lifeHasBottomTabs: Bool
     private var messagingHasBottomTabs: Bool
@@ -155,11 +165,13 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         scrollView.delegate = self
         view.addSubview(scrollView)
 
-        // Lightweight tracker pinned to UIKit's native `keyboardLayoutGuide` so `viewDidLayoutSubviews` tracks
-        // keyboard show, hide, and 1:1 interactive swipe-down without resizing `scrollView` or either hosting VC.
+        // Visible-to-layout transparent tracker pinned to UIKit's native `keyboardLayoutGuide` so `onLayout` fires on
+        // EVERY pixel of slow interactive swipe-down without resizing `scrollView` or either hosting VC.
         keyboardTracker.isUserInteractionEnabled = false
-        keyboardTracker.isHidden = true
+        keyboardTracker.isHidden = false
+        keyboardTracker.backgroundColor = .clear
         keyboardTracker.translatesAutoresizingMaskIntoConstraints = false
+        keyboardTracker.onLayout = { [weak self] in self?.applyKeyboardLift() }
         view.addSubview(keyboardTracker)
         view.keyboardLayoutGuide.usesBottomSafeArea = false
         NSLayoutConstraint.activate([
@@ -235,7 +247,11 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         if abs(messagingController.additionalSafeAreaInsets.bottom - messagingBottom) > 0.25 {
             messagingController.additionalSafeAreaInsets.bottom = messagingBottom
         }
+        applyKeyboardLift()
+    }
 
+    private func applyKeyboardLift() {
+        let homeIndicator = view.safeAreaInsets.bottom
         let keyboardOverlap = max(0, view.bounds.maxY - keyboardTracker.frame.minY)
         let keyboardAboveHome = max(0, keyboardOverlap - homeIndicator)
         guard abs(keyboardLift.height - keyboardAboveHome) > 0.25 else { return }
