@@ -669,6 +669,14 @@ async function answerNow(
           session,
           turnId: turn,
         });
+        const { recordBackup } = agent;
+        if (recordBackup) {
+          // Before the run begins, so a restart in the middle of it leaves no record either.
+          agent.recordBackup = (selection) => {
+            digest.forget();
+            recordBackup(selection);
+          };
+        }
         turnTraceId = agent.agentToolConnection.traceId;
         recordMainTurnSpan(
           "main-session.turn.claim",

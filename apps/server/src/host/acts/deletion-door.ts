@@ -2,7 +2,10 @@ import { rmSync } from "node:fs";
 
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
+import {
+  AGENT_SERVICE_MAIN_TOLD,
+  AGENT_SERVICE_PROMPT_SUGGESTION,
+} from "../../core/paths";
 import type { DeletionThreadReads } from "../../memory/delete-from-memory";
 import {
   DeletionRequest,
@@ -83,6 +86,7 @@ export async function deleteFromMemoryAndTodoItems(
   }
   // The deletion stands from here, whatever his list app then does with its to-do items.
   rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
+  rmSync(AGENT_SERVICE_MAIN_TOLD, { force: true });
   onDeleted?.();
   if (done.todoItems.length === 0) {
     return done;
