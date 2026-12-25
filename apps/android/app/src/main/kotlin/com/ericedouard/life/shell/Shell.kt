@@ -57,6 +57,7 @@ import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
 import com.ericedouard.life.settings.FollowAppearance
 import com.ericedouard.life.settings.SettingsQuestion
+import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.ThreadRoute
 import com.ericedouard.life.toasts.ToastHost
@@ -97,7 +98,9 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                         selected = app.pages.selected == tab,
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            app.pages.tap(tab)
+                            if (app.pages.tap(tab) == TabReselectAction.ScrollToLatest) {
+                                app.thread.go(Jump.Target.Bottom)
+                            }
                         },
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                         label = { TabWords { Text(tab.name, maxLines = 1) } },

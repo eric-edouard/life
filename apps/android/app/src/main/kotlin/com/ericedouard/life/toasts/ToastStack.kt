@@ -11,10 +11,15 @@ data class ToastStack<C>(
     private val putAway: Set<String> = emptySet(),
 ) {
     /** `id` is this landing of the toast; `posting` which posting it shows; `millis` how long it stays, null: until withdrawn. */
-    data class Entry<C>(val id: Int, val subject: String, val content: C, val millis: Long?, val posting: Int)
+    data class Entry<C>(val id: Int, val subject: String, val content: C, val millis: Long?, val posting: Int) {
+        val isTransient: Boolean get() = millis != null
+    }
 
     /** Older ones wait for room, their time not started. */
     val shown: List<Entry<C>> get() = entries.take(MOST_SHOWN)
+
+    /** Number of visible temporary toasts (`#5384`). */
+    val transientCount: Int get() = shown.count { it.isTransient }
 
     /** From the top down: what stands first, over the room the page leaves it, then news over the page. */
     val drawn: List<Entry<C>> get() = shown.sortedBy { it.millis != null }
@@ -38,6 +43,10 @@ data class ToastStack<C>(
     /** What the toast says is over. */
     fun withdraw(subject: String) = copy(entries = entries.filter { it.subject != subject }, putAway = putAway - subject)
 
+    /** Withdraws every toast whose subject matches `predicate` (`#5384`). */
+    fun withdrawMatching(predicate: (String) -> Boolean): ToastStack<C> =
+        copy(entries = entries.filterNot { predicate(it.subject) }, putAway = putAway.filterNotTo(mutableSetOf(), predicate))
+
     /** The time of one posting is up; posted again since, the toast stays. */
     fun expire(posting: Int) = copy(entries = entries.filterNot { it.posting == posting && it.millis != null })
 
@@ -46,6 +55,9 @@ data class ToastStack<C>(
         val entry = entries.find { it.subject == subject } ?: return this
         return copy(entries = entries - entry, putAway = if (entry.millis == null) putAway + subject else putAway)
     }
+
+    /** Swiping up clears every temporary toast together while keeping standing toasts untouched (`#5384`). */
+    fun dismissAllTransient(): ToastStack<C> = copy(entries = entries.filterNot { it.isTransient })
 
     companion object {
         const val MOST_SHOWN = 3

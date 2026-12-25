@@ -71,7 +71,27 @@ fun ThreadRoute(app: App) {
     val field = @Composable {
         AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name), sent = app.setup::finishInterview)
     }
-    PageFrame(app, "Life", isRoot = true, field = field) { padding ->
+    val mainSessionPill = remember(app.thread.page?.mainSession, app.store.settingsModel.view, app.thread.isWorking, app.thread.outOfReachSince != null) {
+        MainSessionPillPresentation.of(
+            status = app.thread.page?.mainSession,
+            settings = app.store.settingsModel.view,
+            isWorking = app.thread.isWorking,
+            isOutOfReach = app.thread.outOfReachSince != null,
+        )
+    }
+    var isModelExpanded by remember { mutableStateOf(false) }
+    val showModelPill = mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null
+    PageFrame(
+        app,
+        "Life",
+        isRoot = true,
+        actionsLeading = {
+            if (showModelPill) {
+                MainSessionPill(mainSessionPill, onClick = { isModelExpanded = !isModelExpanded })
+            }
+        },
+        field = field,
+    ) { padding ->
         if (isInterviewing) return@PageFrame ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) }
         val isOutOfReach = app.thread.outOfReachSince != null
         val threadPage = app.thread.page
@@ -103,8 +123,15 @@ fun ThreadRoute(app: App) {
         val sides = LocalLayoutDirection.current
         // The thread keeps its place in the column, so the line coming or going never loses where he reads.
         Column {
+            if (showModelPill) {
+                MainSessionDetails(
+                    mainSessionPill,
+                    isExpanded = isModelExpanded,
+                    modifier = Modifier.padding(top = padding.calculateTopPadding()),
+                )
+            }
             shown?.let { line ->
-                SetupLineRow(line, Modifier.padding(top = padding.calculateTopPadding())) {
+                SetupLineRow(line, if (isModelExpanded && showModelPill) Modifier else Modifier.padding(top = padding.calculateTopPadding())) {
                     when (line) {
                         is SetupLine.Problem -> when (val fix = SetupFix.of(line.request)) {
                             is SetupFix.Page -> app.openSettings(SettingsOpening(listOf(fix.path)))
@@ -118,7 +145,7 @@ fun ThreadRoute(app: App) {
             }
             ThreadScreen(
                 app,
-                if (shown == null) padding
+                if (shown == null && !(isModelExpanded && showModelPill)) padding
                 else PaddingValues(padding.calculateStartPadding(sides), 0.dp, padding.calculateEndPadding(sides), padding.calculateBottomPadding()),
             )
         }
