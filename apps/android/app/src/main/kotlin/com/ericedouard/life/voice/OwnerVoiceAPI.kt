@@ -68,7 +68,7 @@ private const val ENOUGH = 3
 
     val id get() = "${jobId.lowercase()}#$turnIndex"
     val said: String get() = words.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
-    val isPlayableWithWords: Boolean get() = end > start && said.isNotEmpty() && OwnerVoiceRecovery.canConfirmTurn(jobId, turnIndex)
+    val isPlayableWithWords: Boolean get() = end > start && said.isNotEmpty() && turnIndex >= 0 && RecordingRef.normalizeUuid(jobId) != null
 }
 
 /** Exact-mode response for `POST /owner-voice/candidates` with `{ turns, exact: true }` (max 50 turns). */
