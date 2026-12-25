@@ -20,10 +20,10 @@ export function derLength(len: number): Buffer {
   const bytes: number[] = [];
   let n = len;
   while (n > 0) {
-    bytes.unshift(n & 0xff);
-    n >>= 8;
+    bytes.unshift(n % 256);
+    n = Math.floor(n / 256);
   }
-  return Buffer.from([0x80 | bytes.length, ...bytes]);
+  return Buffer.from([0x80 + bytes.length, ...bytes]);
 }
 
 export function derTag(
@@ -31,19 +31,19 @@ export function derTag(
   constructed: boolean,
   tagNumber: number
 ): Buffer {
-  const prefix = (tagClass << 6) | (constructed ? 0x20 : 0);
+  const prefix = tagClass * 64 + (constructed ? 0x20 : 0);
   if (tagNumber < 31) {
-    return Buffer.from([prefix | tagNumber]);
+    return Buffer.from([prefix + tagNumber]);
   }
   const parts: number[] = [];
   let n = tagNumber;
-  parts.unshift(n & 0x7f);
-  n >>= 7;
+  parts.unshift(n % 128);
+  n = Math.floor(n / 128);
   while (n > 0) {
-    parts.unshift((n & 0x7f) | 0x80);
-    n >>= 7;
+    parts.unshift((n % 128) + 0x80);
+    n = Math.floor(n / 128);
   }
-  return Buffer.from([prefix | 0x1f, ...parts]);
+  return Buffer.from([prefix + 0x1f, ...parts]);
 }
 
 export function derTlv(
@@ -84,18 +84,20 @@ export function derInt(value: number, tag = 0x02): Buffer {
   let v = value;
   if (v > 0) {
     while (v > 0) {
-      bytes.unshift(v & 0xff);
+      bytes.unshift(v % 256);
       v = Math.floor(v / 256);
     }
-    if ((bytes[0]! & 0x80) !== 0) {
+    const first = bytes[0];
+    if (first !== undefined && first >= 128) {
       bytes.unshift(0x00);
     }
   } else {
     while (v < -1) {
-      bytes.unshift(v & 0xff);
-      v >>= 8;
+      bytes.unshift(((v % 256) + 256) % 256);
+      v = Math.floor(v / 256);
     }
-    if (bytes.length === 0 || (bytes[0]! & 0x80) === 0) {
+    const first = bytes[0];
+    if (first === undefined || first < 128) {
       bytes.unshift(0xff);
     }
   }
@@ -111,7 +113,7 @@ const ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"];
 let caDir: string | undefined;
 
 function madeUpAndroidCa() {
-  if (caDir) {
+  if (caDir !== undefined) {
     return caDir;
   }
   const dir = mkdtempSync(join(tmpdir(), "android-attest-"));
@@ -252,23 +254,23 @@ export function buildKeyDescription(
   if (bend.origin !== null) {
     teeTags.push(derCtxExplicit(702, derInt(bend.origin ?? 0)));
   }
-  if (!bend.omitRootOfTrust) {
+  if (bend.omitRootOfTrust !== true) {
     const rotFields = [
       derOctet(bend.verifiedBootKey ?? Buffer.alloc(32, 0xab)),
       derBool(bend.deviceLocked ?? true),
       derEnum(bend.verifiedBootState ?? 0),
     ];
-    if (bend.includeVerifiedBootHash) {
+    if (bend.includeVerifiedBootHash === true) {
       rotFields.push(derOctet(Buffer.alloc(32, 0xcd)));
     }
     teeTags.push(derCtxExplicit(704, derSeq(...rotFields)));
   }
-  if (!bend.omitAppId) {
+  if (bend.omitAppId !== true) {
     const tagged = derCtxExplicit(709, derOctet(appIdDer));
-    if (bend.appIdInBoth) {
+    if (bend.appIdInBoth === true) {
       swTags.push(tagged);
       teeTags.push(tagged);
-    } else if (bend.appIdInTee) {
+    } else if (bend.appIdInTee === true) {
       teeTags.push(tagged);
     } else {
       swTags.push(tagged);
@@ -310,7 +312,7 @@ export function makeAndroidAttestation(
   );
 
   const extLines: string[] = [];
-  if (!bend.omitExtension) {
+  if (bend.omitExtension !== true) {
     const keyDesc = buildKeyDescription(
       appId,
       signerDigest,
@@ -318,13 +320,13 @@ export function makeAndroidAttestation(
       bend
     );
     extLines.push(`1.3.6.1.4.1.11129.2.1.17=DER:${keyDesc.toString("hex")}`);
-    if (bend.duplicateExtension) {
+    if (bend.duplicateExtension === true) {
       // Write a raw duplicate extension via openssl config section using distinct alias isn't allowed for same OID;
       // handled below by splicing DER directly if requested.
     }
   }
-  const caCert = bend.nonCaIntermediate ? "nonca.pem" : "int.pem";
-  const caKey = bend.nonCaIntermediate ? "nonca.key" : "int.key";
+  const caCert = bend.nonCaIntermediate === true ? "nonca.pem" : "int.pem";
+  const caKey = bend.nonCaIntermediate === true ? "nonca.key" : "int.key";
   const extPath = join(leafDir, "leaf.ext");
   writeFileSync(extPath, `${extLines.join("\n")}\n`);
   openssl(
@@ -351,7 +353,9 @@ export function makeAndroidAttestation(
   const chain = [
     pemToBase64Der(join(leafDir, "leaf.pem")),
     pemToBase64Der(join(dir, caCert)),
-    ...(bend.includeRoot ? [pemToBase64Der(join(dir, "root.pem"))] : []),
+    ...(bend.includeRoot === true
+      ? [pemToBase64Der(join(dir, "root.pem"))]
+      : []),
   ];
   return {
     chain,
