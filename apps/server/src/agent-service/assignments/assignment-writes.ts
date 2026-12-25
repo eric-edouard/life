@@ -70,6 +70,7 @@ import {
   closeOpenAssignment,
   forgetShownSteps,
   markTurnHeard,
+  openAssignmentMatterIds,
   recordToldWork,
   runAgentServiceTransaction,
   saveCursor,
@@ -674,15 +675,11 @@ export const clearWatchOf = (
   }
   const merged = readMergedInto();
   const canonical = merged(matter.data);
-  if (db !== undefined) {
-    const others = db
-      .query<{ matter_id: string }, []>(
-        "select distinct matter_id from assignment where closed_at is null and matter_id is not null"
-      )
-      .all();
-    if (others.some((r) => merged(r.matter_id) === canonical)) {
-      return;
-    }
+  if (
+    db !== undefined &&
+    openAssignmentMatterIds(db).some((id) => merged(id) === canonical)
+  ) {
+    return;
   }
   const current = readMatterById(canonical);
   const waitIds = Object.keys(current?.waits ?? {}).filter(
