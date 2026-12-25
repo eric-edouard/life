@@ -118,6 +118,7 @@ struct SendKey: View {
         )
         .scaleEffect(isCard && !isOn ? 0.96 : 1)
         .motion(Motion.standard, value: isOn)
+        .motion(Motion.standard, value: dictation.isSending)
         .frame(
             width: width ?? (isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget), height: Metrics.tapTarget
         )

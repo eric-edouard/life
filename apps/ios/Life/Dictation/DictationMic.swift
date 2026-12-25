@@ -24,6 +24,8 @@ struct DictationMic: View {
             .glassEffect(glass, in: .circle)
             .scaleEffect(press.isHolding ? Metrics.Dictation.holdScale : 1)
             .motion(Motion.thumbGrows, value: press.isHolding)
+            .motion(Motion.standard, value: dictation.phase)
+            .motion(Motion.standard, value: dictation.isSending)
             .frame(
                 minWidth: isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget,
                 maxWidth: isCard ? .infinity : nil,

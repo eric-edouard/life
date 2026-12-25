@@ -230,7 +230,7 @@ targets:
         # Asked at his first alarm (`ReminderAlarms.swift`).
         NSAlarmKitUsageDescription: Life rings the reminders you asked to be alarms, through silent mode and Focus.
         # remote-notification: the server's silent push when a transcript or summary is ready.
-        UIBackgroundModes: [bluetooth-central, processing, remote-notification]
+        UIBackgroundModes: [audio, bluetooth-central, processing, remote-notification]
         # What Life is doing, on the Lock Screen and the Dynamic Island (`LifeActivityHost`): started by the app in
         # front, else by the Mac's push, which moves it on at priority 10 at each change of state. Frequent updates
         # raise that hourly budget; he can turn them off in Settings.

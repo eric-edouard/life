@@ -86,15 +86,15 @@ struct AskComposer<Plus: View>: View {
             if let problem = dictation.problem {
                 ComposerErrorCard {
                     run.problemLine(problem) {
-                        Motion.animate(Motion.standard) { run.fix(problem, text: text, focused: focused) }
+                        Motion.animate(Motion.keyboard) { run.fix(problem, text: text, focused: focused) }
                     }
                 }
-                .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
             } else if let pendantNotice {
                 ComposerErrorCard {
                     PendantNoticeLine(notice: pendantNotice)
                 }
-                .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
@@ -127,8 +127,8 @@ struct AskComposer<Plus: View>: View {
                                 : Composer.inlineLineRange)
                     )
                     .fixedSize(horizontal: false, vertical: true)
-                    .opacity(hidesTextField || arrivingWords != nil ? 0 : 1)
-                    .motion(nil, value: hidesTextField)
+                    .opacity(hidesTextField || arrivingWords != nil ? 0.001 : 1)
+                    .motion(Motion.standard, value: hidesTextField)
                     .accessibilityHidden(hidesTextField || arrivingWords != nil)
                     .allowsHitTesting(!isDictationShown && !isPendantActive)
                     if let arrivingWords, !isPendantActive {
@@ -147,6 +147,7 @@ struct AskComposer<Plus: View>: View {
                         )
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
+                        .transition(.opacity)
                     }
                     if isPendantActive, let pendant {
                         let shown = HeyLifePresentation(pendant.ask)
@@ -203,7 +204,7 @@ struct AskComposer<Plus: View>: View {
                                 clear: !text.isEmpty && !isDictationShown
                                     ? {
                                         Haptics.play(.light)
-                                        Motion.animate(Motion.standard) {
+                                        Motion.animate(Motion.keyboard) {
                                             text = ""
                                             run.clearDictated()
                                         }
@@ -221,6 +222,7 @@ struct AskComposer<Plus: View>: View {
                             .padding(.horizontal, Metrics.Spacing.s)
                             .opacity(dictation.phase == .writing ? Metrics.Opacity.earlier : 1)
                             .allowsHitTesting(false)
+                            .transition(.opacity)
                     } else if !isPendantActive {
                         Color.clear
                             .frame(height: Metrics.waveform)
@@ -261,10 +263,11 @@ struct AskComposer<Plus: View>: View {
             }
             .frame(minHeight: Metrics.Chat.rowFace)
             .motion(Motion.standard, value: isPendantActive)
+            .motion(Motion.keyboard, value: isDictationShown)
             .motion(Motion.keyboard, value: isStacked)
         }
-        .motion(Motion.standard, value: dictation.problem != nil)
-        .motion(Motion.standard, value: pendantNotice?.id)
+        .motion(Motion.keyboard, value: dictation.problem != nil)
+        .motion(Motion.keyboard, value: pendantNotice?.id)
         .modifier(
             Dictating(
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
@@ -371,6 +374,7 @@ struct AskComposer<Plus: View>: View {
         .frame(width: hasLeadingKey ? Metrics.tapTarget : 0)
         // As close to the field's side as to its top and bottom (the owner, 23 Dec 2026).
         .padding(.leading, hasLeadingKey ? -Metrics.Spacing.tight : Metrics.Spacing.zero)
+        .motion(Motion.keyboard, value: isActive)
     }
 
     private var hasLeadingKey: Bool { (plus != nil || isDictationShown) && !isPendantActive }
@@ -410,8 +414,11 @@ struct AskComposer<Plus: View>: View {
     }
 
     private var isStacked: Bool {
-        isPendantActive
-            || Composer.isStacked(isFocused: isFocusShown, text: text)
+        if isPendantActive { return true }
+        // While dictating with an empty draft, collapse to the sleek 1-row pill (waveform between × and keys)
+        // even if the keyboard is open — matching ChatGPT's composer. With existing text, keep the text visible above.
+        if isDictationShown && text.isEmpty { return false }
+        return Composer.isStacked(isFocused: isFocusShown, text: text)
     }
 
     /// Clears the one-shot arrival sweep after its reveal animation finishes.
@@ -433,7 +440,7 @@ struct AskComposer<Plus: View>: View {
     private func hideDictationAfterFinalWords() {
         Task { @MainActor in
             guard run.dictation.phase == .rest else { return }
-            Motion.animate(Motion.standard) { isDictationShown = false }
+            Motion.animate(Motion.keyboard) { isDictationShown = false }
         }
     }
 }

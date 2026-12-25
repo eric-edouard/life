@@ -1,3 +1,4 @@
+import Foundation
 #if os(iOS)
     import AVFoundation
     import os
@@ -16,14 +17,15 @@ public final class AudioSessionOwner {
     }
 
     /// Sets the session up for a use, or lets it go (`nil`).
-    private let apply: (Use?) throws -> Void
+    private let apply: @Sendable (Use?) throws -> Void
     private var current: (lease: Lease, end: @MainActor () -> Void)?
     private var taken = 0
+    private static let audioQueue = DispatchQueue(label: "app.life.audio-session", qos: .userInitiated)
 
     /// Whether the app currently holds the audio session for microphone recording (dictation or voice sample).
     public var isRecording: Bool { current?.lease.use == .recording }
 
-    public init(apply: @escaping (Use?) throws -> Void) { self.apply = apply }
+    public init(apply: @escaping @Sendable (Use?) throws -> Void) { self.apply = apply }
 
     /// Ends the holder before (its `end`), then sets the session up for `use`, with no let-go between. `end` is told
     /// when a newer lease or an interruption takes the session; a failed set-up leaves no holder.
@@ -43,11 +45,52 @@ public final class AudioSessionOwner {
         return lease
     }
 
+    /// Off-main-thread variant of `take(_:end:)` so `AVAudioSession.setCategory` / `setActive(true)` never blocks
+    /// UI animations during dictation start.
+    public func takeAsync(_ use: Use, end: @escaping @MainActor () -> Void) async throws -> Lease {
+        let before = current
+        current = nil
+        before?.end()
+        let apply = self.apply
+        do {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
+                Self.audioQueue.async {
+                    do {
+                        try apply(use)
+                        cont.resume()
+                    } catch {
+                        try? apply(nil)
+                        cont.resume(throwing: error)
+                    }
+                }
+            }
+        } catch {
+            throw error
+        }
+        taken += 1
+        let lease = Lease(id: taken, use: use)
+        current = (lease, end)
+        return lease
+    }
+
     /// Lets the session go, unless a newer lease holds it.
     public func release(_ lease: Lease) {
         guard current?.lease == lease else { return }
         current = nil
         try? apply(nil)
+    }
+
+    /// Off-main-thread variant of `release(_:)` so `AVAudioSession.setActive(false)` never hitches UI on stop.
+    public func releaseAsync(_ lease: Lease) async {
+        guard current?.lease == lease else { return }
+        current = nil
+        let apply = self.apply
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            Self.audioQueue.async {
+                try? apply(nil)
+                cont.resume()
+            }
+        }
     }
 
     /// The session went inactive. The system taking it (a call, Siri) ends the holder's turn; the app's own let-go,
@@ -63,8 +106,8 @@ public final class AudioSessionOwner {
     extension AudioSessionOwner {
         /// The app's owner of `AVAudioSession.sharedInstance()`. The system taking it (a call, Siri) ends the holder.
         public static let shared: AudioSessionOwner = {
-            let session = AVAudioSession.sharedInstance()
             let owner = AudioSessionOwner { use in
+                let session = AVAudioSession.sharedInstance()
                 switch use {
                 // `.playback` plays through the ring/silent switch, which mutes the default `.soloAmbient`.
                 case .playback?: try session.setCategory(.playback, mode: .spokenAudio)
@@ -89,7 +132,9 @@ public final class AudioSessionOwner {
                 } else {
                     AVAudioSession.interruptionNotification
                 }
-            _ = NotificationCenter.default.addObserver(forName: name, object: session, queue: .main) { note in
+            _ = NotificationCenter.default.addObserver(
+                forName: name, object: AVAudioSession.sharedInstance(), queue: .main
+            ) { note in
                 let byApp: Bool
                 if #available(iOS 27.0, *) {
                     let context =

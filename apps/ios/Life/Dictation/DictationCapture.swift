@@ -85,8 +85,10 @@ final class DictationCapture {
         do {
             try Task.checkCancellation()
             guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
-            capture.lease = try AudioSessionOwner.shared.take(.recording) { [weak capture] in capture?.stopOnItsOwn() }
-            try capture.mic.start { [weak capture] in capture?.stopOnItsOwn() }
+            capture.lease = try await AudioSessionOwner.shared.takeAsync(.recording) { [weak capture] in
+                capture?.stopOnItsOwn()
+            }
+            try await capture.mic.startAsync { [weak capture] in capture?.stopOnItsOwn() }
         } catch {
             do { _ = try await capture.finish() } catch {
                 // The start's own error is the one worth throwing.
@@ -199,8 +201,10 @@ final class DictationCapture {
         defer { if sync?.dictation == ObjectIdentifier(self) { sync?.dictation = nil } }
         let heard: Result<Data, any Error>
         do { heard = .success(try await mic.stop()) } catch { heard = .failure(error) }
-        lease.map(AudioSessionOwner.shared.release)
-        lease = nil
+        if let activeLease = lease {
+            lease = nil
+            await AudioSessionOwner.shared.releaseAsync(activeLease)
+        }
         // From the monotonic clock: a wall clock set back can't make the stretch end before it starts.
         let elapsed = min(opened.duration(to: .now), cap)
         let end = start.advanced(by: Int64(elapsed / .milliseconds(1)))

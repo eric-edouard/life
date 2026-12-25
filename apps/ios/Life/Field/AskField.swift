@@ -188,7 +188,7 @@ struct AskField: View {
             }
             if !attachments.isEmpty, isAttaching {
                 AttachmentTray(attachments: $attachments)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
             }
             AskComposer(
                 prompt: prompt, spokenPrompt: spokenPrompt,
@@ -222,10 +222,12 @@ struct AskField: View {
             )
             .composerGlassRow(hasLeadingKey: isAttaching)
         }
+        .motion(Motion.keyboard, value: draftEdit != nil)
         .motion(Motion.keyboard, value: messageTarget)
-        .motion(Motion.standard, value: attachments)
+        .motion(Motion.keyboard, value: givenBack.wrappedValue.count)
+        .motion(Motion.keyboard, value: attachments)
         .motion(Motion.standard, value: attachments.map(\.isUploading))
-        .motion(Motion.standard, value: pendantNotice?.id)
+        .motion(Motion.keyboard, value: pendantNotice?.id)
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
         .onChange(of: owner) { old, new in
