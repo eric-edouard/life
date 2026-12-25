@@ -3,6 +3,8 @@ package com.ericedouard.life.signin
 import com.ericedouard.life.answers.WireWord
 import com.ericedouard.life.answers.WireWordReader
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.phoneOnly
+import com.ericedouard.life.connector.readable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put

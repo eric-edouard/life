@@ -12,9 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.NetworkName
-import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.messaging.ChatPage
+import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.ui.Pill
 import kotlinx.coroutines.launch

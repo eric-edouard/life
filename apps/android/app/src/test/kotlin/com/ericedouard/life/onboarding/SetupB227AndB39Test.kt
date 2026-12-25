@@ -37,7 +37,7 @@ class SetupB227AndB39Test {
         val store = PairingStore(prefs, FlipSeal(), left = {})
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val model = PairingModel(store, MacLink({ null }), scope, readThread = { null })
+            val model = PairingModel(store, MacLink({ null }, now = { 0L }), scope, readThread = { null })
 
             // Pasted/external link (autoStartIfFirst = false) stays Confirming.
             assertTrue(model.offer(sampleLink, autoStartIfFirst = false))
