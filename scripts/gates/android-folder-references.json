@@ -37,7 +37,7 @@
     "thread",
     "ui"
   ],
-  "connector": ["answers", "maclink", "sealedpage"],
+  "connector": ["maclink"],
   "dictation": ["connector"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
   "files": ["answers", "connector", "settings", "shell", "toasts", "ui"],
