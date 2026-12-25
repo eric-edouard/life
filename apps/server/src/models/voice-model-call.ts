@@ -205,13 +205,13 @@ async function runOpenRouter(call: VoiceModelCall): Promise<VoiceModelOutput> {
     return waits("OpenRouter API key is not set.");
   }
   const model = openrouter.modelFor?.("main") ?? OPENROUTER_MODELS.main;
-  const system = `${call.system}\n\nReturn only valid JSON matching this JSON Schema:\n${JSON.stringify(call.schema)}`;
   const answer = await askRoutes({
     deadline: performance.now() + call.timeoutMs,
     images: [],
     input: call.prompt,
     llm: { effort: call.effort, engine: "openrouter", model },
-    system,
+    schema: call.schema,
+    system: call.system,
   });
   if (answer.refusal !== undefined && answer.refusal !== "") {
     if (answer.failure === "timed_out") {

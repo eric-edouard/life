@@ -96,6 +96,7 @@ export interface ModelCall {
   images: string[];
   input: unknown;
   llm: Llm;
+  schema?: Record<string, unknown>;
   system: string;
 }
 
