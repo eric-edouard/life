@@ -49,6 +49,7 @@ const EXAMPLES = new Map<string, Record<string, unknown>>([
   ["read_payments", { from: "2026-11-01" }],
   ["read_people_and_organization_pictures", { ids: ["0".repeat(HASH_LENGTH)] }],
   ["search", { query: "dinner" }],
+  ["search_phone", { query: "dinner", tier: "fast" }],
 ]);
 
 /** Messaging reads run through their own made-up sources (`callTool`); the chat page opened with its lease. */

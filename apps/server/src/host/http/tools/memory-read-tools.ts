@@ -70,6 +70,7 @@ import {
 } from "../../open-requests/open-requests";
 import { withRequestChatFiles } from "../../open-requests/owner-request-chat-files";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
+import { searchPhone } from "../../search/phone-search";
 import { searchInWorker } from "../../search/search-in-worker";
 import type { LifeServer } from "../mcp-tool";
 import { connectorTool, Day } from "../mcp-tool";
@@ -678,6 +679,19 @@ export const MEMORY_READ_TOOLS = [
     name: "read_people_and_organization_pictures",
     run: (a) => Promise.resolve(readPeopleAndOrganizationPictures(a.ids)),
     says: `The pictures people and organizations show (JSON), by the picture ids a party carries (\`picture.id\`, in \`read_matters\`, \`read_matter\`, \`read_pending_owner_requests\`), at most ${MAX_IDS}: \`pictures\` (\`id\`, \`mime\`, \`data\`: a 216 px JPEG as base64) and \`missing\` (ids with no picture now: read the party again).`,
+    surfaces: ["connector"],
+  }),
+  connectorTool({
+    access: "read",
+    input: z.object({
+      limit: z.int().min(1).max(30).optional(),
+      query: z.string().max(500),
+      tier: z.enum(["fast", "deep"]),
+    }),
+    isHisOnly: true,
+    name: "search_phone",
+    run: (a) => searchPhone(a),
+    says: "Structured tiered search for the owner's phone (JSON): `tier: fast` searches Life's conversation history; `tier: deep` searches spoken pendant transcripts (excluding hidden sources and deletions).",
     surfaces: ["connector"],
   }),
 ];

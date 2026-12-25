@@ -1,0 +1,15 @@
+{
+  "hits": [
+    {
+      "at": "2026-12-20T09:15:00+07:00",
+      "conversationId": "conv_kyoto_1",
+      "firstTurn": 4,
+      "id": "voice:conv_kyoto_1:4",
+      "kind": "transcript",
+      "lastTurn": 6,
+      "snippet": "If we do Kyoto first we can take the early train back.",
+      "title": "Maya, Sam · Pendant"
+    }
+  ],
+  "tier": "deep"
+}

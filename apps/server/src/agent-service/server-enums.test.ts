@@ -24,6 +24,10 @@ import type { removeAppointment } from "../host/outputs/appointments-calendar";
 import type { readOwnerRequestResult } from "../host/owner-requests/answer-result-view";
 import type { AtLevel } from "../host/owner-requests/yesterday-at-levels";
 import type { YesterdayNotification } from "../host/owner-requests/yesterday-notifications";
+import type {
+  PhoneSearchKind,
+  PhoneSearchTier,
+} from "../host/search/phone-search";
 import {
   AI_OVERVIEW_SOURCES,
   AI_OVERVIEW_SWITCH_STATUSES,
@@ -351,6 +355,14 @@ const ENUMS: Record<string, readonly string[]> = {
   "YesterdayNotifications.Notification.AtLevel.Result": valuesOf<
     AtLevel["result"]
   >({ earlier: true, held: true, pushed: true, silent: true }),
+  "PhoneSearchHit.Kind": valuesOf<PhoneSearchKind>({
+    life_turn: true,
+    transcript: true,
+  }),
+  "PhoneSearchReply.Tier": valuesOf<PhoneSearchTier>({
+    deep: true,
+    fast: true,
+  }),
   "YesterdayNotifications.Notification.Result": valuesOf<
     YesterdayNotification["result"]
   >({ held: true, pushed: true, silent: true }),
