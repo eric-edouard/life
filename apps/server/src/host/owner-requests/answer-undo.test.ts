@@ -341,3 +341,47 @@ test("Undo of his sign-in stays open after its worker took it (it closes the bro
     db.close();
   }
 });
+
+test("undoOf enforces every OPTION_MARK_RULES.undoPolicy variant (never, before_outcome, before_taken)", async () => {
+  const { id } = await card();
+  await answerSubmittedRequest(id, ["wait"]);
+  const base = read(id);
+  const withMark = (extra: Record<string, unknown>) => ({
+    ...base,
+    options: base.options.map((o) =>
+      o.id === "wait" ? { ...o, ...extra } : o
+    ),
+  });
+
+  // never (`runsAdmin`): refused even before taken and with no outcome.
+  expect(undoOf(withMark({ runsAdmin: true }))).toBeNull();
+
+  // before_outcome (`ends`, `looks`): allowed with no outcome (non-running), refused once `end` or `doneSeen` lands.
+  expect(
+    undoOf({
+      ...withMark({ ends: "step" }),
+      end: {
+        at: "2026-11-18T09:00:00.000Z",
+        id,
+        kind: "ended",
+        schemaVersion: 1,
+      },
+    })
+  ).toBeNull();
+  expect(
+    undoOf({
+      ...withMark({ looks: true }),
+      doneSeen: {
+        at: "2026-11-18T09:00:00.000Z",
+        id,
+        kind: "done-seen",
+        schemaVersion: 1,
+        state: "seen",
+      },
+    })
+  ).toBeNull();
+
+  // before_taken (`takes`, `verifiesOwner`): allowed while not taken.
+  expect(undoOf(withMark({ takes: "note" }))).toEqual({ line: null });
+  expect(undoOf(withMark({ verifiesOwner: true }))).toEqual({ line: null });
+});
