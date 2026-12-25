@@ -70,24 +70,23 @@ class SystemCardNotices(
         val openIntent = open(card.ref, credentials)
         val stack = STACK + (card.matter?.id ?: "life-requests-for-owner")
         val qrBitmap = card.payCode?.takeIf { isWhole }?.let { renderQrBitmap(it.payload) }
-        val style: Notification.Style = if (qrBitmap != null) {
-            Notification.BigPictureStyle().bigPicture(qrBitmap).setBigContentTitle(title).apply {
-                if (summary != null) setSummaryText(summary)
-            }
-        } else {
-            Notification.BigTextStyle().bigText(body).apply {
-                if (summary != null) setSummaryText(summary)
-            }
+        // Keep BigTextStyle even for payment QR cards so expanded multi-line details (IBAN, amount, recipient) stay visible.
+        val style: Notification.Style = Notification.BigTextStyle().bigText(body).apply {
+            if (summary != null) setSummaryText(summary)
         }
         val post = builder(level, stack, openIntent)
             .setContentTitle(title)
             .setSubText(CardNotification.subtitle(card, clock()).ifEmpty { null })
             .setContentText(body)
             .setStyle(style)
-        // C165: show already-cached face picture for the single person/organization this card concerns.
-        CardNotification.concernedParty(card)?.let { party ->
-            faceBitmap(party)?.let { raw ->
-                shapedFace(raw, isOrganization = party.kind == Party.Kind.ORGANIZATION)?.let(post::setLargeIcon)
+        // C165: show QR bitmap as large icon for payment cards, else cached face picture for the single party.
+        if (qrBitmap != null) {
+            post.setLargeIcon(qrBitmap)
+        } else {
+            CardNotification.concernedParty(card)?.let { party ->
+                faceBitmap(party)?.let { raw ->
+                    shapedFace(raw, isOrganization = party.kind == Party.Kind.ORGANIZATION)?.let(post::setLargeIcon)
+                }
             }
         }
         ask.at?.let { post.setWhen(it.toEpochMilli()).setShowWhen(true) }

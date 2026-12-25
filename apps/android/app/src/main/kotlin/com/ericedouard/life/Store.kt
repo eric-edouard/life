@@ -55,6 +55,7 @@ import com.ericedouard.life.thread.MainSessionLine
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.FixStore
+import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -207,6 +208,7 @@ class Store(private val context: Context) {
     private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }.resetWith { clear() }
     private val computerNotice = SystemComputerNotice(context).resetWith { clear() }
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
+    val locationSwitch = LocationSwitch(prefs).resetWith { reset() }
     private val _voicePairingId = MutableStateFlow<String?>(null)
     /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
     val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
@@ -219,6 +221,7 @@ class Store(private val context: Context) {
     }, moved = {
         syncVoicePairingId()
         fixes.clear()
+        locationSwitch.reset()
         playbackOrNull?.forget()
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
@@ -1029,7 +1032,7 @@ class Store(private val context: Context) {
             },
             dismiss = { tag ->
                 if (tag == AndroidLiveNotificationSink.TAG) {
-                    liveNotifications.clear()
+                    liveNotifications.dismissCurrent()
                 } else {
                     notices.remove(tag)
                     standIns.take { it.pushId != null && tag.endsWith("/${it.pushId}") }
