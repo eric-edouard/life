@@ -20,27 +20,7 @@ import {
 export const WINDOWS = process.platform === "win32";
 export const isMac = process.platform === "darwin";
 
-const MAC_FIRST_USER_UID = 501;
-const USER_PORT_STRIDE = 100;
-const MAX_USER_PORT_SLOTS = 50;
-
-/**
- * Deterministic loopback port offset for multi-user Macs (e.g. two Lives on one Mac mini):
- * primary macOS user (UID 501) and Windows get 0; each additional macOS user (UID 502+) gets +100
- * so gateway, voice, identity, embedder, Synapse, and bridge appservice ports never collide.
- */
-export function userPortOffset(
-  uid: number | undefined = process.getuid?.(),
-  mac = isMac
-): number {
-  if (!mac || uid === undefined || uid <= MAC_FIRST_USER_UID) {
-    return 0;
-  }
-  const slot = Math.min(uid - MAC_FIRST_USER_UID, MAX_USER_PORT_SLOTS);
-  return slot * USER_PORT_STRIDE;
-}
-
-export const USER_PORT_OFFSET = TEST ? 0 : userPortOffset();
+export { USER_PORT_OFFSET, userPortOffset } from "./helper-environment";
 const SYSTEM_DIRECTORY = /^[A-Za-z]:\\.+/u;
 const MAX_PATH = 260;
 

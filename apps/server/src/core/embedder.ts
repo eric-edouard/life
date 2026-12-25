@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { digest } from "./hash";
-import { USER_PORT_OFFSET } from "./platform";
+import { USER_PORT_OFFSET } from "./helper-environment";
 
 // Search by meaning's model, for the voice server's voice and Life's memory alike: EmbeddingGemma-300M (Q8), run on the Mac by
 // llama.cpp's server, voice's `embedder` (`host/processes/voice.ts`, a launchd job). Chosen on 5 Nov 2026 against OpenAI's

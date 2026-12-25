@@ -9,6 +9,30 @@ if (!existsSync(tmpdir())) {
   delete process.env.TMPDIR;
 }
 
+const PLATFORM = process.platform;
+const MAC_FIRST_USER_UID = 501;
+const USER_PORT_STRIDE = 100;
+const MAX_USER_PORT_SLOTS = 50;
+const TEST_FILE = /[._](?:test|spec)\.[cm]?[jt]sx?$/u;
+const TEST = process.env.NODE_ENV === "test" || TEST_FILE.test(Bun.main);
+
+/**
+ * Deterministic loopback port offset for multi-user Macs (e.g. two Lives on one Mac mini):
+ * primary macOS user (UID 501) and Windows get 0; each additional macOS user (UID 502+) gets +100
+ * so gateway, voice, identity, embedder, Synapse, and bridge appservice ports never collide.
+ */
+export function userPortOffset(uid: number | undefined, mac: boolean): number {
+  if (!mac || uid === undefined || uid <= MAC_FIRST_USER_UID) {
+    return 0;
+  }
+  const slot = Math.min(uid - MAC_FIRST_USER_UID, MAX_USER_PORT_SLOTS);
+  return slot * USER_PORT_STRIDE;
+}
+
+export const USER_PORT_OFFSET = TEST
+  ? 0
+  : userPortOffset(process.getuid?.(), PLATFORM === "darwin");
+
 /** Bun's embedded files' own root: `/$bunfs` on the Mac, a `B:\~BUN` drive on Windows. */
 const EMBEDDED = /^(?:\/\$bunfs|[A-Za-z]:[\\/]~BUN)/i;
 /** Whether this process is the app's compiled helper (its code in Bun's embedded files), not a checkout's bun. */
@@ -85,7 +109,7 @@ export const windowsBundledPathOf = (
  */
 // The main thread only: a worker (the search pool's) shares its process's environment, set already, and must never
 // start the exe again and exit (on Windows that ended every search worker at its start, exit 0).
-if (IS_COMPILED_HELPER && process.platform === "win32" && isMainThread) {
+if (IS_COMPILED_HELPER && PLATFORM === "win32" && isMainThread) {
   const exe = dirname(process.execPath);
   const tools = join(exe, "tools", "bin");
   const app = appMachineDir(process.platform, process.env, homedir());
