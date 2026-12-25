@@ -1,0 +1,778 @@
+{
+  "schemaVersion": 1,
+  "goldenFlows": {
+    "onboarding-mac": {
+      "spec": ".argent/e2e/onboarding-mac.yaml",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/AIAccountsRenderedUITests.swift",
+        "scripts/e2e/packaged-onboarding.ts"
+      ]
+    },
+    "onboarding-windows": {
+      "spec": ".argent/e2e/onboarding-windows.yaml",
+      "tests": [
+        "scripts/e2e/windows-setup.ts",
+        "scripts/e2e/windows-ask-life.ts"
+      ]
+    },
+    "onboarding-phone": {
+      "spec": ".argent/e2e/onboarding-phone.yaml",
+      "tests": [
+        "apps/ios/LifeE2E/SE2PairingCodeTests.swift",
+        "scripts/e2e/e2e-phone.ts",
+        "scripts/e2e/pair-fixture.ts"
+      ]
+    },
+    "core-question": {
+      "spec": ".argent/e2e/core-question.yaml",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        "apps/ios/LifeE2E/Flows.swift",
+        "apps/ios/LifeE2E/SQ1SeveralQuestionsTests.swift",
+        "apps/ios/LifeE2E/C21SteerWhileAnsweringTests.swift"
+      ]
+    },
+    "core-reply": {
+      "spec": ".argent/e2e/core-reply.yaml",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        "apps/ios/LifeE2E/MS11DraftSendsInPlaceTests.swift",
+        "apps/ios/LifeE2E/MS16DraftEditedInItsChatTests.swift"
+      ]
+    },
+    "core-promise": {
+      "spec": ".argent/e2e/core-promise.yaml",
+      "tests": [
+        "apps/ios/LifeE2E/RM1RemindersTests.swift",
+        "apps/ios/LifeE2E/MS14DraftEditedOnMatterSendsFromChatTests.swift"
+      ]
+    },
+    "core-delegate": {
+      "spec": ".argent/e2e/core-delegate.yaml",
+      "tests": [
+        "apps/ios/LifeE2E/AW1AgentWorkTests.swift",
+        "apps/ios/LifeE2E/AR1RunOnceTests.swift"
+      ]
+    },
+    "safety-privacy": {
+      "spec": ".argent/e2e/safety-privacy.yaml",
+      "tests": [
+        "scripts/gates/what-leaves.test.ts",
+        "scripts/e2e/e2e-key-flows.test.ts"
+      ]
+    },
+    "pendant-free-and-zdr": {
+      "spec": ".argent/e2e/pendant-free-and-zdr.yaml",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/AIAccountsRenderedUITests.swift"
+      ]
+    },
+    "plugins-and-peers": {
+      "spec": ".argent/e2e/plugins-and-peers.yaml",
+      "tests": [
+        "apps/server/src/plugins/plugins.test.ts",
+        "apps/server/src/host/connector/peer-link.test.ts"
+      ]
+    }
+  },
+  "setupSteps": {
+    "page:computer": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts",
+        ".argent/e2e/onboarding-mac.yaml",
+        ".argent/e2e/onboarding-windows.yaml"
+      ]
+    },
+    "page:full_disk_access": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        ".argent/e2e/onboarding-mac.yaml"
+      ]
+    },
+    "page:computer_screen": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
+        ".argent/e2e/onboarding-mac.yaml"
+      ]
+    },
+    "page:you": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts",
+        ".argent/e2e/onboarding-mac.yaml",
+        ".argent/e2e/onboarding-windows.yaml"
+      ]
+    },
+    "page:ai": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/AIAccountsRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts",
+        ".argent/e2e/onboarding-mac.yaml",
+        ".argent/e2e/onboarding-windows.yaml"
+      ]
+    },
+    "page:pair": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts",
+        "apps/ios/LifeE2E/SE2PairingCodeTests.swift",
+        ".argent/e2e/onboarding-mac.yaml",
+        ".argent/e2e/onboarding-windows.yaml",
+        ".argent/e2e/onboarding-phone.yaml"
+      ]
+    },
+    "page:langs": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts",
+        ".argent/e2e/onboarding-mac.yaml"
+      ]
+    },
+    "page:sources": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts",
+        ".argent/e2e/onboarding-mac.yaml"
+      ]
+    },
+    "page:messaging": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts",
+        ".argent/e2e/onboarding-mac.yaml"
+      ]
+    },
+    "page:far": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        ".argent/e2e/onboarding-mac.yaml"
+      ]
+    },
+    "page:backup": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts",
+        "scripts/e2e/phone-backup.test.ts"
+      ]
+    },
+    "page:move": {
+      "status": "unit-only",
+      "reason": "Machine transfer/restore page is covered by LifeAppCore setup flow unit tests; no rendered or packaged E2E yet.",
+      "tests": ["apps/mac/Tests/LifeAppCoreTests/SetupFlowTests.swift"]
+    },
+    "page:address": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts"
+      ]
+    },
+    "page:power": {
+      "status": "unit-only",
+      "reason": "Host sleep/wake step is verified by unit tests; no E2E runner coverage yet.",
+      "tests": [
+        "apps/server/src/host/setup/mac-steps.test.ts",
+        "apps/mac/Tests/LifeAppCoreTests/SetupFlowTests.swift"
+      ]
+    },
+    "page:agents": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/AIAccountsRenderedUITests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "page:voice": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupVoiceRenderedUITests.swift",
+        "apps/server/src/host/setup/owner-voice-step.test.ts"
+      ]
+    },
+    "mac-step:ai": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/AIAccountsRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:agents": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/AIAccountsRenderedUITests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:transcription": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:google": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/OverviewActionTests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:pair": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/ios/LifeE2E/SE2PairingCodeTests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:reach": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:computer_screen": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:power": {
+      "status": "unit-only",
+      "reason": "Mac power/wake step status is verified in mac-steps unit tests; no E2E runner coverage yet.",
+      "tests": ["apps/server/src/host/setup/mac-steps.test.ts"]
+    },
+    "mac-step:backup": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/OverviewWindowTests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:permission:full_disk_access": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/OverviewActionTests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:permission:accessibility": {
+      "status": "unit-only",
+      "reason": "macOS TCC Accessibility prompt cannot be toggled headlessly; status mapping verified in unit tests.",
+      "tests": ["apps/server/src/host/setup/mac-steps.test.ts"]
+    },
+    "mac-step:permission:calendars": {
+      "status": "unit-only",
+      "reason": "macOS TCC Calendars prompt cannot be toggled headlessly; status mapping verified in unit tests.",
+      "tests": ["apps/server/src/host/setup/mac-steps.test.ts"]
+    },
+    "mac-step:permission:contacts": {
+      "status": "unit-only",
+      "reason": "macOS TCC Contacts prompt cannot be toggled headlessly; status mapping verified in unit tests.",
+      "tests": ["apps/server/src/host/setup/mac-steps.test.ts"]
+    },
+    "mac-step:permission:photos": {
+      "status": "unit-only",
+      "reason": "macOS TCC Photos prompt cannot be toggled headlessly; status mapping verified in unit tests.",
+      "tests": ["apps/server/src/host/setup/mac-steps.test.ts"]
+    },
+    "mac-step:permission:screen_recording": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/OverviewActionTests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    },
+    "mac-step:permission:microphone": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
+        "apps/server/src/host/setup/mac-steps.test.ts"
+      ]
+    }
+  },
+  "features": {
+    "agents.delegation": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/AW1AgentWorkTests.swift",
+        "apps/ios/LifeE2E/AR1RunOnceTests.swift",
+        ".argent/e2e/core-delegate.yaml"
+      ]
+    },
+    "agents.pages": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/TL1LinkInVisualTests.swift",
+        ".argent/e2e/core-delegate.yaml"
+      ]
+    },
+    "agents.plugins": {
+      "status": "covered",
+      "tests": [
+        "apps/server/src/plugins/plugins.test.ts",
+        "apps/server/src/plugins/plugin-actions.test.ts",
+        "apps/server/src/plugins/plugin-annotations.test.ts",
+        ".argent/e2e/plugins-and-peers.yaml"
+      ]
+    },
+    "agents.providers": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/AIAccountsRenderedUITests.swift",
+        "apps/server/src/host/setup/provider-sign-in.test.ts",
+        ".argent/e2e/pendant-free-and-zdr.yaml"
+      ]
+    },
+    "agents.registered": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/AW1AgentWorkTests.swift",
+        "apps/mac/Tests/HelperTests/AIAccountsRenderedUITests.swift",
+        ".argent/e2e/core-delegate.yaml"
+      ]
+    },
+    "agents.sites": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/SI1SignInFormTests.swift",
+        "scripts/e2e/site-sign-in.ts"
+      ]
+    },
+    "agents.tools": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/packaged-onboarding.ts",
+        ".argent/e2e/core-delegate.yaml"
+      ]
+    },
+    "ask.answers": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/AnswerActionsTests.swift",
+        "apps/ios/LifeE2E/TL1LinkInVisualTests.swift",
+        ".argent/e2e/core-question.yaml"
+      ]
+    },
+    "ask.conversation": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/Flows.swift",
+        "apps/ios/LifeE2E/SQ1SeveralQuestionsTests.swift",
+        "apps/ios/LifeE2E/C21SteerWhileAnsweringTests.swift",
+        "apps/ios/LifeE2E/C23LongWorkTests.swift",
+        "apps/ios/LifeE2E/C24LongAnswerAfterRelaunchTests.swift",
+        "scripts/e2e/windows-ask-life.ts",
+        ".argent/e2e/core-question.yaml"
+      ]
+    },
+    "ask.dictation": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/RecordingFlows.swift",
+        "apps/ios/LifeE2E/ComposerMotionTests.swift"
+      ]
+    },
+    "ask.hey": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/HL1StillListeningTests.swift",
+        "apps/ios/LifeE2E/VR2ConversationTakesOverTests.swift"
+      ]
+    },
+    "ask.sharing": {
+      "status": "covered",
+      "tests": ["apps/ios/LifeE2E/SharedToLifeTests.swift"]
+    },
+    "ask.siri": {
+      "status": "uncovered",
+      "reason": "Siri and App Intents require real iOS Siri runtime outside headless simulator E2E."
+    },
+    "autonomy.first": {
+      "status": "covered",
+      "tests": ["apps/ios/LifeE2E/SF1SpeaksFirstTests.swift"]
+    },
+    "autonomy.instructions": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        ".argent/e2e/safety-privacy.yaml"
+      ]
+    },
+    "autonomy.level": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        ".argent/e2e/safety-privacy.yaml"
+      ]
+    },
+    "autonomy.limits": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        ".argent/e2e/safety-privacy.yaml"
+      ]
+    },
+    "autonomy.replies": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/MS19DraftSuggestionsOnChatTests.swift",
+        ".argent/e2e/core-reply.yaml"
+      ]
+    },
+    "autonomy.spending": {
+      "status": "uncovered",
+      "reason": "Provider spending caps have server unit tests but no dedicated E2E golden flow yet."
+    },
+    "capture.activity": {
+      "status": "uncovered",
+      "reason": "Health/location/photo activity capture depends on device hardware and OS sensors."
+    },
+    "capture.archive": {
+      "status": "covered",
+      "tests": ["scripts/e2e/packaged-onboarding.ts"]
+    },
+    "capture.calls": {
+      "status": "uncovered",
+      "reason": "System call audio capture requires live audio routing outside headless E2E."
+    },
+    "capture.documents": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        "scripts/e2e/windows-setup.ts"
+      ]
+    },
+    "capture.imports": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/OverviewActionTests.swift",
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift"
+      ]
+    },
+    "capture.messages": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        "scripts/e2e/packaged-homeserver.ts",
+        ".argent/e2e/core-reply.yaml"
+      ]
+    },
+    "capture.pendant": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/OmiSetupTests.swift",
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        ".argent/e2e/pendant-free-and-zdr.yaml"
+      ]
+    },
+    "capture.playback": {
+      "status": "covered",
+      "tests": ["apps/ios/LifeE2E/RecordingFlows.swift"]
+    },
+    "capture.screen": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/OverviewActionTests.swift"
+      ]
+    },
+    "capture.speakers": {
+      "status": "covered",
+      "tests": ["apps/mac/Tests/HelperTests/SetupVoiceRenderedUITests.swift"]
+    },
+    "capture.transcription": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/ios/LifeE2E/RecordingFlows.swift"
+      ]
+    },
+    "commitments.appointments": {
+      "status": "uncovered",
+      "reason": "Calendar appointment sync has server unit tests but no dedicated E2E flow yet."
+    },
+    "commitments.matters": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/MS14DraftEditedOnMatterSendsFromChatTests.swift",
+        ".argent/e2e/core-promise.yaml"
+      ]
+    },
+    "commitments.payments": {
+      "status": "uncovered",
+      "reason": "Payment matching is off by default and has no dedicated E2E flow yet."
+    },
+    "commitments.reminders": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/RM1RemindersTests.swift",
+        ".argent/e2e/core-promise.yaml"
+      ]
+    },
+    "commitments.todos": {
+      "status": "covered",
+      "tests": [".argent/e2e/core-promise.yaml"]
+    },
+    "commitments.waits": {
+      "status": "covered",
+      "tests": [".argent/e2e/core-promise.yaml"]
+    },
+    "decisions.interruptions": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        ".argent/e2e/safety-privacy.yaml"
+      ]
+    },
+    "decisions.live": {
+      "status": "uncovered",
+      "reason": "iOS Live Activities cannot be asserted through headless XCUITest/simulator runners."
+    },
+    "decisions.notifications": {
+      "status": "uncovered",
+      "reason": "APNs/FCM push delivery requires live push relay credentials outside offline E2E."
+    },
+    "decisions.requests": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        "apps/ios/LifeE2E/MS11DraftSendsInPlaceTests.swift",
+        ".argent/e2e/core-reply.yaml"
+      ]
+    },
+    "decisions.sends": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        "apps/ios/LifeE2E/MS11DraftSendsInPlaceTests.swift",
+        "apps/ios/LifeE2E/MS15DraftQuickEditOnChatTests.swift",
+        "apps/ios/LifeE2E/MS16DraftEditedInItsChatTests.swift",
+        "apps/ios/LifeE2E/MS18SendWithAnotherAppTests.swift",
+        ".argent/e2e/core-reply.yaml",
+        ".argent/e2e/safety-privacy.yaml"
+      ]
+    },
+    "memory.add-ons": {
+      "status": "uncovered",
+      "reason": "Personal add-ons are opt-in and have no E2E golden flow yet."
+    },
+    "memory.corrections": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        ".argent/e2e/safety-privacy.yaml"
+      ]
+    },
+    "memory.days": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        "apps/ios/LifeE2E/MR1MemoryRowsTests.swift",
+        ".argent/e2e/core-question.yaml"
+      ]
+    },
+    "memory.people": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        "apps/ios/LifeE2E/MR1MemoryRowsTests.swift"
+      ]
+    },
+    "memory.reviews": {
+      "status": "uncovered",
+      "reason": "Nightly report generation has unit coverage; no dedicated E2E flow yet."
+    },
+    "memory.search": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/SR1SearchTests.swift",
+        "scripts/e2e/packaged-onboarding.ts",
+        ".argent/e2e/core-question.yaml"
+      ]
+    },
+    "memory.summaries": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/e2e-key-flows.test.ts",
+        ".argent/e2e/core-question.yaml"
+      ]
+    },
+    "messaging.chat": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/MS11DraftSendsInPlaceTests.swift",
+        "apps/ios/LifeE2E/MS17LongMessagesInAChatTests.swift",
+        ".argent/e2e/core-reply.yaml"
+      ]
+    },
+    "messaging.filters": {
+      "status": "covered",
+      "tests": ["apps/ios/LifeE2E/MS13ChatFiltersTests.swift"]
+    },
+    "messaging.inbox": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/MS13ChatFiltersTests.swift",
+        "apps/ios/LifeE2E/MS17LongMessagesInAChatTests.swift"
+      ]
+    },
+    "messaging.networks": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/packaged-homeserver.ts",
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/OverviewActionTests.swift"
+      ]
+    },
+    "messaging.translation": {
+      "status": "uncovered",
+      "reason": "Chat translation has server/UI unit tests but no dedicated E2E flow yet."
+    },
+    "privacy.data": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/packaged-onboarding.ts",
+        "scripts/gates/what-leaves.test.ts",
+        ".argent/e2e/safety-privacy.yaml"
+      ]
+    },
+    "privacy.hidden": {
+      "status": "covered",
+      "tests": [".argent/e2e/safety-privacy.yaml"]
+    },
+    "privacy.identity": {
+      "status": "covered",
+      "tests": [
+        "scripts/gates/what-leaves.test.ts",
+        ".argent/e2e/safety-privacy.yaml"
+      ]
+    },
+    "privacy.logins": {
+      "status": "covered",
+      "tests": [
+        "apps/ios/LifeE2E/SI1SignInFormTests.swift",
+        "scripts/e2e/site-sign-in.ts"
+      ]
+    },
+    "privacy.reports": {
+      "status": "covered",
+      "tests": [
+        "scripts/gates/what-leaves.test.ts",
+        ".argent/e2e/safety-privacy.yaml"
+      ]
+    },
+    "remote.assistants": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/packaged-onboarding.ts",
+        "apps/mac/Tests/HelperTests/OverviewParityTests.swift"
+      ]
+    },
+    "remote.awake": {
+      "status": "unit-only",
+      "reason": "Power/awake management is verified via unit tests; hardware sleep is not exercised in E2E.",
+      "tests": ["apps/server/src/host/setup/mac-steps.test.ts"]
+    },
+    "remote.connection": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/pair-fixture.ts",
+        "scripts/e2e/e2e-phone.ts",
+        "apps/ios/LifeE2E/SE2PairingCodeTests.swift",
+        ".argent/e2e/onboarding-phone.yaml"
+      ]
+    },
+    "remote.peers": {
+      "status": "covered",
+      "tests": [
+        "apps/server/src/host/connector/peer-link.test.ts",
+        "apps/server/src/host/connector/peer-client.test.ts",
+        "apps/server/src/host/connector/peer-store.test.ts",
+        ".argent/e2e/plugins-and-peers.yaml"
+      ]
+    },
+    "remote.screen": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/SetupComputerScreenRenderedUITests.swift",
+        "apps/mac/Tests/HelperTests/OverviewActionTests.swift"
+      ]
+    },
+    "remote.unlock": {
+      "status": "uncovered",
+      "reason": "Remote Mac unlock requires live Touch ID/Face ID and loginwindow session outside headless E2E."
+    },
+    "system.backup": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/phone-backup.test.ts",
+        "apps/mac/Tests/HelperTests/SetupBlockersRenderedUITests.swift",
+        "scripts/e2e/windows-setup.ts"
+      ]
+    },
+    "system.settings": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/OverviewSettingsTests.swift",
+        "apps/ios/LifeE2E/PH1PhoneHeaderTests.swift"
+      ]
+    },
+    "system.setup": {
+      "status": "covered",
+      "tests": [
+        "scripts/e2e/packaged-onboarding.ts",
+        "scripts/e2e/windows-setup.ts",
+        "apps/mac/Tests/HelperTests/SetupRenderedUITests.swift",
+        ".argent/e2e/onboarding-mac.yaml",
+        ".argent/e2e/onboarding-windows.yaml",
+        ".argent/e2e/onboarding-phone.yaml"
+      ]
+    },
+    "system.status": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/OverviewWindowTests.swift",
+        "apps/mac/Tests/HelperTests/OverviewParityTests.swift",
+        "apps/ios/LifeE2E/LS1LoadingStatesTests.swift"
+      ]
+    },
+    "system.updates": {
+      "status": "covered",
+      "tests": [
+        "apps/mac/Tests/HelperTests/MacUpdatesTests.swift",
+        "apps/mac/Tests/HelperTests/UpdateSessionTests.swift"
+      ]
+    }
+  }
+}
