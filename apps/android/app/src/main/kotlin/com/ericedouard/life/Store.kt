@@ -3,9 +3,11 @@ package com.ericedouard.life
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
+import android.graphics.Bitmap
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.Party
 import com.ericedouard.life.cards.CardTaps
 import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.cards.OwnerPrompt
@@ -13,6 +15,7 @@ import com.ericedouard.life.cards.SystemCardNotices
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.SystemComputerNotice
+import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
@@ -20,6 +23,14 @@ import com.ericedouard.life.answers.answerRequestForOwner
 import com.ericedouard.life.answers.submitTypedMessage
 import com.ericedouard.life.update.hostUpdate
 import com.ericedouard.life.thread.readLifeConversation
+import com.ericedouard.life.thread.PhoneRinging
+import com.ericedouard.life.thread.PhoneRings
+import com.ericedouard.life.thread.ReminderAnswer
+import com.ericedouard.life.thread.ReminderAnswered
+import com.ericedouard.life.thread.answerReminderResult
+import com.ericedouard.life.thread.askLife
+import com.ericedouard.life.cards.setAppointmentKept
+import com.ericedouard.life.thread.ringing
 import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
@@ -40,6 +51,7 @@ import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.push.FirebaseToken
 import com.ericedouard.life.push.NewsWorker
+import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushToken
 import com.ericedouard.life.push.PushTokenWorker
 import com.ericedouard.life.push.PushWake
@@ -48,6 +60,11 @@ import com.ericedouard.life.push.hasPlayServices
 import com.ericedouard.life.push.tellNews
 import com.ericedouard.life.settings.privacy.PairedApps
 import com.ericedouard.life.settings.networks.ChatFiltersModel
+import com.ericedouard.life.push.tellPushedAppointment
+import com.ericedouard.life.push.tellPushedEntry
+import com.ericedouard.life.sealedpage.AndroidProxyBackend
+import com.ericedouard.life.sealedpage.SealedProxy
+import com.ericedouard.life.sealedpage.VisualHeightStore
 import com.ericedouard.life.settings.AutomationModel
 import com.ericedouard.life.settings.InstructionsModel
 import com.ericedouard.life.settings.agents.AgentsModel
@@ -61,13 +78,26 @@ import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
 import com.ericedouard.life.settings.ai.SpendingModel
 import com.ericedouard.life.share.SharedInbox
+import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.signin.KeystoreLoginKey
+import com.ericedouard.life.signin.KeystoreMacPasswordKey
+import com.ericedouard.life.signin.MacPassword
+import com.ericedouard.life.signin.PhoneBiometry
 import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
+import com.ericedouard.life.thread.LocalRing
+import com.ericedouard.life.thread.ReminderRinger
+import com.ericedouard.life.thread.ReminderRingerStore
+import com.ericedouard.life.thread.ReminderRingingAPI
 import com.ericedouard.life.thread.Reply
+import com.ericedouard.life.thread.ReplyStore
 import com.ericedouard.life.thread.SystemThreadNotices
+import com.ericedouard.life.thread.ThreadActions
+import com.ericedouard.life.thread.SystemRingAlarmScheduler
+import com.ericedouard.life.thread.Told
 import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.pendant.attempt
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
@@ -96,10 +126,15 @@ import java.io.File
  */
 class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
+    /** Eagerly constructed before `PairingStore` so `knownAlarmIds` is seeded before `OF_PAIRING` can wipe `prefs`. */
+    val reminderRingerStore = ReminderRingerStore(prefs)
 
-    val standIns = SystemStandIns(context)
-    private val cardNotices = SystemCardNotices(context, standIns) { pairing.load() }
-    private val notices = SystemThreadNotices(context, standIns) { pairing.load()?.pairingId }
+    val wording = NotificationWordingStore(prefs)
+    /** Already-cached face bitmap lookup supplied by `App` while running (C165); never blocks. */
+    @Volatile var faceBitmap: ((Party) -> Bitmap?)? = null
+    val standIns = SystemStandIns(context, wording) { pairing.load() }
+    private val cardNotices = SystemCardNotices(context, standIns, wording, faceBitmap = { faceBitmap?.invoke(it) }) { pairing.load() }
+    private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }
     private val computerNotice = SystemComputerNotice(context)
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
     private val _voicePairingId = MutableStateFlow<String?>(null)
@@ -132,8 +167,9 @@ class Store(private val context: Context) {
     val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
     val cardsTold = CardsTold(prefs, pairing, cardNotices)
+    val replyStore = ReplyStore(prefs)
     /** Words he typed on a notification, until the app sends them (`App.replied`). */
-    val reply = MutableStateFlow<Reply?>(null)
+    val reply = MutableStateFlow<Reply?>(replyStore.load())
     val settings = SettingsStore(prefs)
 
     /** Work that outlives a screen: a turned one never loses his change. */
@@ -149,7 +185,12 @@ class Store(private val context: Context) {
         }
     }
 
-    val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
+    val settingsModel by lazy {
+        SettingsModel(::api, scope) { view ->
+            settings.follow(view)
+            pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
+        }
+    }
     val instructions by lazy { InstructionsModel(::api, scope) }
     val automation by lazy { AutomationModel(settingsModel, scope) }
     val networks by lazy { NetworksModel(::api, scope) }
@@ -166,11 +207,49 @@ class Store(private val context: Context) {
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }
 
+    /** Self-ringing reminder engine (T3a). Uses credential-encrypted `prefs` only, never device-protected storage. */
+    private val ringScheduler by lazy { SystemRingAlarmScheduler(context) }
+    val reminderRinger: ReminderRinger by lazy {
+        ReminderRinger(
+            api = object : ReminderRingingAPI {
+                override suspend fun ringing(request: PhoneRinging): PhoneRings =
+                    (api() ?: throw LifeError.NotPaired).ringing(request)
+
+                override suspend fun answerReminder(answer: ReminderAnswer): ReminderAnswered =
+                    (api() ?: throw LifeError.NotPaired).answerReminderResult(answer)
+            },
+            scheduler = ringScheduler,
+            permission = ringScheduler,
+            store = reminderRingerStore,
+            markTold = { pairingId, reminder -> told.markRingTold(pairingId, reminder) },
+        )
+    }
+
+    /** Posts a locally sounded reminder notification after `onRingFired` already marked it told. */
+    fun postLocalRing(ring: LocalRing) {
+        notices.post(
+            Told.News(
+                tag = Told.tagOf(ring.reminderId),
+                text = ring.body,
+                title = ring.title,
+                reminder = ring.toReminder(),
+            ),
+            alerts = true,
+        )
+    }
+
     /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
     private fun left() {
+        standIns.clear()
         notices.clear()
         cardNotices.clear()
+        wording.clear()
+        replyStore.clear()
+        reply.value = null
+        scope.launch { reminderRinger.forget() }
         signIns.forget()
+        adminRuns.forget()
+        macPassword.sweep(keeping = pairedMacLink())
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
@@ -181,6 +260,9 @@ class Store(private val context: Context) {
         playbackOrNull?.forget()
         clearClipCache()
     }
+
+    /** Mac link ID of the currently paired computer; null when unpaired or paired without a Mac link. */
+    fun pairedMacLink(): String? = pairing.load()?.endpoint?.macLink?.mac
 
     /** Life's connector under the pairing held now; null when not paired. */
     fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
@@ -262,16 +344,6 @@ class Store(private val context: Context) {
     fun settlePushToken() {
         scope.launch(Dispatchers.IO) { if (pushToken.isDue()) PushTokenWorker.start(context) }
     }
-    // After `pushToken`: it runs at once.
-    init {
-        syncVoicePairingId()
-        scope.launch {
-            pairing.status.collect {
-                syncVoicePairingId()
-                settlePushToken()
-            }
-        }
-    }
 
     /** The app's, while it runs (`PushWake.showInFront`). */
     @Volatile var showInFront: (suspend () -> Boolean)? = null
@@ -279,6 +351,32 @@ class Store(private val context: Context) {
         PushWake(
             standIns, cardNotices, { pushToken.isOfPairing() }, { showInFront?.invoke() == true },
             { api()?.let { tellNews(it).isSuccess } == true }, { NewsWorker.start(context) }, scope,
+            readPush = { push -> api()?.let { tellPushedEntry(it, push) } == true },
+            readAppointment = { push -> api()?.let { tellPushedAppointment(it, push) } == true },
+        )
+    }
+
+    /** Stop on a running ask (C113) and Remove on an added appointment (C114). */
+    val threadActions by lazy {
+        ThreadActions(
+            pairing = { pairing.load()?.pairingId },
+            isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
+            stopRun = { askKey ->
+                val api = api() ?: return@ThreadActions false
+                attempt { api.askLife(AskRequest(stop = true), askKey) }.isSuccess
+            },
+            removeAppointment = { appointmentId ->
+                val api = api() ?: return@ThreadActions false
+                attempt { api.setAppointmentKept(appointmentId, isOn = false) }.isSuccess
+            },
+            dismiss = { tag ->
+                notices.remove(tag)
+                standIns.take { it.pushId != null && tag.endsWith("/${it.pushId}") }
+            },
+            failed = { tag, why ->
+                notices.actionFailed(tag, why)
+                android.util.Log.d("LifeThreadActions", why)
+            },
         )
     }
 
@@ -314,6 +412,47 @@ class Store(private val context: Context) {
 
     /** His sign-ins on cards, in memory alone. */
     val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) } }
+
+    /** Shared computer password store behind `BIOMETRIC_STRONG`, keyed by Mac link ID (C5 Admin & C3 Unlock). */
+    val macPassword by lazy {
+        MacPassword(
+            prefs = prefs,
+            key = KeystoreMacPasswordKey(),
+            hasBiometry = { PhoneBiometry.current(context).available },
+            authenticate = { reason -> ownerPrompt.check(reason) },
+            authenticateBiometric = { reason, cipher -> ownerPrompt.checkBiometric(reason, cipher) },
+        )
+    }
+
+    // After `pushToken`, `ownerPrompt` and `macPassword`: it runs at once.
+    init {
+        syncVoicePairingId()
+        if (Half.Life !in pairing.status.value.unread) macPassword.sweep(keeping = pairedMacLink())
+        scope.launch {
+            pairing.status.collect { status ->
+                syncVoicePairingId()
+                if (Half.Life !in status.unread) macPassword.sweep(keeping = pairedMacLink())
+                settlePushToken()
+            }
+        }
+    }
+
+    /** Tap-only approvals for admin command cards (`POST /admin/run`), in memory alone. */
+    val adminRuns by lazy {
+        AdminRuns(
+            life = { LifeAPI(client, it) },
+            pairing = { pairing.load()?.let { cred -> cred.pairingId to cred.endpoint.macLink?.mac } },
+            scope = scope,
+            passwords = macPassword,
+            stayAwake = { SignInWorker.start(context) },
+        )
+    }
+
+    /** Process-wide dead proxy coordinator for sealed visuals & previews, with C2 site sign-in handoff hook. */
+    val sealedProxy = SealedProxy(AndroidProxyBackend)
+
+    /** Persisted bounded LRU of visual resting heights (digests + integer dp heights only, zero HTML/PII). */
+    val visualHeights by lazy { VisualHeightStore(File(context.cacheDir, VisualHeightStore.FILE_NAME)) }
 
     /** His asks to Life not answered yet, on disk like his answers. */
     val askRecords = AnswerStore(prefs)

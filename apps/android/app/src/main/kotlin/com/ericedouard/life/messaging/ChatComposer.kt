@@ -73,7 +73,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val chat = model.chat
     val list = app.chats.list.newest
     val sendsFromHere = list?.sendsFromHere
-    val networks = list?.networks.orEmpty()
     val isLifeOutOfReach = app.thread.outOfReachSince != null
     val gone by app.discards.gone.collectAsState()
     val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
@@ -149,8 +148,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         }
     }
 
-    val canSend = into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks, into.source)
-    val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, networks, into?.source)
+    val effectiveNetworks = app.chats.networksForReach(activeTarget, into?.source).orEmpty()
+    val canSend = into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into.source)
+    val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into?.source)
     val canAttach = ChatFiles.canAttach(chat, into)
     val readyFiles = ChatFiles.readyFiles(trayAttachments.map { it.sent }, slot.attachments)
     val hasFiles = trayAttachments.isNotEmpty() || slot.attachments.isNotEmpty()
@@ -257,7 +257,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             targetChat = targetChat,
             isLifeOutOfReach = app.thread.outOfReachSince != null,
             sendsFromHere = latestList?.sendsFromHere,
-            networks = latestList?.networks.orEmpty(),
+            networks = app.chats.networksForReach(activeTarget, targetChat.source).orEmpty(),
             newest = ChatComposerRules.newestIn(targetChat, model.messages, chat),
         )
         translationJob?.cancel()

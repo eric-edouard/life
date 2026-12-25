@@ -7,8 +7,12 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +38,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -173,9 +178,10 @@ private fun ShownChatFile(app: App, page: ChatFilePage) {
     }
 }
 
-/** Fitted to the page; pinched up to five times, or tapped twice for two and a half, there and back. */
+/** Fitted to the page; pinched up to five times, or tapped twice for two and a half, there and back.
+ * At 1x scale, single-finger horizontal drags pass through unconsumed so a surrounding `HorizontalPager` can swipe. */
 @Composable
-private fun ZoomedPhoto(picture: ImageBitmap, name: String) {
+internal fun ZoomedPhoto(picture: ImageBitmap, name: String) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     fun zoom(to: Float, around: Offset, pan: Offset, size: IntSize) {
@@ -189,9 +195,33 @@ private fun ZoomedPhoto(picture: ImageBitmap, name: String) {
     }
     fun toggle(around: Offset, size: IntSize) = zoom(if (scale > 1f) 1f else 2.5f, around, Offset.Zero, size)
     Image(
-        picture, contentDescription = name,
-        Modifier.fillMaxSize().clipToBounds()
-            .pointerInput(Unit) { detectTransformGestures { around, pan, by, _ -> zoom(scale * by, around, pan, size) } }
+        bitmap = picture,
+        contentDescription = name,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize().clipToBounds()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+                        val pointerCount = event.changes.count { it.pressed }
+                        if (pointerCount > 1 || scale > 1f) {
+                            val rawCentroid = event.calculateCentroid(useCurrent = false)
+                            val centroid = if (rawCentroid == Offset.Unspecified) {
+                                Offset(size.width / 2f, size.height / 2f)
+                            } else {
+                                rawCentroid
+                            }
+                            if (zoomChange != 1f || panChange != Offset.Zero) {
+                                zoom(scale * zoomChange, centroid, panChange, size)
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { toggle(it, size) }) }
             .semantics { onClick(if (scale > 1f) "Zoom out" else "Zoom in") { scale = if (scale > 1f) 1f else 2.5f; offset = Offset.Zero; true } }
             .graphicsLayer {
@@ -205,7 +235,7 @@ private fun ZoomedPhoto(picture: ImageBitmap, name: String) {
 
 /** Opened by his tap alone, in the app he has for it, on a leave for this one file that ends as the page closes. */
 @Composable
-private fun OtherFile(
+internal fun OtherFile(
     app: App, id: String, name: String, type: String, copy: File, openLabel: String? = null, openUrl: String? = null,
 ) {
     val brand = Brand.current
@@ -258,14 +288,21 @@ internal const val OPENED = "opened"
 /** A name another app gave, as a name on disk: never a path. */
 internal fun diskName(name: String): String = name.replace(Regex("[/\\\\\u0000]"), "_").takeLast(100).trimStart('.').ifBlank { "File" }
 
-/** The photo ready to draw: at most 4096 pixels on its long side, so a 48 MP one costs tens of MB, not hundreds. */
-private suspend fun whole(file: File): ImageBitmap? = withContext(Dispatchers.IO) {
-    try {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
-            val (width, height) = FileIntake.within(info.size.width, info.size.height, 4096)
-            decoder.setTargetSize(width, height)
-        }.asImageBitmap()
-    } catch (_: IOException) {
-        null
+/** The photo ready to draw: at most `maxEdge` pixels on its long side, so a 48 MP one costs tens of MB, not hundreds. */
+internal suspend fun whole(file: File, maxEdge: Int = 4096): ImageBitmap? =
+    decodeWhole(maxEdge) { ImageDecoder.createSource(file) }
+
+internal suspend fun whole(bytes: ByteArray, maxEdge: Int = 4096): ImageBitmap? =
+    decodeWhole(maxEdge) { ImageDecoder.createSource(bytes) }
+
+private suspend fun decodeWhole(maxEdge: Int, source: () -> ImageDecoder.Source): ImageBitmap? =
+    withContext(Dispatchers.IO) {
+        try {
+            ImageDecoder.decodeBitmap(source()) { decoder, info, _ ->
+                val (width, height) = FileIntake.within(info.size.width, info.size.height, maxEdge)
+                decoder.setTargetSize(width, height)
+            }.asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
     }
-}

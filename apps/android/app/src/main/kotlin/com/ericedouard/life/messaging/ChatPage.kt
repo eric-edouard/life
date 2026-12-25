@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +26,7 @@ import kotlinx.coroutines.delay
 /** A chat, or a person's chats as one, at the newest or `around` a message. `name`: its row's, shown until it is read. */
 data class ChatPage(val target: ChatTarget, val name: String?, val around: String? = null) : Page {
     override val tab get() = Tab.Messaging
-    override val hidesTabs get() = true
+    override val hidesTabs get() = false
 
     @Composable override fun Content(app: App) {
         val model = remember(target, around) { app.chats.page(target, around) }
@@ -47,6 +48,14 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
             onDispose { if (!app.pages.hasChat(target, around)) model.close() }
         }
         val chat = model.chat
+        val headerTitle = chat?.name ?: name ?: row?.name ?: "Chat"
+        val headerPicture = chat?.picture ?: row?.picture
+        val headerPartyKind = chat?.partyKind ?: row?.partyKind
+        val headerIsGroup = chat?.isGroup ?: row?.isGroup ?: false
+        LaunchedEffect(headerPicture) {
+            val ids = headerPicture.ids
+            if (ids.isNotEmpty()) app.chats.pictures.want(ids)
+        }
         var isInfoOpen by rememberSaveable { mutableStateOf(false) }
         val headAction = remember(chat, activeTarget, name, row?.name) { chatHeadAction(chat, activeTarget, name ?: row?.name) }
         val openLinks = remember(chat) { chat?.let(::chatOpenLinks).orEmpty() }
@@ -57,8 +66,11 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
             ChatHeadAction.OpenChatInfo -> chat?.let { "Chat info" to { isInfoOpen = true } }
         }
         PageFrame(
-            app, chat?.name ?: name ?: row?.name ?: "Chat", under = chat?.let { typingLine(app.chats.typingIn(it.chats), it.isGroup) ?: it.subline },
+            app, headerTitle, under = chat?.headerSubtitle(app.chats.typingIn(chat.chats)),
             about = about,
+            titleFace = {
+                ChatFace(headerTitle, headerPicture, headerPartyKind, networks = emptyList(), app.chats.pictures, isGroup = headerIsGroup, size = 34.dp)
+            },
             actions = if (openLinks.isEmpty()) null else {
                 {
                     openLinks.forEach { item ->

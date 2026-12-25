@@ -304,6 +304,17 @@ class Chats(
         return page
     }
 
+    /** Per-chat reach networks combining the list with a fresher open-page `networkReach` for its head member (#5339). */
+    internal fun networksForReach(target: ChatTarget, source: String?): List<ListedNetwork>? {
+        val listNetworks = list.newest?.networks
+        if (source == null) return listNetworks
+        val page = heldPage(target)
+        val effective = effectiveNetworkReach(source, page?.chat, page?.loadedAt, listNetworks.orEmpty(), list.loadedAt)
+            ?: return listNetworks
+        if (listNetworks == null) return listOf(effective)
+        return listNetworks.filterNot { it.source == source } + effective
+    }
+
     /** Per-chat typed-send queue, pinned in memory while it has unfinished work. */
     fun sends(target: ChatTarget): ChatSends = chatSends.getOrPut(target) {
         ChatSends(
@@ -316,7 +327,7 @@ class Chats(
                 MessagingReach.canSend(
                     isLifeOutOfReach = isOutOfReach(),
                     sendsFromHere = list.newest?.sendsFromHere,
-                    networks = list.newest?.networks.orEmpty(),
+                    networks = networksForReach(target, chatRef.source).orEmpty(),
                     source = chatRef.source,
                 )
             },
@@ -324,7 +335,7 @@ class Chats(
                 MessagingReach.canSendDraft(
                     isLifeOutOfReach = isOutOfReach(),
                     sendsFromHere = list.newest?.sendsFromHere,
-                    networks = list.newest?.networks,
+                    networks = networksForReach(target, channel),
                     channel = channel,
                 )
             },

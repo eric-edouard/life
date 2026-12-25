@@ -155,6 +155,24 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 `;
 
+/** Embedded SMAppService root daemon for revealing the Touch ID lock screen and pressing Return (`life-unlock --daemon`). */
+const UNLOCK_DAEMON_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.ericedouard.life.unlock.daemon</string>
+  <key>BundleProgram</key><string>Contents/Helpers/life-unlock</string>
+  <key>ProgramArguments</key><array>
+    <string>Contents/Helpers/life-unlock</string>
+    <string>--daemon</string>
+  </array>
+  <key>AssociatedBundleIdentifiers</key><array>
+    <string>app.life.mac</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict></plist>
+`;
+
 /** The helper is Bun: its JIT needs these under the hardened runtime. */
 const HELPER_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -297,6 +315,7 @@ const copyResources = async (): Promise<void> => {
   await Promise.all([
     mkdir(join(resources, "embedder"), { recursive: true }),
     mkdir(join(resources, "identity"), { recursive: true }),
+    mkdir(join(contents, "Library", "LaunchDaemons"), { recursive: true }),
   ]);
   await Promise.all([
     // Life's notice and the Apache licence of the logic it adapts (Apache-2.0 §4(d)).
@@ -317,6 +336,15 @@ const copyResources = async (): Promise<void> => {
     ),
     writeFile(join(resources, "bundled-tools-NOTICE"), bundledNotice()),
     writeFile(join(contents, "Info.plist"), PLIST),
+    writeFile(
+      join(
+        contents,
+        "Library",
+        "LaunchDaemons",
+        "com.ericedouard.life.unlock.daemon.plist"
+      ),
+      UNLOCK_DAEMON_PLIST
+    ),
   ]);
 };
 

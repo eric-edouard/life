@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -47,7 +46,6 @@ import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
@@ -225,12 +223,19 @@ internal fun ForwardSheet(
                     }
                     rows.isEmpty() -> QuietNote("Reading chats…")
                     chats.isEmpty() -> QuietNote("No chat named “$query”")
-                    else -> LazyColumn(
-                        Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        items(chats, key = { (_, into) -> into.description }) { (row, into) ->
-                            ForwardTargetRow(row = row, into = into) { picked = row to into }
+                    else -> {
+                        val pictures = app.chats.pictures
+                        LaunchedEffect(chats) {
+                            val ids = chats.flatMap { (row, _) -> row.picture.ids }.distinct()
+                            if (ids.isNotEmpty()) pictures.want(ids)
+                        }
+                        LazyColumn(
+                            Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            items(chats, key = { (_, into) -> into.description }) { (row, into) ->
+                                ForwardTargetRow(row = row, into = into, pictures = pictures) { picked = row to into }
+                            }
                         }
                     }
                 }
@@ -295,7 +300,7 @@ internal fun ForwardSheet(
 }
 
 @Composable
-private fun ForwardTargetRow(row: ChatRow, into: ChatRef, onClick: () -> Unit) {
+private fun ForwardTargetRow(row: ChatRow, into: ChatRef, pictures: ChatPictures, onClick: () -> Unit) {
     val brand = Brand.current
     Row(
         Modifier
@@ -307,19 +312,7 @@ private fun ForwardTargetRow(row: ChatRow, into: ChatRef, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(40.dp)) {
-            Face(row.name, row.partyKind == "organization", null, 40.dp)
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(brand.page)
-                    .padding(1.dp),
-            ) {
-                NetworkMark(into.source, Modifier.size(14.dp))
-            }
-        }
+        ChatFace(row.name, row.picture, row.partyKind, listOf(into.source), pictures, isGroup = row.isGroup, size = 40.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(row.name, style = body(brand.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(NetworkName.of(into.source), style = small(brand.muted), maxLines = 1)

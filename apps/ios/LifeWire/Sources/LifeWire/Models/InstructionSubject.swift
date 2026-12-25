@@ -3,6 +3,8 @@
 public struct InstructionSubject: Equatable, Sendable {
     public let own: [String]
     public let reaching: Set<String>
+
+    public static func person(_ ref: String) -> Self { Self(own: [ref], reaching: []) }
 }
 
 extension Matter {

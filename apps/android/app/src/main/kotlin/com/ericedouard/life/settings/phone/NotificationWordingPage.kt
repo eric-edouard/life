@@ -84,7 +84,7 @@ data class WordingKind(val id: String, val name: String, val usualTitle: String?
 /** How each kind of notification reads. */
 data object NotificationWordingPage : SettingsPlace {
     @Composable override fun Content(app: App) = WordingFrame(app, "Notification wording", "How should notifications read?") { _, setting, shown ->
-        Said("Android doesn’t send most of these yet, and uses Life’s usual words for now.")
+        Said("Your phone uses your wording for notifications once Life sends them.")
         for (kind in remember(setting) { WordingKind.all(setting) }) {
             val words = kind.shown(kind.own("title", shown), kind.own("body", shown))
             SettingsRow(kind.name, words.joinToString(": ").ifEmpty { null }) { app.pages.open(WordingKindPage(kind.id)) }

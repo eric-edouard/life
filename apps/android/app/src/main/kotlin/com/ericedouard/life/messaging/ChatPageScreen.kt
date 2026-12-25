@@ -266,7 +266,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val newestMineId = newestOwnMessageId(model.messages)
 
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
-        app.chats.list.newest?.networks?.filter { it.source in chat.networks }?.forEach { network ->
+        chatInfoNetworks(chat, model.loadedAt, app.chats.list.newest?.networks.orEmpty(), app.chats.list.loadedAt).forEach { network ->
             network.notice?.let { (title, detail) -> Box(Modifier.padding(horizontal = gutter, vertical = 6.dp)) { Notice(title, detail) } }
         }
         model.problem?.takeIf { app.thread.outOfReachSince == null }?.let { why ->

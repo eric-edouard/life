@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.LifeAPI
+import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -42,6 +43,8 @@ data class SettingsView(
     val setupSteps: List<ListedSetupStep>? = null,
     /** Null: Life couldn't say, or this app couldn't read it. */
     val profile: Profile? = null,
+    /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
+    val readAt: Instant? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 

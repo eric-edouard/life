@@ -25,6 +25,66 @@ fun PageChat.startLine(first: Instant, clock: HisClock): String {
     return "Start of your $networkNames history ${if (isGroup) "in" else "with"} $name · since $since"
 }
 
+/** Single-line header subtitle: typing wins, else group roster when present, else `subline` (#5409). */
+fun PageChat.headerSubtitle(typingNames: List<String>): String {
+    typingLine(typingNames, isGroup)?.let { return it }
+    if (isGroup) {
+        val roster = memberNames.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+        if (roster.isNotEmpty()) return roster
+    }
+    return subline
+}
+
+/** Rich call card display data matching `ChatCall.Presentation` (#5410). */
+data class CallPresentation(
+    val title: String,
+    val detail: String,
+    val isMissedIncoming: Boolean,
+    val accessibilityLabel: String,
+)
+
+/** Known call duration formatted for display; distinguishes explicit `0 s` from unknown/negative (`null`). */
+val ChatMessage.Call.formattedDuration: String?
+    get() {
+        val secs = seconds ?: return null
+        if (secs < 0) return null
+        if (secs < 60) return "$secs s"
+        val minutes = (secs / 60.0).roundToInt()
+        if (minutes < 60) return "$minutes min"
+        val hours = minutes / 60
+        val remainder = minutes % 60
+        return if (remainder == 0) "$hours h" else "$hours h $remainder min"
+    }
+
+/** Direction, outcome, known duration and clock time for a `CallCard` (#5410). */
+fun ChatMessage.Call.presentation(fromMe: Boolean, time: String): CallPresentation {
+    val kind = if (video) "video call" else "call"
+    val isMissedIncoming = missed && !fromMe
+    val title: String
+    val detail: String
+    when {
+        isMissedIncoming -> {
+            title = "Missed $kind"
+            detail = time
+        }
+        missed -> {
+            title = "Outgoing $kind"
+            detail = "No answer · $time"
+        }
+        else -> {
+            title = "${if (fromMe) "Outgoing" else "Incoming"} $kind"
+            detail = formattedDuration?.let { "$it · $time" } ?: time
+        }
+    }
+    val spokenDetail = detail.replace(" · ", ", ")
+    return CallPresentation(
+        title = title,
+        detail = detail,
+        isMissedIncoming = isMissedIncoming,
+        accessibilityLabel = "$title, $spokenDetail",
+    )
+}
+
 /** "Missed video call · 21:04", "Call · 12 min", "Video call · 1 h 5 min", "Call · 21:04" while its length is not known. */
 fun ChatMessage.Call.line(time: String): String {
     val kind = if (video) "video call" else "call"

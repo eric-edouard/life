@@ -9,6 +9,8 @@ import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.UnsureSend
+import com.ericedouard.life.answers.isProofBlocked
+import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.thread.LiveAnswer
 import com.ericedouard.life.thread.ThreadEntry
 
@@ -231,9 +233,20 @@ fun ChatPageDraft.whyNotSend(
     isLifeOutOfReach: Boolean,
     sendsFromHere: Boolean?,
     networks: List<ListedNetwork>?,
+    failedReviewFileIDs: Set<String> = emptySet(),
+    loadedReviewFileIDs: Set<String>? = null,
 ): String? {
     val stored = draft ?: return "Review and send on iPhone or Mac"
-    if (reviewFiles.isNotEmpty()) return "Review and send on iPhone or Mac"
+    if (reviewFiles.isNotEmpty()) {
+        val sendOption = options.firstOrNull { it.outgoing }
+        if (sendOption != null) {
+            val asCard = toRequestForOwner("")
+            asCard.unavailableProofReason(sendOption.id, failedReviewFileIDs)?.let { return it }
+            if (asCard.isProofBlocked(sendOption, failedReviewFileIDs, loadedReviewFileIDs)) {
+                return "Loading attached files…"
+            }
+        }
+    }
     if (stored.sendBlocked != null) return null
     if (isLifeOutOfReach) return "Your computer is offline"
     if (revision?.state == RequestForOwner.Revision.State.REDOING) return "Life is changing it. Send waits for the new words."

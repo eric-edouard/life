@@ -49,13 +49,50 @@ import kotlinx.coroutines.launch
 internal fun SavedLoginsPage(app: App) = PageFrame(app, "Saved logins", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Privacy)) }) { padding ->
     SettingsColumn(padding) {
         Said("Which sign-ins can Life use?", isLarge = true)
-        SavedOnPhonePart(app)
+        var hasComputerPassword by remember { mutableStateOf(false) }
+        ComputerPasswordPart(app) { hasComputerPassword = it }
+        SavedOnPhonePart(app, hasComputerPassword)
         OnePasswordPart(app)
     }
 }
 
+/** The paired computer's password kept behind strong biometrics for Run once (and Unlock): one row to delete it. */
 @Composable
-private fun SavedOnPhonePart(app: App) {
+private fun ComputerPasswordPart(app: App, onKeptChanged: (Boolean) -> Unit) {
+    var isKept by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    fun refreshKept() {
+        val kept = app.store.macPassword.isKept(app.store.pairedMacLink())
+        isKept = kept
+        onKeptChanged(kept)
+    }
+
+    WhileInFront { refreshKept() }
+    if (!isKept) return
+    PlainRow(
+        "Computer password",
+        "Kept on this phone for Run once",
+        trailing = { RowButton("Delete", "Delete the computer password") { confirmDelete = true } },
+    )
+    if (confirmDelete) {
+        AreYouSure(
+            "Delete the computer password?",
+            "You type it again the next time you run something.",
+            "Delete",
+            isDestructive = true,
+        ) { isYes ->
+            confirmDelete = false
+            if (isYes) {
+                app.store.pairedMacLink()?.let(app.store.macPassword::forget)
+                refreshKept()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
     val saved = app.store.savedLogins
     val scope = rememberCoroutineScope()
     var count by remember { mutableStateOf<Int?>(null) }
@@ -75,7 +112,11 @@ private fun SavedOnPhonePart(app: App) {
         "Saved on this phone",
         when (val number = count) {
             null -> null
-            0 -> if (saved.wereLost) SavedLogins.LOST else "None yet. Sign in on a card, then tap Save login. It needs a screen lock on this phone."
+            0 -> when {
+                saved.wereLost -> SavedLogins.LOST
+                hasComputerPassword -> null
+                else -> "None yet. Sign in on a card, then tap Save login. It needs a screen lock on this phone."
+            }
             1 -> "1 login"
             else -> "$number logins"
         },

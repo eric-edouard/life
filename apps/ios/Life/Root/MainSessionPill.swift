@@ -69,9 +69,12 @@ struct MainSessionPillHost: ViewModifier {
         return min(max(available, 220), 340)
     }
 
+    /// Between the tab's safe top and the pill where there is a rail.
+    static let railTop = Metrics.Spacing.xs
+
     private var topOffset: CGFloat {
         // A rail has no top buttons. Use the tab’s safe top edge, independent of scroll position.
-        guard let settingsCenterY, containerFrame.height > 0 else { return Metrics.Spacing.xs }
+        guard let settingsCenterY, containerFrame.height > 0 else { return Self.railTop }
         return settingsCenterY - containerFrame.minY - Metrics.tapTarget / 2
     }
 }

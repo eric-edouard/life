@@ -92,7 +92,7 @@ private fun ChatDraft(draft: Draft, note: String?, clock: HisClock, delivery: Dr
             if (i == 0) {
                 draft.subject?.let { BasicText(it, style = heading(brand.ink)) }
                 if (draft.reaction == null) draft.quoted?.let { Quote(draft, it) }
-                draft.files.forEach { FileLine(it.name, it.size) }
+                draft.files.forEach { DraftFileChip(it.name, it.size) }
             }
             words.getOrNull(i)?.let { BasicText(if (i == 0) draft.firstWords(brand.ai) else AnnotatedString(it), style = body(brand.ink)) }
             draft.bubbleTranslations.getOrNull(i)?.let { Translation(it) }
@@ -130,7 +130,7 @@ private fun MailDraft(draft: Draft, isGuessed: Boolean, note: String?, clock: Hi
             }
         }
         draft.reaction?.let { BasicText(it, style = title(brand.ink)) }
-        draft.files.forEach { FileLine(it.name, it.size) }
+        draft.files.forEach { DraftFileChip(it.name, it.size) }
     }
     draft.bubbleTranslations.filterNotNull().forEach { Translation(it) }
 }
@@ -151,7 +151,7 @@ private fun Received(line: ChatLine, clock: HisClock) {
         line.isMine, if (line.isMine) "You wrote" else "${line.by} wrote",
         Modifier.background(if (line.isMine) brand.tint else brand.page, RoundedCornerShape(Brand.control)),
     ) {
-        line.file?.let { FileLine(it.name, it.size) }
+        line.file?.let { DraftFileChip(it.name, it.size) }
         line.text?.let { BasicText(it, style = body(brand.ink)) }
         BasicText(there.time(line.at), style = small(brand.muted))
     }
@@ -188,16 +188,20 @@ private fun Quote(draft: Draft, quoted: Draft.Quoted) {
         }
         BasicText(what, style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold))
         quoted.subject?.let { BasicText(it, style = small(brand.muted)) }
-        quoted.file?.let { FileLine(it.name, it.size) }
+        quoted.file?.let { DraftFileChip(it.name, it.size) }
         if (quoted.text.isNotEmpty()) BasicText(quoted.text, style = small(brand.muted))
     }
 }
 
+/** Single shared file chip helper used across draft, mail, quoted, and recent surfaces (mirrors `#5431` `mailFileChip`). */
 @Composable
-private fun FileLine(name: String, size: Long?) {
+internal fun DraftFileChip(name: String, size: Long?) {
     val context = LocalContext.current
     BasicText(
         listOfNotNull(name, size?.let { Formatter.formatShortFileSize(context, it) }).joinToString(" · "),
+        Modifier
+            .background(Brand.current.tint, RoundedCornerShape(Brand.control))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         style = small(Brand.current.ink).copy(fontWeight = FontWeight.SemiBold),
     )
 }

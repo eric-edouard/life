@@ -33,9 +33,6 @@ struct ChatRowCell: View {
         .pageZoomSource(zoomID)
         .accessibilityIdentifier(AID.chatRow)
         .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            ForEach(acts.leadingSwipe, id: \.self) { act($0).tint(Palette.muted) }
-        }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             // One calm fill, never `ai` (Life's guess or a link, never a mark of his): each act's mark tells them apart.
             ForEach(acts.trailingSwipe, id: \.self) { act($0).tint(Palette.muted) }

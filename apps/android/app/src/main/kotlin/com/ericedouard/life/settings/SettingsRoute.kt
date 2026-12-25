@@ -51,6 +51,16 @@ import com.ericedouard.life.settings.phone.computerState
 import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.ai.shares
 
+/** A card displayed on Settings home. */
+internal data class SettingsHomeCard(val title: String, val subtitle: String, val path: SettingsPath)
+
+/** The Preferences card on Settings home (`SettingsHome.swift`). */
+internal val SETTINGS_HOME_PREFERENCES_CARD = SettingsHomeCard(
+    title = "Preferences",
+    subtitle = "Personality and replies",
+    path = SettingsPath.Preferences,
+)
+
 /** Settings' first page: what needs him, one card in place of the title, or whether all is well; then the areas. */
 data object SettingsPage : SettingsPlace {
     override val isList get() = true
@@ -145,6 +155,12 @@ private fun Home(app: App) {
                     } else null,
                 )
             }
+            SettingsRow(
+                app,
+                SETTINGS_HOME_PREFERENCES_CARD.path,
+                SETTINGS_HOME_PREFERENCES_CARD.title,
+                SETTINGS_HOME_PREFERENCES_CARD.subtitle,
+            )
             SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
         }
     }

@@ -45,7 +45,9 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data class ReconnectNetwork(val network: String, val name: String) : SettingsPath
     /** Every setting, A to Z. */
     @Serializable data object All : SettingsPath
+    @Serializable data object AiScopes : SettingsPath
     @Serializable data object Developer : SettingsPath
+    @Serializable data object Preferences : SettingsPath
     @Serializable data object Agents : SettingsPath
     @Serializable data object ChatFilters : SettingsPath
     @Serializable data object ComputerSetup : SettingsPath
