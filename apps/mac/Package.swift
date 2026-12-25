@@ -21,7 +21,10 @@ let package = Package(
         .executable(name: "life-screen", targets: ["LifeScreen"]),
         .executable(name: "life-unlock", targets: ["LifeUnlock"]),
     ],
-    dependencies: [.package(path: "../ios/LifeWire")],
+    dependencies: [
+        .package(path: "../ios/LifeWire"),
+        .package(path: "../ios/LifeSettingsUI"),
+    ],
     targets: [
         .target(name: "MacRecovery", dependencies: ["LifeAppWire"], swiftSettings: kSettings),
         .executableTarget(
@@ -29,12 +32,22 @@ let package = Package(
         // Sparkle's release build, fetched and checked by `scripts/packaging/app.ts` (SwiftPM's own download stalls here).
         .binaryTarget(name: "Sparkle", path: "Frameworks/Sparkle.xcframework"),
         .executableTarget(
-            name: "LifeApp", dependencies: ["MacRecovery", "Sparkle", "LifeAppWire", "LifeAppCore"],
+            name: "LifeApp",
+            dependencies: [
+                "MacRecovery", "Sparkle", "LifeAppWire", "LifeAppCore",
+                .product(name: "LifeSettingsCore", package: "LifeSettingsUI"),
+                .product(name: "LifeSettingsUI", package: "LifeSettingsUI"),
+            ],
             path: "Sources/LifeApp",
             swiftSettings: kSettings,
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .testTarget(
-            name: "HelperTests", dependencies: ["LifeApp", "LifeAppWire", "MacRecovery", "Sparkle"],
+            name: "HelperTests",
+            dependencies: [
+                "LifeApp", "LifeAppWire", "MacRecovery", "Sparkle",
+                .product(name: "LifeSettingsCore", package: "LifeSettingsUI"),
+                .product(name: "LifeSettingsUI", package: "LifeSettingsUI"),
+            ],
             path: "Tests/HelperTests",
             swiftSettings: kSettings),
         // The helper and gateway answers, using LifeWire's integration shape and the server-written wire fixtures.
