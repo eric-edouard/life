@@ -90,7 +90,6 @@ internal fun ChatPageSends(
     val list = app.chats.list.newest
     val isLifeOutOfReach = app.thread.outOfReachSince != null
     val sendsFromHere = list?.sendsFromHere
-    val networks = list?.networks
     val chat = model.chat
     val tappedByRef = remember(activeTarget) { mutableStateMapOf<String, String>() }
     var revisingRef by remember(activeTarget) { mutableStateOf<String?>(null) }
@@ -140,7 +139,8 @@ internal fun ChatPageSends(
                     ChatSends.Phase.Held, ChatSends.Phase.Going -> BasicText("Sending…", style = small(brand.muted))
                     ChatSends.Phase.Sent -> BasicText("Sent", style = small(brand.muted))
                     is ChatSends.Phase.Ended -> {
-                        val canSendOnChannel = MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks.orEmpty(), one.card.draft.channel)
+                        val channelNetworks = app.chats.networksForReach(activeTarget, one.card.draft.channel).orEmpty()
+                        val canSendOnChannel = MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, channelNetworks, one.card.draft.channel)
                         val end = outgoingEndDisplay(
                             failure = phase.failure,
                             channel = one.card.draft.channel,
@@ -182,7 +182,8 @@ internal fun ChatPageSends(
                     val stored = draft.draft
                     if (stored != null) {
                         val draftChannel = if (stored.isMail) null else stored.channel
-                        val whyNotSend = draft.whyNotSend(DRAWN_DRAFT_FIELDS, isLifeOutOfReach, sendsFromHere, networks)
+                        val draftNetworks = app.chats.networksForReach(activeTarget, draftChannel)
+                        val whyNotSend = draft.whyNotSend(DRAWN_DRAFT_FIELDS, isLifeOutOfReach, sendsFromHere, draftNetworks)
                         val shownCard = draft.toRequestForOwner(chat?.name.orEmpty())
                         val appLink = draftChannel?.let { ch ->
                             chat?.merged?.firstOrNull { sourceOf(it.ref) == ch }?.open ?: chat?.open
