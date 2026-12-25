@@ -77,7 +77,8 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    An approver that never answers is relaunched once, then escalates; a launch that failed outright retries next step.
 4. Dispatches all four groups of `.github/workflows/portable.yml` on a temporary `promote/v<version>` branch, its run
    titled `Promote v<version> · <n> changes`, and verifies the
-   run's workflow, event, branch, commit, repository and every job. Jobs that never started
+   run's workflow, event, branch, commit, repository and every job. `Static checks (Linux)` runs first and gates the
+   heavier Linux, Mac and Windows jobs so lint, type or gate failures end the run in ~90 seconds. Jobs that never started
    (no runner, no steps) are rerun alone on the same run, keeping every passed job, up to six times; the seventh such
    fault mails and starts no new run.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
@@ -108,7 +109,8 @@ A healthy batch makes no model call except that approval. An infrastructure fail
 never appears, a job that started and then hung or was cancelled) retries the same snapshot, twice at most, without a model, then mails.
 
 A failed check starts a **repair** (`scripts/doors/promotion-repair.ts`) and leaves production alone. The first job
-that fails for the code starts it, while the rest of the hosted run still runs; a runner fault still waits for the run. The batch stays
+that fails for the code starts it, while the rest of the hosted run still runs (a `Static checks (Linux)` failure
+cancels the doomed run immediately); a runner fault still waits for the run. The batch stays
 pinned in the persisted `repairing` state. Main keeps admitting work, and its movement never starts a batch or counts
 as a repair.
 
@@ -129,8 +131,7 @@ as a repair.
    map: each cause's worker owns its files, and a shared file has one owner. It starts every cause at once, at most
    eight isolated workers routed through the model router by tier (mechanical, real debugging, genuinely hard).
    Mechanical fixes land on their own proof, unreviewed: the recheck proves them. The coordinator checks any fix
-   touching tests or behaviour for a bent expectation; strict paths also get a strict review by a separate reviewer, never the coordinator or the worker; one reviewer may cover several fixes in one pass. If the run was still running, it repairs its
-   later failures in the same batch. It lands focused, proved fixes through main's review door, then reports once with
+   touching tests or behaviour for a bent expectation; strict paths also get a strict review by a separate reviewer, never the coordinator or the worker; one reviewer may cover several fixes in one pass. If the run was still running, it checks for later failures while working, then reports repaired without waiting on slow remaining jobs so the next round cancels the doomed run. It lands focused, proved fixes through main's review door, then reports once with
    `tools/promote.sh report <batch> <thread> repaired|unrepaired '<causes>'`. Each cause lists its landed commits and
    workers. An identical repeated report is a no-op. A fix counts only when its landed commits are on main: a report
    naming a fixed cause's commit that main does not hold is refused before anything is written, so a mistyped sha costs no round.

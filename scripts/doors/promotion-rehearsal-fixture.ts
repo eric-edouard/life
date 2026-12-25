@@ -36,6 +36,7 @@ const CREATED_AT = "created_at";
 const RUNS_OF_BRANCH = /branch=(?<b>[^&]+)/u;
 const JOBS_OF_RUN = /actions\/runs\/(?<id>\d+)\/jobs/u;
 const JOB_LOG = /actions\/jobs\/\d+\/logs$/u;
+const RUN_CANCEL = /actions\/runs\/(?<id>\d+)\/cancel$/u;
 const RUN_OF_ID = /actions\/runs\/(?<id>\d+)$/u;
 const ENV: Record<string, string | undefined> = {
   ...Bun.env,
@@ -95,6 +96,7 @@ type Rehearsal = AsyncDisposable &
     boolean
   > &
   Record<"agents" | "logs" | "mails", string[]> & {
+    cancelledRuns: number[];
     runs: Run[];
   };
 
@@ -169,6 +171,17 @@ const landReviewed = async (
 /** Ref writes and workflow dispatches against the file origin. */
 const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
   if (rest[1] === "POST") {
+    const cancel = RUN_CANCEL.exec(rest[2] ?? "");
+    if (cancel) {
+      const id = Number(cancel.groups?.id);
+      r.cancelledRuns.push(id);
+      const run = r.runs.find((x: Run): boolean => x.id === id);
+      if (run !== undefined && run.status !== "completed") {
+        run.status = "completed";
+        run.conclusion = "cancelled";
+      }
+      return ok({});
+    }
     const ref = rest.find((a: string): boolean => a.startsWith("ref="));
     if (r.isTagRefused && ref?.startsWith("ref=refs/tags/") === true) {
       return { code: 1, stderr: "HTTP 502", stdout: "" };
@@ -538,6 +551,7 @@ const rehearsalOf = async (): Promise<Rehearsal> => {
     agents: [],
     autofixFile: "",
     autofixPatch: "",
+    cancelledRuns: [],
     clock: 0,
     common,
     isGitHubDown: false,
