@@ -6,7 +6,6 @@ import { clock } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
 import { sentDraftsOf } from "../owner-requests/sent-drafts";
-import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import { directChats } from "../people/closeness";
 import { chatLinesOf } from "../search/chat-hits";
 import { readChangedPeriods } from "../units/changed-periods";
@@ -87,8 +86,9 @@ test("a draft Life sent for him is his message but never a sample: the same word
         text: "See you at 8 ",
         to: "Ana",
       },
+      id: "r1",
       send: { eventId: "$e" },
-    } as unknown as SubmittedRequestForOwner,
+    },
   ]);
   const { chat } = styleSampleOf(
     [
@@ -417,9 +417,7 @@ test("sent-drafts-canonical-chat: @lid and @s.whatsapp.net drafts are excluded f
 
   const rendered = chatLinesOf(
     events,
-    { names: new Map(), resolve: () => null } as Parameters<
-      typeof chatLinesOf
-    >[1],
+    { names: new Map(), resolve: () => null },
     new Set(),
     sent,
     canonical
