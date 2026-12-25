@@ -296,10 +296,12 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// Whether Settings lists it: a Pendant's only with one, and never how the chat list groups chats, whose one control
-    /// is that list's own menu.
+    /// Whether Settings lists it: a Pendant's only with one, and never how the chat list groups chats or no-pendant,
+    /// whose controls live on their own pages.
     public func isVisible(hasPendant: Bool) -> Bool {
-        key != PhoneSettingValues.Key.messagingRows && (needs != "pendant" || hasPendant)
+        key != PhoneSettingValues.Key.messagingRows
+            && key != PhoneSettingValues.Key.noPendant
+            && (needs != "pendant" || hasPendant)
     }
 
     public func differs(_ shown: SettingValue) -> Bool { shown == value ? isChanged : shown != self.default }

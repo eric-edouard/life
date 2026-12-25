@@ -50,6 +50,8 @@ const NOT_VOICE_SETTINGS: Record<string, string> = {
 
 /** `LIFE_*` variables the server reads: never his configurables (an env-only one is refused), each with its reason. */
 const NOT_SETTING_ENV: Record<string, string> = {
+  LIFE_BACKUP_KEY:
+    "a secret: recovery key passed via environment for unattended backup restore",
   LIFE_BRIDGES_DIR: "a path override for a checkout or a test",
   LIFE_CODE_DIR: "where Life's own code is: the app sets it",
   LIFE_EMBEDDED_T3_DIR:
@@ -310,6 +312,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "whether Settings lists Developer on this phone; its settings live in Life",
   "messaging.rows":
     "local cache of phone.messagingRows, followed by PhoneSettings",
+  callsVoicePromptDismissed:
+    "one-time dismissal flag for the voice-setup prompt when listening to calls without a pendant",
   noPendantUnsent: "pending onboarding answer to be sent to Life",
   onboarding: "device-local onboarding progress",
   pairedServer: "paired voice endpoint; device-local pairing state",
@@ -318,13 +322,13 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   pendantKind: "paired pendant device kind",
   pendantPeripheral: "paired Bluetooth peripheral id",
   pendantSnapshot: "widget cache of pendant status",
+  pendantState: "AppGroup cache of pendant pairing state for widgets",
   cachedThreadExchanges:
     "short-lived NotificationService snapshot cache for 0 ms thread tap handoff",
   pendingSpokenWake:
     "short-lived on-device Hey Life wake timestamp for cold-tap pending bubble",
   notificationWording:
     "paired cache of phone.notificationWording for the push extension",
-  phoneSettingsMoved: "one-time settings migration marker",
   phoneSettingsMovedKeys: "per-key settings migration markers",
   playbackEvictedAt: "last playback-cache eviction time",
   pushToken: "device APNs registration",

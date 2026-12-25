@@ -263,11 +263,11 @@ struct ChatPage: View {
             leftAt = isAtNewest || page.hasLater ? nil : page.shown.last?.message.id
             if isAtNewest { place.clearAnchors() }
         }
-        .onChange(of: page.shown.last?.message.id) { oldLast, newLast in
+        .onChange(of: page.shown.last?.message.id) { previousLast, newLast in
             // Grow the mounted window as live messages append at the foot while scrolled up, so the oldest
             // mounted row at the top isn't evicted above the viewport.
-            guard !page.isAtNewest, let oldLast, let newLast, oldLast != newLast else { return }
-            let added = page.shownCount(after: oldLast)
+            guard !page.isAtNewest, let previousLast, let newLast, previousLast != newLast else { return }
+            let added = page.shownCount(after: previousLast)
             if added > 0 { drawnCount += added }
         }
         .onScrollPhaseChange { _, phase in

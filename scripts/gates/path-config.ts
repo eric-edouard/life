@@ -60,6 +60,8 @@ const FALLOW = ".fallowrc.json";
 export const RULE_PACK = "rules/fallow/life.json";
 const WORK_ON_CODE = ".work-on-code.json";
 const JSON_FOLDER = "scripts/gates/";
+const PUBLIC_SURFACE = "scripts/gates/public-surface.json";
+const SERVER_SRC = "apps/server/src/";
 /** JSON records of what the repo once held, never read as configuration: they name retired files on purpose. */
 const HISTORY = new Set([
   "scripts/gates/approved-drift.json",
@@ -141,6 +143,19 @@ const jsonMatchersOf = (
   const json: unknown = JSON.parse(text);
   if (typeof json !== "object" || json === null) {
     return [];
+  }
+  if (file === PUBLIC_SURFACE) {
+    return Object.entries(json).flatMap(([layer, entries]) =>
+      Array.isArray(entries)
+        ? entries
+            .filter((entry): entry is string => typeof entry === "string")
+            .map((entry): ConfigMatcher => ({
+              kind: "path",
+              value: `${SERVER_SRC}${layer}/${entry}`,
+              where: `${file} ${layer}`,
+            }))
+        : []
+    );
   }
   const rows = Array.isArray(json)
     ? json.map((row: unknown) => ({ row, says: stringsIn(row) }))

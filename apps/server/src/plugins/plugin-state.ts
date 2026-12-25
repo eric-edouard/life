@@ -46,7 +46,7 @@ export interface InstalledPluginInfo {
 
 const defaultPluginsDir = (): string => join(LIFE_STATE_DIR, "plugins");
 const statePathOf = (dir: string): string => join(dir, "state.json");
-const BUILTIN_IDS = new Set<string>(["money", ...SOURCE_NAMES]);
+const BUILTIN_IDS = new Set<string>([...SOURCE_NAMES, "money"]);
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);

@@ -34,9 +34,13 @@ extension Setup {
                 ["move", "discover"]
             }
         let ran = await host.run(args)
-        guard ran.code == 0, let data = ran.out.data(using: .utf8),
-            let list = try? JSONDecoder().decode([MoveSource].self, from: data)
-        else { return }
+        guard ran.code == 0 else { return }
+        let list: [MoveSource]
+        do {
+            list = try HelperRead.decode([MoveSource].self, from: Data(ran.out.utf8))
+        } catch {
+            return
+        }
         moveSources = list
         if moveFolder.trimmed.isEmpty, let first = list.first {
             moveFolder = first.folder
@@ -67,7 +71,7 @@ extension Setup {
         moveStage = 1
         let ticker = Task { @MainActor [weak self] in
             while let self, self.moveBusy == .preparing, !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(1800))
+                do { try await Task.sleep(for: .milliseconds(1800)) } catch { return }
                 if self.moveStage < 2 { self.moveStage += 1 }
             }
         }
@@ -76,7 +80,7 @@ extension Setup {
             moveBusy = nil
         }
         let ran = await host.run(["move", "prepare"])
-        let reply = ran.out.data(using: .utf8).flatMap { try? JSONDecoder().decode(MoveCommandReply.self, from: $0) }
+        let reply = Self.decodeMoveReply(ran.out)
         guard ran.code == 0, reply?.ok == true else {
             moveError = reply?.error ?? "Life couldn’t prepare this Mac to move."
             moveErrorCode = reply?.code
@@ -95,7 +99,7 @@ extension Setup {
         moveErrorCode = nil
         defer { moveBusy = nil }
         let ran = await host.run(["move", "resume"])
-        let reply = ran.out.data(using: .utf8).flatMap { try? JSONDecoder().decode(MoveCommandReply.self, from: $0) }
+        let reply = Self.decodeMoveReply(ran.out)
         guard ran.code == 0, reply?.ok == true else {
             moveError = reply?.error ?? "Life couldn’t resume on this Mac."
             moveErrorCode = reply?.code
@@ -121,7 +125,7 @@ extension Setup {
         moveStage = 0
         let ticker = Task { @MainActor [weak self] in
             while let self, self.moveBusy == .restoring, !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(2000))
+                do { try await Task.sleep(for: .milliseconds(2000)) } catch { return }
                 if self.moveStage < 2 { self.moveStage += 1 }
             }
         }
@@ -132,7 +136,7 @@ extension Setup {
         var args = ["move", "restore", folder, "--key-stdin"]
         if takeover { args.append("--takeover") }
         let ran = await host.run(args, input: "\(secret)\n")
-        let reply = ran.out.data(using: .utf8).flatMap { try? JSONDecoder().decode(MoveCommandReply.self, from: $0) }
+        let reply = Self.decodeMoveReply(ran.out)
         guard ran.code == 0, reply?.ok == true else {
             moveError = reply?.error ?? "Life couldn’t restore from that backup."
             moveErrorCode = reply?.code
@@ -155,5 +159,13 @@ extension Setup {
             jump(to: live.first { $0 != .computer } ?? .pair)
         }
         return true
+    }
+
+    private static func decodeMoveReply(_ out: String) -> MoveCommandReply? {
+        do {
+            return try HelperRead.decode(MoveCommandReply.self, from: Data(out.utf8))
+        } catch {
+            return nil
+        }
     }
 }
