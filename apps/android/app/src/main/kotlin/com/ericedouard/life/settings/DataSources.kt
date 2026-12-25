@@ -5,6 +5,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.ericedouard.life.App
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 
 private const val SOURCES = "sources"
@@ -56,10 +58,10 @@ data class DataSource(
 
 /** His pick of what Life does with `source`, as `view` showed it. It hides before it reads, and reads before it shows, so
  * nothing hidden appears on the way; a step Life didn't take ends it there. */
-fun SettingsModel.choose(use: SourceUse, source: DataSource, view: SettingsView) = when (use) {
+fun SettingsModel.choose(use: SourceUse, source: DataSource, view: SettingsView, onHidden: () -> Unit = {}) = when (use) {
     SourceUse.Off -> read(false, source, view)
-    SourceUse.Shown -> read(true, source, view) { hide(false, source, it) }
-    SourceUse.Hidden -> hide(true, source, view) { read(true, source, it) }
+    SourceUse.Shown -> read(true, source, view) { hide(false, source, it, onHidden = onHidden) }
+    SourceUse.Hidden -> hide(true, source, view, onHidden = onHidden) { read(true, source, it) }
 }
 
 private fun SettingsModel.read(isOn: Boolean, source: DataSource, view: SettingsView, next: (SettingsView) -> Unit = {}) {
@@ -69,17 +71,21 @@ private fun SettingsModel.read(isOn: Boolean, source: DataSource, view: Settings
     ask(view, "Read ${source.name}?", why, "Turn on", isDestructive = false) { put(SOURCES, source, true, view, next) }
 }
 
-fun SettingsModel.hide(isHidden: Boolean, source: DataSource, view: SettingsView, next: (SettingsView) -> Unit = {}) {
+fun SettingsModel.hide(isHidden: Boolean, source: DataSource, view: SettingsView, onHidden: () -> Unit = {}, next: (SettingsView) -> Unit = {}) {
+    val afterHide: (SettingsView) -> Unit = { updated ->
+        if (isHidden) onHidden()
+        next(updated)
+    }
     if (isHidden == source.isHidden) {
         // Another phone may have shown it since: hidden for sure before anything reads it.
-        return if (isHidden) put(SettingsMap.HIDDEN_SOURCES, source, true, view, next) else next(view)
+        return if (isHidden) put(SettingsMap.HIDDEN_SOURCES, source, true, view, afterHide) else next(view)
     }
     ask(
         view, if (isHidden) "Hide ${source.name} from memory?" else "Show ${source.name} in memory?",
         if (isHidden) "Your days, search, people and matters leave it out. Life keeps what it has, so showing it again is instant. Summaries about people and projects may still mention it."
         else "Everything Life read from ${source.name} comes back into your days, search, people and matters.",
         if (isHidden) "Hide" else "Show", isDestructive = isHidden,
-    ) { put(SettingsMap.HIDDEN_SOURCES, source, isHidden, view, next) }
+    ) { put(SettingsMap.HIDDEN_SOURCES, source, isHidden, view, afterHide) }
 }
 
 /** Every source shares these two lists: only this one's place in it changes. `next` gets what Life holds after it. */
@@ -159,14 +165,15 @@ private fun Source(app: App, view: SettingsView, source: DataSource) {
     source.holds?.let { Said(it, isLarge = true) }
     RemindAgain(app, "When ${source.name} is signed out", "network:${source.id}")
     source.problem?.let { problem -> Said(source.why?.takeIf { source.isOn } ?: problem, isProblem = true) }
+    val clearClips: () -> Unit = { app.store.scope.launch(Dispatchers.IO) { app.store.clipAudio.clear() } }
     Column(Modifier.selectableGroup()) {
         SourceUse.entries.forEach { use ->
-            ChoiceRow(use.title, use == source.use) { change { model.choose(use, source, view) } }
+            ChoiceRow(use.title, use == source.use) { change { model.choose(use, source, view, onHidden = clearClips) } }
         }
     }
     Said(effect(source.use, source.isHidden))
     if (!source.isOn && source.isInUse) {
-        SwitchRow("Hide what it already knows", isOn = source.isHidden) { change { model.hide(it, source, view) } }
+        SwitchRow("Hide what it already knows", isOn = source.isHidden) { change { model.hide(it, source, view, onHidden = clearClips) } }
     }
     keys.mapNotNull(model::refusal).distinct().forEach { Said(it, isProblem = true) }
 }

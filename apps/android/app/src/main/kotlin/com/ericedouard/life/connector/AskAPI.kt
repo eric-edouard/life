@@ -36,7 +36,11 @@ data class AskRequest(
     val opened: Boolean? = null,
     /** His Done or Later on one ring of a reminder, alone. */
     val reminder: ReminderAnswer? = null,
-)
+    /** His reaction to one of Life's entries, alone (A078). */
+    val react: Reaction? = null,
+) {
+    @Serializable data class Reaction(val entry: Int, val with: String)
+}
 
 /** His Done or Later on one ring, as the phone showed it: safe to send again, and a late one changes no newer ring. */
 @Serializable data class ReminderAnswer(val answer: Word, val id: String, val revision: Int, val ring: Int) {
@@ -61,6 +65,14 @@ suspend fun LifeAPI.answerReminder(answer: ReminderAnswer): Boolean {
     return answered() ?: answered() ?: false
 }
 
+/** Sends a reaction on a thread entry and requires explicit `{"done": true}` in the JSON response. */
+suspend fun LifeAPI.reactToEntry(entry: Int, emoji: String): Boolean = try {
+    val text = askLife(AskRequest(react = AskRequest.Reaction(entry, emoji)))
+    failingAsLifeError { (wireJson.parseToJsonElement(text).jsonObject["done"] as? JsonPrimitive)?.booleanOrNull == true }
+} catch (_: LifeError) {
+    false
+}
+
 /** A line the session streams before its answer, as far as this phone draws them. */
 sealed interface MainSessionLine {
     /** Where his ask stands before anything thinks: Life has it, or it waits behind his last ask. */
@@ -68,6 +80,10 @@ sealed interface MainSessionLine {
     data class Thinking(val entry: Int? = null, val replyEntry: Int? = null) : MainSessionLine
     data class Step(val verb: String, val what: String) : MainSessionLine
     data class Words(val text: String) : MainSessionLine
+    /** Life's reaction to the owner's ask as it works (A079). */
+    data class Reaction(val emoji: String) : MainSessionLine
+    /** An inline biometric confirmation requested mid-answer (`request_owner_face_id`, row A097). */
+    data class FaceID(val ref: String, val cardVersion: String) : MainSessionLine
     /** A block Life checked: the words after it are apart from those before. */
     data object Block : MainSessionLine
 
@@ -84,7 +100,45 @@ sealed interface MainSessionLine {
                 "thinking" -> Thinking(field("entry")?.toIntOrNull(), field("replyEntry")?.toIntOrNull())
                 "step" -> Step(field("verb").orEmpty(), field("what").orEmpty())
                 "words" -> field("text")?.let(::Words)
+                "reaction" -> field("with")?.takeIf { it.isNotEmpty() }?.let(::Reaction)
+                "face_id" -> {
+                    val ref = field("ref")?.takeIf { it.isNotEmpty() } ?: return null
+                    val version = field("cardVersion")?.takeIf { it.isNotEmpty() } ?: return null
+                    FaceID(ref, version)
+                }
                 "block" -> Block
+                else -> null
+            }
+        }
+    }
+}
+
+/** One act recorded by the main session door (`MainSessionAct`, `wire/main-session-wire.ts`). */
+sealed interface MainSessionAct {
+    data class Done(
+        val matter: String? = null,
+        val savedWords: String? = null,
+        val what: String? = null,
+        val ref: String? = null,
+    ) : MainSessionAct
+    data class Agent(val name: String, val told: String) : MainSessionAct
+    data class RequestForOwner(val ref: String) : MainSessionAct
+    data object Fix : MainSessionAct
+    data object Setting : MainSessionAct
+
+    companion object {
+        fun parse(obj: kotlinx.serialization.json.JsonObject): MainSessionAct? {
+            fun str(name: String) = (obj[name] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+            return when (str("kind")) {
+                "done" -> Done(str("matter"), str("savedWords"), str("what"), str("ref"))
+                "agent" -> {
+                    val name = str("agent") ?: return null
+                    val told = str("told") ?: return null
+                    Agent(name, told)
+                }
+                "requestForOwner" -> str("requestForOwner")?.let(::RequestForOwner)
+                "fix" -> Fix
+                "setting" -> Setting
                 else -> null
             }
         }
@@ -93,7 +147,12 @@ sealed interface MainSessionLine {
 
 /** The ask's end: Life's reply, still working (a replayed key), or why it failed. */
 sealed interface AskResult {
-    data class Reply(val entry: Int, val text: String) : AskResult
+    data class Reply(
+        val entry: Int,
+        val text: String,
+        val reaction: String? = null,
+        val acts: List<MainSessionAct> = emptyList(),
+    ) : AskResult
     data object Working : AskResult
     /** `code` and `action` are the server's words (`AskCode`, `FailureAction`); `entry` null: no turn of Life's holds it. */
     data class Error(val what: String, val entry: Int? = null, val code: String? = null, val action: String? = null) : AskResult
@@ -105,7 +164,12 @@ sealed interface AskResult {
             val entry = field("entry")?.toIntOrNull()
             return when {
                 field("kind") == null && entry != null -> Working
-                field("kind") == "reply" && entry != null -> Reply(entry, field("text").orEmpty())
+                field("kind") == "reply" && entry != null -> {
+                    val acts = (o["acts"] as? kotlinx.serialization.json.JsonArray)
+                        ?.mapNotNull { (it as? kotlinx.serialization.json.JsonObject)?.let(MainSessionAct::parse) }
+                        .orEmpty()
+                    Reply(entry, field("text").orEmpty(), field("reaction")?.takeIf { it.isNotEmpty() }, acts)
+                }
                 else -> Error(field("what") ?: "Life did not say why.", entry, field("code"), field("action"))
             }
         }
