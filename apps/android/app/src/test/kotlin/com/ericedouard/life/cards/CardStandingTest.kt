@@ -50,6 +50,13 @@ class CardStandingTest {
         """{"kind":"ask","ref":"$ref","state":"settled","isOpen":false,"requestForOwner":{"ref":"$ref","cardVersion":"v1","group":"$group","isWaitingOnOwner":false,"title":"Title $ref","question":"Question $ref","asker":"agent","options":$options$closed}}"""
     }
 
+    @Test fun onlyAReplyToAnotherLifeTakesItsOwnRow() {
+        fun isReply(options: String) = page(cardJson("c1", options = options)).card("c1")!!.card!!.isReplyToALife
+        assertTrue(isReply("""[{"id":"send","label":"Send answer","outgoing":true},{"id":"decline","label":"Don't share"},{"id":"later","label":"Later"}]"""))
+        assertFalse(isReply("""[{"id":"send","label":"Send","outgoing":true},{"id":"drop","label":"Drop it"}]"""))
+        assertFalse(isReply("""[{"id":"yes","label":"Yes"},{"id":"no","label":"No"}]"""))
+    }
+
     @Test fun latestRefFollowsReplacedByAndStopsOnCycle() {
         val thread = page(
             cardJson("c1", isOpen = false, closed = ""","withdrawn":{"why":"edited","replacedBy":"c2"}"""),

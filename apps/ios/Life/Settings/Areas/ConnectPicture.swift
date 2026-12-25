@@ -32,8 +32,9 @@ struct ConnectPicture: View {
 }
 
 /// Two short ends while apart, dashes on their way while it tries, one calm line once joined.
-private struct ConnectLine: View {
+struct ConnectLine: View {
     let link: ConnectLink
+    var height = Metrics.Settings.connectLineHeight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Set once on appear: the dashes move in the render server, never a body per frame.
     @State private var isMoving = false
@@ -68,7 +69,6 @@ private struct ConnectLine: View {
         .motion(Motion.standard, value: link)
     }
 
-    private var height: CGFloat { Metrics.Settings.connectLineHeight }
     private var phase: CGFloat { isMoving && !reduceMotion ? -Self.dash * 2 : 0 }
     private var end: some View { Capsule().fill(Palette.faint) }
 }

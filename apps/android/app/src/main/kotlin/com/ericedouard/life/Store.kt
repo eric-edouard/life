@@ -84,6 +84,7 @@ import com.ericedouard.life.push.PushTokenWorker
 import com.ericedouard.life.push.PushWake
 import com.ericedouard.life.push.SystemStandIns
 import com.ericedouard.life.push.hasPlayServices
+import com.ericedouard.life.settings.lives.ConnectedLivesModel
 import com.ericedouard.life.settings.privacy.PairedApps
 import com.ericedouard.life.settings.networks.ChatFiltersModel
 import com.ericedouard.life.sealedpage.AndroidProxyBackend
@@ -391,6 +392,7 @@ class Store(private val context: Context) {
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
     val screenToday by lazy { ScreenTodayModel(::api, settingsModel, scope) }
     val profileChanges by lazy { ProfileChanges(settingsModel, scope) }
+    val connectedLives by lazy { ConnectedLivesModel(::api, scope) }
     val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 
     private val macLink by lazy { AppMacLink.of(context) }

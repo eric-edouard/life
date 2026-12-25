@@ -67,6 +67,8 @@ final class LifeStore {
     /// His settings (`read_settings`): the Settings screen and Ask Life's settings block draw only from it. Kept, so the
     /// screen's first frame shows the last read.
     let settingsStore: ReadStore<SettingsView>
+    /// The Lives connected to his (`read_connected_lives`): all of them under "", one with its whole history under its id.
+    let connectedLivesStore: ReadStore<ConnectedLives>
     /// His computer's load, while its page is in front.
     let computerLoadStore: ReadStore<ComputerLoad>
     let screenTodayStore: ReadStore<ScreenToday>
@@ -229,6 +231,7 @@ final class LifeStore {
         settingsStore = ReadStore(generation: parties.generation)
         computerLoadStore = ReadStore(generation: parties.generation)
         screenTodayStore = ReadStore(generation: parties.generation)
+        connectedLivesStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         instructionsStore = ReadStore(generation: parties.generation)
         agentsStore = ReadStore(generation: parties.generation)
         agentWorkStore = ReadStore(generation: parties.generation)
@@ -677,6 +680,11 @@ final class LifeStore {
         await read(integrationsStore) { [api] _ in try await api.readIntegrations() }
     }
 
+    /// `peer`: one Life with its whole history, else all of them.
+    func refreshConnectedLives(peer: String? = nil) async {
+        await read(connectedLivesStore, key: peer ?? "") { [api] _ in try await api.readConnectedLives(peer: peer) }
+    }
+
     func refreshComputerLoad() async {
         await read(computerLoadStore) { [api] _ in try await api.readComputerLoad() }
     }
@@ -754,11 +762,11 @@ final class LifeStore {
 
     @discardableResult
     private func read<Value: Sendable & NamesParties>(
-        _ store: ReadStore<Value>, keep: (@MainActor (String, Date) async -> Void)? = nil,
+        _ store: ReadStore<Value>, key: String = "", keep: (@MainActor (String, Date) async -> Void)? = nil,
         received: @MainActor @escaping (Value) -> Void = { _ in },
         fetch: @escaping @Sendable (String?) async throws -> VersionedReadResponse<Value>
     ) async -> ReadOutcome {
-        await store.read(now: now, fetch: fetch, keep: keep) { [self] event, asked in
+        await store.read(key: key, now: now, fetch: fetch, keep: keep) { [self] event, asked in
             recordConnection(event, asked: asked)
             if case .succeeded(let value, _) = event {
                 received(value)
@@ -953,6 +961,7 @@ final class LifeStore {
         settingsStore.startOver()
         computerLoadStore.startOver()
         screenTodayStore.startOver()
+        connectedLivesStore.startOver()
         instructionsStore.startOver()
         agentsStore.startOver()
         agentWorkStore.startOver()

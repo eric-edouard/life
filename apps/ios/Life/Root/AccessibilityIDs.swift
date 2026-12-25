@@ -66,6 +66,12 @@ enum AID {
     static func pairedAppRevoke(_ client: String) -> String { "settings.pairedApp.revoke.\(client)" }
     internal static let pairingCodeMint: String = "settings.pairingCode.mint"
     internal static let pairingCodeValue: String = "settings.pairingCode.value"
+    // Connected Lives: one's row, and the buttons of its page and sheets
+    static func connectedLife(_ name: String) -> String { "settings.connectedLife.\(name)" }
+    static let lifeInvite = "settings.connectedLife.invite"
+    static let lifeCode = "settings.connectedLife.code"
+    static let lifeNext = "settings.connectedLife.next"
+    static let lifeInstructionsSave = "settings.connectedLife.instructions.save"
     static let vault = "settings.vault"
     // What needs him on Settings' first screen: its card, its fix and its way out
     static let settingsAlert = "settings.alert"

@@ -59,8 +59,9 @@
         private static let writeTools: Set<String> = [
             "act_in_chat", "adapt_message_to_chat_language", "answer_request_for_owner", "apply_owner_instruction",
             "change_design", "change_directory_entry", "change_local_chat_state", "change_registered_agent",
-            "change_setting", "change_todo_item", "correct_memory", "delete_from_memory", "open_mac_setup_step",
-            "remove_or_restore_life_appointment", "revoke_paired_app", "save_owner_words_to_memory",
+            "change_setting", "change_todo_item", "correct_memory", "delete_from_memory", "manage_connected_life",
+            "open_mac_setup_step", "remove_or_restore_life_appointment", "revoke_paired_app",
+            "save_owner_words_to_memory",
             "submit_request_for_owner",
         ]
 

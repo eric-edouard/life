@@ -107,6 +107,7 @@ struct ProfileView: View {
                         .arrives(after: lateOrder(top == nil ? 4 : 5))
                 }
                 if (read?.row.party.ref ?? ref) != "person:me" {
+                    if let party, party.kind == .person { PersonLifeSection(party: party) }
                     HowLifeHandles(
                         title: "How Life handles this",
                         subject: read?.instructionSubject ?? .person(ref),
