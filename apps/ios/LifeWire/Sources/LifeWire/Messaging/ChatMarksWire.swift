@@ -175,7 +175,7 @@ public struct ChatSignalsResult: Decodable, Sendable, Equatable {
 /// One `chat.changed` fact of the held poll (`events/poll`): a chat moved. Facts only; the phone re-reads what it shows.
 public struct ChatChanged: Decodable, Sendable, Equatable {
     public enum Change: String, UnknownTolerant, Sendable {
-        case message, edit, receipt, typing, marks, draft, networkReach
+        case annotations, message, edit, receipt, typing, marks, draft, networkReach
         /// The cursor can't be continued: read everything again.
         case reread
         case unknown

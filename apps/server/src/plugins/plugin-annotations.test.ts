@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { PluginManifest } from "./contract";
+import { dispatchPluginHostCall, PluginHostRpcError } from "./host-rpc";
 import {
   annotationsForEntities,
   deletePluginAnnotation,
   pluginAnnotationsPath,
+  readAnnotationsStamp,
   setPluginAnnotation,
 } from "./plugin-annotations";
 import { createSubprocessPlugin } from "./plugin-process";
@@ -180,8 +182,20 @@ describe("plugin annotations store", () => {
     ).toBe(0);
   });
 
-  test("enforces max 1000 entries per plugin while allowing in-place updates", () => {
+  test("evicts oldest entry via deterministic LRU past 1000 entries and updates stamp", () => {
+    const pluginsDir = makeTempDir("life-plugins-lru-");
     const dataRoot = makeTempDir("life-plugin-data-");
+    writeSubprocessPlugin(
+      pluginsDir,
+      "capped",
+      {
+        capabilities: ["annotations"],
+        command: ["bun", "server.mjs"],
+        id: "capped",
+        name: "Capped",
+      },
+      ""
+    );
     const path = pluginAnnotationsPath("capped", dataRoot);
     mkdirSync(join(dataRoot, "capped"), { recursive: true });
     const seed: Record<string, unknown> = {};
@@ -193,8 +207,9 @@ describe("plugin annotations store", () => {
       };
     }
     writeFileSync(path, JSON.stringify(seed));
+    expect(readAnnotationsStamp(dataRoot)).toBe(0);
 
-    // Updating an existing key succeeds even at 1000 entries.
+    // Updating m0 moves m0 to most-recent, making m1 the oldest entry.
     const updated = setPluginAnnotation(
       "capped",
       { id: "m0", kind: "message" },
@@ -202,16 +217,105 @@ describe("plugin annotations store", () => {
       dataRoot
     );
     expect(updated.label).toBe("Updated 0");
+    expect(readAnnotationsStamp(dataRoot)).toBe(1);
 
-    // Adding a 1001st entry throws.
-    expect(() =>
-      setPluginAnnotation(
-        "capped",
-        { id: "m1000", kind: "message" },
-        { label: "Overflow" },
+    // Inserting m1000 evicts m1 cleanly while keeping m0 and m1000 (total still 1000).
+    const added = setPluginAnnotation(
+      "capped",
+      { id: "m1000", kind: "message" },
+      {
+        action: { action: "open_issue", label: "Open issue", params: { n: 1 } },
+        label: "Overflow",
+      },
+      dataRoot
+    );
+    expect(added.action).toEqual({
+      action: "open_issue",
+      label: "Open issue",
+      params: { n: 1 },
+    });
+    expect(readAnnotationsStamp(dataRoot)).toBe(2);
+
+    const found = annotationsForEntities(
+      "message",
+      ["m0", "m1", "m2", "m1000"],
+      pluginsDir,
+      dataRoot
+    );
+    expect(found.has("m1")).toBe(false);
+    expect(found.get("m0")?.[0]?.label).toBe("Updated 0");
+    expect(found.get("m2")?.[0]?.label).toBe("Item 2");
+    expect(found.get("m1000")?.[0]?.action?.label).toBe("Open issue");
+
+    // Deleting an existing key bumps the stamp; deleting a missing key does not.
+    expect(
+      deletePluginAnnotation("capped", { id: "m2", kind: "message" }, dataRoot)
+    ).toBe(true);
+    expect(readAnnotationsStamp(dataRoot)).toBe(3);
+    expect(
+      deletePluginAnnotation("capped", { id: "m2", kind: "message" }, dataRoot)
+    ).toBe(false);
+    expect(readAnnotationsStamp(dataRoot)).toBe(3);
+  });
+
+  test("host.setAnnotation enforces actions capability when attaching optional action", async () => {
+    const dataRoot = makeTempDir("life-plugin-data-action-cap-");
+
+    await expect(
+      dispatchPluginHostCall(
+        "annot-only",
+        undefined,
+        "host.setAnnotation",
+        {
+          action: { action: "run_it", label: "Run" },
+          entity: { id: "chat:whatsapp|1", kind: "chat" },
+          label: "With action",
+        },
+        ["annotations"],
         dataRoot
       )
-    ).toThrow(/1000/);
+    ).rejects.toThrow(PluginHostRpcError);
+
+    let deniedError: unknown;
+    try {
+      await dispatchPluginHostCall(
+        "annot-only",
+        undefined,
+        "host.setAnnotation",
+        {
+          action: { action: "run_it", label: "Run" },
+          entity: { id: "chat:whatsapp|1", kind: "chat" },
+          label: "With action",
+        },
+        ["annotations"],
+        dataRoot
+      );
+    } catch (error) {
+      deniedError = error;
+    }
+    expect(deniedError).toBeInstanceOf(PluginHostRpcError);
+    expect(deniedError).toMatchObject({ code: -32_003 });
+
+    const ok = await dispatchPluginHostCall(
+      "annot-and-act",
+      undefined,
+      "host.setAnnotation",
+      {
+        action: { action: "run_it", label: "Run", params: { id: 7 } },
+        entity: { id: "chat:whatsapp|1", kind: "chat" },
+        label: "With action",
+      },
+      ["annotations", "actions"],
+      dataRoot
+    );
+    expect(ok).toMatchObject({
+      annotation: {
+        action: { action: "run_it", label: "Run", params: { id: 7 } },
+        label: "With action",
+        pluginId: "annot-and-act",
+      },
+      ok: true,
+    });
   });
 
   test("recovers gracefully from corrupt annotations.json", () => {

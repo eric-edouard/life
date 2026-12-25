@@ -64,6 +64,11 @@ struct ProfileView: View {
         let top = opensOnText ? nil : read?.top
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if isLoadingLate || party != nil || name != nil { head }
+            if let annotations = read?.annotations, !annotations.isEmpty {
+                PluginAnnotationPills(annotations: annotations) { annotation in
+                    door.open(.pluginAnnotation(annotation), zoom: .system)
+                }
+            }
             VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.leadRoom) {
                 if hasReachRow {
                     ReachRow(reach: shownReach, members: read?.members ?? [], name: displayName)

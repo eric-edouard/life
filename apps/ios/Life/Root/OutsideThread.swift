@@ -644,7 +644,11 @@ private struct ModalLevel: ViewModifier {
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
         case .pluginAnnotation(let annotation):
-            PluginAnnotationSheet(annotation: annotation).fittedSheet()
+            PluginAnnotationSheet(
+                annotation: annotation,
+                isOutOfReach: life.isOutOfReach,
+                propose: { try await life.proposePluginAction(annotation) }
+            ).fittedSheet()
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .voiceNamePicker(let presentation):
@@ -657,10 +661,23 @@ private struct ModalLevel: ViewModifier {
     }
 }
 
-/// The detail sheet for a plugin annotation tapped on a message.
+/// The detail sheet for a plugin annotation tapped on any surface.
 private struct PluginAnnotationSheet: View {
     let annotation: PluginAnnotation
+    let isOutOfReach: Bool
+    let proposeAction: () async throws -> PluginActionProposalResponse
     @Environment(\.dismiss) private var dismiss
+    @State private var isSubmitting = false
+    @State private var isProposed = false
+    @State private var failure: String?
+
+    init(
+        annotation: PluginAnnotation,
+        isOutOfReach: Bool,
+        propose: @escaping () async throws -> PluginActionProposalResponse
+    ) {
+        (self.annotation, self.isOutOfReach, self.proposeAction) = (annotation, isOutOfReach, propose)
+    }
 
     var body: some View {
         ScrollView {
@@ -670,11 +687,27 @@ private struct PluginAnnotationSheet: View {
                     Text(annotation.pluginId).font(.meta).foregroundStyle(Palette.muted)
                 }
                 if let detail = annotation.detail, !detail.isEmpty {
-                    Text(detail)
-                        .font(.body15)
-                        .foregroundStyle(Palette.fg)
-                        .fixedSize(horizontal: false, vertical: true)
+                    MarkdownView(text: detail, isAnswer: true)
                         .textSelection(.enabled)
+                }
+                if let action = annotation.action {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                        if isProposed {
+                            Text("Card ready")
+                                .font(.body15)
+                                .foregroundStyle(Palette.ok)
+                        } else {
+                            Button(action.label) { propose() }
+                                .buttonStyle(.pill(.filled, isBusy: isSubmitting))
+                                .disabled(isOutOfReach || isSubmitting)
+                        }
+                        if let failure {
+                            Text(failure)
+                                .font(.meta)
+                                .foregroundStyle(Palette.flag)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -685,6 +718,21 @@ private struct PluginAnnotationSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { CloseItem { dismiss() } }
         .sheetStack()
+    }
+
+    private func propose() {
+        guard !isSubmitting else { return }
+        isSubmitting = true
+        failure = nil
+        Task {
+            do {
+                _ = try await proposeAction()
+                isProposed = true
+            } catch {
+                failure = error.localizedDescription
+            }
+            isSubmitting = false
+        }
     }
 }
 

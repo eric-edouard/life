@@ -634,13 +634,16 @@ public final class ChatPageStore {
     func apply(_ facts: [ChatChanged]) async {
         let chats = Set(chats)
         var reads = false
-        for fact in facts where fact.changes.contains(.reread) || fact.chat.map(chats.contains) == true {
+        for fact in facts
+        where fact.changes.contains(.reread) || fact.changes.contains(.annotations)
+            || fact.chat.map(chats.contains) == true
+        {
             if isOpen, let receipt = fact.readThrough, fact.changes.contains(.receipt) {
                 receive(receipt.theirs, receipt.delivered, in: fact.chat)
             }
             // A message held already changed (an edit, a reaction, a voice note's words): behind the cursor.
             let isHeld: Bool = fact.changes.contains(.message) && fact.newest.map { positions[$0.id] != nil } ?? false
-            if isHeld || !Set(fact.changes).isDisjoint(with: [.draft, .edit, .reread]) { resume = nil }
+            if isHeld || !Set(fact.changes).isDisjoint(with: [.annotations, .draft, .edit, .reread]) { resume = nil }
             reads = reads || fact.changes.contains { ![.typing, .receipt, .networkReach].contains($0) }
         }
         guard reads else { return }

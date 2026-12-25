@@ -11,6 +11,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
+import { readAnnotationsStamp } from "../../plugins/plugin-annotations";
 import type { ChatMarksFile } from "../../records/chat-mark";
 import { cardSendsInFlight } from "./card-sends-in-flight";
 import { readMarksFile } from "./chat-marks";
@@ -113,9 +114,10 @@ export function readNetworkReachIssues(
 /** His app's held-poll event: a chat moved (message, receipt, typing, marks, draft, network reach). Facts only, his token only. */
 export const CHAT_CHANGED = "chat.changed";
 
-/** A `chat.changed` cursor: the `changes` row, the `chat-marks.json` write and the newest card line it has read past. */
+/** A `chat.changed` cursor: the `changes` row, the `chat-marks.json` write, the annotations stamp and the newest card line it has read past. */
 const ChatChangedCursor = z
   .object({
+    annotations: z.int().min(0).optional(),
     requestsForOwner: z.string(),
     file: z.string(),
     marks: z.int().min(0),
@@ -130,6 +132,7 @@ const ChatChangedArguments = z
 
 /** What moved in a chat (`changes` of a fact). */
 export type ChatChange =
+  | "annotations"
   | "draft"
   | "edit"
   | "marks"
@@ -167,6 +170,7 @@ type Card = Pick<
 
 /** What the poll reads beside `chat-changes.sqlite`, each injectable for tests. */
 export interface ChatChangedReads {
+  annotations?: () => number;
   cards: () => Card[];
   marks: () => Pick<ChatMarksFile, "changed" | "seq">;
   now: () => Date;
@@ -178,6 +182,7 @@ export interface ChatChangedReads {
 export const chatChangedReadsNow = (): ChatChangedReads => {
   const keys = new Map<string, (k: string) => string>();
   return {
+    annotations: readAnnotationsStamp,
     cards: () =>
       agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
     marks: readMarksFile,
@@ -319,6 +324,7 @@ export function pollChatChanges(
   const now = reads.now();
   const was = cursor ? decode(cursor, ChatChangedCursor) : null;
   const read = readChangesFile(reads.path, was?.sync ?? null, now);
+  const annotationsSeq = reads.annotations?.() ?? 0;
   const marks = reads.marks();
   const requests = reads.cards();
   const later = requests.some((c) => c.draft?.chat)
@@ -355,6 +361,7 @@ export function pollChatChanges(
     truncated: false,
   });
   const latest: ChatChangedCursor = {
+    ...(annotationsSeq > 0 ? { annotations: annotationsSeq } : {}),
     requestsForOwner: newestCard,
     file: read.file,
     marks: marks.seq,
@@ -389,6 +396,16 @@ export function pollChatChanges(
   const at = now.toISOString();
   const facts: ChatChangedFact[] = [
     ...rows.map(factOf),
+    ...(annotationsSeq > (was.annotations ?? 0)
+      ? [
+          {
+            at,
+            changes: ["annotations"] as ChatChange[],
+            chat: null,
+            source: null,
+          },
+        ]
+      : []),
     ...marks.changed
       .filter((c) => c.seq > was.marks)
       .map((c): ChatChangedFact => ({

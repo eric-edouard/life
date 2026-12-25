@@ -1,3 +1,4 @@
+import LifeWire
 import ServerAPI
 
 extension LifeStore {
@@ -10,5 +11,19 @@ extension LifeStore {
         guard PushToken.isSent(to: DeviceToken.app.paired), whyOutOfReach == nil else { return }
         // Not shown is not an error of his: Settings → Notifications says when they don't arrive.
         do { _ = try await api.sendTestNotification() } catch { _ = report(error) }
+    }
+
+    /// Submits an owner approval card for a 1-tap plugin annotation action (`POST /plugins/propose-action`).
+    func proposePluginAction(_ annotation: PluginAnnotation) async throws -> PluginActionProposalResponse {
+        guard let action = annotation.action else {
+            throw LifeError.refused("No action attached to this annotation")
+        }
+        let response = try await api.proposePluginAction(
+            pluginId: annotation.pluginId,
+            action: action.action,
+            params: action.params
+        )
+        await refreshItemsChecked(onlyNews: true)
+        return response
     }
 }

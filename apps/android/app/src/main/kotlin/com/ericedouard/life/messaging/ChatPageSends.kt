@@ -70,8 +70,10 @@ import com.ericedouard.life.cards.RequestMediaLoadState
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.RequestReviewFilesView
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.PluginAnnotationPills
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.small
@@ -92,6 +94,7 @@ internal fun ChatPageSends(
     answerStates: Map<String, ActionState>,
     unsureSends: Map<String, UnsureSend> = emptyMap(),
     onStopAsk: () -> Unit,
+    onTapAnnotation: ((PluginAnnotation) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val activeTarget = model.effectiveTarget
@@ -317,6 +320,13 @@ internal fun ChatPageSends(
                                 editedWords = overlayWords,
                                 onTapBubble = if (canEdit) ::beginHandEdit else null,
                             )
+                            if (draft.annotations.isNotEmpty() && onTapAnnotation != null) {
+                                PluginAnnotationPills(
+                                    annotations = draft.annotations,
+                                    symbolDrawable = ::pluginSymbolDrawable,
+                                    onTap = onTapAnnotation,
+                                )
+                            }
 
                             if (activeEdit != null) {
                                 val submission = app.draftEdits.captureSubmission()

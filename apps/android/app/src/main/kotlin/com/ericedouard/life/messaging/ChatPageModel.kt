@@ -218,7 +218,7 @@ class ChatPageModel(
     suspend fun follow(facts: List<ChatChanges.Fact>?): Boolean {
         if (!isOpen) return true
         val chats = chat?.chats ?: listOfNotNull(target.chat)
-        val mine = facts?.filter { "reread" in it.changes || it.chat in chats } ?: return refresh()
+        val mine = facts?.filter { "reread" in it.changes || "annotations" in it.changes || it.chat in chats } ?: return refresh()
         for (fact in mine) if (fact.chat != null) fact.readThrough?.let { noteReach(fact.chat, it) }
         val shouldRead = problem != null || mine.any { fact -> fact.changes.any { it !in READS_NOTHING } }
         if (shouldRead) prefetched = null

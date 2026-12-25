@@ -11,6 +11,7 @@ import {
 import { isDraftRecipientGuessOf } from "../../memory/owner-requests/requests-for-owner";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
+import { annotationsForEntities } from "../../plugins/plugin-annotations";
 import {
   answerIconOf,
   isPutOffRole,
@@ -66,68 +67,72 @@ const wroteSinceOf = (
  * the stored draft, every option with its marks, the `cardVersion` an answer names, his hand edit (`handEditedAt`, the
  * bubbles in his own words), and whether someone wrote since it was made (`wroteSince`).
  */
-export const pageDraftsOf = (fold: ChatFoldNow, members: DraftMember[]) =>
-  Promise.all(
-    members
-      .flatMap((x) =>
-        (fold.cards.get(x.ref) ?? []).map((card) => ({ card, x }))
-      )
-      .map(async ({ card, x }) => {
-        const { cardVersion, closures } =
-          await readSubmittedRequestVersionAndClosures(card);
-        return {
-          // When a one-tap Later brings it back, as its card says it (SHARED-RULES §11); null: the phone offers no Later.
-          askAgainAt: effectiveAskAgainAtOf(card.askAgainAt, card.deadline),
-          at: card.at,
-          // His own words, by bubble index; none until he edits it by hand.
-          bubblesByOwner: card.bubblesByOwner ?? [],
-          cardVersion,
-          context: card.context,
-          deadline: card.deadline,
-          draft: card.draft ? shownDraftOf(card.draft) : null,
-          // The chat page is the draft's richest place (decision 8): its quick edits and his ask to change it, as on its card.
-          edits: card.edits ?? null,
-          // Whether his change can go to its asker (`revise`): the server's own rule, so the page never offers one it refuses.
-          isRevisable: isRevisableOf(card),
-          // A payment's Drop says the debt stays owed, as on its card (`isPaymentOf`).
-          isPayment: isPaymentOf(card.needs),
-          // Life only guesses who it goes to: the page shows "~ " before the name, as the card and matter pages do.
-          isRecipientGuessed: card.draft
-            ? isDraftRecipientGuessOf(fold.people, card.draft)
-            : false,
-          handEditedAt: card.handEditedAt ?? null,
-          matter: card.matter ?? null,
-          multiSelect: card.multiSelect ?? false,
-          // His edit is a draft of his own: why its earlier send stopped no longer describes it.
-          notSent:
-            card.handEditedAt === undefined ? (card.stoppedWhy ?? null) : null,
-          options: card.options.map((option) => {
-            const { closesReply, ...o } = option;
-            const icon = answerIconOf(o);
-            const shown = icon === undefined ? o : { ...o, icon };
-            const role = optionRoleOf(
-              { group: "agent question", plan: card.plan },
-              { ...shown, closesReply }
-            );
-            const isAskerPlainNo =
-              closesReply !== true &&
-              !isPutOffRole(role) &&
-              isPlainNoOf(option);
-            const closes = closures?.get(o.id);
-            return {
-              ...shown,
-              ...(closes === undefined ? {} : { closes }),
-              ...(isAskerPlainNo ? { plainNo: true } : {}),
-              ...(role === undefined ? {} : { role }),
-            };
-          }),
-          question: card.question,
-          remainderOf: card.remainderOf ?? null,
-          requestForOwner: card.id,
-          revision: revisionShownOf(card),
-          title: card.title,
-          typed: isOwnerComposedMessage(card),
-          wroteSince: wroteSinceOf(card, x),
-        };
-      })
+export const pageDraftsOf = (fold: ChatFoldNow, members: DraftMember[]) => {
+  const entries = members.flatMap((x) =>
+    (fold.cards.get(x.ref) ?? []).map((card) => ({ card, x }))
   );
+  const annotationsByDraft = annotationsForEntities(
+    "draft",
+    entries.map(({ card }) => card.id)
+  );
+  return Promise.all(
+    entries.map(async ({ card, x }) => {
+      const { cardVersion, closures } =
+        await readSubmittedRequestVersionAndClosures(card);
+      const annotations = annotationsByDraft.get(card.id) ?? [];
+      return {
+        ...(annotations.length > 0 ? { annotations } : {}),
+        // When a one-tap Later brings it back, as its card says it (SHARED-RULES §11); null: the phone offers no Later.
+        askAgainAt: effectiveAskAgainAtOf(card.askAgainAt, card.deadline),
+        at: card.at,
+        // His own words, by bubble index; none until he edits it by hand.
+        bubblesByOwner: card.bubblesByOwner ?? [],
+        cardVersion,
+        context: card.context,
+        deadline: card.deadline,
+        draft: card.draft ? shownDraftOf(card.draft) : null,
+        // The chat page is the draft's richest place (decision 8): its quick edits and his ask to change it, as on its card.
+        edits: card.edits ?? null,
+        // Whether his change can go to its asker (`revise`): the server's own rule, so the page never offers one it refuses.
+        isRevisable: isRevisableOf(card),
+        // A payment's Drop says the debt stays owed, as on its card (`isPaymentOf`).
+        isPayment: isPaymentOf(card.needs),
+        // Life only guesses who it goes to: the page shows "~ " before the name, as the card and matter pages do.
+        isRecipientGuessed: card.draft
+          ? isDraftRecipientGuessOf(fold.people, card.draft)
+          : false,
+        handEditedAt: card.handEditedAt ?? null,
+        matter: card.matter ?? null,
+        multiSelect: card.multiSelect ?? false,
+        // His edit is a draft of his own: why its earlier send stopped no longer describes it.
+        notSent:
+          card.handEditedAt === undefined ? (card.stoppedWhy ?? null) : null,
+        options: card.options.map((option) => {
+          const { closesReply, ...o } = option;
+          const icon = answerIconOf(o);
+          const shown = icon === undefined ? o : { ...o, icon };
+          const role = optionRoleOf(
+            { group: "agent question", plan: card.plan },
+            { ...shown, closesReply }
+          );
+          const isAskerPlainNo =
+            closesReply !== true && !isPutOffRole(role) && isPlainNoOf(option);
+          const closes = closures?.get(o.id);
+          return {
+            ...shown,
+            ...(closes === undefined ? {} : { closes }),
+            ...(isAskerPlainNo ? { plainNo: true } : {}),
+            ...(role === undefined ? {} : { role }),
+          };
+        }),
+        question: card.question,
+        remainderOf: card.remainderOf ?? null,
+        requestForOwner: card.id,
+        revision: revisionShownOf(card),
+        title: card.title,
+        typed: isOwnerComposedMessage(card),
+        wroteSince: wroteSinceOf(card, x),
+      };
+    })
+  );
+};

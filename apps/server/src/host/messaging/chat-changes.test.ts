@@ -69,7 +69,9 @@ function pollFixture() {
     seq: 0,
   };
   const cards: ReturnType<ChatChangedReads["cards"]> = [];
+  let annotationsSeq = 0;
   const reads = {
+    annotations: () => annotationsSeq,
     cards: () => cards,
     marks: () => marks,
     now: () => new Date(deps.now()),
@@ -85,7 +87,18 @@ function pollFixture() {
     );
   const fact = (chat: string, changes: ChatChange[]) =>
     ({ changes, chat, source: "line" }) as const;
-  return { cards, deps, dir, fact, marks, path, poll };
+  return {
+    bumpAnnotations: () => {
+      annotationsSeq += 1;
+    },
+    cards,
+    deps,
+    dir,
+    fact,
+    marks,
+    path,
+    poll,
+  };
 }
 
 const changesOf = (r: ReturnType<typeof pollChatChanges>): string[] =>
@@ -305,4 +318,24 @@ describe("chat-draft-later-poll", () => {
       await rm(f.dir, { force: true, recursive: true });
     }
   });
+});
+
+it("annotations stamp change emits one annotations fact and advances cursor without triggering reread", () => {
+  const f = pollFixture();
+  try {
+    const first = f.poll();
+    expect(changesOf(first)).toEqual([]);
+
+    f.bumpAnnotations();
+    const after = f.poll(first.cursor);
+    expect(changesOf(after)).toEqual([" annotations"]);
+    expect(after.events[0]?.data.chat).toBeNull();
+    expect(after.events[0]?.data.changes).toEqual(["annotations"]);
+
+    // Next poll sees advanced cursor and emits nothing (no reread loop).
+    const settled = f.poll(after.cursor);
+    expect(changesOf(settled)).toEqual([]);
+  } finally {
+    rmSync(f.dir, { force: true, recursive: true });
+  }
 });

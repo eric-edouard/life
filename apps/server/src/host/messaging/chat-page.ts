@@ -718,6 +718,11 @@ function headerOf(
   const networkReach = fold.reach.get(head?.source.name ?? "") ?? {
     state: "unknown" as const,
   };
+  const chatRefs = members.map((x) => x.ref);
+  const annotationsByChat = annotationsForEntities("chat", chatRefs);
+  const annotations = chatRefs.flatMap(
+    (ref) => annotationsByChat.get(ref) ?? []
+  );
   if (
     request.person !== undefined &&
     request.person !== null &&
@@ -725,6 +730,7 @@ function headerOf(
   ) {
     const party = fold.people.partyOf(request.person);
     return {
+      ...(annotations.length > 0 ? { annotations } : {}),
       isGroup: false,
       languages: chatLanguagesOf(fold.people, [request.person]),
       marks,
@@ -742,6 +748,7 @@ function headerOf(
     };
   }
   return {
+    ...(annotations.length > 0 ? { annotations } : {}),
     isGroup: Boolean(e?.summary.isGroup),
     ...(e?.summary.isGroup === true
       ? {

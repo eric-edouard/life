@@ -181,6 +181,8 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let unknowns: [String]
     /// Optional bespoke HTML/CSS/SVG/local-JS briefing cached host-side (`LIFE_STATE_DIR/visuals/matters/`).
     @LifeBlock.LossyVisual public var visual: LifeBlock.Visual?
+    /// Quiet annotations attached to this matter by enabled plugins.
+    public let annotations: [PluginAnnotation]
 
     /// Active visual briefing, suppressed once the matter is closed.
     public var activeVisual: LifeBlock.Visual? { lifecycle == .closed ? nil : visual }
@@ -402,7 +404,7 @@ public struct Matter: Decodable, Sendable, Equatable {
 
     private enum Key: String, CodingKey {
         case matterBriefing, steps, agents, requestsForOwner, told, lifecycle, closed, control, watch, work
-        case deadline, sources, unknowns, visual
+        case deadline, sources, unknowns, visual, annotations
     }
 
     public init(from decoder: any Decoder) throws {
@@ -424,5 +426,6 @@ public struct Matter: Decodable, Sendable, Equatable {
         sources = try container.decodeIfPresent([EvidenceSource].self, forKey: .sources) ?? []
         unknowns = try container.decodeIfPresent([String].self, forKey: .unknowns) ?? []
         _visual = try container.decode(LifeBlock.LossyVisual.self, forKey: .visual)
+        annotations = try container.decodeIfPresent([PluginAnnotation].self, forKey: .annotations) ?? []
     }
 }

@@ -21,6 +21,7 @@ import {
   withNetworkIdentities,
 } from "../../../memory/people/read-people";
 import { dayNow } from "../../../memory/time/zone-store";
+import { annotationsForEntities } from "../../../plugins/plugin-annotations";
 import {
   readActiveAgentOf,
   readAgentsOnMatter,
@@ -202,8 +203,11 @@ export const MATTER_TOOLS = [
                   )
                 : {}),
             };
+      const annotations =
+        annotationsForEntities("matter", [matter.id]).get(matter.id) ?? [];
       return {
         ...forReader,
+        ...(annotations.length > 0 ? { annotations } : {}),
         ...(sources.length > 0 ? { sources } : { sources: undefined }),
         steps,
         requestsForOwner: matterRequestsForOwnerOf(

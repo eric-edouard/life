@@ -107,6 +107,11 @@ struct DraftCard: View {
             } else {
                 draftView(draft, state: state)
             }
+            if !card.annotations.isEmpty {
+                PluginAnnotationPills(annotations: card.annotations, alignment: .trailing) { annotation in
+                    door?.open(.pluginAnnotation(annotation), zoom: .system)
+                }
+            }
             if isQueued, context != .card {
                 // The card page draws its own (`AskActionsSection`). Once the flush is sending it, Cancel goes (it could
                 // only race the send), as on the card page.
@@ -584,6 +589,12 @@ extension DraftCard {
             case .request(let card): card.edits ?? []
             case .page(let draft, _, _, _): draft.edits
             case .writing: []
+            }
+        }
+        var annotations: [PluginAnnotation] {
+            switch self {
+            case .page(let draft, _, _, _): draft.annotations
+            case .request, .writing: []
             }
         }
         var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }

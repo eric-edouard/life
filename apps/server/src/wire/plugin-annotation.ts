@@ -27,8 +27,34 @@ export const PluginAnnotationToneSchema = z.enum([
   "warning",
 ]);
 
+const MAX_ANNOTATION_ACTION_PARAMS_BYTES = 16_384;
+
+export const PluginAnnotationActionSchema = z
+  .object({
+    action: z.string().min(1).max(80),
+    label: z.string().min(1).max(32),
+    params: z
+      .record(z.string(), z.unknown())
+      .refine((payload) => {
+        try {
+          return (
+            Buffer.byteLength(JSON.stringify(payload), "utf8") <=
+            MAX_ANNOTATION_ACTION_PARAMS_BYTES
+          );
+        } catch {
+          return false;
+        }
+      }, `action params must not exceed ${MAX_ANNOTATION_ACTION_PARAMS_BYTES} bytes`)
+      .optional(),
+  })
+  .strict();
+export type PluginAnnotationAction = z.infer<
+  typeof PluginAnnotationActionSchema
+>;
+
 export const PluginAnnotationSchema = z
   .object({
+    action: PluginAnnotationActionSchema.optional(),
     detail: z.string().min(1).max(4000).optional(),
     label: z.string().min(1).max(48),
     pluginId: PluginId,

@@ -124,6 +124,8 @@ data class ChatPageDraft(
     val isRecipientGuessed: Boolean = false,
     val isPayment: Boolean = false,
     val reviewFiles: List<RequestForOwner.ReviewFile> = emptyList(),
+    /** Quiet annotations attached to this draft by enabled plugins. */
+    val annotations: List<PluginAnnotation> = emptyList(),
 ) {
     /** Whether the owner can ask Life to redo this draft (`revise`): revisable agent draft, not while redoing. */
     val canRevise: Boolean get() = isRevisable && draft != null && revision?.state != RequestForOwner.Revision.State.REDOING
@@ -168,6 +170,7 @@ data class ChatPageDraft(
                 isRecipientGuessed = obj["isRecipientGuessed"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
                 isPayment = obj["isPayment"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
                 reviewFiles = obj["reviewFiles"]?.let { tolerant { wireJson.decodeFromJsonElement<List<RequestForOwner.ReviewFile>>(it) } }.orEmpty(),
+                annotations = obj["annotations"]?.let { tolerant { wireJson.decodeFromJsonElement<List<PluginAnnotation>>(it) } }.orEmpty(),
             )
         }
     }
@@ -217,6 +220,8 @@ data class ChatPageDraft(
     val sendVia: List<String>? = null, val networkReach: NetworkReach? = null,
     /** The chat's languages as Life knows them (BCP 47), most likely first. */
     val languages: List<String>? = null,
+    /** Quiet annotations attached to this chat by enabled plugins. */
+    val annotations: List<PluginAnnotation> = emptyList(),
 ) {
     @Serializable data class Member(
         val ref: String, val last: ChatRow.Newest, val mine: String? = null, val lastIncoming: ChatRow.Newest? = null,
@@ -247,14 +252,8 @@ data class ChatPageDraft(
 /** The network a `chat:` ref names. */
 fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore("|")
 
-/** A quiet, read-only annotation attached to an entity by an owner-installed plugin. */
-@Serializable data class PluginAnnotation(
-    val pluginId: String,
-    val label: String,
-    val tone: String = "neutral",
-    val symbol: String? = null,
-    val detail: String? = null,
-)
+/** Shared plugin annotation wire type (re-exported here for messaging callers). */
+typealias PluginAnnotation = com.ericedouard.life.ui.PluginAnnotation
 
 /** `chat`: its own chat, one of the person's on a merged page. `sender` null: his own. */
 @Serializable data class ChatMessage(

@@ -54,6 +54,7 @@ import { openScreenWords } from "../../../memory/search/search";
 import { asData } from "../../../memory/units/unit-lines";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
+import { annotationsForEntities } from "../../../plugins/plugin-annotations";
 import { isoDateTime } from "../../../records/fields";
 import SETTINGS_LINKS from "../../../wire/settings/settings-links.json" with { type: "json" };
 import type { Caller } from "../../connector/tool-call";
@@ -369,7 +370,7 @@ const openFetched = async (
     id,
     fromTurn,
     limit,
-    readPeopleAndOrganizations,
+    readPeopleAndOrganizationsAnnotated,
     readsOnce(
       readPublishedMeeting,
       answersHim(caller) ? readThreadVisualFromStore : undefined
@@ -387,6 +388,37 @@ const openFetched = async (
     ? await withPhoneParts(opened)
     : opened;
 };
+
+function withPersonAnnotations(
+  read: string | Record<string, unknown>
+): string | Record<string, unknown> {
+  if (typeof read !== "object") {
+    return read;
+  }
+  if ("ref" in read && typeof read.ref === "string") {
+    const annotations =
+      annotationsForEntities("person", [read.ref]).get(read.ref) ?? [];
+    return annotations.length > 0 ? { ...read, annotations } : read;
+  }
+  if (
+    "now" in read &&
+    typeof read.now === "object" &&
+    read.now !== null &&
+    "ref" in read.now &&
+    typeof read.now.ref === "string"
+  ) {
+    const ref = read.now.ref;
+    const annotations = annotationsForEntities("person", [ref]).get(ref) ?? [];
+    return annotations.length > 0
+      ? { ...read, now: { ...read.now, annotations } }
+      : read;
+  }
+  return read;
+}
+
+const readPeopleAndOrganizationsAnnotated: typeof readPeopleAndOrganizations =
+  async (name, o) =>
+    withPersonAnnotations(await readPeopleAndOrganizations(name, o));
 
 /** What `read_people_and_organizations` returns (its page): the parts on offer are only those whose add-on is on (`personalParts()`), so a client is never told of one that is not there. */
 export function peopleAndOrganizationsPage() {
@@ -529,7 +561,10 @@ export const MEMORY_READ_TOOLS = [
     name: "read_people_and_organizations",
     paged: "people",
     run: async ({ name, before, includeHidden, query }, caller) => {
-      const result = await readPeopleAndOrganizations(name, { before, query });
+      const result = await readPeopleAndOrganizationsAnnotated(name, {
+        before,
+        query,
+      });
       if (
         !caller.can.isHisRead ||
         includeHidden === true ||

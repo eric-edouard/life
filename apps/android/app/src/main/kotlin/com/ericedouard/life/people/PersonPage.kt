@@ -52,10 +52,13 @@ import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterRow
 import com.ericedouard.life.messaging.ChatInfo
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenInLifeToggleRow
 import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.settings.lives.PersonLifeSection
 import com.ericedouard.life.settings.livesScene
 import com.ericedouard.life.shell.Page
@@ -66,6 +69,9 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DatedRow
 import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.PluginAnnotation
+import com.ericedouard.life.ui.PluginAnnotationPills
+import com.ericedouard.life.ui.PluginAnnotationSheet
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.RowDay
 import com.ericedouard.life.ui.RowWords
@@ -93,6 +99,7 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
         val chatModel = remember(chatTarget) { chatTarget?.let(app.chats::page) }
         val chat = chatModel?.chat
         var isChatInfoOpen by rememberSaveable { mutableStateOf(false) }
+        var selectedAnnotation by remember(ref) { mutableStateOf<PluginAnnotation?>(null) }
         var problem by remember(ref) { mutableStateOf<String?>(null) }
         var attempt by remember(ref) { mutableIntStateOf(0) }
         val prompt = displayName?.let { "Ask Life about $it…" } ?: "Ask Life about this person…"
@@ -139,6 +146,12 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                 }
                 if (app.people.hasNoPage(ref)) return@ScrollingColumn Evidence(app, ref)
                 if (displayName != null) Head(app, party, displayName, facts = read?.facts(), isHidden = isHidden)
+                if (read != null && read.annotations.isNotEmpty()) {
+                    PluginAnnotationPills(
+                        annotations = read.annotations,
+                        symbolDrawable = ::pluginSymbolDrawable,
+                    ) { selectedAnnotation = it }
+                }
                 AnimatedVisibility(
                     visible = hasReachRow,
                     enter = if (didWaitForReach) fadeIn() else EnterTransition.None,
@@ -203,6 +216,21 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
         }
         if (isChatInfoOpen && chatModel != null && chat != null) {
             ChatInfo(app, chatModel, chat) { isChatInfoOpen = false }
+        }
+        selectedAnnotation?.let { annotation ->
+            PluginAnnotationSheet(
+                annotation = annotation,
+                isOutOfReach = app.thread.outOfReachSince != null,
+                onProposeAction = { action ->
+                    runCatching {
+                        val api = app.store.api() ?: throw LifeError.Refused("Computer not connected")
+                        val res = api.proposePluginAction(annotation.pluginId, action.action, action.params)
+                        app.refresh()
+                        res.id
+                    }
+                },
+                onDismiss = { selectedAnnotation = null },
+            )
         }
     }
 }
