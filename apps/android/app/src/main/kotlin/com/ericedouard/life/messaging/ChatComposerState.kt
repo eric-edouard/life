@@ -4,12 +4,7 @@ import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTarget
-import com.ericedouard.life.connector.ListedNetwork
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 
 /** Converts a screen `ChatTarget` into the typed `ChatPageTarget` used by `ComposerStore`. */
 fun ChatTarget.toPageTarget(): ChatPageTarget? = when {

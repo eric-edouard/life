@@ -1,13 +1,10 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.readChatList
-import com.ericedouard.life.connector.readChatPage
+import com.ericedouard.life.files.ThreadFile
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json

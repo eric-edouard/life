@@ -1,9 +1,8 @@
 package com.ericedouard.life.update
 
-import com.ericedouard.life.connector.HostUpdate
-import com.ericedouard.life.connector.HostUpdate.Phase
-import com.ericedouard.life.connector.HostUpdate.Platform
-import com.ericedouard.life.connector.HostUpdate.Progress
+import com.ericedouard.life.update.HostUpdate.Phase
+import com.ericedouard.life.update.HostUpdate.Platform
+import com.ericedouard.life.update.HostUpdate.Progress
 import com.ericedouard.life.update.HostUpdates.Next
 import com.ericedouard.life.update.HostUpdates.Silence
 import kotlin.math.ceil

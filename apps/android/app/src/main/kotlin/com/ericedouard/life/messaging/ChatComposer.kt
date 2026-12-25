@@ -49,10 +49,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.NetworkName
-import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.adaptMessageToChatLanguage
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
@@ -89,7 +87,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     val revision = app.chats.composers.revision
     val slot = remember(pageTarget, revision) { app.chats.composers[pageTarget] }
     val netState = remember(pageTarget, revision) { app.chats.composers.network(pageTarget) }
-    fun writeSlot(next: ComposerStore.Slot<com.ericedouard.life.connector.ThreadFile>) {
+    fun writeSlot(next: ComposerStore.Slot<com.ericedouard.life.files.ThreadFile>) {
         app.chats.composers[pageTarget] = next
     }
     fun writeNet(next: ComposerNetworkState) {

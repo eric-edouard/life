@@ -54,8 +54,7 @@ import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.HiddenInLifeTarget

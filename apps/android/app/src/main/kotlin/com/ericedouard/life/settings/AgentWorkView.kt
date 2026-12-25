@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.sp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.matters.MatterPage
+import com.ericedouard.life.settings.agents.AGENT_RING_TURN_MS
+import com.ericedouard.life.settings.agents.AgentWork
+import com.ericedouard.life.settings.agents.providerShortLabel
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn

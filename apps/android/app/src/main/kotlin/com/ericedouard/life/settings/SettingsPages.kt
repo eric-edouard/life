@@ -10,6 +10,47 @@ import com.ericedouard.life.App
 import com.ericedouard.life.signin.SavedLoginsPage
 import com.ericedouard.life.update.UpdatesPage
 import com.ericedouard.life.update.summary
+import com.ericedouard.life.settings.privacy.AboutYouRows
+import com.ericedouard.life.settings.agents.AgentsContent
+import com.ericedouard.life.settings.agents.AgentsRow
+import com.ericedouard.life.settings.ai.AiAccountsPage
+import com.ericedouard.life.settings.ai.AiChoiceContent
+import com.ericedouard.life.settings.ai.AiUsageArea
+import com.ericedouard.life.settings.networks.ChatFiltersContent
+import com.ericedouard.life.settings.networks.ChatFiltersRow
+import com.ericedouard.life.settings.phone.ComputerArea
+import com.ericedouard.life.settings.phone.ComputerSleep
+import com.ericedouard.life.settings.privacy.ConnectedAppsRows
+import com.ericedouard.life.settings.phone.ConnectionAndSetupPage
+import com.ericedouard.life.settings.phone.ConnectionContent
+import com.ericedouard.life.settings.privacy.DataSharing
+import com.ericedouard.life.settings.privacy.DataSourcesRows
+import com.ericedouard.life.settings.privacy.DiagnosticsRows
+import com.ericedouard.life.settings.phone.InterruptionsArea
+import com.ericedouard.life.settings.networks.MessagingNetworksContent
+import com.ericedouard.life.settings.networks.MessagingNetworksRow
+import com.ericedouard.life.settings.networks.NetworkSignInContent
+import com.ericedouard.life.settings.privacy.OtherServicesPage
+import com.ericedouard.life.settings.phone.PendantMoreRows
+import com.ericedouard.life.settings.phone.PendantRows
+import com.ericedouard.life.settings.phone.PermissionsContent
+import com.ericedouard.life.settings.phone.PhoneLook
+import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.networks.ReadReceiptsContent
+import com.ericedouard.life.settings.phone.SetupRows
+import com.ericedouard.life.settings.phone.SleepRows
+import com.ericedouard.life.settings.phone.SpeechToTextRows
+import com.ericedouard.life.settings.phone.TEXT_AND_SPACING
+import com.ericedouard.life.settings.phone.TextAndSpacingContent
+import com.ericedouard.life.settings.phone.TextPart
+import com.ericedouard.life.settings.phone.VoiceRecognitionRows
+import com.ericedouard.life.settings.privacy.connectedAppsLine
+import com.ericedouard.life.settings.phone.connectionWord
+import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.settings.ai.limitsSummary
+import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.settings.phone.permissionsSummary
+import com.ericedouard.life.settings.privacy.sourcesLine
 
 /** Whether this app draws the page: until it does, no row and no search leads there. */
 val SettingsPath.isBuilt: Boolean

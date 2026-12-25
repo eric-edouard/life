@@ -7,13 +7,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.WireInstant
-import com.ericedouard.life.connector.AskCode
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Handed
-import com.ericedouard.life.connector.MainSessionLine
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.WireEntry
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.voice.VoiceTurn
 import kotlinx.serialization.Serializable
 

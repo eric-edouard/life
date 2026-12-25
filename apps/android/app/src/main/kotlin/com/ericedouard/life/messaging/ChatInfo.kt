@@ -30,7 +30,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.wireInstant
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.PageChat
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SwitchRow

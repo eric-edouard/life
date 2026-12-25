@@ -9,7 +9,6 @@ import android.os.Bundle
 import androidx.core.content.edit
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Store
-import com.ericedouard.life.connector.AskedFrom
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 

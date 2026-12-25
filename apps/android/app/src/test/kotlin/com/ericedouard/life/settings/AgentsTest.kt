@@ -25,6 +25,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.agents.AgentChange
+import com.ericedouard.life.settings.agents.AgentWork
+import com.ericedouard.life.settings.agents.AgentsModel
+import com.ericedouard.life.settings.agents.RegisteredAgent
+import com.ericedouard.life.settings.agents.RegisteredAgents
 
 /** His agents as Life's server really answers them. */
 class AgentsTest {

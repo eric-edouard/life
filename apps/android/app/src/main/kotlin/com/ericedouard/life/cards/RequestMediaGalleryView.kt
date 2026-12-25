@@ -44,9 +44,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.readDraftFileBytes
-import com.ericedouard.life.connector.readFileBytes
-import com.ericedouard.life.connector.readReviewFileBytes
+import com.ericedouard.life.files.readDraftFileBytes
+import com.ericedouard.life.files.readFileBytes
+import com.ericedouard.life.files.readReviewFileBytes
 import com.ericedouard.life.files.OPENED
 import com.ericedouard.life.files.OtherFile
 import com.ericedouard.life.files.ZoomedPhoto

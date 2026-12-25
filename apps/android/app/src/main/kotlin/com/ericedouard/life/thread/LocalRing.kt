@@ -1,7 +1,5 @@
 package com.ericedouard.life.thread
 
-import com.ericedouard.life.connector.PhoneRing
-import com.ericedouard.life.connector.Reminder
 import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant

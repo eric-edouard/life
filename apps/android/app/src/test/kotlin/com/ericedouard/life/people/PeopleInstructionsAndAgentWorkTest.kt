@@ -1,13 +1,11 @@
 package com.ericedouard.life.people
 
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.PersonNow
-import com.ericedouard.life.connector.PortraitOpening
 import com.ericedouard.life.home.HomeGlance
-import com.ericedouard.life.settings.AGENT_RING_TURN_MS
-import com.ericedouard.life.settings.AgentWork
 import com.ericedouard.life.settings.InstructionsView
-import com.ericedouard.life.settings.providerShortLabel
+import com.ericedouard.life.settings.agents.AGENT_RING_TURN_MS
+import com.ericedouard.life.settings.agents.AgentWork
+import com.ericedouard.life.settings.agents.providerShortLabel
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

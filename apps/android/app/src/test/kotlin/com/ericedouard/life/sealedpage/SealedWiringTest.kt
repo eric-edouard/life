@@ -1,14 +1,14 @@
 package com.ericedouard.life.sealedpage
 
 import com.ericedouard.life.blocks.LifeBlock
-import com.ericedouard.life.connector.EvidenceItem
+import com.ericedouard.life.evidence.EvidenceItem
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.Matter
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.evidenceItem
+import com.ericedouard.life.matters.Matter
+import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.evidence.evidenceItem
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.keptFileIds
 import com.ericedouard.life.matters.activeVisual

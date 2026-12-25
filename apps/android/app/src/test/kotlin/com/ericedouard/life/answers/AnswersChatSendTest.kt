@@ -1,16 +1,12 @@
 package com.ericedouard.life.answers
 
-import com.ericedouard.life.connector.ChatPageDraft
+import com.ericedouard.life.messaging.ChatPageDraft
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.ListedNetwork
+import com.ericedouard.life.messaging.ListedNetwork
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.SUBMIT_FILES_SILENCE_SECONDS
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.answerRequestForOwner
-import com.ericedouard.life.connector.submitSilenceSeconds
-import com.ericedouard.life.connector.submitTypedMessage
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.messaging.ChatRef
 import com.ericedouard.life.messaging.ComposerBubble
 import com.ericedouard.life.messaging.MessageRef
