@@ -395,4 +395,54 @@ class ThreadModelTest {
         assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), Uploader.concat(batch))
         assertArrayEquals(byteArrayOf(), Uploader.concat(emptyList()))
     }
+
+    @Test fun stopHandedUpdatesSyncedHistoryEntryWithoutTouchingSiblingWork() {
+        val conversation = """
+            {
+              "deleted": [],
+              "earlier": null,
+              "items": [
+                {
+                  "answer": "Thursday at 10:30.",
+                  "answeredAt": "2026-11-16T06:55:00.000Z",
+                  "at": "2026-11-16T06:55:00.000Z",
+                  "error": null,
+                  "files": [],
+                  "follows": null,
+                  "handed": [
+                    {"kind": "other", "running": true, "doing": "Calling the repair shop", "since": "2026-11-16T06:55:00.000Z"},
+                    {"kind": "lookup", "running": true, "since": "2026-11-16T06:55:00.000Z"}
+                  ],
+                  "id": 103,
+                  "kind": "entry",
+                  "reactions": [],
+                  "refs": [],
+                  "words": "When is the dentist?"
+                }
+              ],
+              "openQuestions": [],
+              "setupTurnedOff": []
+            }
+        """.trimIndent()
+        var stopReply = """{"done":true,"outcome":"Stopped"}"""
+        life.answer = { tool -> if (tool == "ask_life") stopReply else conversation }
+        runBlocking {
+            val model = model(this)
+            model.refresh()
+            val row = model.entries.single { it.entry == 103 }
+            assertNull(model.stopHanded(row.id, "other"))
+
+            val updated = model.entries.single { it.id == row.id }.handed
+            val stopped = updated.single { it.kind == "other" }
+            assertFalse(stopped.running)
+            assertEquals("stopped", stopped.activity)
+            assertEquals("Stopped", stopped.outcome)
+            val sibling = updated.single { it.kind == "lookup" }
+            assertTrue(sibling.running)
+
+            stopReply = """{"done":false,"why":"Already finished."}"""
+            assertEquals("Already finished.", model.stopHanded(row.id, "lookup"))
+            assertTrue(model.entries.single { it.id == row.id }.handed.single { it.kind == "lookup" }.running)
+        }
+    }
 }

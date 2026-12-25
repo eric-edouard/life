@@ -1428,3 +1428,37 @@ func wireEntry(
     #expect(restored.entries.first(where: { $0.id == id4 })?.phase == .answered)
     #expect(life4b.askedKeys.withLock { $0 } == [key4])
 }
+
+@MainActor @Test func stopHandedUpdatesSyncedWireEntryWithoutTouchingSiblingWork() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"done":true,"outcome":"Stopped"}"# }
+    let thread = LifeThread(api: life)
+    let synced = try wireEntry(
+        103, words: "When is the dentist?", answer: "Thursday at 10:30.",
+        handed: [
+            ["kind": "other", "running": true, "doing": "Calling the repair shop"],
+            ["kind": "lookup", "running": true],
+        ]
+    )
+    thread.adopt([synced])
+    let row = try #require(thread.entries.first(where: { $0.entry == 103 }))
+
+    let error = await thread.stopHanded(row.id, kind: .other)
+    #expect(error == nil)
+    #expect(life.askedRequests.withLock { $0 } == [.stopHanded(entry: 103, kind: .other)])
+
+    let updated = try #require(thread.entries.first(where: { $0.id == row.id })?.handed)
+    let stopped = try #require(updated.first(where: { $0.kind == .other }))
+    #expect(stopped.running == false && stopped.activity == "stopped" && stopped.outcome == "Stopped")
+    #expect(stopped.presentation == .stopped("Stopped"))
+    let sibling = try #require(updated.first(where: { $0.kind == .lookup }))
+    #expect(sibling.running == true && sibling.presentation == .underWay)
+
+    life.asked = { _ in #"{"done":false,"why":"Already finished."}"# }
+    let refused = await thread.stopHanded(row.id, kind: .lookup)
+    #expect(refused == "Already finished.")
+    let stillRunning = try #require(
+        thread.entries.first(where: { $0.id == row.id })?.handed?.first(where: { $0.kind == .lookup })
+    )
+    #expect(stillRunning.running == true)
+}

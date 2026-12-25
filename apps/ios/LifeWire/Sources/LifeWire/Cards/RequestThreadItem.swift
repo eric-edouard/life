@@ -393,7 +393,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public let answeredAt: Date?
     public let error: String?
     public let follows: Int?
-    public let handed: [Handed]
+    public var handed: [Handed]
     public let reactions: [Reaction]
     public let refs: [String]
     public var files: [ThreadFile]?
