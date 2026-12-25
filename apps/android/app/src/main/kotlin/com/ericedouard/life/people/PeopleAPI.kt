@@ -20,9 +20,18 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.failingAsLifeError
 
 /** Someone's page (`<ref>/now`), or null when Life answers in words: it has no page of theirs. */
-suspend fun LifeAPI.readPerson(ref: String): PersonNow? {
+suspend fun LifeAPI.readPerson(ref: String): PersonNow? = readPersonRaw(ref).first
+
+/** Someone's page (`<ref>/now`) alongside its raw JSON text for disk caching. */
+suspend fun LifeAPI.readPersonRaw(ref: String): Pair<PersonNow?, String> {
     val text = call("fetch", buildJsonObject { put("id", "$ref/now") })
-    return withContext(Dispatchers.Default) { failingAsLifeError { personNow(text) } }
+    return withContext(Dispatchers.Default) { failingAsLifeError { personNow(text) to text } }
+}
+
+/** Fast-path ways to reach someone (`<ref>/reach`), or null when Life answers in words. */
+suspend fun LifeAPI.readPersonReach(ref: String): ReachPage? {
+    val text = call("fetch", buildJsonObject { put("id", "$ref/reach") })
+    return withContext(Dispatchers.Default) { failingAsLifeError { reachPage(text) } }
 }
 
 /** The owner's directory of everyone with a page (`read_people_and_organizations`). */
@@ -37,6 +46,16 @@ internal fun decodePeopleList(text: String): List<Party> =
     LifeAPI.json.decodeFromString<WirePeopleList>(text).people
 
 @Serializable private data class WirePeopleList(val people: List<Party> = emptyList())
+
+@Serializable data class ReachPage(
+    val reach: List<PersonNow.Reach> = emptyList(),
+    val next: String? = null,
+)
+
+internal fun reachPage(text: String): ReachPage? {
+    if (!text.trimStart().startsWith("{")) return null
+    return LifeAPI.json.decodeFromString<ReachPage>(text)
+}
 
 internal fun personNow(text: String): PersonNow? {
     if (!text.trimStart().startsWith("{")) return null
