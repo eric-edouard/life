@@ -11,6 +11,7 @@ import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.IntegrationAppearance
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,5 +137,27 @@ class SetupWalkPairingIsolationTest {
         assertEquals(2, decoded.howFarBack?.choices?.size)
         assertEquals(true, decoded.howFarBack?.choices?.get(1)?.pick)
         assertEquals(1.2, decoded.howFarBack?.choices?.get(1)?.usd ?: -1.0, 0.0001)
+        assertNull(decoded.appearance)
+
+        val solidJson = """
+            {"id":"source:obsidian","name":"Obsidian","group":"sources","state":"working","appearance":{"accent":"#7c3aed","symbol":"note.text"}}
+        """.trimIndent()
+        val solid = LifeAPI.json.decodeFromString<Integration>(solidJson)
+        assertEquals(
+            IntegrationAppearance(accent = IntegrationAppearance.Accent.Solid("#7c3aed"), symbol = "note.text"),
+            solid.appearance,
+        )
+
+        val pairJson = """
+            {"id":"source:obsidian","name":"Obsidian","group":"sources","state":"working","appearance":{"accent":{"light":"#112233","dark":"#aabbcc"},"symbol":"sparkles"}}
+        """.trimIndent()
+        val pair = LifeAPI.json.decodeFromString<Integration>(pairJson)
+        assertEquals(
+            IntegrationAppearance(
+                accent = IntegrationAppearance.Accent.Pair(light = "#112233", dark = "#aabbcc"),
+                symbol = "sparkles",
+            ),
+            pair.appearance,
+        )
     }
 }

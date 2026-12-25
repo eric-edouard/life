@@ -265,4 +265,37 @@ extension CanonicalWireTests {
         #expect(entry.spoken?.opening == nil)
         #expect(entry.spoken?.turn == .init(jobId: "job-refused", turnIndex: 3))
     }
+
+    @Test func integrationAppearanceDecodesSolidPairAndAbsent() throws {
+        func decodeIntegration(_ appearanceField: String) throws -> Integration {
+            let json = """
+                {
+                  "id": "source:obsidian",
+                  "name": "Obsidian",
+                  "icon": "book",
+                  "privacy": "Stays on this Mac.",
+                  "group": "sources",
+                  "state": "working",
+                  "requirements": []\(appearanceField)
+                }
+                """
+            return try JSONDecoder.wire.decode(Integration.self, from: Data(json.utf8))
+        }
+
+        let absent = try decodeIntegration("")
+        #expect(absent.appearance == nil)
+
+        let solid = try decodeIntegration(#","appearance":{"accent":"#7c3aed","symbol":"note.text"}"#)
+        #expect(solid.appearance == IntegrationAppearance(accent: .solid("#7c3aed"), symbol: "note.text"))
+
+        let pair = try decodeIntegration(
+            #","appearance":{"accent":{"light":"#112233","dark":"#aabbcc"},"symbol":"sparkles"}"#)
+        #expect(
+            pair.appearance == IntegrationAppearance(
+                accent: .pair(light: "#112233", dark: "#aabbcc"), symbol: "sparkles"))
+
+        let encoded = try JSONEncoder().encode(pair.appearance)
+        let roundTripped = try JSONDecoder().decode(IntegrationAppearance.self, from: encoded)
+        #expect(roundTripped == pair.appearance)
+    }
 }

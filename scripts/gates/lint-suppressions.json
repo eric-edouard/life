@@ -4139,9 +4139,6 @@
     },
     "typescript/strict-void-return": {
       "count": 1
-    },
-    "unicorn/require-post-message-target-origin": {
-      "count": 2
     }
   },
   "apps/server/src/host/settings/settings-gate.test.ts": {

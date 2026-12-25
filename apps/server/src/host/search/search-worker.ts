@@ -6,6 +6,7 @@ import type { SearchPhases } from "../../memory/search/search";
 import { search } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
+import { loadPlugins } from "../../plugins/loader";
 import { readMatterRowsNow } from "../matters/matter-rows";
 
 /** One search the worker answers: `words` over `range`, with what was seen on the owner's screen when `seesScreen`. */
@@ -38,39 +39,45 @@ export const searchFor = async ({
 };
 
 // Only search and the running matters are read here; no watcher, connector, or memory writer.
-parentPort?.on(
-  "message",
-  async (
-    asked: Omit<Parameters<typeof searchFor>[0], "onPhases"> & {
-      id: number;
-      isRunningMatters?: true;
-      traceId?: string;
+const port = parentPort;
+if (port) {
+  // Load owner-installed local plugins at worker boot so worker-backed search sees plugin sources.
+  const pluginsReady = loadPlugins();
+  port.on(
+    "message",
+    async (
+      asked: Omit<Parameters<typeof searchFor>[0], "onPhases"> & {
+        id: number;
+        isRunningMatters?: true;
+        traceId?: string;
+      }
+    ) => {
+      const started = performance.now();
+      let phases: SearchPhases | undefined;
+      try {
+        await pluginsReady;
+        const result = asked.isRunningMatters
+          ? JSON.stringify(await readMatterRowsNow())
+          : await searchFor({
+              ...asked,
+              onPhases: (measured) => {
+                phases = measured;
+              },
+            });
+        port.postMessage({
+          id: asked.id,
+          phases,
+          result,
+          workerMs: performance.now() - started,
+        });
+      } catch (e) {
+        port.postMessage({
+          error: (e as Error).message,
+          id: asked.id,
+          phases,
+          workerMs: performance.now() - started,
+        });
+      }
     }
-  ) => {
-    const started = performance.now();
-    let phases: SearchPhases | undefined;
-    try {
-      const result = asked.isRunningMatters
-        ? JSON.stringify(await readMatterRowsNow())
-        : await searchFor({
-            ...asked,
-            onPhases: (measured) => {
-              phases = measured;
-            },
-          });
-      parentPort?.postMessage({
-        id: asked.id,
-        phases,
-        result,
-        workerMs: performance.now() - started,
-      });
-    } catch (e) {
-      parentPort?.postMessage({
-        error: (e as Error).message,
-        id: asked.id,
-        phases,
-        workerMs: performance.now() - started,
-      });
-    }
-  }
-);
+  );
+}

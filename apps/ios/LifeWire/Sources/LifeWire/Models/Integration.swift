@@ -1,5 +1,47 @@
 import Wire
 
+/// Optional visual metadata for an integration, sent over the wire so clients can render built-in or plugin sources.
+public struct IntegrationAppearance: Codable, Equatable, Hashable, Sendable {
+    public enum Accent: Codable, Equatable, Hashable, Sendable {
+        case solid(String)
+        case pair(light: String, dark: String)
+
+        private enum CodingKeys: String, CodingKey { case dark, light }
+
+        public init(from decoder: any Decoder) throws {
+            if let single = try? decoder.singleValueContainer(), let hex = try? single.decode(String.self) {
+                self = .solid(hex)
+                return
+            }
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self = .pair(
+                light: try container.decode(String.self, forKey: .light),
+                dark: try container.decode(String.self, forKey: .dark)
+            )
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            switch self {
+            case .solid(let hex):
+                var container = encoder.singleValueContainer()
+                try container.encode(hex)
+            case .pair(let light, let dark):
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(light, forKey: .light)
+                try container.encode(dark, forKey: .dark)
+            }
+        }
+    }
+
+    public let accent: Accent?
+    public let symbol: String?
+
+    public init(accent: Accent? = nil, symbol: String? = nil) {
+        self.accent = accent
+        self.symbol = symbol
+    }
+}
+
 public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     public enum Group: String, UnknownTolerant, Sendable {
         case ai, voice, sources, messaging
@@ -61,6 +103,7 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
         storeAbsent: Bool?
     public let howFarBack: HowFarBack?
     public let value: Value?
+    public var appearance: IntegrationAppearance? = nil
     public let id, name, icon, privacy: String
     public let group: Group
     public let state: State
