@@ -1,8 +1,6 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.HisClock
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.PageChat
 import com.ericedouard.life.ui.withoutTail
 import java.time.Instant
 import java.time.LocalDate

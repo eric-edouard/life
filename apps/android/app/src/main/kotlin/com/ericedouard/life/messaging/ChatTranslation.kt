@@ -1,10 +1,7 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.ListedNetwork
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.TranslatedText
+import com.ericedouard.life.files.ThreadFile
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext

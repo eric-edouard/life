@@ -1,7 +1,5 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.sourceOf
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId

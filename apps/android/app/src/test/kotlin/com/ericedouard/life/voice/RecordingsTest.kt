@@ -6,7 +6,7 @@ import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.blocks.recordOf
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.matters.Matter
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.pageOf
 import com.sun.net.httpserver.HttpServer

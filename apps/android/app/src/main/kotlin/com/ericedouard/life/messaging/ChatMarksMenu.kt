@@ -28,7 +28,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.settings.ChatRowHiddenAction
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.small

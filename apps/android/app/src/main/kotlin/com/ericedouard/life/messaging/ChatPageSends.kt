@@ -61,9 +61,6 @@ import com.ericedouard.life.cards.RequestMediaLoadState
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.RequestReviewFilesView
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.ChatPageDraft
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.sourceOf
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body

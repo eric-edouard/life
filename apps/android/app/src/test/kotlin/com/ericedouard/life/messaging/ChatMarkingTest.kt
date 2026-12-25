@@ -1,15 +1,10 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.HisClock
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.ReadReceipt
-import com.ericedouard.life.connector.Receipts
-import com.ericedouard.life.connector.readReceipt
 import com.sun.net.httpserver.HttpExchange
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async

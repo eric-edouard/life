@@ -5,8 +5,8 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.settings.PhoneSettings
-import com.ericedouard.life.settings.PhoneSettings.Companion.ANDROID_SYNC_ON
+import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings.Companion.ANDROID_SYNC_ON
 import com.ericedouard.life.settings.SettingsModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job

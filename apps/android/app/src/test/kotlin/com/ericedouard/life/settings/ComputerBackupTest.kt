@@ -2,6 +2,8 @@ package com.ericedouard.life.settings
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.ericedouard.life.settings.privacy.ComputerBackup
+import com.ericedouard.life.settings.privacy.listed
 
 class ComputerBackupTest {
     private fun of(value: String?, step: String? = null, listed: String? = null, more: String = ""): ComputerBackup {

@@ -1,6 +1,6 @@
 package com.ericedouard.life.settings
 
-import com.ericedouard.life.connector.HostUpdate
+import com.ericedouard.life.update.HostUpdate
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +8,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.phone.ComputerSystem
+import com.ericedouard.life.settings.phone.FinishStage
+import com.ericedouard.life.settings.phone.FinishStep
+import com.ericedouard.life.settings.phone.FinishWindow
 
 class FinishStageTest {
     private fun view(

@@ -15,7 +15,6 @@ import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.connector.LifeCredentials
-import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.push.StandIns

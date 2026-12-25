@@ -14,8 +14,8 @@ import com.ericedouard.life.connector.LifeTokens
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.maclink.Seal
-import com.ericedouard.life.settings.SettingsReminders
-import com.ericedouard.life.settings.SettingsStore
+import com.ericedouard.life.settings.phone.SettingsReminders
+import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.thread.ToldStore
 import java.time.ZoneOffset
 import java.util.Base64

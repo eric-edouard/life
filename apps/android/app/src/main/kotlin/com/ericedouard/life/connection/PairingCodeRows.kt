@@ -20,8 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.MintedPairingCode
-import com.ericedouard.life.connector.mintPairingCode
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.inset

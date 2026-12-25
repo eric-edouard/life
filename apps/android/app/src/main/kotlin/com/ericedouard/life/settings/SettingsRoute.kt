@@ -42,6 +42,14 @@ import com.ericedouard.life.ui.title
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.update.UpdateRow
 import kotlinx.coroutines.awaitCancellation
+import com.ericedouard.life.settings.ai.AccountShare
+import com.ericedouard.life.settings.agents.AgentsModel
+import com.ericedouard.life.settings.privacy.BACKUP
+import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.settings.phone.NotificationWordingPage
+import com.ericedouard.life.settings.phone.computerState
+import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.settings.ai.shares
 
 /** A card displayed on Settings home. */
 internal data class SettingsHomeCard(val title: String, val subtitle: String, val path: SettingsPath)

@@ -30,6 +30,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.phone.ComputerSleep
+import com.ericedouard.life.settings.phone.SleepChoices
+import com.ericedouard.life.settings.privacy.choose
 
 /** His changes end to end against a made-up Life on the loopback: shown at once, asked first, refused, out of reach. */
 class SettingsModelTest {

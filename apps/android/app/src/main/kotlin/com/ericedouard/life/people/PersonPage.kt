@@ -32,9 +32,8 @@ import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.ChatTarget
-import com.ericedouard.life.connector.PersonNow
+import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterRow
 import com.ericedouard.life.messaging.ChatInfo

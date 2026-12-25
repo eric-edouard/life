@@ -1,9 +1,7 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.answers.clock24
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ReminderAnswer.Word
+import com.ericedouard.life.thread.ReminderAnswer.Word
 import com.ericedouard.life.thread.ThreadKit.Companion.asked
 import com.ericedouard.life.thread.ThreadKit.Companion.at
 import com.ericedouard.life.thread.ThreadKit.Companion.entry

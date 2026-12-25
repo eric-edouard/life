@@ -1,11 +1,8 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.VoiceNoteWords
-import com.ericedouard.life.connector.readVoiceNoteTranscript
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.runBlocking

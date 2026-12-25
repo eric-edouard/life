@@ -13,7 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ericedouard.life.Store
 import com.ericedouard.life.location.mayLocate
-import com.ericedouard.life.settings.PhoneSettings.Companion.ANDROID_SYNC_ON
+import com.ericedouard.life.settings.phone.PhoneSettings.Companion.ANDROID_SYNC_ON
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.isOn
