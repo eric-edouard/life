@@ -109,6 +109,7 @@ const READ_PATHS: Record<
   "plan" | "messaging" | `no: ${string}`
 > = {
   activity: "no: the source's words in Activity",
+  appearance: "no: pure, the source's phone appearance",
   backgroundSync: "no: Apple Health's upload sync, a writer",
   bridge: "no: the network's terms",
   callsWith: "plan",
