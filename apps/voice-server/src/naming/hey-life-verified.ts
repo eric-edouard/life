@@ -962,16 +962,16 @@ function recoveredGreetingOf(
     !CLOSE_NAME.test(name.text.trim()) ||
     wakes().wake.test(joinedOf(heard.words).text)
   ) {
-    return;
+    return undefined;
   }
   const words = [
     greeting,
     { ...name, text: name.text.trim().replace(CLOSE_NAME, "Life") },
     ...rest,
   ];
-  if (anchoredWakeOf(joinedOf(words).text)?.start !== 0) return;
+  if (anchoredWakeOf(joinedOf(words).text)?.start !== 0) return undefined;
   const sampled = heyLifeCandidatesOf({ turns: heard.turns, words }, { check });
-  if ("why" in sampled) return;
+  if ("why" in sampled) return undefined;
   // Never borrow a later sample, even from the same speaker label.
   const turn = sampled.owners[0];
   if (
@@ -982,7 +982,7 @@ function recoveredGreetingOf(
     sampled.touching[1]?.length !== 1 ||
     !sampled.candidates.some((c) => c.turnIndex === turn)
   ) {
-    return;
+    return undefined;
   }
   return sampled;
 }
