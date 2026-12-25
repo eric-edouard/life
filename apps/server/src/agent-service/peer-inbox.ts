@@ -12,6 +12,10 @@ import {
   readPendingPeerInbox,
 } from "../host/connector/peer-store";
 import { readSubmittedRequestsByIds } from "../memory/owner-requests/submitted-requests";
+import {
+  type HiddenVisibilityNow,
+  readHiddenSubjectsNow,
+} from "../memory/reads/hidden-visibility";
 import { openAssignment } from "./assignments/assignment-writes";
 import { standingAgentOf, standUp } from "./assignments/role-agents";
 import { startThreadPushRetries } from "./main-session/thread-pushes";
@@ -55,6 +59,14 @@ export async function drainPeerInbox(
   let cardsDispatched = 0;
   let repliesDelivered = 0;
   let asksQueued = 0;
+  let visibility: HiddenVisibilityNow | undefined;
+  const isPeerPersonHidden = async (personRef: string | undefined) => {
+    if (personRef === undefined || personRef === "") {
+      return false;
+    }
+    visibility ??= await readHiddenSubjectsNow(clock());
+    return visibility.isPersonHidden(personRef);
+  };
 
   // 1. Dispatch owner-approved `ask_first` / escalated peer-reply cards once in code (never blind-retry).
   const pendingCards = pendingPeerApprovalCards(dir);
@@ -108,8 +120,12 @@ export async function drainPeerInbox(
           cardsDispatched++;
         } else {
           // Settle on first attempt (Life send-once invariant): never stall the tick or retry blindly after timeout.
-          const peerName =
-            readPeerState(dir).peers[pending.peerId]?.name ?? "peer";
+          const peer = readPeerState(dir).peers[pending.peerId];
+          const peerName = peer?.name ?? "peer";
+          const peerRefs =
+            peer?.personRef !== undefined && peer.personRef !== ""
+              ? [peer.personRef]
+              : [];
           appendPeerExchange(
             {
               at: nowIso,
@@ -125,15 +141,17 @@ export async function drainPeerInbox(
             at: nowIso,
             key: `peer_send_failed:${pending.exchangeId}`,
             kind: "peer_send_failed",
-            refs: [],
+            refs: peerRefs,
           });
-          oweThreadPush(
-            agentService.db,
-            "thread.failed",
-            failedId,
-            new Date(nowIso)
-          );
-          startThreadPushRetries(agentService.db, failedId);
+          if (!(await isPeerPersonHidden(peer?.personRef))) {
+            oweThreadPush(
+              agentService.db,
+              "thread.failed",
+              failedId,
+              new Date(nowIso)
+            );
+            startThreadPushRetries(agentService.db, failedId);
+          }
           log("run.error", {
             error: sent.error,
             step: "peer.card_send_failed",
@@ -162,6 +180,11 @@ export async function drainPeerInbox(
   const acked: string[] = [];
   for (const item of inbox) {
     if (item.kind === "reply") {
+      const peer = readPeerState(dir).peers[item.peerId];
+      const peerRefs =
+        peer?.personRef !== undefined && peer.personRef !== ""
+          ? [peer.personRef]
+          : [];
       const outboundAsk = findOutboundExchange(
         item.exchangeId,
         item.peerId,
@@ -176,7 +199,7 @@ export async function drainPeerInbox(
               assignmentId: null,
               at,
               follows: outboundAsk.followsEntryId,
-              refs: [],
+              refs: peerRefs,
             })
           : null;
       const entryId =
@@ -186,10 +209,17 @@ export async function drainPeerInbox(
           at,
           key: `peer_reply:${item.exchangeId}`,
           kind: "peer_reply",
-          refs: [],
+          refs: peerRefs,
         });
-      oweThreadPush(agentService.db, "thread.answered", entryId, new Date(at));
-      startThreadPushRetries(agentService.db, entryId);
+      if (!(await isPeerPersonHidden(peer?.personRef))) {
+        oweThreadPush(
+          agentService.db,
+          "thread.answered",
+          entryId,
+          new Date(at)
+        );
+        startThreadPushRetries(agentService.db, entryId);
+      }
       acked.push(item.id);
       repliesDelivered++;
       continue;

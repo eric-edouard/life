@@ -8,6 +8,12 @@ import { sliceWellFormedOf } from "../../core/clip-words";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
+import type { People } from "../../memory/people/read-people";
+import {
+  hasAnyHidden,
+  type HiddenVisibilityNow,
+  readHiddenSubjectsNow,
+} from "../../memory/reads/hidden-visibility";
 import {
   searchScreenWordsForPhone,
   shownVoiceHitsOf,
@@ -48,10 +54,16 @@ type SearchableThreadRow = Pick<
   "answer" | "asked_at" | "id" | "refs" | "words"
 >;
 
+export type PhoneSearchVisibility = Pick<
+  HiddenVisibilityNow,
+  "hidden" | "isPersonHidden" | "isRefHidden"
+> & { people?: Pick<People, "resolve"> };
+
 export interface PhoneSearchDeps {
   deletions?: Deletions;
   readThreadRows?: () => SearchableThreadRow[];
   screenSearch?: typeof searchScreenWordsForPhone;
+  visibility?: PhoneSearchVisibility;
   voiceSearch?: typeof searchVoice;
 }
 
@@ -115,21 +127,39 @@ const readLifeTurns = (): SearchableThreadRow[] => {
   return read.state === "ok" ? read.value : [];
 };
 
+const storedRefsOf = (raw: string): string[] => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === "string")
+      : [];
+  } catch {
+    return [];
+  }
+};
+
 function searchLifeTurns(
   query: string,
   limit: number,
   deletions: Deletions,
+  visibility: PhoneSearchVisibility,
   readThreadRows?: () => SearchableThreadRow[]
 ): PhoneSearchHit[] {
   const words = wordsOf(query);
   if (words.length === 0) {
     return [];
   }
+  const hasHidden = hasAnyHidden(visibility.hidden);
   const rows = readThreadRows ? readThreadRows() : readLifeTurns();
   const hits: PhoneSearchHit[] = [];
   for (let i = rows.length - 1; i >= 0 && hits.length < limit; i -= 1) {
     const row = rows[i];
-    if (!row || isGoneOf(deletions.refs, row)) {
+    if (
+      !row ||
+      isGoneOf(deletions.refs, row) ||
+      (hasHidden &&
+        storedRefsOf(row.refs).some((ref) => visibility.isRefHidden(ref)))
+    ) {
       continue;
     }
     const asked = row.words ?? "";
@@ -149,11 +179,36 @@ function searchLifeTurns(
   return hits;
 }
 
+const isVoiceHitHidden = (
+  hit: { conversationId: string; speakers: readonly string[] },
+  visibility: PhoneSearchVisibility
+): boolean => {
+  if (!hasAnyHidden(visibility.hidden)) {
+    return false;
+  }
+  if (visibility.isRefHidden(hit.conversationId)) {
+    return true;
+  }
+  return hit.speakers.some((speaker) => {
+    if (!speaker) {
+      return false;
+    }
+    if (visibility.isPersonHidden(speaker)) {
+      return true;
+    }
+    const resolved =
+      visibility.people?.resolve(speaker, "voice") ??
+      visibility.people?.resolve(speaker);
+    return visibility.isPersonHidden(resolved);
+  });
+};
+
 async function searchTranscripts(
   query: string,
   limit: number,
   voiceSearch: typeof searchVoice,
-  deletions: Deletions
+  deletions: Deletions,
+  visibility: PhoneSearchVisibility
 ): Promise<{ hits: PhoneSearchHit[]; notices?: string[] }> {
   if (isSourceHidden("voice")) {
     return { hits: [], notices: ["Voice transcripts are hidden in Privacy."] };
@@ -161,7 +216,9 @@ async function searchTranscripts(
   try {
     const raw = await voiceSearch(query, {}, limit);
     const visible = shownVoiceHitsOf(raw, deletions).filter(
-      (h) => !deletions.refs.has(h.conversationId)
+      (h) =>
+        !deletions.refs.has(h.conversationId) &&
+        !isVoiceHitHidden(h, visibility)
     );
     const hits: PhoneSearchHit[] = visible.map((h) => {
       const who = h.speakers.filter(Boolean).join(", ");
@@ -191,25 +248,30 @@ async function searchScreenHits(
   deletions: Deletions,
   semantic: boolean,
   screenSearch: typeof searchScreenWordsForPhone
-): Promise<PhoneSearchHit[]> {
+): Promise<{ hits: PhoneSearchHit[]; notices?: string[] }> {
+  if (isSourceHidden("screen")) {
+    return { hits: [], notices: ["Screen words are hidden in Privacy."] };
+  }
   try {
     const found = await screenSearch(query, { deletions, limit, semantic });
-    return found.map((h) => ({
-      appName: h.appName,
-      at: h.at,
-      id: h.ref,
-      kind: "screen" as const,
-      screenRef: h.ref,
-      snippet: clip(h.snippet, 160),
-      title: clip(
-        h.title && h.title !== h.appName
-          ? `${h.appName} · ${h.title}`
-          : h.appName,
-        80
-      ),
-    }));
+    return {
+      hits: found.map((h) => ({
+        appName: h.appName,
+        at: h.at,
+        id: h.ref,
+        kind: "screen" as const,
+        screenRef: h.ref,
+        snippet: clip(h.snippet, 160),
+        title: clip(
+          h.title && h.title !== h.appName
+            ? `${h.appName} · ${h.title}`
+            : h.appName,
+          80
+        ),
+      })),
+    };
   } catch {
-    return [];
+    return { hits: [] };
   }
 }
 
@@ -228,11 +290,13 @@ export async function searchPhone(
   }
   const deletions = deps?.deletions ?? deletionsNow();
   const screenSearch = deps?.screenSearch ?? searchScreenWordsForPhone;
+  const visibility = deps?.visibility ?? (await readHiddenSubjectsNow());
   if (options.tier === "fast") {
     const turns = searchLifeTurns(
       query,
       limit,
       deletions,
+      visibility,
       deps?.readThreadRows
     );
     const screen = await searchScreenHits(
@@ -243,7 +307,8 @@ export async function searchPhone(
       screenSearch
     );
     return {
-      hits: [...turns, ...screen],
+      hits: [...turns, ...screen.hits],
+      ...(screen.notices ? { notices: screen.notices } : {}),
       tier: "fast",
     };
   }
@@ -252,13 +317,15 @@ export async function searchPhone(
       query,
       limit,
       deps?.voiceSearch ?? searchVoice,
-      deletions
+      deletions,
+      visibility
     ),
     searchScreenHits(query, limit, deletions, true, screenSearch),
   ]);
+  const notices = [...(deep.notices ?? []), ...(semanticScreen.notices ?? [])];
   return {
-    hits: [...deep.hits, ...semanticScreen],
-    ...(deep.notices ? { notices: deep.notices } : {}),
+    hits: [...deep.hits, ...semanticScreen.hits],
+    ...(notices.length > 0 ? { notices } : {}),
     tier: "deep",
   };
 }

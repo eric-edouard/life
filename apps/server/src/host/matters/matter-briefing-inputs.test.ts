@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { DAY } from "../../core/clock";
+import { writeJson } from "../../core/files";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { readMatterBook } from "../../memory/matters/matters";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/record-delivered";
@@ -155,4 +158,95 @@ test("it is told who each person is to him, not only a ref", async () => {
       ref: "person:rowan",
     },
   ]);
+});
+
+test("excludes hidden people and hidden chat steps from matter briefing inputs", async () => {
+  const marksPath = join(LIFE_STATE_DIR, "chat-marks.json");
+  const prevMarks = existsSync(marksPath)
+    ? readFileSync(marksPath, "utf-8")
+    : null;
+  try {
+    seedMatterEvents([
+      {
+        at: at(3),
+        body: "Coordinating move.",
+        goal: "The piano is in the new flat",
+        id: PIANO,
+        steps: [
+          { ref: "chat:whatsapp|secret_chat", text: "Private chat step" },
+          { ref: "msg:whatsapp|p2", text: "Book the van" },
+        ],
+        title: "Move Rowan's piano",
+      },
+    ]);
+    writeJson(marksPath, {
+      changed: [],
+      chats: { "chat:whatsapp|secret_chat": { hiddenInLife: true } },
+      filters: [],
+      people: { "person:rowan": { hiddenInLife: true } },
+      seq: 1,
+      sources: {},
+    });
+
+    const book = await readMatterBook(await readPeople(), dayNow());
+    const view = book.find((m) => m.id === PIANO);
+    if (!view) {
+      throw new Error("the made-up matter is missing");
+    }
+    const input = matterBriefingInputOf(
+      {
+        ...view,
+        steps: [
+          ...view.steps,
+          {
+            at: at(2),
+            day: "2026-12-22",
+            kind: "to_do",
+            quote: "",
+            ref: "chat:whatsapp|secret_chat",
+            text: "Private chat step",
+          },
+          {
+            at: at(1),
+            day: "2026-12-23",
+            kind: "to_do",
+            quote: "",
+            ref: "msg:whatsapp|p2",
+            text: "Book the van",
+          },
+        ],
+        with: ["person:rowan", "person:sam"],
+      },
+      [],
+      {
+        partyOf: (ref) => ({
+          kind: "person",
+          name: ref === "person:rowan" ? "Rowan Example" : "Sam Example",
+          picture: { id: "face" },
+          ref,
+        }),
+      }
+    );
+    expect(input?.told.people).toEqual([
+      { line: null, name: "Sam Example", ref: "person:sam" },
+    ]);
+    expect(input?.told.steps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ref: "msg:whatsapp|p2" }),
+      ])
+    );
+    expect(JSON.stringify(input?.told.steps)).not.toContain(
+      "chat:whatsapp|secret_chat"
+    );
+    expect(input?.told.allowedRefs).not.toContain("life:person:rowan");
+    expect(input?.told.allowedRefs).not.toContain(
+      "life:chat:whatsapp|secret_chat"
+    );
+  } finally {
+    if (prevMarks === null) {
+      rmSync(marksPath, { force: true });
+    } else {
+      writeFileSync(marksPath, prevMarks);
+    }
+  }
 });

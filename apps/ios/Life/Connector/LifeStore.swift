@@ -625,6 +625,7 @@ final class LifeStore {
     func seedCachedPersonIfNeeded(_ ref: String) {
         guard personStore[ref].value == nil, !isPersonHiddenInLife(ref), !isSuppressingHiddenDiskCache else { return }
         guard let kept = personCache?.load(ref), let value = try? PersonNow.parsed(kept.text) else { return }
+        guard !isPersonHiddenInLife(value.row.party.ref) else { return }
         parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
         personStore.apply(.succeeded(value, kept.at), key: ref)
     }

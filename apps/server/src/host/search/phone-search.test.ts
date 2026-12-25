@@ -2,9 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { setSettings } from "../../core/settings";
 import type { Deletions } from "../../memory/corrections/deletions";
+import {
+  hiddenSubjectsOf,
+  isPersonHidden,
+  isRefHidden,
+} from "../../memory/reads/hidden-visibility";
 import { threadEntryRefOf } from "../../memory/refs/refs";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { searchPhone } from "./phone-search";
+import { type PhoneSearchVisibility, searchPhone } from "./phone-search";
 
 const emptyDeletions = (refs: string[] = []): Deletions => ({
   cuts: new Map(),
@@ -200,5 +205,129 @@ describe("searchPhone", () => {
     expect(deep.hits).toHaveLength(1);
     expect(deep.hits[0]?.kind).toBe("screen");
     expect(deep.hits[0]?.screenRef).toBe("screen-words:42");
+  });
+
+  test("filters Life turns and transcripts referencing hidden people, chats, or matters", async () => {
+    const marks = {
+      chats: { "chat:whatsapp|secret": { hiddenInLife: true as const } },
+      matters: { matter_hidden: { hiddenInLife: true as const } },
+      people: { "person:maya": { hiddenInLife: true as const } },
+    };
+    const hidden = hiddenSubjectsOf(marks);
+    const canon = (r: string) => r;
+    const visibility: PhoneSearchVisibility = {
+      hidden,
+      isPersonHidden: (ref) => isPersonHidden(hidden, canon, ref),
+      isRefHidden: (ref) => isRefHidden(hidden, canon, ref),
+      people: {
+        resolve: (name) =>
+          name.toLowerCase() === "maya" ? "person:maya" : null,
+      },
+    };
+
+    const fast = await searchPhone(
+      { query: "kyoto", tier: "fast" },
+      {
+        deletions: emptyDeletions(),
+        readThreadRows: () => [
+          {
+            answer: "Hidden person Kyoto plan",
+            asked_at: "2026-12-21T08:00:00+07:00",
+            id: 1,
+            refs: JSON.stringify(["person:maya"]),
+            words: "Kyoto with Maya",
+          },
+          {
+            answer: "Hidden chat Kyoto plan",
+            asked_at: "2026-12-21T08:05:00+07:00",
+            id: 2,
+            refs: JSON.stringify(["chat:whatsapp|secret"]),
+            words: "Kyoto chat",
+          },
+          {
+            answer: "Hidden matter Kyoto plan",
+            asked_at: "2026-12-21T08:10:00+07:00",
+            id: 3,
+            refs: JSON.stringify(["matter_hidden"]),
+            words: "Kyoto matter",
+          },
+          {
+            answer: "Visible Kyoto plan",
+            asked_at: "2026-12-21T08:15:00+07:00",
+            id: 4,
+            refs: JSON.stringify(["person:sam"]),
+            words: "Kyoto with Sam",
+          },
+        ],
+        screenSearch: () => Promise.resolve([]),
+        visibility,
+      }
+    );
+    expect(fast.hits.map((h) => h.turnId)).toEqual([4]);
+
+    const deep = await searchPhone(
+      { query: "kyoto", tier: "deep" },
+      {
+        deletions: emptyDeletions(),
+        screenSearch: () => Promise.resolve([]),
+        visibility,
+        voiceSearch: () =>
+          Promise.resolve([
+            {
+              capturedFrom: "2026-12-20T09:15:00+07:00",
+              conversationId: "conv_hidden_speaker",
+              firstTurn: 1,
+              jobId: "job_1",
+              lastTurn: 2,
+              speakers: ["Maya", "Sam"],
+              text: "Kyoto secret with Maya.",
+            },
+            {
+              capturedFrom: "2026-12-20T10:15:00+07:00",
+              conversationId: "conv_visible",
+              firstTurn: 3,
+              jobId: "job_2",
+              lastTurn: 4,
+              speakers: ["Sam"],
+              text: "Kyoto public with Sam.",
+            },
+          ]),
+      }
+    );
+    expect(deep.hits.map((h) => h.conversationId)).toEqual(["conv_visible"]);
+  });
+
+  test("skips screen search and emits a privacy notice when screen source is hidden", async () => {
+    setSettings({ memory: { hiddenSources: ["screen"] } });
+    let screenCalled = false;
+    const fast = await searchPhone(
+      { query: "stripe", tier: "fast" },
+      {
+        deletions: emptyDeletions(),
+        readThreadRows: () => [],
+        screenSearch: () => {
+          screenCalled = true;
+          return Promise.resolve([]);
+        },
+      }
+    );
+    expect(screenCalled).toBe(false);
+    expect(fast.hits).toEqual([]);
+    expect(fast.notices).toEqual(["Screen words are hidden in Privacy."]);
+
+    const deep = await searchPhone(
+      { query: "stripe", tier: "deep" },
+      {
+        deletions: emptyDeletions(),
+        screenSearch: () => {
+          screenCalled = true;
+          return Promise.resolve([]);
+        },
+        voiceSearch: () => Promise.resolve([]),
+      }
+    );
+    expect(screenCalled).toBe(false);
+    expect(deep.hits).toEqual([]);
+    expect(deep.notices).toEqual(["Screen words are hidden in Privacy."]);
   });
 });

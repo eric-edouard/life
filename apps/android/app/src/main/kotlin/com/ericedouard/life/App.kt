@@ -819,6 +819,7 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     private fun refreshHomeEvent() {
+        if (!shouldPublishHomeGlance(hidden.showsHiddenInLife)) return
         val asked = System.currentTimeMillis()
         if (asked - homeEventReadAt < HomeGlance.EVENT_READS_EVERY_MILLIS) return
         homeEventReadAt = asked
@@ -827,6 +828,7 @@ class App(application: Application) : AndroidViewModel(application) {
             val read = runCatching { store.api()?.takeIf { it.pairingId == current.pairingId }?.readNextCalendarEvent() }.getOrNull() ?: return@launch
             withContext(Dispatchers.IO) {
                 if (store.pairing.load()?.pairingId != current.pairingId) return@withContext
+                if (!shouldPublishHomeGlance(hidden.showsHiddenInLife)) return@withContext
                 val event = HomeGlance.NextEvent(readAt = asked, event = HomeGlance.eventOf(read.event))
                 store.watchRelay.updateEvent(current.pairingId, asked, WatchSnapshotBuilder.eventOf(event.event), hidden.showsHiddenInLife)
                 if (store.homeGlance.update(current.pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(nextEvent = event) }) {
