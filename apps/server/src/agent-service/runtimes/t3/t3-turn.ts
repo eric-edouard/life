@@ -18,12 +18,18 @@ import type { ModelSelection } from "../../../core/model-selection";
 import { AGENT_SERVICE_MAIN_SESSION_STATUS } from "../../../core/paths";
 import { writePrivate } from "../../../core/secret";
 import { readPreferences, settings } from "../../../core/settings";
+import type {
+  Agent,
+  Run,
+  RunEnd,
+  Update,
+  Usage,
+} from "../../contracts/contract";
+import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
 import { isReadingThisLife } from "../connector-reads";
-import type { Agent, Run, RunEnd, Update, Usage } from "../contract";
-import { PrePromptCancelled, SessionLive } from "../contract";
-import { MAIN_THREAD, READS_THREAD } from "../send-guard";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
 import type { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
+import { MAIN_THREAD, READS_THREAD } from "../tool-guard";
 import type { T3Client } from "./t3-client";
 import { T3CallFailed } from "./t3-client";
 import { delegatedTasksOf } from "./t3-delegated-tasks";

@@ -14,7 +14,7 @@ import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
-import { llmFor } from "../../models/llm";
+import { llmFor, providerBySetupInstance, PROVIDERS } from "../../models/llm";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
@@ -194,10 +194,12 @@ const overlayRowOf = (
   if (d.key === "memoryTier") {
     const lines: string[] = [];
     for (const engine of new Set([current.engine, current.backfillEngine])) {
-      if (engine !== "claude" && engine !== "codex") continue;
+      if (engine === undefined) continue;
+      const p = PROVIDERS[engine];
+      if (!p.hasSubscriptionTier) continue;
       const { model, effort } = llmFor("main", engine);
       lines.push(
-        `${engine === "codex" ? "ChatGPT" : "Claude"} · ${effort !== undefined && effort !== "" ? `${model} (${effort})` : model}`
+        `${p.accountLabel ?? p.label} · ${effort !== undefined && effort !== "" ? `${model} (${effort})` : model}`
       );
     }
     return {
@@ -213,12 +215,11 @@ const overlayRowOf = (
   if (hasAgentChoices(d)) {
     const now = clock();
     const provider = service?.setupProvider;
+    const setupProvider = providerBySetupInstance(provider);
     const setup =
-      provider === "codex"
-        ? "ChatGPT from setup"
-        : provider === "claudeAgent"
-          ? "Claude from setup"
-          : "None";
+      setupProvider !== undefined
+        ? `${setupProvider.accountLabel ?? setupProvider.label} from setup`
+        : "None";
     const choices = selectionChoicesOf(catalog);
     // A saved model can inherit effort even when the menu only offers explicit efforts.
     const saved =

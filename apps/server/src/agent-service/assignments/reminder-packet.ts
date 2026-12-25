@@ -20,9 +20,9 @@ import { saidOnEntry } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
-import { PrePromptCancelled } from "../runtimes/contract";
+import { PrePromptCancelled } from "../contracts/contract";
+import { eventsDataOf } from "../contracts/wake-rule";
 import { eventsOfLook } from "../store/reminder-writes";
-import { eventsDataOf } from "../wakes/wake-rule";
 import { lookingAt } from "./reminder-assignment";
 
 // What a turn that judges one of his reminders is told (docs/glossary.md, "judged reminder"): how to judge, its standing

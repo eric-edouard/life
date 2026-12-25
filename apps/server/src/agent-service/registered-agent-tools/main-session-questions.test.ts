@@ -3,6 +3,7 @@ import { expect, setSystemTime, test } from "bun:test";
 import type { EventRow } from "../../agent-service-reads/agent-service-read";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { register } from "../assignments/assignment-writes";
+import { nextWakeOf } from "../contracts/wake-rule";
 import {
   answerAssignmentQuestion,
   askAssignment,
@@ -18,7 +19,6 @@ import {
   setup,
   setupWorker,
 } from "../test-support/test-agent-service";
-import { nextWakeOf } from "../wakes/wake-rule";
 import { mainSessionToolsOf } from "./main-session-tools";
 import { ENDS_WORK } from "./registered-agent-tool";
 import { refusalOf } from "./turn-refusal";

@@ -23,6 +23,7 @@ import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-reques
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { nextWakeOf } from "../contracts/wake-rule";
 import {
   advance,
   ahead,
@@ -31,7 +32,6 @@ import {
   pastFirstRequest,
   setup,
 } from "../test-support/test-agent-service";
-import { nextWakeOf } from "../wakes/wake-rule";
 import { pollAnswers } from "./answer-poll";
 import { readContestedRequest, submitAgentRequest } from "./owner-request-asks";
 

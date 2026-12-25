@@ -7,6 +7,7 @@ record of what it did. A folder uses only the folders above it.
 
 | Folder                    | What it does                                                                         |
 | ------------------------- | ------------------------------------------------------------------------------------ |
+| `contracts/`              | Shared runtime contract and wake rules, sitting below the store and every sub-layer. |
 | `store/`                  | The one place that writes what the agents were given and what they did.              |
 | `runtimes/`               | Runs an agent on T3, and stops it from sending by itself.                            |
 | `owner-requests/`         | An agent's question to the owner: asking, waiting, bringing back the answer.         |
@@ -18,9 +19,6 @@ record of what it did. A folder uses only the folders above it.
 | `registered-agent-tools/` | The tools an agent can call, by role.                                                |
 | `test-support/`           | A made-up agent service for the tests.                                               |
 
-Two files sit lower than their folder, because the others need them: `runtimes/contract.ts`, what running an
-agent means, comes first of all, and `wakes/wake-rule.ts`, the rule that says when to wake, comes right after `store/`.
-
 The files at the root put it together: `agent-service.ts` starts it, `agent-service-cycle.ts` is what it does every five
 seconds, in order, `agent-tool-port.ts` says who answers each request, `life-entry.ts` is its command.
 
@@ -30,5 +28,5 @@ seconds, in order, `agent-tool-port.ts` says who answers each request, `life-ent
 - Which tools an agent gets: `registered-agent-tools/work-tools.ts`. Ask Life's own are in
   `registered-agent-tools/main-session-tools.ts`.
 - What each event means for waking: `../agent-service-reads/wake-policy.ts`.
-- What an agent may do, and what stops it: `runtimes/send-guard.ts`, and [the agents' limits](../../../../SECURITY.md).
+- What an agent may do, and what stops it: `runtimes/tool-guard.ts`, and [the agents' limits](../../../../SECURITY.md).
 - The rules before changing anything here: `.claude/rules/agent-service.md`.

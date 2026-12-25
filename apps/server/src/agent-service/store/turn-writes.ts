@@ -7,7 +7,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import type { TurnOutcome } from "../../records/registered-agent";
-import type { PlanStep, Usage } from "../runtimes/contract";
+import type { PlanStep, Usage } from "../contracts/contract";
 import { runWrite, withAgentServiceStore } from "./agent-service-writes";
 
 // Store write transitions for `turn`, `turn_input`, `spending_stop_request`, and turn-linked `session` context.

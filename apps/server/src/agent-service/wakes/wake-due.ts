@@ -69,16 +69,20 @@ import {
 import { readReminderPacket } from "../assignments/reminder-packet";
 import { isUnaskedReplyOf } from "../assignments/reply-assignment";
 import { sessionAgentFor } from "../assignments/session-agent";
+import { PrePromptCancelled, SessionLive } from "../contracts/contract";
+import type { WakeCause } from "../contracts/wake-rule";
+import {
+  assignmentWakeOf,
+  eventsDataOf,
+  STARTS_PER_TICK,
+} from "../contracts/wake-rule";
 import { movedLinesOf } from "../moves/moved-lines";
 import { spendingGateOf } from "../owner-requests/spending-stop";
-import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { blockOf, runtimeFor } from "../runtimes/runtime-for";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { bindResumedSession } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
-import type { WakeCause } from "./wake-rule";
-import { assignmentWakeOf, eventsDataOf, STARTS_PER_TICK } from "./wake-rule";
 
 // The due wakes (the agent service spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
 // each one starts: a fresh session's packet, or the message that wakes a resumed one.

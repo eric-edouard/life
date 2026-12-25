@@ -1,4 +1,4 @@
-import { READS_SERVER } from "./contract";
+import { READS_SERVER } from "../contracts/contract";
 
 // The outside-data notice the send guard's hook adds after a call, on every driver.
 

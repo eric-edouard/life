@@ -108,8 +108,7 @@
         "agent-service-main-session",
         "agent-service-registered-agent-tools",
         "agent-service",
-        "wake-rule",
-        "runtime-contract"
+        "agent-service-contracts"
       ]
     },
     {
@@ -154,8 +153,7 @@
         "agent-service-main-session",
         "agent-service-registered-agent-tools",
         "agent-service",
-        "wake-rule",
-        "runtime-contract",
+        "agent-service-contracts",
         "voice-shared",
         "voice-workers",
         "voice-wiring",
