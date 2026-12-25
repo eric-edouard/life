@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
@@ -47,6 +48,7 @@ import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.changeSetting
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.ComputerStepSheet
@@ -58,6 +60,9 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.voice.OwnerVoiceStatus
+import com.ericedouard.life.voice.RecordVoicePage
+import com.ericedouard.life.voice.VoiceSampleMode
 import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -480,7 +485,7 @@ private fun ChatAppTile(integration: Integration, modifier: Modifier, onClick: (
     }
 }
 
-/** Voice page: speech-to-text computer step first if needed, then quiet handoff until Hey Life / owner voice ships (V2/S1b). */
+/** Voice page: speech-to-text computer step first if needed, then record a voice sample or continue (rows C61, C69). */
 @Composable
 fun VoicePage(
     app: App,
@@ -502,13 +507,39 @@ fun VoicePage(
             leave = leave,
         )
     } else {
+        val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+        WhileInFront { app.voice.readStatus() }
+        val status = app.voice.status
+        val isReady = isLit || status?.state == OwnerVoiceStatus.State.Ready
+        val isUnavailable = status?.state == OwnerVoiceStatus.State.Unavailable ||
+            status?.state == OwnerVoiceStatus.State.Busy ||
+            status?.canRecord == false
+        val canRecord = !isReady && !isUnavailable && activeVoicePairingId != null
         DayPage(
-            heading = if (isLit) "Life knows your voice" else "Teaching Life your voice",
-            lead = if (isLit) "Your pendant knows when you speak."
-            else "Voice teaching comes next on Android.\nYou can keep going now.",
+            heading = when {
+                isReady -> "Life knows your voice"
+                isUnavailable -> "Voice setup isn’t available"
+                else -> "Teach Life your voice"
+            },
+            lead = when {
+                isReady -> "Your pendant knows when you speak."
+                isUnavailable -> status?.unknownLine ?: "Try again in a moment."
+                else -> "Read a few lines aloud.\nIt takes 20 seconds, somewhere quiet."
+            },
             foot = {
-                Pill(if (isLit) "Next" else "Continue", primary = true, Modifier.fillMaxWidth()) {
-                    leave(if (isLit) DayLeave.Next else DayLeave.Later)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (canRecord) {
+                        Pill("Record your voice", primary = true, Modifier.fillMaxWidth()) {
+                            app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
+                        }
+                        Pill("Continue", primary = false, Modifier.fillMaxWidth()) {
+                            leave(DayLeave.Later)
+                        }
+                    } else {
+                        Pill(if (isReady) "Next" else "Continue", primary = true, Modifier.fillMaxWidth()) {
+                            leave(if (isReady) DayLeave.Next else DayLeave.Later)
+                        }
+                    }
                 }
             },
         )

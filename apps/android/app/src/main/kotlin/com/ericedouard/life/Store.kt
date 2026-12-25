@@ -120,6 +120,7 @@ import com.ericedouard.life.voice.PrefsSpeedPreference
 import com.ericedouard.life.voice.QuietRangesAPI
 import com.ericedouard.life.voice.RecordingPlayCoordinator
 import com.ericedouard.life.voice.RecordingsAPI
+import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -164,6 +165,7 @@ class Store(private val context: Context) {
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
+        runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
     }, left = ::left)
     val network = PhoneNetwork(context)
@@ -312,6 +314,7 @@ class Store(private val context: Context) {
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
+        runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
     }
 

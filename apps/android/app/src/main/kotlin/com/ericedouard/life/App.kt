@@ -117,6 +117,8 @@ import com.ericedouard.life.ui.Design
 import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.voice.OwnerVoice
+import com.ericedouard.life.voice.RecordVoicePage
+import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -229,11 +231,11 @@ class App(application: Application) : AndroidViewModel(application) {
         saveCursor = { store.setup.cursor = it },
     )
 
-    /** Setup fills the screen; only chat sign-in (`ReconnectNetwork`) punches through while setup is open. */
+    /** Setup fills the screen; chat sign-in (`ReconnectNetwork`) and voice teaching (`RecordVoicePage`) punch through. */
     fun isInSetup(pairedWith: PairingStatus): Boolean {
         val top = pages.top.page
-        val isChatSignIn = top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork
-        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !isChatSignIn
+        val allowsOverSetup = (top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork) || top is RecordVoicePage
+        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !allowsOverSetup
     }
 
     private val fields = FieldWords(store.askRecords)
@@ -571,8 +573,8 @@ class App(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 store.clipAudio.clearOthers(store.currentVoicePairingId())
-                // What the app's end cut as it was copied, left open, or kept for a chat page.
-                for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR)) File(application.cacheDir, cut).deleteRecursively()
+                // What the app's end cut as it was copied, left open, kept for a chat page, or recorded as a voice sample.
+                for (cut in listOf(ADDING, OPENED, CHAT_FILES_DIR, VOICE_SAMPLE_DIR)) File(application.cacheDir, cut).deleteRecursively()
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }
             }?.let(Design::of)?.let { design = it }
         }
@@ -649,6 +651,7 @@ class App(application: Application) : AndroidViewModel(application) {
             store.files.dropOthers()
             store.dismissedAppearances.clear()
             store.clipAudio.clear()
+            runCatching { File(getApplication<Application>().cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
             store.homeGlance.clear()
             HomeWidget.refresh(getApplication())
         }
