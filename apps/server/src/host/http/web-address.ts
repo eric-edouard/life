@@ -15,17 +15,17 @@ import { errorOf } from "../../core/log-line";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { text } from "../connector/connector-http";
-import { recordOwnerChange } from "../health/owner-changes";
-import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
-import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
-import type { Admitted } from "./auth";
 import {
   acmeAnswers,
   macLinkAddress,
   macLinkEndpoint,
   RELAY,
   WEB_RELAY_ID,
-} from "./mac-link";
+} from "../connector/mac-link";
+import { recordOwnerChange } from "../health/owner-changes";
+import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
+import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
+import type { Admitted } from "./auth";
 import type { ParsedRelayAnswer, WebAddressState } from "./web-address-rules";
 import {
   aliasRefusalOf,

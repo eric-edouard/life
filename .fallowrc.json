@@ -3262,8 +3262,7 @@
           "host-design",
           "host-backups",
           "host-status",
-          "host-night",
-          "host-commands"
+          "host-night"
         ]
       },
       {

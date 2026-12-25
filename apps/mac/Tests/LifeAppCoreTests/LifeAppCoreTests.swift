@@ -266,7 +266,7 @@ func setupExplicitKnownStep() throws {
 internal func macMirrorsTheServersPairingAndPhoneRules() throws {
     let server: URL = .init(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../server/src/host")
         .standardized
-    let oauth: String = try .init(contentsOf: server.appending(path: "http/oauth.ts"), encoding: .utf8)
+    let oauth: String = try .init(contentsOf: server.appending(path: "connector/oauth.ts"), encoding: .utf8)
     let match: Regex<(Substring, Substring)>.Match = try #require(
         oauth.firstMatch(of: /const PAIRING_MS = (\d+) \* MIN;/))
     let minutes: Int = try #require(Int(match.1))

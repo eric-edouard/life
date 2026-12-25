@@ -1,4 +1,3 @@
-import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { clock, iso } from "../core/clock";
@@ -31,9 +30,9 @@ import { matcherOf, unknownInFilterOf } from "./event-match";
 import {
   CALL_ENDED,
   DELIVERY,
+  EventPollError,
   isWaitable,
   MessagePayload,
-  NOT_FOUND,
   waitChannelsOf,
 } from "./events";
 import { filterRefusalOf } from "./wait-filters";
@@ -193,7 +192,7 @@ function pollOf(
   const parse = <T>(schema: z.ZodType<T>) => {
     const r = schema.safeParse(args);
     if (!r.success) {
-      throw new ProtocolError(INVALID_PARAMS, z.prettifyError(r.error));
+      throw new EventPollError("invalid_params", z.prettifyError(r.error));
     }
     return r.data;
   };
@@ -212,7 +211,9 @@ function pollOf(
   }
   const c = channels.find((x) => x.event === name);
   if (!c) {
-    throw new ProtocolError(NOT_FOUND, `No event ${name}`, { kind: "event" });
+    throw new EventPollError("not_found", `No event ${name}`, {
+      kind: "event",
+    });
   }
   const filter = EventFilter.parse({
     ...parse(channelArgumentsOf(c)),
@@ -254,13 +255,13 @@ export async function pollChannelEvents(
     channels
   );
   if (refusal) {
-    throw new ProtocolError(INVALID_PARAMS, refusal);
+    throw new EventPollError("invalid_params", refusal);
   }
   const people = await readPeople();
   const isMatch = matcherOf(filter, people);
   if (!isMatch) {
-    throw new ProtocolError(
-      INVALID_PARAMS,
+    throw new EventPollError(
+      "invalid_params",
       unknownInFilterOf(filter, people) ?? ""
     );
   }

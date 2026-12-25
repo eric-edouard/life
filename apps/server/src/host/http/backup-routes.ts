@@ -11,8 +11,8 @@ import {
   startBackup,
 } from "../backups/backup";
 import { HEADERS, text } from "../connector/connector-http";
+import { isOverMacLink } from "../connector/mac-link";
 import type { Admitted } from "./auth";
-import { isOverMacLink } from "./mac-link";
 import {
   isHisPhone,
   signInBodyLimit,
