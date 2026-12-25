@@ -281,7 +281,9 @@ describe("visual block", () => {
     const deltas: string[] = [];
     const blocks: { kind: string; json: string }[] = [];
     const s = blockSplitter({
-      block: (b) => blocks.push(b),
+      block: (b) => {
+        blocks.push(b);
+      },
       delta: (kind, html) => {
         if (kind === "visual") {
           deltas.push(html);
@@ -290,10 +292,14 @@ describe("visual block", () => {
       words: () => {},
     });
     // Stream across split escapes (\" and \n) and ignore nested keys.
-    s.push("```life:visual\n");
-    s.push('{"meta":{"html":"ignore"},"title":"Spend","html":"<div class=\\');
-    s.push('"card\\">Line 1\\nLine 2</div>","fallback":"Line 1"}');
-    s.push("\n```\n");
+    for (const chunk of [
+      "```life:visual\n",
+      '{"meta":{"html":"ignore"},"title":"Spend","html":"<div class=\\',
+      '"card\\">Line 1\\nLine 2</div>","fallback":"Line 1"}',
+      "\n```\n",
+    ]) {
+      s.push(chunk);
+    }
     s.end();
     expect(deltas.length).toBeGreaterThanOrEqual(2);
     expect(deltas.join("")).toBe('<div class="card">Line 1\nLine 2</div>');
@@ -303,7 +309,9 @@ describe("visual block", () => {
     const bufferedDeltas: string[] = [];
     const b = blockSplitter({
       block: () => {},
-      delta: (_kind, html) => bufferedDeltas.push(html),
+      delta: (_kind, html) => {
+        bufferedDeltas.push(html);
+      },
       words: () => {},
     });
     b.push(
