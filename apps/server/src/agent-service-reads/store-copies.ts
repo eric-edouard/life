@@ -11,7 +11,7 @@ import {
 
 // Prior exports stored absolute paths. Only a complete internal root is portable.
 const internal =
-  /^(?:[A-Za-z]:)?(?:\/[^/]+)*\/state\/(?:desk|agent-service)\/agents(?:\/(?<suffix>.*))?$/u;
+  /^(?:[A-Za-z]:)?(?:\/[^/]+)*\/state\/(?<root>(?:desk|agent-service)\/agents|projects)(?:\/(?<suffix>.*))?$/u;
 const internalPath = (raw: string, state: string): string => {
   const match = internal.exec(raw.replaceAll("\\", "/"));
   if (!match) {
@@ -21,7 +21,11 @@ const internalPath = (raw: string, state: string): string => {
   if (parts.some((part) => part === "" || part === "." || part === "..")) {
     throw new Error("Invalid restored service path");
   }
-  return join(state, "agent-service", "agents", ...parts);
+  const base =
+    match.groups?.root === "projects"
+      ? ["projects"]
+      : ["agent-service", "agents"];
+  return join(state, ...base, ...parts);
 };
 const validateStore = (db: Database): void => {
   if (
