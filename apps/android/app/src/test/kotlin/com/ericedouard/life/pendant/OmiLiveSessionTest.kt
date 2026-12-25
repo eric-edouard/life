@@ -711,4 +711,24 @@ class OmiLiveSessionTest {
         events.onNotification(byteArrayOf(0x01, 0x00), from = controlUuid)
         assertArrayEquals(byteArrayOf(0x01, 0x00), events.notifications.tryReceive().getOrNull())
     }
+
+    @Test fun afterDrainTrueExitsCleanlyThroughTeardownForUpdate() = runBlocking {
+        val store = PendantStore(FakePreferences())
+        val outbox = Outbox(folder.root)
+        val alerts = PendantAlerts(FakePreferences(), PendantAlertsTest.Shade(), { true }, { PendantKind.Omi }, { 1_000L }) { PhoneSettings() }
+        val omi = FakeLiveOmi(ringId = null, firmwareVersion = "3.0.21").apply { record(2) }
+        var afterDrainCalls = 0
+        val session = OmiLiveSession(
+            "AA", store, outbox, alerts, OmiCopies("AA", store, outbox, alerts, {}, {}, { 8L shl 30 }),
+            {}, {}, {},
+            afterDrain = { afterDrainCalls++; true },
+            replyTimeoutMillis = 300L,
+        )
+        withTimeout(2_000L) { session.serve(omi) {} }
+        assertEquals(1, afterDrainCalls)
+        assertEquals(2L, outbox.count)
+        assertFalse(omi.isLiveSubscribed)
+        assertTrue(omi.liveUnsubscriptions >= 1)
+        assertFalse(store.status.value.isOmiLive)
+    }
 }

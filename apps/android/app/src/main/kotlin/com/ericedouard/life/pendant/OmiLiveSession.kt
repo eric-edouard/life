@@ -51,6 +51,7 @@ class OmiLiveSession(
     private val upload: (isNew: Boolean) -> Unit,
     private val onPress: (Press) -> Unit = {},
     private val onLiveAudio: (OmiLiveAudioBatch) -> Unit = {},
+    private val afterDrain: suspend () -> Boolean = { false },
     private val pauseBetweenDrains: suspend () -> Unit = { store.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS) },
     private val now: () -> Long = System::currentTimeMillis,
     private val replyTimeoutMillis: Long = REPLY_TIMEOUT_MILLIS,
@@ -508,6 +509,9 @@ class OmiLiveSession(
                     if (storageFailed.get()) alerts.saved(false)
                     return@coroutineScope
                 }
+
+                // Firmware update check / post-copy outcome hook (O4): release BLE link cleanly when true.
+                if (afterDrain()) return@coroutineScope
 
                 val info = drained.info
                 if (info != null && info.recordsWhileHeld) {

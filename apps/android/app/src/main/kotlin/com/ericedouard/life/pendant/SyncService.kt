@@ -154,6 +154,10 @@ class SyncService : Service() {
             upload = { UploadWorker.start(this, now = it) },
             onPress = { press -> pressed(store, press, isPaused = false) },
             onLiveAudio = { batch -> store.onLiveOmiAudio(batch) },
+            afterDrain = {
+                readOutcome()
+                updates(hasCopied = true)
+            },
             pauseBetweenDrains = {
                 link.whileUp { store.pendant.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis = watchedMillis()) }
             },
