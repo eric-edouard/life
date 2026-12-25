@@ -84,29 +84,17 @@
       "name": "Destination link card",
       "description": "Shows a link styled as its destination site, with the key fact before tapping."
     },
-    "apps/ios/Life/Items/MatterBreadcrumbLink.swift": {
-      "name": "Matter link pill",
-      "description": "Shows a small pill with a matter's title that opens it."
-    },
-    "apps/ios/Life/Items/MatterCodingStrip.swift": {
-      "name": "Matter agent status strip",
-      "description": "Shows the agent working on a matter, its state, last result and link."
-    },
-    "apps/ios/Life/Items/MatterControlBar.swift": {
-      "name": "Who moves next control",
-      "description": "Shows who acts next on a matter and lets the owner take it over or hand it back."
-    },
-    "apps/ios/Life/Items/MatterConversationList.swift": {
-      "name": "Matter instructions said",
-      "description": "Lists the words the owner said about a matter, with times and redraft marks."
-    },
     "apps/ios/Life/Items/MatterEvidenceRow.swift": {
       "name": "Matter source quote",
       "description": "Shows a matter source's exact quote and time, opening the source or playing its audio."
     },
     "apps/ios/Life/Items/MatterFullScreenView.swift": {
       "name": "Full-screen matter page",
-      "description": "Shows a matter's ending, who moves next, drafts, open requests and how it closed."
+      "description": "Shows where a matter stands in one sentence, its open requests, the pieces still open and a way to its history."
+    },
+    "apps/ios/Life/Items/MatterHistoryView.swift": {
+      "name": "Matter history page",
+      "description": "Lists a matter's steps, the owner's words, its evidence and how it closed, newest first with the day on the left."
     },
     "apps/ios/Life/Items/MatterLinkRow.swift": {
       "name": "Matter link in lists",
@@ -123,10 +111,6 @@
     "apps/ios/Life/Items/MatterStepRow.swift": {
       "name": "Matter step row",
       "description": "Shows one step of a matter, done or open, with its day, person and quote."
-    },
-    "apps/ios/Life/Items/MatterWaitStrip.swift": {
-      "name": "Matter waiting notice",
-      "description": "Shows what a matter is waiting for."
     },
     "apps/ios/Life/Items/Notices.swift": {
       "name": "Loading notification notice",
