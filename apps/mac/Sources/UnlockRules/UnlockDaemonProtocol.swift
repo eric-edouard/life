@@ -3,8 +3,8 @@ import Foundation
 
 /// Shared constants for the root Unlock LaunchDaemon (`SMAppService.daemon`, embedded in `Life.app`).
 public enum UnlockDaemonConstants {
-    public static let plistName = "com.ericedouard.life.unlock.daemon.plist"
-    public static let label = "com.ericedouard.life.unlock.daemon"
+    public static let plistName = "com.ericedouard.life.unlock.plist"
+    public static let label = "com.ericedouard.life.unlock"
     public static let socketDirectory = "/var/run/life-unlock"
     public static let socketPath = "/var/run/life-unlock/unlock.sock"
     public static let maxLineBytes = 1024

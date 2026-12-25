@@ -159,7 +159,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 const UNLOCK_DAEMON_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>com.ericedouard.life.unlock.daemon</string>
+  <key>Label</key><string>com.ericedouard.life.unlock</string>
   <key>BundleProgram</key><string>Contents/MacOS/Life</string>
   <key>ProgramArguments</key><array>
     <string>Contents/MacOS/Life</string>
@@ -341,7 +341,7 @@ const copyResources = async (): Promise<void> => {
         contents,
         "Library",
         "LaunchDaemons",
-        "com.ericedouard.life.unlock.daemon.plist"
+        "com.ericedouard.life.unlock.plist"
       ),
       UNLOCK_DAEMON_PLIST
     ),
