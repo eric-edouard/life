@@ -23,7 +23,11 @@ sealed interface LifeBlock {
         data class Asked(
             val answers: List<Answer>, val recommended: String? = null, val name: String? = null, val question: String? = null,
             val isSeveral: Boolean = false,
-        )
+        ) {
+            /** Several ticked answers as his one answer, in the question's own order. */
+            fun words(ticked: Set<String>): String =
+                answers.map { it.answer }.filter { it in ticked }.joinToString(", ")
+        }
         data class Answer(val answer: String, val why: String? = null)
 
         /** The one question a single tap answers; null when there are several, or several answers can be picked. */
