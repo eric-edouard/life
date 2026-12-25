@@ -351,3 +351,15 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(inLife.isEditingDraft("dec_1"))
     #expect(!inLife.isEditingDraft("dec_1", in: chat))
 }
+
+/// Regression case (#5100): a draft that stopped partway with a remainder card offers nothing more on the first card
+/// (no Try again, no Send) and says how far it went, so the owner sees the new remainder card before confirming.
+@Test func partlySentDraftOffersNothingMoreOnTheFirstCard() {
+    var failure = ActionFailure(reason: "1 of 3 sent. Not sent: Mai wrote since", retry: .allowed)
+    failure.stopped = AnswerResult.Stopped(
+        sent: 1, of: 3, remainder: "dec_rem", remainderCardVersion: "v2", why: "Mai wrote since")
+    let state = ActionState<ActionProof>.failed(failure, steps: [])
+    let bar = DraftBarState.of(action: state, tapped: "send", send: "send", isRedrafting: false)
+    #expect(bar == .partlySent(failure.reason))
+    #expect(bar.controls.isEmpty)
+}

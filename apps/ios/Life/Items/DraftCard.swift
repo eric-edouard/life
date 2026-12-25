@@ -319,7 +319,7 @@ struct DraftCard: View {
         answered?(option.id)
         let request = DraftAnswers.answer(option, ref: card.ref, cardVersion: card.cardVersion)
         if option.outgoing == true {
-            var approval = request.retried(after: action)
+            var approval = request
             approval.approvedEdit = card.draft?.replacesMessage
             send(approval)
             return

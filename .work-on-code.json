@@ -93,6 +93,7 @@
     "!scripts/release/ota-server.ts",
     "!scripts/release/ota-server.test.ts",
     "scripts/packaging/**",
+    "apps/android/release/**",
     ".githooks/pre-push",
     "tools/merge-pr.sh",
     "tools/push-main.sh",

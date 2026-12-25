@@ -9,8 +9,10 @@ public enum DraftBarState: Sendable, Equatable {
     case suggesting
     /// Every answer; `failure` says why his last tap that sends nothing didn't go.
     case open(failure: String?)
-    /// Nothing went, or not the rest: why, and Try again in Send's place.
+    /// Nothing went: why, and Try again in Send's place.
     case notSent(String)
+    /// Some messages went and the rest surely did not: says how far it went; the rest goes from the new remainder card.
+    case partlySent(String)
     /// Life changes its words: the old ones stand until then.
     case redrafting
     /// His Later holds it: when it comes back, and no answer until then.
@@ -43,7 +45,8 @@ public enum DraftBarState: Sendable, Equatable {
                     switch DraftDelivery(action) {
                     case .sent: return .done
                     case .mayHaveGone: return .mayHaveGone
-                    case .partlySent, .handed, .notSent: break
+                    case .partlySent: return .partlySent(failure.reason)
+                    case .handed, .notSent: break
                     }
                 }
                 if failure.wrote != nil, failure.stopped == nil, isRedrafting { return .redrafting }
@@ -67,7 +70,7 @@ public enum DraftBarState: Sendable, Equatable {
         case .open, .busy: [.discard, .edit, .change, .send]
         case .notSent: [.discard, .edit, .change, .tryAgain]
         case .mayHaveGone: [.check]
-        case .later, .sending, .done: []
+        case .partlySent, .later, .sending, .done: []
         }
     }
 }

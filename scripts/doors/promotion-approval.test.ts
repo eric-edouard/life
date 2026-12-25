@@ -692,3 +692,29 @@ describe("approval wait timeout and relaunch", () => {
     CASE_TIMEOUT_MS
   );
 });
+
+describe("TRUST_BOUNDARY Android release scripts (#5191)", () => {
+  it("treats apps/android/release/** changes as verifier trust-boundary paths", async () => {
+    const scope = await approvalScopeOf(
+      {
+        common: "/nonexistent",
+        gh: () => ({ code: 0, stderr: "", stdout: "" }),
+        git: () =>
+          [
+            "apps/android/release/sign.sh",
+            "apps/android/release/check.sh",
+            "apps/android/release/signer.sha256",
+            "apps/android/app/src/main/kotlin/Other.kt",
+          ].join("\0"),
+        now: () => NOW_MS,
+        repository: REPOSITORY,
+      },
+      { base: BASE, candidate: CANDIDATE, phase: "idle" }
+    );
+    expect(scope.trust).toEqual([
+      "apps/android/release/sign.sh",
+      "apps/android/release/check.sh",
+      "apps/android/release/signer.sha256",
+    ]);
+  });
+});

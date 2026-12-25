@@ -85,12 +85,13 @@ class MCPClient(
         answerKey: String? = null,
         isChange: Boolean = answerKey != null,
         silenceSeconds: Long? = null,
+        isSecret: Boolean = false,
         onProgress: ((String) -> Unit)? = null,
     ): String {
         val progressToken = onProgress?.let { UUID.randomUUID().toString() }
         // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
         val silence = silenceSeconds?.let { it * 1000 } ?: if (onProgress == null) READ_TIMEOUT_SECONDS * 1000 else actionIdleMillis
-        return post(pairingId, envelope(tool, arguments, progressToken, answerKey), tool, silence, progressToken, isTap = answerKey != null, isChange, onProgress)
+        return post(pairingId, envelope(tool, arguments, progressToken, answerKey), tool, silence, progressToken, isTap = answerKey != null, isChange, isSecret, onProgress)
     }
 
     /** One `events/poll` of event `name` past `cursor` (null: from now), its result as JSON: at once on news, else once
@@ -101,10 +102,13 @@ class MCPClient(
     /** The one request path to `/mcp`: `tool` null for a poll. */
     private suspend fun post(
         pairingId: String, body: String, tool: String?, silenceMillis: Long, progressToken: String? = null, isTap: Boolean = false,
-        isChange: Boolean = false, onProgress: ((String) -> Unit)? = null,
+        isChange: Boolean = false, isSecret: Boolean = false, onProgress: ((String) -> Unit)? = null,
     ): String = withContext(Dispatchers.IO) {
         failingAsLifeError {
             val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            if (isSecret && pairing.macLink == null && !(trustsLoopback && pairing.origin.toHttpUrl().host == "127.0.0.1")) {
+                throw LifeError.Failed(NOT_ENCRYPTED, hasGone = false)
+            }
             var bearer = bearer(pairingId, rejected = null)
             // Whether Life may have the call: once its first byte is written, no answer is no proof that a tap of his did not run.
             var hasGone = false

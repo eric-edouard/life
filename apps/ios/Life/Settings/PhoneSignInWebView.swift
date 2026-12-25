@@ -52,6 +52,11 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
 
         internal func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
             guard !isDone,
+                BridgeSignInPage.acceptsCaughtMessage(
+                    isMainFrame: message.frameInfo.isMainFrame,
+                    frameURL: message.frameInfo.request.url,
+                    pageURL: view?.url
+                ),
                 let body: [String: Any] = message.body as? [String: Any],
                 let url: String = body["url"] as? String,
                 BridgeSignInCatch.shouldCaptureRequest(url, for: step)
@@ -156,7 +161,7 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
                 WKUserScript(
                     source: BridgeSignInPage.requestHook,
                     injectionTime: .atDocumentStart,
-                    forMainFrameOnly: false
+                    forMainFrameOnly: true
                 ))
             configuration.userContentController.add(catcher, name: Catcher.handler)
         }

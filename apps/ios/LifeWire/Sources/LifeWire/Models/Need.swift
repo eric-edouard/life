@@ -243,9 +243,11 @@ extension RequestForOwner {
                 affects: affects?.wordsOrNil, uses: (uses ?? []).map(\.path))
         }
 
-        /// A sign-in's site as he reads it: its host, only for an https address (`signin`).
+        /// A sign-in's site as he reads it: its lowercased host, only for an https address (`signin`).
         public var signInSite: String? {
-            guard kind == .signin, let url, url.scheme?.lowercased() == "https", let host = url.host() else {
+            guard kind == .signin, let url, url.scheme?.lowercased() == "https",
+                let host = url.host()?.lowercased()
+            else {
                 return nil
             }
             return url.port.map { "\(host):\($0)" } ?? host
