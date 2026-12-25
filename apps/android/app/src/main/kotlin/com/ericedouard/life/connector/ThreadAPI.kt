@@ -23,15 +23,21 @@ import kotlinx.serialization.json.put
 
 /** A page of his thread as Life wrote it, for a phone that keeps it: the newest, or the one before `before`,
  * or the single exchange matched by a push's opaque `pushId`. */
-suspend fun LifeAPI.readLifeConversationText(before: HistoryCursor? = null, pushId: String? = null): String =
+suspend fun LifeAPI.readLifeConversationText(
+    before: HistoryCursor? = null,
+    pushId: String? = null,
+    includeHidden: Boolean = false,
+): String =
     call("read_life_conversation", buildJsonObject {
         before?.let { put("before", it.before) }
         before?.beforeId?.let { put("beforeId", it) }
         pushId?.let { put("pushId", it) }
+        if (includeHidden) put("includeHidden", true)
     })
 
 /** The newest page of his thread. */
-suspend fun LifeAPI.readLifeConversation(): ThreadPage = LifeAPI.parseThread(readLifeConversationText())
+suspend fun LifeAPI.readLifeConversation(includeHidden: Boolean = false): ThreadPage =
+    LifeAPI.parseThread(readLifeConversationText(includeHidden = includeHidden))
 
 /** The exchange a thread push's opaque `pushId` names (including `#5207` `told_now` entries). */
 suspend fun LifeAPI.readLifeConversation(pushId: String): ThreadPage =

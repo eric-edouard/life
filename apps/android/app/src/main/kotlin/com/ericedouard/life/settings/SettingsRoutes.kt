@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable enum class AiPage { Memory, Agents, SpendingLimit, Limits, Models }
 
-@Serializable enum class PrivacyPage { Sources, AboutYou, ConnectedApps, Receipts, Diagnostics }
+@Serializable enum class PrivacyPage { Sources, AboutYou, Hidden, ConnectedApps, Receipts, Diagnostics }
 
 /** A page Settings pushes. */
 @Serializable sealed interface SettingsPath {
