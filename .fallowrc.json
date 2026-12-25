@@ -147,6 +147,10 @@
         "patterns": ["apps/server/src/payments/**"]
       },
       {
+        "name": "plugins",
+        "patterns": ["apps/server/src/plugins/**"]
+      },
+      {
         "name": "memory-tests",
         "patterns": ["apps/server/src/memory/**/*.test.ts"]
       },
@@ -647,6 +651,10 @@
       {
         "from": "payments",
         "allow": ["core-pure", "core-clock", "core-io", "records", "wire"]
+      },
+      {
+        "from": "plugins",
+        "allow": ["core-pure", "core-io", "wire", "payments"]
       },
       {
         "from": "memory-tests",
@@ -1671,7 +1679,8 @@
           "host-night",
           "host-commands",
           "host-http",
-          "host-windows"
+          "host-windows",
+          "plugins"
         ]
       },
       {
