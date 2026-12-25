@@ -8,7 +8,6 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.mintPairingCode
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.thread.ThreadKit
 import com.sun.net.httpserver.HttpServer

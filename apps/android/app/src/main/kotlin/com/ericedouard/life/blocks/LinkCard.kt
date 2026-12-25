@@ -37,7 +37,7 @@ import java.net.URI
 /**
  * Host/path matching for branded link cards (`LinkHost.swift`, row A084).
  * Matches only the link's own host (and optional `/path` boundary), never query strings or spoofed suffixes
- * (`https://evil.example/?u=paypal.com` and `https://paypal.com.evil.io` both return false).
+ * (`https://evil.example/?u=paypal.com` and `https://paypal.com.evil.example` both return false).
  */
 object LinkHost {
     data class Kind(

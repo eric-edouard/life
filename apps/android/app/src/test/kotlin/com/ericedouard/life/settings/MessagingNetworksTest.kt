@@ -24,6 +24,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.networks.DraftAlerts
+import com.ericedouard.life.settings.networks.MessagingNetwork
+import com.ericedouard.life.settings.networks.NetworkReach
+import com.ericedouard.life.settings.networks.NetworksModel
 
 /** What each network says of itself, and how his pick for its drafts ends, end to end against a made-up Life. */
 class MessagingNetworksTest {

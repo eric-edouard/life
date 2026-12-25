@@ -58,8 +58,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
-import com.ericedouard.life.connector.FailureAction
-import com.ericedouard.life.connector.Handed
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsArea
@@ -246,7 +244,8 @@ private fun Answer(
             if (entry.answer.isNullOrBlank()) {
                 entry.memoryReceipt?.takeIf { !it.isEmpty }?.let { WriteReceiptRow(it, app) }
             }
-            entry.reminder?.let { ReminderAnswers(it, app) }
+            val shownReminders = entry.reminders.ifEmpty { listOfNotNull(entry.reminder) }
+            if (shownReminders.isNotEmpty()) ReminderRows(shownReminders, app, isLatest = isLatest)
             Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
             HandedRows(entry.handed)
         }

@@ -4,12 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.changeAutomation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.privacy.choose
 
 /** The four settings an automation level is made of, as Life holds them or as a level would set them. */
 data class AutomationParts(val works: Boolean, val onlyWhenAsked: Boolean, val drafts: Boolean, val addsTodos: Boolean) {

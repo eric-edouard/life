@@ -3,9 +3,8 @@ package com.ericedouard.life.push
 import com.ericedouard.life.Store
 import com.ericedouard.life.cards.CardNotices
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.connector.readAppointment
-import com.ericedouard.life.connector.readLifeConversation
+import com.ericedouard.life.thread.ThreadPage
+import com.ericedouard.life.thread.readLifeConversation
 import com.ericedouard.life.pendant.attempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

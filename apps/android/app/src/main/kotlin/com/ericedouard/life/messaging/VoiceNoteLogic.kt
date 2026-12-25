@@ -1,10 +1,7 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.ChatMessage
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.VoiceNoteWords
-import com.ericedouard.life.connector.readVoiceNoteTranscript
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.floor
 

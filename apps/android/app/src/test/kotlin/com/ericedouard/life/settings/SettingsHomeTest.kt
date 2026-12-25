@@ -8,6 +8,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.settings.phone.pendantLight
 
 class SettingsHomeTest {
     private val nothing = SettingsView(sections = emptyList(), settings = emptyList())

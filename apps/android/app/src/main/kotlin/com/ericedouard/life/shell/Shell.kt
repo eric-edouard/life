@@ -55,7 +55,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.messaging.KeepChatsUpToDate
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
-import com.ericedouard.life.settings.FollowAppearance
+import com.ericedouard.life.settings.phone.FollowAppearance
 import com.ericedouard.life.settings.SettingsQuestion
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes

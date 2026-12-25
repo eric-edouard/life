@@ -25,6 +25,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.agents.AgentChange
+import com.ericedouard.life.settings.agents.AgentWork
+import com.ericedouard.life.settings.agents.AgentsModel
+import com.ericedouard.life.settings.agents.RegisteredAgent
+import com.ericedouard.life.settings.agents.RegisteredAgents
 
 /** His agents as Life's server really answers them. */
 class AgentsTest {
@@ -48,7 +53,7 @@ class AgentsTest {
         assertEquals("Active", first.doing(null, before))
         assertEquals("his answer", second.doing(null, before))
         assertEquals("the wait is over", "Active", second.doing(null, Instant.parse("2026-10-17T09:00:00Z")))
-        val step = AgentWork.Turn(first.matter!!.id, "Comparing two shops")
+        val step = AgentWork.Turn(matter = first.matter!!.id, doing = "Comparing two shops")
         assertEquals("Comparing two shops", first.doing(AgentWork(running = listOf(step)), before))
         assertEquals("two turns on one matter: whose step it is isn’t known", "Active", first.doing(AgentWork(running = listOf(step, step)), before))
         assertEquals("Stopped", first.copy(status = RegisteredAgent.Status.Stopped).doing(AgentWork(running = listOf(step)), before))

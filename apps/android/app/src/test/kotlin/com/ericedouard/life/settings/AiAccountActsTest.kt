@@ -22,6 +22,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.ericedouard.life.settings.ai.AiAccountAct
+import com.ericedouard.life.settings.ai.AiAccountActs
 
 /** A saved reset is spent once, whatever becomes of its answer, end to end against a made-up Life. */
 class AiAccountActsTest {

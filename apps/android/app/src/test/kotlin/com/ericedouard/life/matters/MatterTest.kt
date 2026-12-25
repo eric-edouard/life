@@ -5,8 +5,7 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.Matter
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import com.ericedouard.life.thread.ThreadKit.Companion.hold

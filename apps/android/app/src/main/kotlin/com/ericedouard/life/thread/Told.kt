@@ -1,10 +1,6 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.blocks.AnswerPart
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.shell.Tab
 import java.time.Instant
 import kotlinx.serialization.Serializable
@@ -141,6 +137,8 @@ data class Told(val entries: Set<String> = emptySet()) {
         val context: AskedFrom = AskedFrom(),
         /** The ring it is, which Done and Later answer. */
         val reminder: Reminder? = null,
+        /** True when this reminder sounds on the alarm channel (`USAGE_ALARM`), bypassing silent mode. */
+        val isAlarm: Boolean = false,
         /** Wire push kind (`thread.answered`, `thread.failed`, `thread.heard`) for owner wording templates. */
         val kind: String = "thread.answered",
         /** Set when the notification represents a running ask that Stop may halt. */

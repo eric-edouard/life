@@ -31,12 +31,11 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.cards.CardPage
-import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
 import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
-import com.ericedouard.life.settings.BackupPage
+import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage

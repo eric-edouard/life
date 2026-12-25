@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import kotlinx.serialization.Serializable
+import com.ericedouard.life.settings.phone.ComputerSleep
 
 /** One of Settings' seven areas, each with its page. */
 @Serializable enum class SettingsArea(

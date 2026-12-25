@@ -5,8 +5,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.answers.RequestThreadItem
-import com.ericedouard.life.connector.Handed
-import com.ericedouard.life.connector.MainSessionLine
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import java.time.Instant
 import java.time.LocalDate

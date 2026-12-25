@@ -2,7 +2,7 @@ package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 
 /** One image or document shown in an owner request's cover, gallery, or review list (`RequestMediaItem` in Swift). */
 data class RequestMediaItem(

@@ -1,7 +1,6 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.ChatMessage
+import com.ericedouard.life.thread.AskedFrom
 
 /**
  * A chat page's "Draft a reply" ask (`DraftReplyAsk.swift`): shown when no open draft exists, whoever wrote last

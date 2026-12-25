@@ -1,5 +1,8 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.settings.phone.ComputerSleep
+import com.ericedouard.life.settings.privacy.listed
+
 /** One line of All settings and of a search: a setting, or a page no setting leads to. */
 data class SettingsFind(
     val title: String,

@@ -2,6 +2,7 @@ package com.ericedouard.life.connector
 
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.MacLinkAddress
+import com.ericedouard.life.maclink.MacLink
 import com.ericedouard.life.maclink.MacLinkKeyUnusable
 import com.ericedouard.life.maclink.MacLinkNotPaired
 import kotlinx.serialization.SerialName
@@ -200,12 +201,7 @@ class LifeOAuth(
         private val random = SecureRandom()
 
         /** Redirects never followed: the approval's `code` is read from its location, not opened. */
-        val defaultHttp: OkHttpClient = OkHttpClient.Builder()
-            .followRedirects(false).followSslRedirects(false)
-            // A request whose bytes went out may have run: OkHttp never sends it again by itself.
-            .retryOnConnectionFailure(false)
-            .callTimeout(MCPClient.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .build()
+        val defaultHttp: OkHttpClient = MacLink.defaultHttp
 
         /** Without a Mac link to go over: a pairing that has one is never sent to its loopback address directly. */
         val directHttp: (MacLinkAddress?) -> OkHttpClient = {
