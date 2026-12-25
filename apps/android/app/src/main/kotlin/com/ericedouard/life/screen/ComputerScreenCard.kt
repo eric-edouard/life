@@ -47,16 +47,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
-import com.ericedouard.life.answers.AnswerStore
+import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.RequestForOwner.Option.ComputerFocus
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.runningLabel
-import com.ericedouard.life.shell.PageStack
+import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.toasts.Toast
-import com.ericedouard.life.toasts.ToastHost
+import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
@@ -130,9 +130,9 @@ fun computerScreenProblem(state: ActionState?): ComputerScreenProblem? = (state 
 
 /** Narrow host callbacks for `ComputerScreenCard` so it never back-imports root `App`. */
 internal class ComputerScreenCardHost(
-    val answers: AnswerStore,
-    val pages: PageStack,
-    val toasts: ToastHost,
+    val answers: Answers,
+    val pages: TabbedPages,
+    val toasts: Toasts,
     val threadCard: (String) -> RequestThreadItem?,
     val cardToAnswer: (String) -> com.ericedouard.life.answers.RequestForOwner?,
     val checkCard: (String) -> Unit,

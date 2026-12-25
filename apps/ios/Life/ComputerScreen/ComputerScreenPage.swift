@@ -17,7 +17,7 @@ struct ComputerScreenPage: View {
         @MainActor (AnswerRequest, @escaping @MainActor (ActionState<ActionProof>) -> Void) async -> ActionState<
             ActionProof
         >
-    let refreshItems: @MainActor () async -> RefreshResult
+    let refreshItems: @MainActor () async -> ReadOutcome
     /// The card as he last saw it here; nil: opened from Settings.
     @State private var presentation: ComputerScreenPresentation?
     @State private var view: ComputerScreenView
@@ -26,7 +26,7 @@ struct ComputerScreenPage: View {
     @State private var focus: ComputerScreenFocus
     @State private var bars = ComputerScreenFocusTransform.Bars()
     @State private var isAnswering = false
-    @State private var failure: String?
+    @State private var failure: ComputerScreenDone.Failure?
     @State private var outcome: Outcome?
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
@@ -45,7 +45,7 @@ struct ComputerScreenPage: View {
         answerRequest:
             @escaping @MainActor (AnswerRequest, @escaping @MainActor (ActionState<ActionProof>) -> Void) async ->
             ActionState<ActionProof>,
-        refreshItems: @escaping @MainActor () async -> RefreshResult,
+        refreshItems: @escaping @MainActor () async -> ReadOutcome,
         close: @escaping () -> Void
     ) {
         self.close = close
@@ -163,13 +163,10 @@ struct ComputerScreenPage: View {
                 end(ended)
                 return
             }
-            failure =
-                if case .failed(let why, _) = state { why.line(sends: false) } else {
-                    "Your answer didn’t go through."
-                }
-            // Trying again answers the card as it is now, which the bar then shows.
-            if let card = cards.askOnAMatter(presentation.cardRef)?.requestForOwner, card != presentation.card {
-                self.presentation = ComputerScreenPresentation(card: card)
+            if case .failed(let why, _) = state {
+                failure = .init(line: why.line(sends: false), canTryAgain: why.canTryAgain)
+            } else {
+                failure = .init(line: "Your answer didn’t go through.", canTryAgain: false)
             }
         }
     }

@@ -27,10 +27,15 @@ struct ComputerScreenCardBar: View {
 
 /// The card's one answer under the picture; when Life did not take it, why, and what he can do.
 struct ComputerScreenDone: View {
+    struct Failure: Equatable {
+        let line: String
+        let canTryAgain: Bool
+    }
+
     /// Nil: only the card's page can answer it.
     let label: String?
     let isAnswering: Bool
-    let failure: String?
+    let failure: Failure?
     let answer: () -> Void
     let viewCard: () -> Void
 
@@ -38,12 +43,12 @@ struct ComputerScreenDone: View {
         Group {
             if let failure, !isAnswering {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    Text(failure).font(.line).foregroundStyle(Palette.fg)
+                    Text(failure.line).font(.line).foregroundStyle(Palette.fg)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AID.computerScreenFailure)
                     HStack(spacing: Metrics.Spacing.s) {
                         Button("View card", action: viewCard).buttonStyle(.pill(.quiet, size: .row))
-                        if label != nil {
+                        if label != nil, failure.canTryAgain {
                             Button(PhoneCopy.tryAgain, action: answer).buttonStyle(.pill(.filled, size: .row))
                                 .accessibilityIdentifier(AID.computerScreenDone)
                         }
