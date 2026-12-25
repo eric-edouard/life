@@ -62,6 +62,7 @@ import { readAgentSection } from "../agents/registered-agents";
 import { backup, backupLine } from "../backups/backup";
 import { isMoveParked } from "../backups/move-lease";
 import { healBridges } from "../bridges/bridges";
+import { recordRedCards } from "../health/broken-setup";
 import type { Card } from "../health/card";
 import { supervisedJob } from "../health/job-status";
 import { writeSpendingDays } from "../health/spending";
@@ -172,17 +173,23 @@ export async function archiveLine(since: string) {
   return `Archive: ${listed.length > 0 ? `FAILED: ${listed.join("; ")}` : "no failure"}`;
 }
 
-/** Every card in red on the status snapshot, the one judge of Life's health: an email when a card's problem is new
- * that day. After the turn, so no run waits on it; a failure only logs. `isMailed` narrows it to some cards. */
+/** Every card in red on the status snapshot, the one judge of Life's health: debounced across ticks so transient
+ * single-tick reads never spam "Life health" emails, while confirmed problems email once a day and surface broken
+ * sources in-app (`readBrokenSources`). After the turn, so no run waits on it; a failure only logs. */
 const alertRedCards = async (
-  isMailed: (card: Card) => boolean = () => true
+  isMailed?: (card: Card) => boolean
 ): Promise<void> => {
   try {
-    const red = redCards(await snapshot()).filter(isMailed);
-    if (red.length > 0) {
+    const now = clock();
+    const allRed = redCards(await snapshot());
+    // Narrow pre-night checks (e.g. background-tasks repeated failure) alert immediately without touching source debounce state.
+    const confirmed = isMailed
+      ? allRed.filter(isMailed)
+      : recordRedCards(allRed, now.getTime());
+    if (confirmed.length > 0) {
       await sendReport(
-        red.map((c) => alertKeyOf(c, clock())),
-        redReport(clock().toISOString(), red)
+        confirmed.map((c) => alertKeyOf(c, now)),
+        redReport(now.toISOString(), confirmed)
       );
     }
   } catch (error) {

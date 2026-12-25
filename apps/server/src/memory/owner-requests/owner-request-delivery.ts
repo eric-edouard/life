@@ -95,23 +95,49 @@ export const isVisibleToOwner = (d: Gated, now: Date = clock()): boolean => {
   );
 };
 
+const deliveredAtCache = new WeakMap<
+  object,
+  { after: number; value: string | null }
+>();
+
 /**
  * When card `d` first came into his thread and lists, null while it is not visible: the gate's first look (`shownAt`: a
  * later look, a hold read again or its push, never moves it), sooner when that look
  * came late (never for a revision: it keeps the old card's `at`); when asked for a card the gate never reads.
  */
 export function deliveredAtOf(d: Gated, now = clock()) {
+  const time = now.getTime();
+  const cached = deliveredAtCache.get(d);
+  if (cached !== undefined && time >= cached.after) {
+    return cached.value;
+  }
   if (!isVisibleToOwner(d, now)) {
+    if (d.delivered?.verdict === "send_back") {
+      deliveredAtCache.set(d, { after: Number.NEGATIVE_INFINITY, value: null });
+    }
     return null;
   }
+  let value: string;
   if (!isGated(d)) {
-    return d.shownAt ?? d.at;
+    value = d.shownAt ?? d.at;
+  } else if (d.revises !== undefined && d.shownAt !== undefined) {
+    value = d.shownAt;
+  } else {
+    const shown = d.shownAt ? Date.parse(d.shownAt) : Number.POSITIVE_INFINITY;
+    value = iso(Math.min(ungatedShowsAt(d), shown));
   }
-  if (d.revises !== undefined && d.shownAt !== undefined) {
-    return d.shownAt;
+  const after =
+    !isGated(d) || d.delivered?.verdict === "deliver"
+      ? Number.NEGATIVE_INFINITY
+      : d.delivered?.verdict === "hold"
+        ? d.delivered.until
+          ? Date.parse(d.delivered.until)
+          : Number.NEGATIVE_INFINITY
+        : ungatedShowsAt(d);
+  if (time >= after) {
+    deliveredAtCache.set(d, { after, value });
   }
-  const shown = d.shownAt ? Date.parse(d.shownAt) : Number.POSITIVE_INFINITY;
-  return iso(Math.min(ungatedShowsAt(d), shown));
+  return value;
 }
 
 export type { CardStep } from "./draft-send-parts";

@@ -5,12 +5,8 @@ import type { EventChannel } from "./event-channels";
 // What a wait's filter may hold, checked once for every listener: the agent service's `set_assignment_wake_conditions` and the connector's
 // `events/poll` (`channel-events-poll.ts`).
 
-/** Why filter `f`'s place cannot be matched, or null: one coordinate alone, a radius alone, or coordinates on channels whose events hold no point. */
-function placeRefusalOf(
-  f: EventFilter,
-  named: string[],
-  channels: EventChannel[]
-) {
+/** Why filter `f`'s place syntax is invalid, or null: one coordinate alone or a radius alone. */
+function placeSyntaxRefusalOf(f: EventFilter) {
   if ((f.latitude === undefined) !== (f.longitude === undefined)) {
     return "`latitude` and `longitude` go together";
   }
@@ -19,12 +15,53 @@ function placeRefusalOf(
       ? null
       : "`radius_m` needs `latitude` and `longitude`";
   }
-  return channels.some((c) => named.includes(c.name) && c.hasPoint)
-    ? null
-    : `no channel named holds a place: coordinates need ${channels
-        .filter((c) => c.hasPoint)
-        .map((c) => `\`${c.name}\``)
-        .join(" or ")}`;
+  return null;
+}
+
+/**
+ * Why no single named event channel can answer all of `f`'s channel-specific keys together (`place`, `quantity`,
+ * `person`), or null. Keeps single-key refusal messages crisp when only one key lacks a channel.
+ */
+function channelCapabilitiesRefusalOf(
+  f: EventFilter,
+  named: string[],
+  channels: EventChannel[]
+) {
+  const hasPlace = f.latitude !== undefined;
+  const hasQuantity = f.quantity !== undefined && f.quantity !== "";
+  if (!(hasPlace || hasQuantity)) {
+    return null;
+  }
+  const namedEvents = channels.filter((c) => named.includes(c.name));
+  if (hasPlace && !namedEvents.some((c) => c.hasPoint)) {
+    return `no channel named holds a place: coordinates need ${channels
+      .filter((c) => c.hasPoint)
+      .map((c) => `\`${c.name}\``)
+      .join(" or ")}`;
+  }
+  if (
+    hasQuantity &&
+    !namedEvents.some((c) => c.quantities.includes(f.quantity as string))
+  ) {
+    return `no channel named holds ${f.quantity}`;
+  }
+  const hasPerson = f.person !== undefined && f.person !== "";
+  if (
+    namedEvents.some(
+      (c) =>
+        (!hasPlace || c.hasPoint) &&
+        (!hasQuantity || c.quantities.includes(f.quantity as string)) &&
+        (!hasPerson || c.hasPeople)
+    )
+  ) {
+    return null;
+  }
+  const needed = [
+    ...(hasPlace ? ["a place"] : []),
+    ...(hasQuantity ? [f.quantity as string] : []),
+    ...(hasPerson ? ["`person`"] : []),
+  ];
+  return `no single channel named holds all of ${needed.join(" and ")}`;
 }
 
 /** Why filter `f`'s window can match nothing, or null: it ends before it begins. Every listener checks it, the message poll too. */
@@ -128,25 +165,15 @@ export function filterRefusalOf(
   const keys =
     windowRefusalOf(f) ??
     eventKeysRefusalOf(f, named, channels) ??
-    placeRefusalOf(f, named, channels);
+    placeSyntaxRefusalOf(f);
   if (keys) {
     return keys;
   }
-  if (!f.quantity) {
-    return f.above === undefined && f.below === undefined
-      ? null
-      : "`above` and `below` need a `quantity`";
+  if (!f.quantity && (f.above !== undefined || f.below !== undefined)) {
+    return "`above` and `below` need a `quantity`";
   }
-  if (!f.channels) {
+  if (f.quantity && !f.channels) {
     return "`quantity` needs `channels`";
   }
-  const { quantity } = f;
-  if (
-    !channels.some(
-      (c) => named.includes(c.name) && c.quantities.includes(quantity)
-    )
-  ) {
-    return `no channel named holds ${quantity}`;
-  }
-  return null;
+  return channelCapabilitiesRefusalOf(f, named, channels);
 }

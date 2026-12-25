@@ -29,7 +29,7 @@ import {
   matterPeopleOf,
 } from "../matters/matter-steps";
 import { matterBookStampOf } from "../matters/matters";
-import { withDraftConfirms } from "../owner-requests/draft-ask";
+import { draftPersonOf, withDraftConfirms } from "../owner-requests/draft-ask";
 import type { Fix, HostChecks } from "../owner-requests/fix-owner-requests";
 import { fixesNow } from "../owner-requests/fix-owner-requests";
 import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
@@ -48,6 +48,7 @@ import {
 import {
   isOnMatter,
   readOpenSubmittedRequests,
+  readSubmittedRequestById,
 } from "../owner-requests/submitted-requests";
 import { guessedOf } from "../pages/doubts";
 import { projectOf } from "../pages/situation-parts";
@@ -426,7 +427,11 @@ const onlyPartyOf = (m: MatterId, { byId, people }: Ctx) => {
 };
 
 export const requestsForOwnerOf = (
-  inputs: RequestInputs
+  inputs: RequestInputs,
+  scope?: {
+    kinds?: readonly RequestForOwnerKind[];
+    onlyRefs?: ReadonlySet<string>;
+  }
 ): RequestForOwner[] => {
   const c = ctxOf(inputs);
   const matterOf = matterFinderOf(inputs.matters);
@@ -435,97 +440,101 @@ export const requestsForOwnerOf = (
   const now = clock();
   const cardMatterOf = (m?: MatterId): RequestMatterSummary | undefined =>
     m && { id: m.id, important: m.important || undefined, name: m.name };
+  const builders = scope?.kinds
+    ? scope.kinds.map((k) => BUILDERS[k])
+    : Object.values(BUILDERS);
+  const built = builders
+    .flatMap((build) => build(c))
+    .filter(
+      ({ check }) =>
+        (scope?.onlyRefs === undefined || scope.onlyRefs.has(check.ref)) &&
+        !inputs.dismissedChecks.has(requestSubjectOf(check.ref))
+    );
+  if (built.length === 0) {
+    return [];
+  }
   const found = requestOrderOf(
-    Object.values(BUILDERS)
-      .flatMap((build) => build(c))
-      // One of Life's own questions he dismissed is never asked again.
-      .filter(
-        ({ check }) => !inputs.dismissedChecks.has(requestSubjectOf(check.ref))
-      )
-      .map(
-        ({
-          check,
-          day,
+    built.map(
+      ({
+        check,
+        day,
+        draftNoReplyOptionId,
+        matter: pick,
+        quote,
+        matterRank,
+        versionAct,
+      }) => {
+        const context = withQuoteOf(
+          check.context,
+          (id) => inputs.where.has(id),
+          quote
+        );
+        const heldBy = matterOf([check.subject ?? check.ref], pick);
+        const cardMatter = cardMatterOf(heldBy);
+        const resolvedMatter =
+          heldBy && cardMatter
+            ? { ...cardMatter, onlyParty: onlyPartyOf(heldBy, c) }
+            : null;
+        const optionClosures = closuresOf({
           draftNoReplyOptionId,
-          matter: pick,
-          quote,
-          matterRank,
-          versionAct,
-        }) => {
-          const context = withQuoteOf(
-            check.context,
-            (id) => inputs.where.has(id),
-            quote
-          );
-          const heldBy = matterOf([check.subject ?? check.ref], pick);
-          const cardMatter = cardMatterOf(heldBy);
-          const resolvedMatter =
-            heldBy && cardMatter
-              ? { ...cardMatter, onlyParty: onlyPartyOf(heldBy, c) }
-              : null;
-          const optionClosures = closuresOf({
-            draftNoReplyOptionId,
-            group: check.group,
-            hasDraft:
-              check.group === "agent question" &&
-              check.draft !== null &&
-              check.draft !== undefined,
-            matter:
-              check.group === "agent question"
-                ? pick
-                : (pick ?? resolvedMatter?.id),
-            options: check.options,
-            subject: check.subject,
-          });
-          const askAgainAt = effectiveAskAgainAtOf(
-            check.askAgainAt,
-            check.deadline,
-            now
-          );
-          const baseShown = shownCardOf({ ...check, context });
-          const shownOptions: typeof baseShown.options = [];
-          for (const o of baseShown.options) {
-            const closes = optionClosures?.get(o.id);
-            const optionAskAgainAt =
-              askAgainAt !== null &&
-              (o.role === "not-yet" || o.role === "later")
-                ? askAgainAt
-                : undefined;
-            shownOptions.push({
-              ...o,
-              ...(closes === undefined ? {} : { closes }),
-              ...(optionAskAgainAt === undefined
-                ? {}
-                : { askAgainAt: optionAskAgainAt }),
-            });
-          }
-          const hasComputerHandoff =
-            shownOptions.some((o) => o.role === "show-on-computer") ||
-            baseShown.computerHandoff !== undefined;
-          const shown = {
-            ...baseShown,
-            ...(askAgainAt === null ? {} : { askAgainAt }),
-            ...(hasComputerHandoff
-              ? { desktopSurface: desktopSurfaceOf() }
-              : {}),
-            options: shownOptions,
-          };
-          const closures = versionClosuresOf(optionClosures);
-          return rankedRequestOf(shown, {
-            cardVersion: cardVersionOf(shown, {
-              ...versionAct,
-              ...(askAgainAt === null ? {} : { askAgainAt }),
-              ...(closures === undefined ? {} : { closures }),
-            }),
-            day,
-            matter: resolvedMatter,
-            matterRank,
-            onMatters: check.ridesOn.matterIds.flatMap(
-              (id) => cardMatterOf(byId.get(id)) ?? []
-            ),
+          group: check.group,
+          hasDraft:
+            check.group === "agent question" &&
+            check.draft !== null &&
+            check.draft !== undefined,
+          matter:
+            check.group === "agent question"
+              ? pick
+              : (pick ?? resolvedMatter?.id),
+          options: check.options,
+          subject: check.subject,
+        });
+        const askAgainAt = effectiveAskAgainAtOf(
+          check.askAgainAt,
+          check.deadline,
+          now
+        );
+        const baseShown = shownCardOf({ ...check, context });
+        const shownOptions: typeof baseShown.options = [];
+        for (const o of baseShown.options) {
+          const closes = optionClosures?.get(o.id);
+          const optionAskAgainAt =
+            askAgainAt !== null && (o.role === "not-yet" || o.role === "later")
+              ? askAgainAt
+              : undefined;
+          shownOptions.push({
+            ...o,
+            ...(closes === undefined ? {} : { closes }),
+            ...(optionAskAgainAt === undefined
+              ? {}
+              : { askAgainAt: optionAskAgainAt }),
           });
         }
-      ),
+        const hasComputerHandoff =
+          shownOptions.some((o) => o.role === "show-on-computer") ||
+          baseShown.computerHandoff !== undefined;
+        const shown = {
+          ...baseShown,
+          ...(askAgainAt === null ? {} : { askAgainAt }),
+          ...(hasComputerHandoff ? { desktopSurface: desktopSurfaceOf() } : {}),
+          options: shownOptions,
+        };
+        const closures = versionClosuresOf(optionClosures);
+        return rankedRequestOf(shown, {
+          cardVersion: cardVersionOf(shown, {
+            ...versionAct,
+            ...(askAgainAt === null ? {} : { askAgainAt }),
+            ...(closures === undefined ? {} : { closures }),
+          }),
+          day,
+          matter: resolvedMatter,
+          matterRank,
+          onMatters: check.ridesOn.matterIds.flatMap(
+            (id) => cardMatterOf(byId.get(id)) ?? []
+          ),
+        });
+      }
+    ),
     // A deadline from today on still ranks: one passed before today no longer does.
     new Date(c.today)
   ).map(({ day: _, matterRank: __, ...check }) => check);
@@ -669,6 +678,94 @@ export const readRequestsForOwner = async (
   options?: Parameters<typeof ownerRequestsAndKeyNow>[2]
 ) => (await ownerRequestsAndKeyNow(held, checks, options)).requestsForOwner;
 
+/**
+ * Looks up a single open request by `ref`, running only the builder(s) and inputs that `ref`'s kind needs
+ * (never reading the full naming queue, contacts, or projecting every other card in the inbox).
+ */
+export async function readSingleOpenRequestForOwner(
+  ref: string,
+  held: HeldRead | null,
+  checks?: HostChecks,
+  options?: { isLocked?: () => boolean; nowMs?: () => number }
+): Promise<OpenRequestForOwner | undefined> {
+  const today = dayNow();
+  let kinds: readonly RequestForOwnerKind[];
+  let requestsForOwner: RequestInputs["requestsForOwner"] = [];
+  let fixes: readonly Fix[] = [];
+  let voices: RequestInputs["voices"] = [];
+  let contactStores: readonly string[] = [];
+
+  if (ref.startsWith("fix:")) {
+    fixes = fixesNow(checks, today).filter((f) => f.ref === ref);
+    if (fixes.length === 0) {
+      return undefined;
+    }
+    kinds = ["fix"];
+  } else if (ref.startsWith("voice:")) {
+    voices = await readVoicesScoped(await readNamingQueue());
+    kinds = ["voice"];
+  } else if (ref.startsWith("move:")) {
+    kinds = ["your move"];
+  } else if (ref.startsWith("req_") || ref.startsWith("dec_")) {
+    const card = readSubmittedRequestById(ref);
+    if (!card || card.state !== "open") {
+      return undefined;
+    }
+    const holders = held?.cardHolders?.([card]) ?? {};
+    requestsForOwner = [{ ...card, ...holders[card.id] }];
+    kinds = ["agent question"];
+  } else if (
+    ref.startsWith("person:") ||
+    ref.startsWith("name:") ||
+    ref.startsWith("same:") ||
+    ref.startsWith("at:") ||
+    ref.startsWith("card:")
+  ) {
+    if (ref.startsWith("at:")) {
+      contactStores = readContactStores();
+    }
+    kinds = ["person"];
+  } else {
+    const card = readSubmittedRequestById(ref);
+    if (card?.state === "open") {
+      const holders = held?.cardHolders?.([card]) ?? {};
+      requestsForOwner = [{ ...card, ...holders[card.id] }];
+      kinds = ["agent question"];
+    } else {
+      kinds = ["ending", "your move", "person"];
+    }
+  }
+
+  if (kinds.includes("your move")) {
+    requestsForOwner = readOpenSubmittedRequests();
+  }
+
+  const isWriting = (options?.isLocked ?? isLocked)();
+  const now = (options?.nowMs ?? realTime)();
+  const shouldRefresh = didRefreshRequestViews(isWriting, now);
+  const base = await readBaseScoped(today, shouldRefresh);
+  let onlyRefs: ReadonlySet<string> = new Set([ref]);
+  if (kinds.includes("agent question") && requestsForOwner.length === 1) {
+    const draft = requestsForOwner[0]?.draft;
+    const draftPerson = draft ? draftPersonOf(base.people, draft) : null;
+    if (draftPerson && base.people.isGuess(draftPerson)) {
+      kinds = ["agent question", "person"];
+      onlyRefs = new Set([ref, base.people.refOf(draftPerson)]);
+    }
+  }
+  const list = await readOpenOwnerRequests(
+    base,
+    kinds.includes("your move") ? held : null,
+    voices,
+    requestsForOwner,
+    fixes,
+    contactStores,
+    false,
+    { kinds, onlyRefs }
+  );
+  return list.find((c) => c.ref === ref);
+}
+
 async function readOpenOwnerRequests(
   base: BaseProjection,
   held: HeldRead | null,
@@ -676,7 +773,11 @@ async function readOpenOwnerRequests(
   requestsForOwner: RequestInputs["requestsForOwner"],
   fixes: readonly Fix[],
   contactStores: readonly string[],
-  isCountingMatters = false
+  isCountingMatters = false,
+  scope?: {
+    kinds?: readonly RequestForOwnerKind[];
+    onlyRefs?: ReadonlySet<string>;
+  }
 ): Promise<OpenRequestForOwner[]> {
   const {
     ask,
@@ -699,50 +800,66 @@ async function readOpenOwnerRequests(
   } = base;
   const key = secretIn("pushIdKey");
   const mattersById = new Map(matters.map((v) => [v.id, v]));
-  const openRequests = requestsForOwnerOf({
-    ...ask,
-    atOrganizations: readContactsScoped(people, contactStores),
-    requestsForOwner,
-    deleted: deletionsNow().refs,
-    dismissed: readDismissedMatterIds(),
-    dismissedChecks: readDismissedChecks(),
-    fixes,
-    heldByAgents: held?.read() ?? null,
-    heldMatter: storedMatters.filter(
-      (m) =>
-        isClosingMatter(m) &&
-        (m.closingRefs?.length ?? 0) > 0 &&
-        Boolean(m.closingAskedAt)
-    ),
-    isForAutomaticAssignment: (id) => forAutomaticAssignment.has(id),
-    isParked: (id) => parked.has(id),
-    kept,
-    lines,
-    matterRank: new Map(
-      rankedMattersOf(matters.filter(isAwaitingHisWord), people.nameOf, today, {
-        ...rankContextOf(people),
-        requestsForOwner,
-      }).map((v, i) => [v.id, i])
-    ),
-    matters,
-    nameContexts,
-    nameGroups,
-    ownerSteps,
-    paged,
-    payerOf: (id) => {
-      const matter = mattersById.get(id);
-      const project = matter && projectOf(people.truth)(matter);
-      return project && `project:${project.id}`;
+  const openRequests = requestsForOwnerOf(
+    {
+      ...ask,
+      atOrganizations:
+        contactStores.length > 0
+          ? readContactsScoped(people, contactStores)
+          : [],
+      requestsForOwner,
+      deleted: deletionsNow().refs,
+      dismissed: readDismissedMatterIds(),
+      dismissedChecks: readDismissedChecks(),
+      fixes,
+      heldByAgents: held?.read() ?? null,
+      heldMatter: storedMatters.filter(
+        (m) =>
+          isClosingMatter(m) &&
+          (m.closingRefs?.length ?? 0) > 0 &&
+          Boolean(m.closingAskedAt)
+      ),
+      isForAutomaticAssignment: (id) => forAutomaticAssignment.has(id),
+      isParked: (id) => parked.has(id),
+      kept,
+      lines,
+      matterRank: scope?.onlyRefs
+        ? new Map()
+        : new Map(
+            rankedMattersOf(
+              matters.filter(isAwaitingHisWord),
+              people.nameOf,
+              today,
+              {
+                ...rankContextOf(people),
+                requestsForOwner,
+              }
+            ).map((v, i) => [v.id, i])
+          ),
+      matters,
+      nameContexts,
+      nameGroups,
+      ownerSteps,
+      paged,
+      payerOf: (id) => {
+        const matter = mattersById.get(id);
+        const project = matter && projectOf(people.truth)(matter);
+        return project && `project:${project.id}`;
+      },
+      payWith: settings().payments?.payWith,
+      people,
+      places,
+      samePersons,
+      titles,
+      today,
+      voices,
+      where,
     },
-    payWith: settings().payments?.payWith,
-    people,
-    places,
-    samePersons,
-    titles,
-    today,
-    voices,
-    where,
-  });
+    scope
+  );
+  if (openRequests.length === 0) {
+    return [];
+  }
   const picked = withIconPicks(openRequests, readIconPicks());
   return openRequestsForOwnerOf(
     isCountingMatters ? picked : await withNetworkIdentities(picked, people),

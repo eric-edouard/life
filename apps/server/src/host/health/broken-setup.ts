@@ -7,6 +7,8 @@ import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import type { BrokenSetup } from "../../memory/owner-requests/requests-for-owner";
 import type { BackupProblem } from "./backup-status";
+import type { Card } from "./card";
+import { isCrashLoopCard } from "./crash-card";
 
 // Broken setup (docs/glossary.md): what worked, stopped, and Life's own repair did not bring back. Decided by code from
 // what Life already checks, never by a model. The gateway looks (`look-for-broken-setup.ts`) and stores it here; the fix
@@ -188,6 +190,104 @@ export function toTellOf(kept: KeptBroken): string[][] {
   );
 }
 
+/** How long a red health card must persist across ticks before emailing or surfacing in-app (filters single-tick FDA/restart blips). */
+export const RED_CARD_DEBOUNCE_MS = 20 * MIN;
+
+/** Source cards already tracked directly by `broken-setup.ts` (avoid duplicate in-app cards). */
+const ALREADY_IN_BROKEN_SETUP = new Set(["pendant", "voice-server"]);
+
+const RedCardEntry = z.strictObject({
+  confirmed: z.boolean(),
+  group: z.string(),
+  headline: z.string(),
+  id: z.string(),
+  name: z.string(),
+  since: z.number().int(),
+  word: z.string(),
+});
+const RedCardState = z.strictObject({
+  cards: z.record(z.string(), RedCardEntry),
+});
+export type KeptRedCards = z.infer<typeof RedCardState>;
+
+const RED_CARDS_STATE = join(LIFE_STATE_DIR, "watch", "red-cards.json");
+
+const redCardKeyOf = (c: Pick<Card, "id" | "word">) => `${c.id}:${c.word}`;
+
+/**
+ * Debounces transient red cards across ticks: records first-seen timestamps, prunes recovered cards,
+ * and returns only cards that have stayed red for at least `debounceMs` (or crash-loop cards, which are
+ * already confirmed multi-crash loops). Pure.
+ */
+export function debouncedRedCards(
+  red: readonly Card[],
+  before: KeptRedCards,
+  nowMs: number,
+  debounceMs = RED_CARD_DEBOUNCE_MS,
+  prune = true
+): { confirmed: Card[]; next: KeptRedCards } {
+  const nextCards: KeptRedCards["cards"] = prune ? {} : { ...before.cards };
+  const confirmed: Card[] = [];
+  for (const card of red) {
+    const key = redCardKeyOf(card);
+    const since = before.cards[key]?.since ?? nowMs;
+    const isConfirmed = isCrashLoopCard(card) || nowMs - since >= debounceMs;
+    nextCards[key] = {
+      confirmed: isConfirmed,
+      group: card.group,
+      headline: card.headline,
+      id: card.id,
+      name: card.name,
+      since,
+      word: card.word,
+    };
+    if (isConfirmed) {
+      confirmed.push(card);
+    }
+  }
+  return { confirmed, next: { cards: nextCards } };
+}
+
+/** Updates persisted red-card sightings and returns the confirmed (non-transient) red cards. */
+export function recordRedCards(
+  red: readonly Card[],
+  nowMs: number,
+  at = RED_CARDS_STATE,
+  debounceMs = RED_CARD_DEBOUNCE_MS,
+  prune = true
+): Card[] {
+  const before = RedCardState.safeParse(readJson(at)).data ?? { cards: {} };
+  const { confirmed, next } = debouncedRedCards(
+    red,
+    before,
+    nowMs,
+    debounceMs,
+    prune
+  );
+  writeJson(at, next);
+  return confirmed;
+}
+
+/** Confirmed broken sources (red past `RED_CARD_DEBOUNCE_MS`) surfaced cleanly as in-app fix cards. */
+export const readBrokenSources = (at = RED_CARDS_STATE): BrokenSetup[] => {
+  const kept = RedCardState.safeParse(readJson(at)).data;
+  if (!kept) {
+    return [];
+  }
+  return Object.values(kept.cards)
+    .filter(
+      (c) =>
+        c.confirmed &&
+        c.group === "sources" &&
+        !ALREADY_IN_BROKEN_SETUP.has(c.id)
+    )
+    .map((c) => ({
+      line: c.headline || `${c.name} ${c.word}.`,
+      ref: `fix:broken/source/${c.id}`,
+      title: `${c.name} ${c.word}`,
+    }));
+};
+
 const STATE = join(LIFE_STATE_DIR, "watch", "broken-setup.json");
 
 export const readKeptBroken = (at: string = STATE): KeptBroken | undefined =>
@@ -196,7 +296,16 @@ export const writeKeptBroken = (kept: KeptBroken, at = STATE) =>
   writeJson(at, kept);
 
 /** What is broken now and past Life's own repair, for the fix asks: a signed-out network has its own, from its bridge. */
-export const readBroken = (at?: string): BrokenSetup[] =>
-  (readKeptBroken(at)?.problems ?? [])
+export const readBroken = (at?: string, redAt?: string): BrokenSetup[] => {
+  const setup = (readKeptBroken(at)?.problems ?? [])
     .filter((p) => p.isShown && !p.ref.startsWith(SIGNED_OUT))
     .map(({ line, ref, title }) => ({ line, ref, title }));
+  if (at !== undefined && redAt === undefined) {
+    return setup;
+  }
+  const hasGoogle = setup.some((p) => p.ref === "fix:broken/google");
+  const sources = readBrokenSources(redAt).filter(
+    (s) => !(hasGoogle && s.ref === "fix:broken/source/gmail")
+  );
+  return [...setup, ...sources];
+};

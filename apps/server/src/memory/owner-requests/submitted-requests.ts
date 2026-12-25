@@ -193,14 +193,47 @@ function settleCards(
   return { aheads, settled };
 }
 
+let keptSettledStored:
+  | {
+      at: number;
+      settled: SubmittedRequestForOwner[];
+      stamp: string;
+      stored: readonly Omit<SubmittedRequestForOwner, "state">[];
+      until: number;
+    }
+  | undefined;
+
 /** Settles an already-read snapshot (`readAll`) with full cross-card parity (`sendsAheadEndOf`, `ownReadOf`, `contestedOf`, `withSupersededOf`), leaving out his typed cards. */
 export function settleStoredRequests(
   stored: readonly Omit<SubmittedRequestForOwner, "state">[],
   now = clock()
 ): SubmittedRequestForOwner[] {
-  return settleCards([...stored], readMergedInto(), now).settled.filter(
-    (d) => !isOwnerComposedMessage(d)
-  );
+  const time = now.getTime();
+  const stamp = JSON.stringify([
+    readFileStamp(MATTER_LOG) ?? null,
+    readFileStamp(CORRECTIONS) ?? null,
+  ]);
+  if (
+    keptSettledStored !== undefined &&
+    keptSettledStored.stamp === stamp &&
+    time >= keptSettledStored.at &&
+    time < keptSettledStored.until &&
+    keptSettledStored.stored.length === stored.length &&
+    keptSettledStored.stored.every((d, i) => d === stored[i])
+  ) {
+    return keptSettledStored.settled;
+  }
+  const copy = [...stored];
+  const { aheads, settled: raw } = settleCards(copy, readMergedInto(), now);
+  const settled = raw.filter((d) => !isOwnerComposedMessage(d));
+  keptSettledStored = {
+    at: time,
+    settled,
+    stamp,
+    stored: copy,
+    until: questionsNextTransitionOf(copy, aheads, time),
+  };
+  return settled;
 }
 
 /** Hydrates and settles the closed cross-card neighborhood for `seedIds` from `index.sqlite`; `until`: its next clock boundary. */
