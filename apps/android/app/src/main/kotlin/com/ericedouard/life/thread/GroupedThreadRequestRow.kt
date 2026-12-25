@@ -205,7 +205,7 @@ internal fun GroupedThreadRequestRow(
                     api = app.store::api,
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
-                    onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
+                    onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                     onToast = app.toasts::say,
                     onSignInNetwork = { net ->
                         app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))

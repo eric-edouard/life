@@ -72,8 +72,9 @@ enum OutsideThread {
     case photos(picked: ([AskAttachment]) -> Void)
     /// The camera, for one photo.
     case camera(picked: (UIImage) -> Void)
-    /// His computer's screen and his hands on it, over everything (`ComputerScreenPage`).
-    case computerScreen
+    /// His computer's screen and his hands on it, over everything (`ComputerScreenPage`); opened for a card, framed on what
+    /// it asks him to do there.
+    case computerScreen(ComputerScreenPresentation? = nil)
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
     case file(FilePresentation)
     /// One private artifact preview, pushed from a `life:artifact:<id>/<rev>` link (`ArtifactPreviewPage`).
@@ -636,8 +637,15 @@ private struct ModalLevel: ViewModifier {
                 if let image { picked(image) }
             }
             .ignoresSafeArea()
-        case .computerScreen:
-            ComputerScreenPage(api: life.api) { door.closeModal(from: level) }
+        case .computerScreen(let presentation):
+            ComputerScreenPage(
+                api: life.api,
+                presentation: presentation,
+                answerRequest: { request, onState in
+                    await life.answer(request, for: life.pairedLife, delivery: .sendNow, settled: onState)
+                },
+                refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
+            ) { door.closeModal(from: level) }
         case .chatInfo(let target):
             ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):

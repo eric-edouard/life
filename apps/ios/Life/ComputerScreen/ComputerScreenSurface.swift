@@ -1,4 +1,5 @@
 import LifeTransport
+import LifeWire
 import SwiftUI
 import UIKit
 
@@ -8,11 +9,19 @@ struct ComputerScreenSurface: UIViewRepresentable {
     let picture: ComputerScreenPicture
     let hands: ComputerScreenHands
     let screen: ComputerScreen.Screen
+    let focus: ComputerScreenFocus
+    /// What the bars cover of it.
+    let bars: ComputerScreenFocusTransform.Bars
 
-    func makeUIView(context _: Context) -> ComputerScreenScroll { ComputerScreenScroll(picture: picture, hands: hands) }
+    func makeUIView(context _: Context) -> ComputerScreenScroll {
+        ComputerScreenScroll(picture: picture, hands: hands, focus: focus)
+    }
 
     func updateUIView(_ scroll: ComputerScreenScroll, context _: Context) {
-        scroll.size = CGSize(width: screen.width, height: screen.height)
+        let target = focus.target(on: screen)
+        scroll.shows = .init(
+            size: CGSize(width: screen.width, height: screen.height), target: target,
+            bars: target == nil ? .init() : bars)
         scroll.type(hands.isTyping)
     }
 }
@@ -20,16 +29,24 @@ struct ComputerScreenSurface: UIViewRepresentable {
 final class ComputerScreenScroll: UIScrollView, UIScrollViewDelegate {
     private let hands: ComputerScreenHands
     private let shown: TypedView
-    /// The picture's own size: it is fitted whole at zoom 1.
-    var size = CGSize.zero { didSet { if size != oldValue { refit() } } }
-    private var fittedIn = CGSize.zero
+    private let focus: ComputerScreenFocus
 
-    init(picture: ComputerScreenPicture, hands: ComputerScreenHands) {
-        self.hands = hands
+    struct Shows: Equatable {
+        /// The picture's own size: it is fitted whole at zoom 1.
+        var size = CGSize.zero
+        /// The part a card frames, until he moves away from it.
+        var target: RequestForOwner.Option.ComputerFocus?
+        var bars = ComputerScreenFocusTransform.Bars()
+    }
+    var shows = Shows() { didSet { if shows != oldValue { refit() } } }
+    private var fitted = (shows: Shows(), bounds: CGSize.zero)
+
+    init(picture: ComputerScreenPicture, hands: ComputerScreenHands, focus: ComputerScreenFocus) {
+        (self.hands, self.focus) = (hands, focus)
         shown = TypedView(picture: picture, hands: hands)
         super.init(frame: .zero)
         backgroundColor = .clear
-        (minimumZoomScale, maximumZoomScale) = (1, 6)
+        (minimumZoomScale, maximumZoomScale) = (1, 12)
         (showsVerticalScrollIndicator, showsHorizontalScrollIndicator) = (false, false)
         contentInsetAdjustmentBehavior = .never
         // Two fingers are the computer's scroll.
@@ -43,6 +60,9 @@ final class ComputerScreenScroll: UIScrollView, UIScrollViewDelegate {
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrolled))
         (scroll.minimumNumberOfTouches, scroll.maximumNumberOfTouches) = (2, 2)
         for each in [tap, secondary, hold, scroll] { shown.addGestureRecognizer(each) }
+        // A new surface opens on the card's part.
+        focus.isAway = false
+        focus.reframe = { [weak self] in self?.reframe() }
     }
 
     @available(*, unavailable) required init?(coder _: NSCoder) { fatalError("made in code") }
@@ -55,28 +75,86 @@ final class ComputerScreenScroll: UIScrollView, UIScrollViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if bounds.size != fittedIn { refit() }
+        if bounds.size != fitted.bounds { refit() }
         centre()
     }
 
     private func refit() {
+        let size = shows.size
         guard size.width > 0, size.height > 0, bounds.width > 0, bounds.height > 0 else { return }
-        fittedIn = bounds.size
+        // The keyboard or a turn of the phone keeps what he was looking at.
+        let isSamePicture = fitted.shows.size == size && fitted.shows.target == shows.target
+        let held = isSamePicture && zoomScale > minimumZoomScale ? (zoomScale, middle) : nil
+        fitted = (shows, bounds.size)
         zoomScale = 1
         let scale = min(bounds.width / size.width, bounds.height / size.height)
         shown.frame = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
         contentSize = shown.frame.size
         centre()
+        if let framing, !focus.isAway {
+            place(framing)
+        } else if let (zoom, middle) = held {
+            place(
+                .init(
+                    zoomScale: zoom, centre: middle, contentSize: shown.bounds.size, viewportSize: bounds.size,
+                    bars: shows.bars))
+        }
+    }
+
+    /// The middle of what he sees, in fractions of the picture, as it was last fitted.
+    private var middle: CGPoint {
+        let (bars, room) = (fitted.shows.bars, fitted.bounds)
+        return CGPoint(
+            x: (contentOffset.x + room.width / 2) / max(contentSize.width, 1),
+            y: (contentOffset.y + (room.height + bars.top - bars.bottom) / 2) / max(contentSize.height, 1))
+    }
+
+    /// Where the card's part sits; nil: none to frame.
+    private var framing: ComputerScreenFocusTransform? {
+        shows.target.map {
+            .init(
+                focus: $0, contentSize: shown.bounds.size, viewportSize: bounds.size, minZoom: minimumZoomScale,
+                maxZoom: maximumZoomScale, bars: shows.bars)
+        }
+    }
+
+    private func place(_ transform: ComputerScreenFocusTransform) {
+        zoomScale = transform.zoomScale
+        centre()
+        contentOffset = transform.contentOffset
+    }
+
+    private func reframe() {
+        guard let framing else { return }
+        focus.isAway = false
+        // A picture still gliding stops here.
+        setContentOffset(contentOffset, animated: false)
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            place(framing)
+            return
+        }
+        UIView.animate(springDuration: 0.35, bounce: 0) { self.place(framing) }
     }
 
     private func centre() {
-        let side = max(0, (bounds.width - contentSize.width) / 2)
-        let top = max(0, (bounds.height - contentSize.height) / 2)
-        contentInset = UIEdgeInsets(top: top, left: side, bottom: top, right: side)
+        let room = ComputerScreenFocusTransform.insets(
+            contentSize: contentSize, viewportSize: bounds.size, bars: shows.bars)
+        contentInset = UIEdgeInsets(top: room.top, left: room.side, bottom: room.bottom, right: room.side)
     }
 
     func viewForZooming(in _: UIScrollView) -> UIView? { shown }
-    func scrollViewDidZoom(_: UIScrollView) { centre() }
+    func scrollViewDidZoom(_: UIScrollView) {
+        centre()
+        noteAway()
+    }
+    func scrollViewDidScroll(_: UIScrollView) { noteAway() }
+
+    /// Only his fingers move him away, never a layout.
+    private func noteAway() {
+        guard isTracking || isDecelerating || isZooming, let framing else { return }
+        let isAway = !framing.isNear(zoomScale: zoomScale, contentOffset: contentOffset, viewportSize: bounds.size)
+        if isAway != focus.isAway { focus.isAway = isAway }
+    }
 
     /// Where a gesture is on the computer's screen, in fractions of it.
     private func place(_ gesture: UIGestureRecognizer) -> CGPoint {

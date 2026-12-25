@@ -75,7 +75,7 @@ import com.ericedouard.life.answers.isRedoing
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.RequestThreadItem
-import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.cards.PeopleRow
 import com.ericedouard.life.cards.PeopleWalkPage
@@ -418,7 +418,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                         app.toasts.say("Copied")
                                     },
                                     onHide = onDismiss,
-                                ) { app.pages.open(CardPage(card.ref)) }
+                                ) { app.pages.open(app.cardPage(card.ref)) }
                             }
                         }
                     }

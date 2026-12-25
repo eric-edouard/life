@@ -222,7 +222,7 @@ internal fun ComputerArea(app: App) {
         val isTop = app.pages.top.page == SettingsPathPage(SettingsPath.Area(SettingsArea.Computer))
         val isScreenOn = app.store.settingsModel.view?.setting(SettingsMap.SCREEN_ON_PHONE)?.value?.isOn == true
         if (rotatedSideways && isTop && state.power == ComputerState.Power.Awake && state.isLocked == false && isScreenOn) {
-            app.pages.open(ComputerScreenPage)
+            app.pages.open(ComputerScreenPage())
         }
     }
 
@@ -263,14 +263,14 @@ internal fun ComputerArea(app: App) {
             state = state,
             still = still.takeIf { canShowStill },
             onOpenScreen = if (state.power == ComputerState.Power.Awake) {
-                { app.pages.open(ComputerScreenPage) }
+                { app.pages.open(ComputerScreenPage()) }
             } else null,
         )
         ComputerUnlockControls(app, state)
         when (state.power) {
             ComputerState.Power.Awake -> {
                 Pill("See my computer", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
-                    app.pages.open(ComputerScreenPage)
+                    app.pages.open(ComputerScreenPage())
                 }
                 SleepNow(app)
                 ComputerLoadRow(app)

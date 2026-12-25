@@ -29,6 +29,7 @@ import com.ericedouard.life.thread.MainSessionLine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -218,6 +219,20 @@ class LifeWireTest {
         for (mark in listOf("signsIn", "showsComputer", "adds")) {
             val card = card("""[{"id":"go","label":"Go","$mark":true,"takes":null},{"id":"no","label":"No","takes":null}]""")
             assertEquals(mark, listOf("no"), card.oneTapOptions.map { it.id })
+        }
+    }
+
+    /** Where to look on his computer's screen: read as sent, absent on an option without it, and drawn only when it lies on the screen. */
+    @Test fun anOptionSaysWhereOnTheComputersScreenToLook() {
+        fun focus(json: String) = card("""[{"id":"see","label":"See my computer","showsComputer":true$json}]""").options.single().computerFocus
+        val focus = focus(""","computerFocus":{"x":0.25,"y":0.5,"width":0.1,"height":0.2}""")!!
+        assertEquals(RequestForOwner.Option.ComputerFocus(0.25, 0.5, 0.1, 0.2), focus)
+        assertTrue(focus.isValid)
+        assertNull(focus(""))
+        assertNull(focus(""","computerFocus":null"""))
+        for (off in listOf("0.95,0,0.1,1", "0,0.9,1,0.2", "0,0,0,1", "0,0,1,-1", "-0.1,0,0.5,0.5")) {
+            val (x, y, width, height) = off.split(",")
+            assertFalse(off, focus(""","computerFocus":{"x":$x,"y":$y,"width":$width,"height":$height}""")!!.isValid)
         }
     }
 

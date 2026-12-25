@@ -114,6 +114,10 @@ enum AID {
     static let computerScreenDisplays = "computerScreen.displays"
     static let computerScreenClipboard = "computerScreen.clipboard"
     static let computerScreenPaste = "computerScreen.paste"
+    static let computerScreenRefocus = "computerScreen.refocus"
+    static let computerScreenCard = "computerScreen.card"
+    static let computerScreenDone = "computerScreen.done"
+    static let computerScreenFailure = "computerScreen.failure"
 
     static let connectionAndSetup = "settings.connectionAndSetup"
 

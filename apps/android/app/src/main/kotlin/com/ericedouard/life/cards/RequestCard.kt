@@ -79,6 +79,7 @@ import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.signin.SignInPart
@@ -116,7 +117,7 @@ fun RequestCard(
     api: () -> LifeAPI? = { null },
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
-    onOpenComputerScreen: (() -> Unit)? = null,
+    onOpenComputerScreen: ((ComputerScreenLaunch) -> Unit)? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
     draftEdits: DraftEditStore? = null,
@@ -442,7 +443,7 @@ fun RequestCard(
                 text = showComputer.label,
                 primary = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null && signIn == null && admin == null,
                 modifier = Modifier.fillMaxWidth(),
-                onClick = onOpenComputerScreen,
+                onClick = { card.computerLaunch?.let(onOpenComputerScreen) },
             )
         }
         if (card.multiSelect) {

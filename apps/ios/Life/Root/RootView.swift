@@ -1090,7 +1090,7 @@ struct RootView: View {
         case .computerScreen:
             guard !showsDedicatedOnboarding else { return }
             // His hands are on the computer as it opens: a link from outside stops at the page with its button.
-            show(isInApp ? .computerScreen : .settings(.setting(SettingsArea.computer.rawValue)))
+            show(isInApp ? .computerScreen() : .settings(.setting(SettingsArea.computer.rawValue)))
         case .messaging:
             // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
             guard !showsDedicatedOnboarding else { return }
@@ -1250,6 +1250,12 @@ struct RootView: View {
             {
                 toThread()
                 door.openFix(of: request, zoom: .system)
+            } else if !showsDedicatedOnboarding, life.pairedLife != nil,
+                let held = life.holdNotifiedAsk(pushId: pushId, kept: card, origin: origin, client: client),
+                !cards.isWithdrawn(held.ref), !cards.isQueued(held.ref),
+                let screen = held.computerScreen(isOutOfReach: life.isOutOfReach)
+            {
+                door.replace(with: .computerScreen(screen))
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }
