@@ -437,14 +437,17 @@ class ThreadModel(
             if (!holds(api)) return null
             if (result.done) {
                 val outcome = result.outcome?.trim()?.ifEmpty { null } ?: "Stopped"
-                update(rowId) { entry ->
-                    entry.copy(
-                        handed = entry.handed.map { h ->
-                            if (h.kind == kind) h.copy(running = false, activity = "stopped", outcome = outcome, waiting = false, waitUntil = null)
-                            else h
-                        }
-                    )
+                fun List<Handed>.markStopped(): List<Handed> = map { h ->
+                    if (h.kind == kind) h.copy(running = false, activity = "stopped", outcome = outcome, waiting = false, waitUntil = null)
+                    else h
                 }
+                history = history.copy(
+                    entries = history.entries.map { entry ->
+                        if (entry.id == number) entry.copy(handed = entry.handed.markStopped()) else entry
+                    },
+                )
+                update(rowId) { entry -> entry.copy(handed = entry.handed.markStopped()) }
+                save()
                 null
             } else {
                 result.why ?: "Couldn't stop it."

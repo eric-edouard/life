@@ -2201,8 +2201,7 @@ public final class LifeThread {
             guard pairing == currentPairing else { return nil }
             if result.done {
                 let outcome = result.outcome ?? "Stopped"
-                update(id) { entry in
-                    guard var handed = entry.handed else { return }
+                func markStopped(_ handed: inout [ThreadWireEntry.Handed]) {
                     for i in handed.indices where handed[i].kind == kind {
                         handed[i].running = false
                         handed[i].activity = "stopped"
@@ -2210,6 +2209,13 @@ public final class LifeThread {
                         handed[i].waiting = nil
                         handed[i].waitUntil = nil
                     }
+                }
+                if let at = wire.firstIndex(where: { $0.id == number }) {
+                    markStopped(&wire[at].handed)
+                }
+                update(id) { entry in
+                    guard var handed = entry.handed else { return }
+                    markStopped(&handed)
                     entry.handed = handed
                 }
                 save()
