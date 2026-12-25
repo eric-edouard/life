@@ -29,7 +29,12 @@ import {
   nextWakeOf,
 } from "../contracts/wake-rule";
 import { queue } from "../store/agent-service-writes";
-import { advance, on, setup } from "../test-support/test-agent-service";
+import {
+  advance,
+  on,
+  seeding,
+  setup,
+} from "../test-support/test-agent-service";
 
 // His decisions of 7 Dec 2026 (refined 24 Dec 2026): the settle is 60 s by default, and "start work on this person's
 // messages immediately" is one instruction (`direct`) that wakes the agent at once on each of their messages and offers
@@ -108,10 +113,16 @@ it("direct-matter-interrupts: direct reads as offer and high impact without impl
   ).toBe(true);
 });
 
-it("direct-wakes-at-once: a direct person's message wakes its agent at once; others settle; stop puts the settle back", async () => {
+it("direct-skips-turn-gap-but-settles-bursts: a direct person's message skips the 10m turn gap while still settling bursts; stop puts the gap back", async () => {
   const { agentService, waiting } = setup();
   const id = await waiting();
-  advance(30 * 60_000);
+  // Mark the prior turn as an event turn so turnGapOf enforces the 10-minute EVENT_GAP_MS cooldown.
+  seeding(agentService.db).run(
+    "update turn set cause = 'event' where agent_id = ?",
+    [id]
+  );
+  // 2 minutes after the last turn ended: still inside the 10-minute EVENT_GAP_MS cooldown.
+  advance(2 * MIN);
   const s = on(agentService, id);
   queue(agentService.db, "message.received", [
     {
@@ -129,7 +140,8 @@ it("direct-wakes-at-once: a direct person's message wakes its agent at once; oth
     );
     return d && { cause: d.cause, in: d.at - clock().getTime(), rank: d.rank };
   };
-  expect(due()).toMatchObject({ in: DEFAULT_SETTLE_MS });
+  // Without direct, waits for the remaining 8 minutes of EVENT_GAP_MS.
+  expect(due()).toMatchObject({ cause: "event", in: 8 * MIN, rank: 2 });
   queue(agentService.db, "message.received", [
     {
       assignment: s.id,
@@ -137,15 +149,33 @@ it("direct-wakes-at-once: a direct person's message wakes its agent at once; oth
       payload: { chat: "Test Kit", person: "person:test-kit" },
     },
   ]);
-  expect(due()).toMatchObject({ in: DEFAULT_SETTLE_MS });
+  expect(due()).toMatchObject({ cause: "event", in: 8 * MIN, rank: 2 });
   const direct = appendOwnerInstruction({
     effect: "direct",
     said: "start answering Kit's messages directly",
     scope: "person:test-kit",
     text: "Handle Kit's messages directly.",
   });
-  // At once, as an event (never ranked as his answer).
-  expect(due()).toMatchObject({ cause: "event", in: 0, rank: 2 });
+  // Direct skips the 10m turn gap, but still settles for DEFAULT_SETTLE_MS (never ranked as his answer).
+  expect(due()).toMatchObject({
+    cause: "event",
+    in: DEFAULT_SETTLE_MS,
+    rank: 2,
+  });
+  // A second message 30s later coalesces the burst (pushes wake to 60s after the newest message).
+  advance(30_000);
+  queue(agentService.db, "message.received", [
+    {
+      assignment: s.id,
+      eventId: "whatsapp:k2",
+      payload: { chat: "Test Kit", person: "person:test-kit" },
+    },
+  ]);
+  expect(due()).toMatchObject({
+    cause: "event",
+    in: DEFAULT_SETTLE_MS,
+    rank: 2,
+  });
   // Amending keeps the control unless the amendment drops it (#3367): stopping is `effect: "none"`.
   appendOwnerInstruction({
     effect: "none",
@@ -154,7 +184,7 @@ it("direct-wakes-at-once: a direct person's message wakes its agent at once; oth
     scope: "person:test-kit",
     text: "Kit's messages wait like anyone's again.",
   });
-  expect(due()).toMatchObject({ in: DEFAULT_SETTLE_MS });
+  expect(due()).toMatchObject({ in: 8 * MIN - 30_000 });
 });
 
 it("direct-watch: a direct matter respects its own wait filters (no blind person expansion) and never closes by code", async () => {

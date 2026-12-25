@@ -309,7 +309,8 @@ const earliestDeadlineOf = (
 /**
  * When an assignment's next turn is due and why, from its own turns and events, or null while its turn runs: a failed
  * turn's retry; else the soonest of his answer (at once, or, its retries spent, the last retry's gap after the last
- * failure, and an event on someone or something he said to handle directly, `isDirect`), another event (`settleMs` after the newest, at most `EVENT_GAP_MS` or `settleMs` after the first, and `turnGap` after its last turn) and its
+ * failure), another event (`settleMs` after the newest, at most `EVENT_GAP_MS` or `settleMs` after the first, and
+ * `turnGap` after its last turn unless an event matches `isDirect`) and its
  * deadline; its retries spent, none of these before the last retry's gap after the last failure. Whether its agent's
  * session runs another turn is the clock's to check.
  */
@@ -335,7 +336,6 @@ export function nextWakeOf(
   }
   // His answer to its request, its lapse or its withdrawal, a card's contest (`draft.contested`, 10 minutes to act) and
   // his spoken ask, and the main session's question (its own cause): each wakes the agent at once.
-  // His answer first; an event on what he said to handle directly is at once too, as an event (`cause`, the wake policy).
   // Its retries spent (turns that never began drop nothing, so his answer or a matter's deadline event stays queued),
   // nothing wakes it before the last retry's gap after the last failure, never at once.
   const spent =
@@ -344,8 +344,7 @@ export function nextWakeOf(
       : 0;
   const floored = (w: { at: number; cause: WakeCause } | null) =>
     w === null ? null : { ...w, at: Math.max(w.at, spent) };
-  const answer =
-    events.find((e) => wakePolicyOf(e.name).isAtOnce) ?? events.find(isDirect);
+  const answer = events.find((e) => wakePolicyOf(e.name).isAtOnce);
   if (answer) {
     return {
       at: Math.max(at(answer.received_at), spent),
@@ -362,6 +361,7 @@ export function nextWakeOf(
   if (first === undefined) {
     return floored(deadline);
   }
+  const hasDirect = rest.some(isDirect);
   const newest = Math.max(...rest.map((e) => at(e.received_at)));
   const event = {
     at: Math.max(
@@ -369,7 +369,7 @@ export function nextWakeOf(
         newest + settleMs,
         at(first.received_at) + Math.max(EVENT_GAP_MS, settleMs)
       ),
-      last?.ended_at ? at(last.ended_at) + turnGap : 0
+      !hasDirect && last?.ended_at ? at(last.ended_at) + turnGap : 0
     ),
     cause: "event" as const,
   };
