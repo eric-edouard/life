@@ -92,7 +92,9 @@ struct ScrollEdgePocket: UIViewRepresentable {
         }
 
         func attachIfNeeded() {
-            guard interaction.scrollView == nil, let root = window else { return }
+            if let existing = interaction.scrollView, existing.window != nil { return }
+            interaction.scrollView = nil
+            guard let root = window else { return }
             var ancestor: UIView? = superview
             while let current = ancestor, current !== root {
                 if let scroll = Self.findVerticalScrollView(in: current, excluding: self) {
@@ -107,8 +109,9 @@ struct ScrollEdgePocket: UIViewRepresentable {
                     interaction.scrollView = scroll
                     return
                 }
-                // Never escape above the tab's own NavigationStack / hosting container into UIPageViewController.
-                if current.next is UINavigationController { return }
+                // Stop at this page's own UIViewController root so we never walk into UINavigationTransitionView
+                // or attach to an outgoing screen's scroll view during a push transition.
+                if current.next is UIViewController { return }
                 ancestor = current.superview
             }
         }

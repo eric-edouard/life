@@ -88,13 +88,7 @@ private struct PagerController<Life: View, Messaging: View>: UIViewControllerRep
         coord.pagerScrollView?.isScrollEnabled = isSwipeEnabled
 
         if coord.displayed != selection, !coord.isTransitioning {
-            let direction: UIPageViewController.NavigationDirection = selection == .messaging ? .forward : .reverse
-            let target = coord.controller(for: selection)
-            coord.displayed = selection
-            coord.isTransitioning = true
-            pager.setViewControllers([target], direction: direction, animated: true) { _ in
-                coord.isTransitioning = false
-            }
+            coord.transition(pager, to: selection, animated: true)
         }
     }
 
@@ -124,6 +118,23 @@ private struct PagerController<Life: View, Messaging: View>: UIViewControllerRep
             if controller === lifeController { return .life }
             if controller === messagingController { return .messaging }
             return nil
+        }
+
+        func transition(_ pager: UIPageViewController, to targetTab: AppTab, animated: Bool) {
+            let direction: UIPageViewController.NavigationDirection = targetTab == .messaging ? .forward : .reverse
+            let target = controller(for: targetTab)
+            isTransitioning = true
+            pager.setViewControllers([target], direction: direction, animated: animated) { [weak self, weak pager] _ in
+                guard let self, let pager else { return }
+                self.isTransitioning = false
+                if let current = pager.viewControllers?.first, let shown = self.tab(for: current) {
+                    self.displayed = shown
+                }
+                let desired = self.selection.wrappedValue
+                if self.displayed != desired {
+                    self.transition(pager, to: desired, animated: false)
+                }
+            }
         }
 
         func tuneScrollView(in pager: UIPageViewController) {
@@ -169,11 +180,15 @@ private struct PagerController<Life: View, Messaging: View>: UIViewControllerRep
             transitionCompleted completed: Bool
         ) {
             isTransitioning = false
-            guard completed, let current = pageViewController.viewControllers?.first, let next = tab(for: current)
-            else { return }
-            displayed = next
-            if selection.wrappedValue != next {
-                selection.wrappedValue = next
+            if let current = pageViewController.viewControllers?.first, let shown = tab(for: current) {
+                displayed = shown
+            }
+            if completed {
+                if selection.wrappedValue != displayed {
+                    selection.wrappedValue = displayed
+                }
+            } else if displayed != selection.wrappedValue {
+                transition(pageViewController, to: selection.wrappedValue, animated: false)
             }
         }
     }

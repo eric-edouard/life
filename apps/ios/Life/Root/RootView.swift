@@ -113,7 +113,7 @@ struct RootView: View {
                         TabPager(isSwipeEnabled: swipesBetweenTabs, selection: tabSelection) {
                             lifeTab
                         } messaging: {
-                            MessagingTab()
+                            MessagingTab(settingsCenterY: $settingsCenterY)
                         }
                     } else {
                         TabView(selection: tabSelection) {
@@ -128,7 +128,7 @@ struct RootView: View {
                             }
                             .accessibilityIdentifier(AID.lifeTab)
                             Tab(value: AppTab.messaging) {
-                                MessagingTab()
+                                MessagingTab(settingsCenterY: $settingsCenterY)
                                     .toolbarVisibility(systemTabBar, for: .tabBar)
                             } label: {
                                 let isOn: Bool = door.selectedTab == .messaging
@@ -497,6 +497,9 @@ struct RootView: View {
             }
             .onChange(of: sideBar) { _, rail in
                 if rail != nil { settingsCenterY = nil }
+            }
+            .onChange(of: sizeClass) { _, _ in
+                settingsCenterY = nil
             }
     }
 

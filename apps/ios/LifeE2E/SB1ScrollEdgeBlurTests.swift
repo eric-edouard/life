@@ -13,9 +13,9 @@ import XCTest
 
     private static func setHingeAngle(_ angle: CGFloat) { deviceHinge()?.setValue(angle, forKey: "angle") }
 
-    internal func testScrollEdgeBlurAndChatHeaderOnCurrentDevice() {
+    internal func testScrollEdgeBlurAndChatHeaderOnCurrentDevice() throws {
         launch("SB1", extraArguments: ["-appearance", "Dark"])
-        assertScreensAndHeaders(expectTopRowChatHeader: false)
+        try assertScreensAndHeaders(expectTopRowChatHeader: false)
     }
 
     internal func testDuoUnfoldedPortraitChatHeaderAndPillStayAtTopRow() throws {
@@ -27,21 +27,27 @@ import XCTest
         Self.setHingeAngle(.pi)
         XCUIDevice.shared.orientation = .portrait
         launch("SB1", extraArguments: ["-appearance", "Dark"])
-        assertScreensAndHeaders(expectTopRowChatHeader: true)
+        try assertScreensAndHeaders(expectTopRowChatHeader: true)
     }
 
-    private func assertScreensAndHeaders(expectTopRowChatHeader: Bool) {
+    private func assertScreensAndHeaders(expectTopRowChatHeader: Bool) throws {
         appears(field, "the thread")
         Thread.sleep(forTimeInterval: Self.settleDelay)
 
         let gear = app.buttons["thread.settings"].firstMatch
-        let gearMidY = gear.exists ? gear.frame.midY : nil
         let pill = app.buttons[AID.sessionPill].firstMatch
-        if expectTopRowChatHeader, let gearMidY, pill.exists {
+        let gearMidY: CGFloat?
+        if expectTopRowChatHeader {
+            appears(gear, "Settings")
+            appears(pill, "session pill")
+            let measuredGearMidY = gear.frame.midY
+            gearMidY = measuredGearMidY
             // Unfolded Duo portrait: the model pill stays vertically centered with the top-row buttons.
             XCTAssertEqual(
-                pill.frame.midY, gearMidY, accuracy: 2,
+                pill.frame.midY, measuredGearMidY, accuracy: 2,
                 "MainSessionPill not vertically centered with top buttons on Duo unfolded portrait")
+        } else {
+            gearMidY = nil
         }
 
         let messagingTab = element(AID.messagingTab)
@@ -58,10 +64,11 @@ import XCTest
         appears(chatPage, "Chat page")
         let backButton = app.buttons["Back"].firstMatch
         appears(backButton, "Chat Back button")
-        if expectTopRowChatHeader, let gearMidY {
+        if expectTopRowChatHeader {
+            let expectedMidY = try XCTUnwrap(gearMidY, "Expected native top-bar gear midY on Duo unfolded portrait")
             // Unfolded Duo portrait: ChatPage header aligns vertically with the native UINavigationBar buttons.
             XCTAssertEqual(
-                backButton.frame.midY, gearMidY, accuracy: 2,
+                backButton.frame.midY, expectedMidY, accuracy: 2,
                 "ChatPage header not vertically aligned with native top-bar buttons on Duo unfolded portrait")
         }
     }

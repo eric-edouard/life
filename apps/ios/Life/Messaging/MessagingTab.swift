@@ -8,6 +8,7 @@ import TipKit
 /// The Messaging tab: its own `NavigationStack` on the door's `messagingPath`, his chat list at its root under the
 /// networks' filters.
 struct MessagingTab: View {
+    var settingsCenterY: Binding<CGFloat?>? = nil
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.areCompactTabsShown) private var showsTabs
     @Environment(LifeStore.self) private var life
@@ -30,7 +31,7 @@ struct MessagingTab: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarTitleDisplayMode(.inline)
                 .stationaryNavigationBar()
-                .modifier(PhoneControls(scope: "messaging"))
+                .modifier(PhoneControls(scope: "messaging", centerY: settingsCenterY))
                 .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom(under: AppTab.messaging.rawValue) }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                     let destination = OverlayPage(door: door, page: page)
