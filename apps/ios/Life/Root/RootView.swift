@@ -518,11 +518,16 @@ struct RootView: View {
         PageRouter(path: Bindable(door).lifePath) {
             ZStack(alignment: .bottom) {
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown, topRoom: roomUnderPill)
+                    .safeAreaPadding(.bottom, isTypingSecret ? 0 : Metrics.Chat.rowFace + Metrics.Spacing.l)
                     .id(parties.generation.current)
                     .toastsUnderHeader()
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
-                ScrollToBottomButton()
+                VStack(spacing: Metrics.Spacing.zero) {
+                    ScrollToBottomButton()
+                    interactiveBottomBar()
+                }
+                .keyboardLiftPadding(hasBottomTabs: door.lifePath.isEmpty && !isFocusedWithoutKeyboard)
             }
             .background {
                 Palette.bg.ignoresSafeArea()
@@ -692,18 +697,29 @@ struct RootView: View {
     /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Behind both,
     /// content softens in the scroll's own edge, as on a chat page (owner, 17 and 23 Dec 2026). The floating scroll-to-bottom button lives in
     /// `lifeStack`'s `ZStack(alignment: .bottom)` so it stays inside hit-testable bounds without ever changing
-    /// `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
+    /// Static resting bottom safe-area pocket on the root thread (so `.soft` edge blur and bottom scrim stay
+    /// intact while the interactive composer + `ScrollToBottomButton` track the keyboard in the sibling `ZStack`), and
+    /// the full bar on pushed Life pages.
     private func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
         let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
-            if !isTypingSecret { AgentWorkPillSlot(under: page?.what, isAsking: isAsking) }
-            // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            if hasComposer { askField }
+            if let page {
+                if !isTypingSecret { AgentWorkPillSlot(under: page.what, isAsking: isAsking) }
+                if hasComposer { askField }
+            }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
-        .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
-        .keyboardLiftOffset(hasBottomTabs: page == nil && door.lifePath.isEmpty && !isFocusedWithoutKeyboard)
+        .padding(.top, page != nil && hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
+        .keyboardLiftPadding(hasBottomTabs: false, isActive: page != nil)
+    }
+
+    private func interactiveBottomBar() -> some View {
+        let hasComposer = !isTypingSecret
+        return VStack(spacing: Metrics.Spacing.zero) {
+            if !isTypingSecret { AgentWorkPillSlot(under: nil, isAsking: isAsking) }
+            if hasComposer { askField }
+        }
     }
 
     private func askRef(of page: OutsideThread, fallbackAskPages: [UUID] = []) -> String? {

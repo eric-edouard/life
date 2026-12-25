@@ -19,19 +19,28 @@ struct DictationKeys: View {
     var network: ComposerNetwork?
     /// Long-press Queue action while the main session is working (default tap steers).
     var onQueue: (() -> Void)?
+    /// Optional clear/trash action shown when text is non-empty and not dictating.
+    var clear: (() -> Void)?
 
     @Namespace private var glassMorph
 
     var body: some View {
-        // Keep enough separation between Mic and Send/Stop so tapping dictation never hits Send or Stop.
+        // Keep enough separation between Trash, Mic, and Send/Stop so tapping dictation never hits another action.
         let gap: CGFloat = isCard ? Metrics.Spacing.s : Metrics.Spacing.s
         if isCard {
             let slot = sparkle != nil ? Metrics.tapTarget : Metrics.Dictation.cardDiscMin
             let hasStop = stop != nil && dictation.phase == .rest
             let showsSparkle = sparkle?.isShown == true && !hasStop && !showsSend
             let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend)
+            let showsClear = clear != nil && !isActiveDictation && dictation.phase == .rest
             GlassEffectContainer(spacing: gap) {
                 HStack(spacing: gap) {
+                    if showsClear, let clear {
+                        ClearKey(clear: clear)
+                            .frame(width: slot, height: Metrics.tapTarget)
+                            .glassEffectID("clear", in: glassMorph)
+                            .transition(.scale(scale: 0.72).combined(with: .opacity))
+                    }
                     DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: true)
                         .frame(width: slot, height: Metrics.tapTarget)
                         .glassEffectID("mic", in: glassMorph)
@@ -60,6 +69,7 @@ struct DictationKeys: View {
                 }
             }
             .motion(Motion.keyboard, value: showsTrailing)
+            .motion(Motion.standard, value: showsClear)
             .motion(Motion.standard, value: hasStop)
             .motion(Motion.standard, value: showsSparkle)
         } else {
@@ -96,6 +106,24 @@ extension View {
         allowsHitTesting(isShown)
             .accessibilityHidden(!isShown)
             .animation(Motion.standard) { $0.opacity(isShown ? 1 : 0) }
+    }
+}
+
+/// Clears the composer's current text in one tap, matching Mic and Send's Liquid Glass circle and spacing.
+private struct ClearKey: View {
+    let clear: () -> Void
+
+    var body: some View {
+        Button(action: clear) {
+            Glyph(.trash, size: 17)
+                .foregroundStyle(Palette.muted)
+                .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                .glassEffect(Glass.bar.interactive(), in: .circle)
+                .frame(width: Metrics.Dictation.cardDiscMin, height: Metrics.tapTarget)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Clear text")
     }
 }
 
