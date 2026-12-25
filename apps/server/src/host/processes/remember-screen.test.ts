@@ -61,6 +61,7 @@ const LEAVES = `process.stdin.on("end", () => process.exit(0)).resume();`;
 
 afterEach(() => {
   rmSync(starts, { force: true });
+  rmSync(join(LIFE_STATE_DIR, "jobs", "screen-words.json"), { force: true });
   setSettings({ screen: null });
 });
 
@@ -345,7 +346,7 @@ test("screen-words-pauses-during-stream: live screen stream pauses OCR and resum
       expect(isScreenStreamActive(streamLockPath)).toBe(false);
 
       // Once the stream ends, OCR resumes cleanly on the next tick without waiting RESTART_MS.
-      await until(() => started().length >= 2);
+      await until(() => started().length >= 2 && kept.length >= 2);
       expect(statusOf()?.lastError).toBeUndefined();
     }
   );
