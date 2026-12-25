@@ -217,12 +217,28 @@ public struct PersonNow: Decodable, Sendable, Equatable {
             public init(from decoder: any Decoder) throws {
                 let container = try decoder.singleValueContainer()
                 let text = try container.decode(String.self)
+                guard let day = Self(isoDay: text) else {
+                    throw DecodingError.dataCorruptedError(in: container, debugDescription: "not a day: \(text)")
+                }
+                self = day
+            }
+
+            public init?(isoDay text: String) {
                 let parts = text.split(separator: "-").compactMap { Int($0) }
                 guard parts.count == 3,
                     let noon = Self.calendar.date(
                         from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
-                else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "not a day: \(text)") }
+                else { return nil }
                 self.noon = noon
+            }
+
+            public init(date: Date, timeZone: TimeZone = .current) {
+                var local = Calendar(identifier: .gregorian)
+                local.timeZone = timeZone
+                let comps = local.dateComponents([.year, .month, .day], from: date)
+                self.noon =
+                    Self.calendar.date(
+                        from: DateComponents(year: comps.year, month: comps.month, day: comps.day, hour: 12)) ?? date
             }
 
             private static let calendar: Calendar = {

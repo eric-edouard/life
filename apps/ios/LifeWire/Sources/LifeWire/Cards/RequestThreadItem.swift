@@ -84,6 +84,22 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
 
     public var id: String { ref }
 
+    /// The matter a request belongs to, for the quiet row under its answers.
+    public struct MatterLink: Equatable, Sendable {
+        public let id: String
+        public let name: String
+
+        public init(id: String, name: String) { (self.id, self.name) = (id, name) }
+    }
+
+    /// The matter this request belongs to, whatever its state (open, queued, settled, draft).
+    public func matterLink(keptRequest: RequestForOwner? = nil, fallbackName: String = "Matter") -> MatterLink? {
+        let source = requestForOwner ?? asked ?? keptRequest
+        guard let id = source?.matterID else { return nil }
+        let raw = source?.shownMatter?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return MatterLink(id: id, name: raw.isEmpty ? fallbackName : raw)
+    }
+
     private enum CodingKeys: String, CodingKey { case ref, at, state, later, requestForOwner, isOpen }
     private struct PushIDOnly: Decodable { let pushId: String? }
 

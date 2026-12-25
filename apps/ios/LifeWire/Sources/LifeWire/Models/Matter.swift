@@ -128,9 +128,36 @@ public struct SituationPart: Decodable, Sendable, Equatable {
 
 /// `read_matter`: a matter in full.
 public struct Matter: Decodable, Sendable, Equatable {
+    /// Life's one-glance reading of a matter (`matterBriefing`): a headline and any open pieces not covered by a request.
+    public struct Briefing: Decodable, Sendable, Equatable {
+        public struct Part: Decodable, Sendable, Equatable {
+            public let title: String
+            public let text: String
+            public let date: PersonNow.Top.Day?
+
+            public init(title: String, text: String, date: PersonNow.Top.Day? = nil) {
+                (self.title, self.text, self.date) = (title, text, date)
+            }
+
+            /// VoiceOver label: the day (when present) with the title and text.
+            public func spoken(locale: Locale = .current) -> String {
+                [date?.spoken(locale: locale), title, text.isEmpty ? nil : text]
+                    .compactMap(\.self)
+                    .joined(separator: ". ")
+            }
+        }
+
+        public let headline: String?
+        public let parts: [Part]
+
+        public init(headline: String? = nil, parts: [Part] = []) {
+            (self.headline, self.parts) = (headline, parts)
+        }
+    }
+
     public let row: MatterRow
-    /// Life's reading of what it is and where it stands; empty until the night writes it.
-    public let situation: [SituationPart]
+    /// Life's one-glance reading of where the matter stands and its open pieces; nil when absent or unreadable.
+    public let matterBriefing: Briefing?
     public let steps: [MatterStep]
     public let agents: [RegisteredAgent]
     /// Every open request for the owner about this matter (`requestsOnMatterOf`, `memory/needs-owner/owner-request-model.ts`).
@@ -157,6 +184,104 @@ public struct Matter: Decodable, Sendable, Equatable {
 
     /// Active visual briefing, suppressed once the matter is closed.
     public var activeVisual: LifeBlock.Visual? { lifecycle == .closed ? nil : visual }
+
+    /// Trimmed non-empty briefing headline while the matter is open; nil when absent or closed.
+    public var activeBriefingHeadline: String? {
+        guard lifecycle != .closed,
+            let raw = matterBriefing?.headline?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty
+        else { return nil }
+        return raw
+    }
+
+    /// The large display headline on the matter page: the briefing headline if present, else the matter's own name.
+    public var pageHeadline: String { activeBriefingHeadline ?? row.name }
+
+    /// Whether the stored name sits quietly above the headline (true only when a separate briefing headline exists).
+    public var showsQuietName: Bool { activeBriefingHeadline != nil }
+
+    /// Open pieces not covered by a request; empty once closed.
+    public var briefingParts: [Briefing.Part] {
+        lifecycle == .closed ? [] : (matterBriefing?.parts ?? [])
+    }
+
+    /// Quiet status line under the headline, absent when nothing needs saying.
+    public func quietLine(
+        isHiddenInLife: Bool = false,
+        isSaving: Bool = false,
+        failureReason: String? = nil,
+        locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> (text: String, isFailure: Bool)? {
+        if let reason = failureReason?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty {
+            return (reason, true)
+        }
+        if isSaving { return ("Saving…", false) }
+        var parts: [String] = []
+        if lifecycle == .closed {
+            if let closed {
+                let ended = closed.ending == .dropped ? "Dropped" : "Done"
+                let day = closed.at.formatted(
+                    Date.FormatStyle(
+                        locale: locale, calendar: Calendar(identifier: .gregorian), timeZone: timeZone
+                    ).day().month(.wide))
+                parts.append("\(ended) · \(day)")
+            } else {
+                parts.append("Done")
+            }
+        } else {
+            if lifecycle == .closing { parts.append("Life thinks this is done") }
+            if control == .owner { parts.append("You’re handling this") }
+        }
+        if isHiddenInLife { parts.append("Hidden in Life") }
+        guard !parts.isEmpty else { return nil }
+        return (parts.joined(separator: " · "), false)
+    }
+
+    /// All words shown on the matter page itself (excluding requests and History), for verifying no agent machinery leaks.
+    public func pageWords(
+        isHiddenInLife: Bool = false,
+        locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> [String] {
+        var words: [String] = []
+        if showsQuietName { words.append(row.name) }
+        words.append(pageHeadline)
+        if let quiet = quietLine(isHiddenInLife: isHiddenInLife, locale: locale, timeZone: timeZone)?.text {
+            words.append(quiet)
+        }
+        for part in briefingParts {
+            words.append(part.title)
+            if !part.text.isEmpty { words.append(part.text) }
+        }
+        return words
+    }
+
+    /// A worker's safe display label for History: its user-facing name or "Worker", never its prompt title, branch, runtime or id.
+    public var workerDisplayName: String? {
+        guard let worker else { return nil }
+        let name = worker.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "Worker" : name
+    }
+
+    /// A worker's safe status line for History.
+    public var workerStatusLine: String? {
+        guard worker != nil else { return nil }
+        if control == .owner { return "Paused while you’re handling it" }
+        switch work.lease {
+        case .running: return "Working now"
+        case .parked: return "Stopped"
+        case .idle, .unknown: return "Between turns"
+        }
+    }
+
+    /// Safe external http/https link for the worker, if any.
+    public var workerExternalURL: URL? {
+        guard let raw = worker?.link, let url = URL(string: raw),
+            let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https"
+        else { return nil }
+        return url
+    }
 
     /// One of his messages on it: `redraft` is a change he asked of its draft.
     public struct Told: Decodable, Sendable, Equatable {
@@ -276,14 +401,14 @@ public struct Matter: Decodable, Sendable, Equatable {
     public var worker: RegisteredAgent? { work.agent.flatMap { id in agents.first { $0.id == id } } }
 
     private enum Key: String, CodingKey {
-        case situation, steps, agents, requestsForOwner, told, lifecycle, closed, control, watch, work
+        case matterBriefing, steps, agents, requestsForOwner, told, lifecycle, closed, control, watch, work
         case deadline, sources, unknowns, visual
     }
 
     public init(from decoder: any Decoder) throws {
         row = try MatterRow(from: decoder)
         let container = try decoder.container(keyedBy: Key.self)
-        situation = try container.decodeIfPresent([SituationPart].self, forKey: .situation) ?? []
+        matterBriefing = try container.decodeIfPresent(PersonNow.Extra<Briefing>.self, forKey: .matterBriefing)?.value
         steps = try container.decode([MatterStep].self, forKey: .steps)
         agents = try container.decode([RegisteredAgent].self, forKey: .agents)
         requestsForOwner = try container.decode([RequestForOwner].self, forKey: .requestsForOwner)
