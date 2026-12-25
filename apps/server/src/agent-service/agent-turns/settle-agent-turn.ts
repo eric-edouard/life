@@ -530,10 +530,16 @@ async function tryRemind(
       session: decision.session,
       turnId: t.id,
     });
+    const nudgeText =
+      decision.agent.role === "reminders"
+        ? SETTLE_REMINDER
+        : decision.agent.role === "peers"
+          ? "Call `reply_to_peer` once to answer this peer ask (or pass `askOwner: true` to ask the owner)."
+          : REMINDER;
     const run = await decision.runtime.send(
       sessionAgent,
       decision.session,
-      decision.agent.role === "reminders" ? SETTLE_REMINDER : REMINDER
+      nudgeText
     );
     // Another finalizer (e.g. move fencing) may have closed the turn while `runtime.send` was awaiting.
     const after = turnOf(db, t.id);

@@ -1,5 +1,3 @@
-import type { Database } from "bun:sqlite";
-
 import { PEER_ASK_EVENT } from "../agent-service-reads/wake-policy";
 import { clock } from "../core/clock";
 import { log } from "../core/log";
@@ -24,12 +22,11 @@ import {
 } from "./store/thread-writes";
 
 // Drains `SECRET_DIRS.peers/inbox.jsonl` and pending `ask_first` approval cards on the agent service tick:
-// - Approved cards dispatch the exact redacted text via `POST /peer/send` in code (no second LLM turn).
+// - Approved cards dispatch the exact redacted text once via `POST /peer/send` in code (no second LLM turn, no blind
+//   retries on failure/timeout — surfaces delivery failure to the owner's thread).
 // - Inbound `reply` items land in the owner's thread (`insertLateReplyEntry` when `followsEntryId` is live, else
 //   `insertToldNowEntry` keyed by `peer_reply:<exchangeId>`) framed as untrusted peer data.
 // - Inbound `ask` items open an assignment on the reserved `"peers"` agent (pinned to `"reads"` power).
-
-export { PEER_ASK_EVENT };
 
 const PEER_AGENT_BRIEF = [
   "You handle incoming questions from a paired peer's Life on behalf of the owner.",
@@ -38,40 +35,12 @@ const PEER_AGENT_BRIEF = [
   "Call `reply_to_peer` once with your concise answer (pass `askOwner: true` if you are unsure or the question crosses the owner's boundary).",
 ].join(" ");
 
-export interface BoundPeerAsk {
-  exchangeId: string;
-  peerId: string;
-}
-
-/** Reads the `(peerId, exchangeId)` bound to `"peers"` assignment `assignmentId` from its queued `peer.ask` event. */
-export function boundPeerAskOf(
-  db: Database,
-  assignmentId: string
-): BoundPeerAsk | undefined {
-  const row = db
-    .query<{ payload: string }, [string, string]>(
-      "select payload from event where assignment_id = ?1 and name = ?2 order by rowid asc limit 1"
-    )
-    .get(assignmentId, PEER_ASK_EVENT);
-  if (!row) {
-    return undefined;
-  }
-  try {
-    const parsed = JSON.parse(row.payload) as Record<string, unknown>;
-    if (
-      typeof parsed.peerId === "string" &&
-      typeof parsed.exchangeId === "string"
-    ) {
-      return { exchangeId: parsed.exchangeId, peerId: parsed.peerId };
-    }
-  } catch {
-    // Malformed payload.
-  }
-  return undefined;
-}
-
 export interface PeerInboxDeps {
-  readCards?: typeof readSubmittedRequestsByIds;
+  readCards?: (ids: readonly string[]) => readonly {
+    answer?: { options: readonly string[] };
+    id: string;
+    state: string;
+  }[];
   sendPeer?: typeof callGatewayPeerSend;
   stateDir?: string;
 }
@@ -92,7 +61,7 @@ export async function drainPeerInbox(
   let repliesDelivered = 0;
   let asksQueued = 0;
 
-  // 1. Dispatch owner-approved `ask_first` / escalated peer-reply cards directly in code.
+  // 1. Dispatch owner-approved `ask_first` / escalated peer-reply cards once in code (never blind-retry).
   const pendingCards = pendingPeerApprovalCards(dir);
   if (pendingCards.length > 0) {
     const cardsById = new Map(
@@ -104,10 +73,10 @@ export async function drainPeerInbox(
         continue;
       }
       const nowIso = clock().toISOString();
-      if (
+      const approved =
         card.state === "answered" &&
-        card.answer?.options.includes(pending.approveOptionId)
-      ) {
+        card.answer?.options.includes(pending.approveOptionId) === true;
+      if (approved) {
         if (peerStatusOf(pending.peerId, dir) !== "active") {
           appendPeerExchange(
             {
@@ -143,6 +112,25 @@ export async function drainPeerInbox(
           );
           cardsDispatched++;
         } else {
+          // Settle on first attempt (Life send-once invariant): never stall the tick or retry blindly after timeout.
+          const peerName =
+            readPeerState(dir).peers[pending.peerId]?.name ?? "peer";
+          appendPeerExchange(
+            {
+              at: nowIso,
+              exchangeId: pending.exchangeId,
+              kind: "declined",
+              peerId: pending.peerId,
+              reason: `send_failed: ${sent.error}`,
+            },
+            dir
+          );
+          insertToldNowEntry(agentService.db, {
+            answer: `Could not deliver your approved reply to ${peerName}'s Life (${sent.error}).`,
+            at: nowIso,
+            key: `peer_send_failed:${pending.exchangeId}`,
+            refs: [],
+          });
           log("run.error", {
             error: sent.error,
             step: "peer.card_send_failed",
@@ -203,7 +191,7 @@ export async function drainPeerInbox(
 
     // Inbound `ask`: skip if peer was paused/unpaired since enqueueing.
     const peer = readPeerState(dir).peers[item.peerId];
-    if (!peer || peer.paused) {
+    if (!peer || peer.paused === true) {
       acked.push(item.id);
       continue;
     }

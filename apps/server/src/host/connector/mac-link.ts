@@ -83,29 +83,61 @@ export async function macLinkAddress(): Promise<MacLinkAddress> {
 
 const keyBytes = () => [...Buffer.from(secretIn("macLinkKey"), "hex")];
 
-/** Starts the Mac link once the Mac's key exists (the first `pair --link` makes it); it ends with the process. */
+let bound: Promise<IrohEndpoint> | undefined;
+let startedLoop = false;
+let keyPollTimer: ReturnType<typeof setInterval> | undefined;
+/** The bound endpoint's relay watch (`bindMacLink`). */
+let relayWatch: WatchHandle | undefined;
+
+/** Starts the single Mac link loop once, returning the initial/current bind promise. Idempotent across callers. */
+function launchMacLinkLoop(): Promise<IrohEndpoint> {
+  if (bound) {
+    return bound;
+  }
+  if (keyPollTimer !== undefined) {
+    clearInterval(keyPollTimer);
+    keyPollTimer = undefined;
+  }
+  let resolveInitial!: (p: Promise<IrohEndpoint>) => void;
+  let rejectInitial!: (e: unknown) => void;
+  const initial = new Promise<IrohEndpoint>((resolve, reject) => {
+    resolveInitial = (p) => {
+      void p.then(resolve, reject);
+    };
+    rejectInitial = reject;
+  });
+  bound = initial;
+  if (!startedLoop) {
+    startedLoop = true;
+    startMacLink(resolveInitial).catch((error: unknown) => {
+      rejectInitial(error);
+      log("run.error", { ...errorOf(error), step: "mac-link.start" });
+    });
+  }
+  return bound;
+}
+
+/** Starts the Mac link once the Mac's key exists (the first `pair --link` or peer pair makes it); it ends with the process. */
 export function startMacLinkOnceKeyed() {
   const started = () => {
+    if (startedLoop || bound !== undefined) {
+      return true;
+    }
     if (!existsSync(SECRETS.macLinkKey)) {
       return false;
     }
-    startMacLink().catch((error: unknown) =>
-      log("run.error", { ...errorOf(error), step: "mac-link.start" })
-    );
+    void launchMacLinkLoop();
     return true;
   };
   if (!started()) {
-    const timer = setInterval(
-      () => started() && clearInterval(timer),
-      KEY_EVERY
-    );
+    keyPollTimer = setInterval(() => {
+      if (started() && keyPollTimer !== undefined) {
+        clearInterval(keyPollTimer);
+        keyPollTimer = undefined;
+      }
+    }, KEY_EVERY);
   }
 }
-
-let bound: Promise<IrohEndpoint> | undefined;
-let startedLoop = false;
-/** The bound endpoint's relay watch (`bindMacLink`). */
-let relayWatch: WatchHandle | undefined;
 
 /** The Mac link's endpoint, once it is bound (`startMacLinkOnceKeyed` or `ensureMacLinkStarted`). */
 export function macLinkEndpoint(): Promise<IrohEndpoint> {
@@ -117,29 +149,15 @@ export function macLinkEndpoint(): Promise<IrohEndpoint> {
 
 /** Ensures the Mac link is keyed and bound immediately (e.g. for peer pairing before a phone is paired). */
 export function ensureMacLinkStarted(): Promise<IrohEndpoint> {
-  if (bound) {
-    return bound;
+  if (!existsSync(SECRETS.macLinkKey)) {
+    keyBytes();
   }
-  // Mint the Mac link key if absent so `bindMacLink` can bind immediately.
-  keyBytes();
-  let resolveInitial!: (p: Promise<IrohEndpoint>) => void;
-  const initial = new Promise<IrohEndpoint>((resolve, reject) => {
-    resolveInitial = (p) => p.then(resolve, reject);
-  });
-  bound = initial;
-  if (!startedLoop) {
-    startedLoop = true;
-    startMacLink(resolveInitial).catch((error: unknown) =>
-      log("run.error", { ...errorOf(error), step: "mac-link.start" })
-    );
-  }
-  return bound;
+  return launchMacLinkLoop();
 }
 
 async function startMacLink(
   onInitialBind?: (binding: Promise<IrohEndpoint>) => void
 ) {
-  startedLoop = true;
   // A missing addon turns the link off here, once: only a bound endpoint that later closes is bound again.
   const iroh = await import("@number0/iroh");
   let handedInitial = false;

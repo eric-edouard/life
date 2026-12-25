@@ -507,7 +507,7 @@ export function createStatusReads(
       }
     })
     .post("/peer/pair", async (c) => {
-      if (off("connector")) {
+      if (off("connector") !== undefined) {
         return Response.json(
           { connectorOff: true, error: "connector is off", ok: false },
           { headers: HEADERS, status: 503 }
@@ -544,7 +544,7 @@ export function createStatusReads(
       });
     })
     .post("/peer/send", async (c) => {
-      if (off("connector")) {
+      if (off("connector") !== undefined) {
         return Response.json(
           { connectorOff: true, error: "connector is off", ok: false },
           { headers: HEADERS, status: 503 }

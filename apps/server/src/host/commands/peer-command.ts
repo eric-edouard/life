@@ -23,7 +23,7 @@ import { printJson, setExit } from "./cli-output";
 // exchanges. Guarded by `OWNER_WRITES` (`peer: true`) so registered agents can never pair, widen trust, or unpair.
 
 const failLine = (message: string) => {
-  console.error(message);
+  process.stderr.write(`${message}\n`);
   return 2;
 };
 
@@ -155,7 +155,7 @@ export function buildPeerCommand(slot: ExitSlot): Command {
             return failLine("trust must be ask_first or direct");
           }
           const updated = updatePeerTrust(peer, {
-            rule: opts.clearRule ? null : opts.rule,
+            rule: opts.clearRule === true ? null : opts.rule,
             trust: trust.data,
           });
           if (!updated) {

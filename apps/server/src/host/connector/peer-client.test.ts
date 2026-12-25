@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 
+import type { PeerFetch } from "./peer-client";
 import { callGatewayPeerPair, callGatewayPeerSend } from "./peer-client";
 
 const peerIdOf = (label: string) =>
@@ -10,17 +11,14 @@ describe("peer-client", () => {
   test("forwards authenticated POST /peer/send and parses ack or offline failure", async () => {
     const remoteId = peerIdOf("leo");
     const seen: { auth: string | null; body: string; url: string }[] = [];
-    const okFetch = (async (
-      url: string | URL | Request,
-      init?: RequestInit
-    ) => {
+    const okFetch: PeerFetch = (url, init) => {
       seen.push({
-        auth: new Headers(init?.headers).get("authorization"),
-        body: String(init?.body ?? ""),
-        url: String(url),
+        auth: new Headers(init.headers).get("authorization"),
+        body: typeof init.body === "string" ? init.body : "",
+        url,
       });
-      return Response.json({ id: "pex_1", ok: true });
-    }) as typeof fetch;
+      return Promise.resolve(Response.json({ id: "pex_1", ok: true }));
+    };
 
     const sent = await callGatewayPeerSend(
       {
@@ -33,9 +31,8 @@ describe("peer-client", () => {
     expect(seen[0]?.url).toBe("http://127.0.0.1:49999/peer/send");
     expect(seen[0]?.auth?.startsWith("Bearer ")).toBe(true);
 
-    const offlineFetch = (async () => {
-      throw new Error("ECONNREFUSED");
-    }) as unknown as typeof fetch;
+    const offlineFetch: PeerFetch = () =>
+      Promise.reject(new Error("ECONNREFUSED"));
     const offline = await callGatewayPeerPair(
       { code: "abc", myName: "Maya", remoteId },
       { fetchFn: offlineFetch, port: 49_999 }

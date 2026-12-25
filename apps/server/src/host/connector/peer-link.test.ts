@@ -11,6 +11,7 @@ import {
   encodePeerInviteToken,
   handlePeerConnection,
   handlePeerPairConnection,
+  PeerAck,
   type PeerStreamConnection,
 } from "./peer-link";
 import {
@@ -35,7 +36,7 @@ const makeDir = () => {
 afterEach(() => {
   while (dirs.length > 0) {
     const dir = dirs.pop();
-    if (dir) {
+    if (dir !== undefined) {
       rmSync(dir, { force: true, recursive: true });
     }
   }
@@ -50,7 +51,7 @@ function fakeConnection(payload: string): {
   let accepted = false;
   const out: number[] = [];
   const closed: { code: bigint; reason: string }[] = [];
-  const recv = {
+  const recv: Pick<RecvStream, "readToEnd"> = {
     readToEnd: (limit: number) => {
       const buf = Buffer.from(payload, "utf8");
       if (buf.length > limit) {
@@ -58,14 +59,14 @@ function fakeConnection(payload: string): {
       }
       return Promise.resolve([...buf]);
     },
-  } as unknown as RecvStream;
-  const send = {
+  };
+  const send: Pick<SendStream, "finish" | "writeAll"> = {
     finish: () => Promise.resolve(),
     writeAll: (bytes: number[]) => {
       out.push(...bytes);
       return Promise.resolve();
     },
-  } as unknown as SendStream;
+  };
   const connection: PeerStreamConnection = {
     acceptBi: () => {
       accepted = true;
@@ -143,7 +144,7 @@ describe("peer-link", () => {
     // Oversized frame rejected cleanly.
     const huge = fakeConnection("x".repeat(70_000));
     await handlePeerConnection(huge.connection, leoId, dir);
-    expect(JSON.parse(huge.written()).ok).toBe(false);
+    expect(PeerAck.parse(JSON.parse(huge.written())).ok).toBe(false);
 
     // Valid inbound ask enqueues to inbox.
     const askConn = fakeConnection(
@@ -169,7 +170,7 @@ describe("peer-link", () => {
       })
     );
     await handlePeerConnection(unsol.connection, leoId, dir);
-    expect(JSON.parse(unsol.written()).ok).toBe(false);
+    expect(PeerAck.parse(JSON.parse(unsol.written())).ok).toBe(false);
 
     // Matching open outbound ask accepts one reply and rejects a duplicate.
     appendPeerExchange(
@@ -202,6 +203,6 @@ describe("peer-link", () => {
       })
     );
     await handlePeerConnection(repDup.connection, leoId, dir);
-    expect(JSON.parse(repDup.written()).ok).toBe(false);
+    expect(PeerAck.parse(JSON.parse(repDup.written())).ok).toBe(false);
   });
 });

@@ -42,7 +42,7 @@ afterEach(() => {
   setSystemTime();
   while (dirs.length > 0) {
     const dir = dirs.pop();
-    if (dir) {
+    if (dir !== undefined) {
       rmSync(dir, { force: true, recursive: true });
     }
   }
@@ -217,7 +217,11 @@ describe("peer-store", () => {
     // Acking removes processed items.
     const pending = readPendingPeerInbox(dir);
     expect(pending).toHaveLength(PEER_INBOX_MAX_PENDING);
-    ackPeerInbox([pending[0]!.id], dir);
+    const first = pending[0];
+    expect(first).toBeDefined();
+    if (first !== undefined) {
+      ackPeerInbox([first.id], dir);
+    }
     expect(readPendingPeerInbox(dir)).toHaveLength(PEER_INBOX_MAX_PENDING - 1);
   });
 

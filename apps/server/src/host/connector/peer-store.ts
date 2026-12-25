@@ -157,7 +157,8 @@ function readStateUnlocked(dir: string): PeerStoreState {
 }
 
 function writeStateUnlocked(dir: string, state: PeerStoreState) {
-  writePrivate(statePathOf(dir), `${JSON.stringify(state, null, 2)}\n`);
+  const checked = PeerStoreState.parse(state);
+  writePrivate(statePathOf(dir), `${JSON.stringify(checked, null, 2)}\n`);
 }
 
 export function readPeerState(dir = peersDirOf()): PeerStoreState {
@@ -230,12 +231,18 @@ export function createPeerInvite(
 ): { code: string; expires: number } {
   const code = randomBytes(18).toString("base64url");
   const expires = clock().getTime() + PEER_INVITE_TTL_MS;
+  const trimmedPerson = opts.personRef?.trim();
+  const trimmedRule = opts.rule?.trim();
   const invite: z.infer<typeof PendingInvite> = {
     codeHash: sha256Hex(code),
     expires,
     name: opts.name.trim(),
-    ...(opts.personRef ? { personRef: opts.personRef.trim() } : {}),
-    ...(opts.rule?.trim() ? { rule: opts.rule.trim() } : {}),
+    ...(trimmedPerson !== undefined && trimmedPerson !== ""
+      ? { personRef: trimmedPerson }
+      : {}),
+    ...(trimmedRule !== undefined && trimmedRule !== ""
+      ? { rule: trimmedRule }
+      : {}),
     tries: 0,
     trust: opts.trust ?? "ask_first",
   };
@@ -295,8 +302,10 @@ export function provePeerInvite(
       lastSeenAt: nowIso,
       name: remoteName,
       pairedAt: nowIso,
-      ...(invite.personRef ? { personRef: invite.personRef } : {}),
-      ...(invite.rule ? { rule: invite.rule } : {}),
+      ...(invite.personRef !== undefined
+        ? { personRef: invite.personRef }
+        : {}),
+      ...(invite.rule !== undefined ? { rule: invite.rule } : {}),
       trust: invite.trust,
     };
     const { invite: _, ...rest } = s;
@@ -322,13 +331,19 @@ export function recordPairedPeer(
     throw new Error("invalid peer endpoint id");
   }
   const nowIso = clock().toISOString();
+  const trimmedPerson = input.personRef?.trim();
+  const trimmedRule = input.rule?.trim();
   const peer: PeerRecord = {
     endpointId: input.endpointId,
     lastSeenAt: nowIso,
     name: input.name.trim(),
     pairedAt: nowIso,
-    ...(input.personRef ? { personRef: input.personRef.trim() } : {}),
-    ...(input.rule?.trim() ? { rule: input.rule.trim() } : {}),
+    ...(trimmedPerson !== undefined && trimmedPerson !== ""
+      ? { personRef: trimmedPerson }
+      : {}),
+    ...(trimmedRule !== undefined && trimmedRule !== ""
+      ? { rule: trimmedRule }
+      : {}),
     trust: input.trust ?? "ask_first",
   };
   withPeerState(
@@ -401,8 +416,9 @@ export function unpairPeer(
     if (!found) {
       return { result: undefined };
     }
-    const peers = { ...s.peers };
-    delete peers[found.endpointId];
+    const peers = Object.fromEntries(
+      Object.entries(s.peers).filter(([id]) => id !== found.endpointId)
+    );
     return { next: { ...s, peers }, result: found };
   }, dir);
 }

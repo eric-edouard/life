@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
+import { boundPeerAskOf } from "../../agent-service-reads/peer-reads";
+import { clock, DAY } from "../../core/clock";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { redact } from "../../core/redact";
 import { notDone } from "../../core/refused";
 import { callGatewayPeerSend } from "../../host/connector/peer-client";
@@ -16,9 +18,11 @@ import {
 } from "../../host/connector/peer-store";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { turnsIn } from "../main-session/main-session-turn-state";
-import { boundPeerAskOf } from "../peer-inbox";
 import type { AgentService } from "../store/agent-service-writes";
-import { closeOpenAssignment } from "../store/agent-service-writes";
+import {
+  closeOpenAssignment,
+  markTurnHeard,
+} from "../store/agent-service-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
 
@@ -72,7 +76,7 @@ export function peerToolsOf(
         if (!peer) {
           throw notDone(`no paired peer matching "${peerQuery}".`);
         }
-        if (peer.paused) {
+        if (peer.paused === true) {
           throw notDone(`${peer.name} is currently paused.`);
         }
         const exchangeId = `pex_${randomBytes(8).toString("hex")}`;
@@ -86,11 +90,12 @@ export function peerToolsOf(
             error: res.error,
             exchangeId,
             peer: peer.name,
-            status: res.connectorOff
-              ? "connector_off"
-              : res.offline
-                ? "offline"
-                : "refused",
+            status:
+              res.connectorOff === true
+                ? "connector_off"
+                : res.offline === true
+                  ? "offline"
+                  : "refused",
           };
         }
         const activeMain =
@@ -124,7 +129,7 @@ export function peerToolsOf(
         text: z.string().trim().min(1).max(16_000),
       }),
       name: "reply_to_peer",
-      run: async ({ askOwner, text }, s) => {
+      run: async ({ askOwner, text }, s, turn) => {
         const binding = boundPeerAskOf(agentService.db, s.id);
         if (!binding) {
           throw notDone("this turn is not bound to an active peer ask.");
@@ -134,11 +139,12 @@ export function peerToolsOf(
           throw notDone("this peer ask was already answered.");
         }
         const peer = readPeerState(dir).peers[peerId];
-        if (!peer || peer.paused) {
+        if (!peer || peer.paused === true) {
           throw notDone("this peer is no longer active.");
         }
         const redacted = redact(text);
-        const nowIso = clock().toISOString();
+        const now = clock();
+        const nowIso = now.toISOString();
 
         // Direct auto-reply is allowed ONLY when the owner opted into `direct` trust AND the agent didn't escalate.
         if (peer.trust === "direct" && askOwner !== true) {
@@ -160,27 +166,35 @@ export function peerToolsOf(
             },
             dir
           );
+          if (turn !== undefined && turn !== null) {
+            markTurnHeard(agentService.db, turn.id, "finished");
+          }
           closeOpenAssignment(agentService.db, s.id, { outcome: "replied" });
           return { delivered: true, exchangeId, mode: "direct" };
         }
 
-        // `ask_first` (default) or escalated `direct`: submit a code-owned card with the exact redacted reply text
-        // and close this assignment immediately so `pollAnswers` never wakes a second LLM turn.
+        // `ask_first` (default) or escalated `direct`: submit a valid strict `Ask` card with code-owned `send`/`decline`
+        // options showing the exact redacted reply text, then close this assignment immediately so `pollAnswers` never
+        // wakes a second LLM turn.
         const inbound = findInboundExchange(exchangeId, dir);
-        const submitted = await submitCard(s.agent_id, {
-          asker: `${peer.name}'s Life`,
-          body: [
-            inbound ? `**${peer.name}'s Life asked:**\n${inbound.text}` : "",
-            `**Proposed reply:**\n${redacted}`,
+        const deadline = new Date(now.getTime() + DAY).toISOString();
+        const submitted = await submitCard(AGENT_SERVICE_ID, {
+          ask: `Approve reply to ${peer.name}'s Life`,
+          context: [
+            inbound ? `${peer.name}'s Life asked:\n${inbound.text}` : "",
+            `Proposed reply:\n${redacted}`,
           ]
             .filter(Boolean)
             .join("\n\n"),
+          deadline,
           options: [
             { id: "send", label: "Send answer", outgoing: true },
             { id: "decline", label: "Don't share" },
           ],
           push: "good_moment",
-          title: `Reply to ${peer.name}'s Life?`,
+          question: `Send this reply to ${peer.name}'s Life?`,
+          recommended: "send",
+          title: `Reply to ${peer.name}'s Life`,
         });
         appendPeerExchange(
           {
@@ -194,6 +208,9 @@ export function peerToolsOf(
           },
           dir
         );
+        if (turn !== undefined && turn !== null) {
+          markTurnHeard(agentService.db, turn.id, "finished");
+        }
         closeOpenAssignment(agentService.db, s.id, {
           outcome: "approval_requested",
         });

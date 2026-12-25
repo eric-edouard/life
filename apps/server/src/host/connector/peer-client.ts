@@ -39,13 +39,15 @@ export type PeerPairCallResult =
       ok: false;
     };
 
-async function postLocalPeer(
+export type PeerFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+function postLocalPeer(
   path: "/peer/pair" | "/peer/send",
   body: unknown,
-  opts: { fetchFn?: typeof fetch; port?: number } = {}
+  opts: { fetchFn?: PeerFetch; port?: number } = {}
 ): Promise<Response> {
   const port = opts.port ?? LOCAL_PORT;
-  const fetchFn = opts.fetchFn ?? fetch;
+  const fetchFn: PeerFetch = opts.fetchFn ?? ((u, i) => fetch(u, i));
   const key = secretIn("localKey");
   return fetchFn(`http://127.0.0.1:${port}${path}`, {
     body: JSON.stringify(body),
@@ -61,14 +63,14 @@ async function postLocalPeer(
 /** Asks `gateway` on `LOCAL_PORT` to dial a remote Life on `life/peer-pair/1`. */
 export async function callGatewayPeerPair(
   input: { code: string; myName: string; remoteId: string },
-  opts: { fetchFn?: typeof fetch; port?: number } = {}
+  opts: { fetchFn?: PeerFetch; port?: number } = {}
 ): Promise<PeerPairCallResult> {
-  if (off("connector")) {
+  if (off("connector") !== undefined) {
     return { connectorOff: true, error: "connector is off", ok: false };
   }
   try {
     const res = await postLocalPeer("/peer/pair", input, opts);
-    const json = await res.json();
+    const json: unknown = await res.json();
     const okParsed = PeerPairResponseSchema.safeParse(json);
     if (okParsed.success) {
       return okParsed.data;
@@ -90,14 +92,14 @@ export async function callGatewayPeerPair(
 /** Asks `gateway` on `LOCAL_PORT` to dial a paired peer Life on `life/peer/1` and send one frame. */
 export async function callGatewayPeerSend(
   input: { frame: PeerFrame; remoteId: string },
-  opts: { fetchFn?: typeof fetch; port?: number } = {}
+  opts: { fetchFn?: PeerFetch; port?: number } = {}
 ): Promise<PeerSendResult> {
-  if (off("connector")) {
+  if (off("connector") !== undefined) {
     return { connectorOff: true, error: "connector is off", ok: false };
   }
   try {
     const res = await postLocalPeer("/peer/send", input, opts);
-    const json = await res.json();
+    const json: unknown = await res.json();
     const okParsed = PeerAck.safeParse(json);
     if (okParsed.success) {
       return okParsed.data;

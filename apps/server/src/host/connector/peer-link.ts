@@ -12,6 +12,7 @@ import { redact } from "../../core/redact";
 import {
   appendPeerExchange,
   enqueuePeerInbox,
+  findInboundExchange,
   findOpenOutboundExchange,
   PEER_ENDPOINT_ID,
   peerStatusOf,
@@ -84,7 +85,10 @@ export const PeerAck = z.discriminatedUnion("ok", [
 export type PeerAck = z.infer<typeof PeerAck>;
 
 export interface PeerStreamConnection {
-  acceptBi: () => Promise<{ recv: RecvStream; send: SendStream }>;
+  acceptBi: () => Promise<{
+    recv: Pick<RecvStream, "readToEnd">;
+    send: Pick<SendStream, "finish" | "writeAll">;
+  }>;
   close: (errorCode: bigint, reason: number[]) => void;
 }
 
@@ -105,9 +109,13 @@ export function decodePeerInviteToken(token: string): PeerInviteTokenPayload {
   return PeerInviteTokenPayload.parse(JSON.parse(raw));
 }
 
-async function writeJson(send: SendStream, value: unknown) {
-  await send.writeAll([...Buffer.from(JSON.stringify(value))]);
-  await send.finish();
+function writeJson(
+  send: Pick<SendStream, "finish" | "writeAll">,
+  value: unknown
+) {
+  return send
+    .writeAll([...Buffer.from(JSON.stringify(value))])
+    .then(() => send.finish());
 }
 
 /** Handles one inbound `life/peer-pair/1` connection; validates remote ID and one-time invite. */
@@ -166,31 +174,22 @@ export async function handlePeerConnection(
     ).toString("utf8");
     const frame = PeerFrame.parse(JSON.parse(raw));
     const peer = readPeerState(dir).peers[remoteId];
-    if (!peer || peer.paused) {
+    if (!peer || peer.paused === true) {
       ack = { error: "peer unavailable", ok: false };
     } else if (frame.kind === "ask") {
-      const nowIso = clock().toISOString();
-      const inboxId = `pin_${randomBytes(8).toString("hex")}`;
-      const queued = enqueuePeerInbox(
-        {
-          at: nowIso,
-          exchangeId: frame.exchangeId,
-          id: inboxId,
-          kind: "ask",
-          peerId: remoteId,
-          peerName: peer.name,
-          text: frame.text,
-        },
-        dir
-      );
-      if (!queued.ok) {
-        ack = { error: queued.error, ok: false };
+      // Deduplicate retried asks with the same exchangeId so we never spawn duplicate turns.
+      const existing = findInboundExchange(frame.exchangeId, dir);
+      if (existing && existing.peerId === remoteId) {
+        touchPeerSeen(remoteId, dir);
+        ack = { id: frame.exchangeId, ok: true };
       } else {
-        appendPeerExchange(
+        const nowIso = clock().toISOString();
+        const inboxId = `pin_${randomBytes(8).toString("hex")}`;
+        const queued = enqueuePeerInbox(
           {
             at: nowIso,
-            direction: "inbound",
             exchangeId: frame.exchangeId,
+            id: inboxId,
             kind: "ask",
             peerId: remoteId,
             peerName: peer.name,
@@ -198,8 +197,24 @@ export async function handlePeerConnection(
           },
           dir
         );
-        touchPeerSeen(remoteId, dir);
-        ack = { id: frame.exchangeId, ok: true };
+        if (!queued.ok) {
+          ack = { error: queued.error, ok: false };
+        } else {
+          appendPeerExchange(
+            {
+              at: nowIso,
+              direction: "inbound",
+              exchangeId: frame.exchangeId,
+              kind: "ask",
+              peerId: remoteId,
+              peerName: peer.name,
+              text: frame.text,
+            },
+            dir
+          );
+          touchPeerSeen(remoteId, dir);
+          ack = { id: frame.exchangeId, ok: true };
+        }
       }
     } else {
       const openAsk = findOpenOutboundExchange(frame.exchangeId, remoteId, dir);

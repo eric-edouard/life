@@ -4,7 +4,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { assignmentOf } from "../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../agent-service-reads/assignment-power";
+import { PEER_ASK_EVENT } from "../agent-service-reads/wake-policy";
+import { AGENT_SERVICE_ID } from "../core/life-names";
 import type { PeerSendResult } from "../host/connector/peer-client";
 import type { PeerFrame } from "../host/connector/peer-link";
 import {
@@ -14,9 +17,10 @@ import {
   readPeerExchanges,
   recordPairedPeer,
 } from "../host/connector/peer-store";
-import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
+import { Ask } from "../memory/owner-requests/request-submission";
 import { openAssignment } from "./assignments/assignment-writes";
-import { drainPeerInbox, PEER_ASK_EVENT } from "./peer-inbox";
+import { drainPeerInbox } from "./peer-inbox";
+import { agentToolCallerOf } from "./registered-agent-tools/agent-tool-caller";
 import { peerToolsOf } from "./registered-agent-tools/peer-tools";
 import type { AgentService } from "./store/agent-service-writes";
 import { openAgentServiceStore, queue } from "./store/agent-service-writes";
@@ -36,17 +40,22 @@ const makeDir = () => {
 afterEach(() => {
   while (dirs.length > 0) {
     const dir = dirs.pop();
-    if (dir) {
+    if (dir !== undefined) {
       rmSync(dir, { force: true, recursive: true });
     }
   }
+});
+
+const stubSvc = (db: AgentService["db"]): AgentService => ({
+  db,
+  runtimes: {},
 });
 
 describe("peer-inbox & peer-tools", () => {
   test("pins reserved peers assignments unconditionally to reads power", async () => {
     const dir = makeDir();
     const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
-    const svc = { db } as AgentService;
+    const svc = stubSvc(db);
     try {
       const { id: agentId } = insertAgent(svc.db, {
         brief: "peer brief",
@@ -68,10 +77,10 @@ describe("peer-inbox & peer-tools", () => {
     }
   });
 
-  test("ask_first submits a card and dispatches exact redacted reply once on owner approval; direct sends immediately and enforces at-most-once", async () => {
+  test("ask_first submits a valid strict Ask card and dispatches exact redacted reply once; send failure settles without retry loop", async () => {
     const dir = makeDir();
     const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
-    const svc = { db } as AgentService;
+    const svc = stubSvc(db);
     try {
       const samId = peerIdOf("sam");
       const leoId = peerIdOf("leo");
@@ -96,30 +105,50 @@ describe("peer-inbox & peer-tools", () => {
       });
 
       const sent: { frame: PeerFrame; remoteId: string }[] = [];
-      const fakeSend = async (input: {
+      let failNextSend = false;
+      const fakeSend = (input: {
         frame: PeerFrame;
         remoteId: string;
       }): Promise<PeerSendResult> => {
+        if (failNextSend) {
+          failNextSend = false;
+          return Promise.resolve({
+            error: "peer offline",
+            offline: true,
+            ok: false,
+          });
+        }
         sent.push(input);
-        return { id: input.frame.exchangeId, ok: true };
+        return Promise.resolve({ id: input.frame.exchangeId, ok: true });
       };
-      const submittedCards: Record<string, unknown>[] = [];
-      const fakeSubmit = async (
-        _asker: string,
+
+      // Validate submitted card payloads against the REAL strict `Ask` schema!
+      const submittedCards: { asker: string; card: Record<string, unknown> }[] =
+        [];
+      const validatingSubmit = (
+        asker: string,
         card: Record<string, unknown>
       ) => {
-        submittedCards.push(card);
-        return { id: `req_peer_${submittedCards.length}` } as never;
+        expect(asker).toBe(AGENT_SERVICE_ID);
+        const parsed = Ask.parse(card);
+        expect(parsed.question.endsWith("?")).toBe(true);
+        expect(Date.parse(parsed.deadline)).toBeGreaterThan(Date.now());
+        submittedCards.push({ asker, card });
+        return Promise.resolve({ id: `req_peer_${submittedCards.length}` });
       };
 
       const tools = peerToolsOf(svc, {
         sendPeer: fakeSend,
         stateDir: dir,
-        submitCard: fakeSubmit as never,
+        submitCard: validatingSubmit,
       });
-      const replyTool = tools.find((t) => t.name === "reply_to_peer")!;
+      const replyTool = tools.find((t) => t.name === "reply_to_peer");
+      expect(replyTool).toBeDefined();
+      if (!replyTool) {
+        return;
+      }
 
-      // 1. `ask_first` peer: never sends directly, submits card, closes assignment.
+      // 1. `ask_first` peer: submits valid strict Ask card, never sends directly.
       const askFirstAssign = openAssignment(svc, agentId, {
         openedBy: "agent_service",
       });
@@ -143,11 +172,22 @@ describe("peer-inbox & peer-tools", () => {
         },
       ]);
 
+      const askFirstRow = assignmentOf(svc.db, askFirstAssign);
+      expect(askFirstRow).not.toBeNull();
+      if (!askFirstRow) {
+        return;
+      }
+      const peerCaller = agentToolCallerOf(
+        svc,
+        agentId,
+        askFirstRow,
+        undefined
+      );
       const askFirstRes = await replyTool.run(
         { text: "Yes, sent yesterday." },
-        { agent_id: agentId, id: askFirstAssign } as never,
+        askFirstRow,
         undefined,
-        {} as never
+        peerCaller
       );
       expect(askFirstRes).toEqual({
         cardId: "req_peer_1",
@@ -157,12 +197,12 @@ describe("peer-inbox & peer-tools", () => {
       expect(sent).toHaveLength(0);
       expect(pendingPeerApprovalCards(dir)).toHaveLength(1);
 
-      // Owner approves card -> drainPeerInbox dispatches exact text once without a second LLM turn.
+      // Owner approves card -> drainPeerInbox dispatches exact text once.
       const approvedCard = {
         answer: { options: ["send"] },
         id: "req_peer_1",
         state: "answered",
-      } as unknown as SubmittedRequestForOwner;
+      };
       const drained = await drainPeerInbox(svc, {
         readCards: () => [approvedCard],
         sendPeer: fakeSend,
@@ -180,7 +220,40 @@ describe("peer-inbox & peer-tools", () => {
       });
       expect(pendingPeerApprovalCards(dir)).toHaveLength(0);
 
-      // 2. `direct` peer: sends redacted reply immediately and refuses second call (at-most-once).
+      // 2. Failed send on approved card settles immediately (never loops on subsequent ticks) and notifies thread.
+      appendPeerExchange(
+        {
+          approveOptionId: "send",
+          at: "2026-12-25T10:05:00.000Z",
+          cardId: "req_peer_fail",
+          exchangeId: "pex_sam_fail",
+          kind: "approval_card",
+          peerId: samId,
+          redactedText: "Will check tomorrow.",
+        },
+        dir
+      );
+      failNextSend = true;
+      const failedCard = {
+        answer: { options: ["send"] },
+        id: "req_peer_fail",
+        state: "answered",
+      };
+      const drainedFail = await drainPeerInbox(svc, {
+        readCards: () => [failedCard],
+        sendPeer: fakeSend,
+        stateDir: dir,
+      });
+      expect(drainedFail.cardsDispatched).toBe(0);
+      expect(pendingPeerApprovalCards(dir)).toHaveLength(0);
+      const failureEntry = svc.db
+        .query<{ answer: string }, [string]>(
+          "select answer from thread_entry where ask_key = ?"
+        )
+        .get("peer_send_failed:pex_sam_fail");
+      expect(failureEntry?.answer).toContain("peer offline");
+
+      // 3. `direct` peer: sends redacted reply immediately and refuses second call (at-most-once).
       const directAssign = openAssignment(svc, agentId, {
         openedBy: "agent_service",
       });
@@ -191,11 +264,22 @@ describe("peer-inbox & peer-tools", () => {
           payload: { exchangeId: "pex_leo_1", peerId: leoId },
         },
       ]);
+      const directRow = assignmentOf(svc.db, directAssign);
+      expect(directRow).not.toBeNull();
+      if (!directRow) {
+        return;
+      }
+      const directCaller = agentToolCallerOf(
+        svc,
+        agentId,
+        directRow,
+        undefined
+      );
       const directRes = await replyTool.run(
         { text: "Free after 7pm! Card 4111 1111 1111 1111" },
-        { agent_id: agentId, id: directAssign } as never,
+        directRow,
         undefined,
-        {} as never
+        directCaller
       );
       expect(directRes).toEqual({
         delivered: true,
@@ -203,14 +287,14 @@ describe("peer-inbox & peer-tools", () => {
         mode: "direct",
       });
       expect(sent).toHaveLength(2);
-      expect(sent[1]!.frame.text).not.toContain("4111 1111 1111 1111");
+      expect(sent[1]?.frame.text).not.toContain("4111 1111 1111 1111");
 
       await expect(
         replyTool.run(
           { text: "Duplicate reply" },
-          { agent_id: agentId, id: directAssign } as never,
+          directRow,
           undefined,
-          {} as never
+          directCaller
         )
       ).rejects.toThrow("already answered");
     } finally {
@@ -221,7 +305,7 @@ describe("peer-inbox & peer-tools", () => {
   test("delivers inbound peer replies via insertLateReplyEntry when followsEntryId is live and falls back to insertToldNowEntry when absent", async () => {
     const dir = makeDir();
     const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
-    const svc = { db } as AgentService;
+    const svc = stubSvc(db);
     try {
       const leoId = peerIdOf("leo");
       recordPairedPeer({ endpointId: leoId, name: "Leo" }, dir);
@@ -235,7 +319,6 @@ describe("peer-inbox & peer-tools", () => {
         words: "Ask Leo if he is free Friday",
       });
 
-      // Outbound ask with live followsEntryId.
       appendPeerExchange(
         {
           at: "2026-12-25T10:00:01.000Z",
@@ -262,7 +345,6 @@ describe("peer-inbox & peer-tools", () => {
         dir
       );
 
-      // Outbound ask with NO followsEntryId (e.g. from a worker).
       appendPeerExchange(
         {
           at: "2026-12-25T10:01:00.000Z",
@@ -305,12 +387,12 @@ describe("peer-inbox & peer-tools", () => {
         )
         .all();
       expect(rows).toHaveLength(2);
-      expect(rows[0]!.follows).toBe(entryId);
-      expect(rows[0]!.answer).toContain("Yes, free after 7pm.");
-      expect(rows[1]!.follows).toBeNull();
-      expect(rows[1]!.kind).toBe("told_now");
-      expect(rows[1]!.ask_key).toBe("peer_reply:pex_worker");
-      expect(rows[1]!.answer).toContain("In our shared Drive folder.");
+      expect(rows[0]?.follows).toBe(entryId);
+      expect(rows[0]?.answer).toContain("Yes, free after 7pm.");
+      expect(rows[1]?.follows).toBeNull();
+      expect(rows[1]?.kind).toBe("told_now");
+      expect(rows[1]?.ask_key).toBe("peer_reply:pex_worker");
+      expect(rows[1]?.answer).toContain("In our shared Drive folder.");
       expect(readPeerExchanges(dir).length).toBeGreaterThanOrEqual(2);
     } finally {
       db.close();
