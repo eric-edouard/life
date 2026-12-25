@@ -116,7 +116,7 @@ object SettingsMap {
     private val more: Map<SettingsArea, List<Group>> = mapOf(
         SettingsArea.AiUsage to listOf(
             Group("Agents", one(ACCOUNT_DEFAULTS, "agentService.scopes")),
-            Group("Memory", one("backfillEngine", "search.semanticModel")),
+            Group("Memory", one("backfillEngine", "portraitEngine", "search.semanticModel")),
         ),
         SettingsArea.Pendant to listOf(
             Group(
