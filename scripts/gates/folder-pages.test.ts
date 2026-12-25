@@ -18,6 +18,10 @@ const PAGES: { dir: string; isOrdered?: true; order?: string[] }[] = [
   { dir: `${SERVER}memory/`, isOrdered: true, order: MEMORY_FOLDERS },
   { dir: `${SERVER}host/`, isOrdered: true, order: HOST_FOLDERS },
   { dir: `${SERVER}agent-service/`, isOrdered: true },
+  { dir: `${SERVER}core/` },
+  { dir: `${SERVER}records/` },
+  { dir: `${SERVER}plugins/` },
+  { dir: `${SERVER}agent-service-reads/` },
   { dir: `${SERVER}models/` },
   { dir: `${SERVER}voice-server/` },
   { dir: `${SERVER}phone-push/` },
@@ -458,5 +462,99 @@ test("stale repo or code paths in rule docs are refused while globs, placeholder
     "apps/server/src/gone.ts",
     "docs/missing.md#sec",
     "host/http/oauth.ts",
+  ]);
+});
+
+const HELPER_FILE_EXT = /\.(?:ts|swift|json)$/u;
+const IDENT_PARTS = /[A-Za-z_]\w*/gu;
+
+/** Resolve a file or directory reference from `docs/helpers.md` against tracked repo files. */
+const resolveHelperRefs = (ref: string, files: readonly string[]): string[] => {
+  if (ref.endsWith("/")) {
+    return files.filter((p) => p.startsWith(ref) || p.includes(`/${ref}`));
+  }
+  if (files.includes(ref)) {
+    return [ref];
+  }
+  return files.filter((p) => `/${p}`.endsWith(`/${ref}`));
+};
+
+/** Backticked symbols in `docs/helpers.md` table rows that do not appear in any of the row's cited files. */
+const missingHelperSymbolsOf = (
+  text: string,
+  read: (path: string) => string = (path) => readFileSync(path, "utf8"),
+  files: readonly string[] = REPO_FILES
+): string[] => {
+  const cache = new Map<string, string>();
+  const readCached = (path: string) => {
+    const hit = cache.get(path);
+    if (hit !== undefined) {
+      return hit;
+    }
+    const content = read(path);
+    cache.set(path, content);
+    return content;
+  };
+  const missing: string[] = [];
+  for (const line of text.split("\n")) {
+    if (
+      !line.startsWith("| ") ||
+      line.startsWith("| Need ") ||
+      line.startsWith("| ---")
+    ) {
+      continue;
+    }
+    const cols = line
+      .split("|")
+      .map((c) => c.trim())
+      .slice(1, -1);
+    const [, helperCol = "", fileCol = ""] = cols;
+    const syms = [...helperCol.matchAll(INLINE_CODE)].map(
+      ({ groups }) => groups?.raw?.trim() ?? ""
+    );
+    const fileRefs = [...fileCol.matchAll(INLINE_CODE)].map(
+      ({ groups }) => groups?.raw?.trim() ?? ""
+    );
+    const resolved = fileRefs.flatMap((ref) => resolveHelperRefs(ref, files));
+    const corpus = resolved.map(readCached).join("\n");
+    for (const raw of syms) {
+      if (raw === "" || HELPER_FILE_EXT.test(raw)) {
+        continue;
+      }
+      const parts = [...raw.matchAll(IDENT_PARTS)].map(([part]) => part);
+      if (
+        parts.length > 0 &&
+        !parts.every((part) => new RegExp(`\\b${part}\\b`, "u").test(corpus))
+      ) {
+        missing.push(`${raw} not in ${fileRefs.join(", ")}`);
+      }
+    }
+  }
+  return missing;
+};
+
+test("docs/helpers.md cites only symbols that exist in their named file", () => {
+  expect(
+    missingHelperSymbolsOf(readFileSync("docs/helpers.md", "utf8"))
+  ).toEqual([]);
+});
+
+test("drifted or missing helper symbols in docs/helpers.md are refused", () => {
+  const sample = [
+    "| Need | Helper | File |",
+    "| --- | --- | --- |",
+    "| Good | `realHelper`, `Box.open` | `core/real.ts` |",
+    "| Drifted | `ghostHelper`, `Box.gone` | `core/real.ts` |",
+  ].join("\n");
+  expect(
+    missingHelperSymbolsOf(
+      sample,
+      () =>
+        "export const realHelper = 1; export interface Box { open(): void }",
+      ["apps/server/src/core/real.ts"]
+    )
+  ).toEqual([
+    "ghostHelper not in core/real.ts",
+    "Box.gone not in core/real.ts",
   ]);
 });

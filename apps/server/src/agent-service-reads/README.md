@@ -2,7 +2,7 @@
 
 Reference: read-only views over the agent service's SQLite store (`agent-service.sqlite`).
 
-Both `host/` and `agent-service/` read through this layer without mutating agent state or importing `agent-service/`.
+Both `../host/` and `../agent-service/` read through this layer without mutating agent state or importing `../agent-service/`.
 
 | Area | Key files | What it does |
 | --- | --- | --- |

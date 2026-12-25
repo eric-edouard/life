@@ -1,5 +1,13 @@
 ---
-paths: ["derived/**"]
+paths:
+  - "apps/server/src/memory/derived-stores.ts"
+  - "apps/server/src/memory/store/**"
+  - "apps/server/src/memory/index/**"
+  - "apps/server/src/memory/search/**"
+  - "apps/server/src/host/backups/**"
+  - "apps/server/src/host/commands/rebuild-derived.ts"
+  - "apps/server/src/host/night/**"
+  - "scripts/gates/derived-stores.test.ts"
 ---
 # State (`LIFE_STATE_DIR`)
 
