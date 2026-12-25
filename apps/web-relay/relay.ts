@@ -521,7 +521,21 @@ async function main() {
     need("PORKBUN_API_KEY"),
     need("PORKBUN_SECRET_API_KEY")
   );
+  const androidAppId = envOf("ANDROID_APP_ID")?.trim() || undefined;
+  const androidSignerEnv = envOf("ANDROID_SIGNER_SHA256")?.trim();
+  const androidSigners =
+    androidSignerEnv !== undefined && androidSignerEnv !== ""
+      ? androidSignerEnv.split(",").map((part) => {
+          const hex = part.trim();
+          if (!/^[0-9a-f]{64}$/i.test(hex)) {
+            throw new Error("ANDROID_SIGNER_SHA256 must be 64-char hex");
+          }
+          return Buffer.from(hex, "hex");
+        })
+      : undefined;
   const desk = signupDesk({
+    androidAppId,
+    androidSigners,
     appId: need("APP_ID"),
     dns,
     onNewName: newNameAlertOf(envOf),

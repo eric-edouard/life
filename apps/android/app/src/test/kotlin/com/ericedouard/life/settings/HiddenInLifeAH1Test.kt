@@ -5,6 +5,7 @@ import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.messaging.ChatListModel
 import com.ericedouard.life.messaging.ChatListShape
 import com.ericedouard.life.messaging.ChatMarksChange
@@ -23,7 +24,11 @@ import java.io.File
 import java.nio.file.Files
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -140,6 +145,30 @@ class HiddenInLifeAH1Test {
             listOf(SettingsPath.Area(SettingsArea.Privacy), SettingsPath.Privacy(PrivacyPage.Hidden)),
             opening?.path,
         )
+    }
+
+    @Test fun oneToOneChatInfoExposesIndependentChatAndPersonHideToggles() {
+        val dm = PageChat(
+            ref = "chat:whatsapp|1",
+            person = "person:ana",
+            name = "Ana Silva",
+            marks = ChatRow.Marks(hiddenInLife = false),
+        )
+        val hiddenChatOnly = HiddenInLife(
+            chats = listOf(HiddenInLife.Chat(ref = "chat:whatsapp|1", name = "Ana Silva", source = "whatsapp")),
+        )
+        val actions = dm.hiddenInLifeActions(hiddenChatOnly)
+        assertEquals(2, actions.size)
+        assertEquals(HiddenInLifeTarget.Chat("chat:whatsapp|1", "Ana Silva"), actions[0].target)
+        assertTrue(actions[0].isHidden)
+        assertEquals(HiddenInLifeTarget.Person("person:ana", "Ana Silva"), actions[1].target)
+        assertFalse(actions[1].isHidden)
+
+        // Group chat without a person exposes only the chat toggle.
+        val group = dm.copy(person = null, isGroup = true)
+        val groupActions = group.hiddenInLifeActions(HiddenInLife())
+        assertEquals(1, groupActions.size)
+        assertEquals(HiddenInLifeTarget.Chat("chat:whatsapp|1", "Ana Silva"), groupActions[0].target)
     }
 
     /** Temporary reveal turns off and purges caches on Settings exit, backgrounding, or closing the last hidden view. */
@@ -259,6 +288,43 @@ class HiddenInLifeAH1Test {
             }
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    /** In-flight `Matters.read(id)` finishing after `hiddenEpoch` bumps must not write a revealed matter back. */
+    @Test fun staleMatterReadIsDroppedAfterHiddenEpochChanges() = runBlocking {
+        FakeLife().use { life ->
+            val store = FakeLife.Memory(life.pair())
+            val client = MCPClient(store)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val controller = HiddenRevealController()
+            val matters = Matters(
+                api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                scope = scope,
+                hiddenEpoch = { controller.epoch },
+            )
+            try {
+                val entered = CompletableDeferred<Unit>()
+                val release = CompletableDeferred<Unit>()
+                life.answer = {
+                    entered.complete(Unit)
+                    runBlocking { release.await() }
+                    """{"id":"matter_birch","name":"Secret Birch Matter","status":"moving","lifecycle":"open","control":"life"}"""
+                }
+
+                controller.setRevealing(true)
+                val inFlight = async { matters.read("matter_birch") }
+                entered.await()
+
+                controller.resetForBackground()
+                matters.forget()
+                release.complete(Unit)
+                assertNull("read should decode cleanly and drop silently on epoch mismatch", inFlight.await())
+
+                assertNull("Stale matter read must not repopulate Matters.pages", matters["matter_birch"])
+            } finally {
+                scope.cancel()
+            }
         }
     }
 }

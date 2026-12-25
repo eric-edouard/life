@@ -51,6 +51,7 @@ import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FileTray
 import com.ericedouard.life.files.OPENED
+import com.ericedouard.life.health.HealthStep
 import com.ericedouard.life.home.HomeGlance
 import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.LocationStep
@@ -80,6 +81,8 @@ import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
+import com.ericedouard.life.dictation.ComposerOwner
+import com.ericedouard.life.settings.AgentWorkPage
 import com.ericedouard.life.settings.HiddenInLife
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenRevealController
@@ -125,6 +128,7 @@ import com.ericedouard.life.watch.WatchSnapshotBuilder
 import com.ericedouard.life.voice.OwnerVoice
 import com.ericedouard.life.voice.RecordVoicePage
 import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
+import com.ericedouard.life.voice.VoicesPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -184,7 +188,7 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.open(page)
         hiddenPageViews.put(pages.top.id, token)?.let(hidden::endView)
     }
-    val thread = ThreadModel(
+    val thread: ThreadModel = ThreadModel(
         store::api,
         store.answers,
         viewModelScope,
@@ -251,7 +255,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
     val setup: Setup = Setup(
-        listOf(NotificationsStep, PendantStep, LocationStep),
+        listOf(NotificationsStep, PendantStep, LocationStep, HealthStep),
         { store.setup.record },
         { store.setup.record = it },
         isDone = { it.isDone(this) },
@@ -459,7 +463,7 @@ class App(application: Application) : AndroidViewModel(application) {
         isPersonHidden = { hiddenInLife?.personRefs?.contains(it) == true },
         isHiddenKnown = { hiddenInLife != null },
     ).resetWith { forget(clearDisk = false) }
-    val matters = Matters(store::api, viewModelScope).resetWith { forget() }
+    val matters = Matters(store::api, viewModelScope, hiddenEpoch = { hidden.epoch }).resetWith { forget() }
     val chats = Chats(
         store::api,
         isOutOfReach = { thread.outOfReachSince != null },
@@ -540,6 +544,21 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
         }
+        // Surface any unlanded thread dictation recovery clip once paired (never auto-uploading it).
+        viewModelScope.launch {
+            store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().collect { isPaired ->
+                if (!isPaired) return@collect
+                val recovered = withContext(Dispatchers.IO) {
+                    val pending = store.dictationRecovery.latestPending("thread") ?: return@withContext null
+                    val pcm = runCatching { store.dictationRecovery.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() }
+                        ?: return@withContext null
+                    pending.id to pcm
+                } ?: return@collect
+                if (store.pairing.status.value.isPairedWithLife && dictationHost.owner == ComposerOwner.Thread) {
+                    dictationHost.restorePendingRecovery(recovered.first, recovered.second)
+                }
+            }
+        }
         // Voice-only re-pair or unpair drops cached owner-voice status and candidate clips immediately.
         viewModelScope.launch {
             store.voicePairingIdFlow.drop(1).collect { voice.forget() }
@@ -565,6 +584,29 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch { store.savedLogins.offerOn(toasts, viewModelScope) }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
+        // Live voice asks (Listening, Transcribing, pre-entry Answering) publish directly to the live notification.
+        viewModelScope.launch {
+            var lastAskId: String? = null
+            store.heyLife.state.collect { ask ->
+                val pairingId = store.pairing.load()?.pairingId
+                if (ask == null || pairingId == null) {
+                    val previous = lastAskId
+                    if (previous != null && pairingId != null) store.liveNotifications.clearIfShowing(pairingId, previous)
+                    lastAskId = null
+                    return@collect
+                }
+                val nowMs = System.currentTimeMillis()
+                lastAskId = ask.id
+                store.liveNotifications.publish(
+                    LiveNotificationSnapshot.fromAsk(
+                        pairingId = pairingId,
+                        ask = ask,
+                        lastUpdatedMs = nowMs,
+                        nowMs = nowMs,
+                    ),
+                )
+            }
+        }
         viewModelScope.launch {
             snapshotFlow { store.agents.work to store.agents.workPairingId }.collect { (work, workPairingId) ->
                 val w = work ?: return@collect
@@ -657,6 +699,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
         viewModelScope.launch { laterVersion.read() }
+        store.proveWebAddress()
         return if (thread.refresh()) null else thread.problem
     }
 
@@ -888,6 +931,7 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Toggles temporary "Show hidden for now" inside `Settings > Privacy > Hidden` (#5468). */
     suspend fun setShowsHiddenInLife(show: Boolean) {
         if (!hidden.setRevealing(show)) return
+        if (!show) withContext(Dispatchers.IO) { store.reads.clear() }
         store.settingsModel.refresh()
         refreshAfterVisibilityChange()
     }
@@ -898,6 +942,7 @@ class App(application: Application) : AndroidViewModel(application) {
             val api = store.api() ?: return@launch toasts.say("Life isn’t reachable right now.")
             try {
                 api.changeHiddenInLife(ChatMarksChange(target.scope, hiddenInLife = true))
+                store.clearDeliveredNotifications()
                 store.settingsModel.refresh()
                 hidden.afterHide()
                 refreshAfterVisibilityChange()
@@ -1026,32 +1071,30 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.open(pageOf(ref))
     }
 
-    private fun open(screen: ScreenLink) = when (screen) {
-        ScreenLink.Thread -> pages.closeAll(Tab.Life)
-        ScreenLink.Share -> if (!hasUnsavedWordingEdit) pages.closeAll(Tab.Life) else Unit
-        ScreenLink.Talk -> if (!hasUnsavedWordingEdit) {
-            pages.closeAll(Tab.Life)
-            wantsField = true
-        } else {
-            Unit
+    private fun open(screen: ScreenLink) {
+        screenLinkPage(screen)?.let { pages.replace(it); return }
+        when (screen) {
+            ScreenLink.Thread -> pages.closeAll(Tab.Life)
+            ScreenLink.Share -> if (!hasUnsavedWordingEdit) pages.closeAll(Tab.Life) else Unit
+            ScreenLink.Talk -> if (!hasUnsavedWordingEdit) {
+                pages.closeAll(Tab.Life)
+                wantsField = true
+            } else {
+                Unit
+            }
+            ScreenLink.ComputerScreen -> {
+                pages.replace(SettingsPage)
+                openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Computer))))
+            }
+            ScreenLink.Messaging -> pages.closeAll(Tab.Messaging)
+            is ScreenLink.Settings -> openSettingsAt(screen.place)
+            is ScreenLink.Entry -> {
+                pages.closeAll(Tab.Life)
+                entryToShow = EntryToShow(screen.id, thread.pagesRead)
+                refresh()
+            }
+            ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight, ScreenLink.AgentWork, ScreenLink.Voices -> Unit
         }
-        ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight -> pages.replace(PendantPage)
-        ScreenLink.AgentWork -> {
-            pages.replace(SettingsPage)
-            openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Automation), SettingsPath.More(SettingsArea.Automation))))
-        }
-        ScreenLink.ComputerScreen -> {
-            pages.replace(SettingsPage)
-            openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Computer))))
-        }
-        ScreenLink.Messaging -> pages.closeAll(Tab.Messaging)
-        is ScreenLink.Settings -> openSettingsAt(screen.place)
-        is ScreenLink.Entry -> {
-            pages.closeAll(Tab.Life)
-            entryToShow = EntryToShow(screen.id, thread.pagesRead)
-            refresh()
-        }
-        ScreenLink.Voices -> toasts.say("Naming voices isn’t on Android yet.")
     }
 
     private companion object {
@@ -1071,6 +1114,14 @@ internal fun keptFileIds(entries: List<ThreadEntry>): Set<String> = buildSet {
             for (ref in pics.refs) ThreadFile.madePicture(ref)?.id?.let(::add)
         }
     }
+}
+
+/** Direct page destinations for typed [ScreenLink] routes. */
+internal fun screenLinkPage(screen: ScreenLink): Page? = when (screen) {
+    ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight -> PendantPage
+    ScreenLink.AgentWork -> AgentWorkPage
+    ScreenLink.Voices -> VoicesPage()
+    else -> null
 }
 
 /** The page a `life:` ref opens. A kind with a page of its own is one more case here; any other is read in Life's words. */

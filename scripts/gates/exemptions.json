@@ -333,5 +333,13 @@
     "match": "voice-routes->voice-wake",
     "path": ".fallowrc.json",
     "reason": "zoning previously unzoned apps/voice-server/src/wake/** as voice-wake; keep until main baseline records the zone"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "host-entry->plugins",
+    "path": ".fallowrc.json",
+    "reason": "LifePlugin v1: host entry loads owner-installed plugins at boot; keep until main baseline records the zone"
   }
 ]

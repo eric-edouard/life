@@ -66,7 +66,9 @@ class SyncService : Service() {
                 launch { keepLink(store) }
                 launch { keepTelling(store) }
                 launch { keepHeartbeat(store) }
+                launch { store.locationSwitch.isEnabled.collect { locator.look() } }
                 launch { locator.run() }
+                launch { wakeLock().let { awake -> store.omiUpdater.keepTime { awake.acquire(UPDATE_AWAKE_MILLIS) } } }
             }
         }
         locator.look()
@@ -96,6 +98,7 @@ class SyncService : Service() {
     override fun onDestroy() {
         // What is held is let go within its minute.
         scope.cancel()
+        Store.of(this).omiUpdater.stopped()
         Store.of(this).pendant.change { it.copy(syncing = false, link = PendantLink.Away, apartSince = null, failure = null, catchUp = null) }
     }
 
@@ -107,7 +110,11 @@ class SyncService : Service() {
             pendantKeeper(
                 store.pendant, store.pendantAlerts,
                 // Awake already as it connects: the phone may sleep again before the link is set up.
-                open = { GattLink.open(this, omi, kind, onConnected = { awake.acquire(AWAKE_MILLIS) }) },
+                open = {
+                    // Its last link is let go of, and no other opens meanwhile.
+                    store.omiUpdater.send(omi) { image -> McuMgrUpload(this, omi, image) }
+                    GattLink.open(this, omi, kind, onConnected = { awake.acquire(AWAKE_MILLIS) })
+                },
                 serve = { link, settled ->
                     when (kind) {
                         PendantKind.Omi -> serveOmi(store, link, omi, awake, settled)
@@ -115,6 +122,7 @@ class SyncService : Service() {
                     }
                 },
                 rest = awake::release,
+                pause = { millis -> store.omiUpdater.waitMillis?.let { delay(minOf(it, millis)) } ?: store.pendant.nextCopy.pause(millis) },
             ).hold()
         }
     }
@@ -125,19 +133,35 @@ class SyncService : Service() {
             address, store.pendant, store.outbox, store.pendantAlerts,
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, upload = { UploadWorker.start(this, now = it) }, phoneFree = filesDir::getUsableSpace,
         )
-        omi.listen()
-        var hearsTaps = false
-        while (copies.copy(omi, settled)) {
-            // Only of one that is held: another drops its audio while the phone holds it, so a tap could ask nothing.
-            if (!hearsTaps) omi.hearTaps {
-                val now = System.currentTimeMillis()
-                val source = Uploader.sourceOf(address)
-                pressed(store, Press("$source-$now", source, now), isPaused = false)
-            }
-            hearsTaps = true
-            awake.release()
-            link.whileUp { store.pendant.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis = watchedMillis()) }
+        val updater = store.omiUpdater
+        // This link is newer than an update that ended: its version says how. Asked again after each copy until it answers.
+        suspend fun readOutcome() {
+            if (updater.awaitsVersion(address)) attempt { copies.readVersion(omi) }.getOrNull()?.let(updater::versionRead)
         }
+        readOutcome()
+        suspend fun updates(hasCopied: Boolean) = updater.admits(address, omi, hasCopied) { assets.open(OMI_IMAGE).use { it.readBytes() } }
+        // One whose recordings Life can't read has nothing to copy first.
+        if (updates(hasCopied = false)) return
+        omi.listen()
+        OmiLiveSession(
+            address = address,
+            store = store.pendant,
+            outbox = store.outbox,
+            alerts = store.pendantAlerts,
+            copies = copies,
+            stayAwake = { awake.acquire(AWAKE_MILLIS) },
+            rest = awake::release,
+            upload = { UploadWorker.start(this, now = it) },
+            onPress = { press -> pressed(store, press, isPaused = false) },
+            onLiveAudio = { batch -> store.onLiveOmiAudio(batch) },
+            afterDrain = {
+                readOutcome()
+                updates(hasCopied = true)
+            },
+            pauseBetweenDrains = {
+                link.whileUp { store.pendant.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis = watchedMillis()) }
+            },
+        ).serve(omi, settled)
     }
 
     private suspend fun serveLimitless(store: Store, link: GattLink, address: String, awake: PowerManager.WakeLock, settled: () -> Unit) {
@@ -223,6 +247,10 @@ class SyncService : Service() {
         private val linkLock = Mutex()
         private const val AWAKE_MILLIS = 60_000L
 
+        /** Asked for again each second of an update. */
+        private const val UPDATE_AWAKE_MILLIS = 5_000L
+        private const val OMI_IMAGE = "omi-cv1-3.0.26.bin"
+
         /** The iPhone's looks after a press, and one more: the server hears a recording up to 3 s before its newest
          * audio (`MARGIN_MS` in `apps/voice-server/src/thin-phone/page-processing.ts`). */
         private val PRESS_LOOKS = listOf(0L, 1_800L, 1_600L, 2_600L)
@@ -262,6 +290,7 @@ class SyncService : Service() {
 fun forgetPendant(context: Context, store: Store) {
     store.pendant.recorder = null
     store.fixes.clear()
+    store.omiUpdater.forget()
     store.pendantAlerts.forget()
     PendantPresence.forget(context)
     // What waited for its next recording goes now, on the pendant's own clock: that one may never come here.

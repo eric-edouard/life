@@ -297,7 +297,7 @@ const checks: Record<string, () => void> = {
     expect(bar).not.toContain("ToolbarItem");
   },
   "swipe-between-tabs": () => {
-    expect(app("Root/RootView")).toContain("TabSwipe(isOn:");
+    expect(app("Root/RootView")).toContain("TabPager(isSwipeEnabled:");
     expect(app("Messaging/ChatRowCell")).not.toContain("edge: .leading");
   },
   "sent-under-pill": () => {

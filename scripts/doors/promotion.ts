@@ -44,12 +44,14 @@ import {
 } from "./promotion-repair";
 import type { JobRecord, RunRecord } from "./promotion-run";
 import {
+  cancelRun,
   failedJobsOf,
   findRun,
   latestRunOf,
   PROMOTION_GROUPS,
   readJobs,
   readRun,
+  STATIC_JOB_LABEL,
   startRunOn,
   verifyRunOf,
   writeRunEvidence,
@@ -543,16 +545,23 @@ const waitOnUnreadable = async (
     : state;
 };
 
-/** A run still running: its first job failed for the code starts repair at once (the coordinator watches the rest). */
+/** A run still running: its first job failed for the code starts repair at once (cancels immediately on static failure). */
 const failEarlyOrWait = async (
   io: Io,
   state: PromotionState,
   hosted: { jobs: JobRecord[]; run: RunRecord; runUrl: string }
 ): Promise<PromotionState> => {
-  const failed = failedJobsOf(hosted.jobs)
+  const failedJobs = failedJobsOf(hosted.jobs);
+  const failed = failedJobs
     .map((j: JobRecord): string => `job "${j.name}" ${j.conclusion}`)
     .join("; ");
   if (failed !== "") {
+    const hasStaticFailure = failedJobs.some(
+      (j: JobRecord): boolean => j.name === STATIC_JOB_LABEL
+    );
+    if (hasStaticFailure) {
+      cancelRun(io, state.run);
+    }
     await writeRunEvidence(io.common, state, {
       jobs: hosted.jobs,
       run: hosted.run,
@@ -561,7 +570,7 @@ const failEarlyOrWait = async (
     return fail(
       io,
       state,
-      `${failed} (${RUN_STILL_RUNNING})`,
+      hasStaticFailure ? failed : `${failed} (${RUN_STILL_RUNNING})`,
       hosted.runUrl,
       "check"
     );

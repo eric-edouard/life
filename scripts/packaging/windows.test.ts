@@ -18,6 +18,7 @@ import { copyGoogleClient } from "./google-client";
 import { copyTelegramApp } from "./telegram-app";
 import {
   EXCLUDED_BUNDLED_GIT_TAR_PATHS,
+  nupkgAppPrefix,
   pruneAndVerifyBundledGit,
   renameRestic,
   REQUIRED_BUNDLED_GIT_FILES,
@@ -70,6 +71,24 @@ test("vpk packs for Windows when the build runs on another system", () => {
     "[win]",
     ...packed,
   ]);
+  expect(vpkArgs({ ...args, noPortable: true, platform: "win32" })).toEqual([
+    ...packed,
+    "--noPortable",
+  ]);
+});
+
+test("nupkgAppPrefix finds the single lib/<tfm> folder carrying life.exe", () => {
+  expect(
+    nupkgAppPrefix(
+      "[Content_Types].xml\nLifeApp.nuspec\nlib/net45/life.exe\nlib/net45/resources/rollback-shape.txt\n"
+    )
+  ).toBe("lib/net45");
+  expect(() => nupkgAppPrefix("[Content_Types].xml\n")).toThrow(
+    "expected one lib/<tfm>/life.exe in nupkg, found 0"
+  );
+  expect(() =>
+    nupkgAppPrefix("lib/net45/life.exe\nlib/net8.0/life.exe\n")
+  ).toThrow("expected one lib/<tfm>/life.exe in nupkg, found 2");
 });
 
 // restic's zip unpacks restic_<version>_windows_amd64.exe; the code runs `restic` off tools\bin.

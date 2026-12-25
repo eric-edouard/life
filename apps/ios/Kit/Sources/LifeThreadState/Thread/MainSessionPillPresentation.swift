@@ -71,11 +71,12 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
 
         if let ctx = status?.context {
             let usedText = Self.formatTokens(ctx.usedTokens)
-            if let maxTokens = ctx.maxTokens, maxTokens > 0 {
-                let fraction = min(max(Double(ctx.usedTokens) / Double(maxTokens), 0), 1)
+            let limit = ctx.autoCompactThreshold.flatMap { $0 > 0 ? $0 : nil } ?? ctx.maxTokens
+            if let limit, limit > 0 {
+                let fraction = min(max(Double(ctx.usedTokens) / Double(limit), 0), 1)
                 self.context = ContextDisplay(
                     usedText: usedText,
-                    totalText: Self.formatTokens(maxTokens),
+                    totalText: Self.formatTokens(limit),
                     fraction: fraction
                 )
             } else {

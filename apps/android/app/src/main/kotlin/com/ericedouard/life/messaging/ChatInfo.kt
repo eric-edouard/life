@@ -33,8 +33,9 @@ import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SwitchRow
+import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenInLifeToggleRow
-import com.ericedouard.life.settings.hiddenInLifeAction
+import com.ericedouard.life.settings.hiddenInLifeActions
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
@@ -121,12 +122,26 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
                     if (marks.markedUnread) SettingsRow("Mark as read", receipts.takeIf { isOn }) { mark(ChatMark.Read) }
                     else SettingsRow("Mark as unread") { mark(ChatMark.Unread) }
                 }
-                chat.hiddenInLifeAction(app.hiddenInLife)?.let { action ->
+                for (action in chat.hiddenInLifeActions(app.hiddenInLife)) {
+                    val isPerson = action.target is HiddenInLifeTarget.Person
+                    val firstName = chat.name.substringBefore(' ').ifEmpty { chat.name }
+                    val rowTitle = if (isPerson) {
+                        if (action.isHidden) "Show $firstName in Life" else "Hide $firstName in Life"
+                    } else null
+                    val rowDetail = if (isPerson) {
+                        if (action.isHidden) "Bring direct chats with $firstName back" else "Keep direct chats with $firstName out of sight"
+                    } else if (action.isHidden) {
+                        "Bring this chat back to lists, search, and alerts"
+                    } else {
+                        "Keep this chat out of lists, search, and alerts"
+                    }
                     HiddenInLifeToggleRow(
                         app = app,
                         target = action.target,
                         isHidden = action.isHidden,
                         isEnabled = isOn,
+                        title = rowTitle,
+                        subtitle = rowDetail,
                         onToggled = close,
                     )
                 }

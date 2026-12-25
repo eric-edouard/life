@@ -70,10 +70,16 @@ const workflowSchema = z.object({
         .length(1),
     }),
     result: statusJob.extend({ needs: z.array(z.string()) }),
+    static: z.object({
+      if: z.string(),
+      needs: z.string(),
+      "runs-on": z.literal("ubuntu-24.04"),
+      steps: z.array(stepSchema),
+    }),
     check: z.object({
       permissions: z.never().optional(),
       if: z.string(),
-      needs: z.string(),
+      needs: z.array(z.string()),
       outputs: z.record(z.string(), z.string()),
       steps: z.array(stepSchema),
       strategy: z.object({
@@ -256,6 +262,7 @@ describe("branch dispatch reporting", () => {
     expect(result.needs).toStrictEqual([
       "pending",
       "plan",
+      "static",
       "check",
       "compare",
       "windows",
@@ -263,10 +270,10 @@ describe("branch dispatch reporting", () => {
     ]);
     expect(result.if).toContain("always()");
     expect(result.env.STATE).toContain(
-      "(needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
+      "(needs.static.result == 'failure' || needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
     );
     expect(result.env.STATE).toContain(
-      "needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && 'success' || 'failure'"
+      "needs.plan.result == 'success' && (needs.static.result == 'success' || (needs.static.result == 'skipped' && needs.plan.outputs.has_static != 'true')) && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && 'success' || 'failure'"
     );
   });
 });
@@ -540,8 +547,29 @@ describe("hosted workflow", () => {
     expect(workflow.jobs.plan.steps.at(-1)?.run).toContain(
       "bun scripts/gates/hosted-plan.ts"
     );
+    const staticJob = workflow.jobs.static;
+    expect(staticJob.needs).toBe("plan");
+    expect(staticJob.if).toBe("needs.plan.outputs.has_static == 'true'");
     const job = workflow.jobs.check;
-    expect(job.needs).toBe("plan");
+    expect(job.needs).toStrictEqual(["plan", "static"]);
+    expect(job.if).toContain("needs.static.result == 'success'");
+    expect(job.if).toContain("needs.static.result == 'skipped'");
+    const gated = z
+      .object({
+        jobs: z.object({
+          "mac-packaged": z.object({
+            if: z.string(),
+            needs: z.array(z.string()),
+          }),
+          windows: z.object({ if: z.string(), needs: z.array(z.string()) }),
+        }),
+      })
+      .parse(YAML.parse(source)).jobs;
+    for (const heavy of [gated.windows, gated["mac-packaged"]]) {
+      expect(heavy.needs).toStrictEqual(["plan", "static"]);
+      expect(heavy.if).toContain("needs.static.result == 'success'");
+      expect(heavy.if).toContain("needs.static.result == 'skipped'");
+    }
     expect(job.strategy.matrix.include).toContain(
       "fromJSON(needs.plan.outputs.matrix)"
     );

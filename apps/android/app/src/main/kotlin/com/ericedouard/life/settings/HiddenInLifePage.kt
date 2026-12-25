@@ -2,6 +2,7 @@ package com.ericedouard.life.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.NetworkName
@@ -17,6 +19,7 @@ import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.shouldStackRow
 import kotlinx.coroutines.launch
 
 /**
@@ -30,7 +33,7 @@ internal fun HiddenInLifeContent(app: App) {
         val isOutOfReach = app.thread.outOfReachSince != null
         SwitchRow(
             title = "Show hidden for now",
-            detail = "Turns off when you leave Settings or Life. Alerts stay off.",
+            detail = "Turns off when you leave Life. Alerts stay off.",
             isOn = app.hidden.showsHiddenInLife,
         ) { show ->
             app.store.scope.launch { app.setShowsHiddenInLife(show) }
@@ -93,15 +96,27 @@ private fun HiddenEntryRow(
     onOpen: () -> Unit,
     onShow: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(end = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f)) {
+    if (shouldStackRow(LocalDensity.current.fontScale, hasTrailing = canShow)) {
+        Column(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             SettingsRow(title, detail, open = onOpen)
+            Box(Modifier.align(Alignment.End).padding(end = 16.dp)) {
+                Pill("Show", primary = false, onClick = onShow)
+            }
         }
-        if (canShow) Pill("Show", primary = false, onClick = onShow)
+    } else {
+        Row(
+            Modifier.fillMaxWidth().padding(end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                SettingsRow(title, detail, open = onOpen)
+            }
+            if (canShow) Pill("Show", primary = false, onClick = onShow)
+        }
     }
 }
 
@@ -118,14 +133,16 @@ internal fun HiddenInLifeToggleRow(
     target: HiddenInLifeTarget,
     isHidden: Boolean,
     isEnabled: Boolean,
+    title: String? = null,
+    subtitle: String? = null,
     onToggled: (() -> Unit)? = null,
 ) {
     LaunchedEffect(app.hiddenInLife == null) {
         if (app.hiddenInLife == null) app.store.settingsModel.refresh()
     }
     SettingsRow(
-        if (isHidden) "Show in Life" else "Hide in Life",
-        if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
+        title ?: if (isHidden) "Show in Life" else "Hide in Life",
+        subtitle ?: if (isHidden) "Bring back to lists, widgets, and alerts" else "Keep out of lists, widgets, and alerts",
         isEnabled = isEnabled,
     ) {
         if (isHidden) app.showInLife(target) else app.hideInLife(target)

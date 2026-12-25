@@ -135,5 +135,18 @@ struct MainSessionPillTests {
         #expect(unavailable.contextText == "Unknown")
         #expect(unavailable.context == nil)
         #expect(unavailable.cacheText == "Unknown")
+
+        // Auto-compaction threshold takes precedence over model maxTokens when T3 reports it.
+        let compacted = MainSessionPillPresentation(
+            status: MainSessionStatus(
+                provider: "claudeAgent",
+                providerName: "Claude",
+                model: "Opus 5.6",
+                context: .init(usedTokens: 154_000, maxTokens: 1_000_000, autoCompactThreshold: 400_000)
+            ),
+            settings: nil, isCompacting: false, isWorking: false, isOutOfReach: false, now: base
+        )
+        #expect(compacted.contextText == "154k / 400k")
+        #expect(compacted.context?.fraction == 0.385)
     }
 }

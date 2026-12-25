@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withTimeout
 
-/** An Omi over one link: its ring, its clock and what it says of itself (null when it doesn't). */
+/** An Omi over one link: its ring, its clock, live audio/button streams, and what it says of itself (null when it doesn't). */
 interface OmiDevice : OmiRing {
     /** The ring writes nothing until the clock is set, and a reset forgets it: set before every copy. */
     suspend fun setClock(unixMillis: Long)
@@ -18,6 +18,18 @@ interface OmiDevice : OmiRing {
     suspend fun firmware(): String?
 
     suspend fun model(): String?
+
+    /** Subscribes to live audio (`OmiGatt.audioData`). Throws on subscribe failure. */
+    suspend fun startLiveAudio(onPacket: (ByteArray) -> Unit) {}
+
+    /** Best-effort unsubscribe from live audio (`OmiGatt.audioData`). */
+    suspend fun stopLiveAudio() {}
+
+    /** Subscribes to button single-tap events (`OmiGatt.button`). Optional on Omis without a button. */
+    suspend fun startButtonTaps(onTap: () -> Unit) {}
+
+    /** Reads the next notification without a timeout (for connection-scoped demux readers). */
+    suspend fun nextUntimed(): OmiNotification = next()
 }
 
 /** One Omi's copies: its recordings stored and on their way first, then what it says of itself. */
@@ -34,13 +46,28 @@ class OmiCopies(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** Copies all the ring holds. False when the Omi must be let go of to go on recording. */
-    suspend fun copy(omi: OmiDevice, settled: () -> Unit): Boolean {
+    suspend fun copy(omi: OmiDevice, settled: () -> Unit): Boolean = copyResult(omi, settled).recordsWhileHeld
+
+    /** Copies all the ring holds and returns full drain outcome (including `caughtUp` and `info`) for [OmiLiveSession]. */
+    suspend fun copyResult(
+        omi: OmiDevice,
+        settled: () -> Unit,
+        onInfo: suspend (OmiRingInfo) -> Unit = {},
+        onLiveMark: (OmiNotification.LiveMark) -> Unit = {},
+    ): RingDrain.Drained {
         stayAwake()
         omi.setClock(now())
         var ready = 0
         var free: Double? = null
         var hasAnswered = false
-        val drain = RingDrain(omi, address, store, outbox) { left, capacity ->
+        val drain = RingDrain(
+            ring = omi,
+            omi = address,
+            store = store,
+            outbox = outbox,
+            onInfo = onInfo,
+            onLiveMark = onLiveMark,
+        ) { left, capacity ->
             // The first is only what it says of its ring: each after it is a window stored and freed.
             if (hasAnswered) alerts.copied() else alerts.answered(left)
             hasAnswered = true
@@ -75,7 +102,7 @@ class OmiCopies(
         alerts.saved(true)
         tellStorage(free)
         readFacts(omi)
-        return drained.recordsWhileHeld
+        return drained
     }
 
     private fun tellStorage(pendantFree: Double?) {
@@ -99,10 +126,14 @@ class OmiCopies(
 
     private suspend fun checkVersion(omi: OmiDevice) {
         val revision = attempt { readVersion(omi) }.getOrNull()
-        if (OmiFirmware.isTooOld(revision)) throw FirmwareTooOld(OmiFirmware.words(revision).orEmpty())
+        if (OmiFirmware.isTooOld(revision)) {
+            val offer = OmiUpdate.offerOf(store.status.value.omi.model, revision, store.updatesNotInstalled)
+            throw FirmwareTooOld(OmiFirmware.words(revision).orEmpty(), canUpdate = offer == OmiUpdate.Offer.UpdateLosingRecordings)
+        }
     }
 
-    private suspend fun readVersion(omi: OmiDevice): String? = withTimeout(FACT_MILLIS) {
+    /** Its version, on this link; what the page says of it follows. */
+    suspend fun readVersion(omi: OmiDevice): String? = withTimeout(FACT_MILLIS) {
         val revision = omi.firmware() ?: return@withTimeout null
         val model = omi.model()
         store.change { it.copy(omi = it.omi.copy(firmware = revision, model = model, firmwareAt = now())) }
@@ -122,6 +153,7 @@ fun <L : AutoCloseable> pendantKeeper(
     open: suspend () -> L, serve: suspend (link: L, settled: () -> Unit) -> Unit,
     /** The phone may sleep again. */
     rest: () -> Unit,
+    pause: suspend (Long) -> Unit = { store.nextCopy.pause(it) },
 ) = LinkKeeper(
     open = { alerts.whileLooking(open) },
     serve = serve,
@@ -130,7 +162,7 @@ fun <L : AutoCloseable> pendantKeeper(
         if (state.isPhones()) alerts.saved(false)
         store.change { it.after(state, System.currentTimeMillis()) }
     },
-    pause = { store.nextCopy.pause(it) },
+    pause = pause,
 )
 
 /** `hold`s the link of the pendant he chose while Bluetooth is on. Bluetooth off, or another one chosen, ends what runs and starts over. */

@@ -44,6 +44,7 @@ agents that act for him. This page says what it protects and what it does not.
   deleted or cut), `chat-leases.json` (the chats his phone has open), `chat-files/` (a chat file's
   converted forms). None of it is memory.
 - Web page drafts (stored as artifacts), standing web page preferences and the list of published pages (`published.json`) live under `LIFE_STATE_DIR/artifacts` (`host/artifacts/artifact-store.ts`, `artifact-publication.ts`), outside memory and imports. Agents reach them only through the agent tool server (`read_web_pages`, `create_web_page_draft`, `publish_web_page`, `take_down_web_page`, `update_web_page_preferences`), never the connector. A draft is private: only the paired phone (`phone` claim) downloads its digest-verified bytes, as an `application/octet-stream` attachment, over `GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`. A published one is public: see "What leaves the Mac".
+- Owner-installed local plugins live under `LIFE_STATE_DIR/plugins/<id>/plugin.json` (`apps/server/src/plugins/loader.ts`) and run in Life's process at boot. Each plugin's manifest `id` must match its folder name and exported `id`, and its resolved entry path must stay inside its folder (`realpathSync` + `pathInside`, blocking `../` traversal and symlink escapes). Built-in backends (`money`) cannot be overwritten, and plugin payment payloads are validated through `Payment` and `PaymentsSync` at the boundary. Life never fetches or updates plugins over the network; installing a plugin grants its code the same local access as Life itself.
 - In-thread generative visuals (`visual` answer blocks, `RichVisualWebKit` / `RichVisualView`) render strictly locally on the owner's phone inside a per-visual ephemeral `WKWebView` (`WKWebsiteDataStore.nonPersistent()`): fail-closed `WKContentRuleList` + strict CSP (`default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:;`) + `.atDocumentStart` WebRTC/mediaDevices lockdown block all network and UDP ICE/STUN traffic; height and trusted-link bridges run exclusively in `WKContentWorld.defaultClient` (inaccessible to page scripts); all WebKit navigations and popups are cancelled unconditionally, and only genuine `event.isTrusted === true` clicks on server-validated read-only `life:<ref>` links open natively through `AnswerView.handleLink` (never sends, approvals, or writes). Nothing leaves the phone or the Mac.
 - One Matrix `/sync` long-poll to his own homeserver (loopback), by `chat-sync`. His account joins a bridged room two
   ways only: a card's send joins its one room, as before; Life joins the other invited portals only after the one-room
@@ -387,8 +388,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
   the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
-    Let's Encrypt account URL, the names checked or picked (including a replacement), and once per pairing the phone app's App Attest proof
-    (Apple's certificate for the app's key: no person, no device name). Visitors' traffic to the address passes through it
+    Let's Encrypt account URL, the names checked or picked (including a replacement), and once per pairing the phone app's install proof:
+    on iPhone, Apple App Attest (Apple's certificate for the app's key: no person, no device name); on Android, Android Keystore
+    hardware-backed Key Attestation (no Play Integrity and no Google runtime call — verified offline by the relay against Google's
+    pinned Hardware Attestation Root CAs, requiring a TEE/StrongBox-generated key, locked Verified boot, and matching package name
+    and release signing certificate SHA-256; offline verification checks certificate validity and pinned roots without fetching
+    Google's revocation list at runtime). Visitors' traffic to the address passes through it
     encrypted: TLS ends on this Mac, which alone holds the certificate's key, so the relay sees which name was asked,
     IP addresses, when and how much, never content. The domain's owner could get a certificate for the address against
     its per-name CAA record; Cert Spotter below finds one within a day. The relay mails its operator each new name

@@ -13,22 +13,27 @@ struct PhoneControls: ViewModifier {
     var centerY: Binding<CGFloat?>? = nil
 
     @Environment(\.systemRailEdge) private var rail
+    @Environment(\.windowSizeClass) private var windowSizeClass
     @Environment(\.pageZoom) private var zoom
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding
 
     private var isShown: Bool { rail != nil || !isRailOnly }
+    /// Unfolded Duo portrait: no vertical rail, regular width — Pendant sits cleanly to the left of Settings.
+    private var isDuoPortrait: Bool { rail == nil && windowSizeClass == .regular }
 
     func body(content: Content) -> some View {
-        content.toolbar {
+        let pendantPlacement: ToolbarItemPlacement = isDuoPortrait ? .topBarLeading : .topBarTrailing
+        let settingsPlacement: ToolbarItemPlacement = rail == nil ? .topBarLeading : .topBarTrailing
+        return content.toolbar {
             if isShown, let zoom {
                 if !onboarding.hasOnlyPhone(hasKnownPendant: capture.hasKnownPendant) {
-                    ToolbarItem(placement: .topBarTrailing) { PendantButton(scope: scope) }
+                    ToolbarItem(placement: pendantPlacement) { PendantButton(scope: scope) }
                         .matchedTransitionSource(id: PendantButton.zoomID(scope), in: zoom)
                         .prefersVerticalRail()
-                    if rail != nil { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                    if rail != nil || isDuoPortrait { ToolbarSpacer(.fixed, placement: pendantPlacement) }
                 }
-                ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing) {
+                ToolbarItem(placement: settingsPlacement) {
                     SettingsButton(scope: scope)
                         .onGeometryChange(for: CGFloat.self) {
                             $0.frame(in: .global).midY

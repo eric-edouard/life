@@ -165,6 +165,7 @@ private fun Home(app: App) {
                 SETTINGS_HOME_PREFERENCES_CARD.subtitle,
             )
             SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
+            SettingsRow("Licences", "Work by others in this app") { app.pages.open(LicencesPage) }
         }
     }
 }

@@ -161,6 +161,7 @@ class CardTapsTest {
             state = State.NEEDS_YOU,
             card = card(
                 """[{"id":"approve","label":"Approve"},{"id":"decline","label":"Decline","role":"decline"}]""",
+                version = "v1",
                 more = """"reviewFiles":[{"index":0,"id":"file_$sha","name":"proof.png","mime":"image/png","size":64,"sha256":"$sha","available":true}]""",
             ),
         )

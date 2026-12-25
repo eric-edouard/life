@@ -1,11 +1,16 @@
 import { describe, expect, test as it, spyOn, test } from "bun:test";
 
 import type { NewName } from "./admin";
+import {
+  DEFAULT_ANDROID_APP_ID,
+  DEFAULT_ANDROID_SIGNERS,
+} from "./android-attest";
 import { clientDataHashOf } from "./app-attest";
 import type { Dns } from "./dns";
 import * as names from "./names";
 import { limitOf, signupDesk } from "./signup";
 import { openStore } from "./store";
+import { makeAndroidAttestation } from "./test-support/android-attestation";
 import { makeAttestation } from "./test-support/attestation";
 
 const appId = "TEAM123456.com.example.life";
@@ -462,4 +467,91 @@ test("relay-alias-cap: an alias cannot bypass the weekly cap", async () => {
     await desk.answer({ op: "alias", original, name: "garden-path" }, mac)
   ).toEqual({ error: "too many new addresses, try later" });
   expect(caa.size).toBe(0);
+});
+
+test("relay-signup-android: Android Key Attestation signs up cleanly and refuses tampered or expired proofs", async () => {
+  const { caa, dns } = fakeDns();
+  const store = openStore(":memory:");
+  let androidRoot = "";
+  const desk = signupDesk({
+    androidAppId: DEFAULT_ANDROID_APP_ID,
+    get androidRootsPem() {
+      return androidRoot ? [androidRoot] : undefined;
+    },
+    androidSigners: DEFAULT_ANDROID_SIGNERS,
+    appId,
+    dns,
+    secret: Buffer.alloc(32, 2),
+    store,
+  });
+
+  const { challenge } = (await desk.answer({ op: "challenge" }, mac)) as {
+    challenge: string;
+  };
+  const made = makeAndroidAttestation(
+    DEFAULT_ANDROID_APP_ID,
+    DEFAULT_ANDROID_SIGNERS[0]!,
+    clientDataHashOf(Buffer.from(challenge, "base64"), mac, account)
+  );
+  androidRoot = made.rootPem;
+
+  // Tampered Android proof (unlocked bootloader) is refused before allocating any name.
+  const bad = makeAndroidAttestation(
+    DEFAULT_ANDROID_APP_ID,
+    DEFAULT_ANDROID_SIGNERS[0]!,
+    clientDataHashOf(Buffer.from(challenge, "base64"), mac, account),
+    { deviceLocked: false }
+  );
+  expect(
+    await desk.answer(
+      {
+        accountUri: account,
+        chain: bad.chain,
+        challenge,
+        kind: "android",
+        name: "android-sam",
+        op: "signup",
+      },
+      mac
+    )
+  ).toEqual({
+    error: "attestation refused: device boot not verified and locked",
+  });
+  expect(caa.size).toBe(0);
+
+  // Valid Android proof allocates name and writes CAA record.
+  const ok = (await desk.answer(
+    {
+      accountUri: account,
+      chain: made.chain,
+      challenge,
+      kind: "android",
+      name: "android-sam",
+      op: "signup",
+    },
+    mac
+  )) as { address: string; name: string };
+  expect(ok).toEqual({
+    address: "android-sam.hostedbyme.app",
+    name: "android-sam",
+  });
+  expect(caa.get("android-sam")).toBe(
+    `0 issue "letsencrypt.org; accounturi=${account}; validationmethods=http-01"`
+  );
+
+  // Mixed Apple/Android shape is rejected as malformed before reaching attestation.
+  expect(
+    await desk.answer(
+      {
+        accountUri: account,
+        attestation: "a",
+        chain: made.chain,
+        challenge,
+        keyId: "k",
+        kind: "android",
+        op: "signup",
+      },
+      "b".repeat(64)
+    )
+  ).toEqual({ error: "malformed request" });
 });

@@ -546,18 +546,21 @@ describe("promotion rehearsal: uncertain write", () => {
 });
 
 describe("promotion rehearsal: early repair", () => {
-  it("starts repair on the first failed job while the run still runs, with that job's own log", async () => {
+  it("starts repair on the first failed job while the run still runs, and cancels the doomed run once repaired", async () => {
     await using r = await rehearsalOf();
     await landReviewed(r, "bad.md", "bad");
     advance(r);
     await step(r);
     failJobEarly(r, "Voice tests (Linux)");
     const failed = await step(r);
+    const doomedRunId = r.runs.at(-1)?.id ?? 0;
     expect(r.runs.at(-1)?.status).toBe("in_progress");
+    expect(r.cancelledRuns).toStrictEqual([]);
     expect(failed.phase).toBe("repairing");
     expect(failed.note).toContain(RUN_STILL_RUNNING);
     expect(repairs(r)).toHaveLength(1);
     expect(repairs(r)[0]).toContain("It is still running");
+    expect(repairs(r)[0]).toContain("do not wait on slow remaining jobs");
     const evidence = failed.repair?.evidence ?? "";
     const logs = await Bun.file(join(evidence, "failed-jobs.log")).text();
     expect(logs).toContain("=== Voice tests (Linux)");
@@ -566,6 +569,32 @@ describe("promotion rehearsal: early repair", () => {
       (f: string): boolean => f.includes("-run-")
     );
     expect(runs).toHaveLength(1);
+    // Coordinator reports repaired while the doomed run is still running: next step cancels it and starts Round 2.
+    const fix = await landReviewed(r, "bad.md", "fixed");
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "voice-test", landed: [fix], status: "fixed" },
+    ]);
+    const recheck = await step(r);
+    expect(r.cancelledRuns).toStrictEqual([doomedRunId]);
+    expect(r.runs[0]?.conclusion).toBe("cancelled");
+    expect(recheck.phase).toBe("hosted");
+    expect(r.runs).toHaveLength(2);
+  });
+
+  it("cancels a doomed promotion run immediately when Static checks fails early", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.ts", "bad");
+    advance(r);
+    await step(r);
+    failJobEarly(r, "Static checks (Linux)");
+    const failed = await step(r);
+    const doomedRunId = r.runs.at(-1)?.id ?? 0;
+    expect(r.cancelledRuns).toStrictEqual([doomedRunId]);
+    expect(r.runs.at(-1)?.conclusion).toBe("cancelled");
+    expect(failed.phase).toBe("repairing");
+    expect(failed.note).not.toContain(RUN_STILL_RUNNING);
+    expect(repairs(r)).toHaveLength(1);
+    expect(repairs(r)[0]).not.toContain("It is still running");
   });
 });
 

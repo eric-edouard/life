@@ -574,7 +574,14 @@ struct ThreadView: View {
             let atBottom = distanceFromBottom <= Metrics.tapTarget
             place.reads(at: top)
             let above = visibleHeight > 0 ? Int(top / visibleHeight) : 0
-            let scrolledFarUp = visibleHeight > 0 && distanceFromBottom > visibleHeight
+            // Hysteresis prevents transient `↓` flicker near the 1-screen boundary or during keyboard/prepend shifts.
+            let wasFarUp = thread.showsScrollToBottom
+            let scrolledFarUp =
+                visibleHeight > 0
+                && !atBottom
+                && (wasFarUp
+                    ? (thread.isLoadingEarlier || distanceFromBottom > visibleHeight * 0.75)
+                    : distanceFromBottom > visibleHeight)
             // As the composer grows, `containerSize` shrinks a pass before `contentInsets` make room. Until they do, the
             // pinned turn keeps its height, or the scroll view is too short for a moment and lets it drop.
             let insetHeight = fullHeight - geometry.contentInsets.top - geometry.contentInsets.bottom

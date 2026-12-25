@@ -606,3 +606,21 @@ func aPhoneThatCannotHearSaysWhichWithoutAskingForWords(_ failure: Dictation.Sta
     #expect(rig.dictation.claimLanded(sameDestinationLanded))
     #expect(rig.dictation.shouldSend(sameDestinationLanded, to: .composer))
 }
+
+/// Regression for build 20261225.0212 watchdog (BE30D5DD): `DictationStream` must bound bar counts on
+/// pathological or non-finite layout widths and clamp sub-sample drift so Canvas can never hang or trap.
+@Test func dictationStreamBoundsBarCountAndClampsDrift() {
+    #expect(Dictation.streamBarCount(forWidth: 0) == 0)
+    #expect(Dictation.streamBarCount(forWidth: -50) == 0)
+    #expect(Dictation.streamBarCount(forWidth: .nan) == 0)
+    #expect(Dictation.streamBarCount(forWidth: .infinity) == 0)
+    #expect(Dictation.streamBarCount(forWidth: 280) == 57)
+    #expect(Dictation.streamBarCount(forWidth: 1_000_000) == 512)
+    #expect(Dictation.streamBarCount(forWidth: .greatestFiniteMagnitude) == 512)
+    #expect(Dictation.streamBarCount(forWidth: 280, pitch: 0) == 0)
+
+    #expect(Dictation.streamDrift(elapsed: -0.5) == 0)
+    #expect(Dictation.streamDrift(elapsed: .nan) == 0)
+    #expect(Dictation.streamDrift(elapsed: 0.03) == 2.5)
+    #expect(Dictation.streamDrift(elapsed: 10) == 5)
+}

@@ -2,9 +2,14 @@ package com.ericedouard.life.watch
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.ericedouard.life.answers.CardNotification
+import com.ericedouard.life.answers.DraftDestination
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.isAdmin
+import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isRedoing
 import com.ericedouard.life.answers.isSignIn
 import com.ericedouard.life.home.HomeGlance
@@ -117,6 +122,19 @@ object WatchSnapshotBuilder {
     fun isSensitiveCard(card: RequestForOwner): Boolean =
         card.isSignIn || card.isAdmin || card.options.any { it.verifiesOwner || it.unlocksHost || it.signsIn || it.runsAdmin }
 
+    /** True only when the watch shows 100% of a plain chat draft untruncated and Life allows one-tap send. */
+    fun canSendOnWatch(card: RequestForOwner): Boolean {
+        if (isSensitiveCard(card) || card.isRedoing || card.wroteSince != null) return false
+        val draft = card.draft ?: return false
+        if (draft.mentions.isNotEmpty()) return false
+        if (!CardNotification.isDraftReady(card)) return false
+        if (!card.canSend(WatchCommandHandler.WATCH_DRAWN)) return false
+        if (CardNotification.answer(CardNotification.SEND, null, card) == null) return false
+        val text = draft.bubbleWords.joinToString(" ")
+        val cleaned = WatchSnapshot.clean(text, Int.MAX_VALUE)
+        return cleaned.isNotEmpty() && cleaned.length <= WatchSnapshot.MAX_DRAFT_CHARS
+    }
+
     /**
      * Summarizes waiting cards safely for the watch. Returns null when Hidden in Life is revealed so hidden items
      * never leak onto the wrist (`shouldPublishHomeGlance`).
@@ -136,13 +154,22 @@ object WatchSnapshotBuilder {
             val sensitive = isSensitiveCard(card)
             val draft = card.draft.takeUnless { sensitive || card.isRedoing || card.wroteSince != null }
             val draftText = draft?.bubbleWords?.joinToString(" ")?.trim()?.ifEmpty { null }
+            val recipient = draft?.let {
+                DraftDestination.shownName(it.to, card.isRecipientGuessed) +
+                    it.channel?.let { ch -> " on ${NetworkName.of(ch)}" }.orEmpty()
+            }
             WatchSnapshot.card(
                 ref = card.ref,
                 title = card.title,
+                cardVersion = card.cardVersion,
                 hasDraft = draft != null,
+                recipient = recipient,
                 draft = draftText,
                 deadlineMillis = card.deadline?.toEpochMilli(),
                 isSensitive = sensitive,
+                canSend = canSendOnWatch(card),
+                canReply = !sensitive && CardNotification.answer(CardNotification.REPLY, "x", card) != null,
+                canLater = !sensitive && CardNotification.answer(CardNotification.LATER, null, card) != null,
             )
         }
         return Triple(readAtMillis, waiting.size, cards)
@@ -191,12 +218,11 @@ class WatchRelay(
 
     /** Updates pendant status/recording glance and pushes if paired and meaningfully changed. */
     fun updateRecording(glance: WatchRecordingGlance) {
-        val snapshot = synchronized(lock) {
+        synchronized(lock) {
             if (currentPairingId() == null) return
             recording = glance
-            buildAndStampIfChanged()
-        } ?: return
-        dispatch(snapshot)
+            buildAndStampIfChanged()?.let(::enqueueLocked)
+        }
     }
 
     /** Updates waiting cards for `pairingId`; ignored if pairing changed or Hidden in Life is revealed. */
@@ -208,43 +234,40 @@ class WatchRelay(
         showsHiddenInLife: Boolean,
     ) {
         if (!shouldPublishHomeGlance(showsHiddenInLife)) return
-        val snapshot = synchronized(lock) {
+        synchronized(lock) {
             if (currentPairingId() != pairingId) return
             cardsReadAt = readAtMillis
             waitingCount = count
             cards = items.take(WatchSnapshot.MAX_CARDS)
-            buildAndStampIfChanged()
-        } ?: return
-        dispatch(snapshot)
+            buildAndStampIfChanged()?.let(::enqueueLocked)
+        }
     }
 
     /** Updates next calendar event for `pairingId`. */
     fun updateEvent(pairingId: String, readAtMillis: Long, event: WatchEvent?, showsHiddenInLife: Boolean) {
         if (!shouldPublishHomeGlance(showsHiddenInLife)) return
-        val snapshot = synchronized(lock) {
+        synchronized(lock) {
             if (currentPairingId() != pairingId) return
             nextEventReadAt = readAtMillis
             nextEvent = event
-            buildAndStampIfChanged()
-        } ?: return
-        dispatch(snapshot)
+            buildAndStampIfChanged()?.let(::enqueueLocked)
+        }
     }
 
     /** Updates active agent work lines for `pairingId`. */
     fun updateWork(pairingId: String, readAtMillis: Long, doing: List<String>, showsHiddenInLife: Boolean) {
         if (!shouldPublishHomeGlance(showsHiddenInLife)) return
-        val snapshot = synchronized(lock) {
+        synchronized(lock) {
             if (currentPairingId() != pairingId) return
             workReadAt = readAtMillis
             working = doing.take(WatchSnapshot.MAX_WORK_LINES).map { WatchSnapshot.clean(it, WatchSnapshot.MAX_TITLE_CHARS) }
-            buildAndStampIfChanged()
-        } ?: return
-        dispatch(snapshot)
+            buildAndStampIfChanged()?.let(::enqueueLocked)
+        }
     }
 
     /** Clears cards/events/work (e.g. when Hidden in Life toggles) without dropping pendant status. */
     fun clearContent() {
-        val snapshot = synchronized(lock) {
+        synchronized(lock) {
             cardsReadAt = null
             waitingCount = 0
             cards = emptyList()
@@ -252,14 +275,13 @@ class WatchRelay(
             nextEvent = null
             workReadAt = null
             working = emptyList()
-            if (currentPairingId() == null) null else buildAndStampIfChanged()
-        } ?: return
-        dispatch(snapshot)
+            if (currentPairingId() != null) buildAndStampIfChanged()?.let(::enqueueLocked)
+        }
     }
 
     /** Unpaired or switched pairings: wipes ALL watch data via an explicit higher-sequence `cleared = true` snapshot. */
     fun clear() {
-        val wipe = synchronized(lock) {
+        synchronized(lock) {
             recording = null
             cardsReadAt = null
             waitingCount = 0
@@ -273,9 +295,9 @@ class WatchRelay(
             WatchSnapshot.cleared(sequence = seq, sentAtMillis = timestamp).also {
                 lastSent = it
                 lastSentAt = timestamp
+                enqueueLocked(it)
             }
         }
-        dispatch(wipe)
     }
 
     private fun buildAndStampIfChanged(): WatchSnapshot? {
@@ -319,7 +341,8 @@ class WatchRelay(
         return next
     }
 
-    private fun dispatch(snapshot: WatchSnapshot) {
+    /** Enqueues inside `lock` so FIFO delivery order strictly matches monotonic sequence assignment. */
+    private fun enqueueLocked(snapshot: WatchSnapshot) {
         outbound.trySend(snapshot.encode())
     }
 

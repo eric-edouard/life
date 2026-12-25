@@ -16,6 +16,7 @@ remembered, shown, and at the very end an agent may act on it. A folder uses onl
 | `sources/` | Reading each app and service the owner uses, and how to add one. [Its parts](sources/README.md). |
 | `todo-list/` | The owner's to-do list, in Apple Reminders or Google Tasks. [Its parts](todo-list/README.md). |
 | `payments/` | The owner's payments, read from their money tool. |
+| `plugins/` | Owner-installed local plugins (`$LIFE_STATE_DIR/plugins/`). [Its parts](plugins/README.md). |
 | `memory/` | What Life remembers and what needs the owner. [Its parts](memory/README.md). |
 | `personal/` | The add-ons on top of the memory: personas and histories. |
 | `events/` | What can wake an agent: a message, a payment, an arrival, an ended call. |

@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { NewName } from "./admin";
+import { verifyAndroidAttestation } from "./android-attest";
 import { clientDataHashOf, verifyAttestation } from "./app-attest";
 import type { Dns } from "./dns";
 import { CAA_NONE, caaOf, isAccountUri } from "./dns";
@@ -78,6 +79,9 @@ export function limitOf(max: number, windowMs: number, maxKeys = LIMIT_KEYS) {
 }
 
 export interface SignupDeps {
+  androidAppId?: string;
+  androidRootsPem?: readonly string[];
+  androidSigners?: readonly Uint8Array[];
   appId: string;
   dns: Dns;
   now?: () => Date;
@@ -161,19 +165,31 @@ export function signupDesk(deps: SignupDeps) {
     if (!isChallengeOf(request.challenge, macId)) {
       return "challenge unknown or expired";
     }
+    const clientDataHash = clientDataHashOf(
+      Buffer.from(request.challenge, "base64"),
+      macId,
+      request.accountUri
+    );
     try {
-      verifyAttestation({
-        appId: deps.appId,
-        attestation: Buffer.from(request.attestation, "base64"),
-        clientDataHash: clientDataHashOf(
-          Buffer.from(request.challenge, "base64"),
-          macId,
-          request.accountUri
-        ),
-        keyId: Buffer.from(request.keyId, "base64"),
-        now: now(),
-        rootPem: deps.rootPem,
-      });
+      if ("kind" in request) {
+        verifyAndroidAttestation({
+          appId: deps.androidAppId,
+          chain: request.chain,
+          clientDataHash,
+          now: now(),
+          rootsPem: deps.androidRootsPem,
+          signers: deps.androidSigners,
+        });
+      } else {
+        verifyAttestation({
+          appId: deps.appId,
+          attestation: Buffer.from(request.attestation, "base64"),
+          clientDataHash,
+          keyId: Buffer.from(request.keyId, "base64"),
+          now: now(),
+          rootPem: deps.rootPem,
+        });
+      }
       return null;
     } catch (error) {
       return `attestation refused: ${(error as Error).message}`;

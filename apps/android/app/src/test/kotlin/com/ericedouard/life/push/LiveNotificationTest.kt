@@ -1,7 +1,9 @@
 package com.ericedouard.life.push
 
+import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.heylife.HeyLifeEnd
 import com.ericedouard.life.heylife.HeyLifeState
+import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.thread.WireEntry
 import java.time.Instant
@@ -207,6 +209,77 @@ class LiveNotificationTest {
         assertTrue(store.ids.isEmpty())
         c2.onPairingChanged("pair-birch")
         assertTrue(c2.publish(ask1))
+    }
+
+    @Test fun dismissCurrentCancelsActiveWithoutClearingPersistedDismissals() {
+        val store = MemoryDismissedStore()
+        val sink = RecordingSink()
+        val controller = LiveNotificationController(sink, dismissedStore = store)
+        val ask1 = LiveNotificationSnapshot.fromAsk(
+            "pair-birch",
+            HeyLifeState(id = "ask-dismissed", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L),
+            lastUpdatedMs = 1_000L,
+            nowMs = 1_000L,
+        )
+        val ask2 = LiveNotificationSnapshot.fromAsk(
+            "pair-birch",
+            HeyLifeState(id = "ask-active", wakeStartMs = 2_000L, wakeEndMs = 2_500L, joinsUntilMs = 17_500L),
+            lastUpdatedMs = 2_000L,
+            nowMs = 2_000L,
+        )
+        controller.onPairingChanged("pair-birch")
+        assertTrue(controller.publish(ask1))
+        controller.markDismissed("pair-birch", "ask-dismissed")
+        assertTrue(controller.publish(ask2))
+        val cancelsBefore = sink.cancels
+
+        controller.dismissCurrent()
+        assertNull(controller.current)
+        assertEquals(cancelsBefore + 1, sink.cancels)
+        // Persisted dismissed id survives Stop/dismissCurrent.
+        assertEquals(listOf("ask-dismissed"), store.ids)
+        assertFalse(controller.publish(ask1))
+    }
+
+    @Test fun fromAskPublishesActiveAndTransitionsToAnswered() {
+        val sink = RecordingSink()
+        val controller = LiveNotificationController(sink)
+        controller.onPairingChanged("pair-live")
+        val ask = HeyLifeState(id = "ask-live", wakeStartMs = 1_000L, wakeEndMs = 1_500L, joinsUntilMs = 16_500L)
+        assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", ask, 1_500L, 1_600L)))
+        assertEquals("Listening", controller.current?.title)
+        assertTrue(controller.current!!.isOngoing)
+
+        val transcribing = ask.copy(phase = HeyLifeState.Phase.Transcribing, words = "Where is my umbrella")
+        assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", transcribing, 2_000L, 2_100L)))
+        assertEquals("Writing it down", controller.current?.title)
+
+        val answering = ask.copy(phase = HeyLifeState.Phase.Answering(42, "Looking it up"))
+        assertTrue(controller.publish(LiveNotificationSnapshot.fromAsk("pair-live", answering, 3_000L, 3_100L)))
+        assertEquals("On it", controller.current?.title)
+        assertTrue(controller.current!!.isOngoing)
+    }
+
+    @Test fun locationSwitchDefaultsOnClearsOnOffAndResetsOnUnpair() {
+        val prefs = FakePreferences()
+        val sw = LocationSwitch(prefs)
+        assertTrue(sw.isEnabled.value)
+
+        var cleared = 0
+        sw.set(false) { cleared++ }
+        assertFalse(sw.isEnabled.value)
+        assertEquals(1, cleared)
+        assertFalse(LocationSwitch(prefs).isEnabled.value)
+
+        sw.set(true) { cleared++ }
+        assertTrue(sw.isEnabled.value)
+        assertEquals(1, cleared)
+
+        sw.set(false)
+        assertFalse(sw.isEnabled.value)
+        sw.reset()
+        assertTrue(sw.isEnabled.value)
+        assertTrue(LocationSwitch(prefs).isEnabled.value)
     }
 
     @Test fun agentWorkMapsSingleAndMultipleTurnsAndCopyHasNoDashes() {

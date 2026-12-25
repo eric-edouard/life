@@ -36,7 +36,7 @@ sealed interface CopyFailure {
     data object CantSave : CopyFailure
 
     /** Its firmware is older than its ring (`OmiFirmware.isTooOld`). */
-    data class TooOld(val version: String) : CopyFailure
+    data class TooOld(val version: String, val canUpdate: Boolean = false) : CopyFailure
     data object Interrupted : CopyFailure
 
     companion object {
@@ -47,7 +47,7 @@ sealed interface CopyFailure {
             is TimeoutCancellationException, is NoAnswer -> NotAnswering
             is StorageDidNotAnswer -> StorageNotReady
             is PhoneIsFull -> PhoneFull
-            is FirmwareTooOld -> TooOld(cause.version)
+            is FirmwareTooOld -> TooOld(cause.version, cause.canUpdate)
             is IOException -> CantSave
             else -> Interrupted
         }
@@ -79,12 +79,14 @@ data class PendantStatus(
     val awaitsNextPage: Boolean = false,
     /** How much one record holds: an Omi's always, a Limitless page on average. */
     val recordMillis: Long = OmiRecord.MILLIS,
+    /** True while live audio (`19B10001`) is subscribed and streaming on this Omi connection (C24/C25). */
+    val isOmiLive: Boolean = false,
 ) {
     fun after(state: LinkState, now: Long) = when (state) {
-        LinkState.LetGo -> copy(link = PendantLink.Resting, apartSince = null, catchUp = null)
-        LinkState.Waiting -> copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null)
+        LinkState.LetGo -> copy(link = PendantLink.Resting, apartSince = null, catchUp = null, isOmiLive = false)
+        LinkState.Waiting -> copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null, isOmiLive = false)
         is LinkState.Failed -> {
-            val away = copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null)
+            val away = copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null, isOmiLive = false)
             CopyFailure.of(state.cause)?.let { away.copy(failure = it, failedAt = now) } ?: away
         }
     }

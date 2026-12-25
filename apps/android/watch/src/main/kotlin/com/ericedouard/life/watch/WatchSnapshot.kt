@@ -16,6 +16,10 @@ object WatchWire {
     const val SNAPSHOT_KEY = "snapshot"
     /** Reserved MessageClient prefix for W1b watch -> phone actions (never queued). */
     const val COMMAND_PREFIX = "/life/watch/cmd/"
+    /** Watch -> phone live command path (`MessageClient`, never queued). */
+    const val COMMAND_PATH = "${COMMAND_PREFIX}run"
+    /** Phone -> watch live command reply path (`MessageClient`). */
+    const val REPLY_PATH = "${COMMAND_PREFIX}reply"
 }
 
 /**
@@ -154,12 +158,18 @@ data class WatchRecordingGlance(
 data class WatchCard(
     val ref: String,
     val title: String,
+    val cardVersion: String = "",
     val hasDraft: Boolean = false,
+    /** Sanitized recipient/channel line for non-sensitive drafts; ALWAYS null when [isSensitive] is true. */
+    val recipient: String? = null,
     /** Clipped preview of non-sensitive draft text; ALWAYS null when [isSensitive] is true. */
     val draftPreview: String? = null,
     val deadlineMillis: Long? = null,
     /** True for sign-in, admin, verifiesOwner, or unlocksHost cards (draft redacted, phone-only action). */
     val isSensitive: Boolean = false,
+    val canSend: Boolean = false,
+    val canReply: Boolean = false,
+    val canLater: Boolean = false,
 )
 
 /** Next upcoming calendar event summarized for the watch. */
@@ -278,21 +288,31 @@ data class WatchSnapshot(
             return incoming.sentAtMillis > current.sentAtMillis
         }
 
-        /** Sanitizes and clips one card for the watch; sensitive cards ALWAYS have draftPreview stripped. */
+        /** Sanitizes and clips one card for the watch; sensitive cards ALWAYS have draftPreview and watch actions stripped. */
         fun card(
             ref: String,
             title: String,
+            cardVersion: String = "",
             hasDraft: Boolean,
+            recipient: String? = null,
             draft: String?,
             deadlineMillis: Long?,
             isSensitive: Boolean,
+            canSend: Boolean = false,
+            canReply: Boolean = false,
+            canLater: Boolean = false,
         ): WatchCard = WatchCard(
             ref = ref,
             title = clean(title, MAX_TITLE_CHARS),
+            cardVersion = cardVersion,
             hasDraft = hasDraft && !isSensitive,
+            recipient = if (isSensitive || recipient.isNullOrBlank()) null else clean(recipient, MAX_TITLE_CHARS),
             draftPreview = if (isSensitive || draft.isNullOrBlank()) null else clean(draft, MAX_DRAFT_CHARS),
             deadlineMillis = deadlineMillis,
             isSensitive = isSensitive,
+            canSend = canSend && !isSensitive,
+            canReply = canReply && !isSensitive,
+            canLater = canLater && !isSensitive,
         )
 
         fun clean(text: String, maxChars: Int): String {

@@ -14,6 +14,7 @@ import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.cards.SystemCardNotices
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
+import com.ericedouard.life.connection.WebAddressProver
 import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.connector.LifeAPI
@@ -37,6 +38,11 @@ import com.ericedouard.life.dictation.DictationCapture
 import com.ericedouard.life.dictation.DictationRecoveryStore
 import com.ericedouard.life.dictation.OggOpusWriter
 import com.ericedouard.life.files.PhoneFiles
+import com.ericedouard.life.health.HealthAPI
+import com.ericedouard.life.health.HealthConnectReader
+import com.ericedouard.life.health.HealthCursorStore
+import com.ericedouard.life.health.HealthSync
+import com.ericedouard.life.health.HealthSyncWorker
 import com.ericedouard.life.heylife.HeyLifeAPI
 import com.ericedouard.life.heylife.HeyLifeAudioWindow
 import com.ericedouard.life.heylife.HeyLifeCheckMode
@@ -55,6 +61,7 @@ import com.ericedouard.life.thread.MainSessionLine
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.location.FixStore
+import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.onboarding.PermissionRefusals
@@ -63,6 +70,8 @@ import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.LimitlessPage
+import com.ericedouard.life.pendant.OmiLiveAudioBatch
+import com.ericedouard.life.pendant.OmiUpdater
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
 import com.ericedouard.life.pendant.PendantLink
@@ -111,6 +120,7 @@ import com.ericedouard.life.settings.phone.CrashOutbox
 import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.settings.phone.HeartbeatSchedule
 import com.ericedouard.life.settings.phone.LatestTurnsAPI
+import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
 import com.ericedouard.life.settings.phone.VoiceReportAPI
@@ -141,6 +151,8 @@ import com.ericedouard.life.unlock.UnlockStore
 import com.ericedouard.life.unlock.asUnlockTransport
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.watch.DataLayerWatchTransport
+import com.ericedouard.life.watch.WatchCommandHandler
+import com.ericedouard.life.watch.WatchPendantControl
 import com.ericedouard.life.watch.WatchRelay
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
@@ -207,6 +219,45 @@ class Store(private val context: Context) {
     private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }.resetWith { clear() }
     private val computerNotice = SystemComputerNotice(context).resetWith { clear() }
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
+    val locationSwitch = LocationSwitch(prefs).resetWith { reset() }
+    val healthStore = HealthCursorStore(prefs).resetWith {
+        lastHealthSyncAttemptMs = 0L
+        reset()
+        HealthSyncWorker.cancel(context)
+    }
+    @Volatile private var lastHealthSyncAttemptMs: Long = 0L
+    private val _healthGranted = MutableStateFlow<Set<String>>(emptySet())
+    val healthGranted: StateFlow<Set<String>> = _healthGranted.asStateFlow()
+    fun setHealthGranted(granted: Set<String>) {
+        _healthGranted.value = granted
+    }
+    val healthSync by lazy {
+        HealthSync(
+            availability = { HealthConnectReader.availability(context) },
+            grantedPermissions = { HealthConnectReader.grantedPermissions(context).also { _healthGranted.value = it } },
+            cursors = healthStore,
+            currentPairingId = ::currentVoicePairingId,
+            readSleep = { from, to -> HealthConnectReader.readSleep(context, from, to) },
+            readWorkouts = { from, to, kcal -> HealthConnectReader.readWorkouts(context, from, to, kcal) },
+        )
+    }
+    /** Ensures hourly Health Connect work is scheduled and runs a throttled foreground sync when paired and enabled. */
+    fun syncHealthIfDue(context: Context) {
+        val active = pairing.pairing ?: return
+        if (!healthStore.isEnabled.value) return
+        HealthSyncWorker.schedule(context)
+        val now = System.currentTimeMillis()
+        if (now - lastHealthSyncAttemptMs < HEALTH_FOREGROUND_COOLDOWN_MS) return
+        lastHealthSyncAttemptMs = now
+        val expectedId = voicePairingId(active)
+        val api = HealthAPI(active, macLink.client(active.macLink))
+        scope.launch(Dispatchers.IO) {
+            val outcome = healthSync.sync(expectedPairingId = expectedId) { chunk -> api.upload(chunk) }
+            if (outcome is HealthSync.Outcome.Failed && lastHealthSyncAttemptMs == now) {
+                lastHealthSyncAttemptMs = 0L
+            }
+        }
+    }
     private val _voicePairingId = MutableStateFlow<String?>(null)
     /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
     val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
@@ -215,10 +266,15 @@ class Store(private val context: Context) {
         syncVoicePairingId()
         scope.launch(Dispatchers.IO) { clipAudioOrNull?.clearOthers(currentVoicePairingId()) }
         UploadWorker.start(context, now = true, hasPaired = true)
+        if (healthStore.isEnabled.value) HealthSyncWorker.schedule(context)
         settlePushToken()
     }, moved = {
         syncVoicePairingId()
         fixes.clear()
+        locationSwitch.reset()
+        lastHealthSyncAttemptMs = 0L
+        healthStore.reset()
+        HealthSyncWorker.cancel(context)
         playbackOrNull?.forget()
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
@@ -231,9 +287,21 @@ class Store(private val context: Context) {
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
+    val omiUpdater = OmiUpdater(
+        pendant,
+        report = { report ->
+            if (diagnosticConsent.isAnalyticsOn) {
+                scope.launch { PhoneProgressReporter.send(api(), report, isSharingEnabled = true) }
+            }
+        },
+    )
     val setup = SetupStore(prefs)
     val refusals = PermissionRefusals(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
+    val webAddressProver by lazy { WebAddressProver(prefs, ::api, { pairing.load()?.pairingId }) }
+    fun proveWebAddress() {
+        scope.launch(Dispatchers.IO) { webAddressProver.prove() }
+    }
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }.resetWith {
@@ -733,14 +801,15 @@ class Store(private val context: Context) {
         ).also { wakeDetectorOrNull = it }
     }
 
-    /** Non-blocking hook for live pendant pages: caches recent Opus packets, runs wake detection, and drives speech end. */
+    /** Non-blocking hook for live Limitless pages: caches recent Opus packets, runs wake detection, and drives speech end. */
     internal fun onLivePendantPage(page: LimitlessPage) {
         val chunks = page.audioChunks()
         if (chunks.isEmpty()) return
-        val activePairing = currentVoicePairingId() ?: return
+        if (currentVoicePairingId() == null) return
         val now = System.currentTimeMillis()
         val pageOpenedAt = page.openedAt
         val pageUptime = page.uptime
+        val allPackets = ArrayList<ByteArray>()
         synchronized(liveOpusPackets) {
             for (chunk in chunks) {
                 var packetMs = chunk.startMs
@@ -748,31 +817,56 @@ class Store(private val context: Context) {
                 var packetUptime = pageUptime?.let { it + chunkOffset }
                 for (packet in chunk.opusPackets) {
                     liveOpusPackets.addLast(LiveOpusPacket(packetMs, page.boot, page.index, packetUptime, packet))
+                    allPackets += packet
                     packetMs += LIVE_PACKET_MS
                     packetUptime = packetUptime?.plus(LIVE_PACKET_MS)
                 }
             }
-            val cutoff = now - LIVE_BUFFER_MAX_MS
-            while (liveOpusPackets.isNotEmpty() && liveOpusPackets.first().startMs < cutoff) {
-                liveOpusPackets.removeFirst()
-            }
-            while (liveOpusPackets.size > LIVE_MAX_PACKETS) {
-                liveOpusPackets.removeFirst()
-            }
+            trimLivePacketsLocked(now)
         }
+        dispatchLiveAudio(pageIndex = page.index, startMs = chunks.first().startMs, packets = allPackets, now = now)
+    }
+
+    /** Non-blocking hook for live Omi audio batches (`OmiLiveSession`, C24/C25): feeds Hey Life without blocking BLE or disk. */
+    internal fun onLiveOmiAudio(batch: OmiLiveAudioBatch) {
+        if (batch.packets.isEmpty()) return
+        if (currentVoicePairingId() == null) return
+        val now = batch.receivedAtMillis
+        synchronized(liveOpusPackets) {
+            var packetMs = batch.startMillis
+            for (packet in batch.packets) {
+                liveOpusPackets.addLast(LiveOpusPacket(packetMs, boot = 0L, pageIndex = batch.pageIndex, uptimeMs = null, data = packet))
+                packetMs += LIVE_PACKET_MS
+            }
+            trimLivePacketsLocked(now)
+        }
+        dispatchLiveAudio(pageIndex = batch.pageIndex, startMs = batch.startMillis, packets = batch.packets, now = now)
+    }
+
+    private fun trimLivePacketsLocked(now: Long) {
+        val cutoff = now - LIVE_BUFFER_MAX_MS
+        while (liveOpusPackets.isNotEmpty() && liveOpusPackets.first().startMs < cutoff) {
+            liveOpusPackets.removeFirst()
+        }
+        while (liveOpusPackets.size > LIVE_MAX_PACKETS) {
+            liveOpusPackets.removeFirst()
+        }
+    }
+
+    private fun dispatchLiveAudio(pageIndex: Long, startMs: Long, packets: List<ByteArray>, now: Long) {
+        val activePairing = currentVoicePairingId() ?: return
         val activeAsk = heyLifeOrNull?.state?.value
         val needsWake = wakeDetectorOrNull?.tryBeginPage() == true
         val needsSpeech = activeAsk != null && !activeAsk.isFinal
         if (!needsWake && !needsSpeech) return
         scope.launch(Dispatchers.Default) {
-            val allPackets = chunks.flatMap { it.opusPackets }
-            val pcm = decodeOpusToPcm(allPackets) ?: ShortArray(0)
+            val pcm = decodeOpusToPcm(packets) ?: ShortArray(0)
             if (needsWake) {
                 wakeDetector.processAccepted(
                     WakeAudioPage(
-                        pageIndex = page.index,
-                        deviceTimeMillis = chunks.first().startMs,
-                        packetCount = allPackets.size,
+                        pageIndex = pageIndex,
+                        deviceTimeMillis = startMs,
+                        packetCount = packets.size,
                         receivedAtMillis = now,
                         pcm = pcm,
                     ),
@@ -780,13 +874,12 @@ class Store(private val context: Context) {
             }
             if (pcm.isNotEmpty() && currentVoicePairingId() == activePairing) {
                 val durationMs = pcm.size * 1000L / 16_000L
-                val frameStartMs = chunks.first().startMs
                 val outboxEntries = runCatching { quietOutbox.all() }.getOrDefault(emptyList()).map {
                     QuietInterval(it.pairingId, it.startMs, it.endMs)
                 }
                 val quiet = isHeyLifeRangeQuiet(
-                    startMs = frameStartMs,
-                    endMs = frameStartMs + durationMs,
+                    startMs = startMs,
+                    endMs = startMs + durationMs,
                     isPlaybackHeard = playbackOrNull?.isHeardByPendant == true,
                     isDictating = dictationCapture.isRecording,
                     outboxIntervals = outboxEntries,
@@ -795,7 +888,7 @@ class Store(private val context: Context) {
                 if (!quiet) {
                     val isVoice = pcmRms(pcm) >= LIVE_VOICE_RMS
                     scope.launch(Dispatchers.Main.immediate) {
-                        heyLifeOrNull?.onSpeechFrame(frameStartMs, isVoice, durationMs)
+                        heyLifeOrNull?.onSpeechFrame(startMs, isVoice, durationMs)
                     }
                 }
             }
@@ -836,10 +929,10 @@ class Store(private val context: Context) {
     }
 
     private fun ensureOpusDecoder(): MediaCodec {
-        opusDecoder?.let {
-            runCatching { it.flush() }.onSuccess { return it }
-            runCatching { it.stop() }
-            runCatching { it.release() }
+        opusDecoder?.let { existing ->
+            if (runCatching { existing.flush() }.isSuccess) return existing
+            runCatching { existing.stop() }
+            runCatching { existing.release() }
             opusDecoder = null
             opusDecoderSampleRate = 16_000
         }
@@ -1029,7 +1122,7 @@ class Store(private val context: Context) {
             },
             dismiss = { tag ->
                 if (tag == AndroidLiveNotificationSink.TAG) {
-                    liveNotifications.clear()
+                    liveNotifications.dismissCurrent()
                 } else {
                     notices.remove(tag)
                     standIns.take { it.pushId != null && tag.endsWith("/${it.pushId}") }
@@ -1067,6 +1160,38 @@ class Store(private val context: Context) {
         CardTaps(
             answers, { pairing.load()?.pairingId }, { (api() ?: throw LifeError.NotPaired).readLifeConversation() }, cardNotices, cardNotices::clock,
             isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
+        )
+    }
+
+    /** Live Wear OS watch commands (C145 pause/resume & C148 non-sensitive card answers). */
+    val watchCommands by lazy {
+        WatchCommandHandler(
+            pairing = { pairing.load()?.pairingId },
+            pendant = object : WatchPendantControl {
+                override val hasPendant get() = pendant.chosen.value != null
+                override val kind get() = pendant.kind
+                override val isSyncOn get() = pendant.isSyncOn
+                override val status get() = pendant.status
+                override fun askRecording(toRecord: Boolean) {
+                    pendant.recordingAsked.trySend(toRecord)
+                }
+            },
+            answers = answers,
+            readConversation = { (api() ?: throw LifeError.NotPaired).readLifeConversation() },
+            clock = cardNotices::clock,
+            onCardSettled = {
+                val activeId = pairing.load()?.pairingId ?: return@WatchCommandHandler
+                if (showsHiddenInLife()) return@WatchCommandHandler
+                scope.launch(Dispatchers.IO) {
+                    val page = attempt { (api() ?: throw LifeError.NotPaired).readLifeConversation() }.getOrNull() ?: return@launch
+                    val hidden = showsHiddenInLife()
+                    if (hidden) return@launch
+                    val now = System.currentTimeMillis()
+                    com.ericedouard.life.watch.WatchSnapshotBuilder.cardsOf(page, now, hidden)?.let { (readAt, count, items) ->
+                        watchRelay.updateCards(activeId, readAt, count, items, hidden)
+                    }
+                }
+            },
         )
     }
 
@@ -1113,6 +1238,12 @@ class Store(private val context: Context) {
             state = unlockStore.state(settingsModel.view),
             onUnlocked = { settingsModel.refresh() },
         )
+    }
+
+    /** Cancels delivered card and thread answer notifications (used after hiding an item in Life, #5468). */
+    fun clearDeliveredNotifications() {
+        cardNotices.clear()
+        notices.clearAnswers()
     }
 
     /** Single ongoing live notification (C124–C131, A037), eager and cleared on unpair/re-pair. */
@@ -1184,6 +1315,7 @@ class Store(private val context: Context) {
         private const val LIVE_BUFFER_MAX_MS = 120_000L
         private const val LIVE_MAX_PACKETS = 6_000
         private const val LIVE_VOICE_RMS = 0.015
+        private const val HEALTH_FOREGROUND_COOLDOWN_MS = 5L * 60_000L
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {

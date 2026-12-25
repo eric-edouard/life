@@ -56,6 +56,12 @@ class FakeOmi(var ringId: Long? = null, private val livePersist: Boolean = ringI
                 if (command.ringId != ringId) OmiStatus.RING_ID_MISMATCH
                 else if (command.to in read..write) 0.also { free(command.to) } else 10,
             )
+            is OmiCommand.CustodyEnable -> replies += if (ringId != null && livePersist) {
+                OmiNotification.Ack(0, grantedCaps = OmiCustody.SUPPORTED_MASK and command.caps)
+            } else {
+                OmiNotification.Ack(6)
+            }
+            OmiCommand.Stop -> replies += ack(0)
         }
     }
 
