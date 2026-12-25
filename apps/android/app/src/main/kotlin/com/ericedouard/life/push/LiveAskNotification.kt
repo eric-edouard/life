@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import androidx.core.net.toUri
@@ -18,12 +19,47 @@ import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.thread.ThreadActionReceiver
 import com.ericedouard.life.thread.ThreadActionTap
+import com.ericedouard.life.thread.ThreadNotification
 import com.ericedouard.life.thread.WireEntry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Platform sink for the single ongoing live notification (fakeable in pure JVM unit tests). */
 interface LiveNotificationSink {
     fun show(snapshot: LiveNotificationSnapshot)
     fun cancel()
+}
+
+/** Persists a bounded set of swiped-away live notification IDs per pairing so dismissals survive restarts. */
+interface LiveDismissedStore {
+    fun load(pairingId: String): List<String>
+    fun save(pairingId: String, ids: List<String>)
+    fun clear()
+}
+
+class PrefsLiveDismissedStore(private val prefs: SharedPreferences) : LiveDismissedStore {
+    override fun load(pairingId: String): List<String> {
+        if (prefs.getString(KEY_PAIRING, null) != pairingId) return emptyList()
+        return prefs.getStringSet(KEY_IDS, null)?.toList().orEmpty()
+    }
+
+    override fun save(pairingId: String, ids: List<String>) {
+        prefs.edit()
+            .putString(KEY_PAIRING, pairingId)
+            .putStringSet(KEY_IDS, ids.takeLast(LiveNotificationController.MAX_DISMISSED).toSet())
+            .apply()
+    }
+
+    override fun clear() {
+        prefs.edit().remove(KEY_PAIRING).remove(KEY_IDS).apply()
+    }
+
+    private companion object {
+        const val KEY_PAIRING = "live_notif.pairing"
+        const val KEY_IDS = "live_notif.dismissed"
+    }
 }
 
 /**
@@ -52,6 +88,7 @@ data class LiveNotificationSnapshot(
         const val STALE_AFTER_MS = 180_000L
         const val STALE_GRACE_MS = 15 * 60_000L
         const val ANSWERED_TIMEOUT_MS = 5 * 60_000L
+        const val ERROR_CLIP_LIMIT = 180
 
         /** Maps a `HeyLifeState` (Order V5a) into a live notification snapshot. */
         fun fromAsk(
@@ -61,7 +98,8 @@ data class LiveNotificationSnapshot(
             nowMs: Long,
             stopAskKey: String? = null,
         ): LiveNotificationSnapshot {
-            val isStale = ask.isBeforeEntry && (nowMs - lastUpdatedMs) >= STALE_AFTER_MS
+            val isActive = ask.isBeforeEntry || ask.phase is HeyLifeState.Phase.Answering
+            val isStale = isActive && (nowMs - lastUpdatedMs) >= STALE_AFTER_MS
             val entryId = when (val phase = ask.phase) {
                 is HeyLifeState.Phase.Answering -> phase.entry
                 is HeyLifeState.Phase.Answered -> phase.entry
@@ -166,12 +204,13 @@ data class LiveNotificationSnapshot(
             }
         }
 
-        /** Maps an unsettled thread `WireEntry` read from the paired computer (`C125`, `C131`). */
+        /** Maps an unsettled or settled thread `WireEntry` read from the paired computer (`C125`, `C131`). */
         fun fromEntry(pairingId: String, entry: WireEntry, nowMs: Long): LiveNotificationSnapshot {
             val step = entry.progress?.let { "${it.verb} ${it.what}".trim() }?.takeIf { it.isNotEmpty() }
             val updatedMs = entry.progress?.at?.toEpochMilli() ?: entry.at.toEpochMilli()
             val isStale = !entry.isSettled && (nowMs - updatedMs) >= STALE_AFTER_MS
             val deepLink = "life://open?screen=entry/${entry.id}"
+            val errorText = entry.error?.let { ThreadNotification.clipped(it, ERROR_CLIP_LIMIT) }
             return LiveNotificationSnapshot(
                 pairingId = pairingId,
                 id = "entry:${entry.id}",
@@ -182,7 +221,7 @@ data class LiveNotificationSnapshot(
                     else -> "On it"
                 },
                 body = when {
-                    entry.error != null -> entry.error
+                    errorText != null -> errorText
                     entry.isSettled -> "Tap to read the answer."
                     isStale -> "Open Life to check your ask."
                     else -> step ?: entry.words?.takeIf { it.isNotBlank() } ?: "Working on your question."
@@ -232,78 +271,171 @@ data class LiveNotificationSnapshot(
 }
 
 /**
- * Owns the lifecycle of the single ongoing live notification (`C130`):
+ * Thread-safe lifecycle owner for the single ongoing live notification (`C130`):
  * - Ignores snapshots from a different pairing.
- * - Keeps any swiped-away `id` suppressed until a newer `id` arrives.
- * - Marks active notifications stale when updates stop arriving past `STALE_AFTER_MS`.
+ * - Keeps swiped-away IDs suppressed across polls and process restarts (bounded to `MAX_DISMISSED`).
+ * - Never re-posts an already-terminal ID so `setTimeoutAfter` isn't reset forever.
+ * - Actively schedules a cancellable staleness timer via `scope` when an ongoing notification is shown.
  * - Cancels and wipes immediately on unpair or re-pair.
  */
 class LiveNotificationController(
     private val sink: LiveNotificationSink,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val scope: CoroutineScope? = null,
+    private val dismissedStore: LiveDismissedStore? = null,
+    private val staleAfterMs: Long = LiveNotificationSnapshot.STALE_AFTER_MS,
 ) {
-    var activePairingId: String? = null
-        private set
-    var current: LiveNotificationSnapshot? = null
-        private set
-
+    private val lock = Any()
+    private var activePairingIdValue: String? = null
+    private var currentValue: LiveNotificationSnapshot? = null
     private var lastUpdatedMs = 0L
-    private val dismissedIds = mutableSetOf<String>()
+    private var staleJob: Job? = null
+    private val dismissedIds = LinkedHashSet<String>()
+    private val terminalIds = LinkedHashSet<String>()
+
+    val activePairingId: String? get() = synchronized(lock) { activePairingIdValue }
+    val current: LiveNotificationSnapshot? get() = synchronized(lock) { currentValue }
 
     fun onPairingChanged(nextPairingId: String?) {
-        if (nextPairingId == activePairingId) return
-        activePairingId = nextPairingId
-        clearState()
+        synchronized(lock) {
+            if (nextPairingId == activePairingIdValue) return
+            val hadPrevious = activePairingIdValue != null
+            activePairingIdValue = nextPairingId
+            staleJob?.cancel()
+            staleJob = null
+            currentValue = null
+            lastUpdatedMs = 0L
+            terminalIds.clear()
+            dismissedIds.clear()
+            if (hadPrevious || nextPairingId == null) {
+                dismissedStore?.clear()
+                sink.cancel()
+            } else {
+                dismissedIds.addAll(dismissedStore?.load(nextPairingId).orEmpty())
+            }
+        }
     }
 
     fun publish(snapshot: LiveNotificationSnapshot): Boolean {
-        val active = activePairingId ?: return false
-        if (snapshot.pairingId != active) return false
-        if (snapshot.id in dismissedIds) return false
-        current = snapshot
-        lastUpdatedMs = nowMs()
-        sink.show(snapshot)
-        return true
+        synchronized(lock) {
+            val active = activePairingIdValue ?: return false
+            if (snapshot.pairingId != active) return false
+            if (snapshot.id in dismissedIds) return false
+            val isTerminal = !snapshot.isOngoing && !snapshot.isStale
+            if (isTerminal && snapshot.id in terminalIds) return false
+            staleJob?.cancel()
+            staleJob = null
+            currentValue = snapshot
+            lastUpdatedMs = nowMs()
+            if (isTerminal) {
+                terminalIds.remove(snapshot.id)
+                terminalIds += snapshot.id
+                while (terminalIds.size > MAX_DISMISSED) terminalIds.remove(terminalIds.first())
+            }
+            sink.show(snapshot)
+            if (snapshot.isOngoing && !snapshot.isStale && scope != null) {
+                staleJob = scope.launch {
+                    delay(staleAfterMs)
+                    checkStale()
+                }
+            }
+            return true
+        }
     }
 
-    /** Records a user swipe-away (`deleteIntent`) so the same ask/turn never resurrects on subsequent polls. */
+    /** Reconciles the live notification against a fresh `read_life_conversation` page (newest unsettled, terminal transition, vanished clear). */
+    fun syncEntries(pairingId: String, entries: List<WireEntry>, atMs: Long = nowMs()) {
+        val shownId = synchronized(lock) {
+            if (activePairingIdValue != pairingId) return
+            currentValue?.takeIf { it.id.startsWith("entry:") }
+        }
+        val shownEntryId = shownId?.id?.removePrefix("entry:")?.toIntOrNull()
+        val liveEntry = entries.lastOrNull { !it.isSettled }
+            ?: shownEntryId?.let { id -> entries.firstOrNull { it.id == id && it.isSettled } }
+        if (liveEntry != null) {
+            publish(LiveNotificationSnapshot.fromEntry(pairingId, liveEntry, atMs))
+        } else if (shownId != null && shownId.isOngoing) {
+            clearIfShowing(pairingId, shownId.id)
+        }
+    }
+
+    /** Updates the existing live notification in place when Stop fails (avoids posting a duplicate at id 0). */
+    fun showActionFailed(why: String) {
+        synchronized(lock) {
+            val shown = currentValue ?: return
+            val updated = shown.copy(body = ThreadNotification.clipped(why, LiveNotificationSnapshot.ERROR_CLIP_LIMIT))
+            currentValue = updated
+            sink.show(updated)
+        }
+    }
+
+    /** Records a user swipe-away (`deleteIntent`) so the same ask/turn never resurrects on subsequent polls or restarts. */
     fun markDismissed(pairingId: String, id: String) {
-        if (pairingId != activePairingId) return
-        dismissedIds += id
-        if (current?.id == id) {
-            current = null
+        synchronized(lock) {
+            if (pairingId != activePairingIdValue) return
+            dismissedIds.remove(id)
+            dismissedIds += id
+            while (dismissedIds.size > MAX_DISMISSED) dismissedIds.remove(dismissedIds.first())
+            dismissedStore?.save(pairingId, dismissedIds.toList())
+            if (currentValue?.id == id) {
+                staleJob?.cancel()
+                staleJob = null
+                currentValue = null
+                sink.cancel()
+            }
+        }
+    }
+
+    /** Marks the active ongoing notification stale honestly when updates stop arriving past `staleAfterMs`. */
+    fun checkStale(atMs: Long = nowMs()): Boolean {
+        synchronized(lock) {
+            val shown = currentValue ?: return false
+            if (!shown.isOngoing || shown.isStale) return false
+            if (atMs - lastUpdatedMs < staleAfterMs) return false
+            staleJob?.cancel()
+            staleJob = null
+            val stale = shown.copy(
+                title = "No news yet",
+                body = "Open Life to check your ask.",
+                shortChip = "Stale",
+                isOngoing = false,
+                isStale = true,
+                timeoutAfterMs = LiveNotificationSnapshot.STALE_GRACE_MS,
+                stopAskKey = null,
+            )
+            currentValue = stale
+            sink.show(stale)
+            return true
+        }
+    }
+
+    fun clearIfShowing(pairingId: String, id: String) {
+        synchronized(lock) {
+            if (activePairingIdValue == pairingId && currentValue?.id == id) {
+                staleJob?.cancel()
+                staleJob = null
+                currentValue = null
+                lastUpdatedMs = 0L
+                sink.cancel()
+            }
+        }
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            staleJob?.cancel()
+            staleJob = null
+            currentValue = null
+            lastUpdatedMs = 0L
+            dismissedIds.clear()
+            terminalIds.clear()
+            dismissedStore?.clear()
             sink.cancel()
         }
     }
 
-    /** Marks the active ongoing notification stale honestly when updates stop arriving past `STALE_AFTER_MS`. */
-    fun checkStale(atMs: Long = nowMs()): Boolean {
-        val shown = current ?: return false
-        if (!shown.isOngoing || shown.isStale) return false
-        if (atMs - lastUpdatedMs < LiveNotificationSnapshot.STALE_AFTER_MS) return false
-        val stale = shown.copy(
-            title = "No news yet",
-            body = "Open Life to check your ask.",
-            shortChip = "Stale",
-            isOngoing = false,
-            isStale = true,
-            timeoutAfterMs = LiveNotificationSnapshot.STALE_GRACE_MS,
-            stopAskKey = null,
-        )
-        current = stale
-        sink.show(stale)
-        return true
-    }
-
-    fun clear() {
-        clearState()
-    }
-
-    private fun clearState() {
-        current = null
-        lastUpdatedMs = 0L
-        dismissedIds.clear()
-        sink.cancel()
+    companion object {
+        const val MAX_DISMISSED = 32
     }
 }
 
