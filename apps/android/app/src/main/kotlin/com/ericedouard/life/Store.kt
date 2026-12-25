@@ -113,6 +113,10 @@ import com.ericedouard.life.voice.PrefsSpeedPreference
 import com.ericedouard.life.voice.QuietRangesAPI
 import com.ericedouard.life.voice.RecordingPlayCoordinator
 import com.ericedouard.life.voice.RecordingsAPI
+import com.ericedouard.life.wake.HeyLifeDetector
+import com.ericedouard.life.wake.WakeModelAPI
+import com.ericedouard.life.wake.WakeModelCache
+import com.ericedouard.life.wake.WakeModelDownload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -156,6 +160,10 @@ class Store(private val context: Context) {
         playbackOrNull?.forget()
         clearClipCache()
         namedVoices.clear()
+        wakeDetectorOrNull?.let { detector ->
+            detector.fenceForPairingChange()
+            scope.launch(Dispatchers.IO) { detector.resetForPairingChange() }
+        }
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -356,6 +364,20 @@ class Store(private val context: Context) {
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
+
+    @Volatile private var wakeDetectorOrNull: HeyLifeDetector? = null
+
+    /** On-device Hey Life wake-word detector (CPU-only ONNX Runtime, model from `GET /wake-model`, no backup). */
+    val wakeDetector: HeyLifeDetector by lazy {
+        HeyLifeDetector(
+            cache = WakeModelCache(File(context.noBackupFilesDir, "wake-model")),
+            download = { etag ->
+                val active = pairing.pairing ?: return@HeyLifeDetector WakeModelDownload.NotFound
+                WakeModelAPI(active, macLink.client(active.macLink)).download(etag)
+            },
+            isQuiet = { _, _ -> playbackOrNull?.isHeardByPendant == true },
+        ).also { wakeDetectorOrNull = it }
+    }
 
     /** The app's one shared audio player, keyed on the **voice server** pairing identity (not Life's connector pairing). */
     val playback by lazy {
