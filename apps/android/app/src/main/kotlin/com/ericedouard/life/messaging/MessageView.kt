@@ -250,7 +250,7 @@ private fun MessageBody(
     playback: PlaybackStore?, loadVoiceWords: (suspend (String) -> List<List<Long>>?)?, modifier: Modifier,
 ) {
     val message = row.message
-    val shape = bubbleShape(row)
+    val shape = remember(row.opensRun, row.closesRun, message.fromMe) { bubbleShape(row) }
     val isDeleted = message.deleted != null
     if (isDeleted) return Bubble(row, delivery, time, isFlashed, jump, openVersions, media = null, open = open, captioned = null, openFile = openFile, modifier = modifier)
     if (message.unavailable != null) {
