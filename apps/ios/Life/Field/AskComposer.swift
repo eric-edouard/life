@@ -219,10 +219,11 @@ struct AskComposer<Plus: View>: View {
                                         .foregroundStyle(Palette.muted)
                                         .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
                                         .background(Circle().fill(Palette.tint))
-                                        .frame(width: Metrics.Dictation.cardDiscMin, height: Metrics.tapTarget)
+                                        .frame(width: Metrics.ratingMark, height: Metrics.tapTarget)
                                         .contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)
+                                .padding(.trailing, Metrics.Spacing.xs)
                                 .accessibilityLabel(text.isEmpty ? "Close search" : "Clear search")
                             }
                         }

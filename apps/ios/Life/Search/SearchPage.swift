@@ -45,13 +45,20 @@ struct SearchPage: View {
             .padding(.top, Metrics.Spacing.s)
             .padding(.bottom, Metrics.Spacing.xl)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.bg.ignoresSafeArea())
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(presentation.origin == .messaging ? "Search Messaging" : "Search")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleDisplayMode(.inline)
+        .stationaryNavigationBar()
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
             searchComposer
+                .padding(.top, Metrics.Spacing.s)
         }
-        .onAppear {
+        .task {
+            try? await Task.sleep(for: .milliseconds(180))
             isFocused = true
         }
         .onDisappear {
@@ -82,11 +89,8 @@ struct SearchPage: View {
             isSearchMode: true,
             onCloseSearch: { closeSearch() }
         )
+        .composerGlassRow(hasLeadingKey: true)
         .padding(.horizontal, Metrics.Spacing.s)
-        .padding(.vertical, Metrics.Spacing.xs)
-        .glassEffect(.bar, in: .capsule)
-        .padding(.horizontal, Metrics.Spacing.s)
-        .padding(.top, Metrics.Spacing.s)
         .padding(.bottom, Metrics.Spacing.s)
     }
 
@@ -151,7 +155,7 @@ struct SearchPage: View {
             VStack(spacing: Metrics.Spacing.s) {
                 Glyph(.search, size: 22).foregroundStyle(Palette.muted)
                 Text("No direct matches")
-                    .font(.title)
+                    .font(.rowTitle)
                     .foregroundStyle(Palette.fg)
                 Text("Try another word, or ask Life below.")
                     .font(.line)
@@ -336,11 +340,11 @@ struct SearchPage: View {
             HStack(spacing: Metrics.Spacing.s) {
                 Glyph(.life, size: 16).foregroundStyle(Palette.ai)
                 Text("Ask Life about “\(trimmed)”")
-                    .font(.body)
+                    .font(.body15)
                     .foregroundStyle(Palette.ai)
                     .lineLimit(2)
                 Spacer(minLength: Metrics.Spacing.s)
-                Text("↗").font(.body).foregroundStyle(Palette.ai)
+                Text("↗").font(.body15).foregroundStyle(Palette.ai)
             }
             .padding(Metrics.Spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -420,7 +424,7 @@ struct SearchPage: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.tight) {
                 HStack(spacing: Metrics.Spacing.s) {
                     Text(title)
-                        .font(.title)
+                        .font(.rowTitle)
                         .foregroundStyle(Palette.fg)
                         .lineLimit(1)
                     if let meta, !meta.isEmpty {
