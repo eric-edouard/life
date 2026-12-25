@@ -67,12 +67,14 @@ import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isProofBlocked
+import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.ownWordsTitle
 import com.ericedouard.life.answers.phoneSignInNetwork
+import com.ericedouard.life.answers.recipientName
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
@@ -147,6 +149,15 @@ fun RequestCard(
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var isPickingPerson by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    var earlierDraftState by remember { mutableStateOf(EarlierDraftState()) }
+    val draftWordsKey = (ask.draft ?: card?.draft)?.bubbleWords
+    LaunchedEffect(ask.ref, card?.replaces, draftWordsKey) {
+        earlierDraftState = earlierDraftState.advance(
+            currentRef = ask.ref,
+            replacesRef = card?.replaces,
+            currentWords = draftWordsKey,
+        )
+    }
     val isSavingEdit = draftEdits?.isSavingEdit(ask.ref, (card ?: ask.asked)?.cardVersion) == true
     val isEditingDraft = draftEdits?.isEditing(ask.ref) == true
     LaunchedEffect(state) {
@@ -255,6 +266,15 @@ fun RequestCard(
             }
             val activeEdit = draftEdits?.activeEdit()?.takeIf { it.ref == ask.ref }
             val overlayWords = draftEdits?.editedWords(ask.ref, shownCard?.cardVersion)
+            earlierDraftState.earlierWords?.takeIf { ask.isAnswerable }?.let { previous ->
+                val party = shownCard?.likelyPeople?.firstOrNull { !it.isOwner }
+                val faceName = party?.name ?: shownCard?.takeUnless { it.isRecipientGuessed }?.let { it.recipientName ?: draft.to }
+                EarlierDraftRow(
+                    words = previous,
+                    faceName = faceName,
+                    isOrganization = party?.kind == Party.Kind.ORGANIZATION,
+                )
+            }
             DraftBlock(
                 draft,
                 shownCard,

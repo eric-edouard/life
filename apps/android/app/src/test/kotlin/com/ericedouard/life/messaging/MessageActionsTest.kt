@@ -298,6 +298,35 @@ class MessageActionsTest {
         assertTrue(isSwipeReplyTriggered(56f, 56f, canReply = true))
         assertFalse(isSwipeReplyTriggered(100f, 56f, canReply = false))
 
+        // iOS SwipeToReply parity: 60dp arm threshold, 12dp rubber-band cap when non-replyable, 1.3x clamp when replyable.
+        assertEquals(60f, SWIPE_REPLY_ARMS_DP, 0.001f)
+        assertEquals(12f, SWIPE_REPLY_GIVES_DP, 0.001f)
+        assertEquals(0f, swipeReplyPull(-10f, 60f, 12f, canReply = true), 0.001f)
+        assertEquals(45f, swipeReplyPull(45f, 60f, 12f, canReply = true), 0.001f)
+        assertEquals(78f, swipeReplyPull(200f, 60f, 12f, canReply = true), 0.001f)
+
+        val rubberSmall = swipeReplyPull(12f, 60f, 12f, canReply = false)
+        val rubberLarge = swipeReplyPull(400f, 60f, 12f, canReply = false)
+        assertTrue("rubber band gives gently", rubberSmall in 0.1f..12f)
+        assertTrue("rubber band increases monotonically", rubberLarge > rubberSmall)
+        assertTrue("rubber band never exceeds limit", rubberLarge < 12f)
+
+        assertEquals(0f, swipeReplyProgress(0f, 60f), 0.001f)
+        assertEquals(0.5f, swipeReplyProgress(30f, 60f), 0.001f)
+        assertEquals(1f, swipeReplyProgress(78f, 60f), 0.001f)
+        assertEquals(0.7f, swipeReplyBadgeScale(isArmed = false), 0.001f)
+        assertEquals(1f, swipeReplyBadgeScale(isArmed = true), 0.001f)
+
+        assertFalse(swipeReplyHapticFires(wasArmed = false, isArmed = false))
+        assertTrue(swipeReplyHapticFires(wasArmed = false, isArmed = true))
+        assertFalse(swipeReplyHapticFires(wasArmed = true, isArmed = true))
+        assertFalse(swipeReplyHapticFires(wasArmed = true, isArmed = false))
+
+        assertTrue(swipeReplyTriggersOnRelease(60f, 60f, canReply = true, cancelled = false))
+        assertFalse(swipeReplyTriggersOnRelease(59.9f, 60f, canReply = true, cancelled = false))
+        assertFalse(swipeReplyTriggersOnRelease(70f, 60f, canReply = true, cancelled = true))
+        assertFalse(swipeReplyTriggersOnRelease(70f, 60f, canReply = false, cancelled = false))
+
         val msg = message(
             reactions = listOf(
                 ChatMessage.Reaction("👍", count = 1, mine = false, names = listOf("Pat Sample")),

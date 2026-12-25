@@ -1,10 +1,12 @@
 package com.ericedouard.life.messaging
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -32,15 +34,16 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -52,12 +55,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -129,42 +135,84 @@ internal fun MessageView(
             }
             if (message.hidden) BasicText("Hidden in Life", Modifier.padding(horizontal = 4.dp, vertical = 2.dp), style = small(Brand.current.muted).copy(fontWeight = FontWeight.SemiBold))
             val haptics = LocalHapticFeedback.current
-            val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
-            var dragX by remember(message.id) { mutableFloatStateOf(0f) }
-            val swipeModifier = if (canSwipeReply && onSwipeReply != null && message.deleted == null && !message.hidden) {
-                Modifier
-                    .offset { IntOffset(dragX.roundToInt(), 0) }
-                    .pointerInput(message.id, canSwipeReply) {
-                        var triggered = false
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                dragX = 0f
-                                triggered = false
-                            },
-                            onDragCancel = {
-                                dragX = 0f
-                                triggered = false
-                            },
-                            onHorizontalDrag = { _, delta ->
-                                val next = (dragX + delta).coerceIn(0f, swipeThresholdPx * 1.4f)
-                                dragX = next
-                                if (!triggered && isSwipeReplyTriggered(next, swipeThresholdPx, canReply = true)) {
-                                    triggered = true
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSwipeReply(message)
-                                }
-                            },
-                        )
-                    }
+            val scope = rememberCoroutineScope()
+            val density = LocalDensity.current
+            val armsAtPx = with(density) { SWIPE_REPLY_ARMS_DP.dp.toPx() }
+            val givesAtPx = with(density) { SWIPE_REPLY_GIVES_DP.dp.toPx() }
+            val canReplyThis = canSwipeReply && onSwipeReply != null && message.deleted == null && !message.hidden
+            val canDrag = message.deleted == null && !message.hidden
+            val pull = remember(message.id) { Animatable(0f) }
+            val latestOnSwipeReply by rememberUpdatedState(onSwipeReply)
+            val isArmed = isSwipeReplyTriggered(pull.value, armsAtPx, canReplyThis)
+            val badgeScale by animateFloatAsState(
+                targetValue = swipeReplyBadgeScale(isArmed),
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                label = "swipeReplyScale",
+            )
+            val swipeSemantics = if (canReplyThis) {
+                Modifier.semantics {
+                    customActions = listOf(CustomAccessibilityAction("Reply") { latestOnSwipeReply?.invoke(message); true })
+                }
             } else Modifier
-            Box((if (message.hidden) Modifier.alpha(0.5f) else Modifier).then(swipeModifier)) {
+            val swipeGesture = if (canDrag) {
+                Modifier.pointerInput(message.id, canReplyThis, armsAtPx, givesAtPx) {
+                    var rawDrag = 0f
+                    var wasArmed = false
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            rawDrag = 0f
+                            wasArmed = false
+                        },
+                        onDragEnd = {
+                            val finalPull = swipeReplyPull(rawDrag, armsAtPx, givesAtPx, canReplyThis)
+                            if (swipeReplyTriggersOnRelease(finalPull, armsAtPx, canReplyThis, cancelled = false)) {
+                                latestOnSwipeReply?.invoke(message)
+                            }
+                            rawDrag = 0f
+                            wasArmed = false
+                            scope.launch { pull.animateTo(0f, spring(stiffness = Spring.StiffnessMedium)) }
+                        },
+                        onDragCancel = {
+                            rawDrag = 0f
+                            wasArmed = false
+                            scope.launch { pull.animateTo(0f, spring(stiffness = Spring.StiffnessMedium)) }
+                        },
+                        onHorizontalDrag = { _, delta ->
+                            rawDrag = (rawDrag + delta).coerceAtLeast(0f)
+                            val nextPull = swipeReplyPull(rawDrag, armsAtPx, givesAtPx, canReplyThis)
+                            val armedNow = isSwipeReplyTriggered(nextPull, armsAtPx, canReplyThis)
+                            if (swipeReplyHapticFires(wasArmed, armedNow)) {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            }
+                            wasArmed = armedNow
+                            scope.launch { pull.snapTo(nextPull) }
+                        },
+                    )
+                }
+            } else Modifier
+            Box((if (message.hidden) Modifier.alpha(0.5f) else Modifier).then(swipeSemantics).then(swipeGesture)) {
+                if (canReplyThis && pull.value > 0f) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_reply),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 6.dp)
+                            .size(18.dp)
+                            .alpha(swipeReplyProgress(pull.value, armsAtPx))
+                            .scale(badgeScale),
+                        tint = Brand.current.muted,
+                    )
+                }
                 var isMenuOpen by remember { mutableStateOf(false) }
                 val press = when {
                     onFocus != null -> Modifier.longPress { onFocus(message) }
                     hide != null -> Modifier.longPress { isMenuOpen = true }
                     else -> Modifier
                 }
-                MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press)
+                Box(Modifier.offset { IntOffset(pull.value.roundToInt(), 0) }) {
+                    MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press)
+                }
                 if (onFocus == null && hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                     // Time lives on long-press instead of inside every bubble (A211).
                     BasicText(time, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = small(Brand.current.muted))

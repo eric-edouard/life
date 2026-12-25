@@ -132,9 +132,41 @@ fun unsendConfirmText(windowSeconds: Int?): String = when {
     }
 }
 
+/** Swipe-to-reply gesture metrics matching iOS `SwipeToReply.swift` (`armsAt: 60`, `givesAt: 12`, max pull `1.3×`). */
+const val SWIPE_REPLY_ARMS_DP = 60f
+const val SWIPE_REPLY_GIVES_DP = 12f
+const val SWIPE_REPLY_MAX_MULTIPLIER = 1.3f
+
 /** True when a horizontal swipe crossed the reply threshold (only when chat takes replies). */
 fun isSwipeReplyTriggered(dragPx: Float, thresholdPx: Float, canReply: Boolean): Boolean =
     canReply && dragPx >= thresholdPx
+
+/** UIScrollView-style rubber band: the further pulled, the less it gives, never past `limit`. */
+fun swipeReplyRubberBand(dragPx: Float, limitPx: Float): Float {
+    if (dragPx <= 0f || limitPx <= 0f) return 0f
+    return limitPx * (1f - 1f / (dragPx * 0.55f / limitPx + 1f))
+}
+
+/** Visual horizontal offset for a rightward swipe on a message bubble. */
+fun swipeReplyPull(dragPx: Float, armsAtPx: Float, givesAtPx: Float, canReply: Boolean): Float {
+    if (dragPx <= 0f) return 0f
+    return if (canReply) dragPx.coerceAtMost(armsAtPx * SWIPE_REPLY_MAX_MULTIPLIER)
+    else swipeReplyRubberBand(dragPx, givesAtPx)
+}
+
+/** Reply icon opacity progress in `0f..1f` as the bubble approaches the arm threshold. */
+fun swipeReplyProgress(pullPx: Float, armsAtPx: Float): Float =
+    if (armsAtPx <= 0f) 0f else (pullPx / armsAtPx).coerceIn(0f, 1f)
+
+/** Reply icon scale: `1f` once armed, `0.7f` while pulling toward the threshold. */
+fun swipeReplyBadgeScale(isArmed: Boolean): Float = if (isArmed) 1f else 0.7f
+
+/** True only on the rising edge when a drag crosses from unarmed to armed (drives one light haptic). */
+fun swipeReplyHapticFires(wasArmed: Boolean, isArmed: Boolean): Boolean = !wasArmed && isArmed
+
+/** True when releasing the drag should open the reply composer (never on cancel). */
+fun swipeReplyTriggersOnRelease(pullPx: Float, armsAtPx: Float, canReply: Boolean, cancelled: Boolean): Boolean =
+    !cancelled && isSwipeReplyTriggered(pullPx, armsAtPx, canReply)
 
 /** Current owner reaction key on `message`, if any. */
 fun ChatMessage.myReactionKey(): String? = reactions.firstOrNull { it.mine }?.key
