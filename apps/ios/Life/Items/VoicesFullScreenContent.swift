@@ -95,7 +95,7 @@ struct VoicesFullScreenContent: View {
             }
         }
         .motion(Motion.standard, value: current?.ref)
-        .sensoryFeedback(.success, trigger: confirmedTick)
+        .haptic(.success, trigger: confirmedTick)
         .onAppear {
             seedDeck()
             if let ref = current?.ref { forgetEarlierAnswer(ref) }
