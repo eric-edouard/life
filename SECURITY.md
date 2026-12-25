@@ -947,7 +947,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   sealed (HPKE) to a key that `life-unlock`, a short-lived helper inside Life.app under its Accessibility permission, made
   in memory for that try: Life's server passes on bytes it can't open. On a Touch ID Mac, macOS hides the password field
   behind Secure Event Input; when `host.unlockFromPhone` is on, Life.app registers an embedded root `SMAppService.daemon`
-  (`com.ericedouard.life.unlock.daemon`, running `Contents/MacOS/Life --unlock-daemon`, grouped under Life in Login
+  (`com.ericedouard.life.unlock`, running `Contents/MacOS/Life --unlock-daemon`, grouped under Life in Login
   Items and sharing `app.life.mac`'s own TCC identity) that accepts only two fixed actions (`reveal` and `return`, never text or passwords) over `/var/run/life-unlock/unlock.sock`
   from a validly signed `life-unlock` process owned by the active non-root console user, and only while that user's
   console screen is locked. The helper types the password into the lock screen's own
