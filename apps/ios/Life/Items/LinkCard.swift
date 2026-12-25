@@ -29,8 +29,10 @@ struct LinkCard: View {
         let background: UInt32
         let foreground: UInt32
         let letter: String
-        /// The drawn mark in LinkMarks.xcassets, none: the letter on its colour.
+        /// The drawn mark in LinkMarks.xcassets or Marks.xcassets; none: the letter on its colour.
         var mark: String?
+        /// True when `mark` is a template asset tinted with `foreground` over `background`.
+        var isTemplateMark = false
     }
 
     private static let kinds: [Kind] = [
@@ -89,9 +91,22 @@ struct LinkCard: View {
         Kind(
             hosts: ["ride.bolt.eu", "bolt.eu"], name: "Bolt", background: 0x34D186, foreground: 0xFFFFFF, letter: "B"),
         Kind(hosts: ["grab.com"], name: "Grab", background: 0x00B14F, foreground: 0xFFFFFF, letter: "G"),
-        Kind(hosts: ["github.com"], name: "GitHub", background: 0x24292F, foreground: 0xFFFFFF, letter: "GH"),
-        Kind(hosts: ["t3.codes"], name: "T3 Code", background: 0x111214, foreground: 0xFFF8EA, letter: "T3"),
+        Kind(
+            hosts: ["github.com"], name: "GitHub", background: 0x24292F, foreground: 0xFFFFFF, letter: "G",
+            mark: "product.github", isTemplateMark: true),
+        Kind(hosts: ["t3.codes"], name: "T3 Code", background: 0x262930, foreground: 0xFFF8EA, letter: "T3"),
     ]
+
+    /// Quiet inline open wording for bare external URLs (e.g. Matter History): "Open in T3 Code" or "Open example.org".
+    static func openLabel(for url: URL) -> String {
+        if let known = Self.kinds.first(where: {
+            $0.hosts.contains { LinkHost.matches(url, entry: $0) || url.scheme?.lowercased() == $0 }
+        }) {
+            return "Open in \(known.name)"
+        }
+        let host = (url.host() ?? "").replacingOccurrences(of: "www.", with: "")
+        return host.isEmpty ? "Open link" : "Open \(host)"
+    }
 
     private var kind: Kind {
         if let known = Self.kinds.first(where: {
@@ -106,7 +121,13 @@ struct LinkCard: View {
 
     /// The site's mark in its colour: its drawing, or its letter on a rounded square (a host with no kind).
     @ViewBuilder private func mark(of kind: Kind) -> some View {
-        if let mark = kind.mark {
+        if let mark = kind.mark, kind.isTemplateMark {
+            Image(mark).resizable().scaledToFit()
+                .padding(Metrics.Spacing.s)
+                .foregroundStyle(Color(hex: kind.foreground))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(hex: kind.background), in: .rect(cornerRadius: Metrics.linkHostMarkRadius))
+        } else if let mark = kind.mark {
             Image(mark).resizable().scaledToFit()
         } else {
             Text(kind.letter).font(.bodyBold).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(
@@ -160,8 +181,14 @@ struct LinkCard: View {
             .clipShape(.rect(cornerRadius: Metrics.Radius.block))
             .contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityLabel(title.map { "Open \($0), \(kind.name)" } ?? "Open \(kind.name)")
+        .buttonStyle(.plain).accessibilityLabel(spokenLabel(for: kind))
         .task(id: image) { if let image { loadedPicture = await ImageDecoding.image(image, maxPixels: 512) } }
+    }
+
+    private func spokenLabel(for kind: Kind) -> String {
+        let details = [title, keyFact, line].compactMap(\.self).filter { !$0.isEmpty }
+        let parts = details + [kind.name]
+        return "Open \(parts.joined(separator: ", "))"
     }
 }
 

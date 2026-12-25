@@ -111,13 +111,16 @@ class AnswerPartTest {
     }
 
     @Test fun aLinksBlockReadsWebLinksAndDropsUnsafeSchemes() {
-        val single = block("links", """{"title":"Release check","line":"Summary","url":"https://github.com/example/repo/pull/42"}""")
+        val single = block("links", """{"title":"Release check","keyFact":"PR #42","line":"Summary","url":"https://github.com/example/repo/pull/42"}""")
         val parts = AnswerPart.of(single)
         assertEquals(
-            listOf(Block(LifeBlock.Links(listOf(LifeBlock.Links.Entry("https://github.com/example/repo/pull/42", title = "Release check", line = "Summary"))))),
+            listOf(Block(LifeBlock.Links(listOf(LifeBlock.Links.Entry("https://github.com/example/repo/pull/42", title = "Release check", keyFact = "PR #42", line = "Summary"))))),
             parts,
         )
-        assertEquals("Release check: https://github.com/example/repo/pull/42", AnswerPart.plainText(parts))
+        assertEquals("Release check · PR #42 · Summary: https://github.com/example/repo/pull/42", AnswerPart.plainText(parts))
+        assertEquals("Open in GitHub", LinkHost.openLabel("https://github.com/example/repo/pull/42"))
+        assertEquals("Open in T3 Code", LinkHost.openLabel("https://app.t3.codes/thread/demo"))
+        assertEquals("Open example.org", LinkHost.openLabel("https://www.example.org/docs"))
         for (bad in listOf("""{"url":"javascript:alert(1)"}""", """{"url":"life:matter_0a1b2c3d4e5f"}""", """{"links":[]}""")) {
             assertEquals(bad, emptyList<Any>(), AnswerPart.of(block("links", bad)))
         }

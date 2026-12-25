@@ -164,18 +164,15 @@ struct CatalogView: View {
                         ChoiceCheckbox(isOn: true)
                     }
                     HStack(spacing: Metrics.Spacing.s) {
+                        Button(ChoiceCheckbox.confirmLabel(count: 1)) {}
+                            .buttonStyle(.pill(.filled, size: .compact, isCompactWidth: true))
+                        Button(ChoiceCheckbox.confirmLabel(count: 2)) {}
+                            .buttonStyle(.pill(.filled, size: .compact, isCompactWidth: true))
                         Button {
                         } label: {
                             HStack(spacing: Metrics.Spacing.xs) {
                                 Glyph(.tick, size: 15)
-                                Text(ChoiceCheckbox.confirmLabel(count: 1))
-                            }
-                        }.buttonStyle(.pill(.done, size: .compact, isCompactWidth: true))
-                        Button {
-                        } label: {
-                            HStack(spacing: Metrics.Spacing.xs) {
-                                Glyph(.tick, size: 15)
-                                Text(ChoiceCheckbox.confirmLabel(count: 2))
+                                Text("Done")
                             }
                         }.buttonStyle(.pill(.done, size: .compact, isCompactWidth: true))
                     }

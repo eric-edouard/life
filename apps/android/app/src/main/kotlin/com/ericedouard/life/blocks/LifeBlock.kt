@@ -196,7 +196,10 @@ sealed interface AnswerPart {
                 is Block -> when (val block = part.block) {
                     is LifeBlock.Visual -> Markdown.plainText(block.fallback)
                     is LifeBlock.Contact -> block.contacts.joinToString("\n") { "${it.name}: ${it.number}" }
-                    is LifeBlock.Links -> block.links.joinToString("\n") { l -> l.title?.let { "$it: ${l.url}" } ?: l.url }
+                    is LifeBlock.Links -> block.links.joinToString("\n") { l ->
+                        val summary = listOfNotNull(l.title, l.keyFact, l.line).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (summary.isNotEmpty()) "$summary: ${l.url}" else l.url
+                    }
                     else -> null
                 }
             }

@@ -152,7 +152,16 @@ struct MatterHistoryView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel([day?.spoken(), name, status].compactMap(\.self).joined(separator: ". "))
                 if let url {
-                    LinkCard(url: url)
+                    Link(destination: url) {
+                        HStack(spacing: Metrics.Spacing.xs) {
+                            Text(LinkCard.openLabel(for: url)).font(.heading)
+                            Glyph(.open, size: Metrics.Chat.badge).accessibilityHidden(true)
+                        }
+                        .foregroundStyle(Palette.ai)
+                        .frame(minHeight: Metrics.tapTarget)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         case .step(let step, _, let day):

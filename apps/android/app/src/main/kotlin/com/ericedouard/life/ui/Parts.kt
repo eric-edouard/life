@@ -174,7 +174,7 @@ fun ChoiceCheckbox(isOn: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Calm sage green Confirm pill for multi-select questions and requests, with disabled and busy states. */
+/** Primary Confirm pill for multi-select questions and requests; calm sage is reserved for confirmed state. */
 @Composable
 fun ConfirmPill(
     count: Int,
@@ -185,38 +185,32 @@ fun ConfirmPill(
     onClick: () -> Unit,
 ) {
     val brand = Brand.current
-    if (isBusy) {
-        Row(
-            modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.muted)
-            BasicText(busyLabel, style = small(brand.ink))
-        }
-        return
-    }
-    val active = enabled && count > 0
+    val active = enabled && count > 0 && !isBusy
     Row(
         modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) brand.ok else brand.tint)
-            .alpha(if (active) 1f else 0.4f)
-            .then(if (active) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .background(if (active || isBusy) brand.ink else brand.tint)
+            .alpha(if (active || isBusy) 1f else 0.4f)
+            .clickable(enabled = active, role = Role.Button, onClick = onClick)
             .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
             .padding(horizontal = 18.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (active) {
-            Icon(painterResource(R.drawable.ic_tick), contentDescription = null, tint = brand.page, modifier = Modifier.size(16.dp))
+        if (isBusy) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.page)
+            BasicText(
+                busyLabel,
+                style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center, color = brand.page),
+            )
+        } else {
+            BasicText(
+                confirmChoiceLabel(count),
+                style = TextStyle(
+                    fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center,
+                    color = if (active) brand.page else brand.ink,
+                ),
+            )
         }
-        BasicText(
-            confirmChoiceLabel(count),
-            style = TextStyle(
-                fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center,
-                color = if (active) brand.page else brand.ink,
-            ),
-        )
     }
 }
