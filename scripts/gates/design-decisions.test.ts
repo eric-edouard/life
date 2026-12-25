@@ -480,7 +480,7 @@ const checks: Record<string, () => void> = {
     expect(app("Messaging/ChatPageBar")).toContain("ChatOpenLink.follow(open");
     expect(app("Messaging/MessageRow")).toContain("ChatOpenLink.follow(open");
   },
-  "full-screen-matter-and-ask": () => {
+  "matter-page-levels": () => {
     const ask = askScreen();
     expect(ask).toContain("ask.matterLink(");
     expect(ask).toContain("cards.beginDraftEdit(");

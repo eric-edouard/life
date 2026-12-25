@@ -11,6 +11,7 @@ struct GroupedThreadDraftRow: View {
     let card: RequestForOwner
     let info: ThreadRequestPresentation.InlineDraft
     var plannedMode: ThreadRequestVolume.Mode = .compact
+    var isOnTheirMatter = false
     var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
@@ -32,16 +33,16 @@ struct GroupedThreadDraftRow: View {
             } else {
                 "\(info.recipientName) · \(info.channelName)"
             }
-        if let deadline = card.deadline {
+        if !isOnTheirMatter, let deadline = card.deadline {
             return "Due \(deadline.relativeDay(now: life.now())) · \(base)"
         }
         return base
     }
 
-    private var face: ItemFace {
+    private var shownFace: ItemFace? {
         if info.isMail { return .mark(.mail) }
         if let channel = card.draft?.channel { return .network(channel) }
-        return .mark(.bubble)
+        return isOnTheirMatter ? nil : .mark(.bubble)
     }
 
     var body: some View {
@@ -59,12 +60,13 @@ struct GroupedThreadDraftRow: View {
             if showsCompactHeader {
                 ThreadRequestCompactHeader(
                     ref: ask.ref,
-                    face: face,
+                    face: shownFace,
                     faceSize: faceSize,
                     heading: heading,
                     subtitle: subtitle,
                     isExpanded: isExpanded,
                     isToggleDisabled: isExpanded && activity.isBusy,
+                    isOnTheirMatter: isOnTheirMatter,
                     onToggle: {
                         if isExpanded, !activity.isBusy, isEditing {
                             cards.setAsideDraftEdit(card.ref)
@@ -89,6 +91,8 @@ struct GroupedThreadDraftRow: View {
                     isBusy: activity.isBusy,
                     isEditing: isEditing,
                     rowState: $rowState,
+                    isOnTheirMatter: isOnTheirMatter,
+                    hidesTitle: showsCompactHeader && isOnTheirMatter,
                     requestButtonID: showsCompactHeader ? nil : AID.askRow(ask.ref),
                     onDismiss: showsCompactHeader ? nil : onDismiss
                 )

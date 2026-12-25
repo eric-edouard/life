@@ -18,7 +18,7 @@ struct MatterEvidenceRow: View {
     @State private var playToken = 0
 
     private var sourceMeta: String {
-        let channel = source.channel.map { $0.capitalized }
+        let channel = source.channel.map { NetworkName.name($0) }
         return [channel, formatTime(source.at)].compactMap(\.self).joined(separator: " · ")
     }
 

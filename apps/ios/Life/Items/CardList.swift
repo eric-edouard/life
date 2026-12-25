@@ -117,7 +117,13 @@ struct CardList: View {
                     Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                 }
             } words: { n in
-                rowView(resolved[n], volumeByRef: volumeByRef)
+                if let day = days[n] {
+                    rowView(resolved[n], volumeByRef: volumeByRef)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Due \(day.spoken())")
+                } else {
+                    rowView(resolved[n], volumeByRef: volumeByRef)
+                }
             }
         } else {
             ForEach(resolved, id: \.self) { row in
@@ -153,7 +159,8 @@ struct CardList: View {
         if (isInThread || isOnTheirMatter), let card = ask.requestForOwner, let volume {
             switch volume.presentation {
             case .inlineDraft(let info):
-                GroupedThreadDraftRow(ask: ask, card: card, info: info, plannedMode: volume.mode)
+                GroupedThreadDraftRow(
+                    ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter)
             case .inlineAction(let info):
                 GroupedThreadActionRow(
                     ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter)

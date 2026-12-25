@@ -11,6 +11,7 @@ struct MatterHistoryView: View {
     @Environment(LifeReachability.self) private var reachability
     @Environment(ReadStore<Matter>.self) private var matters
     @Environment(\.openURL) private var openURL
+    @Environment(\.calendar) private var calendar
 
     private var matter: Matter? { matters[presentation.matterId].value }
 
@@ -166,17 +167,19 @@ struct MatterHistoryView: View {
                 }
             }
         case .step(let step, _, let day):
-            MatterStepRow(step: step)
+            MatterStepRow(step: step, showsDay: false)
                 .accessibilityLabel("\(day.spoken()). \(step.text)")
         case .told(let told, _, _, let day):
-            let subtitle = told.kind == "redraft" ? "Redraft · \(formatted(told.at))" : formatted(told.at)
+            let time = clockTime(told.at)
+            let subtitle = told.kind == "redraft" ? "Redraft · \(time)" : time
             RowWords(title: told.words, text: subtitle)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(day.spoken()). \(told.words)")
         case .evidence(let source, _, _, _):
-            MatterEvidenceRow(source: source, formatTime: formatted)
+            MatterEvidenceRow(source: source, formatTime: clockTime)
         }
     }
 
     private func formatted(_ date: Date) -> String { date.relativeDay(now: reachability.now(), withTime: true) }
+    private func clockTime(_ date: Date) -> String { date.clock(in: calendar.timeZone) }
 }

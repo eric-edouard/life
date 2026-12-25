@@ -21,6 +21,7 @@ struct ThreadActionRequestBody: View {
     @Binding var isConfirmingUndo: Bool
     @Binding var inProgress: AskInProgressState
     var isOnTheirMatter = false
+    var hidesTitle = false
     var requestButtonID: String?
     var onDismiss: (() -> Void)?
 
@@ -37,8 +38,15 @@ struct ThreadActionRequestBody: View {
         ask.isAnswerable && !cards.isQueued(ask.ref) && !isBusy
     }
 
-    private var face: ItemFace {
-        if let face = look.face { return face }
+    private var shownFace: ItemFace? {
+        if let face = look.face {
+            if !isOnTheirMatter { return face }
+            switch face {
+            case .party, .network: return face
+            default: return nil
+            }
+        }
+        guard !isOnTheirMatter else { return nil }
         if let key = [card.icon, card.shownMatter?.icon].compactMap(\.self).first(where: LifeIcon.has) {
             return .icon(key)
         }
@@ -46,10 +54,11 @@ struct ThreadActionRequestBody: View {
     }
 
     private var subtitle: String {
+        if isOnTheirMatter { return PhoneCopy.viewRequest }
         if let deadline = card.deadline {
             return "Due \(deadline.relativeDay(now: life.now())) · \(PhoneCopy.viewRequest)"
         }
-        if !isOnTheirMatter, let matterName = card.shownMatter?.name, !matterName.isEmpty {
+        if let matterName = card.shownMatter?.name, !matterName.isEmpty {
             return "\(matterName) · \(PhoneCopy.viewRequest)"
         }
         return PhoneCopy.viewRequest
@@ -130,13 +139,17 @@ struct ThreadActionRequestBody: View {
                 door?.open(.ask(.ref(ask.ref)), zoom: .from(zoomID(rowID)))
             } label: {
                 HStack(spacing: Metrics.Spacing.m) {
-                    ItemDisc(face: face)
+                    if !hidesTitle, let face = shownFace {
+                        ItemDisc(face: face)
+                    }
                     VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                        Text(title)
-                            .font(.rowTitle)
-                            .foregroundStyle(Palette.fg)
-                            .accessibleLineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if !hidesTitle {
+                            Text(title)
+                                .font(.rowTitle)
+                                .foregroundStyle(Palette.fg)
+                                .accessibleLineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         HStack(spacing: Metrics.Spacing.xs) {
                             Text(subtitle)
                                 .font(.line)

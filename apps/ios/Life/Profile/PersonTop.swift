@@ -83,6 +83,7 @@ struct RowWords: View {
 }
 
 /// A day's number, large and quiet (or prominent for an active request), with its short month underneath.
+/// A hidden "00" fixes its minimum width so every dated section shares one left edge.
 struct DayNumeral: View {
     let day: PersonNow.Top.Day
     var showsMonth = true
@@ -90,7 +91,10 @@ struct DayNumeral: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            Text(day.number()).font(.profileName).monospacedDigit()
+            ZStack(alignment: .leading) {
+                Text("00").font(.profileName).monospacedDigit().hidden()
+                Text(day.number()).font(.profileName).monospacedDigit()
+            }
             if showsMonth { Text(day.month()).font(.meta) }
         }
         .foregroundStyle(isProminent ? Palette.fg : Palette.muted)

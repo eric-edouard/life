@@ -262,12 +262,15 @@ struct MatterFullScreenView: View {
 
     private func confirmClose(_ matter: Matter, isDropped: Bool) {
         let id = matter.row.id
-        let what = isDropped ? "Drop" : GlanceCopy.close
         let target = life.pairedLife
+        let title =
+            isDropped
+            ? "Drop \"\(matter.row.name)\"?"
+            : "Mark \"\(matter.row.name)\" as done?"
         door?.open(
             .confirm(
                 .init(
-                    title: "\(what) \"\(matter.row.name)\"?",
+                    title: title,
                     message: isDropped
                         ? "Every open step ends as won’t be done, and its to-do items leave your list."
                         : "Every open step ends as done, and its to-do items are ticked.",

@@ -16,6 +16,8 @@ struct ThreadDraftRequestBody: View {
     let isBusy: Bool
     let isEditing: Bool
     @Binding var rowState: ThreadRequestRowState
+    var isOnTheirMatter = false
+    var hidesTitle = false
     var requestButtonID: String?
     var onDismiss: (() -> Void)?
 
@@ -25,11 +27,11 @@ struct ThreadDraftRequestBody: View {
 
     private var showsFullDraft: Bool { !requiresExpandGate }
 
-    private var face: ItemFace {
+    private var shownFace: ItemFace? {
         if let party = card.draftParty { return .party(party) }
         if info.isMail { return .mark(.mail) }
         if let channel = card.draft?.channel { return .network(channel) }
-        return .mark(.bubble)
+        return isOnTheirMatter ? nil : .mark(.bubble)
     }
 
     var body: some View {
@@ -96,13 +98,17 @@ struct ThreadDraftRequestBody: View {
             door?.open(.ask(.ref(ask.ref)), zoom: .from(source))
         } label: {
             HStack(spacing: Metrics.Spacing.m) {
-                ItemDisc(face: face)
+                if !hidesTitle, let face = shownFace {
+                    ItemDisc(face: face)
+                }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                    Text(info.recipientName)
-                        .font(.rowTitle)
-                        .foregroundStyle(Palette.fg)
-                        .accessibleLineLimit(allowWrap ? 2 : 1)
-                        .fixedSize(horizontal: !allowWrap, vertical: allowWrap)
+                    if !hidesTitle {
+                        Text(info.recipientName)
+                            .font(.rowTitle)
+                            .foregroundStyle(Palette.fg)
+                            .accessibleLineLimit(allowWrap ? 2 : 1)
+                            .fixedSize(horizontal: !allowWrap, vertical: allowWrap)
+                    }
                     HStack(spacing: Metrics.Spacing.xs) {
                         Text("\(info.channelName) · \(PhoneCopy.viewRequest)")
                             .font(.line)
