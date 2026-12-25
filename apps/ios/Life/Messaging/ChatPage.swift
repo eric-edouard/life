@@ -111,6 +111,7 @@ struct ChatPage: View {
                     CompactTabsSlot(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
                 }
                 .padding(.top, Metrics.Spacing.l)
+                .keyboardLiftOffset(hasBottomTabs: false)
             }
             // Over the composer too, or it would cover the menu's foot.
             .overlay { lifted }
