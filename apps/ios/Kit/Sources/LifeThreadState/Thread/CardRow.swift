@@ -18,10 +18,14 @@ public enum CardRow: Codable, Hashable, Sendable {
         let people = refs.filter { group($0) == .guessedPerson && ask($0)?.isAnswerable == true }
         return refs.reduce(into: []) { rows, ref in
             let row: Self =
-                switch group(ref) {
-                case .voice: .voices
-                case .guessedPerson where people.count > 1 && people.contains(ref): .people(people)
-                default: .ask(ref)
+                if ref == "voices" {
+                    .voices
+                } else {
+                    switch group(ref) {
+                    case .voice: .voices
+                    case .guessedPerson where people.count > 1 && people.contains(ref): .people(people)
+                    default: .ask(ref)
+                    }
                 }
             if !rows.contains(row) { rows.append(row) }
         }

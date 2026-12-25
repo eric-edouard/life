@@ -1041,7 +1041,14 @@ struct RootView: View {
             destination = .profile(
                 ProfilePresentation(
                     ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client))
-        case .ask: destination = .ask(.ref(ref, origin: origin, client: client))
+        case .voices:
+            destination = .ask(.voices())
+        case .ask:
+            if cards.ask(ref)?.requestForOwner?.group == .voice {
+                destination = .ask(.voices(selectedRef: ref))
+            } else {
+                destination = .ask(.ref(ref, origin: origin, client: client))
+            }
         case .evidence:
             // A message opens on its chat page where there may be one (never under onboarding, which draws no tab bar).
             if !showsDedicatedOnboarding, let message = MessageRef(ref), messaging.hasChatPage(for: message) {

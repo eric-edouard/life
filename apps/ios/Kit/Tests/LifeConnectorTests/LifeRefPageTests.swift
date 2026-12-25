@@ -50,6 +50,9 @@ import Testing
     #expect(LifeRefPage(ref) == .artifact)
     #expect(LifeRefPage.forLink(ref, kind: "conversation", hasHeldAsk: true) == .artifact)
     #expect(LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: false))
+    #expect(LifeRefPage("voices") == .voices)
+    #expect(LifeRefPage.forLink("voices", hasHeldAsk: false) == .voices)
+    #expect(LifeRefPage.opensFullScreenFromAnswer("voices", hasHeldAsk: false))
     #expect(ArtifactRef(parsing: "artifact:../etc/passwd") == nil)
     #expect(ArtifactRef(parsing: "artifact:art_short/rev_short") == nil)
 

@@ -1,9 +1,11 @@
 /// Chat links always open chat. Use `forLink` to keep whole matter links open even with a held card.
 public enum LifeRefPage: Sendable, Equatable {
-    case artifact, ask, chat, evidence, matter, profile
+    case artifact, ask, chat, evidence, matter, profile, voices
 
     public init(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) {
-        if ArtifactRef(parsing: ref) != nil {
+        if ref == "voices" {
+            self = .voices
+        } else if ArtifactRef(parsing: ref) != nil {
             self = .artifact
         } else if ref.hasPrefix("chat:") {
             self = .chat
@@ -35,7 +37,7 @@ public enum LifeRefPage: Sendable, Equatable {
     /// Whether tapping this ref in an answer pushes a full-screen page instead of inline expansion.
     public static func opensFullScreenFromAnswer(_ ref: String, hasHeldAsk: Bool) -> Bool {
         let page: Self = .forLink(ref, hasHeldAsk: hasHeldAsk)
-        return page == .artifact || page == .matter || page == .profile || page == .chat
+        return page == .artifact || page == .matter || page == .profile || page == .chat || page == .voices
             || (page == .ask && (hasHeldAsk || ref.hasPrefix("dec_")))
     }
 }
