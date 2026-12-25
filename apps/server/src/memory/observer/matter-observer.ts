@@ -265,7 +265,7 @@ async function lookUpMatters(
 function readItemsOf(input: {
   items: readonly MatterBatchItem[];
   matters: readonly MatterNow[];
-}): { source: SourceName | "memory"; unit: string }[] {
+}): { source: SourceName; unit: string }[] {
   if (input.items.length > 0) {
     return input.items.map((i) => ({
       source: sourceOfChannel(i.channel),

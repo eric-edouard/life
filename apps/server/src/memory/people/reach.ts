@@ -25,7 +25,7 @@ export interface ReachAccount {
 export interface Reach {
   accounts: ReachAccount[];
   label: string;
-  network: SourceName | "call";
+  network: SourceName;
 }
 
 /** A 1:1 chat Life holds with them: where, by which handle, the name it showed, and when it last held a message. */
@@ -50,7 +50,7 @@ const callLinkOf = (handle: string) =>
 /** The apps a person can be reached on: `Descriptor.reach` in its order, then every other network Life's Messaging opens (its accounts come from their chats alone), then a call. */
 const APPS: {
   handles: (d: ReachHandles) => string[];
-  network: SourceName | "call";
+  network: SourceName;
 }[] = [
   ...SOURCES.flatMap((s) =>
     s.reach || s.messaging

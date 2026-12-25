@@ -150,7 +150,7 @@ export function findChat(
   chats: () => Partial<Tables["CHATS"]> = () => tables().CHATS
 ) {
   const source = sources().find((s) => s.name === ref.source);
-  const table = chats()[ref.source as keyof Tables["CHATS"]];
+  const table = chats()[ref.source];
   const m = source?.messaging;
   const chat = m?.readChatKeyOf()(ref.chat) ?? ref.chat;
   const summary = m

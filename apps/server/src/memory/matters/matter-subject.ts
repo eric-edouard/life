@@ -35,9 +35,13 @@ export const matterSubjectOf = (
 ): InstructionSubject => ({
   channels: [
     ...new Set([
-      ...sourcesOfMatter(m).flatMap((s) => (s.channel ? [s.channel] : [])),
+      ...sourcesOfMatter(m).flatMap((s) =>
+        s.channel !== undefined && s.channel !== "" ? [s.channel] : []
+      ),
       ...(m.watch?.triggers?.flatMap((e) =>
-        e.from_me && e.chat ? [e.chat] : []
+        e.from_me === true && e.chat !== undefined && e.chat !== ""
+          ? [e.chat]
+          : []
       ) ?? []),
     ]),
   ],
@@ -70,18 +74,22 @@ function chatOfSources(
   const id = bar !== -1 ? raw.slice(bar + 1) : raw;
   const channel =
     newest.channel ?? (bar !== -1 ? raw.slice(0, bar) : undefined);
-  const source = channel ? SourceName.safeParse(channel).data : undefined;
+  const source =
+    channel !== undefined && channel !== ""
+      ? SourceName.safeParse(channel).data
+      : undefined;
   const people = new Set(matterPeople.map((p) => refOf(p)));
-  const unit = source
-    ? (units.find(
-        (u) =>
-          u.source === source && (u.refs.includes(id) || u.refs.includes(raw))
-      ) ??
-      units.find(
-        (u) =>
-          u.source === source && u.people.some((up) => people.has(refOf(up)))
-      ))
-    : undefined;
+  const unit =
+    source !== undefined && source !== ""
+      ? (units.find(
+          (u) =>
+            u.source === source && (u.refs.includes(id) || u.refs.includes(raw))
+        ) ??
+        units.find(
+          (u) =>
+            u.source === source && u.people.some((up) => people.has(refOf(up)))
+        ))
+      : undefined;
   const canonical = sourceRefOf(channel, newest.ref);
   return {
     at: newest.at,
@@ -102,7 +110,7 @@ export const matterChatOfNow = (
 ) => chatOfSources(m.people, sourcesOfMatter(m), units, refOf);
 
 /** Maps an item channel string to a known `SourceName` (or `"memory"` fallback) for `readsOf`. */
-export const sourceOfChannel = (channel: string): SourceName | "memory" =>
+export const sourceOfChannel = (channel: string): SourceName =>
   SourceName.safeParse(channel).data ?? "memory";
 
 /** 14-day bounded policy staleness check: true iff `m` is open, updated within `POLICY_LOOKBACK_DAYS`, and `policyHash` differs. */

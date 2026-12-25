@@ -74,10 +74,7 @@ test("the chat-days tried are 1:1 chats with the check's person, newest first, t
     date: string,
     people: string[],
     source = "whatsapp"
-  ) =>
-    ({ date, id, people, source }) as Parameters<
-      typeof chatUnitsFor
-    >[0][number];
+  ) => ({ date, id, people, source });
   const units = [
     indexedUnit("unit_a", "2026-11-01", ["person:me", "person:inf_kit"]),
     indexedUnit("unit_b", "2026-11-03", ["unknown:+33600000001"]),

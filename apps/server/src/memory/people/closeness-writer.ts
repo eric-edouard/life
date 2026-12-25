@@ -1,4 +1,3 @@
-import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import { withCaughtUpStore } from "../../voice-server/voice-store";
 import { meContext } from "../runs/model-context";
@@ -134,7 +133,7 @@ export function readClosenessDays(
     }
     const d = dayOf(days, who, c.day);
     d.voice ||= c.voice === 1;
-    const side = d[kindOf(c.source as SourceName) === "mail" ? "mail" : "chat"];
+    const side = d[kindOf(c.source) === "mail" ? "mail" : "chat"];
     side.sent += c.sent;
     side.got += c.got;
   }

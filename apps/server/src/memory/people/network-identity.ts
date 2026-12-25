@@ -343,7 +343,7 @@ function draftChatOf(d: DraftChat | null | undefined, people: IdentityPeople) {
   if (!(d?.chat && d.channel && SOURCES.some((s) => s.name === d.channel))) {
     return null;
   }
-  const source = d.channel as SourceName;
+  const source = d.channel;
   const recipient = shownRecipientOf(d);
   const shown = networkIdentityOf(
     { key: d.chat, source, title: recipient },

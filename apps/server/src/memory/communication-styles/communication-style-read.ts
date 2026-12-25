@@ -125,7 +125,7 @@ export const communicationStyleBlock = (lines: CommunicationStyleLine[]) =>
         `How you write to them and how they write to you (read every ${REBUILD_AFTER / DAY} days from your latest messages; follow yours when drafting; an opening or sign-off noted here belongs to a message that starts an exchange, not to one that continues it):`,
         ...lines.map((l) => {
           const [q] = l.quotes;
-          return `- ${l.writer === "owner" ? "you" : "they"}${l.kind ? `, ${l.kind}` : ""}${l.source ? ` (${l.source})` : ""}: ${l.text}${q ? ` E.g. "${q.text}"` : ""}`;
+          return `- ${l.writer === "owner" ? "you" : "they"}${l.kind ? `, ${l.kind}` : ""}${l.source !== undefined && l.source !== "" ? ` (${l.source})` : ""}: ${l.text}${q ? ` E.g. "${q.text}"` : ""}`;
         }),
         "",
       ]

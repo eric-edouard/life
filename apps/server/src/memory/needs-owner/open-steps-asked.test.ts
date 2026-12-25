@@ -168,7 +168,7 @@ test("his word on an earlier reading ends its re-read: a re-read never reopens a
 });
 
 test("a re-read takes over the earlier readings of its line only where it is plain which", () => {
-  const line = { channel: "whatsapp", ref: "msg-20" } as Observation["source"];
+  const line = { channel: "whatsapp", ref: "msg-20" };
   const [todo, promise, news] = [
     step(20, { source: line }),
     step(21, { source: line, type: "promise" }),
