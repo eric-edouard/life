@@ -194,7 +194,7 @@ export interface HeyLifeCandidates {
 }
 
 export interface VerifiedHeyLifeText {
-  /** True when any kept word is not in a turn confirmed by `ownerTurnOf` itself. */
+  /** True for a recovered greeting or when any kept word is not in a turn confirmed by `ownerTurnOf` itself. */
   isPartlyUnconfirmed?: true;
   text: string;
 }
@@ -947,6 +947,46 @@ export async function hearVerifiedHeyLife(
   }
 }
 
+// Only the phone's final wake check has both an acoustic trigger and an owner check.
+// English /laɪ/ with a nearby voiceless ending. Leave passive hearing and previews exact.
+const CLOSE_NAME = /^(?:like|light|lice)(?=[,.!?]*$)/i;
+function recoveredGreetingOf(
+  heard: Heard,
+  check: Switches["heyLifeCheck"]
+): HeyLifeCandidates | undefined {
+  const [greeting, name, ...rest] = heard.words;
+  if (
+    !greeting ||
+    !name ||
+    greeting.start > LEAD_IN_S ||
+    !CLOSE_NAME.test(name.text.trim()) ||
+    wakes().wake.test(joinedOf(heard.words).text)
+  ) {
+    return;
+  }
+  const words = [
+    greeting,
+    { ...name, text: name.text.trim().replace(CLOSE_NAME, "Life") },
+    ...rest,
+  ];
+  if (anchoredWakeOf(joinedOf(words).text)?.start !== 0) return;
+  const sampled = heyLifeCandidatesOf({ turns: heard.turns, words }, { check });
+  if ("why" in sampled) return;
+  // Never borrow a later sample, even from the same speaker label.
+  const turn = sampled.owners[0];
+  if (
+    turn === undefined ||
+    turn === null ||
+    sampled.owners[1] !== turn ||
+    sampled.touching[0]?.length !== 1 ||
+    sampled.touching[1]?.length !== 1 ||
+    !sampled.candidates.some((c) => c.turnIndex === turn)
+  ) {
+    return;
+  }
+  return sampled;
+}
+
 async function checkVerifiedHeyLife(
   { config, db }: { config: IdentityConfig & TranscriptionConfig; db: Db },
   bytes: Uint8Array,
@@ -992,7 +1032,12 @@ async function checkVerifiedHeyLife(
     return told(said, 0);
   }
   const turns = said.heard.turns.length;
-  const sampled = heyLifeCandidatesOf(said.heard, { check, continuation });
+  const initial = heyLifeCandidatesOf(said.heard, { check, continuation });
+  const recovered =
+    !continuation && "why" in initial && initial.why === "no_wake"
+      ? recoveredGreetingOf(said.heard, check)
+      : undefined;
+  const sampled = recovered ?? initial;
   if ("why" in sampled) {
     return told(
       sampled,
@@ -1018,14 +1063,18 @@ async function checkVerifiedHeyLife(
   if ("error" in embedded) {
     return told(embedded, turns, parts);
   }
+  const answer = heyLifeOwnerTextOf(
+    said.heard.turns,
+    sampled,
+    embedded.embeddings,
+    profilesOf(db),
+    { check, continuation, mode }
+  );
+  // Even a fully owner-attributed request needs his tap for any outgoing message.
   return told(
-    heyLifeOwnerTextOf(
-      said.heard.turns,
-      sampled,
-      embedded.embeddings,
-      profilesOf(db),
-      { check, continuation, mode }
-    ),
+    recovered && "text" in answer
+      ? { ...answer, isPartlyUnconfirmed: true }
+      : answer,
     turns,
     parts
   );

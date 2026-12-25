@@ -28,6 +28,10 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   confirmed, clearly non-owner speakers after it are cut while unsure, short or unplaced words stay in marked
   `isPartlyUnconfirmed` so outgoing messages wait for his Send. Under `everything` (and for follow-ups), any unsure or
   short turn refuses the whole send.
+- Only the final phone check can recover an opening greeting heard with “like”, “light” or “lice” in place of “Life”.
+  The greeting must start in the first second, both words must belong to one unambiguous turn, and that turn itself
+  must pass the owner check. In either mode the question runs with `isPartlyUnconfirmed` so messages need a tap.
+  Passive recordings and continuations gain no new trigger.
 - When the live check misses the greeting, both phones say “Missed ‘Hey Life’. Checking the recording…” immediately.
   Other unsuccessful checks say “Waiting for the recording…” while the recording can still answer. An upload or a late
   transcription update cannot overwrite the verdict. Speaking again starts a fresh check.
@@ -53,7 +57,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - Nothing said after a close is Life's: no follow-up, no live words, nothing from the recording. That includes a condition
   or a "don't" said right after it, which stays in the recording only. A new "Hey Life" opens its own ask.
 - So a message a closed request asks to send waits on its card for his Send, or for a new "Hey Life, send it". So does
-  a message asked by a partly unconfirmed request (`isPartlyUnconfirmed`). One that ended on quiet with all kept words
+  a message asked by a partly unconfirmed request (`isPartlyUnconfirmed`). One with an exact greeting that ended on quiet with all kept words
   confirmed his sends at once, and anything that isn't a message to someone goes at once either way. Code decides, from
   the marks on that ask (`isRequestClosed`, `requestSendHoldOf`): his phone's (`ask_life` `closed`,
   `isPartlyUnconfirmed`), or the recording's.
