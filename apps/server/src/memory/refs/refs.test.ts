@@ -35,7 +35,7 @@ test("parseRef: one grammar, each kind from its ref", () => {
   expect(kind("ep_0123456789ab")).toBe("episode");
   expect(kind("dec_0123456789ab")).toBe("requestForOwner");
   expect(kind("person:test-ana")).toContain("not a read part ref");
-  expect(kind("msg:nowhere|x")).toContain("not a message ref");
+  expect(kind("msg:NOWHERE|x")).toContain("not a message ref");
   expect(kind("msg:whatsapp|")).toContain("not a message ref");
   // His payments of some days, as `read_payments` shows them: a table's `from`.
   expect(parseRef("payments-days:2026-11-01/2026-11-30")).toMatchObject({
@@ -168,7 +168,7 @@ test("deepLinkOf derives kind from parseRef, accepts bare party refs, and refuse
     "life://open?kind=episode&ref=ep_0123456789ab"
   );
   expect(deepLinkOf("ask/draft")).toBeNull();
-  expect(deepLinkOf("msg:nowhere|x")).toBeNull();
+  expect(deepLinkOf("msg:NOWHERE|x")).toBeNull();
   expect(deepLinkOf("")).toBeNull();
   expect(askDeepLinkOf("fix:signed-out/line")).toBe(
     `${REQUEST_LINK}fix%3Asigned-out%2Fline`
@@ -193,7 +193,7 @@ test("chat-ref-parses-as-chat: a chat ref is a chat, never a conversation, and a
     chat: "!a|b:life.local",
     kind: "chat",
   });
-  expect(parseRef("chat:nowhere|x")).toMatchObject({
+  expect(parseRef("chat:NOWHERE|x")).toMatchObject({
     error: expect.stringContaining("not a chat ref"),
   });
   expect(lifeLinksOf("[Ben](life:chat:whatsapp|x)")).toEqual([

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { SOURCE_NAMES, SourceName } from "../../core/source-name";
+
 /** An editable value's shape, derived from its validator, never a second validator. */
 export interface SettingEditor {
   choices?: string[];
@@ -25,9 +27,18 @@ export interface SettingEditor {
 
 /** JSON Schema is Zod's public schema projection; refinements remain enforced by change_setting. */
 export function editorOf(value: z.ZodType): SettingEditor {
-  return fromSchema(
+  const editor = fromSchema(
     z.toJSONSchema(value, { unrepresentable: "any" }) as Schema
   );
+  if (
+    editor.kind === "map" &&
+    editor.keys === undefined &&
+    value instanceof z.ZodRecord &&
+    value.keyType === SourceName
+  ) {
+    return { ...editor, keys: [...SOURCE_NAMES] };
+  }
+  return editor;
 }
 interface Schema {
   additionalProperties?: Schema | boolean;

@@ -72,7 +72,7 @@ test("setSettings changes one part and keeps the others", () => {
 test("settings set with one bad part writes nothing", () => {
   const before = readSettings();
   expect(() =>
-    setSettings({ engine: "codex", sources: ["nowhere"] as never })
+    setSettings({ engine: "codex", sources: ["NOWHERE"] as never })
   ).toThrow();
   expect(readSettings()).toEqual(before);
 });
@@ -87,7 +87,7 @@ test("the historical engine is optional and strict, independent of the ordinary 
     backfillEngine: "codex",
     engine: "openrouter",
   });
-  expect(Settings.safeParse({ backfillEngine: "unknown" }).success).toBe(false);
+  expect(Settings.safeParse({ backfillEngine: "UNKNOWN" }).success).toBe(false);
   expect(
     Settings.safeParse({ backfillEngine: "codex", inferred: true }).success
   ).toBe(false);
@@ -156,7 +156,7 @@ test("settings-cross-process-freshness: a process reads changes without invalida
     expect(settings().engine).toBe("codex");
     writeFileSync(SETTINGS, "{");
     expect(() => settings()).toThrow();
-    writeSettings(SETTINGS, { engine: "invalid" });
+    writeSettings(SETTINGS, { engine: "INVALID" });
     expect(() => settings()).toThrow();
     rmSync(SETTINGS);
     expect(settings().engine).toBeUndefined();

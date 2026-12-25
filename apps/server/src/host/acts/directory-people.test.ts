@@ -128,10 +128,19 @@ test("his picture pick on a person and an organization, through the one schema t
       action: "edit",
       id: "test-ana",
       kind: "person",
-      pictureFrom: "myspace",
+      pictureFrom: "MySpace",
       said,
     }).success
   ).toBe(false);
+  await expect(
+    changeDirectoryEntry({
+      action: "edit",
+      id: "test-ana",
+      kind: "person",
+      pictureFrom: "myspace",
+      said,
+    })
+  ).rejects.toThrow("not a known source");
   await expect(
     changeDirectoryEntry({
       action: "add",

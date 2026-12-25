@@ -61,7 +61,9 @@ export function llmOverride(
   if (rest.length === 0) {
     throw new Error(`LIFE_LLM is engine/model[/effort], not ${set}`);
   }
-  return { effort, engine: Engine.parse(engine), model: rest.join("/") };
+  const parsedEngine = Engine.parse(engine);
+  requireProvider(parsedEngine);
+  return { effort, engine: parsedEngine, model: rest.join("/") };
 }
 
 /** An `Llm` as `LIFE_LLM` names it, `engine/model[/effort]`: for `LIFE_LLM`, the log and the nightly email. */

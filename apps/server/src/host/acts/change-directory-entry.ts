@@ -25,6 +25,7 @@ import {
 } from "../../memory/identity/read-truth";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { commitMemory } from "../../memory/store/memory-lock";
+import { sourceByName } from "../../memory/units/sources";
 import { PERSON } from "../../memory/units/units";
 import { slug } from "../../records/fields";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
@@ -162,6 +163,14 @@ const organizationFieldsOf = (a: Change, was: Entry) => ({
 
 /** A person's or an organization's own fields as they will read: handles and aliases added, his relation, picture and a person's languages. */
 function partyFieldsOf(a: Change, was: Entry) {
+  if (
+    a.pictureFrom !== undefined &&
+    a.pictureFrom !== "contacts" &&
+    a.pictureFrom !== "none" &&
+    sourceByName(a.pictureFrom) === undefined
+  ) {
+    refuse(`pictureFrom "${a.pictureFrom}" is not a known source.`);
+  }
   const handles = handlesWith(was.handles ?? {}, a.handles ?? {});
   return {
     ...(a.aliases && { aliases: union(was.aliases, a.aliases) }),
