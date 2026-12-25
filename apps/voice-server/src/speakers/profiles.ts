@@ -1,3 +1,4 @@
+import { dotOf } from "@life/server/src/core/embedder";
 import type { Db } from "@voice/db";
 import type { Candidates } from "@voice/db/schema";
 
@@ -53,6 +54,54 @@ export function weighProfiles(
 }
 
 export type ProfilesByModel = Map<string, Profiles>;
+
+// Distinct people whose profile centroids are at least `threshold` alike, deduplicated across models (owner first).
+export function closeProfilePairs(
+  profiles: ProfilesByModel,
+  threshold = RECOGNITION.samePersonThreshold
+) {
+  const best = new Map<
+    string,
+    { fromPersonId: string; intoPersonId: string; score: number }
+  >();
+  for (const model of profiles.values()) {
+    const centroids = model.people.map((p) => ({
+      isOwner: p.isOwner,
+      personId: p.personId,
+      vector: centroid(p.exemplars),
+    }));
+    for (let i = 0; i < centroids.length; i += 1) {
+      const a = centroids[i];
+      if (!a) {
+        continue;
+      }
+      for (let j = i + 1; j < centroids.length; j += 1) {
+        const b = centroids[j];
+        if (!b || a.personId === b.personId) {
+          continue;
+        }
+        const score = dotOf(a.vector, b.vector);
+        if (score < threshold) {
+          continue;
+        }
+        const [into, from] =
+          a.isOwner || (!b.isOwner && a.personId < b.personId)
+            ? [a, b]
+            : [b, a];
+        const key = `${into.personId}:${from.personId}`;
+        const prev = best.get(key);
+        if (!prev || score > prev.score) {
+          best.set(key, {
+            fromPersonId: from.personId,
+            intoPersonId: into.personId,
+            score,
+          });
+        }
+      }
+    }
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score);
+}
 
 export const readProfiles = (db: Db): ProfilesByModel =>
   weighProfiles(evidenceRows(db), strangerRows(db));

@@ -114,7 +114,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
     private var scanAttempt: UInt64 = 0
     public static let scanBudget: Duration = .seconds(BackgroundBudget.of(.discovery).wallSeconds)
     private var scanKind: DeviceKind?
-    let deviceIDs: @Sendable (DeviceKind) -> String
+    private let deviceIDResolver: @Sendable (DeviceKind, UUID?) -> String
+    func deviceIDs(_ kind: DeviceKind) -> String { deviceIDResolver(kind, session?.peripheral) }
     /// The connected pendant's slot in the store. Settling a page uses its drain's kind instead.
     var deviceID: String { deviceIDs(session?.kind ?? status.deviceKind ?? .limitless) }
     let configuration: CaptureConfiguration
@@ -173,6 +174,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     public init(
         transport: any PendantTransport, sink: any PageSink,
         deviceID: @escaping @Sendable (DeviceKind) -> String = \.deviceID,
+        deviceIDForPeripheral: (@Sendable (DeviceKind, UUID?) -> String)? = nil,
         configuration: CaptureConfiguration = CaptureConfiguration(), now: @escaping @Sendable () -> Date = Date.init,
         clock: any Clock<Duration> = ContinuousClock(),
         isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
@@ -183,7 +185,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
         self.onLiveAudioPage = onLiveAudioPage
         self.transport = transport
         self.sink = sink
-        deviceIDs = deviceID
+        deviceIDResolver = deviceIDForPeripheral ?? { kind, _ in deviceID(kind) }
         self.configuration = configuration
         self.now = now
         self.clock = clock

@@ -23,6 +23,13 @@ public struct DeviceTraits: Sendable {
     /// It sends pages by itself while a phone holds its link.
     public var pushesPages: Bool { listening == .push }
 
+    /// Per-pendant source id scoped to the paired Bluetooth peripheral so two iPhones (or a replacement pendant)
+    /// never collide on one source. Falls back to the legacy fixed `deviceID` when no peripheral is known.
+    public func deviceID(for peripheral: UUID?) -> String {
+        guard let peripheral else { return deviceID }
+        return "\(deviceID)-\(peripheral.uuidString.lowercased())"
+    }
+
     /// Existing capture defaults, kept byte-for-byte in behavior; protocol observations are recorded in docs/pendant.md.
     public static let ackBatchSize = 25
     public static let replyTimeout: Duration = .seconds(10)

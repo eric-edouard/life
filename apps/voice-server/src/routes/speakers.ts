@@ -535,30 +535,56 @@ export function speakerRoutes({
           body: {
             content: {
               "application/json": {
-                schema: z.object({
-                  answer: z.discriminatedUnion("kind", [
-                    z.object({
-                      kind: z.literal("confirm"),
-                      name: z.string().trim().min(1).max(200),
-                    }),
-                    z.object({ kind: z.literal("assign"), personId: z.uuid() }),
-                    z.object({ kind: z.literal("stranger") }),
-                    // A video, TV or radio playing.
-                    z.object({ kind: z.literal("media") }),
-                    // Someone he may know but won't name: never asked again, never a stranger.
-                    z.object({ kind: z.literal("not_relevant") }),
-                    // Several people: who, named passage by passage, someone unknown too.
-                    z.object({
-                      kind: z.literal("several"),
-                      people: z.array(z.uuid()).max(50).default([]),
-                      unknown: z.boolean().default(false),
-                    }),
-                  ]),
-                  // Every voice of the item, however many: GET /naming-queue caps none.
-                  voices: z
-                    .array(Voice.pick({ jobId: true, speakerLabel: true }))
-                    .min(1),
-                }),
+                schema: z
+                  .object({
+                    answer: z.discriminatedUnion("kind", [
+                      z.object({
+                        kind: z.literal("confirm"),
+                        name: z.string().trim().min(1).max(200),
+                      }),
+                      z.object({
+                        kind: z.literal("assign"),
+                        personId: z.uuid(),
+                      }),
+                      z.object({ kind: z.literal("stranger") }),
+                      // A video, TV or radio playing.
+                      z.object({ kind: z.literal("media") }),
+                      // Someone he may know but won't name: never asked again, never a stranger.
+                      z.object({ kind: z.literal("not_relevant") }),
+                      // Several people: who, named passage by passage, someone unknown too.
+                      z.object({
+                        kind: z.literal("several"),
+                        people: z.array(z.uuid()).max(50).default([]),
+                        unknown: z.boolean().default(false),
+                      }),
+                      // Same person? card: merge `fromPersonId` into `intoPersonId`, or dismiss the pair once.
+                      z.object({
+                        fromPersonId: z.uuid(),
+                        intoPersonId: z.uuid(),
+                        kind: z.literal("same_person"),
+                      }),
+                      z.object({
+                        fromPersonId: z.uuid(),
+                        intoPersonId: z.uuid(),
+                        kind: z.literal("different_people"),
+                      }),
+                    ]),
+                    // Every voice of the item, however many: GET /naming-queue caps none. Empty for same_person cards.
+                    voices: z
+                      .array(Voice.pick({ jobId: true, speakerLabel: true }))
+                      .default([]),
+                  })
+                  .refine(
+                    (body) =>
+                      body.answer.kind === "same_person" ||
+                      body.answer.kind === "different_people" ||
+                      body.voices.length >= 1,
+                    {
+                      message:
+                        "voices must contain at least one item for voice cards",
+                      path: ["voices"],
+                    }
+                  ),
               },
             },
             required: true,
@@ -582,15 +608,22 @@ export function speakerRoutes({
           const map = queue.map();
           const onMap =
             map !== null &&
-            answered.every((voice) =>
-              map.cards.some((card) =>
-                card.voices.some(
-                  (v) =>
-                    v.jobId === voice.jobId &&
-                    v.speakerLabel === voice.speakerLabel
+            (answer.kind === "same_person" || answer.kind === "different_people"
+              ? map.cards.some(
+                  (card) =>
+                    card.kind === "same_person" &&
+                    card.id ===
+                      `same-person:${answer.intoPersonId}:${answer.fromPersonId}`
                 )
-              )
-            );
+              : answered.every((voice) =>
+                  map.cards.some((card) =>
+                    card.voices.some(
+                      (v) =>
+                        v.jobId === voice.jobId &&
+                        v.speakerLabel === voice.speakerLabel
+                    )
+                  )
+                ));
           if (!onMap) {
             throw new HTTPException(403, {
               message: "These voices are outside the current voice map.",

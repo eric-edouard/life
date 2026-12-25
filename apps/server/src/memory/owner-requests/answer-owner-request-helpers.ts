@@ -89,7 +89,10 @@ export async function readVoice(
     );
   });
   const item = queue.find(
-    (i) => i.kind !== "several" && voiceConfirmationRefOf(people, i) === c.ref
+    (i) =>
+      i.kind !== "several" &&
+      i.kind !== "same_person" &&
+      voiceConfirmationRefOf(people, i) === c.ref
   );
   if (!item) {
     throw new Error(NO_LONGER_OPEN);
@@ -153,8 +156,62 @@ export async function answerVoice(
   return [await answerNamingQueue(kept, await answerOf(voice))];
 }
 
+const firstTokenOf = (value: string) =>
+  value.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+
+/** Matches a typed voice name against the owner (full name, first name, or aliases) and directory people before creating a new voice person (#266). Returns null on ambiguity so no wrong person is assigned. */
+function resolveTypedVoiceRef(people: People, rawName: string): string | null {
+  const wanted = rawName.trim();
+  if (!wanted) {
+    return null;
+  }
+  const key = wanted.toLowerCase();
+  const ownerEntry = people.truth.people.find(
+    (p) => `person:${p.id}` === OWNER
+  );
+  const ownerNames = [
+    ownerEntry?.name ?? people.nameOf(OWNER),
+    ...(ownerEntry?.aliases ?? []),
+  ].filter(Boolean);
+  const ownerExact = ownerNames.some((n) => n.trim().toLowerCase() === key);
+  const exactOthers = people.truth.people.filter(
+    (p) =>
+      `person:${p.id}` !== OWNER &&
+      [p.name, ...p.aliases].some((n) => n.trim().toLowerCase() === key)
+  );
+  if (ownerExact && exactOthers.length === 0) {
+    return OWNER;
+  }
+  if (!ownerExact && exactOthers.length === 1 && exactOthers[0]) {
+    return `person:${exactOthers[0].id}`;
+  }
+  if (ownerExact || exactOthers.length > 1) {
+    return null;
+  }
+  const resolved = people.resolve(wanted);
+  if (resolved !== null && (resolved === OWNER || people.names.has(resolved))) {
+    return resolved;
+  }
+  const ownerFirst = firstTokenOf(ownerEntry?.name ?? people.nameOf(OWNER));
+  if (!ownerFirst || ownerFirst !== key) {
+    return null;
+  }
+  const otherSharesFirst =
+    people.truth.people.some(
+      (p) =>
+        `person:${p.id}` !== OWNER &&
+        [p.name, ...p.aliases].some((n) => firstTokenOf(n) === ownerFirst)
+    ) ||
+    [...people.names.entries()].some(
+      ([ref, displayName]) =>
+        ref !== OWNER && firstTokenOf(displayName) === ownerFirst
+    );
+  return otherSharesFirst ? null : OWNER;
+}
+
 /**
- * Who a voice's answer names: a new person by `name`, him by the voice server's owner id, else the voice server id of Life's `person`
+ * Who a voice's answer names: a new person by `name` (matched against existing owner/directory names & aliases first),
+ * him by the voice server's owner id, else the voice server id of Life's `person`
  * (`voiceIdOf`: the card's own, else the one id the voice server gives one of their names), else that person by their name.
  */
 export async function thisIs(
@@ -162,13 +219,19 @@ export async function thisIs(
   c: RequestForOwner,
   a: OwnerAnswer
 ) {
+  let ref: string;
   if (a.name !== undefined && a.name !== "") {
-    return { kind: "confirm", name: a.name } as const;
+    const matched = resolveTypedVoiceRef(people, a.name);
+    if (matched === null) {
+      return { kind: "confirm", name: a.name } as const;
+    }
+    ref = matched;
+  } else {
+    if (a.person === undefined || a.person === "") {
+      throw notDone(`give person or name for ${c.ref}.`);
+    }
+    ref = personIn(a);
   }
-  if (a.person === undefined || a.person === "") {
-    throw notDone(`give person or name for ${c.ref}.`);
-  }
-  const ref = personIn(a);
   // Him: the voice server knows him by its owner's id only, never by his directory name (which would make a second him).
   if (ref === OWNER) {
     const own = await readOwnerVoiceId();

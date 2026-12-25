@@ -708,6 +708,7 @@ final class SyncStore {
         do {
             let support = URL.applicationSupportDirectory.appending(path: "lifelog", directoryHint: .isDirectory)
             let derived = try DerivedAudioDirectory.standard()
+            derived.migrateDeviceID(from: CaptureStore.pairedKind.deviceID, to: deviceID)
             let scanner = try TimelineScanner(
                 source: source, derived: derived, library: library,
                 database: support.appending(path: "timeline.sqlite"), deviceID: deviceID)

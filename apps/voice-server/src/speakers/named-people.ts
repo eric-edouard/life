@@ -29,6 +29,38 @@ export const isCalled = (
   );
 };
 
+const firstTokenOf = (value: string) =>
+  value.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+
+// Existing person matching a typed name: unique exact name/alias, else the owner's first name when no other person
+// shares it (#266). Returns undefined on ambiguity so a typed name never silently corrupts the wrong person.
+export function findExistingPersonByName<
+  T extends { aliases: string[]; id: string; isOwner: boolean; name: string },
+>(everyone: readonly T[], word: string): T | undefined {
+  const wanted = word.trim().toLowerCase();
+  if (!wanted) {
+    return undefined;
+  }
+  const exactMatches = everyone.filter((p) => isCalled(p, wanted));
+  if (exactMatches.length === 1) {
+    return exactMatches[0];
+  }
+  if (exactMatches.length > 1) {
+    return undefined;
+  }
+  const owner = everyone.find((p) => p.isOwner);
+  const ownerFirst = owner ? firstTokenOf(owner.name) : "";
+  if (!owner || !ownerFirst || ownerFirst !== wanted) {
+    return undefined;
+  }
+  const otherSharesFirst = everyone.some(
+    (p) =>
+      !p.isOwner &&
+      [p.name, ...p.aliases].some((n) => firstTokenOf(n) === ownerFirst)
+  );
+  return otherSharesFirst ? undefined : owner;
+}
+
 // Aliases trimmed, each once (case aside), never the name itself.
 export function aliasesOf(name: string, aliases: string[]) {
   const seen = new Set([name.trim().toLowerCase()]);

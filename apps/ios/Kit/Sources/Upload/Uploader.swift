@@ -122,6 +122,23 @@ public actor Uploader {
         try folder.setResourceValues(values)
         db = try SQLite(path: directory.appending(path: "upload.sqlite").path)
         try db.migrate(Self.migrations, tooNew: UploadError.unknownSchemaVersion, flushes: flushes)
+        if let legacy = DeviceKind(deviceID: scanner.deviceID)?.deviceID, legacy != scanner.deviceID {
+            try Self.migrateLegacySourceID(db, from: legacy, to: scanner.deviceID)
+        }
+    }
+
+    /// Moves a legacy fixed pendant upload cursor and pending presses to its per-device slot once on upgrade when the
+    /// destination slot has no state yet (#4913).
+    private static func migrateLegacySourceID(_ db: SQLite, from legacy: String, to current: String) throws {
+        try db.transaction {
+            let hasTarget =
+                try db.query("SELECT 1 FROM sources WHERE source_id = ?1 LIMIT 1", [.text(current)]) { _ in 1 }
+                .first != nil
+            guard !hasTarget else { return }
+            try db.run("UPDATE sources SET source_id = ?2 WHERE source_id = ?1", [.text(legacy), .text(current)])
+            try db.run(
+                "UPDATE pending_presses SET source_id = ?2 WHERE source_id = ?1", [.text(legacy), .text(current)])
+        }
     }
 
     var deviceID: String { scanner.deviceID }

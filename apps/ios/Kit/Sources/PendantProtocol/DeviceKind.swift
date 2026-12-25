@@ -13,11 +13,26 @@ public enum DeviceKind: String, Sendable, Codable, CaseIterable {
     /// The store's slot and the server's source id. The server needs nothing per kind: any id is a Pendant's.
     public var deviceID: String { traits.deviceID }
 
-    /// The kind whose slot `deviceID` is, by exact match; `nil` for an id this build doesn't know. Its pages are kept as
-    /// stored, never read as another kind's.
+    /// Per-pendant source id for a paired Bluetooth peripheral (`<kind>-<uuid>`), or the legacy `deviceID` when nil.
+    public func deviceID(for peripheral: UUID?) -> String { traits.deviceID(for: peripheral) }
+
+    /// The kind whose slot `deviceID` is, by exact legacy match or `<kind>-<lowercase-uuid>`; `nil` for an id this
+    /// build doesn't know. Its pages are kept as stored, never read as another kind's.
     public init?(deviceID: String) {
-        guard let kind = Self.allCases.first(where: { $0.deviceID == deviceID }) else { return nil }
-        self = kind
+        if let kind = Self.allCases.first(where: { $0.deviceID == deviceID }) {
+            self = kind
+            return
+        }
+        for kind in Self.allCases {
+            let prefix = "\(kind.deviceID)-"
+            guard deviceID.hasPrefix(prefix) else { continue }
+            let suffix = String(deviceID.dropFirst(prefix.count))
+            if suffix == suffix.lowercased(), UUID(uuidString: suffix) != nil {
+                self = kind
+                return
+            }
+        }
+        return nil
     }
 
     /// The service a scan finds it by: an Omi advertises its audio service.

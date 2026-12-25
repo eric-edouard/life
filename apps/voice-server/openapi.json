@@ -1942,7 +1942,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["new_person", "known_person", "several"]
+            "enum": ["new_person", "known_person", "several", "same_person"]
           },
           "likely": {
             "type": "array",
@@ -6730,6 +6730,42 @@
                           }
                         },
                         "required": ["kind"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "fromPersonId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "intoPersonId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": ["same_person"]
+                          }
+                        },
+                        "required": ["fromPersonId", "intoPersonId", "kind"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "fromPersonId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "intoPersonId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": ["different_people"]
+                          }
+                        },
+                        "required": ["fromPersonId", "intoPersonId", "kind"]
                       }
                     ]
                   },
@@ -6748,10 +6784,10 @@
                       },
                       "required": ["jobId", "speakerLabel"]
                     },
-                    "minItems": 1
+                    "default": []
                   }
                 },
-                "required": ["answer", "voices"]
+                "required": ["answer"]
               }
             }
           }

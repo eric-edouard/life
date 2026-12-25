@@ -15,10 +15,11 @@ import {
   mergeSpeakerAssignments,
   mergingPeople,
   moveVoiceProfiles,
+  readPeople,
   setEvidence,
   writeOwnerAssignment,
 } from "../store/index";
-import { aliasesOf, personRow } from "./named-people";
+import { aliasesOf, findExistingPersonByName, personRow } from "./named-people";
 import { readProfiles } from "./profiles";
 import { recognizeJob } from "./recognize";
 
@@ -78,7 +79,7 @@ export function assignIn(
     recognizeJob(tx, jobId, readProfiles(tx));
   }
   logChange(tx, "assignment", jobId);
-  if (personId && target.kind === "new") {
+  if (personId && target.kind === "new" && personId === target.id) {
     logChange(tx, "person", personId);
   }
   return jobAssignmentRows(tx, jobId);
@@ -115,6 +116,14 @@ function resolveTarget(db: Db, target: Target) {
     return null;
   }
   // The phone chose the id: a replay finds the person made the first time.
+  if (existingPerson(db, target.id)) {
+    return target.id;
+  }
+  // Never create a duplicate when the typed name matches the owner or an existing person (#266).
+  const matched = findExistingPersonByName(readPeople(db), target.name);
+  if (matched) {
+    return matched.id;
+  }
   createNamedPerson(db, { id: target.id, name: target.name });
   return target.id;
 }

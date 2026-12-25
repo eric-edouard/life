@@ -94,11 +94,20 @@ public actor SourceStore: PageSink {
 
     /// - Parameter fileProtection: applied to the store directories so new files inherit it. On iOS pass
     ///   `.completeUntilFirstUserAuthentication` so background BLE sync can write while the phone is locked.
-    public init(directory: URL, fileProtection: FileProtectionType? = nil) throws {
-        try self.init(directory: directory, fileProtection: fileProtection, flushes: true)
+    /// - Parameter migrateDeviceID: optional one-time cutover from a legacy fixed slot (`omi-pendant` /
+    ///   `limitless-pendant`) to the paired peripheral's slot when the new slot has no rows yet (#4913).
+    public init(
+        directory: URL, fileProtection: FileProtectionType? = nil,
+        migrateDeviceID: (from: String, to: String)? = nil
+    ) throws {
+        try self.init(
+            directory: directory, fileProtection: fileProtection, flushes: true, migrateDeviceID: migrateDeviceID)
     }
 
-    package init(directory: URL, fileProtection: FileProtectionType? = nil, flushes: Bool) throws {
+    package init(
+        directory: URL, fileProtection: FileProtectionType? = nil, flushes: Bool,
+        migrateDeviceID: (from: String, to: String)? = nil
+    ) throws {
         let packsURL = directory.appending(path: "packs", directoryHint: .isDirectory)
         let files = FileManager.default
         try files.createDirectory(at: packsURL, withIntermediateDirectories: true)
@@ -113,6 +122,9 @@ public actor SourceStore: PageSink {
             name.hasSuffix(".pack") ? Int64(name.dropLast(5)) : nil
         }
         try Self.migrate(db, hasPacks: !packIDs.isEmpty, flushes: flushes)
+        if let (from, to) = migrateDeviceID, from != to {
+            try Self.migrateLegacyDeviceID(db, from: from, to: to)
+        }
         try db.run("UPDATE jobs SET state = 'pending' WHERE state = 'running'")
         // A job that failed for something passing (a full disk) gets one more try each launch, after its backoff.
         try db.run(
@@ -853,6 +865,27 @@ public actor SourceStore: PageSink {
     private static func migrate(_ db: SQLite, hasPacks: Bool, flushes: Bool) throws {
         guard try db.userVersion() > 0 || !hasPacks else { throw SourceStoreError.missingDatabase }
         try db.migrate(migrations, tooNew: SourceStoreError.unknownSchemaVersion, flushes: flushes)
+    }
+
+    /// Moves a legacy fixed pendant slot (`omi-pendant` / `limitless-pendant`) to its per-device slot once on
+    /// upgrade, only when the destination slot is empty so existing per-device data is never clobbered (#4913).
+    private static func migrateLegacyDeviceID(_ db: SQLite, from legacy: String, to current: String) throws {
+        let tables = [
+            "receipts", "gaps", "incidents", "jobs", "clock_syncs", "recording_changes", "flash_lives",
+            "battery_readings",
+        ]
+        try db.transaction {
+            for table in tables {
+                let hasTarget =
+                    try db.query("SELECT 1 FROM \(table) WHERE device_id = ?1 LIMIT 1", [.text(current)]) { _ in 1 }
+                    .first != nil
+                if hasTarget { return }
+            }
+            for table in tables {
+                try db.run(
+                    "UPDATE \(table) SET device_id = ?2 WHERE device_id = ?1", [.text(legacy), .text(current)])
+            }
+        }
     }
 
     /// Forward-only. Append a new entry for every schema change; never edit a shipped one.

@@ -247,11 +247,13 @@ export {
 export {
   createNamedPerson,
   deleteMergedPerson,
+  dismissSamePersonPair,
   existingPerson,
   mergePersonNames,
   mergingPeople,
   moveVoiceProfiles,
   personById,
+  readDismissedSamePersonPairs,
   readOwnerPerson,
   readPeople,
   readPeopleByIds,

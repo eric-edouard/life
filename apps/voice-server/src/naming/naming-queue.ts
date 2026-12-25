@@ -19,13 +19,24 @@ import type {
 
 import type { Result } from "../intelligence/index";
 import { latestValid } from "../intelligence/index";
-import type { Target } from "../speakers/index";
-import { assign, isCalled, readSpeakerProfiles } from "../speakers/index";
+import type { ProfilesByModel, Target } from "../speakers/index";
 import {
+  assign,
+  closeProfilePairs,
+  findExistingPersonByName,
+  isCalled,
+  merge,
+  readSpeakerProfiles,
+} from "../speakers/index";
+import {
+  dismissSamePersonPair,
+  inTransaction,
   isRejected,
   latestSeqOf,
   liveNamingConversations,
+  logChange,
   profileInputsChanged,
+  readDismissedSamePersonPairs,
   readJobAssignments,
   readNamingChanges,
   readOwnerPerson,
@@ -426,6 +437,46 @@ function cardsOf(
     .map(({ card, words }) => ({ ...card, words }));
 }
 
+// Pairs of distinct people whose profile centroids are within `samePersonThreshold`, flagged once (#266).
+function samePersonCards(db: Db, profiles: ProfilesByModel): NamingCard[] {
+  const pairs = closeProfilePairs(profiles);
+  if (pairs.length === 0) {
+    return [];
+  }
+  const dismissed = readDismissedSamePersonPairs(db);
+  const byId = new Map(readPeople(db).map((p) => [p.id, p]));
+  return pairs.flatMap(({ fromPersonId, intoPersonId }) => {
+    if (
+      dismissed.has(`${intoPersonId}:${fromPersonId}`) ||
+      dismissed.has(`${fromPersonId}:${intoPersonId}`)
+    ) {
+      return [];
+    }
+    const into = byId.get(intoPersonId);
+    const from = byId.get(fromPersonId);
+    if (!(into && from)) {
+      return [];
+    }
+    return [
+      {
+        clips: [],
+        conversations: 0,
+        evidence: [],
+        exchanges: 0,
+        id: `same-person:${intoPersonId}:${fromPersonId}`,
+        isLikely: true,
+        kind: "same_person" as const,
+        likely: [intoPersonId, fromPersonId],
+        name: from.name,
+        personId: intoPersonId,
+        seconds: 0,
+        voices: [],
+        words: 0,
+      },
+    ];
+  });
+}
+
 const cardPriority = (a: NamingCard, b: NamingCard) =>
   Number(b.clips.some((c) => c.audio || c.at)) -
     Number(a.clips.some((c) => c.audio || c.at)) ||
@@ -566,9 +617,10 @@ export function namingQueue(db: ReturnType<typeof connect>) {
         clip,
         evidenceSeen,
         groups,
-        items: [...groups.values()]
-          .flatMap((group) => group.cards)
-          .sort(cardPriority),
+        items: [
+          ...groups.values().flatMap((group) => group.cards),
+          ...samePersonCards(db, reader.profiles),
+        ].sort(cardPriority),
         ownerId: owner.id,
         reader,
         seen: through,
@@ -590,7 +642,9 @@ export type CardAnswer =
   | { kind: "stranger" }
   | { kind: "media" }
   | { kind: "not_relevant" }
-  | { kind: "several"; people: string[]; unknown: boolean };
+  | { kind: "several"; people: string[]; unknown: boolean }
+  | { kind: "same_person"; intoPersonId: string; fromPersonId: string }
+  | { kind: "different_people"; intoPersonId: string; fromPersonId: string };
 
 // The person an answer already names: the one picked, or the one whose name or alias the owner
 // typed, so a nickname never makes a second person.
@@ -602,8 +656,7 @@ function existingPerson(db: Db, action: CardAnswer) {
     return null;
   }
   // ponytail: every person read to match in JS (Unicode case); a few hundred rows at most.
-  const everyone = readPeople(db);
-  return everyone.find((p) => isCalled(p, action.name))?.id ?? null;
+  return findExistingPersonByName(readPeople(db), action.name)?.id ?? null;
 }
 
 // "Several people": who, named passage by passage in place, and the one besides the owner to
@@ -631,6 +684,28 @@ export function answerVoices(
   voices: Pick<Suggestion["voices"][number], "jobId" | "speakerLabel">[],
   action: CardAnswer
 ) {
+  if (action.kind === "same_person") {
+    const merged = merge(db, action.intoPersonId, action.fromPersonId);
+    if (!merged) {
+      return null;
+    }
+    record(db, "voices.answered", { action: action.kind, voices: 0 });
+    return { personId: merged.id };
+  }
+  if (action.kind === "different_people") {
+    if (
+      action.intoPersonId === action.fromPersonId ||
+      readPeopleByIds(db, [action.intoPersonId, action.fromPersonId]).length < 2
+    ) {
+      return null;
+    }
+    inTransaction(db, (tx) => {
+      dismissSamePersonPair(tx, action.intoPersonId, action.fromPersonId);
+      logChange(tx, "person", [action.intoPersonId, action.fromPersonId]);
+    });
+    record(db, "voices.answered", { action: action.kind, voices: 0 });
+    return { personId: null };
+  }
   const several = action.kind === "several" ? severalTarget(db, action) : null;
   let personId = existingPerson(db, action);
   let answered = 0;
