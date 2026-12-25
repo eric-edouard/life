@@ -442,3 +442,40 @@ test("a page with nothing to show, or no longer there, loses its file; one that 
   await pass(false);
   expect(existsSync(fileOf(ANA))).toBe(true);
 });
+
+test("person-now accepts harmless JSON omissions/blanks and today's year, while still rejecting invented numbers", () => {
+  const input: PersonNowInput = {
+    ...inputOf("Ana booked the stall for 12 May."),
+    instructions: "Reference budget 450 when relevant.",
+  };
+  const parsed = checkedPersonNow(
+    {
+      headline: "Stall booked in May 2026",
+      lately: [
+        { date: "2026-05-01", isPrivate: null, text: null, title: "Booking" },
+      ],
+      rows: [{ date: "", kind: "open", title: "Confirm 450 budget" }],
+      text: "Booked for 12 May 2026.",
+    },
+    input,
+    "2026-05-02"
+  );
+  expect(parsed.rows).toEqual([
+    { date: null, kind: "open", text: "", title: "Confirm 450 budget" },
+  ]);
+  expect(parsed.lately).toEqual([
+    { date: "2026-05-01", isPrivate: true, text: "", title: "Booking" },
+  ]);
+  expect(
+    checkedPersonNow(
+      { headline: "All quiet", text: "No news." },
+      input,
+      "2026-05-02"
+    )
+  ).toEqual({
+    headline: "All quiet",
+    lately: [],
+    rows: [],
+    text: "No news.",
+  });
+});

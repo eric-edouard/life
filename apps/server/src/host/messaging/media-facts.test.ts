@@ -98,3 +98,28 @@ test("media-probe-once-and-bounded: a file that never answers is tried once, and
   expect(most).toBeLessThanOrEqual(4);
   expect(most).toBeGreaterThan(1);
 });
+
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpEvgAAAABJRU5ErkJggg==",
+  "base64"
+);
+/** A 256x100 HEIC turned a quarter via `irot`, as an iPhone stores a portrait photo (same fixture as made-pictures.test.ts). */
+const TURNED_HEIC = Buffer.from(
+  "AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAABwm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAADnBpdG0AAAAAAAEAAAA4aWluZgAAAAAAAgAAABVpbmZlAgAAAAABAABodmMxAAAAABVpbmZlAgAAAQACAABFeGlmAAAAABppcmVmAAAAAAAAAA5jZHNjAAIAAQABAAAA5WlwcnAAAADEaXBjbwAAABNjb2xybmNseAACAAIABoAAAAAMY2xsaQDLAEAAAAAUaXNwZQAAAAAAAAEAAAAAZAAAAAlpcm90AwAAABBwaXhpAAAAAAMICAgAAABwaHZjQwEDcAAAALAAAAAAAB7wAPz9+PgAAAsDoAABABdAAQwB//8DcAAAAwCwAAADAAADAB5wJKEAAQAiQgEBA3AAAAMAsAAAAwAAAwAeoAgIHHz4h7kWVTcCAgYAgKIAAQAJRAHAYXLIRFNkAAAAGWlwbWEAAAAAAAAAAQABBoECAwWGhAAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAIaAAAATwACAAAAAQAAAfYAAAAkAAAAAW1kYXQAAAAAAAAAgwAAAAZFeGlmAABNTQAqAAAACAABARIAAwAAAAEABgAAAAAAAAAAAEsoAa+Q0RRMRoF8//xkh//4jvsvx3fPsW/Z5gF//8dx8j5VJL/daHC+J0k+bcX85zat/K/kECKxYiR3c+eAGIAKuxbZHebKfgAACZg=",
+  "base64"
+);
+
+test("heic-rotation-not-misreported: a turned HEIC reports no size instead of a sideways tile, while a PNG keeps its dimensions", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "media-facts-heic-"));
+  const heicPath = join(dir, "turned.heic");
+  const pngPath = join(dir, "dot.png");
+  writeFileSync(heicPath, TURNED_HEIC);
+  writeFileSync(pngPath, TINY_PNG);
+  expect(await readMediaFacts({ mime: "image/heic", path: heicPath })).toEqual(
+    {}
+  );
+  expect(await readMediaFacts({ mime: "image/png", path: pngPath })).toEqual({
+    height: 1,
+    width: 1,
+  });
+});

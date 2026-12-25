@@ -23,6 +23,17 @@ const roomTagContentSchema = z.looseObject({
   unread: z.boolean().optional(),
 });
 
+const powerLevelsContentSchema = z.looseObject({
+  events: z.record(z.string(), z.coerce.number()).optional(),
+  events_default: z.coerce.number().optional(),
+  users: z.record(z.string(), z.coerce.number()).optional(),
+  users_default: z.coerce.number().optional(),
+});
+
+const stateEventSchema = z.object({
+  content: powerLevelsContentSchema.optional(),
+});
+
 const parseRoomJson = <T extends z.ZodType>(
   json: string | null | undefined,
   schema: T,
@@ -79,6 +90,59 @@ export function readRoomMembers(
     }
   }
   return members;
+}
+
+/**
+ * Rooms among `rooms` where none of his Matrix users (`mine`) hold enough power to send `m.room.message`
+ * (e.g. Messenger read-only broadcast channels). Empty when the bridge isn't added or the homeserver lacks state tables.
+ */
+export function readReadOnlyRooms(
+  bridge: string,
+  synapse: string,
+  rooms: readonly string[]
+): Set<string> {
+  const readOnly = new Set<string>();
+  if (!isBridgeAdded(bridge) || rooms.length === 0) {
+    return readOnly;
+  }
+  const { mine } = bridgeContextOf(bridge);
+  withHomeserver(
+    synapse,
+    (hs) => {
+      const has = (table: string) =>
+        Boolean(
+          hs.query("select 1 from sqlite_master where name = ?").get(table)
+        );
+      if (!(has("current_state_events") && has("event_json"))) {
+        return;
+      }
+      const rows = hs
+        .query<{ json: string; room: string }, [string]>(
+          `select c.room_id as room, j.json from current_state_events c
+            join event_json j on j.event_id = c.event_id
+            where c.room_id in (select value from json_each(?1))
+              and c.type = 'm.room.power_levels'`
+        )
+        .all(JSON.stringify(rooms));
+      for (const r of rows) {
+        const content = parseRoomJson(r.json, stateEventSchema, {}).content;
+        if (!content) {
+          continue;
+        }
+        const required =
+          content.events?.["m.room.message"] ?? content.events_default ?? 0;
+        const defaultUser = content.users_default ?? 0;
+        const mineLevel = Math.max(
+          ...[...mine].map((u) => content.users?.[u] ?? defaultUser)
+        );
+        if (mineLevel < required) {
+          readOnly.add(r.room);
+        }
+      }
+    },
+    SYNAPSE_ROOM_MEMBERS_SHAPE
+  );
+  return readOnly;
 }
 
 /**

@@ -51,6 +51,8 @@ const liveQueryOf = (newest: string | undefined) => {
  * days by that date, so what was rescued is copied. Older mail trashed later and then restored is not seen.
  */
 const RESCUE_QUERY = `newer_than:31d ${BACKFILL_QUERY}`;
+/** Messages currently in Gmail Spam or Trash (auto-purged after 30 days): matched against the archive so junked mail closes its matters. */
+const JUNK_QUERY = "newer_than:31d (in:spam OR in:trash)";
 /** gog's words for a message gone between its search and its get: skipped, never a failure. */
 const GONE = /not found|404/i;
 /** Ids a pass: a full page of the live step, a smaller one of the backfill so a backlog drains without flooding. */
@@ -273,6 +275,26 @@ export const hasCopiedGmail = (
     (c) => c.firstPassDone
   );
 
+type GmailSkipped = Record<string, string[]>;
+
+/**
+ * Which of `ids` (`gmail:<thread>/<Message-ID>`) Gmail's archive copier last saw in Spam or Trash (`closeJunkedMatters`).
+ */
+export function readSkippedGmail(
+  ids: readonly string[],
+  {
+    archive = ARCHIVE,
+    skippedPath = archiveCheckpointPath("gmail-skipped", archive),
+  }: { archive?: string; skippedPath?: string } = {}
+): Set<string> {
+  if (ids.length === 0) {
+    return new Set();
+  }
+  const byAccount = readJson<GmailSkipped>(skippedPath) ?? {};
+  const allSkipped = new Set(Object.values(byAccount).flat());
+  return new Set(ids.filter((id) => allSkipped.has(id)));
+}
+
 /** Undated messages remembered per copier so an unreadable date is not re-fetched every minute. */
 const UNDATED_CACHE_MAX = 1000;
 
@@ -333,6 +355,8 @@ interface Options {
   checkpointPath?: string;
   /** How gog is run; a test passes its own (`gogJson`'s own default runs it for real). */
   run?: GogRunner;
+  /** Where per-account junked/trashed archived message ids are recorded (`readSkippedGmail`). */
+  skippedPath?: string;
 }
 
 /**
@@ -349,6 +373,7 @@ export function gmailCopier({
   accounts = signedInGmailAccounts,
   checkpointPath = archiveCheckpointPath("gmail", archive),
   run,
+  skippedPath = archiveCheckpointPath("gmail-skipped", archive),
 }: Options = {}) {
   let next = 0;
   interface Pause {
@@ -360,8 +385,14 @@ export function gmailCopier({
   const backfill = new Map<string, Pause>();
   const undated = new BoundedCache<string, true>(UNDATED_CACHE_MAX);
   const rescue = new Map<string, Pause>();
+  const junk = new Map<string, Pause>();
   /** Each account's look back under way: its next page, and when the next one starts. */
   const rescues = new Map<string, { due: number; page: string }>();
+  /** Each account's Spam/Trash scan under way: collected Gmail ids so far, next page, and next due instant. */
+  const junkScans = new Map<
+    string,
+    { due: number; ids: string[]; page: string }
+  >();
   /** gog's answer to a Gmail read, never a write (`--readonly`). */
   const read = <T = Page>(account: string, args: string[]): Promise<T> =>
     gogJson<T>("gmail", account, [...args, "--readonly"], run, GMAIL_CALL_MS);
@@ -503,6 +534,30 @@ export function gmailCopier({
     );
     return added;
   };
+  /** One page a pass of `JUNK_QUERY`; once finished, records archived ids currently in Spam or Trash (`readSkippedGmail`). */
+  const syncJunked = async (
+    db: GmailArchive,
+    account: string,
+    now: number
+  ): Promise<void> => {
+    const scan = junkScans.get(account) ?? { due: 0, ids: [], page: "" };
+    if (now < scan.due) {
+      return;
+    }
+    junkScans.delete(account);
+    const found = await searchIds(account, JUNK_QUERY, LIVE_MAX, scan.page);
+    const ids = [...scan.ids, ...found.ids];
+    if (found.next !== "" && found.next !== scan.page) {
+      junkScans.set(account, { due: scan.due, ids, page: found.next });
+      return;
+    }
+    const skipped = db.messageIdsForEvents(account, ids);
+    const current = readJson<GmailSkipped>(skippedPath) ?? {};
+    if (skipped.length > 0 || current[account] !== undefined) {
+      writeJson(skippedPath, { ...current, [account]: skipped });
+    }
+    junkScans.set(account, { due: now + DAY, ids: [], page: "" });
+  };
   // A bad backfill token must never hold up newer mail.
   const copyInTurn = async <T>(
     pauses: Map<string, Pause>,
@@ -547,10 +602,11 @@ export function gmailCopier({
             copyRescued(db, account, get, now)
           )
         : 0;
+    await copyInTurn(junk, account, now, () => syncJunked(db, account, now));
     return newer.added + (older ?? 0) + (rescued ?? 0);
   };
   const reportFailure = (): void => {
-    const failure = [live, backfill, rescue]
+    const failure = [live, backfill, rescue, junk]
       .flatMap((pauses) => [...pauses.values()])
       .at(0);
     if (failure) {
@@ -570,6 +626,7 @@ export function gmailCopier({
       ...live.keys(),
       ...backfill.keys(),
       ...rescue.keys(),
+      ...junk.keys(),
     ]);
     for (const account of list) {
       paused.delete(account);
@@ -578,6 +635,7 @@ export function gmailCopier({
       live.delete(account);
       backfill.delete(account);
       rescue.delete(account);
+      junk.delete(account);
     }
     // Made before any account is: the reads find a store, empty until someone signs in.
     const added = await withGmailArchive(archive, async (db) => {

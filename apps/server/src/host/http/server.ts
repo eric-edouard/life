@@ -384,7 +384,7 @@ function listenFetch(
  * Life's brand, nothing of his, open to all at its paths in the repo (so the guide's links work): his agent styles what
  * it makes for him with it.
  */
-const BRAND = [
+export const BRAND = [
   "docs/brand.md",
   "assets/brand/tokens.css",
   "assets/brand/life.svg",

@@ -55,26 +55,30 @@ export interface PersonNowInput {
 }
 
 const Words = z.string().trim();
+const OptionalWords = z.preprocess((v) => v ?? "", Words);
 const Row = z.object({
-  /** Null too for one ahead with only a month told ("in February"). */
-  date: z.iso.date().nullable(),
+  /** Null too for one ahead with only a month told ("in February") or an omitted/blank date. */
+  date: z.preprocess(
+    (v) => (v === "" || v === undefined ? null : v),
+    z.iso.date().nullable()
+  ),
   kind: z.enum(["coming", "todo", "open"]),
-  text: Words,
+  text: OptionalWords,
   title: Words.min(1),
 });
 const LatelyDay = z.object({
   date: z.iso.date(),
-  /** Covered on his phone until he taps it; a reply that leaves it out reads as private. */
-  isPrivate: z.boolean().default(true),
-  text: Words,
+  /** Covered on his phone until he taps it; a reply that leaves it out or sends null reads as private. */
+  isPrivate: z.preprocess((v) => v ?? true, z.boolean()),
+  text: OptionalWords,
   title: Words.min(1),
 });
 
 /** What the page starts with, as the call replies, the file keeps and his phone gets it (`personNow`). */
 const PersonNow = z.object({
   headline: Words.min(1),
-  lately: z.array(LatelyDay),
-  rows: z.array(Row),
+  lately: z.array(LatelyDay).default([]),
+  rows: z.array(Row).default([]),
   text: Words.min(1),
 });
 export type PersonNow = z.infer<typeof PersonNow>;
@@ -104,6 +108,7 @@ const rulesHashOf = (input: PersonNowInput) =>
 /** The texts' words a number may come from: never a ref's digits. */
 const supportOf = (input: PersonNowInput) => [
   input.name,
+  ...(input.instructions === undefined ? [] : [input.instructions]),
   ...input.texts.flatMap((t) => [
     ...(t.name === undefined ? [] : [t.name]),
     ...t.passages.map((p) => p.markdown.replaceAll(/\]\(life:[^)]*\)/gu, "]")),
@@ -124,7 +129,10 @@ export function checkedPersonNow(
     "headline" in x ? x.headline : x.title,
     x.text,
   ]);
-  if (unsupportedNumbersOf(words, [], supportOf(input)).length > 0) {
+  if (
+    unsupportedNumbersOf(words, [today.slice(0, 4)], supportOf(input)).length >
+    0
+  ) {
     throw new Error("it states a number its texts don't hold");
   }
   return {

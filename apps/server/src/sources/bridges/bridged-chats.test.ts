@@ -788,3 +788,48 @@ test("instagram-shared-links: a bare link is titled from itself, and a post shar
     ["photo", link("A long title, whole", url)],
   ]);
 });
+
+test("read-only broadcast rooms are filtered from chatList and chatOfRoom while sendable rooms stay", () => {
+  const { copy, event, hs, reads } = setUp();
+  const broadcast = "!Broadcast1";
+  hs.run(
+    "insert into room_memberships values (?, '@linebot:life.local', 'join', null, 1)",
+    [broadcast]
+  );
+  hs.run("insert into room_memberships values (?, ?, 'join', null, 1)", [
+    broadcast,
+    ME,
+  ]);
+  hs.run("insert into room_memberships values (?, ?, 'join', 'Channel', 1)", [
+    broadcast,
+    ANA,
+  ]);
+  // Broadcast channel: events_default 50, owner has default user power 0 -> read-only.
+  const plId = "$pl_broadcast";
+  hs.run(
+    "insert into current_state_events (room_id, type, event_id) values (?, 'm.room.power_levels', ?)",
+    [broadcast, plId]
+  );
+  hs.run("insert into event_json values (?, ?)", [
+    plId,
+    JSON.stringify({
+      content: { events_default: 50, users: { [ANA]: 100 }, users_default: 0 },
+    }),
+  ]);
+  // Normal room: events_default 0 -> sendable.
+  event("m.room.message", ANA, {
+    body: "Hi from two-way thread",
+    msgtype: "m.text",
+  });
+  event(
+    "m.room.message",
+    ANA,
+    { body: "Broadcast update", msgtype: "m.text" },
+    { room: broadcast }
+  );
+  copy();
+
+  expect(reads.chatOfRoom(ROOM)).toBe(ROOM);
+  expect(reads.chatOfRoom(broadcast)).toBeUndefined();
+  expect(reads.chatList(new Date(0)).map((c) => c.chat)).toEqual([ROOM]);
+});

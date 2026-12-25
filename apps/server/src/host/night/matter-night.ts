@@ -101,13 +101,25 @@ export const runNightlyMatterSweep = async (now: Date) => {
   await screenHeldArrivals(now, nightGate()).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
-  // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
+  // A matter resting only on mail Mail or Gmail since moved to junk or trash closes (case junked-mail-closes-matter).
   try {
-    const junkMail = enabledSources().find((s) => s.junkMail)?.junkMail;
-    if (junkMail) {
-      closeJunkedMatters(readOpenMatters(), junkMail.readSkipped, {
-        at: now.toISOString(),
-      });
+    const junkSources = enabledSources()
+      .map((s) => s.junkMail)
+      .filter((j): j is NonNullable<typeof j> => j !== undefined);
+    if (junkSources.length > 0) {
+      closeJunkedMatters(
+        readOpenMatters(),
+        (ids) => {
+          const skipped = new Set<string>();
+          for (const j of junkSources) {
+            for (const id of j.readSkipped(ids)) {
+              skipped.add(id);
+            }
+          }
+          return skipped;
+        },
+        { at: now.toISOString() }
+      );
     }
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "matter.junked" });

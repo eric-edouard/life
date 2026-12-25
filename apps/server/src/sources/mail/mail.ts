@@ -405,6 +405,7 @@ export function readMail(
     const path = emlxPath(root, r.mailbox, r.rowid);
     const read = path ? parseEmlx(path, id) : null;
     const sender = (r.sender ?? "unknown").toLowerCase();
+    const fromMe = mine.has(sender);
     const account = accountOf(r);
     events.push({
       ...(account ? { account } : {}),
@@ -414,13 +415,13 @@ export function readMail(
       ...(subject ? { chatName: subject } : {}),
       ...(r.transaction === 1 ? { transaction: true as const } : {}),
       files: read?.files ?? [],
-      fromMe: mine.has(sender),
+      fromMe,
       id,
       ...(isToSelf(sender, r.recipients, mine)
         ? { marked: true as const }
         : {}),
       ...recipientsFieldOf(r.recipients),
-      sender,
+      sender: fromMe ? "me" : sender,
       source: "mail",
       text: `${r.prefix ?? ""}${subject}\n${read?.words ?? ""}`.trim(),
     });

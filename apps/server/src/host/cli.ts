@@ -7,7 +7,7 @@ import { drainReporting } from "../core/developer-reporting";
 import { ENGINE_CHOICES } from "../core/engine";
 import { ROLE_ASKERS } from "../core/life-names";
 import { log, tendHeap } from "../core/log";
-import { errorOf } from "../core/log-line";
+import { errorOf, setLogProcess } from "../core/log-line";
 import { off } from "../core/outputs";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import { settings, usesLocalSpeech } from "../core/settings";
@@ -642,6 +642,8 @@ export async function runCli(
   userArgs: readonly string[],
   extra: readonly ExtraCommandBuilder[] = []
 ): Promise<number> {
+  const command = userArgs.find((a) => !a.startsWith("-"));
+  setLogProcess(command);
   // Pre-parse refusal: registered agents are refused before parsing or running any owner-write command.
   if (process.env[UNDER_AGENT_ENV] && isPreParseOwnerWrite(userArgs)) {
     console.error("refused: Life's own agents never write as him");

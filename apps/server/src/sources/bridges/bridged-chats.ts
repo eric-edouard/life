@@ -62,6 +62,7 @@ import { bridgedMimeOf } from "./bridged-details";
 import {
   isBridgedGroup,
   readBridgedThrough,
+  readReadOnlyRooms,
   readRoomMembers,
 } from "./bridged-read-through";
 import { asReadOf, readBridged } from "./bridged-reads";
@@ -751,7 +752,10 @@ function isPortalRoom(ctx: Ctx, room: string) {
         .get(room, bot, OWNER),
     SYNAPSE_PORTAL_ROOM_SHAPE
   );
-  return Boolean(row?.bot && row.others);
+  return (
+    Boolean(row?.bot && row.others) &&
+    !readReadOnlyRooms(ctx.source, ctx.synapse, [room]).has(room)
+  );
 }
 
 /** One bridged network's messaging reads, over its archive and the homeserver, both read-only. */
@@ -781,6 +785,13 @@ export function bridgedMessaging(
               : readChatsActive(db, ["messages", "stickers"], since, before)),
             ...named,
           ]);
+          if (!only) {
+            for (const room of readReadOnlyRooms(ctx.source, ctx.synapse, [
+              ...chats,
+            ])) {
+              chats.delete(room);
+            }
+          }
           const rooms = readRoomMembers(ctx.source, ctx.synapse, [...chats]);
           const summaryOf = (chat: string): ChatSummary[] => {
             const [last] = readSide(ctx, db, history, chat, {

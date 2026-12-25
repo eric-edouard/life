@@ -10,7 +10,7 @@ import {
   readGmailFileBytes,
   readGmailSentTo,
 } from "./gmail-archive";
-import { copyGmail, hasCopiedGmail } from "./gmail-copy";
+import { copyGmail, hasCopiedGmail, readSkippedGmail } from "./gmail-copy";
 import { gmailSend } from "./gmail-send";
 import {
   incomingMail,
@@ -112,6 +112,11 @@ export const gmailSource: Descriptor = {
     },
   },
   kind: "mail",
+  junkMail: {
+    // A Gmail message's stored message is `gmail:<thread>/<Message-ID>`.
+    idOfMessage: (message) => message,
+    readSkipped: (ids) => readSkippedGmail(ids),
+  },
   label: "Gmail",
   onMap: {
     about: "Your Gmail accounts, sent and received.",
