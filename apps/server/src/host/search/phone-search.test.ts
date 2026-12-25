@@ -203,7 +203,7 @@ describe("searchPhone", () => {
       {
         deletions: emptyDeletions(),
         screenSearch: (_q, opts) =>
-          Promise.resolve(opts?.semantic ? [sampleScreen] : []),
+          Promise.resolve(opts?.semantic === true ? [sampleScreen] : []),
         voiceSearch: () => Promise.resolve([]),
       }
     );

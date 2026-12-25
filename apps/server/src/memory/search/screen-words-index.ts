@@ -309,7 +309,9 @@ export async function searchScreenWordsSemantic(
     now.getTime() - SEMANTIC_WINDOW_DAYS * DAY
   ).toISOString();
   const effectiveFrom =
-    options.from && options.from > horizon ? options.from : horizon;
+    options.from !== undefined && options.from > horizon
+      ? options.from
+      : horizon;
   const effectiveTo = options.to ?? "9999";
 
   let queryVector: number[];
