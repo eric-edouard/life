@@ -619,6 +619,13 @@ function draw() {
   if (stepNow() === "pair" && S.link && !phoneOriginProblem()) {
     actions.showQr();
   }
+  if (entering) {
+    const heading = body.querySelector("h2.q");
+    if (heading instanceof HTMLElement) {
+      heading.setAttribute("tabindex", "-1");
+      heading.focus({ preventScroll: true });
+    }
+  }
 }
 /** The step last drawn: only a new step plays the entrance, never a redraw of the same one. */
 let drawnStep = "";

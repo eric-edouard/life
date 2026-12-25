@@ -739,6 +739,35 @@ export function createSetupHandlers(rawCtx) {
     handleActionButtonTap(data, el);
   }
 
+  /** Submits an input's primary action on plain Enter without double-submit.
+   * @param {HTMLInputElement} input
+   * @param {string} buttonSelector */
+  function submitOnEnter(input, buttonSelector) {
+    input.onkeydown = (event) => {
+      if (
+        event.key !== "Enter" ||
+        event.isComposing ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        S.busy !== null
+      ) {
+        return;
+      }
+      const button = document.querySelector(buttonSelector);
+      if (
+        button instanceof HTMLButtonElement &&
+        button.hidden === false &&
+        !button.disabled
+      ) {
+        event.preventDefault();
+        button.click();
+      }
+    };
+  }
+
   /** @param {HTMLElement} body */
   function wireWebInput(body) {
     const webInput = body.querySelector("#web-name");
@@ -756,6 +785,51 @@ export function createSetupHandlers(rawCtx) {
       actions.typeWebName(webInput.value);
       show();
     };
+    submitOnEnter(webInput, "#go");
+  }
+
+  /** ArrowUp/ArrowDown/ArrowLeft/ArrowRight navigation between radio `.opt` cards in a `role="radiogroup"`.
+   * @param {HTMLElement} body */
+  function wireRadioGroups(body) {
+    for (const group of body.querySelectorAll('[role="radiogroup"]')) {
+      if (!(group instanceof HTMLElement)) {
+        continue;
+      }
+      group.onkeydown = (event) => {
+        if (
+          !["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(
+            event.key
+          )
+        ) {
+          return;
+        }
+        const radios = [
+          ...group.querySelectorAll('.opt[role="radio"]:not(:disabled)'),
+        ].filter((el) => el instanceof HTMLButtonElement);
+        const current =
+          event.target instanceof Element
+            ? event.target.closest('.opt[role="radio"]')
+            : null;
+        const at =
+          current instanceof HTMLButtonElement ? radios.indexOf(current) : -1;
+        if (at === -1 || radios.length < 2) {
+          return;
+        }
+        event.preventDefault();
+        const step =
+          event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
+        const nextIndex = (at + step + radios.length) % radios.length;
+        radios[nextIndex]?.click();
+        const updated = [
+          ...body.querySelectorAll(
+            '[role="radiogroup"] .opt[role="radio"]:not(:disabled)'
+          ),
+        ][nextIndex];
+        if (updated instanceof HTMLElement) {
+          updated.focus();
+        }
+      };
+    }
   }
 
   /** Every control of the step it draws: each a tap on one command or one answer. */
@@ -771,6 +845,7 @@ export function createSetupHandlers(rawCtx) {
       el.onclick = () => tap(el);
     }
     wireWebInput(body);
+    wireRadioGroups(body);
     const syncGo = () => {
       /** @type {HTMLButtonElement | null} */
       const goButton = document.querySelector("#go");
@@ -804,6 +879,7 @@ export function createSetupHandlers(rawCtx) {
         invalidateYouConfirmation();
         syncGo();
       };
+      submitOnEnter(name, "#go");
     }
     /** @type {HTMLInputElement | null} */
     const email = body.querySelector("#email");
@@ -812,12 +888,14 @@ export function createSetupHandlers(rawCtx) {
         S.email = email.value;
         invalidateYouConfirmation();
       };
+      submitOnEnter(email, "#go");
     }
-    /** @type {HTMLInputElement | null} */
+    /** @type {HTMLButtonElement | null} */
     const neverSleep = body.querySelector("[data-never-sleep]");
     if (neverSleep !== null) {
-      neverSleep.onchange = () => {
-        S.keepsAwake = neverSleep.checked;
+      neverSleep.onclick = () => {
+        S.keepsAwake = S.keepsAwake === false;
+        neverSleep.setAttribute("aria-checked", String(S.keepsAwake));
         sessionStorage.setItem("keepsAwake", S.keepsAwake ? "true" : "false");
         invalidateYouConfirmation();
         const note = body.querySelector(".toggle-note");
@@ -843,6 +921,7 @@ export function createSetupHandlers(rawCtx) {
         }
         syncGo();
       };
+      submitOnEnter(phone, "#go");
     }
     /** @type {HTMLInputElement | null} */
     const extraGoogle = body.querySelector("#extra-google");
@@ -850,6 +929,7 @@ export function createSetupHandlers(rawCtx) {
       extraGoogle.oninput = () => {
         S.extraGoogle = extraGoogle.value;
       };
+      submitOnEnter(extraGoogle, "[data-add-google]");
     }
     /** @type {HTMLInputElement | null} */
     const origin = body.querySelector("#origin");
@@ -857,6 +937,7 @@ export function createSetupHandlers(rawCtx) {
       origin.oninput = () => {
         S.origin = origin.value;
       };
+      submitOnEnter(origin, "[data-save-origin]");
     }
   }
 

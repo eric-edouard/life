@@ -738,7 +738,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts"${savingLook(S)}>${cards}</div>${savingLook(S) !== "" ? '<div class="kv"><div class="num"><span class="spin"></span>Creating encrypted backup…</div><button type="button" class="chip sm" data-stop-backup>Stop waiting</button></div>' : ""}<div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts" role="radiogroup" aria-label="Backup folder"${savingLook(S)}>${cards}</div>${savingLook(S) !== "" ? '<div class="kv"><div class="num"><span class="spin"></span>Creating encrypted backup…</div><button type="button" class="chip sm" data-stop-backup>Stop waiting</button></div>' : ""}<div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
     },
     computer() {
       const pc = S.computer;
@@ -809,7 +809,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${holding}<div class="opts"${savingLook(S)}>${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${holding}<div class="opts" role="radiogroup" aria-label="How far back should Life read?"${savingLook(S)}>${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
     },
     langs() {
       const pills = LANGS.map(
@@ -1201,7 +1201,7 @@ export function createStepsUI(ctx) {
       const powerText = powerOn
         ? "Windows keeps this PC awake with the lid closed. The screen can turn off. At 10% battery the PC sleeps. Turning this off or quitting Life restores your power plan."
         : "Windows uses your usual sleep settings. Life pauses when this PC sleeps.";
-      const power = `<div class="tile"><label class="toggle-row"><input type="checkbox" data-never-sleep${powerOn ? " checked" : ""}><span><b>Keep this PC always on</b></span></label><div class="toggle-note">${powerText}</div></div>`;
+      const power = `<div class="tile"><label class="toggle-row"><span><b>Keep this PC always on</b></span><button type="button" class="switch" role="switch" aria-checked="${powerOn}" data-never-sleep></button></label><div class="toggle-note">${powerText}</div></div>`;
       const reviewNote =
         typeof youReviewNotice === "string" && youReviewNotice !== ""
           ? `<div class="why" role="status">${esc(youReviewNotice)}</div>`
