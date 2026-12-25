@@ -75,10 +75,11 @@ extension AccountShare {
     /// The account to offer when the agents' is used up: signed in, known to have room; his backup first, then the one
     /// with most left.
     public static func offer(
-        _ shares: [AccountShare], in overview: AIAccountsOverview, choices: [Setting.Choice]
+        _ shares: [AccountShare], in overview: AIAccountsOverview, choices: [Setting.Choice],
+        spending: ModelSpending? = nil
     ) -> (id: String, name: String)? {
         guard shares.contains(where: { $0.isUsedUp && $0.jobs.contains(.agents) }) else { return nil }
-        let open = all(overview, spending: nil, choices: choices).compactMap { share -> (AccountShare, Double)? in
+        let open = all(overview, spending: spending, choices: choices).compactMap { share -> (AccountShare, Double)? in
             guard let left = share.left, left > 0.01, share.id != memoryID, share.id != overview.agents.instanceId,
                 choices.contains(where: { $0.agent?.instanceId == share.id })
             else { return nil }

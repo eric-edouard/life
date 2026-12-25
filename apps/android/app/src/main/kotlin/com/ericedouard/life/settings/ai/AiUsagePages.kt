@@ -106,7 +106,7 @@ internal fun AiUsageArea(app: App) {
 private fun UsedUp(app: App, view: SettingsView, overview: AiOverview, shares: List<AccountShare>, visit: Long) {
     val switch = app.store.agentSwitch
     AccountShare.paused(shares, overview.backup)?.let { Said(it, isLarge = true) }
-    AccountShare.offer(shares, overview, view.setting(SettingsMap.AGENT_AI)?.choices.orEmpty())?.let { offer ->
+    AccountShare.offer(shares, overview, view.setting(SettingsMap.AGENT_AI)?.choices.orEmpty(), app.store.spending.now)?.let { offer ->
         Pill(if (switch.isBusy) "Saving…" else "Use ${offer.name}", primary = true, Modifier.inset.padding(vertical = 8.dp)) {
             switch.use(AISelection.account(offer.id), offer.name, visit)
         }
