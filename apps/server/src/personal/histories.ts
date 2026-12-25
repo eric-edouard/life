@@ -776,10 +776,12 @@ export async function histories(pending: NonNullable<HistoryWork>) {
       const kept = current.months.filter((m) => !drop.has(m.month));
       if (kept.length !== current.months.length) {
         refuseIfDeletedSince(pending.readAt);
+        const next = { ...current, months: kept };
+        const hasStoryMonths =
+          storyInputOf(next, t.name, pending.today).months.length > 0;
         await write(t.ref, {
-          ...current,
-          months: kept,
-          story: kept.length > 0 ? current.story : null,
+          ...next,
+          story: hasStoryMonths ? current.story : null,
         });
       }
     }

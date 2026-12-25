@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -271,34 +272,36 @@ private fun JustHeardSection(latest: LatestTurns?, formatTime: (Long) -> String)
         return
     }
     for (passage in passages) {
-        var mediaOpen by remember(passage.jobId) { mutableStateOf(false) }
-        Panel {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    BasicText(
-                        passage.startMillis?.let(formatTime) ?: "",
-                        style = small(brand.muted),
-                    )
-                    val voiceStatus = when (passage.voices) {
-                        LatestTurns.Listening.Waiting -> "Waiting to identify"
-                        LatestTurns.Listening.Identifying -> "Identifying voices"
-                        LatestTurns.Listening.Off -> "Voices aren’t identified"
-                        LatestTurns.Listening.Done, LatestTurns.Listening.Unknown -> null
+        key(passage.jobId) {
+            var mediaOpen by remember(passage.jobId) { mutableStateOf(false) }
+            Panel {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        BasicText(
+                            passage.startMillis?.let(formatTime) ?: "",
+                            style = small(brand.muted),
+                        )
+                        val voiceStatus = when (passage.voices) {
+                            LatestTurns.Listening.Waiting -> "Waiting to identify"
+                            LatestTurns.Listening.Identifying -> "Identifying voices"
+                            LatestTurns.Listening.Off -> "Voices aren’t identified"
+                            LatestTurns.Listening.Done, LatestTurns.Listening.Unknown -> null
+                        }
+                        voiceStatus?.let { BasicText(it, style = small(brand.muted)) }
                     }
-                    voiceStatus?.let { BasicText(it, style = small(brand.muted)) }
-                }
-                if (passage.isMediaStretch && !mediaOpen) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button) { mediaOpen = true }
-                            .padding(vertical = 8.dp),
-                    ) {
-                        BasicText(passage.mediaFoldLabel, style = small(brand.muted))
-                    }
-                } else {
-                    for (line in passage.lines) {
-                        JustHeardLine(line)
+                    if (passage.isMediaStretch && !mediaOpen) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { mediaOpen = true }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            BasicText(passage.mediaFoldLabel, style = small(brand.muted))
+                        }
+                    } else {
+                        for (line in passage.lines) {
+                            JustHeardLine(line)
+                        }
                     }
                 }
             }
