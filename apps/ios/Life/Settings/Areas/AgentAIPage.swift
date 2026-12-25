@@ -14,7 +14,6 @@ struct AgentAIPage: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     @State private var change = AISwitch(SettingsMap.agentAI)
-    @State private var isAskingOpenRouter = false
     @State private var isTurningOn = false
     /// Why OpenRouter isn't an account after "Turn on".
     @State private var openRouterFailure: String?
@@ -62,7 +61,7 @@ struct AgentAIPage: View {
             }
             AITiles(
                 accounts: accounts, selected: pick.instanceId, overview: view.aiOverview, choices: choices,
-                isTurningOn: isTurningOn, turnOn: { isAskingOpenRouter = true }
+                isTurningOn: isTurningOn, turnOn: confirmOpenRouter
             ) { account in
                 guard account.instanceId != pick.instanceId else { return }
                 // A switch also drops the separate choices, which one tap back couldn't restore.
@@ -75,12 +74,18 @@ struct AgentAIPage: View {
             AISwitchResult(change: change)
             SettingsFailure(text: openRouterFailure)
         }
-        .confirmationDialog("Turn on OpenRouter?", isPresented: $isAskingOpenRouter, titleVisibility: .visible) {
-            Button("Turn on") { Task { await turnOnOpenRouter() } }
-        } message: {
-            Text("Agents you move there send your words to OpenRouter, with the key your computer already has.")
-        }
         if !accounts.isEmpty, pick.instanceId != nil { model(pick, value: value, choices: choices) }
+    }
+
+    private func confirmOpenRouter() {
+        door.open(
+            .confirm(
+                .init(
+                    title: "Turn on OpenRouter?",
+                    message:
+                        "Agents you move there send your words to OpenRouter, with the key your computer already has.",
+                    action: "Turn on"
+                ) { Task { await turnOnOpenRouter() } }), zoom: .system)
     }
 
     private func turnOnOpenRouter() async {
