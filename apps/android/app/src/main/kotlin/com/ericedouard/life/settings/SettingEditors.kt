@@ -30,13 +30,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.dictation.DictationMicKey
+import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.bindFieldDictation
+import com.ericedouard.life.dictation.consumeDictationLanded
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -341,12 +348,49 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
 fun Save(save: () -> Unit) = Pill("Save", primary = true, Modifier.inset.padding(vertical = 8.dp), onClick = save)
 
 @Composable
-fun SettingField(state: TextFieldState, label: String, isNumber: Boolean = false, isOneLine: Boolean = isNumber) = TextField(
-    state, Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), label = { Text(label) },
-    lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-    keyboardOptions = KeyboardOptions(keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text),
-    shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
-)
+fun SettingField(
+    state: TextFieldState,
+    label: String,
+    isNumber: Boolean = false,
+    isOneLine: Boolean = isNumber,
+    dictationHost: DictationHost? = null,
+    dictationTarget: String? = null,
+    isDictationActive: Boolean = true,
+    onFocused: (() -> Unit)? = null,
+) {
+    val focusModifier = if (onFocused != null) {
+        Modifier.onFocusChanged { if (it.isFocused) onFocused() }
+    } else Modifier
+    val canDictate = dictationHost != null && dictationTarget != null && !isNumber
+    val isOwnerActive = bindFieldDictation(
+        dictationHost = if (canDictate) dictationHost else null,
+        dictationTarget = dictationTarget,
+        isActive = isDictationActive,
+    ) { dictation, landed, target ->
+        consumeDictationLanded(dictation, landed, state, expectedTarget = target)
+    }
+    if (!canDictate || dictationHost == null) {
+        TextField(
+            state, Modifier.fillMaxWidth().inset.padding(vertical = 4.dp).then(focusModifier), label = { Text(label) },
+            lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+            keyboardOptions = KeyboardOptions(keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text),
+            shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
+        )
+        return
+    }
+    Column(Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (isOwnerActive) DictationStatusBar(dictationHost.dictation)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            TextField(
+                state, Modifier.weight(1f).then(focusModifier), label = { Text(label) },
+                lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
+            )
+            if (isOwnerActive) DictationMicKey(dictationHost.dictation)
+        }
+    }
+}
 
 /** A quiet fill, no line under it. */
 @Composable

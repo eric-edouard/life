@@ -101,7 +101,7 @@ data class ChatFilterPage(val id: String?) : SettingsPlace {
         var isTried by rememberSaveable { mutableStateOf(filter != null) }
         val subject = filter?.id ?: ChatFilterChange.NEW
         val typed = words.text.trim().toString()
-        SettingField(words, "What to keep out of your list")
+        SettingField(words, "What to keep out of your list", dictationHost = app.dictationHost, dictationTarget = "chat-filter:$subject")
         if (filter == null) Said("Say it your way, like “Football groups” or “Delivery updates”.")
         if (isTried) model.refusal(subject)?.let { Said(it, isProblem = true) }
         val running = model.running(subject)

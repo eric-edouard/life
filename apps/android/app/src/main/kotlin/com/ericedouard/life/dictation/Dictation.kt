@@ -79,6 +79,7 @@ class Dictation(
         val recoveryId: String?,
         val sendDestination: String?,
         internal val sends: Boolean,
+        val recoveryTarget: String? = null,
     ) {
         fun shouldSend(target: Target, currentDestination: String? = null): Boolean {
             if (!sends) return false
@@ -459,6 +460,7 @@ class Dictation(
             recoveryId = _state.value.activeRecoveryId,
             sendDestination = if (armed) sendDestination else null,
             sends = armed,
+            recoveryTarget = recoveryTarget,
         )
         sendDestination = null
         _state.update {
