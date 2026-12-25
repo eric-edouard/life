@@ -86,11 +86,31 @@ struct SetupWalkTests {
 
     /// A new phone of someone with a pendant must be offered it, or their pendant would stop being heard.
     @Test func aPendantPairedToAnotherPhoneIsOfferedHere() throws {
-        #expect(try open(walk(steps(), hasPendantHere: false)) == [.pendant])
-        #expect(try open(walk(steps(["pendant": .skipped]), hasPendantHere: false)).isEmpty)
-        var none = try walk(steps(), hasPendantHere: false)
+        let undecided = try walk(steps(), hasPendantHere: false)
+        #expect(undecided.pendantState == .undecided)
+        #expect(open(undecided) == [.pendant])
+        #expect(undecided.standing(.voice) == .absent)
+
+        let skipped = try walk(steps(["pendant": .skipped]), hasPendantHere: false)
+        #expect(skipped.pendantState == .undecided)
+        #expect(skipped.standing(.pendant) == .skipped)
+        #expect(skipped.standing(.voice) == .absent)
+        #expect(open(skipped).isEmpty)
+
+        var none = try walk(steps(["transcription": .needed, "owner_voice": .needed]), hasPendantHere: false)
         none.hasNoPendant = true
+        #expect(none.pendantState == .none)
+        #expect(none.standing(.pendant) == .absent)
+        #expect(none.standing(.voice) == .absent)
+        #expect(!none.dayPages.contains(.pendant))
+        #expect(!none.dayPages.contains(.voice))
         #expect(open(none).isEmpty)
+
+        var paired = try walk(steps(), hasPendantHere: true)
+        paired.hasNoPendant = true
+        #expect(paired.pendantState == .paired)
+        #expect(paired.standing(.pendant) == .lit)
+        #expect(paired.standing(.voice) == .lit)
     }
 
     @Test func telegramFollowsWhatTheComputerSaysOfIt() throws {

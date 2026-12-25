@@ -8,6 +8,7 @@ import SwiftUI
 /// Computer's named place: its settings and pages under its picture.
 struct ConnectionAndSetupPage: View {
     @Environment(LifeSettingsActions.self) private var settingsActions
+    @Environment(SyncStore.self) private var sync
 
     var body: some View {
         NamedPlacePage(area: .computer) {
@@ -18,7 +19,8 @@ struct ConnectionAndSetupPage: View {
         .task {
             async let settings: Void = settingsActions.refreshSettings()
             async let instructions: Void = settingsActions.refreshInstructions()
-            _ = await (settings, instructions)
+            async let voice = sync.readVoice()
+            _ = await (settings, instructions, voice)
         }
     }
 }
@@ -78,10 +80,26 @@ private struct ConnectionAndSetupTiles: View {
 /// Under the tiles: what a switch still waits for, then whatever has no picture.
 private struct ConnectionAndSetupRows: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
+    @Environment(SyncStore.self) private var sync: SyncStore?
     @Environment(OutsideThreadDoor.self) private var door
+    @AppStorage("callsVoicePromptDismissed") private var voicePromptDismissed = false
 
     var body: some View {
         if let view = settings.value {
+            let listensToCalls = view.setting("voice.listensToCalls")?.value.isOn == true
+            if onboarding?.pendantState == .none, listensToCalls, !voicePromptDismissed,
+                sync?.voiceChecks.hasProfile == false
+            {
+                TeachVoiceInlineRow(
+                    teach: {
+                        voicePromptDismissed = true
+                        door.open(.pendantSheet(.recordVoice(known: nil, saved: { _ in })), zoom: .system)
+                    },
+                    dismiss: { voicePromptDismissed = true }
+                )
+                .padding(.bottom, Metrics.Spacing.m)
+            }
             let waiting = ConnectionAndSetupTiles.drawn.compactMap(view.setting)
                 .filter { isVisibleSetting($0, view: view) && $0.value.isOn && view.missingStep(of: $0) != nil }
             if let step = waiting.first.flatMap(view.missingStep) {

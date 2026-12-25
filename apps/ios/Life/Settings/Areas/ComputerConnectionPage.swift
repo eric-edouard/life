@@ -61,7 +61,7 @@ struct ComputerConnectionPage: View {
                 .padding(.top, Metrics.Spacing.s)
                 HStack(spacing: Metrics.Spacing.l) {
                     lineStatus(title: "Memory", health: memoryHealth)
-                    lineStatus(title: "Recordings", health: recordingsHealth)
+                    lineStatus(title: "Voice service", health: recordingsHealth)
                 }
                 if hasFailure {
                     if let failureNote {

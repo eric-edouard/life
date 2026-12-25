@@ -35,7 +35,7 @@ private struct PendantMoreContent: View {
     private static let drawn = Set(
         SettingsMap.speakerNames + SettingsMap.pendantAlerts + [SettingsMap.customWords, androidSync, noPendant])
 
-    private var wearsPendant: Bool { settings.value?.phone.hasNoPendant != true }
+    private var isPaired: Bool { capture.hasKnownPendant }
 
     var body: some View {
         NamedPlacePage(area: .pendant) {
@@ -44,7 +44,7 @@ private struct PendantMoreContent: View {
                 PlaceTileGrid { tiles }
             }
         } rows: {
-            if wearsPendant, capture.hasKnownPendant {
+            if isPaired {
                 SettingsRowButton(
                     title: "Replace this pendant", detail: "Pair a different pendant", id: "pendant.replace",
                     zooming: { door.open(.pendantReplace, zoom: .from($0)) })
@@ -64,21 +64,18 @@ private struct PendantMoreContent: View {
             speakerNames(SettingsMap.speakerNames.compactMap(view.setting))
             if let words = view.setting(SettingsMap.customWords) { customWords(words) }
         }
-        if wearsPendant {
+        if isPaired {
             PlaceTile(
                 title: LightGuide.title, words: "What each color says",
                 zooming: { door.openSettings(.lightGuide, zoom: .from($0)) }
             ) { PendantPlacePicture(what: .light) }
             .accessibilityIdentifier("pendant.settings.lightGuide")
-        }
-        if let view = settings.value {
-            alerts(SettingsMap.pendantAlerts.compactMap(view.setting).filter { isVisibleSetting($0, view: view) })
-        }
-        PlaceSettingTile(key: Self.androidSync, words: "Android phones only") { value in
-            PendantPlacePicture(what: .androidSync(isOn: value.isOn))
-        }
-        PlaceSettingTile(key: Self.noPendant) { _ in
-            PendantPlacePicture(what: .phone).overlay { Glyph(.mic, size: 28).foregroundStyle(Palette.fg) }
+            if let view = settings.value {
+                alerts(SettingsMap.pendantAlerts.compactMap(view.setting).filter { isVisibleSetting($0, view: view) })
+            }
+            PlaceSettingTile(key: Self.androidSync, words: "Android phones only") { value in
+                PendantPlacePicture(what: .androidSync(isOn: value.isOn))
+            }
         }
     }
 

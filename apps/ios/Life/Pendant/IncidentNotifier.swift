@@ -34,6 +34,8 @@ final class IncidentNotifier: NSObject {
     private var foregroundRouter = ForegroundNotificationRouter()
     /// Opens what a tapped notification points to. Set by the capture store.
     var open: ((NotificationRoute) -> Void)?
+    /// Whether this phone has a paired pendant; guards `phoneStorageLow` so it never routes to Pendant without one.
+    var hasPendant: () -> Bool = { true }
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
     var cardArrived: (() -> Void)?
     /// Refreshes visible destinations for an incoming card/draft push in foreground and reports whether its chat or
@@ -305,7 +307,9 @@ final class IncidentNotifier: NSObject {
         case .pendantReconnected:
             content.title = PhoneCopy.IncidentNotification.pendantReconnectedTitle
         }
-        content.userInfo["route"] = NotificationRoute.pendantRoute
+        if alert != .phoneStorageLow || hasPendant() {
+            content.userInfo["route"] = NotificationRoute.pendantRoute
+        }
         return content
     }
 }

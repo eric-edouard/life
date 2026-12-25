@@ -68,6 +68,8 @@ nonisolated enum AppGroup {
     enum Key {
         /// `PendantSnapshot`: widgets, the control and Shortcuts.
         static let pendantSnapshot = "pendantSnapshot"
+        /// `PendantState` (`paired`, `undecided`, `none`): widgets and controls.
+        static let pendantState = "pendantState"
         /// `RecordingGlance` as the Watch last received it.
         static let recordingGlance = "recordingGlance"
         /// `WatchSnapshot` (waiting cards, next event, active work) as the Watch last received it.

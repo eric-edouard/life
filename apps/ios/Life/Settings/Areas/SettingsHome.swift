@@ -28,6 +28,12 @@ struct SettingsHome: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
 
+    private var pendantState: PendantState {
+        onboarding?.pendantState
+            ?? PendantState(
+                hasKnownPendant: capture.hasKnownPendant, hasNoPendant: settingsRead.value?.phone.hasNoPendant == true)
+    }
+
     var body: some View {
         let view = settingsRead.value
         let needs = SettingsNeeds.now(
@@ -71,8 +77,8 @@ struct SettingsHome: View {
                     ) {
                         SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
                     }
-                    tile(.security, "Voice, face, logins", isReading: false) {
-                        SecurityPicture()
+                    tile(.security, pendantState == .none ? "Face, logins" : "Voice, face, logins", isReading: false) {
+                        SecurityPicture(showsVoice: pendantState != .none)
                     }
                 }
             }
@@ -137,19 +143,29 @@ struct SettingsHome: View {
     }
 
     private func things(_ view: SettingsView?, marked: SettingsArea?) -> some View {
-        HStack(alignment: .bottom, spacing: Metrics.Spacing.row) {
-            thing(.pendant, needsHim: marked == .pendant) {
-                PendantPicture(light: light(view)).frame(height: Metrics.Settings.pendant)
+        VStack(spacing: Metrics.Spacing.m) {
+            HStack(alignment: .bottom, spacing: Metrics.Spacing.row) {
+                if pendantState != .none {
+                    thing(.pendant, needsHim: marked == .pendant) {
+                        PendantPicture(light: light(view)).frame(height: Metrics.Settings.pendant)
+                    }
+                }
+                thing(.phone, needsHim: marked == .phone) {
+                    HandsetPicture().frame(height: Metrics.Settings.handset)
+                }
+                thing(.computer, needsHim: marked == .computer) {
+                    LaptopPicture(screen: life.isOutOfReach ? .dark : .life)
+                        .frame(width: Metrics.Settings.laptop)
+                }
             }
-            thing(.phone, needsHim: marked == .phone) {
-                HandsetPicture().frame(height: Metrics.Settings.handset)
-            }
-            thing(.computer, needsHim: marked == .computer) {
-                LaptopPicture(screen: life.isOutOfReach ? .dark : .life)
-                    .frame(width: Metrics.Settings.laptop)
+            .frame(maxWidth: .infinity)
+            if pendantState == .none {
+                SettingsRowButton(
+                    title: "Add a pendant", id: "settings.addPendant",
+                    zooming: { door.open(.pendantPair, zoom: .from($0)) }
+                )
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
     private func thing<Picture: View>(
@@ -356,11 +372,13 @@ private struct AutomationPicture: View {
     }
 }
 
-/// Security's three marks: voice, face, logins.
+/// Security's marks: voice (when a pendant is used), face, logins.
 private struct SecurityPicture: View {
+    var showsVoice = true
+
     var body: some View {
         HStack(spacing: Metrics.Spacing.l) {
-            Glyph(.wave, size: 24)
+            if showsVoice { Glyph(.wave, size: 24) }
             Glyph(PhoneBiometry.current.sensor == .touch ? .touchID : .faceID, size: 24)
             Glyph(.key, size: 24)
         }

@@ -1,7 +1,9 @@
+import Incidents
 import LifeUI
 import LifeOnboarding
 import LifeWire
 import Observation
+import WidgetKit
 
 /// The first pairing's questions (`Onboarding`, Kit), kept on the phone and answered from what it really has: the
 /// permissions iOS granted, the pendant it knows, Life's integrations. `OnboardingFlowView` asks them, then
@@ -27,6 +29,14 @@ final class OnboardingStore {
         // A phone set up before its record named the computer takes the one it is paired with.
         if record.isBegun, record.computer == nil, let computer = life.pairedComputer {
             change { $0.computer = computer }
+        }
+        pendantState.save()
+        capture.onPendantPaired = { [weak self] in
+            guard let self else { return }
+            if self.record.hasNoPendant { self.setNoPendant(false) } else { self.syncPendantState() }
+        }
+        capture.onPendantForgotten = { [weak self] in
+            self?.syncPendantState()
         }
     }
 
@@ -77,9 +87,20 @@ final class OnboardingStore {
         await integrations
     }
 
-    /// He has no pendant paired and picked "I don't have one": pendant UI and voice-server nags stay hidden.
+    /// The 3-state pendant model for this phone: `.paired`, `.undecided`, or `.none`.
+    var pendantState: PendantState {
+        PendantState(hasKnownPendant: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
+    }
+
+    /// He has no pendant paired and picked "No pendant": pendant UI and voice-server nags stay hidden.
     func hasOnlyPhone(hasKnownPendant: Bool) -> Bool {
-        !hasKnownPendant && record.hasNoPendant
+        PendantState(hasKnownPendant: hasKnownPendant, hasNoPendant: record.hasNoPendant) == .none
+    }
+
+    private func syncPendantState() {
+        pendantState.save()
+        WidgetCenter.shared.reloadTimelines(ofKind: PendantSnapshot.widgetKind)
+        ControlCenter.shared.reloadAllControls()
     }
 
     /// His "Open Life" at the end of the day: setup never shows again for this computer.
@@ -106,6 +127,7 @@ final class OnboardingStore {
         record.hasNoPendant = hasNone
         if hasNone { record.skippedAccesses.insert(.pendant) } else { record.skippedAccesses.remove(.pendant) }
         record.save(.standard)
+        syncPendantState()
         if writesToLife { writeNoPendant() }
     }
 

@@ -8,7 +8,7 @@ enum Connection: Hashable, Identifiable {
     case life, server
 
     var id: Self { self }
-    var name: String { self == .life ? GlanceCopy.life : "Pendant server" }
+    var name: String { self == .life ? GlanceCopy.life : "Voice service" }
     /// Who answers, as a line says it.
     fileprivate var answerer: String { self == .life ? "Your computer" : "The server" }
 }

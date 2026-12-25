@@ -1,6 +1,18 @@
 import Wire
 import Foundation
 import Incidents
+import LifeWire
+
+nonisolated extension PendantState {
+    /// The owner's pendant state as the app last saved it, defaulting to `.undecided` before the first write.
+    static func load() -> PendantState {
+        AppGroup.defaults.string(forKey: AppGroup.Key.pendantState).flatMap(PendantState.init(rawValue:)) ?? .undecided
+    }
+
+    func save() {
+        AppGroup.defaults.set(rawValue, forKey: AppGroup.Key.pendantState)
+    }
+}
 
 nonisolated extension PendantSnapshot {
     /// The Pendant widget.

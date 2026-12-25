@@ -29,6 +29,7 @@ public struct SetupWalk: Equatable, Sendable {
     public var phone: [String: Bool]
     public var hasPendantHere: Bool
     public var hasNoPendant: Bool
+    public var pendantState: PendantState { PendantState(hasKnownPendant: hasPendantHere, hasNoPendant: hasNoPendant) }
 
     public init(
         list: List, integrations: [Integration]? = nil, phone: [String: Bool] = [:], hasPendantHere: Bool = false,
@@ -61,7 +62,12 @@ public struct SetupWalk: Equatable, Sendable {
         case .notifications: onPhone("notifications")
         case .place: onPhone("location")
         case .plate: onPhone("interview")
-        case .pendant: hasPendantHere ? .lit : hasNoPendant || step("pendant")?.state == .skipped ? .skipped : .open
+        case .pendant:
+            switch pendantState {
+            case .paired: .lit
+            case .none: .absent
+            case .undecided: step("pendant")?.state == .skipped ? .skipped : .open
+            }
         }
     }
 
@@ -126,8 +132,9 @@ public struct SetupWalk: Equatable, Sendable {
         return .open
     }
 
-    /// Speech that becomes words is not yet a voice Life knows.
+    /// Speech that becomes words is not yet a voice Life knows. Without a paired pendant, voice setup is absent.
     private var voice: Standing {
+        guard pendantState == .paired else { return .absent }
         let both = of("transcription", "owner_voice")
         return both == .lit ? of("owner_voice") : both
     }

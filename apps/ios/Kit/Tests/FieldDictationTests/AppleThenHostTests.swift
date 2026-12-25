@@ -142,7 +142,7 @@ internal struct AppleThenHostTests {
             throw ServerClient.ClientError.server(
                 status: 502, code: "transcription_failed", message: "some of its words are missing")
         }
-        #expect(refused.line == "Your computer could not write it: some of its words are missing.")
+        #expect(refused.line == "Couldn’t turn that into text. Try again.")
         #expect(refused.fix?.title == "Try again" && refused.hasSavedAudio)
     }
 

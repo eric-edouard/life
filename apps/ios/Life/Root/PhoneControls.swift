@@ -1,5 +1,6 @@
 import LifeThreadState
 import LifeUI
+import LifeWire
 import SwiftUI
 
 /// The Pendant and Settings, on every tab (the owner, 23 Dec 2026): side by side, never merged, in the iPhone Duo's vertical
@@ -33,9 +34,11 @@ struct PhoneControls: ViewModifier {
         }
         .toolbar {
             if isShown {
-                if !onboarding.hasOnlyPhone(hasKnownPendant: capture.hasKnownPendant) {
+                if onboarding.pendantState != .none {
                     ToolbarItem(placement: pendantPlacement) {
-                        measured(PendantButton(scope: scope), PendantButton.zoomID(scope))
+                        measured(
+                            PendantButton(scope: scope, pendantState: onboarding.pendantState),
+                            PendantButton.zoomID(scope))
                     }
                     .prefersVerticalRail()
                     if rail != nil || isDuoPortrait { ToolbarSpacer(.fixed, placement: pendantPlacement) }
@@ -65,11 +68,13 @@ struct PhoneControls: ViewModifier {
     }
 }
 
-/// Opens the Pendant's page; its mark says whether it records.
+/// Opens the Pendant's page when paired (status dot), or opens pairing when undecided ("Pair a pendant").
 struct PendantButton: View {
     let scope: String
+    var pendantState: PendantState = .paired
     static func zoomID(_ scope: String) -> String { "toolbar.pendant.\(scope)" }
 
+    @Environment(\.systemRailEdge) private var rail
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeThread.self) private var thread
@@ -78,14 +83,36 @@ struct PendantButton: View {
 
     var body: some View {
         Button {
-            door.open(.pendant, zoom: .from(Self.zoomID(scope)))
+            if pendantState == .paired {
+                door.open(.pendant, zoom: .from(Self.zoomID(scope)))
+            } else {
+                door.open(.pendantPair, zoom: .from(Self.zoomID(scope)))
+            }
         } label: {
-            mark.frame(width: Metrics.Spacing.xl, height: Metrics.Spacing.xl).contentShape(.circle)
+            if pendantState == .paired {
+                mark.frame(width: Metrics.Spacing.xl, height: Metrics.Spacing.xl).contentShape(.circle)
+            } else if rail != nil {
+                Circle()
+                    .strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: 1.6, dash: [3, 2]))
+                    .frame(width: Metrics.dot, height: Metrics.dot)
+                    .frame(width: Metrics.Spacing.xl, height: Metrics.Spacing.xl)
+                    .contentShape(.circle)
+            } else {
+                Text("Pair a pendant")
+                    .font(.metaStrong)
+                    .foregroundStyle(Palette.fg)
+                    .padding(.horizontal, Metrics.Spacing.xs)
+                    .contentShape(.capsule)
+            }
         }
-        .accessibilityLabel(
-            isListening
-                ? "Pendant, listening to Hey Life"
-                : capture.isRecording ? "Pendant, recording" : "Pendant, not recording")
+        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var accessibilityLabel: String {
+        guard pendantState == .paired else { return "Pair a pendant" }
+        return isListening
+            ? "Pendant, listening to Hey Life"
+            : capture.isRecording ? "Pendant, recording" : "Pendant, not recording"
     }
 
     @ViewBuilder private var mark: some View {

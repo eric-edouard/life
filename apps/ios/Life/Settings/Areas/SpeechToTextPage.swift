@@ -33,9 +33,14 @@ enum SpeechPlace: Hashable {
 /// text.
 struct SpeechToTextPage: View {
     @Environment(LifeSettingsActions.self) private var settingsActions
+    @Environment(SyncStore.self) private var sync
 
     var body: some View {
-        SpeechToTextContent().task { await settingsActions.refreshSettings() }
+        SpeechToTextContent().task {
+            async let settings: Void = settingsActions.refreshSettings()
+            async let voice = sync.readVoice()
+            _ = await (settings, voice)
+        }
     }
 }
 
@@ -43,13 +48,30 @@ private struct SpeechToTextContent: View {
     @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(CaptureStore.self) private var capture: CaptureStore?
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
+    @Environment(SyncStore.self) private var sync: SyncStore?
     @Environment(OutsideThreadDoor.self) private var door
+    @AppStorage("callsVoicePromptDismissed") private var voicePromptDismissed = false
     /// What he slid to and hasn't chosen: nothing is sent anywhere until he taps the button under it.
     @State private var picked: SettingValue?
     @State private var failure: String?
     @State private var isSaving = false
 
     init(picked: SettingValue? = nil) { _picked = State(initialValue: picked) }
+
+    private var pendantState: PendantState {
+        onboarding?.pendantState
+            ?? PendantState(
+                hasKnownPendant: capture?.hasKnownPendant ?? true,
+                hasNoPendant: settings.value?.phone.hasNoPendant == true)
+    }
+
+    private var listensToCalls: Bool { settings.value?.setting("voice.listensToCalls")?.value.isOn == true }
+    private var showsVoiceIdentity: Bool { pendantState == .paired || listensToCalls }
+    private var showsTeachVoicePrompt: Bool {
+        pendantState == .none && listensToCalls && !voicePromptDismissed && sync?.voiceChecks.hasProfile == false
+    }
 
     var body: some View {
         let view = settings.value
@@ -76,7 +98,48 @@ private struct SpeechToTextContent: View {
                 if let place, place != .computer, let setup, setup.status.needsHim, let words = view.macStepWords {
                     MacStepRows(steps: [setup], words: words).padding(.bottom, Metrics.Spacing.l)
                 }
-                ForEach(SettingsMap.speechToText, id: \.self) { AreaSettingLine(key: $0) }
+                if showsTeachVoicePrompt {
+                    TeachVoiceInlineRow(
+                        teach: {
+                            voicePromptDismissed = true
+                            door.open(.pendantSheet(.recordVoice(known: nil, saved: { _ in })), zoom: .system)
+                        },
+                        dismiss: { voicePromptDismissed = true }
+                    )
+                    .padding(.bottom, Metrics.Spacing.m)
+                }
+                ForEach(SettingsMap.speechToText, id: \.self) { key in
+                    if key != "voice.heyLifeTranscriber" || pendantState == .paired {
+                        AreaSettingLine(key: key)
+                    }
+                }
+                if let words = view.setting(SettingsMap.customWords) {
+                    let count = words.isUnavailable ? 0 : words.value.items.count
+                    SettingsRowButton(
+                        title: words.label,
+                        detail: words.isUnavailable
+                            ? "Unknown" : count == 0 ? "None yet" : count == 1 ? "1 word" : "\(count) words",
+                        id: AID.settingsRow(words.key),
+                        zooming: { door.openSetting(words, zoom: .from($0)) }
+                    )
+                }
+                if showsVoiceIdentity {
+                    let speakerSettings = SettingsMap.speakerNames.compactMap(view.setting)
+                    if !speakerSettings.isEmpty {
+                        let names = SpeakerNames(speakerSettings)
+                        SettingsRowButton(
+                            title: "Speaker names", detail: names?.words ?? "Unknown",
+                            id: AID.settingsRow(SettingsMap.speakerNames.joined(separator: "+")),
+                            zooming: { door.open(.pendantSheet(.speakerNames), zoom: .from($0)) }
+                        )
+                    }
+                    let knowsVoice = reachability.isOutOfReach ? nil : sync?.voiceChecks.hasProfile
+                    SettingsRowButton(
+                        title: "Voice recognition",
+                        detail: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" } ?? "Unknown",
+                        zooming: { door.openSettings(.voiceRecognition, zoom: .from($0)) }
+                    )
+                }
             }
         }
     }
@@ -146,6 +209,28 @@ private struct SpeechToTextContent: View {
             (failure, isSaving) = (save.refusal, false)
             if save == .saved { picked = nil }
         }
+    }
+}
+
+/// Optional inline prompt shown once when computer calls are turned on without a pendant.
+struct TeachVoiceInlineRow: View {
+    let teach: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            Text("Teach Life your voice").font(.rowTitle).foregroundStyle(Palette.fg)
+            Text("Optional. Record a short sample on this iPhone so Life knows which side of a call is you.")
+                .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Metrics.Spacing.s) {
+                Button("Record sample", action: teach).buttonStyle(.pill(.filled, size: .row))
+                Button("Not now", action: dismiss).buttonStyle(.pill(.quiet, size: .row))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Metrics.Spacing.l)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
+        .accessibilityIdentifier("calls.teachVoice.inline")
     }
 }
 
