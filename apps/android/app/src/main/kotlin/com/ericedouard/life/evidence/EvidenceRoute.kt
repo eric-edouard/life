@@ -45,7 +45,17 @@ fun Evidence(app: App, ref: String) {
         visual != null && problem == null -> SealedVisualBlock(app, visual)
         // Life repeats a ref it does not know: a link inside the ref is nobody's.
         words != null -> {
-            if (recording != null) RecordingPlayer(recording, app)
+            if (recording != null) {
+                RecordingPlayer(
+                    recording = recording,
+                    voicePairingIdFlow = app.store.voicePairingIdFlow,
+                    currentVoicePairingId = app.store::currentVoicePairingId,
+                    recordingsFor = app.store::recordingsFor,
+                    playback = app.store.playback,
+                    clips = app.store.clipAudio,
+                    coordinator = app.store.recordingPlay,
+                )
+            }
             WrittenWords(words, hasLinks = LinkAction.isPlain(ref))
         }
         problem == null -> QuietNote("Reading…")

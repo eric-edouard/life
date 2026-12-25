@@ -1,12 +1,6 @@
 package com.ericedouard.life.push
 
-import com.ericedouard.life.Store
 import com.ericedouard.life.cards.CardNotices
-import com.ericedouard.life.cards.readAppointment
-import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.thread.ThreadPage
-import com.ericedouard.life.thread.readLifeConversation
-import com.ericedouard.life.pendant.attempt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -64,36 +58,4 @@ class PushWake(
         /** Google gives a push about 10 seconds. */
         const val BUDGET_MILLIS = 8_000L
     }
-}
-
-/** Reads his thread and notifies what he was not told yet, whoever asks: a push, its later try, or the pendant's service every few minutes. */
-suspend fun Store.tellNews(api: LifeAPI): Result<ThreadPage> {
-    val asked = System.currentTimeMillis()
-    return attempt { api.readLifeConversation() }.onSuccess { page ->
-        if (pairing.load()?.pairingId != api.pairingId) return@onSuccess
-        attempt { told.notify(api.pairingId, page) }
-        attempt { cardsTold.notify(api.pairingId, page) }
-        liveNotifications.syncEntries(api.pairingId, page.entries, asked)
-        // What this read did not hold is over. One posted since may be about something newer.
-        standIns.take { it.kind.isRead && it.postedAt < asked }
-    }
-}
-
-/** Reads one pushed thread exchange (`#5207` `told_now`, `#5494` failure titles) and notifies it directly. */
-suspend fun Store.tellPushedEntry(api: LifeAPI, push: Push): Boolean {
-    val pushId = push.pushId ?: return false
-    val page = attempt { api.readLifeConversation(pushId = pushId) }.getOrNull() ?: return false
-    if (pairing.load()?.pairingId != api.pairingId || page.entries.isEmpty()) return false
-    val matched = page.matchedEntryId?.let { id -> page.entries.firstOrNull { it.id == id } } ?: page.entries.last()
-    liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched, System.currentTimeMillis()))
-    return attempt { told.notifyPush(api.pairingId, push.kind.wire, page) }.getOrDefault(false)
-}
-
-/** Reads a pushed calendar appointment (C114) and posts its rich notification with Calendar & Remove actions. */
-suspend fun Store.tellPushedAppointment(api: LifeAPI, push: Push): Boolean {
-    val pushId = push.pushId ?: return false
-    val appointment = attempt { api.readAppointment(pushId = pushId) }.getOrNull() ?: return false
-    if (pairing.load()?.pairingId != api.pairingId) return false
-    standIns.postAppointment(push, appointment)
-    return true
 }

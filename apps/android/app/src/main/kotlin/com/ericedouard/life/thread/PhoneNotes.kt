@@ -13,33 +13,37 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.ericedouard.life.App
+import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.shell.TabbedPages
 import kotlinx.coroutines.flow.first
 
 /** What the phone tells Life of itself: a page he opened and a permission that changed, with his next words; and that
  * he opened the app on the thread, when Life may speak first. */
 @Composable
-fun PhoneNotes(app: App) {
+fun PhoneNotes(
+    pairingStore: PairingStore,
+    topPage: TabbedPages.Shown,
+    thread: ThreadModel,
+    isAtRest: () -> Boolean,
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
-    val opened = when (app.pages.top.page) {
+    val pairing by pairingStore.status.collectAsStateWithLifecycle()
+    val opened = when (topPage.page) {
         SettingsPage -> "settings"
         PendantPage -> "pendant"
         else -> null
     }
-    LaunchedEffect(app.pages.top.id, pairing.life) { if (opened != null) app.thread.note("opened", opened) }
+    LaunchedEffect(topPage.id, pairing.life) { if (opened != null) thread.note("opened", opened) }
     LaunchedEffect(owner, pairing.life) {
         if (pairing.life == null) return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            phoneAccess(context).forEach { (key, value) -> app.thread.noteState(key, value) }
+            phoneAccess(context).forEach { (key, value) -> thread.noteState(key, value) }
             // What the thread holds first: Life says nothing over an ask still under way.
-            snapshotFlow { app.thread.page != null }.first { it }
-            app.thread.opened(
-                isAtRest = app.pages.isThreadInFront && !app.setup.isShowing && app.entryToShow == null && app.thread.isAtRest && app.draft("").text.isEmpty(),
-            )
+            snapshotFlow { thread.page != null }.first { it }
+            thread.opened(isAtRest = isAtRest())
         }
     }
 }

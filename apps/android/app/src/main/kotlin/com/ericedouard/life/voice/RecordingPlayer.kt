@@ -31,12 +31,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.small
 import kotlin.math.floor
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Formats a total duration in seconds as `m:ss`, or `h:mm:ss` when `>= 1 hour` (matches `ConversationPlayer.length`).
@@ -66,8 +66,17 @@ private sealed interface LoadedRecording {
  * Unpaired, unreachable, 404, or empty spans: draws nothing and leaves the words untouched.
  */
 @Composable
-fun RecordingPlayer(recording: RecordingRef, app: App, modifier: Modifier = Modifier) {
-    val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+fun RecordingPlayer(
+    recording: RecordingRef,
+    voicePairingIdFlow: StateFlow<String?>,
+    currentVoicePairingId: () -> String?,
+    recordingsFor: (String) -> RecordingsAPI?,
+    playback: PlaybackStore,
+    clips: ClipAudio,
+    coordinator: RecordingPlayCoordinator,
+    modifier: Modifier = Modifier,
+) {
+    val activeVoicePairingId by voicePairingIdFlow.collectAsStateWithLifecycle()
     var loaded by remember(recording, activeVoicePairingId) { mutableStateOf<LoadedRecording>(LoadedRecording.Loading) }
 
     LaunchedEffect(recording, activeVoicePairingId) {
@@ -76,7 +85,7 @@ fun RecordingPlayer(recording: RecordingRef, app: App, modifier: Modifier = Modi
             loaded = LoadedRecording.Nothing
             return@LaunchedEffect
         }
-        val api = app.store.recordingsFor(pairingKey) ?: run {
+        val api = recordingsFor(pairingKey) ?: run {
             loaded = LoadedRecording.Nothing
             return@LaunchedEffect
         }
@@ -105,25 +114,25 @@ fun RecordingPlayer(recording: RecordingRef, app: App, modifier: Modifier = Modi
         } catch (_: LifeError) {
             LoadedRecording.Nothing
         }
-        if (app.store.currentVoicePairingId() == pairingKey) loaded = next
+        if (currentVoicePairingId() == pairingKey) loaded = next
     }
 
     when (val current = loaded) {
         LoadedRecording.Loading, LoadedRecording.Nothing -> Unit
         is LoadedRecording.Turn -> ReadAlong(
             source = current.source,
-            playback = app.store.playback,
-            clips = app.store.clipAudio,
-            pairingId = app.store::currentVoicePairingId,
-            coordinator = app.store.recordingPlay,
+            playback = playback,
+            clips = clips,
+            pairingId = currentVoicePairingId,
+            coordinator = coordinator,
             modifier = modifier.padding(bottom = 12.dp),
         )
         is LoadedRecording.Conversation -> ConversationPlayer(
             conversationId = current.id,
             spans = current.spans,
-            playback = app.store.playback,
-            clips = app.store.clipAudio,
-            pairingId = app.store::currentVoicePairingId,
+            playback = playback,
+            clips = clips,
+            pairingId = currentVoicePairingId,
             modifier = modifier.padding(bottom = 12.dp),
         )
     }

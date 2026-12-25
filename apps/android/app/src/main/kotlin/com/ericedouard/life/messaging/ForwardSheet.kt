@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.DraftDelivery
@@ -177,7 +176,8 @@ internal fun forwardSendStateFor(current: ForwardSendState, persistedUnsureReaso
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ForwardSheet(
-    app: App,
+    chats: Chats,
+    isOutOfReach: Boolean,
     message: ChatMessage,
     onDismiss: () -> Unit,
 ) {
@@ -190,8 +190,8 @@ internal fun ForwardSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = brand.page) {
         val current = picked
         if (current == null) {
-            val rows = app.chats.list.rows
-            val chats = remember(rows, query) { forwardChatChoices(rows, query) }
+            val rows = chats.list.rows
+            val choices = remember(rows, query) { forwardChatChoices(rows, query) }
             Column(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -215,25 +215,25 @@ internal fun ForwardSheet(
                     )
                 }
                 when {
-                    app.thread.outOfReachSince != null && rows.isEmpty() ->
+                    isOutOfReach && rows.isEmpty() ->
                         QuietNote("Forwarding needs your computer.")
-                    rows.isEmpty() && app.chats.list.problem != null -> {
-                        QuietNote(app.chats.list.problem.orEmpty())
-                        Pill("Try again", primary = false) { scope.launch { app.chats.list.refresh() } }
+                    rows.isEmpty() && chats.list.problem != null -> {
+                        QuietNote(chats.list.problem.orEmpty())
+                        Pill("Try again", primary = false) { scope.launch { chats.list.refresh() } }
                     }
                     rows.isEmpty() -> QuietNote("Reading chats…")
-                    chats.isEmpty() -> QuietNote("No chat named “$query”")
+                    choices.isEmpty() -> QuietNote("No chat named “$query”")
                     else -> {
-                        val pictures = app.chats.pictures
-                        LaunchedEffect(chats) {
-                            val ids = chats.flatMap { (row, _) -> row.picture.ids }.distinct()
+                        val pictures = chats.pictures
+                        LaunchedEffect(choices) {
+                            val ids = choices.flatMap { (row, _) -> row.picture.ids }.distinct()
                             if (ids.isNotEmpty()) pictures.want(ids)
                         }
                         LazyColumn(
                             Modifier.fillMaxWidth().heightIn(max = 420.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            items(chats, key = { (_, into) -> into.description }) { (row, into) ->
+                            items(choices, key = { (_, into) -> into.description }) { (row, into) ->
                                 ForwardTargetRow(row = row, into = into, pictures = pictures) { picked = row to into }
                             }
                         }
@@ -242,15 +242,15 @@ internal fun ForwardSheet(
             }
         } else {
             val (row, into) = current
-            val persistedUnsure = app.chats.unsureForwardReason(message.id, into)
+            val persistedUnsure = chats.unsureForwardReason(message.id, into)
             val sendState = forwardSendStateFor(sheetState.of(into), persistedUnsure)
 
             suspend fun readNewest() {
-                val result = app.chats.newestSecond(into)
+                val result = chats.newestSecond(into)
                 sheetState = sheetState.update(into) { it.afterRefresh(result) }
             }
 
-            LaunchedEffect(into, persistedUnsure, app.thread.outOfReachSince != null) {
+            LaunchedEffect(into, persistedUnsure, isOutOfReach) {
                 if (persistedUnsure != null) {
                     sheetState = sheetState.update(into) { forwardSendStateFor(it, persistedUnsure) }
                 } else if (sheetState.of(into).newest == null && !sheetState.of(into).isUnsure) {
@@ -259,9 +259,9 @@ internal fun ForwardSheet(
             }
 
             val canSend = MessagingReach.canSend(
-                isLifeOutOfReach = app.thread.outOfReachSince != null,
-                sendsFromHere = app.chats.list.newest?.sendsFromHere,
-                networks = app.chats.list.newest?.networks.orEmpty(),
+                isLifeOutOfReach = isOutOfReach,
+                sendsFromHere = chats.list.newest?.sendsFromHere,
+                networks = chats.list.newest?.networks.orEmpty(),
                 source = into.source,
             )
             val appName = NetworkName.of(into.source)
@@ -276,7 +276,7 @@ internal fun ForwardSheet(
                 canSend = sendState.canSend(canSend),
                 onBack = { if (sheetState.canGoBack(into)) picked = null },
                 onSend = {
-                    val liveUnsure = app.chats.unsureForwardReason(message.id, into)
+                    val liveUnsure = chats.unsureForwardReason(message.id, into)
                     val currentState = forwardSendStateFor(sheetState.of(into), liveUnsure)
                     if (liveUnsure != null) {
                         sheetState = sheetState.update(into) { currentState }
@@ -285,7 +285,7 @@ internal fun ForwardSheet(
                     val (started, seen) = currentState.tryBeginSend(canSend) ?: return@ForwardPreviewContent
                     sheetState = sheetState.update(into) { started }
                     scope.launch {
-                        val end = app.chats.forward(message, into, seen)
+                        val end = chats.forward(message, into, seen)
                         val outcome = sheetState.of(into).afterSend(end, appName)
                         sheetState = sheetState.update(into) { outcome.state }
                         when {

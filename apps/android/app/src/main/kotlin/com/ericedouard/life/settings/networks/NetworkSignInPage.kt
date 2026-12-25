@@ -82,7 +82,8 @@ internal fun NetworkSignInContent(app: App, network: String, name: String) {
                 Said(SiteSignInPolicy.passwordNote(name))
                 key(phase.step.stepId) {
                     NetworkSignInSiteView(
-                        app = app,
+                        gate = app.store.siteSignInGate,
+                        appScope = app.store.scope,
                         name = name,
                         site = site,
                         isOutOfReach = isOutOfReach,

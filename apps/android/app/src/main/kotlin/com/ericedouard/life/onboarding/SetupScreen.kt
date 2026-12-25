@@ -150,7 +150,14 @@ fun SetupScreen(app: App) {
             SetupPage.Past, SetupPage.Pendant, SetupPage.Voice, SetupPage.Chats,
         ).any { walk.lights(it, since = previousWalk) }
         if (celebrated) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        if (notificationsLit) app.store.scope.launch { showFirstNotification(app) }
+        if (notificationsLit) app.store.scope.launch {
+            showFirstNotification(
+                currentPairingId = { app.store.pairing.load()?.pairingId },
+                isTokenSentToCurrent = app.store.pushToken::isSentToCurrent,
+                api = app.store::api,
+                isReachable = { app.thread.outOfReachSince == null },
+            )
+        }
         previousWalk = walk
     }
 
@@ -325,7 +332,7 @@ fun SetupScreen(app: App) {
                     }
                 }
                 DayStage.Finale -> DayFinale(
-                    app = app,
+                    api = app.store::api,
                     walk = walk,
                     hasPlayed = setup.hasPlayedDay,
                     onPlayed = { setup.hasPlayedDay = true },

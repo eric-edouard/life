@@ -205,7 +205,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     if (area == SettingsArea.Pendant) PendantMoreRows(app, view)
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
-        SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary())
+        SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary(app))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Diagnostics), "Diagnostics", "Checks and report")
         MessagingNetworksRow(app)
         ChatFiltersRow(app)

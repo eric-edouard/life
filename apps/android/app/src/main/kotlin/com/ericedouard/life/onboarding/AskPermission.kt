@@ -15,20 +15,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.ericedouard.life.App
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 
 /** The button of a step that is one permission; `with`: another Android wants asked beside it. */
 @Composable
-fun AskPermission(app: App, permission: String, allow: String, name: String, with: String? = null) {
+fun AskPermission(
+    refusals: PermissionRefusals,
+    onResult: () -> Unit,
+    permission: String,
+    allow: String,
+    name: String,
+    with: String? = null,
+) {
     val activity = LocalActivity.current
-    val refusals = app.store.refusals
     fun isExplained() = activity?.shouldShowRequestPermissionRationale(permission) == true
     var isRefused by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers ->
         isRefused = refusals.isForGood(permission, answers[permission] == true, isExplained())
-        app.setup.refresh()
+        onResult()
     }
     if (isRefused) OpenSettings(name) else Pill(allow, primary = true, Modifier.fillMaxWidth()) {
         refusals.asking(permission, isExplained())

@@ -60,7 +60,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewCompat
-import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.ui.Brand
 import kotlinx.coroutines.delay
 import java.io.ByteArrayInputStream
@@ -73,7 +72,9 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun SealedVisualView(
-    visual: LifeBlock.Visual,
+    html: String,
+    expectedDigest: String?,
+    allowedRefs: List<String>,
     proxy: SealedProxy,
     heights: VisualHeightStore,
     onOpenRef: (String) -> Unit,
@@ -88,20 +89,20 @@ fun SealedVisualView(
     val webViewMajor = remember(context) {
         SealedFallback.parseChromiumMajor(WebViewCompat.getCurrentWebViewPackage(context)?.versionName)
     }
-    val digest = remember(visual.html) { SealedDigest.shortDigest(visual.html) }
-    val digestValid = remember(visual.html, visual.digest) { SealedDigest.verifyVisual(visual.html, visual.digest) }
+    val digest = remember(html) { SealedDigest.shortDigest(html) }
+    val digestValid = remember(html, expectedDigest) { SealedDigest.verifyVisual(html, expectedDigest) }
 
     var containerWidthDp by remember { mutableIntStateOf(360) }
     val widthBucket = VisualHeightStore.widthBucket(containerWidthDp)
     val cacheKey = VisualHeightStore.key(digest, containerWidthDp, fontScale)
 
-    var lifecycle by remember(visual.html) {
+    var lifecycle by remember(html) {
         mutableStateOf(SealedLifecycle().resetForNewContent(hasCachedHeight = heights.exactHeight(cacheKey) != null))
     }
-    var measuredHeightDp by remember(visual.html, widthBucket, fontScale) {
+    var measuredHeightDp by remember(html, widthBucket, fontScale) {
         mutableStateOf(heights.exactHeight(cacheKey))
     }
-    var proxyReady by remember(visual.html, proxyState) {
+    var proxyReady by remember(html, proxyState) {
         mutableStateOf(proxyState == SealedProxy.State.Armed)
     }
 
@@ -114,7 +115,7 @@ fun SealedVisualView(
         failed = lifecycle.failed,
     )
 
-    LaunchedEffect(visual.html, shouldFallback, proxyState) {
+    LaunchedEffect(html, shouldFallback, proxyState) {
         if (!shouldFallback && proxyState != SealedProxy.State.Armed) {
             proxyReady = proxy.ensureArmed()
             if (!proxyReady && proxy.state.value != SealedProxy.State.SuspendedForSignIn) {
@@ -127,7 +128,7 @@ fun SealedVisualView(
     var activeWebView by remember { mutableStateOf<WebView?>(null) }
 
     // 10 s foreground watchdog: giving up also terminates the shared renderer process.
-    LaunchedEffect(visual.html, lifecycle.reloadGeneration, isResumed, shouldFallback, proxyReady) {
+    LaunchedEffect(html, lifecycle.reloadGeneration, isResumed, shouldFallback, proxyReady) {
         if (shouldFallback || !proxyReady || !isResumed || lifecycle.hasPainted || lifecycle.failed) return@LaunchedEffect
         val gen = lifecycle.reloadGeneration
         delay(SealedLifecycle.FOREGROUND_TIMEOUT_MS)
@@ -148,9 +149,9 @@ fun SealedVisualView(
         ?: heights.height(cacheKey, digest)
         ?: VisualHeightStore.DEFAULT_HEIGHT_DP
 
-    val htmlBytes = remember(visual.html, lifecycle.reloadGeneration) {
+    val htmlBytes = remember(html, lifecycle.reloadGeneration) {
         SealedPolicy.wrappedVisualHtml(
-            fragment = visual.html,
+            fragment = html,
             isDark = isDark,
             textScale = fontScale.toDouble(),
         ).toByteArray(Charsets.UTF_8)
@@ -196,7 +197,7 @@ fun SealedVisualView(
                     isInline = true,
                     isDark = isDark,
                     fontScale = fontScale,
-                    allowedRefs = visual.refs,
+                    allowedRefs = allowedRefs,
                     proxy = proxy,
                     onOpenRef = onOpenRef,
                     onWebViewChanged = { activeWebView = it },

@@ -1,6 +1,5 @@
 package com.ericedouard.life.onboarding
 
-import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.failingAsLifeError
 import kotlinx.coroutines.delay
@@ -37,14 +36,19 @@ internal suspend fun runFirstNotification(
 }
 
 /** Fires one real notification after setup grants permission, without blocking the screen or nagging on failure. */
-suspend fun showFirstNotification(app: App) {
-    val pairingId = app.store.pairing.load()?.pairingId ?: return
+suspend fun showFirstNotification(
+    currentPairingId: () -> String?,
+    isTokenSentToCurrent: () -> Boolean,
+    api: () -> LifeAPI?,
+    isReachable: () -> Boolean,
+) {
+    val pairingId = currentPairingId() ?: return
     runFirstNotification(
-        isTokenSent = { app.store.pairing.load()?.pairingId == pairingId && app.store.pushToken.isSentToCurrent() },
-        isReachable = { app.thread.outOfReachSince == null },
+        isTokenSent = { currentPairingId() == pairingId && isTokenSentToCurrent() },
+        isReachable = isReachable,
         send = {
-            val api = app.store.api()?.takeIf { it.pairingId == pairingId } ?: return@runFirstNotification false
-            api.sendTestNotification()
+            val activeApi = api()?.takeIf { it.pairingId == pairingId } ?: return@runFirstNotification false
+            activeApi.sendTestNotification()
         },
     )
 }

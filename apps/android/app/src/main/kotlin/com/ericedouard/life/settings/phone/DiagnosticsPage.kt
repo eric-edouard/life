@@ -20,6 +20,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.BuildConfig
 import com.ericedouard.life.connection.ConnectionCheck
 import com.ericedouard.life.connection.checkConnection
+import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.settings.PlainRow
@@ -169,8 +170,13 @@ internal fun DiagnosticsContent(app: App) {
         isCopied = false
         try {
             coroutineScope {
-                val lifeJob = async { app.checkConnection(Half.Life) }
-                val voiceJob = async { app.checkConnection(Half.Voice) }
+                val macLink = AppMacLink.of(context)
+                val lifeJob = async {
+                    checkConnection(Half.Life, app.store::api, { app.store.pairing.pairing }, macLink, { app.store.network.isThere })
+                }
+                val voiceJob = async {
+                    checkConnection(Half.Voice, app.store::api, { app.store.pairing.pairing }, macLink, { app.store.network.isThere })
+                }
                 lifeCheck = lifeJob.await()
                 voiceCheck = voiceJob.await()
             }

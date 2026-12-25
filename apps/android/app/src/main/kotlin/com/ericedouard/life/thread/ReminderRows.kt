@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.thread.ReminderAnswer.Word
 import com.ericedouard.life.ui.Brand
@@ -36,6 +35,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private val BRACED_TIME = Regex("\\{(\\d{1,2}):(\\d{2})\\}")
@@ -96,15 +96,21 @@ internal object ReminderRowRules {
 
 /** Reminder rows rendered inline in the thread, reusing `Brand`, `Pill`, and `QuietNote`. */
 @Composable
-internal fun ReminderRows(reminders: List<Reminder>, app: App, isLatest: Boolean = false) {
+internal fun ReminderRows(
+    reminders: List<Reminder>,
+    exactAlarmsAllowed: StateFlow<Boolean>,
+    onAnswer: suspend (ReminderAnswer, Reminder) -> Boolean,
+    onAnswered: (String) -> Unit,
+    isLatest: Boolean = false,
+) {
     if (reminders.isEmpty()) return
     val context = LocalContext.current
     val clock = remember(context) { HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(context)) }
-    val exactAllowed by app.store.exactAlarmsAllowed.collectAsState()
+    val exactAllowed by exactAlarmsAllowed.collectAsState()
     val showExactPrompt = !exactAllowed && reminders.any(ReminderRowRules::isActive)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (reminder in reminders) {
-            ReminderRow(reminder = reminder, app = app, isLatest = isLatest, clock = clock)
+            ReminderRow(reminder = reminder, onAnswer = onAnswer, onAnswered = onAnswered, isLatest = isLatest, clock = clock)
         }
         if (showExactPrompt) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -118,7 +124,13 @@ internal fun ReminderRows(reminders: List<Reminder>, app: App, isLatest: Boolean
 }
 
 @Composable
-private fun ReminderRow(reminder: Reminder, app: App, isLatest: Boolean, clock: HisClock) {
+private fun ReminderRow(
+    reminder: Reminder,
+    onAnswer: suspend (ReminderAnswer, Reminder) -> Boolean,
+    onAnswered: (String) -> Unit,
+    isLatest: Boolean,
+    clock: HisClock,
+) {
     var sending by remember(reminder.id, reminder.revision, reminder.ring) { mutableStateOf(false) }
     var hasFailed by remember(reminder.id, reminder.revision, reminder.ring) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -132,8 +144,8 @@ private fun ReminderRow(reminder: Reminder, app: App, isLatest: Boolean, clock: 
         sending = true
         hasFailed = false
         scope.launch {
-            val saved = app.thread.answerReminder(answer, reminder)
-            if (saved && answer.answer != Word.UNDO) app.store.told.answered(reminder.id)
+            val saved = onAnswer(answer, reminder)
+            if (saved && answer.answer != Word.UNDO) onAnswered(reminder.id)
             sending = false
             hasFailed = !saved
         }

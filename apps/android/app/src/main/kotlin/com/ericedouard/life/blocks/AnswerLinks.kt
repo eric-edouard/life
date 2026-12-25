@@ -77,7 +77,9 @@ internal fun AnswerWords(app: App, markdown: String) = WithInPlaceLinks(app, mar
 @Composable
 fun SealedVisualBlock(app: App, visual: LifeBlock.Visual) = WithInPlaceLinks(app, visual.html) { openHere ->
     SealedVisualView(
-        visual = visual,
+        html = visual.html,
+        expectedDigest = visual.digest,
+        allowedRefs = visual.refs,
         proxy = app.store.sealedProxy,
         heights = app.store.visualHeights,
         onOpenRef = { bareRef -> openHere("life:$bareRef") },

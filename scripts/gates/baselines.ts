@@ -35,6 +35,7 @@ export { issueStateReader } from "./exemptions";
 const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   "scripts/gates/android-layers.test.ts": [
     "CONNECTOR_FEATURE_EXCEPTIONS",
+    "ROOT_IMPORT_CAPS",
     "UI_FORBIDDEN_EXCEPTIONS",
   ],
   "scripts/gates/design-system.test.ts": [

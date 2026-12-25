@@ -41,7 +41,7 @@
   "connector": ["maclink"],
   "dictation": ["connector", "ui", "voice"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
-  "files": ["answers", "connector", "settings", "shell", "toasts", "ui"],
+  "files": ["answers", "connector", "shell", "toasts", "ui"],
   "health": ["maclink", "onboarding", "ui"],
   "heylife": ["connector", "ui"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
@@ -109,7 +109,6 @@
     "maclink",
     "onboarding",
     "pairing",
-    "push",
     "settings",
     "shell",
     "ui",
@@ -175,7 +174,7 @@
     "watch"
   ],
   "screen": ["connector", "settings", "shell", "signin", "toasts", "ui"],
-  "sealedpage": ["blocks", "connector", "shell", "ui"],
+  "sealedpage": ["connector", "shell", "ui"],
   "settings": [
     "answers",
     "cards",

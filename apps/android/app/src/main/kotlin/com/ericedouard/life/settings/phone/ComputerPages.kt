@@ -57,12 +57,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import kotlin.math.roundToInt
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connection.ConnectionRows
+import com.ericedouard.life.connection.checkConnection
+import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.sleepHost
 import com.ericedouard.life.pairing.Half
@@ -630,13 +633,31 @@ internal fun SetupRows(app: App, view: SettingsView) {
  * there whether Life answers or not. */
 @Composable
 internal fun ConnectionContent(app: App) {
+    val context = LocalContext.current
     val model = app.store.settingsModel
+    val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
     WhileInFront { model.refresh() }
     PageFrame(app, "Connection", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
         SettingsColumn(padding) {
             Said("How this phone reaches Life", isLarge = true)
             RemindAgain(app, "When it can’t be reached", SettingsAlert.OutOfReach.id, SettingsAlert.Offline.id, SettingsAlert.NOT_LET_IN)
-            Half.entries.forEach { ConnectionRows(app, it) }
+            Half.entries.forEach { half ->
+                ConnectionRows(
+                    half = half,
+                    pairingStore = app.store.pairing,
+                    thread = app.thread,
+                    network = app.store.network,
+                    answers = app.store.answers,
+                    settingsModel = model,
+                    pendantQueued = pendant.queued,
+                    isPendantSyncing = pendant.syncing,
+                    pendantUploadError = pendant.uploadError,
+                    onCheckConnection = { target ->
+                        checkConnection(target, app.store::api, { app.store.pairing.pairing }, AppMacLink.of(context), { app.store.network.isThere })
+                    },
+                    onRefreshSettings = app::refreshSettings,
+                )
+            }
             SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
             model.view?.let { ConnectionSettings(app, it) }
         }

@@ -125,7 +125,7 @@ private fun Choices(app: App) {
             Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) { app.store.scope.launch { updates.choose(action, status) } }
         }
     }
-    if (app.hasNewVersion) Box(Modifier.inset.padding(vertical = 8.dp)) { NewVersion(app) }
+    if (app.hasNewVersion) Box(Modifier.inset.padding(vertical = 8.dp)) { NewVersion(app.laterVersion.offered, updates.isPhonesTurn) }
     when {
         updates.isUnderWay -> {}
         updates.hasFailed -> {

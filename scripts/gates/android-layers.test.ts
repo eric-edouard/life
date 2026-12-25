@@ -7,11 +7,12 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import declared from "./android-folder-references.json" with { type: "json" };
 
 // The Android app is one Gradle module, so Kotlin lets any package under `com.ericedouard.life` import any other.
-// Three locks:
+// Four locks:
 // 1. `connector/` imports no feature packages (only `connector`, `maclink`, root symbols, or std/third-party libs).
 // 2. `ui/` imports no feature, shell, or connector packages (only `ui`, root symbols, or std/third-party libs).
 // 3. Cross-package edges are declared in `android-folder-references.json` so new coupling is visible in the diff and
 //    removed edges are deleted.
+// 4. Non-root subpackages may not grow back-imports of root `App` or `Store` beyond `ROOT_IMPORT_CAPS`.
 const APP = "apps/android/app/src/main/kotlin/com/ericedouard/life/";
 const CONNECTOR = "connector";
 const CONNECTOR_ALLOWED = new Set([CONNECTOR, "maclink"]);
@@ -23,8 +24,16 @@ const UI_ALLOWED = new Set([UI]);
 const CONNECTOR_FEATURE_EXCEPTIONS: Record<string, string[]> = {};
 const UI_FORBIDDEN_EXCEPTIONS: Record<string, string[]> = {};
 
+// Shrinking cap (registered in `scripts/gates/baselines.ts`) on non-root `.kt` files referencing root `App` or `Store`.
+const ROOT_IMPORT_CAPS = {
+  appFiles: 83,
+  storeFiles: 21,
+};
+
 const PACKAGE_LINE = /^\s*package\s+[^\n]*$/gmu;
 const LIFE_SUBPACKAGE = /\bcom\.ericedouard\.life\.([a-z][a-z0-9_]*)\./gu;
+const ROOT_APP_REF = /\bcom\.ericedouard\.life\.App\b/u;
+const ROOT_STORE_REF = /\bcom\.ericedouard\.life\.Store\b/u;
 
 const relOf = (file: string) =>
   file.startsWith(APP) ? file.slice(APP.length) : file;
@@ -213,14 +222,35 @@ function foldersNamedOf(references: Reference[]): Record<string, string[]> {
   );
 }
 
-const references = referencesOf(
-  Object.fromEntries(
-    repoFiles(LIFE_CODE_DIR, [APP], [".kt"]).map((file) => [
-      file,
-      readFileSync(`${LIFE_CODE_DIR}/${file}`, "utf8"),
-    ])
-  )
+/** Non-root `.kt` files referencing root `App` or `Store` (via import or FQN). Pure. */
+function rootImportCountsOf(sources: Record<string, string>): {
+  appFiles: number;
+  storeFiles: number;
+} {
+  let appFiles = 0;
+  let storeFiles = 0;
+  for (const [file, text] of Object.entries(sources)) {
+    if (!relOf(file).includes("/")) {
+      continue;
+    }
+    const cleaned = kotlinCodeOf(text).replace(PACKAGE_LINE, "");
+    if (ROOT_APP_REF.test(cleaned)) {
+      appFiles += 1;
+    }
+    if (ROOT_STORE_REF.test(cleaned)) {
+      storeFiles += 1;
+    }
+  }
+  return { appFiles, storeFiles };
+}
+
+const sources = Object.fromEntries(
+  repoFiles(LIFE_CODE_DIR, [APP], [".kt"]).map((file) => [
+    file,
+    readFileSync(`${LIFE_CODE_DIR}/${file}`, "utf8"),
+  ])
 );
+const references = referencesOf(sources);
 
 test("android-connector-imports-no-feature: connector/ only imports connector, maclink, or std/third-party libs", () => {
   const actual = connectorFeatureImportsOf(references);
@@ -244,6 +274,14 @@ test("android-folder-references: cross-package references match scripts/gates/an
     actual,
     "Android cross-package references changed. Remove accidental new coupling, or if intentional declare it in scripts/gates/android-folder-references.json (and delete removed edges)."
   ).toEqual(declared);
+});
+
+test("android-root-imports: subpackage back-imports of root App and Store stay within ROOT_IMPORT_CAPS", () => {
+  const actual = rootImportCountsOf(sources);
+  expect(
+    actual,
+    "Subpackage back-imports of root `App`/`Store` changed. Pass narrow stores/callbacks instead of `App`/`Store`, or tighten ROOT_IMPORT_CAPS in scripts/gates/android-layers.test.ts if you reduced them."
+  ).toEqual(ROOT_IMPORT_CAPS);
 });
 
 test("a made-up wrong Android package reference is caught, and comments/strings/char literals/root symbols are handled", () => {
@@ -299,4 +337,37 @@ test("a made-up wrong Android package reference is caught, and comments/strings/
     thread: ["connector"],
     ui: ["connector"],
   });
+});
+
+test("root App and Store back-imports are detected in subpackages while comments, strings, and root files are ignored", () => {
+  const counts = rootImportCountsOf({
+    "App.kt": "package com.ericedouard.life\nclass App",
+    "MainActivity.kt": [
+      "package com.ericedouard.life",
+      "val s = com.ericedouard.life.Store.of(this)",
+      "val a: com.ericedouard.life.App? = null",
+    ].join("\n"),
+    "thread/ImportsApp.kt": [
+      "package com.ericedouard.life.thread",
+      "import com.ericedouard.life.App",
+    ].join("\n"),
+    "pendant/UsesStoreFqn.kt": [
+      "package com.ericedouard.life.pendant",
+      "val s = com.ericedouard.life.Store.of(ctx)",
+    ].join("\n"),
+    "settings/UsesBothInTemplate.kt": [
+      "package com.ericedouard.life.settings",
+      "import com.ericedouard.life.App",
+      ['val x = "$', '{com.ericedouard.life.Store.of(ctx)}"'].join(""),
+    ].join("\n"),
+    "ui/CommentsAndStringsOnly.kt": [
+      "package com.ericedouard.life.ui",
+      "// import com.ericedouard.life.App",
+      "/* com.ericedouard.life.Store.of(ctx) */",
+      'val a = "com.ericedouard.life.App"',
+      'val b = """com.ericedouard.life.Store"""',
+      "val c = '\"'",
+    ].join("\n"),
+  });
+  expect(counts).toEqual({ appFiles: 2, storeFiles: 2 });
 });

@@ -30,7 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ericedouard.life.App
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.readReporting
 import com.ericedouard.life.settings.setReporting
@@ -124,7 +124,7 @@ fun DayWait(words: String) {
  */
 @Composable
 fun DayFinale(
-    app: App,
+    api: () -> LifeAPI?,
     walk: SetupWalk,
     hasPlayed: Boolean,
     onPlayed: () -> Unit,
@@ -194,7 +194,7 @@ fun DayFinale(
                 }
                 Pill("Open Life", primary = false, Modifier.fillMaxWidth(), onClick = onFinish)
             }
-            ReportingLine(app)
+            ReportingLine(api)
         },
     )
 }
@@ -230,7 +230,7 @@ private fun NoAnswerFromComputer(onReread: suspend () -> Unit, onFinishLater: ()
 
 /** Life's two developer reports as one switch, matching `SetupScreen`'s existing contract. */
 @Composable
-private fun ReportingLine(app: App) {
+private fun ReportingLine(api: () -> LifeAPI?) {
     val brand = Brand.current
     val scope = rememberCoroutineScope()
     var isOn by remember { mutableStateOf<Boolean?>(null) }
@@ -241,7 +241,7 @@ private fun ReportingLine(app: App) {
     LaunchedEffect(attempt) {
         problem = null
         try {
-            isOn = app.store.api()?.readReporting()
+            isOn = api()?.readReporting()
         } catch (e: LifeError) {
             problem = e.reason
         }
@@ -255,7 +255,7 @@ private fun ReportingLine(app: App) {
                 isSaving = true
                 problem = null
                 scope.launch {
-                    app.store.api()?.setReporting(wanted)?.let {
+                    api()?.setReporting(wanted)?.let {
                         isOn = it.isOn
                         problem = it.problem
                     }

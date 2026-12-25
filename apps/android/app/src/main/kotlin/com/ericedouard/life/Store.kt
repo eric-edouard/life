@@ -12,6 +12,7 @@ import com.ericedouard.life.cards.CardTaps
 import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.cards.SystemCardNotices
+import com.ericedouard.life.cards.readAppointment
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.WebAddressProver
@@ -73,19 +74,18 @@ import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.push.AndroidLiveNotificationSink
 import com.ericedouard.life.push.FirebaseToken
 import com.ericedouard.life.push.LiveNotificationController
+import com.ericedouard.life.push.LiveNotificationSnapshot
 import com.ericedouard.life.push.NewsWorker
 import com.ericedouard.life.push.PrefsLiveDismissedStore
 import com.ericedouard.life.push.NotificationWordingStore
+import com.ericedouard.life.push.Push
 import com.ericedouard.life.push.PushToken
 import com.ericedouard.life.push.PushTokenWorker
 import com.ericedouard.life.push.PushWake
 import com.ericedouard.life.push.SystemStandIns
 import com.ericedouard.life.push.hasPlayServices
-import com.ericedouard.life.push.tellNews
 import com.ericedouard.life.settings.privacy.PairedApps
 import com.ericedouard.life.settings.networks.ChatFiltersModel
-import com.ericedouard.life.push.tellPushedAppointment
-import com.ericedouard.life.push.tellPushedEntry
 import com.ericedouard.life.sealedpage.AndroidProxyBackend
 import com.ericedouard.life.sealedpage.SealedProxy
 import com.ericedouard.life.sealedpage.VisualHeightStore
@@ -133,6 +133,7 @@ import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.ReplyStore
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ThreadActions
+import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.thread.SystemRingAlarmScheduler
 import com.ericedouard.life.thread.Told
 import com.ericedouard.life.thread.ToldStore
@@ -751,6 +752,38 @@ class Store(private val context: Context) {
             readPush = { push -> api()?.let { tellPushedEntry(it, push) } == true },
             readAppointment = { push -> api()?.let { tellPushedAppointment(it, push) } == true },
         )
+    }
+
+    /** Reads his thread and notifies what he was not told yet, whoever asks: a push, its later try, or the pendant's service every few minutes. */
+    suspend fun tellNews(api: LifeAPI): Result<ThreadPage> {
+        val asked = System.currentTimeMillis()
+        return attempt { api.readLifeConversation() }.onSuccess { page ->
+            if (pairing.load()?.pairingId != api.pairingId) return@onSuccess
+            attempt { told.notify(api.pairingId, page) }
+            attempt { cardsTold.notify(api.pairingId, page) }
+            liveNotifications.syncEntries(api.pairingId, page.entries, asked)
+            // What this read did not hold is over. One posted since may be about something newer.
+            standIns.take { it.kind.isRead && it.postedAt < asked }
+        }
+    }
+
+    /** Reads one pushed thread exchange (`#5207` `told_now`, `#5494` failure titles) and notifies it directly. */
+    suspend fun tellPushedEntry(api: LifeAPI, push: Push): Boolean {
+        val pushId = push.pushId ?: return false
+        val page = attempt { api.readLifeConversation(pushId = pushId) }.getOrNull() ?: return false
+        if (pairing.load()?.pairingId != api.pairingId || page.entries.isEmpty()) return false
+        val matched = page.matchedEntryId?.let { id -> page.entries.firstOrNull { it.id == id } } ?: page.entries.last()
+        liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched, System.currentTimeMillis()))
+        return attempt { told.notifyPush(api.pairingId, push.kind.wire, page) }.getOrDefault(false)
+    }
+
+    /** Reads a pushed calendar appointment (C114) and posts its rich notification with Calendar & Remove actions. */
+    suspend fun tellPushedAppointment(api: LifeAPI, push: Push): Boolean {
+        val pushId = push.pushId ?: return false
+        val appointment = attempt { api.readAppointment(pushId = pushId) }.getOrNull() ?: return false
+        if (pairing.load()?.pairingId != api.pairingId) return false
+        standIns.postAppointment(push, appointment)
+        return true
     }
 
     /** Stop on a running ask (C113) and Remove on an added appointment (C114). */

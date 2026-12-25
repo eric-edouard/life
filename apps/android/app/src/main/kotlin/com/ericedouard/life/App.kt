@@ -497,6 +497,8 @@ class App(application: Application) : AndroidViewModel(application) {
     }.resetWith { forget() }
     val laterVersion = LaterVersion(installedVersion(application), store::api).resetWith { forget() }
     val hostUpdates = store.hostUpdates { laterVersion.offered }.resetWith { forget() }
+    /** Whether the phone update panel shows: a computer that goes first is updated first (`HostUpdates.Next`). */
+    val hasNewVersion: Boolean get() = laterVersion.offered != null && hostUpdates.isPhonesTurn
 
     /** The entry a link asked for: the thread shows it once it holds it. */
     var entryToShow by mutableStateOf<EntryToShow?>(null)

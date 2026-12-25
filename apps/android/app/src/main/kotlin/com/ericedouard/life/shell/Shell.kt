@@ -124,9 +124,14 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                 )
             }
         }
-        News(app)
+        News(app.thread, app.pages, app.toasts)
         SettingsQuestion(app)
-        PhoneNotes(app)
+        PhoneNotes(
+            pairingStore = app.store.pairing,
+            topPage = app.pages.top,
+            thread = app.thread,
+            isAtRest = { app.pages.isThreadInFront && !app.setup.isShowing && app.entryToShow == null && app.thread.isAtRest && app.draft("").text.isEmpty() },
+        )
     }
 }
 

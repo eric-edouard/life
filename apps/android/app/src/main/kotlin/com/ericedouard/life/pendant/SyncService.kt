@@ -16,7 +16,6 @@ import com.ericedouard.life.Store
 import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.location.LocationRecorder
 import com.ericedouard.life.location.mayLocate
-import com.ericedouard.life.push.tellNews
 import com.ericedouard.life.settings.phone.HeartbeatSchedule
 import java.io.IOException
 import kotlinx.coroutines.CancellationException

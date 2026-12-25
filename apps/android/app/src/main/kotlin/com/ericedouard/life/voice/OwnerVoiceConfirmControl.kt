@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -43,23 +42,24 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun OwnerVoiceConfirmControl(
     clip: VoiceClip,
-    app: App,
+    playback: PlaybackStore,
+    currentVoicePairingId: () -> String?,
+    ownerVoiceFor: (String) -> OwnerVoiceAPI?,
     voicePairingId: String?,
     modifier: Modifier = Modifier,
     actionLabel: String = OwnerVoiceRecovery.ACTION_LABEL,
     onConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit = {},
 ) {
     val originVoicePairing = voicePairingId ?: return
-    if (app.store.currentVoicePairingId() != originVoicePairing) return
+    if (currentVoicePairingId() != originVoicePairing) return
     val brand = Brand.current
     val scope = rememberCoroutineScope()
-    val playback = app.store.playback
     val playbackId = "owner-voice:$originVoicePairing:${clip.id}"
     var state by remember(originVoicePairing, clip.id) { mutableStateOf(OwnerVoiceRecovery.ConfirmState.Ready) }
 
     LaunchedEffect(state, originVoicePairing, clip.id) {
         if (state != OwnerVoiceRecovery.ConfirmState.Listening) return@LaunchedEffect
-        val api = app.store.ownerVoiceFor(originVoicePairing) ?: run {
+        val api = ownerVoiceFor(originVoicePairing) ?: run {
             state = OwnerVoiceRecovery.ConfirmState.Hidden
             onConfirmFinished(OwnerVoiceRecovery.ConfirmState.Hidden)
             return@LaunchedEffect
@@ -71,7 +71,7 @@ internal fun OwnerVoiceConfirmControl(
         } catch (_: Throwable) {
             return@LaunchedEffect
         }
-        if (app.store.currentVoicePairingId() != originVoicePairing) {
+        if (currentVoicePairingId() != originVoicePairing) {
             playback.stopIf(playbackId)
             state = OwnerVoiceRecovery.ConfirmState.Hidden
             onConfirmFinished(OwnerVoiceRecovery.ConfirmState.Hidden)
@@ -108,7 +108,7 @@ internal fun OwnerVoiceConfirmControl(
                     ) {
                         if (isConfirming) return@Pill
                         playback.stopIf(playbackId)
-                        if (app.store.currentVoicePairingId() != originVoicePairing || app.store.ownerVoiceFor(originVoicePairing) == null) {
+                        if (currentVoicePairingId() != originVoicePairing || ownerVoiceFor(originVoicePairing) == null) {
                             state = OwnerVoiceRecovery.ConfirmState.Hidden
                             onConfirmFinished(OwnerVoiceRecovery.ConfirmState.Hidden)
                             return@Pill
@@ -116,13 +116,13 @@ internal fun OwnerVoiceConfirmControl(
                         state = OwnerVoiceRecovery.ConfirmState.Confirming
                         scope.launch {
                             val outcome = OwnerVoiceRecovery.confirmWithSingleRetry(
-                                stillValid = { app.store.currentVoicePairingId() == originVoicePairing },
+                                stillValid = { currentVoicePairingId() == originVoicePairing },
                             ) {
-                                val api = app.store.ownerVoiceFor(originVoicePairing)
+                                val api = ownerVoiceFor(originVoicePairing)
                                     ?: throw CancellationException("Voice pairing changed")
                                 api.confirm(clip)
                             }
-                            if (app.store.currentVoicePairingId() != originVoicePairing) return@launch
+                            if (currentVoicePairingId() != originVoicePairing) return@launch
                             state = outcome
                             onConfirmFinished(outcome)
                         }

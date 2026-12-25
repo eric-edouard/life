@@ -59,6 +59,7 @@ import com.ericedouard.life.dictation.DictationStatusBar
 import com.ericedouard.life.dictation.applyLandedText
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.files.AttachKey
+import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
@@ -493,7 +494,12 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (canAttach) AttachKey(app, fileSubject)
+            if (canAttach) AttachKey(
+                subject = fileSubject,
+                canCaptureScreen = app.store.settingsModel.view?.setting("phone.composerScreenCapture")?.value?.isOn == true,
+                onAttach = app::attach,
+                onToast = app.toasts::say,
+            )
             Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 if (slot.text.isEmpty()) {
                     BasicText("Message", style = body(brand.muted))

@@ -42,6 +42,7 @@ import com.ericedouard.life.ui.title
 import com.ericedouard.life.unlock.UnlockPage
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.update.UpdateRow
+import com.ericedouard.life.update.updateWords
 import kotlinx.coroutines.awaitCancellation
 import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.agents.AgentsModel
@@ -123,7 +124,16 @@ private fun Home(app: App) {
                 }
             }
             // Under what needs him, which leads: an update stopped nothing that worked, so it is no `SettingsAlert`.
-            Box(Modifier.inset) { UpdateRow(app) }
+            Box(Modifier.inset) {
+                UpdateRow(
+                    updates = app.hostUpdates,
+                    hasNewVersion = app.hasNewVersion,
+                    offeredVersion = app.laterVersion.offered,
+                    headline = updateWords(app).headline,
+                    appScope = app.store.scope,
+                    onOpenUpdates = { app.pages.open(SettingsPathPage(SettingsPath.Updates)) },
+                )
+            }
             // The rest of what is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
             Column(Modifier.inset, Arrangement.spacedBy(8.dp)) {
                 broken.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }

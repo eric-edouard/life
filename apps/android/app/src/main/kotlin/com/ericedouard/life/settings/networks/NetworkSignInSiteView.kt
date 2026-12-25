@@ -34,8 +34,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.ericedouard.life.App
 import com.ericedouard.life.ui.SecureWindow
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -54,7 +54,8 @@ import java.util.UUID
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun NetworkSignInSiteView(
-    app: App,
+    gate: SiteSignInGate,
+    appScope: CoroutineScope,
     name: String,
     site: SignInStep.Site,
     isOutOfReach: Boolean,
@@ -64,7 +65,6 @@ internal fun NetworkSignInSiteView(
 ) {
     val activity = LocalActivity.current
     val outOfReach by rememberUpdatedState(isOutOfReach)
-    val gate = app.store.siteSignInGate
     val session = remember(site) { Any() }
     val slot = remember(site) { "__life_s_${UUID.randomUUID().toString().replace("-", "")}" }
     val catcher = remember(site) { SiteSignInCatch() }
@@ -109,7 +109,7 @@ internal fun NetworkSignInSiteView(
             destroySiteWebView(holder.view)
             holder.view = null
             // App-level scope ensures profile erase + SealedProxy.resumeAfterSiteSignIn finish even after navigating away.
-            app.store.scope.launch { gate.release(session) }
+            appScope.launch { gate.release(session) }
         }
     }
 
