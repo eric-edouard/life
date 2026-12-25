@@ -333,6 +333,18 @@ public struct MarkdownView: View {
         ContextMarkdown.blocks(text)
     }
 
+    /// Pre-parses upcoming off-screen markdown strings off the main actor so scrolling up hits `blockCache` on frame 1.
+    public static func prewarm(_ texts: [String]) async {
+        let missing = texts.filter { !$0.isEmpty && blockCache.object(forKey: $0 as NSString) == nil }
+        guard !missing.isEmpty else { return }
+        for source in missing {
+            guard !Task.isCancelled else { return }
+            let blocks = await parse(source)
+            guard !Task.isCancelled else { return }
+            blockCache.setObject(CachedBlocks(blocks), forKey: source as NSString)
+        }
+    }
+
     @concurrent nonisolated private static func parseStreaming(_ text: String) async -> [ContextBlock] {
         ContextMarkdown.streamingBlocks(text)
     }

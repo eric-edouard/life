@@ -116,15 +116,44 @@ extension AnswerPart {
         }
     }
 
-    /// An answer's words as he reads them; a visual gives its text.
+    private static let plainTextCache: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 400
+        return cache
+    }()
+
+    /// An answer's words as he reads them; a visual gives its text. Cached per markdown passage to avoid repeated
+    /// synchronous parsing on the main thread.
     static func plainText(of parts: [AnswerPart]) -> String {
         parts.compactMap { part -> String? in
             switch part {
-            case .markdown(let text): ContextMarkdown.plainText(text)
-            case .block(.visual(let visual)): ContextMarkdown.plainText(visual.fallback)
+            case .markdown(let text): cachedPlainText(text)
+            case .block(.visual(let visual)): cachedPlainText(visual.fallback)
             case .block: nil
             }
         }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
+    private static func cachedPlainText(_ text: String) -> String {
+        guard !text.isEmpty else { return "" }
+        let key = text as NSString
+        if let hit = plainTextCache.object(forKey: key) { return hit as String }
+        let plain = ContextMarkdown.plainText(text)
+        plainTextCache.setObject(plain as NSString, forKey: key)
+        return plain
+    }
+}
+
+/// Defers `AnswerPart.plainText(of:)` until the user actually taps Share, keeping `WordsActions.body` free of
+/// synchronous Markdown parsing while scrolling through history.
+private struct ShareableAnswer: Transferable, Sendable {
+    let parts: [AnswerPart]
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .plainText) { item in
+            let text = await MainActor.run { AnswerPart.plainText(of: item.parts) }
+            return Data(text.utf8)
+        }
     }
 }
 
@@ -135,19 +164,21 @@ private struct WordsActions: View {
     @Environment(\.fillAsk) private var fillAsk
 
     var body: some View {
-        let words = parts.contains(where: \.hasWords) ? AnswerPart.plainText(of: parts) : nil
+        let hasWords = parts.contains(where: \.hasWords)
         ActionRow(
             what: "answer",
-            copy: words.map { words in
-                {
-                    UIPasteboard.general.string = words
+            copy: hasWords
+                ? {
+                    UIPasteboard.general.string = AnswerPart.plainText(of: parts)
                     return true
                 }
-            },
+                : nil,
             // Life knows an answer by its entry: one it has not numbered yet can't be named.
             reply: fillAsk.flatMap { fillAsk in entry.entry == nil ? nil : { await fillAsk.reply(entry, nil) } }
         ) { label in
-            if let words { ShareLink(item: words) { label } }
+            if hasWords {
+                ShareLink(item: ShareableAnswer(parts: parts), preview: SharePreview("Answer")) { label }
+            }
         }
     }
 }
