@@ -20,6 +20,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.privacy.DataSource
+import com.ericedouard.life.settings.privacy.PairedApps
+import com.ericedouard.life.settings.privacy.SourceUse
+import com.ericedouard.life.settings.privacy.choose
+import com.ericedouard.life.settings.privacy.connectedAppsLine
+import com.ericedouard.life.settings.privacy.kindOf
 
 /** His data sources and paired apps, by the iPhone's cases (`PrivacyFactsTests.swift`), and what each tap sends to a made-up Life. */
 class PrivacyPagesTest {

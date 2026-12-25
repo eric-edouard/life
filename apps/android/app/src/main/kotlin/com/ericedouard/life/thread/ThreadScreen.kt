@@ -89,8 +89,13 @@ import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.settings.AgentWorkPage
+import com.ericedouard.life.settings.AgentWorkPill
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceRecovery
+import com.ericedouard.life.voice.VoicesPage
+import com.ericedouard.life.voice.VoicesRow
+import com.ericedouard.life.voice.openVoiceRefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -127,8 +132,10 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     var scroll by rememberSaveable(stateSaver = SCROLL_SAVER) { mutableStateOf(ThreadScrollState()) }
     val gutter = design[DesignBasic.Gutter].dp
     val turnGap = design[DesignBasic.TurnGap].dp
-    val openPeople = openPeopleRefs(lines.mapNotNull { (it as? Line.Card)?.card })
-    val hasPeopleRow = openPeople.size >= 2
+    val threadCards = lines.mapNotNull { (it as? Line.Card)?.card }
+    val openPeople = openPeopleRefs(threadCards)
+    val openVoices = openVoiceRefs(threadCards)
+    val hasPeopleRow = openPeople.size >= 2 || openVoices.isNotEmpty()
     val headerOffset = threadHeaderOffset(hasPeopleRow)
     // Header rows before `lines[0]`: day mark, plus optional `PeopleRow`.
     val last by rememberUpdatedState(threadBottomIndex(lines.size, hasPeopleRow))
@@ -172,7 +179,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         snapshotFlow { model.jump }.filterNotNull().collectLatest { jump ->
             model.went(jump)
             val currentLines = model.timeline.lines
-            val currentHasPeopleRow = openPeopleRefs(currentLines.mapNotNull { (it as? Line.Card)?.card }).size >= 2
+            val currentCards = currentLines.mapNotNull { (it as? Line.Card)?.card }
+            val currentHasPeopleRow = openPeopleRefs(currentCards).size >= 2 || openVoiceRefs(currentCards).isNotEmpty()
             val index = when (val to = jump.target) {
                 Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
                 is Jump.Target.Pin -> {
@@ -233,6 +241,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
+    LaunchedEffect(app.thread.pagesRead) { app.store.agents.refreshWork() }
+    val agentWork = app.store.agents.work
     Box(
         Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
             // A tap beside the rows puts the keyboard away.
@@ -253,8 +263,16 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             item(key = "top") { lines.first().day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) } }
             if (hasPeopleRow) {
                 item(key = "people-walk") {
-                    Box(Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth().padding(bottom = turnGap)) {
-                        PeopleRow(openPeople, openPeople) { refs -> app.pages.open(PeopleWalkPage(refs)) }
+                    Column(
+                        Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth().padding(bottom = turnGap),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (openVoices.isNotEmpty()) {
+                            VoicesRow(openVoices.size) { app.pages.open(VoicesPage()) }
+                        }
+                        if (openPeople.size >= 2) {
+                            PeopleRow(openPeople, openPeople) { refs -> app.pages.open(PeopleWalkPage(refs)) }
+                        }
                     }
                 }
             }
@@ -341,6 +359,13 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
         AnswerNews(model, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
+        if (agentWork != null && agentWork.running.isNotEmpty()) {
+            AgentWorkPill(
+                agentWork,
+                onOpen = { app.pages.open(AgentWorkPage) },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
+            )
+        }
         ToBottom(list, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp)) { model.go(Jump.Target.Bottom) }
     }
 }

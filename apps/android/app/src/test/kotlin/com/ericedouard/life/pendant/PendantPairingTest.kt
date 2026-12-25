@@ -3,7 +3,7 @@ package com.ericedouard.life.pendant
 import com.ericedouard.life.pendant.PendantLight.Colour
 import com.ericedouard.life.pendant.PendantPairing.Failed
 import com.ericedouard.life.pendant.PendantPairing.Reason
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

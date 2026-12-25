@@ -40,7 +40,7 @@ import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
-import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.settings.SettingsOpening
@@ -181,6 +181,8 @@ data class CardPage(val ref: String) : Page {
                             onSignInNetwork = { net ->
                                 app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                             },
+                            draftEdits = app.draftEdits,
+                            onCommitEdit = { app.commitDraftEdit() },
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(

@@ -5,15 +5,11 @@ import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.wireJson
-import com.ericedouard.life.connector.AskResult
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.MainSessionAct
-import com.ericedouard.life.connector.MainSessionLine
-import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.settings.InstructionsView
 import java.io.File
 import java.time.Instant

@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -26,6 +27,7 @@ import {
 import {
   copyInstagramExport,
   INSTAGRAM_HELD_PAGE,
+  portalsOf,
   readHeld,
 } from "./instagram-export-copy";
 
@@ -448,4 +450,39 @@ describe("capture-export-compatibility", () => {
     expect(copy).toThrow();
     expect(await readdir(archive)).toStrictEqual([]);
   });
+});
+
+test("portalsOf keys numeric and string metadata igid values as strings", () => {
+  const bridges = mkdtempSync(join(tmpdir(), "portals-igid-"));
+  try {
+    const dir = join(bridges, "instagram");
+    mkdirSync(dir, { recursive: true });
+    const db = new Database(join(dir, "instagram.db"));
+    db.run(
+      "create table portal (mxid text, other_user_id text, metadata text)"
+    );
+    db.run(
+      "insert into portal (mxid, other_user_id, metadata) values (?, ?, ?), (?, ?, ?)",
+      [
+        "!num:life.local",
+        "ig-num",
+        JSON.stringify({ igid: 10_002 }),
+        "!str:life.local",
+        "ig-str",
+        JSON.stringify({ igid: "20003" }),
+      ]
+    );
+    db.close();
+    const portals = portalsOf("instagram", bridges);
+    expect(portals.get("10002")).toEqual({
+      other: "ig-num",
+      room: "!num:life.local",
+    });
+    expect(portals.get("20003")).toEqual({
+      other: "ig-str",
+      room: "!str:life.local",
+    });
+  } finally {
+    rmSync(bridges, { force: true, recursive: true });
+  }
 });

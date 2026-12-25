@@ -26,6 +26,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.ai.SpendingModel
 
 /** One tap to another AI account and back, and the months read beside it, end to end against a made-up Life. */
 class SettingSwitchTest {

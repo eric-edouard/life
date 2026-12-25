@@ -6,6 +6,12 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.sealedpage.SealedProxy
+import com.ericedouard.life.settings.networks.NetworkSignIn
+import com.ericedouard.life.settings.networks.SignInStep
+import com.ericedouard.life.settings.networks.SiteSignInCatch
+import com.ericedouard.life.settings.networks.SiteSignInGate
+import com.ericedouard.life.settings.networks.SiteSignInPolicy
+import com.ericedouard.life.settings.networks.SiteSignInProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
@@ -304,6 +310,46 @@ class SiteSignInTest {
         assertEquals(SealedProxy.State.Armed, proxy.state.value)
     }
 
+    @Test fun cancellingAcquireWhileClearProxySuspendsStillResumesSealedProxy() = runBlocking {
+        val marker = File(temp.newFolder("gate-clear-cancel"), SiteSignInProfile.MARKER_FILE)
+        var holdClearProxy = true
+        var clearResumed = false
+        var eraseCount = 0
+
+        val proxyBackend = object : SealedProxy.Backend {
+            override fun isSupported() = true
+            override fun setDeadProxy(onDone: () -> Unit) = onDone()
+            override fun clearProxy(onDone: () -> Unit) {
+                if (!holdClearProxy) {
+                    clearResumed = true
+                    onDone()
+                }
+            }
+        }
+        val profileBackend = object : SiteSignInProfile.Backend {
+            override fun isSupported() = true
+            override fun eraseProfile(profileName: String, onDone: () -> Unit) {
+                eraseCount++
+                onDone()
+            }
+        }
+
+        val proxy = SealedProxy(proxyBackend)
+        val profile = SiteSignInProfile(marker, profileBackend, Dispatchers.Unconfined)
+        val gate = SiteSignInGate(proxy, profile)
+        assertTrue(proxy.ensureArmed())
+
+        val job = launch { gate.acquire(Any()) }
+        yield()
+        assertEquals(SealedProxy.State.SuspendedForSignIn, proxy.state.value)
+        holdClearProxy = false
+        job.cancelAndJoin()
+        assertEquals(SealedProxy.State.Idle, proxy.state.value)
+        assertTrue("Expected eraseOnClose() to run on cancellation during clearProxy", eraseCount >= 1)
+        assertFalse(marker.exists())
+        assertFalse("clearProxy callback was never fired before cancel", clearResumed)
+    }
+
     @Test fun networkSignInDecodesRealCookieFixturesSubmitsOnceAndBlocksPairingSwap() = runBlocking {
         // Real wire fixture 1: reconnect_messaging_network_cookies.json (Instagram).
         store.held = life.pair()
@@ -378,9 +424,12 @@ class SiteSignInTest {
             assertEquals("Sign in", alert.button)
             assertEquals(Landing.Page(SettingsPath.ReconnectNetwork(source, app)), alert.landing)
         }
-        val viewSource = File("src/main/kotlin/com/ericedouard/life/settings/NetworkSignInSiteView.kt").readText()
+        val viewSource = File("src/main/kotlin/com/ericedouard/life/settings/networks/NetworkSignInSiteView.kt").readText()
         assertFalse("Site sign-in WebView must never register a JS bridge", viewSource.contains("addJavascriptInterface"))
         assertTrue(viewSource.contains("FLAG_SECURE"))
+        assertTrue(viewSource.contains("WeakHashMap"))
+        assertTrue(viewSource.contains("rememberUpdatedState"))
+        assertTrue(viewSource.contains("addDocumentStartJavaScript"))
         assertTrue(viewSource.contains("safeBrowsingEnabled = false"))
         assertTrue(viewSource.contains("setSupportMultipleWindows(false)"))
         assertTrue(viewSource.contains("onConsoleMessage"))

@@ -54,10 +54,13 @@ import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.settings.AreYouSure
+import com.ericedouard.life.settings.HiddenInLifeTarget
+import com.ericedouard.life.settings.HiddenInLifeToggleRow
+import com.ericedouard.life.settings.HowLifeHandles
+import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -99,6 +102,14 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                 val now = Instant.now()
                 val hasDraft = matter?.requestsForOwner.orEmpty().any { app.thread.page?.card(it.ref)?.draft != null }
                 Head(matter, name, hasDraft, clock, now)
+                if (name != null) {
+                    HiddenInLifeToggleRow(
+                        app = app,
+                        target = HiddenInLifeTarget.Matter(id, name),
+                        isHidden = app.hiddenInLife?.matterIDs?.contains(id) == true,
+                        isEnabled = !isOutOfReach,
+                    )
+                }
                 problem?.let {
                     QuietNote(it)
                     Pill("Try again", primary = false) { attempt++ }
@@ -149,6 +160,8 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
                     visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                    draftEdits = app.draftEdits,
+                    onCommitEdit = { app.commitDraftEdit() },
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
@@ -206,6 +219,13 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         }
         if (matter.unknowns.isNotEmpty()) Section("Open questions") { matter.unknowns.forEach { BasicText("• $it", style = body(brand.muted)) } }
     }
+    HowLifeHandles(
+        app = app,
+        title = "How Life handles this",
+        own = setOf("matter:${matter.id}"),
+        reaching = emptySet(),
+        scope = "matter:${matter.id}",
+    )
 }
 
 @Composable

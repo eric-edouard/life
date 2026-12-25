@@ -11,14 +11,14 @@ import com.ericedouard.life.answers.card
 import com.ericedouard.life.answers.failed
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
-import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.answers.answerRequestForOwner
 import com.ericedouard.life.maclink.MacLinkNotPaired
 import com.ericedouard.life.pendant.Uploader
 import com.ericedouard.life.thread.ThreadModel

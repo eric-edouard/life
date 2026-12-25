@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.connector.LifeError
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.phone.SettingsReminders
 
 private const val FULL_DISK_ACCESS = "permission:full_disk_access"
 

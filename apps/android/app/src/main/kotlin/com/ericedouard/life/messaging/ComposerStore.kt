@@ -4,11 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.NetworkName
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ListedNetwork
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 
 /**
  * Per-chat composer state kept **in memory only** for the current pairing (ported from `ComposerStore.swift`).

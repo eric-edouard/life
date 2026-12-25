@@ -1,17 +1,8 @@
 package com.ericedouard.life.messaging
 
 import androidx.compose.runtime.mutableStateMapOf
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.ReadReceipt
-import com.ericedouard.life.connector.ReadTo
-import com.ericedouard.life.connector.changeChatMarks
-import com.ericedouard.life.connector.changeChatNotify
-import com.ericedouard.life.connector.readReceipt
-import com.ericedouard.life.connector.sourceOf
-import com.ericedouard.life.connector.target
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope

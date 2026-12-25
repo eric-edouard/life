@@ -38,10 +38,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.ChatFileForm
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatOpen
-import com.ericedouard.life.connector.sourceOf
+import com.ericedouard.life.files.ChatFileForm
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.chatColours

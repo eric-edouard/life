@@ -2,14 +2,6 @@ package com.ericedouard.life.thread
 
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.PhoneRing
-import com.ericedouard.life.connector.PhoneRinging
-import com.ericedouard.life.connector.PhoneRings
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ReminderAnswer
-import com.ericedouard.life.connector.ReminderAnswered
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.pairing.PairingStore
 import java.time.Instant
 import java.time.ZoneId

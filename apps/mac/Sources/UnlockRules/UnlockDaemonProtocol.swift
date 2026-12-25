@@ -48,21 +48,39 @@ public enum UnlockDaemonProtocol {
     /// malformed JSON, extra keys, or unknown actions.
     public static func parseRequest(_ line: Data) -> UnlockDaemonAction? {
         guard !line.isEmpty, line.count <= UnlockDaemonConstants.maxLineBytes, !line.contains(0) else { return nil }
-        guard String(data: line, encoding: .utf8) != nil else { return nil }
-        guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-            obj.count == 1,
-            let raw = obj["action"] as? String
-        else { return nil }
-        return UnlockDaemonAction(rawValue: raw)
+        guard let text = String(data: line, encoding: .utf8) else { return nil }
+        for action in [UnlockDaemonAction.reveal, .pressReturn]
+        where matchesJSONTokens(text, ["{", "\"action\"", ":", "\"\(action.rawValue)\"", "}"]) {
+            return action
+        }
+        return nil
     }
 
     /// Returns true iff the reply line is valid JSON with `{"ok":true}`.
     public static func parseReply(_ line: Data) -> Bool {
         guard !line.isEmpty, line.count <= UnlockDaemonConstants.maxLineBytes, !line.contains(0) else { return false }
-        guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-            let ok = obj["ok"] as? Bool
-        else { return false }
-        return ok
+        guard let text = String(data: line, encoding: .utf8) else { return false }
+        return matchesJSONTokens(text, ["{", "\"ok\"", ":", "true", "}"])
+    }
+
+    private static func matchesJSONTokens(_ text: String, _ tokens: [String]) -> Bool {
+        var rest = text.utf8[...]
+        func skipWhitespace() {
+            while let first = rest.first,
+                first == UInt8(ascii: " ") || first == UInt8(ascii: "\t")
+                    || first == UInt8(ascii: "\r") || first == UInt8(ascii: "\n")
+            {
+                rest.removeFirst()
+            }
+        }
+        for token in tokens {
+            skipWhitespace()
+            let bytes = token.utf8
+            guard rest.starts(with: bytes) else { return false }
+            rest.removeFirst(bytes.count)
+        }
+        skipWhitespace()
+        return rest.isEmpty
     }
 
     /// Only the active console user's non-root UID may talk to the daemon (never root, never `"loginwindow"`).

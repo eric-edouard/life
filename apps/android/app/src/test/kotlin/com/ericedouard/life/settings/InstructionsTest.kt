@@ -9,6 +9,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.phone.DayPicture
+import com.ericedouard.life.settings.phone.Yesterday
 
 private fun wire(name: String) = File("../../../fixtures/wire/life/$name.json").readText()
 private val clock = HisClock(ZoneOffset.UTC, is24Hour = true)

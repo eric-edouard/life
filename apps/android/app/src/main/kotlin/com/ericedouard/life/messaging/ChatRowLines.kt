@@ -3,12 +3,6 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.answers.BridgedNetworks
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.wireInstant
-import com.ericedouard.life.connector.ChatOpen
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTarget
-import com.ericedouard.life.connector.ListedNetwork
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.sourceOf
 import com.ericedouard.life.settings.Integration
 import java.time.Instant
 import java.time.format.DateTimeFormatter

@@ -10,6 +10,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.ai.AccountShare
+import com.ericedouard.life.settings.ai.AiAccount
+import com.ericedouard.life.settings.ai.AiMonth
+import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.ai.ModelSpending
+import com.ericedouard.life.settings.ai.Money
+import com.ericedouard.life.settings.ai.UsagePace
+import com.ericedouard.life.settings.ai.isPaidByUse
+import com.ericedouard.life.settings.ai.shares
+import com.ericedouard.life.settings.ai.spendingWords
 
 private val now = Instant.parse("2026-12-21T12:00:00Z")
 private val clock = HisClock(ZoneId.of("Europe/London"), is24Hour = true)

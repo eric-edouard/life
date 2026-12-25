@@ -7,21 +7,40 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.net.Uri
+import android.os.Build
 import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.connector.LifeCredentials
-import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.push.StandIns
 import com.ericedouard.life.shell.ScreenLink
 import java.time.Instant
 
+/** Channel and full-screen routing for reminder notifications (T3b): pure so JVM tests verify every branch. */
+internal object ReminderChannelPolicy {
+    const val ORDINARY_CHANNEL = "reminders"
+    const val ALARM_CHANNEL = "reminder-alarms"
+    const val CATEGORY_ALARM = "alarm"
+    const val CATEGORY_REMINDER = "reminder"
+
+    data class Route(val channel: String, val category: String, val useFullScreenIntent: Boolean)
+
+    fun route(isAlarm: Boolean, canUseFullScreenIntent: Boolean): Route =
+        if (isAlarm) {
+            Route(ALARM_CHANNEL, CATEGORY_ALARM, useFullScreenIntent = canUseFullScreenIntent)
+        } else {
+            Route(ORDINARY_CHANNEL, CATEGORY_REMINDER, useFullScreenIntent = false)
+        }
+}
+
 /** The thread's notifications in Android's shade. A tap opens the thread. Reply opens it with his words sent; a reminder
- * takes Done and Later where it stands; a running ask offers Stop. All require the unlocked phone (3 buttons at most). */
+ * takes Done and Later where it stands; a running ask offers Stop. Real alarms use `ALARM_CHANNEL` (`USAGE_ALARM`) and
+ * optional full-screen intent. All actions require the unlocked phone (3 buttons at most). */
 class SystemThreadNotices(
     private val context: Context,
     private val standIns: StandIns,
@@ -34,13 +53,15 @@ class SystemThreadNotices(
         val credentials = pairing() ?: return
         val pairingId = credentials.pairingId
         val reminder = news.reminder
+        val canFullScreen = if (Build.VERSION.SDK_INT >= 34) manager.canUseFullScreenIntent() else true
+        val policy = reminder?.let { ReminderChannelPolicy.route(news.isAlarm, canFullScreen) }
         val baseWords = if (reminder == null) AnswerPart.plainText(AnswerPart.of(news.text)).ifEmpty { "Life answered." } else news.text
         val template = if (reminder == null) {
             wording?.read(news.kind, credentials.endpoint.origin, credentials.endpoint.clientId)
         } else null
         val title = template?.titleOf(news.title) ?: news.title
         val words = template?.bodyOf(baseWords) ?: baseWords
-        val notification = builder(isReminder = reminder != null)
+        val notification = builder(isReminder = reminder != null, isAlarm = news.isAlarm)
             .setContentTitle(title)
             .setContentText(words)
             .setStyle(Notification.BigTextStyle().bigText(words))
@@ -49,8 +70,13 @@ class SystemThreadNotices(
         // The one way to post on a channel without its sound.
         if (!alerts || isHeard) notification.setGroup(news.tag).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         val actions = mutableListOf<Notification.Action>()
-        if (reminder != null) {
-            notification.setCategory(Notification.CATEGORY_REMINDER)
+        if (reminder != null && policy != null) {
+            notification.setCategory(policy.category)
+            if (policy.useFullScreenIntent && !news.isHiddenRedacted) {
+                val open = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                notification.setFullScreenIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE), true)
+            }
             // It stops mattering then, seen or not.
             reminder.until?.let { notification.setTimeoutAfter(maxOf(1, it.toEpochMilli() - Instant.now().toEpochMilli())) }
             if (!news.isHiddenRedacted) {
@@ -96,10 +122,26 @@ class SystemThreadNotices(
 
     private fun clear(isOne: (String) -> Boolean) = manager.activeNotifications.filter { it.tag?.let(isOne) == true }.forEach { manager.cancel(it.tag, it.id) }
 
-    private fun builder(isReminder: Boolean): Notification.Builder {
-        // A reminder comes at its time: it shows over what he does.
-        val channel = if (isReminder) "reminders".also { manager.createNotificationChannel(NotificationChannel(it, "Reminders", NotificationManager.IMPORTANCE_HIGH)) }
-        else threadChannel(manager)
+    private fun builder(isReminder: Boolean, isAlarm: Boolean = false): Notification.Builder {
+        val channel = when {
+            isReminder && isAlarm -> ReminderChannelPolicy.ALARM_CHANNEL.also { id ->
+                val alarmChannel = NotificationChannel(id, "Alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+                    setBypassDnd(true)
+                    setSound(
+                        android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI,
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                }
+                manager.createNotificationChannel(alarmChannel)
+            }
+            isReminder -> ReminderChannelPolicy.ORDINARY_CHANNEL.also {
+                manager.createNotificationChannel(NotificationChannel(it, "Reminders", NotificationManager.IMPORTANCE_HIGH))
+            }
+            else -> threadChannel(manager)
+        }
         // The thread's own link: it closes what he left open over it. Whatever stands over the app goes too (the scanner).
         val thread = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

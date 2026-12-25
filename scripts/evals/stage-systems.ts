@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import type { Tier } from "@life/server/src/models/model-call";
-import { TIERS } from "@life/server/src/models/model-call";
+import type { Tier } from "@life/server/src/models/contract/model-call";
+import { TIERS } from "@life/server/src/models/contract/model-call";
 import { z } from "zod";
 
 import context from "../../apps/server/src/test-data/agent-prompt-context.json" with { type: "json" };
