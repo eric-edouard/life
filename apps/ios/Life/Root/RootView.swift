@@ -100,6 +100,42 @@ struct RootView: View {
             || (onboarding.record.showsFlow && !onboarding.isPutOff)
     }
 
+    private var activeSurface: String {
+        if showsDedicatedOnboarding {
+            return life.isPaired ? "onboarding" : "pairing"
+        }
+        if let modal = door.modals.last?.what {
+            return Self.surface(of: modal)
+        }
+        let top = door.selectedTab == .life ? door.lifePath.last?.what : door.messagingPath.last?.what
+        if let top { return Self.surface(of: top) }
+        return door.selectedTab == .life ? "ask_life" : "chat_list"
+    }
+
+    private static func surface(of page: OutsideThread) -> String {
+        switch page {
+        case .settings, .settingsPage, .settingInfo, .settingDetail, .settingsWaiting, .setupStep, .reachComputer,
+            .aiSheet, .ownWords, .savedWords, .privacySheet, .phoneSheet, .settingsAsk, .computerSleepNow,
+            .computerUnlock, .finishAtComputer, .gallery:
+            "settings"
+        case .computerBackup: "backup"
+        case .computerUpdates: "updates"
+        case .computerScreen: "computer_screen"
+        case .pendant, .pendantSheet, .pendantLightGuide: "pendant_sync"
+        case .pendantPair, .pendantReplace: "pendant_pair"
+        case .ownerVoiceClips: "voice_setup"
+        case .pairOtherOptions: "pairing"
+        case .ask: "card_action"
+        case .matter, .matterHistory: "matter"
+        case .profile: "person"
+        case .artifact: "artifact_preview"
+        case .chatPage, .chatInfo, .messageVersions, .forward: "chat_send"
+        case .archivedChats: "chat_list"
+        case .agentWork: "activity"
+        default: "other"
+        }
+    }
+
     var body: some View {
         ZStack {
             if showsDedicatedOnboarding {
@@ -210,6 +246,8 @@ struct RootView: View {
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
+                life.leaveCurrentSurface()
+                life.endSession()
                 door.wentAway(at: life.now())
                 thread.wentToBackground()
                 thread.closeReopenedQuestions()
@@ -220,6 +258,9 @@ struct RootView: View {
                 life.uploads.cameBack()
                 showShare()
             }
+        }
+        .onChange(of: activeSurface) { _, surface in
+            if scenePhase == .active { life.enterSurface(surface) }
         }
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
         .onChange(of: cards.draftEdit()) { old, edit in
@@ -260,6 +301,8 @@ struct RootView: View {
         .preferredColorScheme(appearance.scheme)
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
+            life.beginSession()
+            life.enterSurface(activeSurface)
             dismissKeyboard()
             sync.becameActive()
             if life.isPaired { await messaging.readListFirst(on: door.selectedTab) }
@@ -432,6 +475,7 @@ struct RootView: View {
             thread.canReconnect = available
         }
         .onChange(of: life.hasPath) {
+            life.noteReach()
             if life.hasPath, scenePhase == .active { reconnected() }
             if life.hasPath, scenePhase == .active, life.isOutOfReach { refreshItems() }
         }

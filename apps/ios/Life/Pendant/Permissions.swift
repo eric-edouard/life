@@ -32,6 +32,8 @@ final class PermissionsStore {
     @ObservationIgnored private var isAlwaysPending = false
     /// Kept alive so its authorization prompt stays up.
     @ObservationIgnored private let locationManager = CLLocationManager()
+    /// Notified when a permission's status is determined or changed (wired to developer analytics).
+    @ObservationIgnored var onPermissionState: (@MainActor @Sendable (String, String) -> Void)?
 
     init(notifications: Status = .allowed, location: Status = .allowed) {
         self.notifications = notifications
@@ -69,6 +71,7 @@ final class PermissionsStore {
             appleHealth = .off
         }
         hasReadHealth = true
+        await reportPermissions(includeHealth: true)
     }
 
     private func refreshAllButHealth() async {
@@ -100,6 +103,31 @@ final class PermissionsStore {
             default: .notAsked
             }
         hasRead = true
+        await reportPermissions(includeHealth: false)
+    }
+
+    @MainActor
+    private func reportPermissions(includeHealth: Bool) {
+        guard let onPermissionState else { return }
+        var pairs: [(String, Status)] = [
+            ("notifications", notifications),
+            ("location", location),
+            ("microphone", microphone),
+            ("bluetooth", bluetooth),
+        ]
+        if includeHealth { pairs.append(("health", appleHealth)) }
+        for (name, status) in pairs {
+            guard let state = Self.telemetryState(of: status) else { continue }
+            onPermissionState(name, state)
+        }
+    }
+
+    private static func telemetryState(of status: Status) -> String? {
+        switch status {
+        case .allowed, .limited, .half, .asked: "granted"
+        case .off: "denied"
+        case .notAsked, .skipped: nil
+        }
     }
 
     /// Each permission read again, its state noted on the thread for his next words (`LifeThread.noteState`: only a
