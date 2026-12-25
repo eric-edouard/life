@@ -29,6 +29,26 @@ export const isCalled = (
   );
 };
 
+// Existing person matching a typed name: exact name/alias (owner first), else the owner's first name (#266).
+export function findExistingPersonByName<
+  T extends { aliases: string[]; id: string; isOwner: boolean; name: string },
+>(everyone: readonly T[], word: string): T | undefined {
+  const wanted = word.trim().toLowerCase();
+  if (!wanted) {
+    return undefined;
+  }
+  const owner = everyone.find((p) => p.isOwner);
+  if (owner && isCalled(owner, wanted)) {
+    return owner;
+  }
+  const exact = everyone.find((p) => !p.isOwner && isCalled(p, wanted));
+  if (exact) {
+    return exact;
+  }
+  const ownerFirst = owner?.name.trim().split(/\s+/)[0]?.toLowerCase();
+  return owner && ownerFirst && ownerFirst === wanted ? owner : undefined;
+}
+
 // Aliases trimmed, each once (case aside), never the name itself.
 export function aliasesOf(name: string, aliases: string[]) {
   const seen = new Set([name.trim().toLowerCase()]);

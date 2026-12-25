@@ -134,10 +134,16 @@ final class CaptureStore {
         #endif
         return UserDefaults.standard.string(forKey: knownKindKey).flatMap(DeviceKind.init(rawValue:)) ?? .limitless
     }
-    /// The paired pendant's slot in the source store, by its kind: a Limitless Pendant or an Omi. Receipts inside it
-    /// are scoped to a flash life keyed by the Pendant's serial and flash generation (`SourceStore.flashLife`), so
-    /// processing keeps reading one slot.
-    static var deviceID: String { pairedKind.deviceID }
+    static var pairedPeripheral: UUID? {
+        #if DEBUG
+            if FakeScenario.selected != nil { return nil }
+        #endif
+        return UserDefaults.standard.string(forKey: knownDeviceKey).flatMap(UUID.init)
+    }
+    /// The paired pendant's slot in the source store, scoped to its kind and Bluetooth peripheral so two iPhones (or a
+    /// replacement pendant) never collide on one source. Receipts inside it are scoped to a flash life keyed by the
+    /// Pendant's serial and flash generation (`SourceStore.flashLife`).
+    static var deviceID: String { pairedKind.deviceID(for: pairedPeripheral) }
     /// Raw audio is never excluded from backups.
     private static let protection = FileProtectionType.completeUntilFirstUserAuthentication
 
@@ -482,8 +488,13 @@ final class CaptureStore {
             return
         }
         // Cut over: the old app is retired, so ACK the durable prefix and the Pendant stops re-sending it.
+        let fallbackPeripheral = knownDevice
         let coordinator = DrainCoordinator(
-            transport: transport, sink: store, configuration: CaptureConfiguration(ackPolicy: .acknowledge),
+            transport: transport, sink: store,
+            deviceIDForPeripheral: { kind, peripheral in
+                kind.deviceID(for: peripheral ?? fallbackPeripheral)
+            },
+            configuration: CaptureConfiguration(ackPolicy: .acknowledge),
             event: appEvent,
             onLiveAudioPage: { [heyLifeDetector, heyLifeLiveWords] page in
                 heyLifeDetector.observe(page)

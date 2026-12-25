@@ -79,6 +79,16 @@ extension SourceStore {
         }.first
     }
 
+    /// Claims the oldest due job whose `device_id` satisfies `matching`; other devices stay pending, no attempt spent.
+    public func claimJob(matching: (String) -> Bool, now: Date = .now) throws -> DerivedJob? {
+        let candidates = try db.query(
+            "SELECT DISTINCT device_id FROM jobs WHERE state = 'pending' AND not_before <= ?1",
+            [.real(now.timeIntervalSince1970)]
+        ) { $0.text(0) }.filter(matching)
+        guard !candidates.isEmpty else { return nil }
+        return try claimJob(of: candidates, now: now)
+    }
+
     public func completeJob(_ id: Int64) throws {
         try db.run("DELETE FROM jobs WHERE id = ?1", [.int(id)])
     }

@@ -162,8 +162,19 @@ import Testing
     @Test func aSourceIdNamesItsKind() {
         #expect(DeviceKind(deviceID: DeviceKind.omi.deviceID) == .omi)
         #expect(DeviceKind(deviceID: "limitless-pendant") == .limitless)
+        let peripheral = UUID()
+        let omiPerDevice = DeviceKind.omi.deviceID(for: peripheral)
+        let limitlessPerDevice = DeviceKind.limitless.deviceID(for: peripheral)
+        #expect(omiPerDevice == "omi-pendant-\(peripheral.uuidString.lowercased())")
+        #expect(limitlessPerDevice == "limitless-pendant-\(peripheral.uuidString.lowercased())")
+        #expect(DeviceKind(deviceID: omiPerDevice) == .omi)
+        #expect(DeviceKind(deviceID: limitlessPerDevice) == .limitless)
+        #expect(DeviceKind.omi.deviceID(for: nil) == DeviceKind.omi.deviceID)
         // Matched whole: a likeness never makes an id a kind this build reads.
-        for unknown in ["omi", "omi-future", "omi-pendant-2", "Omi-pendant", "limitless", "pendant-1", ""] {
+        for unknown in [
+            "omi", "omi-future", "omi-pendant-2", "Omi-pendant", "limitless", "pendant-1", "",
+            "omi-pendant-\(peripheral.uuidString.uppercased())",
+        ] {
             #expect(DeviceKind(deviceID: unknown) == nil, "\(unknown)")
         }
     }

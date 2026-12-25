@@ -97,7 +97,7 @@ public actor DerivedAudioWorker {
     /// wait for a build that reads them.
     private func nextJob() async -> DerivedJob? {
         do {
-            return try await store.claimJob(of: DeviceKind.allCases.map(\.deviceID))
+            return try await store.claimJob(matching: { DeviceKind(deviceID: $0) != nil })
         } catch {
             event("derived.claim_failed", ["error": String(describing: error)])
             return nil

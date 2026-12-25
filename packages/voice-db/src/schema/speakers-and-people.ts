@@ -126,6 +126,7 @@ export const suggestionKinds = [
   "new_person",
   "known_person",
   "several",
+  "same_person",
 ] as const;
 export type Candidates = NonNullable<
   (typeof speakerAssignments.$inferSelect)["candidates"]

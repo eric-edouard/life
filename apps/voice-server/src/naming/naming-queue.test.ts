@@ -816,3 +816,108 @@ test("media and overheard mixed voices do not force several-speaker naming cards
   }
   expect(queued()).toEqual([]);
 });
+
+test("typing the owner's first name assigns the owner instead of creating a second copy (#266)", () => {
+  const me = owner(); // "Dave (Me)"
+  const first = conversation(me, talk(8));
+  const second = conversation(me, talk(8));
+
+  // Via naming-queue answer (confirm)
+  const answered = answerVoices(
+    env.db,
+    [{ jobId: first.jobId, speakerLabel: "speaker_1" }],
+    { kind: "confirm", name: "Dave" }
+  );
+  expect(answered).toEqual({ personId: me });
+
+  // Via speaker target (kind: "new")
+  const rows = assign(env.db, {
+    jobId: second.jobId,
+    speakerLabel: "speaker_1",
+    target: { id: randomUUID(), kind: "new", name: "Dave" },
+    turnIndex: null,
+  });
+  expect(Array.isArray(rows)).toBe(true);
+  if (Array.isArray(rows)) {
+    expect(rows.find((r) => r.speakerLabel === "speaker_1")?.personId).toBe(me);
+  }
+  // Still only one person in `people` (the owner).
+  expect(
+    env.db
+      .select()
+      .from(people)
+      .all()
+      .map((p) => p.id)
+  ).toEqual([me]);
+});
+
+test("two profiles whose centroids sit at 0.7 cosine raise one Same person? card, and below 0.65 raise none (#266)", () => {
+  const me = owner();
+  const [close] = env.db
+    .insert(people)
+    .values({ isOwner: false, name: "Twin" })
+    .returning()
+    .all();
+  const [far] = env.db
+    .insert(people)
+    .values({ isOwner: false, name: "Distinct" })
+    .returning()
+    .all();
+  const c1 = conversation(me, talk(2));
+  const c2 = conversation(me, talk(2));
+  const c3 = conversation(me, talk(2));
+  // Unit vectors: me = [1, 0, 0], close = [0.7, sqrt(1 - 0.49), 0] (dot = 0.70 >= 0.65),
+  // far = [0.2, 0, sqrt(1 - 0.04)] (dot = 0.20 < 0.65 with me, 0.14 < 0.65 with close).
+  const samples = [
+    {
+      conversationId: c1.id,
+      embedding: [1, 0, 0],
+      jobId: c1.jobId,
+      personId: me,
+    },
+    {
+      conversationId: c2.id,
+      embedding: [0.7, Math.sqrt(1 - 0.7 ** 2), 0],
+      jobId: c2.jobId,
+      personId: close?.id ?? "",
+    },
+    {
+      conversationId: c3.id,
+      embedding: [0.2, 0, Math.sqrt(1 - 0.2 ** 2)],
+      jobId: c3.jobId,
+      personId: far?.id ?? "",
+    },
+  ];
+  for (const s of samples) {
+    const sampleId = randomUUID();
+    env.db
+      .insert(voiceSamples)
+      .values({
+        conversationId: s.conversationId,
+        durationSeconds: 5,
+        embedding: s.embedding,
+        id: sampleId,
+        jobId: s.jobId,
+        modelId: "mect",
+        modelRevision: "1",
+        speakerLabel: "speaker_0",
+        turnIndex: 0,
+      })
+      .run();
+    env.db
+      .insert(voiceProfiles)
+      .values({ personId: s.personId, sampleId })
+      .run();
+  }
+  const sameCards = queued().filter((c) => c.kind === "same_person");
+  expect(sameCards).toHaveLength(1);
+  expect(sameCards[0]).toMatchObject({
+    id: `same-person:${me}:${close?.id}`,
+    isLikely: true,
+    kind: "same_person",
+    likely: [me, close?.id],
+    name: "Twin",
+    personId: me,
+    voices: [],
+  });
+});

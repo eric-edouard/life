@@ -8,7 +8,12 @@ export {
   rankPeople,
   soundsLikeOf,
 } from "./decide";
-export { isCalled, personRow, renamePerson } from "./named-people";
+export {
+  findExistingPersonByName,
+  isCalled,
+  personRow,
+  renamePerson,
+} from "./named-people";
 export { assign, assignIn, merge, type Target } from "./owner-actions";
 export {
   type IdentityModel,
@@ -18,6 +23,7 @@ export {
   readIdentityModel,
 } from "./owner-voice";
 export {
+  closeProfilePairs,
   type ProfilesByModel,
   readProfiles,
   readSpeakerProfiles,

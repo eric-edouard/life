@@ -251,3 +251,98 @@ test("excludeVoices omits removed clips so only kept voices are named, and exclu
     send.mockRestore();
   }
 });
+
+test("typing the owner's first name or an existing directory alias assigns that person instead of creating a duplicate (#266)", async () => {
+  const base = await readPeopleModule.readPeople();
+  const resolve = (s: string) =>
+    ({ [DANA_ID]: "person:dana", Dana: "person:dana" })[s] ?? null;
+  const mockPeople: People = {
+    ...peopleWith(
+      base,
+      (r) => (r === "person:me" ? "Sam Rivera" : "Dana"),
+      resolve
+    ),
+    truth: {
+      ...base.truth,
+      people: [
+        {
+          aliases: ["Sammy"],
+          handles: [],
+          id: "me",
+          name: "Sam Rivera",
+          notes: "",
+        },
+        {
+          aliases: ["Dan"],
+          handles: [],
+          id: "dana",
+          name: "Dana",
+          notes: "",
+        },
+      ],
+    },
+  };
+  const voice: RequestForOwner = {
+    ...voiceRequest(base, resolve),
+    ref: voiceConfirmationRefOf(mockPeople, item),
+  };
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
+  const owner = spyOn(speakers, "readOwnerVoiceId").mockResolvedValue(
+    "owner-voice-id"
+  );
+  const names = spyOn(speakers, "readVoiceNames").mockResolvedValue({
+    [DANA_ID]: "Dana",
+  });
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
+    mockPeople
+  );
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
+    personId: "owner-voice-id",
+  });
+  try {
+    // Owner's first name -> assigns owner voice id, never creates a second owner.
+    await answerRequest(voice, { name: "Sam", options: ["this-is"] });
+    expect(send.mock.calls).toEqual([
+      [
+        [{ jobId: "job-1", speakerLabel: "A" }],
+        { kind: "assign", personId: "owner-voice-id" },
+      ],
+    ]);
+
+    // Owner's alias -> assigns owner voice id.
+    send.mockClear();
+    await answerRequest(voice, { name: "Sammy", options: ["this-is"] });
+    expect(send.mock.calls).toEqual([
+      [
+        [{ jobId: "job-1", speakerLabel: "A" }],
+        { kind: "assign", personId: "owner-voice-id" },
+      ],
+    ]);
+
+    // Existing directory person's alias -> assigns their existing voice id.
+    send.mockClear();
+    await answerRequest(voice, { name: "Dan", options: ["this-is"] });
+    expect(send.mock.calls).toEqual([
+      [
+        [{ jobId: "job-1", speakerLabel: "A" }],
+        { kind: "assign", personId: DANA_ID },
+      ],
+    ]);
+
+    // Genuinely new name -> confirms as new person.
+    send.mockClear();
+    await answerRequest(voice, { name: "Nora", options: ["this-is"] });
+    expect(send.mock.calls).toEqual([
+      [
+        [{ jobId: "job-1", speakerLabel: "A" }],
+        { kind: "confirm", name: "Nora" },
+      ],
+    ]);
+  } finally {
+    queue.mockRestore();
+    owner.mockRestore();
+    names.mockRestore();
+    people.mockRestore();
+    send.mockRestore();
+  }
+});

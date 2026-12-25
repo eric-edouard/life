@@ -19,8 +19,14 @@ import type {
 
 import type { Result } from "../intelligence/index";
 import { latestValid } from "../intelligence/index";
-import type { Target } from "../speakers/index";
-import { assign, isCalled, readSpeakerProfiles } from "../speakers/index";
+import type { ProfilesByModel, Target } from "../speakers/index";
+import {
+  assign,
+  closeProfilePairs,
+  findExistingPersonByName,
+  isCalled,
+  readSpeakerProfiles,
+} from "../speakers/index";
 import {
   isRejected,
   latestSeqOf,
@@ -426,6 +432,39 @@ function cardsOf(
     .map(({ card, words }) => ({ ...card, words }));
 }
 
+// Pairs of distinct people whose profile centroids are within `samePersonThreshold`, flagged once (#266).
+function samePersonCards(db: Db, profiles: ProfilesByModel): NamingCard[] {
+  const pairs = closeProfilePairs(profiles);
+  if (pairs.length === 0) {
+    return [];
+  }
+  const byId = new Map(readPeople(db).map((p) => [p.id, p]));
+  return pairs.flatMap(({ fromPersonId, intoPersonId }) => {
+    const into = byId.get(intoPersonId);
+    const from = byId.get(fromPersonId);
+    if (!(into && from)) {
+      return [];
+    }
+    return [
+      {
+        clips: [],
+        conversations: 0,
+        evidence: [],
+        exchanges: 0,
+        id: `same-person:${intoPersonId}:${fromPersonId}`,
+        isLikely: true,
+        kind: "same_person" as const,
+        likely: [intoPersonId, fromPersonId],
+        name: from.name,
+        personId: intoPersonId,
+        seconds: 0,
+        voices: [],
+        words: 0,
+      },
+    ];
+  });
+}
+
 const cardPriority = (a: NamingCard, b: NamingCard) =>
   Number(b.clips.some((c) => c.audio || c.at)) -
     Number(a.clips.some((c) => c.audio || c.at)) ||
@@ -566,9 +605,10 @@ export function namingQueue(db: ReturnType<typeof connect>) {
         clip,
         evidenceSeen,
         groups,
-        items: [...groups.values()]
-          .flatMap((group) => group.cards)
-          .sort(cardPriority),
+        items: [
+          ...groups.values().flatMap((group) => group.cards),
+          ...samePersonCards(db, reader.profiles),
+        ].sort(cardPriority),
         ownerId: owner.id,
         reader,
         seen: through,
@@ -602,8 +642,7 @@ function existingPerson(db: Db, action: CardAnswer) {
     return null;
   }
   // ponytail: every person read to match in JS (Unicode case); a few hundred rows at most.
-  const everyone = readPeople(db);
-  return everyone.find((p) => isCalled(p, action.name))?.id ?? null;
+  return findExistingPersonByName(readPeople(db), action.name)?.id ?? null;
 }
 
 // "Several people": who, named passage by passage in place, and the one besides the owner to

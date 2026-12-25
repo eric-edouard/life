@@ -411,7 +411,10 @@ frozen copy of them, and the gate fails when a change moves its committed counts
   back in "Who's this?", each on its own card (kind `several`, past the stranger and media checks) that opens with
   each clip to name; recognition leaves them as they are until then, and the column goes once none is left.
 - A person can have other names (Mamie for a grandmother, Jojo for Marie-Jo). Summaries, the assistant's `person` and
-  `assign_speaker` tools and "Who's this?" find people by them, so a nickname never creates a duplicate. Only the
+  `assign_speaker` tools and "Who's this?" find people by them, so a nickname never creates a duplicate. Naming a voice
+  with a typed name that matches the owner (name, first name or alias) or another known person assigns that person instead
+  of creating a second copy, and whenever two distinct people's profile centroids come within 0.65 cosine of each other,
+  the naming queue flags the pair once as a `same_person` card ("Same person?"). Only the
   owner sets them, on the person's page, and a merged person's name becomes an alias. An answer never learns the name
   the summaries heard: at a table it is often someone else's (a sister's name became another sister's alias, 18 Oct).
 - Unnamed voices are grouped across conversations by how alike they sound (0.6, exact average linkage), each night and

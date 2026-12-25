@@ -273,7 +273,7 @@ export const voiceConfirmationsOf = (
 ) => {
   const shown = shownClipsForQueueOf(undefined, people);
   return voices
-    .filter((item) => item.kind !== "several")
+    .filter((item) => item.kind !== "several" && item.kind !== "same_person")
     .map((item) => {
       const { clips, evidence } = shown(item);
       const known = voiceSuggestionOf(people, item);

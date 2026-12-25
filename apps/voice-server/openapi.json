@@ -1942,7 +1942,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["new_person", "known_person", "several"]
+            "enum": ["new_person", "known_person", "several", "same_person"]
           },
           "likely": {
             "type": "array",

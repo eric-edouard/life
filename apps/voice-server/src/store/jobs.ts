@@ -224,7 +224,8 @@ export function alreadyBought(
     where j.state in ('completed', 'submitted')
       and coalesce(j.source_id, '') not like 'import:%'
       and not ${sql.raw(isOwnRecorderSql("coalesce(j.source_id, '')"))}
-      and (j.pages is null or j.source_id is not ${sourceId}
+      and (j.source_id is null or j.source_id = ${sourceId})
+      and (j.pages is null
         or j.created_at < (select handed_over_at from sources where id = ${sourceId}))
       and j.capture_start < ${range.end} and j.capture_end > ${range.start}
       and min(b.value ->> 1, s.value ->> 1)

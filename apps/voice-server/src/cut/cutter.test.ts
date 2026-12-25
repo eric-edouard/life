@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   conversations,
   events,
   quietRanges,
+  sources,
   speechFragments,
   transcriptionJobs,
 } from "@voice/db/schema";
@@ -592,4 +594,74 @@ test("speech fragment upload refuses payloads over 64 MB with 413", async () => 
   });
   expect(res.status).toBe(413);
   expect(await res.json()).toMatchObject({ error: "payload_too_large" });
+});
+
+test("two iPhone pendant sources with overlapping pages and capture times are both transcribed whole (#4913)", async () => {
+  const app = appWith();
+  const phoneA = "omi-pendant-11111111-1111-4111-8111-111111111111";
+  const phoneB = "omi-pendant-22222222-2222-4222-8222-222222222222";
+  const putFor = (sourceId: string, piece: Piece) => {
+    const form = new FormData();
+    form.append("audio", new File([piece.audio], "f.ogg"));
+    form.append(
+      "metadata",
+      JSON.stringify({
+        audioSha256: sha256Hex(piece.audio),
+        durationSeconds: oggOpusSeconds(piece.audio),
+        map: piece.map,
+        pages: piece.pages,
+      })
+    );
+    return app.request(
+      `/sources/${sourceId}/speech/${piece.pages[0]?.[0] ?? 1}`,
+      {
+        body: form,
+        headers: auth,
+        method: "PUT",
+      }
+    );
+  };
+  const markHeard = (sourceId: string, at: number) =>
+    env.db
+      .insert(sources)
+      .values({
+        heardThrough: new Date(at),
+        id: sourceId,
+        sentThrough: new Date(at),
+      })
+      .onConflictDoUpdate({
+        set: { heardThrough: new Date(at), sentThrough: new Date(at) },
+        target: sources.id,
+      })
+      .run();
+
+  // Phone A uploads pages [[1, 10]] and its job completes.
+  expect((await putFor(phoneA, a)).status).toBe(200);
+  markHeard(phoneA, lastEnd(a) + 60_000);
+  await cut(env.db, app.audio, Date.now(), priceAdmission);
+  const aJobs = jobs().filter((j) => j.sourceId === phoneA);
+  expect(aJobs).toHaveLength(1);
+  env.db
+    .update(transcriptionJobs)
+    .set({ completedAt: new Date(), state: "completed" })
+    .where(eq(transcriptionJobs.id, aJobs[0]?.id ?? ""))
+    .run();
+
+  // Phone B uploads different audio bytes on the same page range [[1, 10]] overlapping in capture time (> 2 s):
+  // neither `held` nor `alreadyBought` may drop Phone B's speech.
+  const shift = (a.map.segments[0]?.[0] ?? 0) - (b.map.segments[0]?.[0] ?? 0);
+  const phoneBPiece: Piece = {
+    ...b,
+    map: {
+      ...b.map,
+      segments: b.map.segments.map(([from, to]) => [from + shift, to + shift]),
+    },
+    pages: a.pages,
+  };
+  expect((await putFor(phoneB, phoneBPiece)).status).toBe(200);
+  markHeard(phoneB, lastEnd(phoneBPiece) + 60_000);
+  await cut(env.db, app.audio, Date.now(), priceAdmission);
+  const bJobs = jobs().filter((j) => j.sourceId === phoneB);
+  expect(bJobs).toHaveLength(1);
+  expect(bJobs[0]?.pages).toEqual(a.pages);
 });

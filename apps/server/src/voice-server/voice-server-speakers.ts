@@ -320,7 +320,7 @@ export const NamingQueueItem = z.object({
   ),
   id: z.string(),
   isLikely: z.boolean(),
-  kind: z.enum(["new_person", "known_person", "several"]),
+  kind: z.enum(["new_person", "known_person", "several", "same_person"]),
   likely: z.array(z.string()),
   name: z.string().nullable(),
   personId: z.string().nullable(),
