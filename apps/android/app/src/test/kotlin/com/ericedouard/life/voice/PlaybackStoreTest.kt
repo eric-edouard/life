@@ -201,7 +201,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = routes,
-            quietWriter = { id, span, pairing ->
+            quietWriter = { id, span, pairing, _ ->
                 events += "post"
                 saves += SavedQuiet(id, span, pairing)
                 true
@@ -255,7 +255,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { id, span, pairing ->
+            quietWriter = { id, span, pairing, _ ->
                 saves += SavedQuiet(id, span, pairing)
                 true
             },
@@ -324,7 +324,7 @@ class PlaybackStoreTest {
             val proc1Player = PlaybackStore(
                 backend = FakeBackend(mutableListOf()),
                 routes = FakeRoutes(speaker),
-                quietWriter = { _, _, _ -> fail("proc-1 must NOT post 30 s reservation live"); false },
+                quietWriter = { _, _, _, _ -> fail("proc-1 must NOT post 30 s reservation live"); false },
                 pairingId = { pairingId },
                 scope = scope,
                 nowMs = clock.nowMs,
@@ -411,7 +411,7 @@ class PlaybackStoreTest {
             val player = PlaybackStore(
                 backend = FakeBackend(mutableListOf()),
                 routes = FakeRoutes(speaker),
-                quietWriter = { id, span, _ -> QuietRangesAPI(pairing, http).putForOutbox(id, span) },
+                quietWriter = { id, span, _, source -> QuietRangesAPI(pairing, http).putForOutbox(id, span, source) },
                 pairingId = { pairingId },
                 scope = scope,
                 nowMs = clock.nowMs,
@@ -651,7 +651,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
@@ -718,7 +718,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
@@ -759,7 +759,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
@@ -796,7 +796,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { currentPairing },
             scope = scope,
             nowMs = clock.nowMs,
@@ -829,7 +829,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { _, _, _ -> fail("must not write quiet range when unpaired"); false },
+            quietWriter = { _, _, _, _ -> fail("must not write quiet range when unpaired"); false },
             pairingId = { null },
             scope = scope,
             nowMs = clock.nowMs,
@@ -856,7 +856,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(headphones),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
@@ -887,7 +887,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { id, span, pairing ->
+            quietWriter = { id, span, pairing, _ ->
                 saves += SavedQuiet(id, span, pairing)
                 true
             },
@@ -950,7 +950,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = routes,
-            quietWriter = { id, span, pairing ->
+            quietWriter = { id, span, pairing, _ ->
                 events += "quiet"
                 saves += SavedQuiet(id, span, pairing)
                 true
@@ -1013,7 +1013,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = routes,
-            quietWriter = { id, span, pairing ->
+            quietWriter = { id, span, pairing, _ ->
                 saves += SavedQuiet(id, span, pairing)
                 true
             },
@@ -1057,7 +1057,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { id, span, pairing ->
+            quietWriter = { id, span, pairing, _ ->
                 saves += SavedQuiet(id, span, pairing)
                 true
             },
@@ -1111,7 +1111,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(headphones),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
             speeds = speeds,
@@ -1168,7 +1168,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(headphones),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
@@ -1207,7 +1207,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(headphones),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
             nowMs = clock.nowMs,
@@ -1243,7 +1243,7 @@ class PlaybackStoreTest {
         val store = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(speaker),
-            quietWriter = { id, span, pairing ->
+            quietWriter = { id, span, pairing, _ ->
                 saves += SavedQuiet(id, span, pairing)
                 true
             },

@@ -7,7 +7,8 @@
 # 15 min; the computer lane once origin/main has rested 10 min, or work has waited 15 min under a steady stream of
 # landings. It releases what main's new commits touch, one target at a time: the Mac app (build-and-swap.sh, a BUILD_BAD
 # retried once), the phone (OTA), the relays (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps
-# the last sha it released and the last that failed: a failed sha is never retried and mails him once. Skipped on battery
+# the last sha it released and the last that failed: a failed sha is never retried; routine failures launch a repair
+# builder quietly and only recovery/stopped/repeated-rollback failures mail him (the owner, 25 Dec 2026). Skipped on battery
 # under 20 %, low memory or high swap, or beside another build of the lane.
 # now mac: asks the computer lane for the Mac's update now. It skips the 10 min rest alone, at most every 15 min.
 # hold is the kill switch: nothing releases until resume; with a target, that one alone. A failed rollback stops its own
@@ -375,8 +376,8 @@ fail() { # target, reason, details; optional outcome (restored/recovery/stopped)
 $recovery
 
 An agent needs to check why these updates failed. No action is needed from you."
-        return
-      fi ;;
+      fi
+      return ;;
     recovery) subject="Life recovery failed: $name"
       recovery="Restoring the previous version, $previous, also failed verification. Life has not marked the update as released.
 
@@ -386,14 +387,13 @@ $HELD_WHAT are held until it is fixed, and an agent is on it. You do not need to
 
 An agent needs to restore the recovery copy before this target can update. You do not need to run a command."
       return ;;
+    *)
+      # Routine failures already launch a repair builder; don't spam the owner when no action is needed (25 Dec 2026).
+      return ;;
   esac
-  local next="No action is needed. Life will try the next eligible update."
-  [[ $outcome == recovery ]] && next=""
   mail "$subject" "The $name update at ${HEAD:0:9} failed: $reason.
 
-$recovery${next:+
-
-$next}"
+$recovery"
 }
 
 release_mac() {
