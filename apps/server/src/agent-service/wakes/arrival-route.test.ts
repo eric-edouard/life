@@ -10,11 +10,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import { queuedEvents } from "../../agent-service-reads/agent-service-read";
+import {
+  queuedEvents,
+  readCursor,
+} from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
+import { SEEN_FOR } from "../../events/event-channels";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
@@ -746,4 +750,67 @@ it("unleased-watch-wakes-retained: pollMatterWakes retains an unleased watch wak
   expect(
     queuedEvents(s.agentService.db, claimed!.id).map((e) => e.event_id)
   ).toEqual([wake.eventId]);
+});
+
+// Regression (#2551): absent/deleted matters and expired (> SEEN_FOR) unleased watch wakes are dropped, never retained forever.
+it("unleased-watch-wakes-drop-absent-and-expired: pollMatterWakes drops wakes for absent matters and wakes past SEEN_FOR", async () => {
+  const s = setup();
+  const at = clock().toISOString();
+  const liveMatterId = "matter_000000002552";
+  const missingMatterId = "matter_000000002553";
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "Follow up on roof quote",
+    kind: "opened",
+    matterId: liveMatterId,
+    origin: "ask",
+    people: [],
+    primary: { at, ref: "ask-life:roof-quote" },
+    projects: [],
+    said: "track the roof quote",
+  });
+  appendMatterEvent({
+    at,
+    by: "code",
+    kind: "watch",
+    matterId: liveMatterId,
+    watch: {
+      ends: false,
+      expects: "quote from roofer",
+      triggers: [{ chat: "Test Ana" }],
+    },
+  });
+  const liveWake: MatterWake = {
+    at,
+    eventId: `${liveMatterId}:watch:msg:whatsapp|m2552`,
+    matter: liveMatterId,
+    source: { at, channel: "whatsapp", sourceRef: "msg:whatsapp|m2552" },
+    why: "watch",
+  };
+  const missingWake: MatterWake = {
+    at,
+    eventId: `${missingMatterId}:watch:msg:whatsapp|m2553`,
+    matter: missingMatterId,
+    source: { at, channel: "whatsapp", sourceRef: "msg:whatsapp|m2553" },
+    why: "watch",
+  };
+
+  // First poll: matter log exists with liveMatterId; missingMatterId is absent so its wake is dropped immediately.
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
+    storedMatters: [],
+    wakes: [liveWake, missingWake],
+  });
+  const storedAfterFirst = JSON.parse(
+    readCursor(s.agentService.db, "unleased_watch_wakes") ?? "[]"
+  ) as MatterWake[];
+  expect(storedAfterFirst.map((w) => w.eventId)).toEqual([liveWake.eventId]);
+
+  // Advance past SEEN_FOR: retained unleased wake expires and cursor is cleared.
+  advance(SEEN_FOR + MIN);
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
+    storedMatters: [],
+    wakes: [],
+  });
+  expect(readCursor(s.agentService.db, "unleased_watch_wakes")).toBeNull();
 });

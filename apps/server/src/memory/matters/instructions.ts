@@ -9,13 +9,14 @@ import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
+import type { MatterNow } from "../../records/matter-event";
 import { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { MEMORY } from "../store/memory-paths";
 import { interruptionLevelLine } from "./interruption-level";
-import { readMergedInto } from "./matter-index-reads";
+import { readMatterById, readMergedInto } from "./matter-index-reads";
 
 // What he wants of Life, in his words (an instruction: "draft for anyone whose number ends in 3", "keep it short"),
 // held until he ends or replaces it. Its scope is words too, applied by the model that reads it
@@ -542,13 +543,29 @@ const subjectOfAbout = (about: string): InstructionSubject => {
   }
 };
 
+const matterBelongsToAbout = (
+  matter: Pick<MatterNow, "people" | "primary" | "projects">,
+  about: string
+): boolean =>
+  subjectsOf({
+    channels: matter.primary.channel ? [matter.primary.channel] : [],
+    people: matter.people,
+    projects: matter.projects,
+  }).has(about);
+
 /**
  * When `line` is a live grant on a broader scope, returns the strictly narrower, still-standing refusal lines in
- * `live` that `decidingOf` keeps in force despite `line`. Pure.
+ * `live` that `decidingOf` keeps in force despite `line`. For a `matter:` refusal under a non-`all` grant, only
+ * includes it when that matter actually belongs to `line.effect.about`. Pure given `matterOf`.
  */
 export function standingRestraintsOf(
   line: OwnerInstruction,
-  live: readonly OwnerInstruction[]
+  live: readonly OwnerInstruction[],
+  matterOf: (
+    id: string
+  ) => Pick<MatterNow, "people" | "primary" | "projects"> | null | undefined = (
+    id
+  ) => readMatterById(id)
 ): StandingRestraint[] {
   const effect = line.effect;
   if (!effect) {
@@ -577,6 +594,12 @@ export function standingRestraintsOf(
     );
     if (!matchedPair || narrowness(other.effect.about) >= broad) {
       return [];
+    }
+    if (other.effect.about.startsWith(MATTER_SCOPE) && effect.about !== "all") {
+      const matter = matterOf(other.effect.about.slice(MATTER_SCOPE.length));
+      if (!(matter && matterBelongsToAbout(matter, effect.about))) {
+        return [];
+      }
     }
     const onOther = instructionsOn(live, subjectOfAbout(other.effect.about));
     const [grant, refusal] = matchedPair;

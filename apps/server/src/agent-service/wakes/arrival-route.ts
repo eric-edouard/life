@@ -25,6 +25,7 @@ import {
   requestedWorkSince,
 } from "../../core/settings";
 import { lap } from "../../core/trace";
+import { SEEN_FOR } from "../../events/event-channels";
 import type { ArrivalFacts } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";
@@ -165,12 +166,11 @@ const isListeningFor = (
   if (since === undefined || (matter && isStandingAskOf(matter, w))) {
     return true;
   }
-  const wakeAt = Date.parse(w.source?.at ?? w.until ?? w.at);
-  if (matter && isAskedReplyOf(matter)) {
-    return wakeAt >= Date.parse(since);
-  }
   const start = requestedWaitSince(db, s, since);
-  return start !== undefined && wakeAt >= Date.parse(start);
+  return (
+    start !== undefined &&
+    Date.parse(w.source?.at ?? w.until ?? w.at) >= Date.parse(start)
+  );
 };
 
 const isAuthorizedForClaim = (
@@ -250,10 +250,14 @@ const isWakeStillActive = (
   w: MatterWake,
   stored: MatterNow | null | undefined
 ): boolean => {
-  if (stored === null || stored === undefined) {
+  if (stored === null) {
     return true;
   }
-  if (!isOpenMatter(stored) || stored.control === "owner") {
+  if (
+    stored === undefined ||
+    !isOpenMatter(stored) ||
+    stored.control === "owner"
+  ) {
     return false;
   }
   if (w.why !== "until" && w.why !== "watch") {
@@ -593,6 +597,12 @@ function classifyArrivalNews(
 }
 
 const UNLEASED_WATCH_WAKES = "unleased_watch_wakes";
+const MAX_UNLEASED_WATCH_WAKES = 256;
+
+const isWithinUnleasedRetention = (w: MatterWake, now: Date): boolean => {
+  const at = Date.parse(w.at);
+  return Number.isFinite(at) && now.getTime() - at < SEEN_FOR;
+};
 
 const readUnleasedWatchWakes = (db: AgentService["db"]): MatterWake[] => {
   const raw = readCursor(db, UNLEASED_WATCH_WAKES);
@@ -635,11 +645,12 @@ export async function pollMatterWakes(
   const now = o.now ?? clock();
   const isOwnerHolding = o.isOwnerHolding ?? readIsOwnerHolding();
   const matterNow = o.matterNow ?? readMergedInto();
-  const retained = readUnleasedWatchWakes(agentService.db);
+  const retainedRaw = readUnleasedWatchWakes(agentService.db);
+  const retained = retainedRaw.filter((w) => isWithinUnleasedRetention(w, now));
   const incoming = o.wakes ?? readMatterWakes(o.waitsCursorFile, now);
   const byId = new Map<string, MatterWake>();
   for (const w of [...retained, ...incoming]) {
-    if (!byId.has(w.eventId)) {
+    if (isWithinUnleasedRetention(w, now) && !byId.has(w.eventId)) {
       byId.set(w.eventId, w);
     }
   }
@@ -653,11 +664,16 @@ export async function pollMatterWakes(
       matterNow,
       people,
     });
-    const next = unleased.length > 0 ? JSON.stringify(unleased) : null;
+    const kept = unleased
+      .filter((w) => isWithinUnleasedRetention(w, now))
+      .slice(-MAX_UNLEASED_WATCH_WAKES);
+    const next = kept.length > 0 ? JSON.stringify(kept) : null;
     if (next !== readCursor(agentService.db, UNLEASED_WATCH_WAKES)) {
       saveCursor(agentService.db, UNLEASED_WATCH_WAKES, next);
     }
     lap("route_matter_wakes", watchWakes.length);
+  } else if (retainedRaw.length > 0) {
+    saveCursor(agentService.db, UNLEASED_WATCH_WAKES, null);
   }
 
   const requested = requestedWorkSince();

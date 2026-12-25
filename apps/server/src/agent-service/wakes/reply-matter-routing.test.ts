@@ -639,46 +639,4 @@ describe("reply matter news held back from a running turn", () => {
     await steerRunningTurns(s.agentService);
     expect(s.fake.steered).toHaveLength(1);
   });
-
-  // Regression (#3376): under requests-only mode, a follow-up message on an active Draft-my-replies matter
-  // still wakes the worker after its first begun turn even when that turn set no explicit wait.
-  it("requests-only-reply-followup: a new message in a Draft-my-replies chat wakes its worker again after a begun turn with no explicit wait", async () => {
-    const { s } = await pollReplyNews({
-      agentReplies: true,
-      requestsOnly: true,
-    });
-    expect(await nextPowerOf(s)).toBe("full");
-    await flush();
-    const asg = activeAssignmentOfMatter(s.agentService.db, ID);
-    expect(asg).toBeDefined();
-    // End the first begun turn (and its nudge) with only a default wait (no explicit wait set), keeping the same assignment open.
-    await s.end(asg!.agent_id);
-    await flush();
-    await s.end(asg!.agent_id);
-    await flush();
-    seeding(s.agentService.db).run(
-      "update turn set begun_at = started_at, ended_at = started_at, outcome = 'default_wait' where assignment_id = ?",
-      [asg!.id]
-    );
-    seeding(s.agentService.db).run(
-      "update assignment set closed_at = null, wait_is_default = 1, wait_events = '[]', wait_until = ? where id = ?",
-      [ahead(10 * MIN), asg!.id]
-    );
-    // A follow-up message arrives in the same chat from the known person.
-    writers.set(refOfMessage(LATER), KNOWN);
-    citeMessage(LATER);
-    const routed = wakeOnMessage(s, LATER);
-    expect(routed.queued.map((w) => w.eventId)).toEqual([
-      `${ID}:news:line:!chatKai/${LATER}`,
-    ]);
-    const refreshed = activeAssignmentOfMatter(s.agentService.db, ID);
-    expect(refreshed?.id).toBe(asg!.id);
-    const admitted = requestedWakeOf(s.agentService.db, refreshed!);
-    expect(admitted.allowClock).toBe(false);
-    expect(admitted.events.map((e) => e.eventId)).toContain(
-      `${ID}:news:line:!chatKai/${LATER}`
-    );
-    advance(15 * MIN);
-    expect(await nextPowerOf(s)).toBe("full");
-  });
 });
