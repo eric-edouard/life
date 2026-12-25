@@ -19,7 +19,6 @@ import {
 } from "../../../wire/overview";
 import { localKey } from "../../connector/local-key";
 import type { SetupRunner } from "../../platform/children";
-import { whatsappLive } from "../../platform/whatsapp-live";
 import { createSetupReporter } from "../../setup/setup-reporting";
 import { serveSetup } from "../setup-server";
 
@@ -172,7 +171,6 @@ const host = {
     confirmed?: boolean;
   }[],
   text: activityText as ActivityText | undefined,
-  whatsapp: [] as string[],
 };
 const fresh = { ...host };
 afterEach(() => {
@@ -184,7 +182,6 @@ afterEach(() => {
     settingsMutations: 0,
     settingsView: sampleSettings(),
     settingsWrites: [],
-    whatsapp: [],
   });
 });
 
@@ -217,18 +214,6 @@ const setup = serveSetup(
     send: () => undefined,
     write: () => undefined,
   }),
-  {
-    ...whatsappLive(
-      () => Promise.resolve(),
-      join(dir, "none", "live.json"),
-      () => false
-    ),
-    command: (action: string) => {
-      host.whatsapp.push(action);
-      return Promise.resolve(true);
-    },
-    hasArchive: () => true,
-  },
   () => true,
   {
     isKeyUnsaved: () => host.isKeyUnsaved,
@@ -474,9 +459,7 @@ test("every action does what Windows already has for it, and refuses the rest in
   expect(host.ran.at(-1)).toEqual(["import", "--continue", "chatgpt"]);
 
   expect(await press({ kind: "retry", part: "voice run server" })).toEqual({});
-  expect(await press({ kind: "retry", part: "whatsapp" })).toEqual({});
   expect(host.restarted).toEqual(["voice run server"]);
-  expect(host.whatsapp).toEqual(["sync"]);
   expect(await press({ kind: "retry", part: "chat-sync" })).toEqual({
     why: "Life couldn’t start this again.",
   });

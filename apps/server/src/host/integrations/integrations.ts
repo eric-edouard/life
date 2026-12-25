@@ -46,11 +46,7 @@ import type {
   Requirement,
 } from "../../wire/integration";
 import { takesOwnKeys } from "../bridges/app-keys";
-import {
-  isLinkedDevice,
-  isReadByOldLink,
-  latestBridgeChecks,
-} from "../bridges/bridge-check";
+import { latestBridgeChecks } from "../bridges/bridge-check";
 import { isHomeserverInstalled } from "../bridges/bridges";
 import { wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
@@ -91,11 +87,8 @@ export const isPendantPaired = (
   return req ? req.done : defaultWhenAbsent;
 };
 
-/** What keeps a source from being read. A linked device's archive is made by its first message: none yet is no fault. */
-export const missingOf = (d: Descriptor) =>
-  isLinkedDevice(d) && !existsSync(archiveDb(d.name))
-    ? undefined
-    : d.missing?.();
+/** What keeps a source from being read. */
+export const missingOf = (d: Descriptor) => d.missing?.();
 
 /** Whether a source's first copy is done, by its own record or, without one, by its archive. */
 const hasFirstCopyOf = (d: Descriptor) =>
@@ -357,8 +350,7 @@ export function integrationFactsOf(
 ): IntegrationFacts {
   const base: BaseFacts = {
     missing: r.missing.get(d.name),
-    // A linked device has a check only while he has it linked: an imported chat alone turns its source on too.
-    on: r.on.has(d.name) && (!isLinkedDevice(d) || r.bridges.has(d.name)),
+    on: r.on.has(d.name),
     requirements: requirementsOf(d).map((x) => ({
       ...x,
       done: isDoneOf(x, d.name, r),
@@ -845,7 +837,6 @@ export const networkIntegrationsOf = (
         const setup = networkSetupOf({
           check: b,
           hasMessages: lines.holds !== undefined,
-          isLinkedDevice: isLinkedDevice(d) && b?.isAdded !== true,
           isOn: facts.on,
           takesOwnKeys: takesOwnKeys(n),
         });
@@ -857,9 +848,7 @@ export const networkIntegrationsOf = (
           group: "messaging",
           icon: n.name,
           id: `network:${n.name}`,
-          isHomeserverMissing: isReadByOldLink(d, b)
-            ? undefined
-            : reads.isHomeserverMissing,
+          isHomeserverMissing: reads.isHomeserverMissing,
           name: n.label,
           ...((facts.on || !n.hasOwnArchive) &&
             b?.needsSignIn && { needsSignIn: true }),

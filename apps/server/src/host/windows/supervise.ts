@@ -45,8 +45,6 @@ import { supervisorJob } from "../platform/job-object";
 import { liftNeverSleep } from "../platform/never-sleep";
 import { letGoOfScreenOnWindows } from "../platform/screen-windows";
 import { speechToRecheck } from "../platform/speech-windows";
-import { publishLinkFailure } from "../platform/whatsapp-link-health";
-import { whatsappLive } from "../platform/whatsapp-live";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
 import { readVoiceFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
@@ -60,7 +58,6 @@ import {
   hostMigrationsLockOf,
   runStartupAdmission,
 } from "../updates/startup-admission";
-import { enableWhatsapp } from "./connect-whatsapp";
 import { diagnosticsRecordOf } from "./diagnostics";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { recordingsJobOf } from "./recordings";
@@ -629,15 +626,12 @@ export async function superviseCommand(): Promise<number> {
   let isSetupAdmitted = () => false;
   let retryPart = (_part: string): Promise<boolean> => Promise.resolve(false);
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
-  publishLinkFailure(undefined);
-  const whatsapp = whatsappLive(enableWhatsapp);
   let page: ReturnType<typeof serveSetup> | undefined;
   try {
     page = serveSetup(
       runHelper,
       () => reconcileOnMutate(),
       reporter,
-      whatsapp,
       () => isSetupAdmitted(),
       { retry: (part) => retryPart(part) }
     );
@@ -720,8 +714,7 @@ export async function superviseCommand(): Promise<number> {
         // The runner says back which restart it was started for.
         name === "bridge run" && fingerprint !== undefined
           ? [...args, fingerprint]
-          : args,
-        name === "archive" ? whatsapp : undefined
+          : args
       );
       if (name === "gateway") {
         reached("gateway_started");
@@ -894,16 +887,6 @@ export async function superviseCommand(): Promise<number> {
       log("run.error", { ...errorOf(error), step: "windows-update.clear" });
     }
     updates.heartbeat();
-    try {
-      whatsapp.retire();
-    } catch (error) {
-      log("run.error", { ...errorOf(error), step: "windows.whatsapp-retire" });
-    }
-    try {
-      publishLinkFailure(whatsapp.failure());
-    } catch {
-      // Settings may be unavailable. A failed health observation must not interrupt supervision.
-    }
     try {
       const helpers = supervisor.helperPids();
       reportHelpers(

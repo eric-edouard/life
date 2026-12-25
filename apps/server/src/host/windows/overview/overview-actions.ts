@@ -6,7 +6,6 @@ import type { OverviewAction } from "../../../wire/overview";
 import type { SetupRunner } from "../../platform/children";
 import { openInBrowser } from "../../platform/children";
 import { WINDOWS_HOST } from "../../platform/host-platform-windows";
-import type { whatsappLive } from "../../platform/whatsapp-live";
 import { runImport } from "./export-upload";
 
 // What a button of the computer overview does on Windows: the same setup commands and pages the tray and setup already
@@ -42,29 +41,15 @@ export function overviewActions({
   open = openInBrowser,
   retry = () => Promise.resolve(false),
   run,
-  whatsapp,
 }: {
   onMutate: (() => void) | undefined;
   open?: (url: string) => Promise<boolean>;
   /** Starts one of the supervisor's children again; false when it runs none of that name, or keeps it stopped. */
   retry?: (part: string) => Promise<boolean>;
   run: SetupRunner;
-  whatsapp:
-    | Pick<ReturnType<typeof whatsappLive>, "command" | "hasArchive" | "status">
-    | undefined;
 }) {
   /** Each save writes the whole list of sources: the next one reads it only once this one is in. */
   const inTurn = oneAtATime();
-
-  /** WhatsApp's link tried again, with the archive that holds it when that stopped. One already coming back is left alone. */
-  async function linkAgain() {
-    if (whatsapp === undefined) {
-      return false;
-    }
-    return (await whatsapp.command("sync"))
-      ? whatsapp.hasArchive() || (await retry("archive"))
-      : ["connected", "starting"].includes(whatsapp.status().state);
-  }
 
   /** One setup command; a page it opens (Google's) opens in his browser. */
   async function setUp(
@@ -159,10 +144,7 @@ export function overviewActions({
         return why === undefined ? {} : { why: why.replace("Not done: ", "") };
       }
       case "retry": {
-        // Windows links WhatsApp itself; every other part is a child of the supervisor's.
-        return (
-          does.part === "whatsapp" ? await linkAgain() : await retry(does.part)
-        )
+        return (await retry(does.part))
           ? {}
           : { why: "Life couldn’t start this again." };
       }

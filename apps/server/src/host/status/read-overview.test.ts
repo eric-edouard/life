@@ -17,7 +17,6 @@ import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { SOURCES, withArchive } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
-import type { OverviewAction } from "../../wire/overview";
 import { Overview } from "../../wire/overview";
 import { bridgeChecksNow } from "../bridges/bridge-check";
 import { integrationHealthOf } from "../integrations/integration-health";
@@ -31,10 +30,6 @@ import {
   networkIntegrationsOf,
 } from "../integrations/integrations";
 import { hostPlatformFor } from "../platform/host-platform";
-import {
-  publishLinkFailure,
-  readWhatsappLink,
-} from "../platform/whatsapp-link-health";
 import type { OverviewReads } from "./read-overview";
 import {
   connectionsOf,
@@ -56,7 +51,7 @@ const ago = (hours: number) =>
 const well: OverviewReads = {
   accounts: () => undefined,
   backup: () => ({ isOn: true, okAt: ago(5), snapshot: "ab" }),
-  bridges: () => Promise.resolve({ checking: [], down: [], linked: [] }),
+  bridges: () => Promise.resolve({ checking: [], down: [] }),
   changes: () =>
     Promise.resolve([
       { changedAt: ago(1), id: "matter_1", title: "Plan the lake weekend" },
@@ -480,181 +475,63 @@ test("outside access is on only at Life's own address with a live certificate", 
   ]).toEqual(["none", "none", "on", "stopped", undefined]);
 });
 
-/** What a Windows PC shows, from its own descriptors through the builders Life runs: only its files and saved counts are made up. */
+/** What a Windows PC shows, from its own descriptors through the builders Life runs: only its saved counts are made up. */
 async function windowsOverview({
   archive = { ok: true, value: { at: null } },
-  choice,
-  failure,
   held = [],
   on = ["whatsapp"],
 }: {
   archive?: Parameters<IntegrationReads["newest"]["set"]>[1];
-  choice?: string;
-  failure?: "down" | "down_stopped";
   held?: string[];
   on?: string[];
 }) {
-  const dir = mkdtempSync(join(tmpdir(), "windows-overview-"));
-  const files = {
-    choice: join(dir, "live.json"),
-    health: join(dir, "health.json"),
-  };
   const sources = registeredSourcesOf(true).map(withArchive);
   const now = new Date();
-  try {
-    if (choice !== undefined) {
-      writeFileSync(files.choice, JSON.stringify(choice));
-    }
-    publishLinkFailure(failure, files.health, now.getTime());
-    const checks = await bridgeChecksNow({
-      enabled: sources.filter((s) => on.includes(s.name)),
-      readLink: () => readWhatsappLink({ ...files, now: now.getTime() }),
-    });
-    const holdings = new Map(
-      held.map((name) => [
-        name,
-        {
-          count: 1200,
-          earliest: "2019-03-04T00:00:00.000Z",
-          noun: "messages" as const,
-        },
-      ])
-    );
-    const rows = networkIntegrationsOf(
+  const checks = await bridgeChecksNow({
+    enabled: sources.filter((s) => on.includes(s.name)),
+  });
+  const holdings = new Map(
+    held.map((name) => [
+      name,
       {
-        accountsShortOfGrant: [],
-        bridges: checks,
-        failingStores: new Map(),
-        fullDiskAccess: "missing",
-        google: [],
-        isHomeserverMissing: true,
-        life: { error: "not set up", ok: false },
-        missing: new Map(sources.map((d) => [d.name, missingOf(d)])),
-        newest: new Map([["whatsapp", archive]]),
-        now,
-        on: new Set(on),
-        storeAbsent: new Map(),
-        t: now.getTime(),
-        turn: { ok: true, value: null },
+        count: 1200,
+        earliest: "2019-03-04T00:00:00.000Z",
+        noun: "messages" as const,
       },
-      (d) => (held.includes(d.name) ? { holds: "1,200 messages" } : {}),
-      sources
-    );
-    const overview = await createOverview(
-      ADDRESS,
-      {
-        ...well,
-        bridges: () => connectionsOf(checks, sources),
-        holdings: () => Promise.resolve({ held: holdings, uncounted: [] }),
-        integrations: () => Promise.resolve(rows),
-      },
-      { host: hostPlatformFor(true), sources, waitMs: 40 }
-    )();
-    return { nodes: Overview.parse(overview).sources, rows };
-  } finally {
-    rmSync(dir, { force: true, recursive: true });
-  }
-}
-const CONNECT: OverviewAction = {
-  account: null,
-  kind: "sign_in",
-  with: "whatsapp",
-};
-
-test.each<
-  [
-    string,
-    Parameters<typeof windowsOverview>[0],
-    [string, string, string | undefined, OverviewAction | undefined],
-  ]
->([
-  ["never linked", { on: [] }, ["off", "Not connected", "Connect", CONNECT]],
-  [
-    "only an older chat imported",
-    { held: ["whatsapp"] },
-    ["off", "Off. What it saved is still here.", "Connect", CONNECT],
-  ],
-  [
-    "paused by him",
-    { choice: "paused", held: ["whatsapp"] },
-    ["off", "Off. What it saved is still here.", "Connect", CONNECT],
-  ],
-  [
-    "linked, no message yet",
-    { choice: "sync" },
-    ["ok", "Working", "Import older chats", { kind: "older_chats" }],
-  ],
-  [
-    "the link down",
-    { choice: "sync", failure: "down", held: ["whatsapp"] },
-    [
-      "broken",
-      "WhatsApp stopped answering. Your saved messages are safe.",
-      "Try again",
-      { kind: "retry", part: "whatsapp" },
-    ],
-  ],
-  [
-    "the link given up",
-    { choice: "sync", failure: "down_stopped", held: ["whatsapp"] },
-    [
-      "broken",
-      "WhatsApp stopped answering. Your saved messages are safe.",
-      "Try again",
-      { kind: "retry", part: "whatsapp" },
-    ],
-  ],
-  [
-    "the archive unreadable, its link down with it",
+    ])
+  );
+  const rows = networkIntegrationsOf(
     {
-      archive: { error: "SQLITE_BUSY", ok: false },
-      choice: "sync",
-      failure: "down",
-      held: ["whatsapp"],
+      accountsShortOfGrant: [],
+      bridges: checks,
+      failingStores: new Map(),
+      fullDiskAccess: "missing",
+      google: [],
+      isHomeserverMissing: true,
+      life: { error: "not set up", ok: false },
+      missing: new Map(sources.map((d) => [d.name, missingOf(d)])),
+      newest: new Map([["whatsapp", archive]]),
+      now,
+      on: new Set(on),
+      storeAbsent: new Map(),
+      t: now.getTime(),
+      turn: { ok: true, value: null },
     },
-    [
-      "broken",
-      "Life can’t read WhatsApp right now. What it saved is safe.",
-      "Try again",
-      { kind: "retry", part: "archive" },
-    ],
-  ],
-  [
-    "unlinked from the phone",
-    { choice: "lost", held: ["whatsapp"] },
-    [
-      "broken",
-      "WhatsApp signed Life out. New messages come in once you sign in again.",
-      "Sign in again",
-      CONNECT,
-    ],
-  ],
-])("WhatsApp on Windows, %s", async (_name, made, expected) => {
-  // No archive is made here: its own descriptor calls that missing, a linked device doesn't (`missingOf`).
-  expect(
-    registeredSourcesOf(true)
-      .map(withArchive)
-      .find((s) => s.name === "whatsapp")
-      ?.missing?.()
-  ).toBe("WhatsApp not archived yet");
-  const { nodes, rows } = await windowsOverview(made);
-  expect(
-    nodes
-      .filter((n) => n.id === "whatsapp")
-      .map((n) => [n.health, n.status, n.action?.words, n.action?.does])
-  ).toEqual([expected]);
-  // While the old link reads it, no bridge's download is announced: only once he connects it anew.
-  expect(
-    rows
-      .filter((r) => r.id === "network:whatsapp")
-      .map((r) => [r.isHomeserverMissing, r.requirements])
-  ).toEqual([
-    [
-      expected[0] === "off" ? true : undefined,
-      [expect.objectContaining({ kind: "sign_in" })],
-    ],
-  ]);
-});
+    (d) => (held.includes(d.name) ? { holds: "1,200 messages" } : {}),
+    sources
+  );
+  const overview = await createOverview(
+    ADDRESS,
+    {
+      ...well,
+      bridges: () => connectionsOf(checks, sources),
+      holdings: () => Promise.resolve({ held: holdings, uncounted: [] }),
+      integrations: () => Promise.resolve(rows),
+    },
+    { host: hostPlatformFor(true), sources, waitMs: 40 }
+  )();
+  return { nodes: Overview.parse(overview).sources, rows };
+}
 
 test("on Windows a network a bridge reads is there as on a Mac, on or off, with its button", async () => {
   const { nodes } = await windowsOverview({
@@ -845,22 +722,4 @@ test("connectionsOf: bridges still starting up after a restart read as checking,
   expect(settled.checking).not.toContain("whatsapp");
   expect(settled.down).toContain("whatsapp");
   expect(settled.down).toContain("telegram");
-
-  // Windows WhatsApp sets `linked` alongside `bridge.hasOwnArchive`: warmup must still report `checking`, not broken archive.
-  const winSources = SOURCES.map((s) =>
-    s.name === "whatsapp"
-      ? {
-          ...s,
-          linked: {
-            adopt: () => false,
-            append: () => false,
-            askedLogin: () => undefined,
-            isReplaced: () => false,
-          },
-        }
-      : s
-  );
-  const winWarming = connectionsOf(checks, winSources, true);
-  expect(winWarming.checking).toContain("whatsapp");
-  expect(winWarming.down).not.toContain("whatsapp");
 });

@@ -16,7 +16,7 @@ const HOST = "apps/server/src/host/";
 const COMPOSITION = `${HOST}platform/host-platform.ts`;
 /** The Windows implementation: its folder, and its half of `platform/`, which `host-platform.ts` alone selects. */
 const WINDOWS_CODE =
-  /\/host\/(?:windows\/|platform\/(?:[a-z-]+-windows|children|job-object|phone-link|whatsapp-live)\.ts$)/u;
+  /\/host\/(?:windows\/|platform\/(?:[a-z-]+-windows|children|job-object|phone-link)\.ts$)/u;
 const files = readGateCode([HOST]);
 const known = new Set(files.map((f): string => f.file));
 const CONFIG = JSON.parse(

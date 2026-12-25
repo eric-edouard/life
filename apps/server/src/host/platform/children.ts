@@ -17,7 +17,6 @@ import { powershellCommandOf } from "../../core/windows-powershell";
 import type { Containment } from "./job-object";
 import { supervisorJob } from "./job-object";
 import openPageScript from "./open-page.ps1" with { type: "file" };
-import type { whatsappLive } from "./whatsapp-live";
 
 // The Windows host's processes: its children started, stopped and read, and a page opened in his browser. Nothing of
 // setup's page here (`setup-server.ts` serves it, `supervise.ts` runs the supervisor).
@@ -222,11 +221,7 @@ export const containmentLineOf = (containment: Containment, at: string) =>
 /** Starts a child of this supervisor with `args`, its output appended to its own log, in the supervisor's job: it ends
  * with the supervisor, however that ends (`containOrEnd`). One the job refused ends at once, said in its log, and the
  * supervisor starts it again after its delay. */
-export function startChild(
-  name: string,
-  args: string[],
-  whatsapp?: ReturnType<typeof whatsappLive>
-): Child {
+export function startChild(name: string, args: string[]): Child {
   mkdirSync(LOGS, { recursive: true });
   const logFile = openSync(
     join(LOGS, `life-${name.replaceAll(" ", "-")}.log`),
@@ -234,24 +229,11 @@ export function startChild(
   );
   const child = Bun.spawn(selfCommandOf(args), {
     env: process.env,
-    ...(whatsapp && { ipc: whatsapp.receive }),
     stderr: logFile,
     stdin: "ignore",
     stdout: logFile,
     windowsHide: true,
   });
-  if (whatsapp) {
-    void child.exited
-      .then(() => {
-        whatsapp.detached(child);
-      })
-      .catch((error: unknown) => {
-        log("run.error", {
-          ...errorOf(error),
-          step: "windows.child-exit",
-        });
-      });
-  }
   const line = containmentLineOf(
     containOrEnd(child.pid),
     clock().toISOString()

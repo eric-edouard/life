@@ -130,7 +130,7 @@ const fixInWindow = (
   const nodes = [
     ...sourceNodesOf(
       {
-        bridges: { checking: [], down: [], linked: [] },
+        bridges: { checking: [], down: [] },
         engine,
         google: {
           accounts: [{ address: "me@example.com", valid: true }],
@@ -185,20 +185,13 @@ const pressOnWindows = async (does: OverviewAction) => {
       started.push(args.join(" "));
       return Promise.resolve({ code: 0 });
     },
-    whatsapp: {
-      command: (command) => {
-        started.push(`whatsapp ${command}`);
-        return Promise.resolve(true);
-      },
-      hasArchive: () => true,
-      status: () => ({ qr: "", state: "starting" }),
-    },
   })(does, new AbortController().signal);
   return { pressed, started };
 };
 const SUPERVISED = WINDOWS_HOST.supervised({
   agentService: true,
   canRunVoiceServer: true,
+  hasHomeserver: true,
 }).map((args) => args.join(" "));
 
 test.each<
@@ -242,17 +235,17 @@ test.each<
     "an unreadable WhatsApp archive",
     "whatsapp",
     [whatsapp("broken", { why: archiveWhyOf("network:whatsapp") })],
-    { bridges: { checking: [], down: ["whatsapp"], linked: [] } },
+    { bridges: { checking: [], down: ["whatsapp"] } },
     { kind: "retry", part: "archive" },
   ],
   [
-    "WhatsApp's connection down",
+    "WhatsApp's bridge down",
     "whatsapp",
     [whatsapp("broken")],
     {
-      bridges: { checking: [], down: ["whatsapp"], linked: ["whatsapp"] },
+      bridges: { checking: [], down: ["whatsapp"] },
     },
-    { kind: "retry", part: "whatsapp" },
+    { kind: "retry", part: "chat-sync" },
   ],
   [
     "WhatsApp signed out",

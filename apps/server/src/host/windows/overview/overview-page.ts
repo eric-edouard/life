@@ -15,7 +15,6 @@ import { isBackupKeyUnsaved } from "../../backups/backup";
 import { HEADERS, LOCAL_PORT, text } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
 import type { openInBrowser, SetupRunner } from "../../platform/children";
-import type { whatsappLive } from "../../platform/whatsapp-live";
 import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
@@ -137,18 +136,15 @@ export function overviewRoutes({
   isOwnPage,
   onMutate,
   run,
-  whatsapp,
 }: {
   host?: OverviewPageHost | undefined;
   isOwnPage: (req: Request) => boolean;
   onMutate: (() => void) | undefined;
   run: SetupRunner;
-  whatsapp: ReturnType<typeof whatsappLive> | undefined;
 }) {
   const press = overviewActions({
     onMutate,
     run,
-    whatsapp,
     ...(open && { open }),
     ...(retry && { retry }),
   });

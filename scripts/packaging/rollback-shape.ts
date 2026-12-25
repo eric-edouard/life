@@ -53,9 +53,6 @@ const inputs = [
   "scripts/packaging/embedded-t3-pin.json",
   "scripts/packaging/embedded-t3-patches/*.patch",
   "scripts/packaging/synapse-windows.patch",
-  "apps/whatsapp-link/go.mod",
-  "apps/whatsapp-link/go.sum",
-  "apps/whatsapp-link/*.go",
 ];
 
 const sha256 = (text: string) => sha256Hex(text);

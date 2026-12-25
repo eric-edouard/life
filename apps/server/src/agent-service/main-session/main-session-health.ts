@@ -3,14 +3,9 @@ import { join } from "node:path";
 
 import { MIN, realTime } from "../../core/clock";
 import { CHAT_CHANGES, LIFE_STATE_DIR } from "../../core/paths";
-import { WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
 import type { Settings } from "../../core/settings";
 import { readNetworkReachIssues } from "../../host/messaging/chat-changes";
-import {
-  readLinkFailure,
-  WHATSAPP_LINK_HEALTH,
-} from "../../host/platform/whatsapp-link-health";
 import { readHostUpdateStatus } from "../../host/updates/host-update-status";
 import { appHere, enabledSources } from "../../memory/units/sources";
 import { signedOutProvidersAt } from "../runtimes/t3/t3-catalog";
@@ -58,8 +53,7 @@ export function refreshMainSessionHealth(
   now = realTime(),
   dir = join(LIFE_STATE_DIR, "host-update"),
   path = CHAT_CHANGES,
-  config: Pick<Settings, "sources" | "updateChecks"> = settings(),
-  windowsLink: string | null = WINDOWS ? WHATSAPP_LINK_HEALTH : null
+  config: Pick<Settings, "sources" | "updateChecks"> = settings()
 ) {
   try {
     host = config.updateChecks === false ? undefined : readUpdate(dir, now);
@@ -67,28 +61,10 @@ export function refreshMainSessionHealth(
     host = undefined;
   }
   try {
-    const enabled = enabledSources(undefined, config.sources);
-    let old: Reach[] = [];
-    if (windowsLink !== null) {
-      const source = enabled.find((s) => s.bridge?.hasOwnArchive)?.name;
-      if (source !== undefined && source.length > 0) {
-        const failure = readLinkFailure(windowsLink);
-        if (failure !== undefined) {
-          old = [{ source, ...failure, reads: null }];
-        }
-      }
-    }
-    const sources = enabled
+    const sources = enabledSources(undefined, config.sources)
       .filter((s) => s.messaging !== undefined && appHere(s))
       .map((s) => s.name);
-    // The old link's failure stands for its network: that one's bridge isn't reading yet.
-    messaging = [
-      ...old,
-      ...readNetworkReachIssues(
-        sources.filter((name) => !old.some((o) => o.source === name)),
-        path
-      ),
-    ];
+    messaging = readNetworkReachIssues(sources, path);
   } catch {
     messaging = [];
   }

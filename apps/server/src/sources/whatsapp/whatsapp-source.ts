@@ -12,10 +12,8 @@ import {
   readWhatsappMessageAt,
   readWhatsappPushName,
 } from "./whatsapp";
-import { adoptWhatsappArchive, askedWhatsappLogin } from "./whatsapp-account";
 import {
   incomingWhatsapp,
-  isWhatsappBridgeWriting,
   readWhatsappCaptureIssue,
   whatsappEventOf,
   whatsappGhostOf,
@@ -37,7 +35,6 @@ import {
   readWhatsappLidPhones,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
-import { appendLinkedWhatsapp } from "./whatsapp-linked";
 import { readWhatsappPictures } from "./whatsapp-pictures";
 
 // WhatsApp as a source: its bridge for live messages, with a separate optional Desktop history import on a Mac.
@@ -97,20 +94,13 @@ const bridgedWhatsappSource: Descriptor = {
   silentAfter: 24 * HOUR,
 };
 
-/** Windows: no Desktop history, and the old text-only link until the bridge writes the archive. */
+/** Windows: WhatsApp through its bridge, with no Mac Desktop history import. */
 export const windowsWhatsappSource: Descriptor = {
   ...bridgedWhatsappSource,
-  linked: {
-    adopt: (login) => adoptWhatsappArchive(login),
-    append: (value, archive) => appendLinkedWhatsapp(value, archive),
-    askedLogin: () => askedWhatsappLogin(),
-    isReplaced: () => isWhatsappBridgeWriting(),
-  },
   store: {
     captureIssue: () => readWhatsappCaptureIssue(),
     copies: "messages",
-    copy: () =>
-      copyWhatsappBridge(undefined, undefined, undefined, undefined, true),
+    copy: () => copyWhatsappBridge(),
     deleted: { media: "media" },
   },
 };

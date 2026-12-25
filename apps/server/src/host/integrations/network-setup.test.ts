@@ -31,7 +31,6 @@ const FAILED = check({ isAdded: true });
 const facts = {
   check: undefined,
   hasMessages: false,
-  isLinkedDevice: false,
   isOn: false,
   takesOwnKeys: false,
 };
@@ -82,27 +81,4 @@ test("network-setup-own-keys: Telegram is never offered while it can't work, and
   expect(networkSetupOf({ ...telegram, check: RUNNING, isOn: true })).toBe(
     "connected"
   );
-});
-
-test("network-setup-linked-device: WhatsApp on Windows, which no bridge checks", () => {
-  const device = { ...facts, isLinkedDevice: true };
-  expect(networkSetupOf(device)).toBe("offered");
-  // A chat import turns the source on and holds messages, with nothing linked.
-  expect(networkSetupOf({ ...device, hasMessages: true, isOn: true })).toBe(
-    "offered"
-  );
-  expect(
-    networkSetupOf({
-      ...device,
-      check: check({ needsSignIn: true, signedIn: false }),
-      isOn: true,
-    })
-  ).toBe("sign_in_again");
-  expect(
-    networkSetupOf({
-      ...device,
-      check: check({ ok: true, signedIn: true }),
-      isOn: true,
-    })
-  ).toBe("connected");
 });

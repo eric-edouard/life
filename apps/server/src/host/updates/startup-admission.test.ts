@@ -463,7 +463,6 @@ describe("layer-clean host startup admission", () => {
       () => Promise.resolve({ code: 0, last: "" }),
       undefined,
       undefined,
-      undefined,
       () => admitted
     );
     try {

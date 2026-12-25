@@ -53,14 +53,14 @@ const platformTargetsOf = (
     return { mac: true };
   }
   if (
-    /^(?:apps\/server\/src\/host\/(?:windows\/|platform\/(?:backup-windows|children|computer-windows|host-platform-windows|job-object|open-page|phone-link|power-windows|resource-windows|screen-windows|speech-windows|whatsapp-live)\.)|apps\/windows-screen\/|scripts\/packaging\/windows)/u.test(
+    /^(?:apps\/server\/src\/host\/(?:windows\/|platform\/(?:backup-windows|children|computer-windows|host-platform-windows|job-object|open-page|phone-link|power-windows|resource-windows|screen-windows|speech-windows)\.)|apps\/windows-screen\/|scripts\/packaging\/windows)/u.test(
       path
     )
   ) {
     return { windows: true };
   }
   if (
-    /^(?:apps\/(?:server|voice-server|voice-identity|whatsapp-link|push-relay)|prompts|scripts\/(?:packaging|voice)|licenses|docs)\//u.test(
+    /^(?:apps\/(?:server|voice-server|voice-identity|push-relay)|prompts|scripts\/(?:packaging|voice)|licenses|docs)\//u.test(
       path
     ) ||
     (path.startsWith("assets/") && !path.startsWith("assets/fonts/"))

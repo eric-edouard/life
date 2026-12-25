@@ -335,11 +335,6 @@ export async function runArchive(
   const onStop = () => stop.abort();
   process.on("SIGTERM", onStop);
   process.on("SIGINT", onStop);
-  const stopLinked = once
-    ? undefined
-    : hostPlatform.listenForWhatsapp(() =>
-        touch(MESSAGES_ARRIVED, "archive.messages_arrived")
-      );
   // Beside the copies: this process is the archive's one writer, and on a Mac a child of Life.app, whose Screen Recording it needs.
   const readingScreen = once ? undefined : screenWords().run(stop.signal);
   let isStopped = false;
@@ -355,7 +350,6 @@ export async function runArchive(
     isStopped = stop.signal.aborted;
     stop.abort();
     await readingScreen;
-    await stopLinked?.();
     process.off("SIGTERM", onStop);
     process.off("SIGINT", onStop);
   }

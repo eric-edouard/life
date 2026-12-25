@@ -417,9 +417,7 @@ export function copyWhatsappBridge(
   dir = ARCHIVE,
   now = clock().getTime(),
   synapse = SYNAPSE,
-  bridges = BRIDGES,
-  /** Windows: the text-only link writes this archive until the proof, and setup asks his word when none comes. */
-  isBesideLink = false
+  bridges = BRIDGES
 ): Copied {
   if (!existsSync(synapse)) return EMPTY;
   return (
@@ -483,21 +481,15 @@ export function copyWhatsappBridge(
                   prior?.login === login &&
                   prior.linkedAt === linkedAt &&
                   prior.cutover !== undefined &&
-                  state.cutover !== undefined
+                  state.cutover !== undefined &&
+                  prior.baseline === state.baseline
                 ) {
-                  if (isBesideLink) {
-                    // What the old link wrote since is live: it stays an arrival and takes its edits.
-                    state = prior;
-                  } else if (prior.baseline === state.baseline) {
-                    state.cutover = prior.cutover;
-                  }
+                  state.cutover = prior.cutover;
                 }
                 if (last !== undefined && !proven(db, a, login, last))
                   return blocked(
                     dir,
-                    isBesideLink
-                      ? "Life needs to know whether your saved WhatsApp chats are from this account. Answer in Messaging, in Life's setup on your computer."
-                      : "Life couldn’t match a sent message to your saved chats. Open Life on your Mac and choose WhatsApp, then Import older chats to verify the account.",
+                    "Life couldn’t match a sent message to your saved chats. Open Life on your Mac and choose WhatsApp, then Import older chats to verify the account.",
                     state
                   );
                 writeJson(path, state);
