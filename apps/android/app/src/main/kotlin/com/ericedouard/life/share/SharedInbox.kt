@@ -59,6 +59,7 @@ class SharedInbox(private val folder: File) {
     }
 }
 
-/** Whether the thread's field can take what he shared. Not over setup, and not while a pairing link is on its page, even
- * one that ended: "Try again" there reads his thread anew, which empties every field. */
-fun canTakeShares(status: PairingStatus, isSettingUp: Boolean, offer: PairOffer?) = status.life != null && !isSettingUp && offer == null
+/** Whether the thread's field can take what he shared. Not over setup, while a pairing link is on its page (even one
+ * that ended: "Try again" there reads his thread anew, which empties every field), or while wording edits are half typed. */
+fun canTakeShares(status: PairingStatus, isSettingUp: Boolean, offer: PairOffer?, hasUnsavedEdit: Boolean = false) =
+    status.life != null && !isSettingUp && offer == null && !hasUnsavedEdit

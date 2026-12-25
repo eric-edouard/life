@@ -5,6 +5,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.privacy.DataRecipient
+import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.agents.RegisteredAgents
 
 /** Something he connects to Life (`read_integrations`), as far as Settings reads it. */
 @Serializable data class Integration(
@@ -19,7 +22,20 @@ import kotlinx.serialization.json.JsonPrimitive
     val requirements: List<Requirement> = emptyList(),
     /** Whether a messaging app was ever linked. */
     val bridgeLinked: Boolean? = null, val isHiddenInSetup: Boolean? = null,
+    /** A messaging app the computer can add on his tap here, nothing being there yet. */
+    val canAddFromPhone: Boolean? = null,
+    /** History range choices offered during setup for `ai`. */
+    val howFarBack: HowFarBack? = null,
 ) {
+    @Serializable data class HowFarBack(val choices: List<Choice> = emptyList(), val picked: String? = null) {
+        @Serializable data class Choice(
+            val from: String,
+            val label: String,
+            val hours: Double,
+            val pick: Boolean? = null,
+            val usd: Double? = null,
+        )
+    }
     @Serializable enum class State {
         @SerialName("off") Off,
         @SerialName("waiting_on_user") WaitingOnUser,

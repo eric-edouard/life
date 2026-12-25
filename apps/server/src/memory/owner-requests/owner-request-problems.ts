@@ -31,7 +31,13 @@ import { matterSubjectOf } from "../matters/matter-subject";
 import { lifeRefsOf } from "../refs/refs";
 import { draftPersonOf } from "./draft-ask";
 import type { Ask } from "./request-submission";
-import { DROP_ICONS, isRedraftOf, Option } from "./request-submission";
+import {
+  DROP_ICONS,
+  hasOptionMarkWhere,
+  isRedraftOf,
+  Option,
+  optionMarksOf,
+} from "./request-submission";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
   isDiscardOf,
@@ -173,13 +179,7 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
       'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))',
     options.some(
       (o) =>
-        o.icon !== undefined &&
-        (o.outgoing ??
-          o.runsAdmin ??
-          o.adds ??
-          o.looks ??
-          o.showsComputer ??
-          o.verifiesOwner) === true
+        o.icon !== undefined && hasOptionMarkWhere([o], (rule) => rule.iconFree)
     ) &&
       'an `outgoing`, `adds`, `looks`, `runsAdmin`, `showsComputer` or `verifiesOwner` option has no `icon`: Life draws its own (fetch("ask/options"))',
   ].filter((p): p is string => typeof p === "string" && p !== "");
@@ -358,19 +358,8 @@ function eventProblemOf(ask: z.infer<typeof Ask>) {
   return false;
 }
 
-/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `runsAdmin`, `showsComputer`, `signsIn`, `takes`, `verifiesOwner`). */
-const markCountOf = (o: z.infer<typeof Option>) =>
-  [
-    o.adds,
-    o.ends,
-    o.looks,
-    o.outgoing,
-    o.runsAdmin,
-    o.showsComputer,
-    o.signsIn,
-    o.takes,
-    o.verifiesOwner,
-  ].filter(Boolean).length;
+/** How many action marks an option carries (`OPTION_MARKS`). */
+const markCountOf = (o: z.infer<typeof Option>) => optionMarksOf(o).length;
 
 /** What breaks the rules of a `verifiesOwner` option: at most one, never on silence, no other mark, no draft; `unlocksHost` only on it. */
 function verifiesOwnerProblemOf(

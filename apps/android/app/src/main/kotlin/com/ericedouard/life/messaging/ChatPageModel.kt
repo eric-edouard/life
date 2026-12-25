@@ -6,21 +6,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import com.ericedouard.life.connector.ChatChanges
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatPageDraft
-import com.ericedouard.life.connector.ChatPageRead
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.ReadReceipt
-import com.ericedouard.life.connector.ReadThrough
-import com.ericedouard.life.connector.ReadTo
-import com.ericedouard.life.connector.readChatPage
-import com.ericedouard.life.connector.readReceipt
-import com.ericedouard.life.connector.sourceOf
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -35,7 +22,13 @@ import java.time.Instant
  * hole; closed, only its newest page does, in memory, for the next time. A change reads the newest page whole and folds
  * it in, so an edit or a deletion there is never missed. Used from the main thread.
  */
-class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, private val onClose: (ChatTarget) -> Unit = {}) {
+class ChatPageModel(
+    private val api: () -> LifeAPI?,
+    val target: ChatTarget,
+    private val showsHiddenInLife: () -> Boolean = { false },
+    private val hiddenEpoch: () -> Long = { 0L },
+    private val onClose: (ChatTarget) -> Unit = {},
+) {
     /** Oldest message first, and the cursor of what comes before it. */
     private data class Held(val messages: List<ChatMessage>, val earlier: String?)
 
@@ -64,6 +57,9 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
     /** The page before the oldest held did not come. */
     var isEarlierMissing by mutableStateOf(false)
         private set
+    /** Cursors already traversed with a successful response: stops stuck/repeating/cyclic pagination loops (`#5418`). */
+    private val seenEarlierCursors = mutableSetOf<String>()
+    private val seenLaterCursors = mutableSetOf<String>()
     /** Why the last read of the newest page, or of the one he came for, failed. */
     var problem by mutableStateOf<String?>(null)
         private set
@@ -189,7 +185,10 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
             return false
         }
         val saved = taps.saved()
-        val (page, why) = read { readChatPage(queryTarget, around = around) } ?: return !isOpen
+        val includeHidden = showsHiddenInLife()
+        val epoch = hiddenEpoch()
+        val (page, why) = read { readChatPage(queryTarget, around = around, includeHidden = includeHidden) } ?: return !isOpen
+        if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return !isOpen
         problem = why
         if (page == null) return false
         wanted = null
@@ -233,10 +232,24 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         try {
             reading.withLock {
                 val cursor = pages.firstOrNull()?.earlier ?: return
-                val (page) = read { readChatPage(effectiveTarget, before = cursor) } ?: return
+                if (cursor in seenEarlierCursors) {
+                    pages = listOf(pages.first().copy(earlier = null)) + pages.drop(1)
+                    return
+                }
+                val includeHidden = showsHiddenInLife()
+                val epoch = hiddenEpoch()
+                val (page) = read { readChatPage(effectiveTarget, before = cursor, includeHidden = includeHidden) } ?: return
+                if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 isEarlierMissing = page == null
                 if (page == null) return
-                pages = listOf(Held(new(page), page.earlier)) + pages
+                val added = new(page)
+                val nextCursor = paginationNextCursor(cursor, page.earlier, added.size, seenEarlierCursors)
+                seenEarlierCursors += cursor
+                pages = if (added.isEmpty()) {
+                    listOf(pages.first().copy(earlier = nextCursor)) + pages.drop(1)
+                } else {
+                    listOf(Held(added, nextCursor)) + pages
+                }
                 isStart = page.isStart
             }
         } finally {
@@ -251,11 +264,21 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         try {
             reading.withLock {
                 val cursor = later ?: return
-                val (page) = read { readChatPage(effectiveTarget, after = cursor) } ?: return
+                if (cursor in seenLaterCursors) {
+                    later = null
+                    return
+                }
+                val includeHidden = showsHiddenInLife()
+                val epoch = hiddenEpoch()
+                val (page) = read { readChatPage(effectiveTarget, after = cursor, includeHidden = includeHidden) } ?: return
+                if (epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 isLaterMissing = page == null
                 if (page == null) return
-                pages += Held(new(page), page.earlier)
-                later = page.later
+                val added = new(page)
+                val nextCursor = paginationNextCursor(cursor, page.later, added.size, seenLaterCursors)
+                seenLaterCursors += cursor
+                if (added.isNotEmpty()) pages += Held(added, page.earlier)
+                later = nextCursor
             }
         } finally {
             isReadingLater = false
@@ -274,6 +297,7 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         if (pages.size > 1) {
             isStart = false
             pages = pages.takeLast(1)
+            seenEarlierCursors.clear()
         }
     }
 
@@ -397,6 +421,8 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
     }
 
     private fun replace(page: ChatPageRead) {
+        seenEarlierCursors.clear()
+        seenLaterCursors.clear()
         pages = listOf(Held(page.messages.reversed(), page.earlier))
         later = page.later
         isLaterMissing = false
@@ -404,6 +430,8 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
     }
 
     private fun drop() {
+        seenEarlierCursors.clear()
+        seenLaterCursors.clear()
         isEarlierMissing = false
         isLaterMissing = false
         pages = emptyList()
@@ -429,4 +457,19 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget, pri
         val READS_NOTHING = setOf("typing", "receipt", "networkReach")
         const val READ_EVERY_MILLIS = 2_000L
     }
+}
+
+/**
+ * Pure runaway-pagination guard (`#5418`): stops when a page gives no next cursor, repeats the current cursor,
+ * loops back to an already-seen cursor, or returns zero new messages.
+ */
+internal fun paginationNextCursor(
+    currentCursor: String,
+    nextCursor: String?,
+    addedCount: Int,
+    seenCursors: Set<String>,
+): String? {
+    if (addedCount <= 0 || nextCursor.isNullOrBlank()) return null
+    if (nextCursor == currentCursor || nextCursor in seenCursors) return null
+    return nextCursor
 }

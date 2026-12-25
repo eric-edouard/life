@@ -1,7 +1,6 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.ChatTarget
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray

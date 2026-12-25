@@ -9,7 +9,7 @@ import com.ericedouard.life.pendant.PendantAlert.PendantStorageLow
 import com.ericedouard.life.pendant.PendantAlert.PhoneStorageLow
 import com.ericedouard.life.pendant.PendantAlert.Reconnected
 import com.ericedouard.life.pendant.PendantAlert.StorageNotReady
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

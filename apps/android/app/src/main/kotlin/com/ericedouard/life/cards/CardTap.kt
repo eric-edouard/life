@@ -7,7 +7,7 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.answers.notificationOutcome
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.pendant.attempt
 import kotlinx.coroutines.delay
 

@@ -12,8 +12,6 @@ import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatPageDraft
 import java.util.UUID
 
 /** The two typed-send door entries on `Answers` (`askAndSendTyped`, `answerTypedCard`). Never bypass `Answers`. */
@@ -411,6 +409,42 @@ class ChatSends(
     }
 
     fun isChangeStopped(ref: String, cardVersion: String): Boolean = stoppedChanges[ref] == cardVersion
+
+    /**
+     * Row-local draft activity in this chat (`#5489`), honoring Stop so one busy check serves collapse,
+     * controls, and quiet dismissal consistently across replacement chains.
+     */
+    data class DraftActivity(
+        val isAnswering: Boolean,
+        val isRedrafting: Boolean,
+        val isRevising: Boolean,
+    ) {
+        val isBusy: Boolean get() = isAnswering || isRedrafting || isRevising
+    }
+
+    fun draftActivity(
+        draft: ChatPageDraft,
+        originalRef: String? = null,
+        fallbackSentChange: String? = null,
+    ): DraftActivity {
+        val ref = draft.requestForOwner
+        val otherRef = originalRef?.takeIf { it != ref }
+        val isAnswering = ref in answeringDrafts || (otherRef != null && otherRef in answeringDrafts)
+        val isRevising = ref in revising || (otherRef != null && otherRef in revising)
+        val sentChange = revising[ref] ?: fallbackSentChange
+        val isChangeRedoing = sentChange != null || draft.revision?.state == RequestForOwner.Revision.State.REDOING
+        val isRedrafting = !isChangeStopped(ref, draft.cardVersion) && (
+            (!draft.isHandEdited && draft.isRedrafting) ||
+                isChangeRedoing ||
+                ref in redrafting ||
+                (otherRef != null && otherRef in redrafting)
+            )
+        return DraftActivity(
+            isAnswering = isAnswering,
+            isRedrafting = isRedrafting,
+            isRevising = isRevising,
+        )
+    }
 
     /** Reach lost or leaving the page: returns every held send in order and drops completed draft stand-ins. */
     fun stopHolding() {

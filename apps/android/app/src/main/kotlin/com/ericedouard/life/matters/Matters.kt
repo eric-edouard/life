@@ -3,10 +3,6 @@ package com.ericedouard.life.matters
 import androidx.compose.runtime.mutableStateMapOf
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.Matter
-import com.ericedouard.life.connector.closeMatter
-import com.ericedouard.life.connector.holdMatter
-import com.ericedouard.life.connector.readMatter
 import com.ericedouard.life.shell.LifeRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

@@ -348,3 +348,54 @@ func overviewReadsWhatItDoesNotKnow() throws {
     let none = try node(health: "ok", action: "null")
     #expect(none.action == nil)
 }
+
+@Test("mac-status-settings-roundtrip: GET /status/settings JSON with ISO dates and POST 400 refusals decode cleanly")
+func statusSettingsRoundTrip() throws {
+    // Server fixture round-trip through HelperRead.decode (uses JSONDecoder.life() ISO 8601 date strategy).
+    let view = try HelperRead.decode(SettingsView.self, from: fixture("read_settings"))
+    #expect(!view.sections.isEmpty)
+    #expect(!view.settings.isEmpty)
+    #expect(view.aiOverview?.at != nil)
+
+    // Realistic inline payload with fractional-second ISO 8601 timestamp and section/setting structure.
+    let inlineJSON = """
+        {
+          "aiOverview": {
+            "agents": { "configured": "Off", "effective": "Off" },
+            "askLife": { "configured": "Off", "effective": "Off", "source": "unset" },
+            "at": "2026-12-25T09:15:30.250Z",
+            "memory": { "engine": "claude", "provider": "Claude", "status": "Ready" }
+          },
+          "sections": [
+            { "id": "general", "title": "General", "order": 1 }
+          ],
+          "settings": [
+            {
+              "key": "general.language",
+              "section": "general",
+              "label": "Language",
+              "control": { "kind": "pills" },
+              "value": "en",
+              "default": "en",
+              "isChanged": false,
+              "rules": [],
+              "choices": [
+                { "value": "en", "label": "English" },
+                { "value": "fr", "label": "French" }
+              ]
+            }
+          ]
+        }
+        """
+    let decoded = try HelperRead.decode(SettingsView.self, from: Data(inlineJSON.utf8))
+    #expect(decoded.sections.map(\.id) == ["general"])
+    #expect(decoded.setting("general.language")?.value == .string("en"))
+    #expect(decoded.aiOverview?.at != nil)
+
+    // POST /status/settings 400 refusal body decodes to the exact server refusal string, with safe fallback.
+    let refusal = Status.decodeSettingsError(
+        from: Data(#"{"error":"Not done: confirm before removing the monthly spending cap."}"#.utf8))
+    #expect(refusal == "Not done: confirm before removing the monthly spending cap.")
+    #expect(Status.decodeSettingsError(from: Data("{}".utf8)) == Status.settingsSaveFallbackError)
+    #expect(Status.decodeSettingsError(from: Data("not json".utf8)) == Status.settingsSaveFallbackError)
+}

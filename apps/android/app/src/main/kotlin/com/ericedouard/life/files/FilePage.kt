@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -50,10 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.ChatFileForm
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.readChatFile
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
@@ -76,9 +75,34 @@ data class FilePage(val file: ThreadFile) : Page {
     }
 }
 
-/** One file of a chat message, full page: its tile thumbnail shows at once while `form=full` downloads into a temporary
- * folder deleted when this page closes. A photo pinches or double-taps to zoom; any other file (video, animated GIF,
- * PDF, document) opens in the phone's own viewer. */
+/** Pure paging state shared by paged chat attachments and media galleries (`AttachmentViewer.swift`, `#5409`). */
+data class AttachmentPager(
+    val count: Int,
+    val initialIndex: Int = 0,
+) {
+    val safeCount: Int = count.coerceAtLeast(0)
+    val currentIndex: Int = clamp(initialIndex, safeCount)
+    val isPaged: Boolean get() = safeCount > 1
+    val positionLabel: String? get() = if (isPaged) "${currentIndex + 1} of $safeCount" else null
+
+    companion object {
+        fun clamp(value: Int, count: Int): Int = if (count <= 0) 0 else value.coerceIn(0, count - 1)
+    }
+}
+
+/** One downloadable chat attachment shown inside [ChatFilePage] (single or paged). */
+data class ChatFileItem(
+    val token: String,
+    val name: String,
+    val mime: String,
+    val preview: ImageBitmap? = null,
+    val openLabel: String? = null,
+    val openUrl: String? = null,
+)
+
+/** One or more files of a chat message, full page: its tile thumbnail shows at once while `form=full` downloads into a
+ * temporary folder deleted when this page closes. Photos page horizontally across sibling visible photos (`#5409`);
+ * other files open in the phone's own viewer. */
 data class ChatFilePage(
     val token: String,
     val name: String,
@@ -86,9 +110,32 @@ data class ChatFilePage(
     val preview: ImageBitmap? = null,
     val openLabel: String? = null,
     val openUrl: String? = null,
+    val items: List<ChatFileItem> = emptyList(),
+    val initialIndex: Int = 0,
 ) : Page {
-    @Composable override fun Content(app: App) = PageFrame(app, name) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { ShownChatFile(app, this@ChatFilePage) }
+    @Composable override fun Content(app: App) {
+        val effectiveItems = remember(token, name, mime, preview, openLabel, openUrl, items) {
+            items.ifEmpty { listOf(ChatFileItem(token, name, mime, preview, openLabel, openUrl)) }
+        }
+        if (effectiveItems.size <= 1) {
+            val single = effectiveItems.first()
+            PageFrame(app, single.name) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { ShownChatFile(app, single) }
+            }
+            return
+        }
+        val start = AttachmentPager.clamp(initialIndex, effectiveItems.size)
+        val pagerState = rememberPagerState(initialPage = start) { effectiveItems.size }
+        val title = AttachmentPager(effectiveItems.size, pagerState.currentPage).positionLabel
+            ?: effectiveItems[pagerState.currentPage].name
+        PageFrame(app, title) { padding ->
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize().padding(padding),
+            ) { pageIndex ->
+                Box(Modifier.fillMaxSize(), Alignment.Center) { ShownChatFile(app, effectiveItems[pageIndex]) }
+            }
+        }
     }
 }
 
@@ -124,7 +171,7 @@ private fun Shown(app: App, file: ThreadFile) {
 }
 
 @Composable
-private fun ShownChatFile(app: App, page: ChatFilePage) {
+private fun ShownChatFile(app: App, page: ChatFileItem) {
     val context = LocalContext.current
     val openLink = LocalOpenLink.current
     val openId = remember(page.token) { "chat-${UUID.randomUUID()}" }
@@ -185,8 +232,8 @@ private fun ShownChatFile(app: App, page: ChatFilePage) {
  * At 1x scale, single-finger horizontal drags pass through unconsumed so a surrounding `HorizontalPager` can swipe. */
 @Composable
 internal fun ZoomedPhoto(picture: ImageBitmap, name: String) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    var scale by remember(picture) { mutableFloatStateOf(1f) }
+    var offset by remember(picture) { mutableStateOf(Offset.Zero) }
     fun zoom(to: Float, around: Offset, pan: Offset, size: IntSize) {
         val next = to.coerceIn(1f, 5f)
         // What is under his fingers stays under them, from the middle of the page.

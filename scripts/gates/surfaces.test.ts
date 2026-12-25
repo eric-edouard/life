@@ -310,6 +310,10 @@ test("source doors: every named door and public service is still one", () => {
 /** The layers whose files other layers may import only when `public-surface.json` lists them. */
 const SURFACE_LAYERS = ["host", "memory", "voice-server"];
 const SURFACE_LIST = "scripts/gates/public-surface.json";
+/** Maximum number of files `memory/` may expose in `public-surface.json`: can only shrink (`baselines.ts`). */
+const PUBLIC_SURFACE_CAPS = {
+  memory: 229,
+};
 
 /**
  * What is wrong between `listed` (the files each layer opens) and the imports `edges`: another layer's production code
@@ -377,6 +381,9 @@ test("public surface: another layer imports only the files memory/, host/ and vo
     `no other layer imports host/a/open.ts now: remove it from ${SURFACE_LIST}`,
   ]);
   expect(surfaceProblemsOf(importEdges, publicSurface)).toEqual([]);
+  expect(publicSurface.memory.length).toBeLessThanOrEqual(
+    PUBLIC_SURFACE_CAPS.memory
+  );
 });
 
 /**

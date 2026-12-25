@@ -3796,11 +3796,6 @@
       "count": 5
     }
   },
-  "apps/server/src/host/owner-requests/answer-undo.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 8
-    }
-  },
   "apps/server/src/host/owner-requests/ask-kinds-wire.test.ts": {
     "typescript/no-floating-promises": {
       "count": 1

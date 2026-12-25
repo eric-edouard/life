@@ -101,7 +101,7 @@ export const CATALOG: Record<string, Entry> = {
   "ask-pages": {
     frame: "brief",
     input:
-      "One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
+      "One page for each heading: `draft`, `options`, `payment`, `plan`, `visual`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
     subgroup: "Cards",
     when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`).',
   },

@@ -13,7 +13,7 @@ import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.cards.cardChannel
-import com.ericedouard.life.connector.Appointment
+import com.ericedouard.life.cards.Appointment
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.thread.ThreadActionReceiver

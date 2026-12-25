@@ -2,11 +2,13 @@ package com.ericedouard.life.thread
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -31,12 +33,11 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.cards.CardPage
-import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
 import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
-import com.ericedouard.life.settings.BackupPage
+import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
@@ -50,6 +51,7 @@ import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.small
+import java.time.Instant
 import kotlinx.coroutines.delay
 
 /** The Life tab: his thread, or the way to pair. */
@@ -71,7 +73,36 @@ fun ThreadRoute(app: App) {
     val field = @Composable {
         AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name), sent = app.setup::finishInterview)
     }
-    PageFrame(app, "Life", isRoot = true, field = field) { padding ->
+    var isModelExpanded by remember { mutableStateOf(false) }
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(isModelExpanded) {
+        now = Instant.now()
+        while (isModelExpanded) {
+            delay(30_000L)
+            now = Instant.now()
+        }
+    }
+    val mainSessionPill = remember(app.thread.page?.mainSession, app.store.settingsModel.view, app.thread.isWorking, app.thread.outOfReachSince != null, now) {
+        MainSessionPillPresentation.of(
+            status = app.thread.page?.mainSession,
+            settings = app.store.settingsModel.view,
+            isWorking = app.thread.isWorking,
+            isOutOfReach = app.thread.outOfReachSince != null,
+            now = now,
+        )
+    }
+    val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null)
+    PageFrame(
+        app,
+        "Life",
+        isRoot = true,
+        actionsLeading = {
+            if (showModelPill) {
+                MainSessionPill(mainSessionPill, onClick = { isModelExpanded = !isModelExpanded })
+            }
+        },
+        field = field,
+    ) { padding ->
         if (isInterviewing) return@PageFrame ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) }
         val isOutOfReach = app.thread.outOfReachSince != null
         val threadPage = app.thread.page
@@ -102,25 +133,34 @@ fun ThreadRoute(app: App) {
 
         val sides = LocalLayoutDirection.current
         // The thread keeps its place in the column, so the line coming or going never loses where he reads.
-        Column {
-            shown?.let { line ->
-                SetupLineRow(line, Modifier.padding(top = padding.calculateTopPadding())) {
-                    when (line) {
-                        is SetupLine.Problem -> when (val fix = SetupFix.of(line.request)) {
-                            is SetupFix.Page -> app.openSettings(SettingsOpening(listOf(fix.path)))
-                            SetupFix.Backup -> app.pages.open(BackupPage)
-                            SetupFix.Card, null -> app.pages.open(CardPage(line.request.ref))
+        Box(Modifier.fillMaxSize()) {
+            Column {
+                shown?.let { line ->
+                    SetupLineRow(line, Modifier.padding(top = padding.calculateTopPadding())) {
+                        when (line) {
+                            is SetupLine.Problem -> when (val fix = SetupFix.of(line.request)) {
+                                is SetupFix.Page -> app.openSettings(SettingsOpening(listOf(fix.path)))
+                                SetupFix.Backup -> app.pages.open(BackupPage)
+                                SetupFix.Card, null -> app.pages.open(CardPage(line.request.ref))
+                            }
+                            is SetupLine.Several -> app.pages.open(SettingsPage)
+                            is SetupLine.Fixed -> {}
                         }
-                        is SetupLine.Several -> app.pages.open(SettingsPage)
-                        is SetupLine.Fixed -> {}
                     }
                 }
+                ThreadScreen(
+                    app,
+                    if (shown == null) padding
+                    else PaddingValues(padding.calculateStartPadding(sides), 0.dp, padding.calculateEndPadding(sides), padding.calculateBottomPadding()),
+                )
             }
-            ThreadScreen(
-                app,
-                if (shown == null) padding
-                else PaddingValues(padding.calculateStartPadding(sides), 0.dp, padding.calculateEndPadding(sides), padding.calculateBottomPadding()),
-            )
+            if (showModelPill) {
+                MainSessionDetails(
+                    mainSessionPill,
+                    isExpanded = isModelExpanded,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()),
+                )
+            }
         }
     }
 }

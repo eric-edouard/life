@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.connector.LifeError
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.phone.SettingsReminders
 
 private const val FULL_DISK_ACCESS = "permission:full_disk_access"
 
@@ -49,10 +50,10 @@ sealed class SettingsAlert(
     data object BackupStopped : SettingsAlert("backup", "Backup", "backup", "Fix backup", Landing.ComputerStep("backup"), "Backup")
     /** A messaging app Life is signed out of; `fromPhone`: a phone can sign it in again. */
     data class SignedOut(val source: String, val app: String, val fromPhone: Boolean = true) : SettingsAlert(
-        "network:$source", app, app, if (fromPhone && !signsInOnItsSite(source)) "Sign in" else "Open",
+        "network:$source", app, app, if (fromPhone) "Sign in" else "Open",
         // One that finishes on his computer says so on its page first.
         Landing.Page(
-            if (fromPhone && !signsInOnItsSite(source)) SettingsPath.ReconnectNetwork(source, app) else SettingsPath.MessagingNetworks,
+            if (fromPhone) SettingsPath.ReconnectNetwork(source, app) else SettingsPath.MessagingNetworks,
         ), "Data sources",
     )
     data object PendantFull : SettingsAlert("pendantFull", "Pendant", "pendant", "Sync now", Landing.SyncPendant, "Pendant")

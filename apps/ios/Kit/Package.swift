@@ -51,6 +51,7 @@ let package = Package(
     // outside the repo.
     dependencies: [
         .package(path: "../LifeWire"),
+        .package(path: "../LifeSettingsUI"),
         .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
         .package(url: "https://github.com/n0-computer/iroh-ffi.git", exact: "1.2.0"),
     ],
@@ -60,7 +61,12 @@ let package = Package(
             dependencies: ["LifeOnboarding", .product(name: "LifeWire", package: "LifeWire")], swiftSettings: kSettings),
         .testTarget(
             name: "LifeReadStateTests",
-            dependencies: ["LifeReadState", .product(name: "LifeWire", package: "LifeWire")], swiftSettings: kSettings),
+            dependencies: [
+                "LifeReadState",
+                .product(name: "LifeSettingsCore", package: "LifeSettingsUI"),
+                .product(name: "LifeWire", package: "LifeWire"),
+            ],
+            swiftSettings: kSettings),
         .target(
             name: "LifeOnboarding", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
             swiftSettings: kSettings),
@@ -187,6 +193,7 @@ let package = Package(
             name: "LifeMessaging",
             dependencies: [
                 "BackgroundWork", "LifeActions", "LifeNavigation", "LifeReadState", "LifeCache", "LifeTransport",
+                .product(name: "LifeSettingsCore", package: "LifeSettingsUI"),
                 .product(name: "LifeWire", package: "LifeWire"),
             ], swiftSettings: kSettings),
         .target(name: "HeyLife", dependencies: ["AudioPipeline", "Glance", "Timeline"], swiftSettings: kSettings),
@@ -197,7 +204,12 @@ let package = Package(
             name: "LifeNavigation", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
             swiftSettings: kSettings),
         .target(
-            name: "LifeReadState", dependencies: ["LifeTransport", .product(name: "LifeWire", package: "LifeWire")],
+            name: "LifeReadState",
+            dependencies: [
+                "LifeTransport",
+                .product(name: "LifeWire", package: "LifeWire"),
+                .product(name: "LifeSettingsCore", package: "LifeSettingsUI"),
+            ],
             swiftSettings: kSettings),
         .target(
             name: "LifeThreadState",

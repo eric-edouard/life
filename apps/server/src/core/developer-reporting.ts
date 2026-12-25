@@ -4,6 +4,9 @@ import { z } from "zod";
 
 import { clock, isMeasuredCopy } from "./clock";
 import { readJson } from "./files";
+import { Reporting } from "./settings-schema";
+
+export { Consent, Reporting } from "./settings-schema";
 
 // Only a public Life EU ingestion token belongs here. No project means no network.
 declare const LIFE_POSTHOG_PROJECT: string;
@@ -12,17 +15,6 @@ const PROJECT: string =
 declare const LIFE_RELEASE: string;
 export const RELEASE: string =
   typeof LIFE_RELEASE === "string" ? LIFE_RELEASE : "development";
-// The start stays local so delayed phone uploads cannot cross consent periods. On unless `false` (his Off): Life
-// writes the random ID and start where none is stored at its start (`mintReportingConsents`).
-const Consent = z.tuple([z.uuidv4(), z.int().nonnegative()]);
-const Reporting = z
-  .object({
-    analytics: z.union([Consent, z.literal(false)]).optional(),
-    diagnostics: z.union([Consent, z.literal(false)]).optional(),
-    // Setup's progress (`host/setup/setup-reporting.ts`): on until he says no (`false`); its ID is drawn at its first event.
-    setup: z.union([Consent, z.literal(false)]).optional(),
-  })
-  .strict();
 
 // Keep the full set closed even at the capture boundary. No T3 strings enter the event name.
 const ProviderIssue = z.enum([
@@ -437,11 +429,9 @@ const drainReporting = async (): Promise<void> => {
 
 export {
   basePropertiesOf,
-  Consent,
   captureOf,
   drainReporting,
   PhoneEvent,
-  Reporting,
   reportToDeveloper,
   runFailureOf,
   sendToDeveloper,

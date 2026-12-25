@@ -23,6 +23,12 @@ class ReadCache(private val dir: File, private val isUnread: () -> Boolean = { f
         }.onFailure { next.delete() }
     }
 
+    /** Clears the current pairing's cached files (used when ending temporary reveal or hiding content). */
+    @Synchronized fun clear() {
+        val kept = current() ?: return
+        runCatching { File(dir, kept).deleteRecursively() }
+    }
+
     /** Deletes what other pairings left; not paired, everything. A pairing unread is not none: nothing goes. */
     @Synchronized fun dropOthers() {
         val kept = current()

@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { clock, daysBefore } from "../core/clock";
-import { systemZone } from "../core/platform";
 import type { PrePromptRefusal } from "../core/pre-prompt-refusal";
 import { PRE_PROMPT_REFUSAL_REASONS } from "../core/pre-prompt-refusal";
 import { isTimeZone } from "../core/time-zone";
@@ -246,7 +245,9 @@ export function formatLocalReset(
   if (!Number.isFinite(ms)) {
     return undefined;
   }
-  const zone = isTimeZone(timeZone) ? timeZone : (systemZone() ?? "UTC");
+  const zone = isTimeZone(timeZone)
+    ? timeZone
+    : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const target = localWallOf(ms, zone);
   const current = localWallOf(now.getTime(), zone);
   if (target.day === current.day) {

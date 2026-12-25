@@ -2,7 +2,6 @@ package com.ericedouard.life.thread
 
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.wireJson
-import com.ericedouard.life.connector.AskedFrom
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray

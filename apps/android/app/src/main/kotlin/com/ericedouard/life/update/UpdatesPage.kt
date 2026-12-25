@@ -25,8 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.App
-import com.ericedouard.life.connector.HostUpdate
-import com.ericedouard.life.connector.HostUpdate.Action
+import com.ericedouard.life.update.HostUpdate.Action
 import com.ericedouard.life.settings.AskForChange
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingLine

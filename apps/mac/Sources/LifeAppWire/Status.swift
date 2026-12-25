@@ -61,6 +61,61 @@ public struct Status: Decodable, Sendable {
         await readResult("status/embedder")
     }
 
+    public static let settingsSaveFallbackError = "Life couldn’t save this setting. Try again."
+
+    /// Reads Life's full settings catalog and current values (`GET /status/settings`).
+    public func settings() async -> Result<SettingsView, HelperReadFailure> {
+        await readResult("status/settings")
+    }
+
+    /// Writes setting changes (`POST /status/settings`), returning `nil` on HTTP 200 or a user-facing refusal/error
+    /// message.
+    public func changeSettings(_ changes: [SettingChangeRequest.Change], confirmed: Bool) async -> String? {
+        guard let endpoint = URL(string: url + "status/settings") else {
+            HelperRead.log(URLError(.badURL))
+            return HelperReadFailure.unreachable.reason
+        }
+        var req = URLRequest(url: endpoint)
+        req.httpMethod = "POST"
+        req.timeoutInterval = Self.localTimeout
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            req.httpBody = try JSONEncoder().encode(SettingChangeRequest(changes: changes, confirmed: confirmed))
+        } catch {
+            HelperRead.log(error)
+            return Self.settingsSaveFallbackError
+        }
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: req)
+        } catch {
+            HelperRead.log(error)
+            return HelperReadFailure.unreachable.reason
+        }
+        guard let status = (response as? HTTPURLResponse)?.statusCode else {
+            HelperRead.log(URLError(.badServerResponse))
+            return HelperReadFailure.unreachable.reason
+        }
+        if status == 200 { return nil }
+        if status == 400 { return Self.decodeSettingsError(from: data) }
+        HelperRead.log(HelperReadFailure.http(status))
+        return Self.settingsSaveFallbackError
+    }
+
+    /// Decodes a `400 { "error": "..." }` body from `POST /status/settings`, falling back to a plain failure message.
+    public static func decodeSettingsError(from data: Data) -> String {
+        struct ErrorBody: Decodable { let error: String? }
+        guard let body = try? HelperRead.decode(ErrorBody.self, from: data),
+            let message = body.error?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !message.isEmpty
+        else {
+            return settingsSaveFallbackError
+        }
+        return message
+    }
+
     /// Toggles on-demand semantic search download (`POST /status/embedder`, routed through `settings-gate.ts` with `by: "tap"`).
     public func setSemanticModel(enabled: Bool) async -> Result<EmbedderModelStatus, HelperReadFailure> {
         guard let endpoint = URL(string: url + "status/embedder") else {

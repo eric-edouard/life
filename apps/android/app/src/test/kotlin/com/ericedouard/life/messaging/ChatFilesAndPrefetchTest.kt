@@ -1,17 +1,10 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatPageRead
-import com.ericedouard.life.connector.ChatTarget
-import com.ericedouard.life.connector.ChatTakes
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.ReadThrough
-import com.ericedouard.life.connector.Receipts
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CountDownLatch

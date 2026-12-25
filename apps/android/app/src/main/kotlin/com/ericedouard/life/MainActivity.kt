@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         app.store.settlePushToken()
+        app.store.refreshExactAlarmState()
     }
 
     override fun onStop() {

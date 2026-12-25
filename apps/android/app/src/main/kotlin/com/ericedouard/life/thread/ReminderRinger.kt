@@ -2,14 +2,7 @@ package com.ericedouard.life.thread
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.ericedouard.life.connector.HeldRing
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.PhoneRing
-import com.ericedouard.life.connector.PhoneRinging
-import com.ericedouard.life.connector.PhoneRings
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ReminderAnswer
-import com.ericedouard.life.connector.ReminderAnswered
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId

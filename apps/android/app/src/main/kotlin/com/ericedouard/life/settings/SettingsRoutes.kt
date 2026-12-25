@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import kotlinx.serialization.Serializable
+import com.ericedouard.life.settings.phone.ComputerSleep
 
 /** One of Settings' seven areas, each with its page. */
 @Serializable enum class SettingsArea(
@@ -24,7 +25,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable enum class AiPage { Memory, Agents, SpendingLimit, Limits, Models }
 
-@Serializable enum class PrivacyPage { Sources, AboutYou, ConnectedApps, Receipts, Diagnostics }
+@Serializable enum class PrivacyPage { Sources, AboutYou, Hidden, ConnectedApps, Receipts, Diagnostics }
 
 /** A page Settings pushes. */
 @Serializable sealed interface SettingsPath {

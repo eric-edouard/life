@@ -44,8 +44,6 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatRow
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill

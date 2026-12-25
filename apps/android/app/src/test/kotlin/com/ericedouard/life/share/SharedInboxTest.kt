@@ -116,6 +116,7 @@ class SharedInboxTest {
         val paired = PairingStatus(life = "home.example")
         assertTrue(canTakeShares(paired, isSettingUp = false, offer = null))
         assertFalse(canTakeShares(paired, isSettingUp = true, offer = null))
+        assertFalse(canTakeShares(paired, isSettingUp = false, offer = null, hasUnsavedEdit = true))
         assertFalse(canTakeShares(PairingStatus(), isSettingUp = false, offer = null))
     }
 

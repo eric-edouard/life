@@ -2,6 +2,7 @@ package com.ericedouard.life.cards
 
 import android.text.format.Formatter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,6 +14,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
@@ -59,24 +61,43 @@ val DRAWN_DRAFT_FIELDS = setOf(
  * sends in its own dashed bubble on his side; or a mail's fields and words in one dashed sheet. What was handed over, by
  * `delivery`, loses its dashes. */
 @Composable
-fun DraftBlock(draft: Draft, card: RequestForOwner?, clock: HisClock, delivery: DraftDelivery) {
+fun DraftBlock(
+    draft: Draft,
+    card: RequestForOwner?,
+    clock: HisClock,
+    delivery: DraftDelivery,
+    editingBubble: Int? = null,
+    editedWords: List<String>? = null,
+    onTapBubble: ((Int) -> Unit)? = null,
+) {
     val brand = Brand.current
     val isGuessed = card?.isRecipientGuessed == true
+    val shownDraft = if (editedWords != null && editedWords != draft.bubbleWords) {
+        draft.copy(text = editedWords.singleOrNull(), bubbles = editedWords.takeIf { it.size > 1 })
+    } else draft
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val name = DraftDestination.shownName(card?.recipientName ?: draft.to, isGuessed)
-        val network = card?.head?.network ?: draft.channel?.let(NetworkName::of) ?: "Mail".takeIf { draft.isMail }
+        val name = DraftDestination.shownName(card?.recipientName ?: shownDraft.to, isGuessed)
+        val network = card?.head?.network ?: shownDraft.channel?.let(NetworkName::of) ?: "Mail".takeIf { shownDraft.isMail }
         BasicText(
             // 1 may only mean its network gave no count.
-            listOfNotNull(name, network, draft.people?.let { if (it > 1) "$it people" else "Group" }).joinToString(" · "),
+            listOfNotNull(name, network, shownDraft.people?.let { if (it > 1) "$it people" else "Group" }).joinToString(" · "),
             style = small(brand.muted).copy(fontWeight = FontWeight.SemiBold),
         )
-        if (draft.isMail) MailDraft(draft, isGuessed, card?.draftNote, clock, delivery) else ChatDraft(draft, card?.draftNote, clock, delivery)
-        draft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
+        if (shownDraft.isMail) MailDraft(shownDraft, isGuessed, card?.draftNote, clock, delivery, editingBubble, onTapBubble)
+        else ChatDraft(shownDraft, card?.draftNote, clock, delivery, editingBubble, onTapBubble)
+        shownDraft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
     }
 }
 
 @Composable
-private fun ChatDraft(draft: Draft, note: String?, clock: HisClock, delivery: DraftDelivery) {
+private fun ChatDraft(
+    draft: Draft,
+    note: String?,
+    clock: HisClock,
+    delivery: DraftDelivery,
+    editingBubble: Int? = null,
+    onTapBubble: ((Int) -> Unit)? = null,
+) {
     val brand = Brand.current
     for (line in draft.chatLines(clock)) Received(line, clock)
     note?.let { BasicText(it, Modifier.fillMaxWidth(), style = small(brand.muted).copy(textAlign = TextAlign.End)) }
@@ -85,9 +106,14 @@ private fun ChatDraft(draft: Draft, note: String?, clock: HisClock, delivery: Dr
     val count = if (draft.reaction == null) maxOf(words.size, 1) else words.size
     if (draft.reaction != null) draft.quoted?.let { Quote(draft, it) }
     for (i in 0 until count) {
+        val isDimmed = editingBubble != null && editingBubble != i
+        val tapModifier = if (onTapBubble != null && draft.reaction == null && i in words.indices) {
+            Modifier.clickable { onTapBubble(i) }
+        } else Modifier
         Bubble(
             isMine = true, spoken = delivery.spoken(i) + if (count > 1) ", message ${i + 1} of $count" else "",
-            look(delivery.isDrafted(i)), copies = words.getOrNull(i).takeIf { draft.sendBlocked != null },
+            look(delivery.isDrafted(i)).then(tapModifier).alpha(if (isDimmed) 0.45f else 1f),
+            copies = words.getOrNull(i).takeIf { draft.sendBlocked != null },
         ) {
             if (i == 0) {
                 draft.subject?.let { BasicText(it, style = heading(brand.ink)) }
@@ -102,7 +128,15 @@ private fun ChatDraft(draft: Draft, note: String?, clock: HisClock, delivery: Dr
 }
 
 @Composable
-private fun MailDraft(draft: Draft, isGuessed: Boolean, note: String?, clock: HisClock, delivery: DraftDelivery) {
+private fun MailDraft(
+    draft: Draft,
+    isGuessed: Boolean,
+    note: String?,
+    clock: HisClock,
+    delivery: DraftDelivery,
+    editingBubble: Int? = null,
+    onTapBubble: ((Int) -> Unit)? = null,
+) {
     val brand = Brand.current
     val sheet = draft.mailSheet(isGuessed) ?: return
     sheet.thread?.let { thread ->
@@ -124,7 +158,9 @@ private fun MailDraft(draft: Draft, isGuessed: Boolean, note: String?, clock: Hi
             )
         }
         draft.bubbleWords.forEachIndexed { i, words ->
-            Row {
+            val isDimmed = editingBubble != null && editingBubble != i
+            val tapModifier = if (onTapBubble != null) Modifier.clickable { onTapBubble(i) } else Modifier
+            Row(tapModifier.alpha(if (isDimmed) 0.45f else 1f)) {
                 BasicText(if (i == 0) draft.firstWords(brand.ai) else AnnotatedString(words), Modifier.weight(1f), style = body(brand.ink))
                 if (draft.sendBlocked != null) CopyButton(words, "Copy the message")
             }

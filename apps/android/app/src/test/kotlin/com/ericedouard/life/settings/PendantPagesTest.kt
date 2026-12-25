@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.ericedouard.life.settings.phone.SpeechPlace
+import com.ericedouard.life.settings.phone.pendantLight
 
 /** What the pendant's pages say, by the iPhone's cases, on Life's own answer. */
 class PendantPagesTest {

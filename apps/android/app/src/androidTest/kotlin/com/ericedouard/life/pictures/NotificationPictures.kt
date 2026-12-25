@@ -4,8 +4,8 @@ import android.app.NotificationManager
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.Store
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.connector.parseThread
+import com.ericedouard.life.thread.ThreadPage
+import com.ericedouard.life.thread.parseThread
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject

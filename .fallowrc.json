@@ -95,6 +95,10 @@
         "patterns": ["apps/server/src/core/**"]
       },
       {
+        "name": "records-tests",
+        "patterns": ["apps/server/src/records/**/*.test.ts"]
+      },
+      {
         "name": "records",
         "patterns": ["apps/server/src/records/**"]
       },
@@ -560,12 +564,16 @@
         "allow": ["core-clock"]
       },
       {
+        "from": "records-tests",
+        "allow": ["core-pure", "core-clock", "core-io", "records", "wire"]
+      },
+      {
         "from": "records",
-        "allow": ["core-pure", "core-clock", "core-io", "wire"]
+        "allow": ["core-pure", "core-clock", "wire"]
       },
       {
         "from": "wire",
-        "allow": ["core-pure", "core-clock", "core-io"]
+        "allow": ["core-pure", "core-clock"]
       },
       {
         "from": "push-relay",
