@@ -29,28 +29,14 @@ struct SetRecordingIntent: SetValueIntent {
 
     func perform() async throws -> some IntentResult {
         #if !WIDGET_EXTENSION
+            guard PendantState.load() == .paired else {
+                ControlCenter.shared.reloadAllControls()
+                return .result()
+            }
             // The control shows pending, then the confirmed state, from what the app publishes meanwhile.
             _ = await capture.request(value ? .resume : .pause)
             // Whatever happened, show the Pendant's state rather than the optimistic flip.
             ControlCenter.shared.reloadAllControls()
-        #endif
-        return .result()
-    }
-}
-
-/// Opens Life on the pendant pairing screen from a control when no pendant is paired.
-struct OpenPairPendantIntent: AppIntent {
-    static let title: LocalizedStringResource = "Pair a pendant"
-    static let isDiscoverable = false
-    @available(iOS 27.0, *)
-    static var allowedExecutionTargets: IntentExecutionTargets { .main }
-    // periphery:ignore - read by the system (AppIntent)
-    static var supportedModes: IntentModes { .foreground }
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        #if !WIDGET_EXTENSION
-            if let url = URL(string: "life://open?screen=pendant/pair") { await UIApplication.shared.open(url) }
         #endif
         return .result()
     }
