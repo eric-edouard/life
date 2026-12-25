@@ -416,10 +416,18 @@ def is_valid_pick_path(path):
     )
 
 
-def parse_pick_paths(raw):
-    if not raw:
+def parse_pick_paths(raw_trailer):
+    if not raw_trailer:
         return None
-    paths = [p.strip() for p in raw.split(",")]
+    if "\x1f" in raw_trailer or "\n" in raw_trailer or "\r" in raw_trailer:
+        return False
+    prefix = f"{PICK_PATHS_TRAILER.lower()}:"
+    if not raw_trailer.lower().startswith(prefix):
+        return False
+    value = raw_trailer[len(prefix):].strip()
+    if not value:
+        return False
+    paths = [p.strip() for p in value.split(",")]
     if not paths or any(not is_valid_pick_path(p) for p in paths):
         return False
     if paths != sorted(set(paths)):
@@ -428,10 +436,19 @@ def parse_pick_paths(raw):
 
 
 def tree_entry_of(commit, path):
-    out = git("ls-tree", f"{commit}^{{tree}}", "--", path)
-    if not out:
+    r = subprocess.run(
+        ["git", "--literal-pathspecs", "ls-tree", "-z", f"{commit}^{{tree}}", "--", path],
+        capture_output=True, text=True,
+    )
+    if r.returncode != 0:
         return None
-    meta = out.split("\t", 1)[0].split(" ")
+    entries = [e for e in r.stdout.split("\0") if e]
+    if len(entries) != 1 or "\t" not in entries[0]:
+        return None
+    meta_str, entry_path = entries[0].split("\t", 1)
+    if entry_path != path:
+        return None
+    meta = meta_str.split(" ")
     if len(meta) != 3:
         return None
     return meta[0], meta[1], meta[2]
@@ -475,7 +492,7 @@ def is_verified_pick(commit, main_tip):
     source_parents = parents_of(source)
     if len(source_parents) != 1:
         return False
-    raw_paths = git("log", "-1", f"--format=%(trailers:key={PICK_PATHS_TRAILER},valueonly)", commit)
+    raw_paths = git("log", "-1", f"--format=%(trailers:key={PICK_PATHS_TRAILER},separator=%x1f)", commit)
     paths = parse_pick_paths(raw_paths)
     if paths is False:
         return False

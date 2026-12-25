@@ -207,11 +207,22 @@ const treeEntryOf = (
   commit: string,
   path: string
 ): TreeEntry | undefined => {
-  const out = io.git(["ls-tree", `${commit}^{tree}`, "--", path]);
-  if (out === "") {
+  const out = io.git([
+    "--literal-pathspecs",
+    "ls-tree",
+    "-z",
+    `${commit}^{tree}`,
+    "--",
+    path,
+  ]);
+  const entries = out.split("\0").filter(Boolean);
+  if (entries.length !== 1) {
     return undefined;
   }
-  const [meta = ""] = out.split("\t");
+  const [meta = "", entryPath = ""] = (entries[0] ?? "").split("\t");
+  if (entryPath !== path) {
+    return undefined;
+  }
   const [mode = "", type = "", oid = ""] = meta.split(" ");
   return mode !== "" && type !== "" && oid !== ""
     ? { mode, oid, type }
@@ -251,25 +262,29 @@ const scopedTreeOf = (
           `path ${path} must be a file, not a ${inFix?.type ?? inParent?.type}`
         );
       }
-      if (inFix !== undefined) {
-        io.git(
-          [
-            "update-index",
-            "--add",
-            "--cacheinfo",
-            `${inFix.mode},${inFix.oid},${path}`,
-          ],
-          undefined,
-          undefined,
-          env
-        );
-      } else {
-        io.git(
-          ["update-index", "--force-remove", "--", path],
-          undefined,
-          undefined,
-          env
-        );
+      try {
+        if (inFix !== undefined) {
+          io.git(
+            [
+              "update-index",
+              "--add",
+              "--cacheinfo",
+              `${inFix.mode},${inFix.oid},${path}`,
+            ],
+            undefined,
+            undefined,
+            env
+          );
+        } else {
+          io.git(
+            ["update-index", "--force-remove", "--", path],
+            undefined,
+            undefined,
+            env
+          );
+        }
+      } catch (error) {
+        throw new PickConflictError(String(error));
       }
     }
     return io.git(["write-tree"], undefined, undefined, env);

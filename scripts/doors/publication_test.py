@@ -493,6 +493,19 @@ class Admission(Fixture):
             "-m", f"Fix\n\n{turn.PICK_TRAILER}: {main}\n{turn.PICK_PATHS_TRAILER}: ../fix.md",
         )
         self.assertFalse(turn.is_verified_pick(bad_path, main))
+        # Magic pathspec must not match a real file or forge a new path.
+        self.assertIsNone(turn.scoped_tree_of(f"{main}^", main, [":/fix.md"]))
+        # Multiple or empty Picked-paths trailers are refused.
+        dup_trailer = turn.git(
+            "commit-tree", merged_tree, "-p", production,
+            "-m", f"Fix\n\n{turn.PICK_TRAILER}: {main}\n{turn.PICK_PATHS_TRAILER}: fix.md,\n{turn.PICK_PATHS_TRAILER}: post.md",
+        )
+        self.assertFalse(turn.is_verified_pick(dup_trailer, main))
+        empty_trailer = turn.git(
+            "commit-tree", merged_tree, "-p", production,
+            "-m", f"Fix\n\n{turn.PICK_TRAILER}: {main}\n{turn.PICK_PATHS_TRAILER}:",
+        )
+        self.assertFalse(turn.is_verified_pick(empty_trailer, main))
 
     def test_door_measure_trigger_runs_detached_after_lock_release(self):
         # Parses verified squash SHA from merge-pr.ts's stable verification line only.

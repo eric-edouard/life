@@ -152,6 +152,33 @@ describe("outgoing fold admission: picks", () => {
     expect(() =>
       repo.admits(tampered, repo.foldOf(tampered, repo.mainTree))
     ).toThrow();
+    const magic = repo.commitOf(
+      repo.pin,
+      ":/bad.md",
+      "fixed",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths: :/bad.md`
+    );
+    expect(() =>
+      repo.admits(magic, repo.foldOf(magic, repo.mainTree))
+    ).toThrow();
+    const dupTrailer = repo.commitOf(
+      repo.pin,
+      "bad.md",
+      "fixed",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths: bad.md,\nPicked-paths: other.md`
+    );
+    expect(() =>
+      repo.admits(dupTrailer, repo.foldOf(dupTrailer, repo.mainTree))
+    ).toThrow();
+    const emptyTrailer = repo.commitOf(
+      repo.pin,
+      "bad.md",
+      "fixed",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths:`
+    );
+    expect(() =>
+      repo.admits(emptyTrailer, repo.foldOf(emptyTrailer, repo.mainTree))
+    ).toThrow();
   });
 });
 

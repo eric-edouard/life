@@ -108,7 +108,7 @@ const isVerifiedPromotion = (
 };
 
 const PICK_SOURCE = "%(trailers:key=Picked-from-main,valueonly)";
-const PICK_PATHS_SOURCE = "%(trailers:key=Picked-paths,valueonly)";
+const PICK_PATHS_SOURCE = "%(trailers:key=Picked-paths,separator=%x1f)";
 const INVALID_PICK_PATH = /^(?:\/)|(?:\/$)|(?:\/\/)|[,\r\n\t\0\\]/u;
 const isValidPickPath = (path: string): boolean =>
   path.length > 0 &&
@@ -117,11 +117,26 @@ const isValidPickPath = (path: string): boolean =>
     .split("/")
     .some((seg: string): boolean => seg === "" || seg === "." || seg === "..");
 
-const parsePickPaths = (raw: string): string[] | false | undefined => {
-  if (raw === "") {
+const parsePickPaths = (rawTrailer: string): string[] | false | undefined => {
+  if (rawTrailer === "") {
     return undefined;
   }
-  const paths = raw.split(",").map((p: string): string => p.trim());
+  if (
+    rawTrailer.includes("\u001F") ||
+    rawTrailer.includes("\n") ||
+    rawTrailer.includes("\r")
+  ) {
+    return false;
+  }
+  const prefix = "picked-paths:";
+  if (!rawTrailer.toLowerCase().startsWith(prefix)) {
+    return false;
+  }
+  const value = rawTrailer.slice(prefix.length).trim();
+  if (value === "") {
+    return false;
+  }
+  const paths = value.split(",").map((p: string): string => p.trim());
   if (
     paths.length === 0 ||
     paths.some((p: string): boolean => !isValidPickPath(p))
@@ -144,17 +159,28 @@ const treeEntryOf = (
   path: string
 ): { mode: string; oid: string; type: string } | undefined => {
   const res = execSyncResult(
-    ["git", "ls-tree", `${commit}^{tree}`, "--", path],
+    [
+      "git",
+      "--literal-pathspecs",
+      "ls-tree",
+      "-z",
+      `${commit}^{tree}`,
+      "--",
+      path,
+    ],
     { cwd: dir }
   );
   if (res.code !== 0) {
     return undefined;
   }
-  const out = res.stdout.trim();
-  if (out === "") {
+  const entries = res.stdout.split("\0").filter(Boolean);
+  if (entries.length !== 1) {
     return undefined;
   }
-  const [meta = ""] = out.split("\t");
+  const [meta = "", entryPath = ""] = (entries[0] ?? "").split("\t");
+  if (entryPath !== path) {
+    return undefined;
+  }
   const [mode = "", type = "", oid = ""] = meta.split(" ");
   return mode !== "" && type !== "" && oid !== ""
     ? { mode, oid, type }
