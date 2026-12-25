@@ -98,10 +98,30 @@ class ThreadRequestVolumeAndDismissalTest {
 
     @Test fun inlineEligibilityKeepsProofSignInClosedAndVoiceAsRow() {
         val safeChoice = askItem(choiceCard())
-        assertTrue(ThreadRequestPresentation.evaluate(safeChoice, safeChoice.ref) is ThreadRequestPresentation.InlineAction)
+        val choicePres = ThreadRequestPresentation.evaluate(safeChoice, safeChoice.ref)
+        assertTrue(choicePres is ThreadRequestPresentation.InlineAction)
+        assertEquals(ThreadRequestPresentation.Verb.CHOOSE, ThreadRequestPresentation.verb(safeChoice, choicePres))
 
         val safeDraft = askItem(draftCard())
-        assertTrue(ThreadRequestPresentation.evaluate(safeDraft, safeDraft.ref) is ThreadRequestPresentation.InlineDraft)
+        val draftPres = ThreadRequestPresentation.evaluate(safeDraft, safeDraft.ref)
+        assertTrue(draftPres is ThreadRequestPresentation.InlineDraft)
+        assertEquals(ThreadRequestPresentation.Verb.REVIEW, ThreadRequestPresentation.verb(safeDraft, draftPres))
+
+        // Draft with an extra non-outgoing option stays inline (quiet word beside Later instead of demoting to a bare link).
+        val draftWithExtra = askItem(
+            draftCard().copy(
+                options = listOf(
+                    Option(id = "send", label = "Send", outgoing = true),
+                    Option(id = "alt", label = "Offer Sunday instead"),
+                    Option(id = "discard", label = "Discard", role = Option.Role.DISCARD),
+                ),
+            ),
+        )
+        assertTrue(ThreadRequestPresentation.evaluate(draftWithExtra, draftWithExtra.ref) is ThreadRequestPresentation.InlineDraft)
+
+        // Solo open request marks isSoloOpen = true for primary cream verb pill.
+        val soloPlan = ThreadRequestVolume.plan(listOf(ThreadRequestVolume.Item(safeDraft, draftPres)))
+        assertTrue(soloPlan.single().isSoloOpen)
 
         val longDraft = askItem(draftCard(text = "a".repeat(ThreadRequestPresentation.MAX_IMMEDIATE_CHARACTERS + 20)))
         val longPres = ThreadRequestPresentation.evaluate(longDraft, longDraft.ref) as ThreadRequestPresentation.InlineDraft

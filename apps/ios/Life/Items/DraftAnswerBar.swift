@@ -175,7 +175,7 @@ struct DraftAnswerBar: View {
     private var showsQuietRow: Bool {
         guard context == .card || context == .matter else { return false }
         return switch state {
-        case .open, .notSent, .busy: answers.hasLater || (context == .card && (answers.closes != nil || !more.isEmpty))
+        case .open, .notSent, .busy: answers.hasLater || answers.closes != nil || !more.isEmpty
         case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone: false
         }
     }
@@ -186,11 +186,33 @@ struct DraftAnswerBar: View {
         return menu.filter { !answers.isDrop($0) } + answers.others + menu.filter { answers.isDrop($0) }
     }
 
+    /// Extra non-outgoing answers shown directly as quiet words in `.matter` / inline thread context (up to two;
+    /// more than two fold into `•••`, picked design `2026-12-25-thread-requests-vs-inline`).
+    private var inlineExtras: [RequestForOwner.Option] {
+        var list: [RequestForOwner.Option] = []
+        if let closes = answers.closes { list.append(closes) }
+        list.append(contentsOf: more)
+        return list
+    }
+
     @ViewBuilder private var quietRow: some View {
         if context == .card {
             if !more.isEmpty { moreMenu }
             if let closes = answers.closes {
                 quiet(closes.label, option: closes.id) { pick(closes) }
+            }
+        } else if context == .matter {
+            if inlineExtras.count <= 2 {
+                ForEach(inlineExtras, id: \.id) { option in
+                    let optionWhy = whyNotOption(option)
+                    quiet(option.label, option: option.id) { pick(option) }
+                        .disabled(optionWhy != nil)
+                }
+            } else {
+                if !more.isEmpty { moreMenu }
+                if let closes = answers.closes {
+                    quiet(closes.label, option: closes.id) { pick(closes) }
+                }
             }
         }
         if answers.hasLater {

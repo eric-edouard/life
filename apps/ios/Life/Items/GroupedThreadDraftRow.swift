@@ -12,12 +12,14 @@ struct GroupedThreadDraftRow: View {
     let info: ThreadRequestPresentation.InlineDraft
     var plannedMode: ThreadRequestVolume.Mode = .compact
     var isOnTheirMatter = false
+    var isSoloOpen = false
     var onDismiss: (() -> Void)?
 
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(MessagingStore.self) private var messaging: MessagingStore?
     @Environment(\.isInThread) private var isInThread
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @State private var row = UUID()
     @State private var rowState = ThreadRequestRowState()
@@ -64,6 +66,8 @@ struct GroupedThreadDraftRow: View {
                     faceSize: faceSize,
                     heading: heading,
                     subtitle: subtitle,
+                    verb: isOnTheirMatter ? nil : .review,
+                    isPrimaryVerb: isSoloOpen,
                     isExpanded: isExpanded,
                     isToggleDisabled: isExpanded && activity.isBusy,
                     isOnTheirMatter: isOnTheirMatter,
@@ -97,8 +101,10 @@ struct GroupedThreadDraftRow: View {
                     onDismiss: showsCompactHeader ? nil : onDismiss
                 )
                 .padding(.top, showsCompactHeader ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
         }
+        .motion(Motion.standard, value: isExpanded)
         .onChange(of: plannedMode) { _, newMode in
             rowState.syncLocalPin(plannedMode: newMode, isBusy: activity.isBusy, hasLocalState: isEditing)
         }

@@ -249,23 +249,41 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
             of: #""role":"discard""#, with: #""role":"discard","ends":"step""#))
     #expect(ThreadRequestPresentation.evaluate(ask: draftEndsStep, latestRef: "dec_draft_step") == .row)
 
+    // Extra non-outgoing options on a draft (No reply needed, custom choice, Drop) stay inline beside Later (or •••).
     let draftWithNoReply = try parsedItem(
         draftItemJSON(ref: "dec_draft_noreply").replacingOccurrences(
             of: #""role":"discard"}]"#,
             with: #""role":"discard"},{"id":"nr","label":"No reply needed","role":"no-reply"}]"#))
-    #expect(ThreadRequestPresentation.evaluate(ask: draftWithNoReply, latestRef: "dec_draft_noreply") == .row)
+    if case .inlineDraft = ThreadRequestPresentation.evaluate(ask: draftWithNoReply, latestRef: "dec_draft_noreply") {
+        // Rendered inline via `DraftAnswerBar` quiet row.
+    } else {
+        Issue.record("expected draft with No reply needed to stay inline actionable")
+    }
 
     let draftWithExtraChoice = try parsedItem(
         draftItemJSON(ref: "dec_draft_extra").replacingOccurrences(
             of: #""role":"discard"}]"#,
             with: #""role":"discard"},{"id":"wait","label":"Wait"}]"#))
-    #expect(ThreadRequestPresentation.evaluate(ask: draftWithExtraChoice, latestRef: "dec_draft_extra") == .row)
+    if case .inlineDraft = ThreadRequestPresentation.evaluate(ask: draftWithExtraChoice, latestRef: "dec_draft_extra") {
+        #expect(
+            ThreadRequestPresentation.verb(
+                for: draftWithExtraChoice,
+                presentation: ThreadRequestPresentation.evaluate(
+                    ask: draftWithExtraChoice, latestRef: "dec_draft_extra")
+            ) == .review)
+    } else {
+        Issue.record("expected draft with extra non-outgoing choice to stay inline actionable")
+    }
 
     let draftWithDrop = try parsedItem(
         draftItemJSON(ref: "dec_draft_drop").replacingOccurrences(
             of: #""role":"discard"}]"#,
             with: #""role":"discard"},{"id":"drop","label":"Drop","icon":"drop"}]"#))
-    #expect(ThreadRequestPresentation.evaluate(ask: draftWithDrop, latestRef: "dec_draft_drop") == .row)
+    if case .inlineDraft = ThreadRequestPresentation.evaluate(ask: draftWithDrop, latestRef: "dec_draft_drop") {
+        // Rendered inline via `DraftAnswerBar` quiet row.
+    } else {
+        Issue.record("expected draft with Drop to stay inline actionable")
+    }
 
     let draftWithLater = try parsedItem(
         draftItemJSON(ref: "dec_draft_later").replacingOccurrences(

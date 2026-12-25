@@ -107,6 +107,7 @@ struct CardList: View {
         _ resolved: [CardRow],
         volumeByRef: [String: ThreadRequestVolume.Entry]
     ) -> some View {
+        let soloOpen = resolved.count == 1
         if isOnTheirMatter {
             let days = resolved.map(deadlineDay(for:))
             let hasAnyDay = days.contains { $0 != nil }
@@ -118,31 +119,32 @@ struct CardList: View {
                 }
             } words: { n in
                 if let day = days[n] {
-                    rowView(resolved[n], volumeByRef: volumeByRef)
+                    rowView(resolved[n], volumeByRef: volumeByRef, isSoloOpen: soloOpen)
                         .accessibilityElement(children: .contain)
                         .accessibilityLabel("Due \(day.spoken())")
                 } else {
-                    rowView(resolved[n], volumeByRef: volumeByRef)
+                    rowView(resolved[n], volumeByRef: volumeByRef, isSoloOpen: soloOpen)
                 }
             }
         } else {
             ForEach(resolved, id: \.self) { row in
-                rowView(row, volumeByRef: volumeByRef)
+                rowView(row, volumeByRef: volumeByRef, isSoloOpen: soloOpen)
             }
         }
     }
 
     @ViewBuilder private func rowView(
         _ row: CardRow,
-        volumeByRef: [String: ThreadRequestVolume.Entry]
+        volumeByRef: [String: ThreadRequestVolume.Entry],
+        isSoloOpen: Bool
     ) -> some View {
         switch row {
-        case .voices: VoicesRow().appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
+        case .voices: VoicesRow(isSoloOpen: isSoloOpen).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
         case .people(let refs): PeopleRow(refs: refs).appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
         case .ask(let ref):
             // A matter page's rows include its own checks, which the thread's read never lists.
             if let ask = ask(for: ref) {
-                askRowView(ask, volume: volumeByRef[ask.ref])
+                askRowView(ask, volume: volumeByRef[ask.ref], isSoloOpen: isSoloOpen)
                     .appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
             }
         case .matter(let id):
@@ -154,21 +156,24 @@ struct CardList: View {
 
     @ViewBuilder private func askRowView(
         _ ask: RequestThreadItem,
-        volume: ThreadRequestVolume.Entry?
+        volume: ThreadRequestVolume.Entry?,
+        isSoloOpen: Bool
     ) -> some View {
         if (isInThread || isOnTheirMatter), let card = ask.requestForOwner, let volume {
             switch volume.presentation {
             case .inlineDraft(let info):
                 GroupedThreadDraftRow(
-                    ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter)
+                    ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter,
+                    isSoloOpen: volume.isSoloOpen)
             case .inlineAction(let info):
                 GroupedThreadActionRow(
-                    ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter)
+                    ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter,
+                    isSoloOpen: volume.isSoloOpen)
             case .row:
-                ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
+                ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isSoloOpen: volume.isSoloOpen)
             }
         } else {
-            ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
+            ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isSoloOpen: isSoloOpen)
         }
     }
 

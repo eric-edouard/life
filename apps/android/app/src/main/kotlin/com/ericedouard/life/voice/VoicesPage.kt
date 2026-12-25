@@ -57,15 +57,17 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.thread.ThreadRequestPresentation
+import com.ericedouard.life.thread.ThreadRequestVerbPill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import java.time.Instant
 import kotlinx.coroutines.launch
 
-/** Chat link row opening the voices list (`VoicesRow.swift`). */
+/** Verb row opening the voices list (`VoicesRow.swift`). */
 @Composable
-internal fun VoicesRow(count: Int, onOpen: () -> Unit) {
+internal fun VoicesRow(count: Int, isSoloOpen: Boolean = false, onOpen: () -> Unit) {
     if (count <= 0) return
     val brand = Brand.current
     Row(
@@ -74,17 +76,27 @@ internal fun VoicesRow(count: Int, onOpen: () -> Unit) {
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(brand.card)
-            .clickable(role = Role.Button, onClick = onOpen)
+            .clickable(role = Role.Button, onClickLabel = ThreadRequestPresentation.Verb.START.label, onClick = onOpen)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(painterResource(R.drawable.ic_wave), contentDescription = null, Modifier.size(18.dp), tint = brand.ink)
-        BasicText(
-            if (count == 1) "Name 1 voice" else "Name $count voices",
-            style = body(brand.ink),
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(
+                if (count == 1) "Name 1 voice" else "Name $count voices",
+                style = heading(brand.ink),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            BasicText(
+                "Heard in your recordings",
+                style = small(brand.muted),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ThreadRequestVerbPill(verb = ThreadRequestPresentation.Verb.START, isPrimary = isSoloOpen)
     }
 }
 
