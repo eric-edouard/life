@@ -24,6 +24,7 @@ struct PreferencesPage: View {
             ask: .preferences
         ) {
             if let view = instructions.value {
+                EmptyView().onAppear { life.clearUiFailure("settings") }
                 if reachability.isOutOfReach {
                     SettingsNoteLine(text: "Last known, from before the connection was lost.")
                         .padding(.bottom, Metrics.Spacing.m)
@@ -94,14 +95,12 @@ struct PreferencesPage: View {
                             retryRefresh()
                         }
                         .onAppear { life.reportUiFailure("settings", action: "shown") }
-                        .onDisappear { life.clearUiFailure("settings") }
                     } else if case .unreachable = instructions[""].shown() {
                         GlassKey(title: "Try again") {
                             life.reportUiFailure("settings", action: "retry")
                             retryRefresh()
                         }
                         .onAppear { life.reportUiFailure("settings", action: "shown") }
-                        .onDisappear { life.clearUiFailure("settings") }
                     }
                 }
             }

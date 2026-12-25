@@ -165,6 +165,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
         return
     }
     val pairingStartedAtMs = remember { android.os.SystemClock.elapsedRealtime() }
+    var lastPairingState by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(phase) {
         val kindName = ((if (isPicked) pickedKind ?: store.kind else worn) ?: PendantKind.Omi).name.lowercase()
         val seconds = (android.os.SystemClock.elapsedRealtime() - pairingStartedAtMs) / 1000.0
@@ -176,14 +177,17 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
             PendantPairing.Paired -> "ready"
             is PendantPairing.Failed -> "disconnected"
         }
-        app.store.reportProgress(
-            com.ericedouard.life.settings.phone.PhoneReport.pendant(
-                event = "pendant_pairing_state",
-                kind = kindName,
-                seconds = seconds,
-                state = pairingState,
-            ),
-        )
+        if (lastPairingState != pairingState) {
+            lastPairingState = pairingState
+            app.store.reportProgress(
+                com.ericedouard.life.settings.phone.PhoneReport.pendant(
+                    event = "pendant_pairing_state",
+                    kind = kindName,
+                    seconds = seconds,
+                    state = pairingState,
+                ),
+            )
+        }
         when (phase) {
             is PendantPairing.Failed -> {
                 app.store.reportUiFailure("pendant_pair", "shown")

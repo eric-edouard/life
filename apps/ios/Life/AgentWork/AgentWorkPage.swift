@@ -72,9 +72,15 @@ struct AgentWorkPage: View {
         .task { await life.refreshAgentWork() }
         .onChange(of: agentWork[""].phase, initial: true) { _, phase in
             switch phase {
-            case .failed(let why): failure = why
-            case .unreachable, .notPaired: failure = GlanceCopy.canTReachYourComputer
-            case .loaded: failure = nil
+            case .failed(let why):
+                failure = why
+                life.reportUiFailure("activity", action: "shown")
+            case .unreachable, .notPaired:
+                failure = GlanceCopy.canTReachYourComputer
+                life.reportUiFailure("activity", action: "shown")
+            case .loaded:
+                failure = nil
+                life.clearUiFailure("activity")
             case .idle, .loading: break
             }
         }

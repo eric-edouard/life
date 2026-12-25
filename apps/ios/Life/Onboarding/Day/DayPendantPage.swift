@@ -151,7 +151,6 @@ struct DayPendantPage: View {
                     look()
                 }
                 .onAppear { onboarding.reporter.uiFailure("pendant_pair", action: "shown") }
-                .onDisappear { onboarding.reporter.clearUiFailure("pendant_pair") }
             } else if isSearching {
                 DayWait(words: "Looking")
             } else if pairingSince == nil {

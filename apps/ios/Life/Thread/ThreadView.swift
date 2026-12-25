@@ -938,6 +938,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
 
 /// What Life does and says for one of his asks.
 private struct EntryView: View {
+    @Environment(LifeStore.self) private var life
     let entry: ThreadEntry
     let thread: LifeThread
     let isLatestAsk: Bool
@@ -1192,7 +1193,6 @@ private struct EntryView: View {
                                             entry.words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
                                     }
                                     .onAppear { life.reportUiFailure("ask_life", action: "shown") }
-                                    .onDisappear { life.clearUiFailure("ask_life") }
                                     .fixedSize()
                                 }
                             }

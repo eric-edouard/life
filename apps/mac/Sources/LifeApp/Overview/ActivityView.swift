@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
@@ -46,6 +47,9 @@ struct ActivityView: View {
             .ignoresSafeArea()
         }
         .floatingTopBar { layers }
+        .onChange(of: hasFailed) { _, failed in
+            if !failed { UiFailureReporter.shared.clear("activity") }
+        }
     }
 
     private func failed(_ words: String, again: @escaping () -> Void) -> some View {

@@ -1,3 +1,4 @@
+import LifeAppCore
 import LifeSettingsCore
 import LifeSettingsUI
 import LifeWire
@@ -271,7 +272,8 @@ struct MacSettingsView: View {
                     .onAppear {
                         UiFailureReporter.shared.record("settings", action: "shown") { _ = await Helper.run($0) }
                     }
-                    .onDisappear { UiFailureReporter.shared.clear("settings") }
+                } else {
+                    EmptyView().onAppear { UiFailureReporter.shared.clear("settings") }
                 }
 
                 if let key = detailSettingKey, let setting = view.setting(key) ?? detailFallback {

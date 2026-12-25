@@ -117,6 +117,7 @@ private enum HeyLifeShown: Equatable {
 }
 
 private struct HeyLifeStages: View {
+    @Environment(LifeStore.self) private var life
     let leave: ((DayLeave) -> Void)?
     /// Made once for this visit: what goes in later is not taken again.
     @State private var flow: HeyLifeFlow
@@ -475,7 +476,6 @@ private struct HeyLifeStages: View {
                 flow.tryIt()
             }
             .onAppear { life.reportUiFailure("hey_life", action: "shown") }
-            .onDisappear { life.clearUiFailure("hey_life") }
             notNow
         case .notSure:
             DayButton(title: "Read a few lines more", act: flow.addSample)
@@ -549,7 +549,6 @@ private struct HeyLifeStages: View {
             flow.checkAgain()
         }
         .onAppear { life.reportUiFailure("hey_life", action: "shown") }
-        .onDisappear { life.clearUiFailure("hey_life") }
         if isWalk { goOn } else { skip }
     }
 
