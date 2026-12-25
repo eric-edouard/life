@@ -610,7 +610,10 @@ struct ThreadView: View {
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
             } action: {
-                columnWidth = $0
+                if columnWidth != $0 {
+                    columnWidth = $0
+                    fullHeight = 0
+                }
             }
             .padding(.vertical, catalog.number("thread.gutter"))
             .coordinateSpace(.named(Self.space))
@@ -650,10 +653,22 @@ struct ThreadView: View {
         .onChange(of: thread.isWorking) { _, isWorking in
             if !isWorking { thread.drainNextQueuedAskIfIdle() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            guard scrollState.anchorsBottomOnSizeChanges else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(50))
+                guard scrollState.anchorsBottomOnSizeChanges else { return }
+                place.scrollToBottom(animated: true)
+            }
+        }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom
-        } action: {
-            fullHeight = $0
+        } action: { next in
+            // Resting screen height only grows or changes on width/rotation changes — never shrink `fullHeight`
+            // while the keyboard reduces the viewport, or `ThreadView.body` rebuilds 4x+ during interactive drag.
+            if next > fullHeight {
+                fullHeight = next
+            }
         }
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             let top = geometry.contentOffset.y + geometry.contentInsets.top

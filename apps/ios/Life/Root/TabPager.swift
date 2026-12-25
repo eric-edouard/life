@@ -61,7 +61,8 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
     /// `0` = Life visible, `1` = Messaging visible.
     private var progress: CGFloat
     private var transitionAnimator: UIViewPropertyAnimator?
-    private var pendingRoots: (life: Life, messaging: Messaging)?
+    private var pendingLife: Life?
+    private var pendingMessaging: Messaging?
 
     private var isMoving: Bool { isDragging || transitionAnimator != nil }
 
@@ -124,11 +125,17 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
 
     func update(life: Life, messaging: Messaging, isSwipeEnabled: Bool, selection: AppTab) {
         if isMoving {
-            pendingRoots = (life, messaging)
-        } else {
-            pendingRoots = nil
+            pendingLife = life
+            pendingMessaging = messaging
+        } else if displayed == .life {
+            // Only re-diff the visible tab so keyboard/composer updates on Life never rebuild 126 off-screen ChatRowCells.
+            pendingLife = nil
             lifeController.rootView = life
+            pendingMessaging = messaging
+        } else {
+            pendingMessaging = nil
             messagingController.rootView = messaging
+            pendingLife = life
         }
         if self.isSwipeEnabled != isSwipeEnabled {
             self.isSwipeEnabled = isSwipeEnabled
@@ -141,7 +148,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
                 if view.bounds.width > 0 {
                     applyTransforms(for: progress, width: view.bounds.width)
                 }
-                flushPendingRootsIfIdle()
+                flushPendingVisibleRootIfIdle()
             }
         }
         if displayed != selection {
@@ -159,14 +166,29 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         messagingController.view.isUserInteractionEnabled = clamped > 0.01
     }
 
-    private func flushPendingRootsIfIdle() {
-        guard !isMoving, let pending = pendingRoots else { return }
-        pendingRoots = nil
-        lifeController.rootView = pending.life
-        messagingController.rootView = pending.messaging
+    private func flushPendingVisibleRootIfIdle() {
+        guard !isMoving else { return }
+        if displayed == .life, let life = pendingLife {
+            pendingLife = nil
+            lifeController.rootView = life
+        } else if displayed == .messaging, let messaging = pendingMessaging {
+            pendingMessaging = nil
+            messagingController.rootView = messaging
+        }
+    }
+
+    private func flushPendingOffscreenRootForReveal() {
+        if displayed == .life, let messaging = pendingMessaging {
+            pendingMessaging = nil
+            messagingController.rootView = messaging
+        } else if displayed == .messaging, let life = pendingLife {
+            pendingLife = nil
+            lifeController.rootView = life
+        }
     }
 
     private func animate(to targetTab: AppTab, velocity: CGFloat) {
+        if displayed != targetTab { flushPendingOffscreenRootForReveal() }
         displayed = targetTab
         let targetProgress: CGFloat = targetTab == .life ? 0 : 1
         let width = view.bounds.width
@@ -181,7 +203,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         if UIAccessibility.isReduceMotionEnabled {
             progress = targetProgress
             applyTransforms(for: targetProgress, width: width)
-            flushPendingRootsIfIdle()
+            flushPendingVisibleRootIfIdle()
             return
         }
 
@@ -198,7 +220,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         }
         animator.addCompletion { [weak self] _ in
             self?.transitionAnimator = nil
-            self?.flushPendingRootsIfIdle()
+            self?.flushPendingVisibleRootIfIdle()
         }
         transitionAnimator = animator
         animator.startAnimation()
@@ -212,6 +234,7 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
 
         switch recognizer.state {
         case .began:
+            flushPendingOffscreenRootForReveal()
             if let animator = transitionAnimator {
                 animator.stopAnimation(true)
                 transitionAnimator = nil
