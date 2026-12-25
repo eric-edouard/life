@@ -1167,7 +1167,7 @@ private fun ComputerScreenNoticeView(
         ) {
             if (phase == ComputerScreenView.Phase.Connecting) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = brand.muted)
-                BasicText("Opening your computer…", style = body(brand.muted))
+                BasicText("Getting your computer ready…", style = body(brand.muted))
             } else {
                 val words = ComputerScreenNotice.words(phase)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -50,6 +50,7 @@ import Observation
     private static let ackEvery = Duration.milliseconds(120)
     private static let retryAfter = Duration.milliseconds(400)
     private static let tries = 3
+    private static let startupRetries = 2
     /// The server's own bounds on one batch and one text.
     private static let mostInputs = 64
     static let longestText = 2000
@@ -61,11 +62,13 @@ import Observation
     @ObservationIgnored private let api: any LifeAPI
     @ObservationIgnored private let wait: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private var retrySoon: Task<Void, Never>?
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var ackSoon: Task<Void, Never>?
     @ObservationIgnored private var clipboardRefresh: Task<Void, Never>?
     @ObservationIgnored private var view: String?
     @ObservationIgnored private var batches = 0
+    @ObservationIgnored private var startupAttempt = 0
     @ObservationIgnored private var waiting: [ComputerScreen.Input] = []
     @ObservationIgnored private var asked: (display: UInt32?, phoneScreen: ComputerScreen.PhoneScreen?, refresh: Bool) =
         (nil, nil, false)
@@ -81,6 +84,11 @@ import Observation
 
     /// Opens the view, or opens it again after an end.
     public func open() {
+        startupAttempt = 0
+        openStream()
+    }
+
+    private func openStream() {
         stop()
         phase = .connecting
         let (heard, sink) = AsyncStream<ComputerScreen.Heard>.makeStream()
@@ -250,6 +258,7 @@ import Observation
             if clipboardPreview == nil { refreshClipboardPreview() }
         case .format: _ = draw?(heard)
         case .picture(let picture):
+            startupAttempt = 0
             if draw?(heard) == false { asked.refresh = true }
             drawn = picture.seq
             acknowledgeSoon()
@@ -262,6 +271,18 @@ import Observation
         case .ended(.expired) where drawn != nil:
             // Only his token ran out: the next call brings a fresh one.
             open()
+        case .ended(.failed) where drawn == nil && startupAttempt < Self.startupRetries:
+            // Transient capture startup glitch before the first frame: stay calmly in `.connecting` and retry.
+            startupAttempt += 1
+            let delay = Self.retryAfter * startupAttempt
+            stop()
+            phase = .connecting
+            retrySoon = Task { [weak self, wait] in
+                try? await wait(delay)
+                guard !Task.isCancelled, let self, self.phase == .connecting else { return }
+                self.retrySoon = nil
+                self.openStream()
+            }
         case .ended(let why): end(.ended(why))
         }
     }
@@ -282,8 +303,8 @@ import Observation
     }
 
     private func stop() {
-        for task in [reading, sending, ackSoon, clipboardRefresh] { task?.cancel() }
-        (reading, sending, ackSoon, clipboardRefresh) = (nil, nil, nil, nil)
+        for task in [reading, retrySoon, sending, ackSoon, clipboardRefresh] { task?.cancel() }
+        (reading, retrySoon, sending, ackSoon, clipboardRefresh) = (nil, nil, nil, nil, nil)
         (view, batches, waiting, asked, pendingPhoneScreen, drawn, acked, clipboardPreview, notice) = (
             nil, 0, [], (nil, nil, false), nil, nil, nil, nil, nil
         )

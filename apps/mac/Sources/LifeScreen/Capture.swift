@@ -71,31 +71,50 @@ import ScreenRules
         content = CGSize(width: filter.contentRect.width * scale, height: filter.contentRect.height * scale)
         let made = pace
         let configuration = configuration()
-        let pictures = Pictures { [weak self] picture in
-            guard let self, mine == self.turn else { return }
-            self.pictured(picture)
+        let maxAttempts = 3
+        for attempt in 1...maxAttempts {
+            let pictures = Pictures { [weak self] picture in
+                guard let self, mine == self.turn else { return }
+                self.pictured(picture)
+            }
+            let stops = Stops { [weak self] why in
+                guard let self, mine == self.turn else { return }
+                self.ended(why)
+            }
+            let candidate = SCStream(filter: filter, configuration: configuration, delegate: stops)
+            try candidate.addStreamOutput(pictures, type: .screen, sampleHandlerQueue: .main)
+            // Retain stream and delegates before starting so ScreenCaptureKit never loses them mid-start.
+            heard = (pictures, stops)
+            self.stream = candidate
+            display = shown.display.displayID
+            do {
+                try await candidate.startCapture()
+                break
+            } catch {
+                self.stream = nil
+                self.heard = nil
+                FileHandle.standardError.write(
+                    Data("life-screen: startCapture attempt \(attempt)/\(maxAttempts) failed: \(error)\n".utf8)
+                )
+                guard mine == turn else { return }
+                let isTransient = Self.end(for: error) == .failed && attempt < maxAttempts
+                guard isTransient else { throw error }
+                try await Task.sleep(for: .milliseconds(300 * attempt))
+                guard mine == turn else { return }
+            }
         }
-        let stops = Stops { [weak self] why in
-            guard let self, mine == self.turn else { return }
-            self.ended(why)
+        guard mine == turn else {
+            try? await self.stream?.stopCapture()
+            self.stream = nil
+            return
         }
-        let stream = SCStream(filter: filter, configuration: configuration, delegate: stops)
-        try stream.addStreamOutput(pictures, type: .screen, sampleHandlerQueue: .main)
-        // SCStream holds neither of them.
-        heard = (pictures, stops)
-        display = shown.display.displayID
+        // Only announce the screen once ScreenCaptureKit has actually started capturing.
         shows(
             .init(
                 display: shown.display.displayID, displays: shown.all, width: configuration.width,
                 height: configuration.height, canControl: CGPreflightPostEventAccess(),
                 supportsPhoneScreen: true,
                 isPhoneScreen: virtualDisplayID != nil && shown.display.displayID == virtualDisplayID))
-        try await stream.startCapture()
-        guard mine == turn else {
-            try? await stream.stopCapture()
-            return
-        }
-        self.stream = stream
         // The link may have been told apart while this one started.
         if made != pace { apply() }
     }

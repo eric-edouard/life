@@ -239,6 +239,30 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(look.view.phase == .lost(MCPError.unreachable.reason))
     }
 
+    @Test func transientStartupFailureRetriesSilentlyBeforeShowingError() async throws {
+        let look = Look()
+        look.view.open()
+        await look.computer.opened(1)
+        look.computer.say(.ended(.failed))
+        await look.computer.opened(2)
+        #expect(look.view.phase == .connecting)
+        look.computer.say(.opened("view-2"))
+        look.computer.say(try shown())
+        await look.until { look.view.phase == .live }
+        #expect(look.view.phase == .live)
+    }
+
+    @Test func repeatedStartupFailureEndsInFailedOnceRetriesExhaust() async throws {
+        let look = Look()
+        look.view.open()
+        for attempt in 1...3 {
+            await look.computer.opened(attempt)
+            look.computer.say(.ended(.failed))
+        }
+        await look.until { look.view.phase == .ended(.failed) }
+        #expect(look.view.phase == .ended(.failed))
+    }
+
     @Test func eachPictureDrawnIsAcknowledgedAndOneThatCannotBeAsksForAWholeOne() async throws {
         let look = Look()
         look.view.draw = { if case .picture(let picture) = $0 { picture.isKey } else { true } }
