@@ -26,10 +26,12 @@ struct DictationKeys: View {
 
     var body: some View {
         // Keep enough separation between Trash, Mic, and Send/Stop so tapping dictation never hits another action.
-        let gap: CGFloat = isCard ? Metrics.Spacing.s : Metrics.Spacing.s
+        let gap: CGFloat = Metrics.Spacing.s
         if isCard {
             let slot = sparkle != nil ? Metrics.tapTarget : Metrics.Dictation.cardDiscMin
-            let hasStop = stop != nil && dictation.phase == .rest
+            // Gate Stop on `!isActiveDictation` too so StopKey never flashes for 1 frame between `.writing -> .rest`
+            // and final dictated words landing while AI is answering.
+            let hasStop = stop != nil && !isActiveDictation && dictation.phase == .rest
             let showsSparkle = sparkle?.isShown == true && !hasStop && !showsSend
             let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend)
             let showsClear = clear != nil && !isActiveDictation && dictation.phase == .rest
@@ -46,7 +48,7 @@ struct DictationKeys: View {
                         .glassEffectID("mic", in: glassMorph)
                     if showsTrailing {
                         ZStack {
-                            if let stop, dictation.phase == .rest {
+                            if hasStop, let stop {
                                 StopKey(stop: stop, isCard: true)
                                     .transition(.scale(scale: 0.78).combined(with: .opacity))
                             } else if showsSparkle, let sparkle {
@@ -69,9 +71,10 @@ struct DictationKeys: View {
                 }
             }
             .motion(Motion.keyboard, value: showsTrailing)
-            .motion(Motion.standard, value: showsClear)
-            .motion(Motion.standard, value: hasStop)
-            .motion(Motion.standard, value: showsSparkle)
+            .motion(Motion.keyboard, value: showsClear)
+            .motion(Motion.keyboard, value: hasStop)
+            .motion(Motion.keyboard, value: showsSparkle)
+            .motion(Motion.keyboard, value: isActiveDictation)
         } else {
             GlassEffectContainer(spacing: gap) {
                 HStack(spacing: gap) {

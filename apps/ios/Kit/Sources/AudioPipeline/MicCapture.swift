@@ -63,6 +63,47 @@ public final class MicCapture {
         try engine.start()
     }
 
+    /// Opens the microphone off the main thread so `AVAudioEngine.prepare()` / `start()` never hitches UI animations.
+    @preconcurrency
+    public func startAsync(ended: @escaping @MainActor () -> Void) async throws {
+        let input = engine.inputNode
+        let resampler = try Resampler(from: input.outputFormat(forBus: 0))
+        let (buffers, sink) = Buffers.makeStream(bufferingPolicy: .bufferingOldest(Self.queued))
+        #if os(iOS)
+            input.installTap(
+                onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source, block: Self.tapBlock(into: sink))
+        #else
+            try input.installAudioTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
+                Self.offer(TapBuffer(AVAudioPCMBuffer(copying: buffer)), to: sink)
+            }
+        #endif
+        self.sink = sink
+        let recording = recording
+        feed = Task { [weak self] in
+            do {
+                try await Self.take(buffers, with: resampler, into: recording)
+            } catch {
+                self?.failure = error
+                ended()
+            }
+        }
+        configChange = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { _ in MainActor.assumeIsolated { ended() } }
+        let engine = self.engine
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    engine.prepare()
+                    try engine.start()
+                    cont.resume()
+                } catch {
+                    cont.resume(throwing: error)
+                }
+            }
+        }
+    }
+
     /// Closes the microphone at once: nothing more is heard. `stop` then takes what was.
     public func halt() {
         configChange.map(NotificationCenter.default.removeObserver)
@@ -72,9 +113,19 @@ public final class MicCapture {
         sink?.finish()  // what the tap handed over is still taken
     }
 
-    /// Closes the microphone and returns the Ogg Opus stream of everything heard, or why it isn't whole.
+    /// Closes the microphone off the main thread and returns the encoded stream, or why it isn't whole.
     public func stop() async throws -> Data {
-        halt()
+        configChange.map(NotificationCenter.default.removeObserver)
+        configChange = nil
+        let engine = self.engine
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                engine.inputNode.removeTap(onBus: 0)
+                engine.stop()
+                cont.resume()
+            }
+        }
+        sink?.finish()
         await feed?.value
         if let failure { throw failure }
         return try recording.finish()
