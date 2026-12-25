@@ -1,6 +1,6 @@
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import type { CallReads } from "../../models/model-call";
+import type { CallReads } from "../../models/contract/model-call";
 import { MAY_KEEP, promptText } from "../../models/prompt-parts";
 import type { AskedRead } from "../../records/model-analysis-result";
 import { ModelAnalysisResult } from "../../records/model-analysis-result";

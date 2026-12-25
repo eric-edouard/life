@@ -12,8 +12,12 @@ import {
   logFileOf,
   recentEvents,
 } from "../../core/log";
-import type { Quota, ReadCounts, Tokens } from "../../models/model-call";
-import { add, NONE } from "../../models/model-call";
+import type {
+  Quota,
+  ReadCounts,
+  Tokens,
+} from "../../models/contract/model-call";
+import { add, NONE } from "../../models/contract/model-call";
 import { isPromptVersion } from "../../models/prompt-parts";
 import { processingSince } from "../store/memory-lock";
 import { decode, encode, PAGE } from "../store/page-cursor";

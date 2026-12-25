@@ -4,13 +4,17 @@ import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { cloneFileAtomically } from "../../core/files";
+import type { StoreShape } from "../../core/sqlite";
 import { openReadOnly } from "../../core/sqlite";
 import type { BridgedFiles, BridgedVersion } from "../archive/archive-store";
 import { withBridgedArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb } from "../archive/archived";
-import { portalsOf } from "../bridges/bridged";
 import { asReadOf } from "../bridges/bridged-reads";
-import { BRIDGES, readHomeserverRooms } from "../matrix/matrix-homeserver";
+import {
+  BRIDGES,
+  readHomeserverRooms,
+  withBridgeDb,
+} from "../matrix/matrix-homeserver";
 import type { ExportDoor } from "../shared/contract";
 import type { ChatMessage, ExportChat } from "./instagram-export";
 import {
@@ -23,6 +27,32 @@ import {
 } from "./instagram-export";
 import type { ExportStage } from "./instagram-export-stage";
 import { withExportStage } from "./instagram-export-stage";
+
+const BRIDGE_PORTAL_IGID_SHAPE: StoreShape = {
+  portal: ["metadata", "mxid", "other_user_id"],
+};
+
+/**
+ * The bridge's chats by the network's own id for them (Instagram's `igid`): each one's room and, for a one-to-one,
+ * the other person's id as the bridge writes it. None when the bridge was never added on this Mac.
+ */
+export function portalsOf(bridge: string, bridges = BRIDGES) {
+  return new Map(
+    withBridgeDb(
+      bridge,
+      (db) =>
+        db
+          .query<{ igid: string; other: string | null; room: string }, []>(
+            `select cast(json_extract(metadata, '$.igid') as text) as igid, mxid as room, other_user_id as other from portal
+            where mxid is not null and json_extract(metadata, '$.igid') is not null`
+          )
+          .all()
+          .map((p) => [p.igid, { other: p.other, room: p.room }] as const),
+      BRIDGE_PORTAL_IGID_SHAPE,
+      bridges
+    )
+  );
+}
 
 /** His name in the export: the one participant of every chat. */
 function ownerNameOf(chats: ExportChat[]) {

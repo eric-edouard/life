@@ -6,8 +6,8 @@ import { z } from "zod";
 
 import { LOG_DIR, logEvents, logFileOf } from "../../core/log";
 import { OUT } from "../../memory/store/memory-paths";
-import type { Answer, ModelCall } from "../../models/model-call";
-import { failureOf } from "../../models/model-call";
+import type { Answer, ModelCall } from "../../models/contract/model-call";
+import { failureOf } from "../../models/contract/model-call";
 import { claude } from "../../models/providers/claude";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";

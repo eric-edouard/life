@@ -6,13 +6,18 @@ import { z } from "zod";
 import { readJson, writeJson } from "../../core/files";
 import { held } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import type { SourceName } from "../../core/source-name";
+import { SOURCES } from "../../memory/units/sources";
 
-// Where an import of a ChatGPT or Claude export stands, while it runs and after it stopped partway: one small file per
+// Where an import of a judgeable assistant export stands, while it runs and after it stopped partway: one small file per
 // assistant beside its unpacked export, gone once the import ends (`host/backups/assistant-import.ts` alone writes them).
 
-/** The assistants whose exports he can import. */
-export const ASSISTANTS = ["chatgpt", "claude"] as const;
-export type ImportedAssistant = (typeof ASSISTANTS)[number];
+/** The assistants whose exports he can import (every source whose export door is judgeable). */
+export const ASSISTANTS: readonly SourceName[] = SOURCES.filter(
+  (s) => s.exports?.judgeable !== undefined
+).map((s) => s.name);
+export type ImportedAssistant = SourceName;
+const ASSISTANT_SET: ReadonlySet<string> = new Set(ASSISTANTS);
 
 /** The imports' folder in Life's state: their records, their lock and the exports they unpacked. */
 export const IMPORTS_DIR = join(LIFE_STATE_DIR, "imports");
@@ -28,7 +33,9 @@ const UnfinishedImport = z.strictObject({
   done: z.number().int().min(0),
   /** The unpacked export's folder, by name. */
   folder: z.string().regex(UNPACKED),
-  source: z.enum(ASSISTANTS),
+  source: z
+    .string()
+    .refine((s): s is ImportedAssistant => ASSISTANT_SET.has(s)),
   startedAt: z.iso.datetime(),
   /** Conversations this import judges in all. */
   total: z.number().int().min(0),

@@ -4,7 +4,7 @@ import { clock, MIN } from "../../core/clock";
 import { removeAllBut } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { CallReads } from "../../models/model-call";
+import type { CallReads } from "../../models/contract/model-call";
 import { hasDeletedSince } from "../corrections/corrections";
 import type { Step } from "../runs/run";
 import { visualFileOf } from "../runs/visual-cache";

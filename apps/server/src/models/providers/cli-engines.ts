@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { exec } from "../../core/proc";
-import { failureOf, MODEL_TIMEOUT_MS } from "../model-call";
+import { failureOf, MODEL_TIMEOUT_MS } from "../contract/model-call";
 
 const cliErrorOf = (
   name: string,

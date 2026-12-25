@@ -27,11 +27,7 @@ const PAGES: { dir: string; isOrdered?: true; order?: string[] }[] = [
   { dir: "apps/ios/Life/" },
 ];
 /** Folders of an ordered page that no zone holds: nothing checks what they import. */
-const NO_ZONE = [
-  "apps/server/src/test-data/",
-  // shortcut: the wake model's files have no zone; one needs four rows in `exemptions.json`, for the zones that import it.
-  "apps/voice-server/src/wake/",
-];
+const NO_ZONE = ["apps/server/src/test-data/"];
 /** Pictures, no code. */
 const PICTURES = /\.(?:icon|xcassets)$/u;
 const ROW = /^\| `(?<name>[^`]+)`/gmu;

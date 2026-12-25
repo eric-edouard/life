@@ -1,10 +1,11 @@
 import { WINDOWS } from "../../core/platform";
 import type { SourceName } from "../../core/source-name";
 import { assistantSources } from "../../sources/assistants/assistants";
-import { bridgedSources } from "../../sources/bridges/bridged-sources";
+import { bridgedSourcesOf } from "../../sources/bridges/bridged-sources";
 import { githubSource, gitSource } from "../../sources/github/github";
 import { appleHealthSource } from "../../sources/health/apple-health";
 import { imessageSource } from "../../sources/imessage/imessage-source";
+import { instagramExportDoor } from "../../sources/instagram/instagram-export-copy";
 import { gmailSource, mailSource } from "../../sources/mail/mail-sources";
 import { notesSource } from "../../sources/notes/notes";
 import { phoneSource } from "../../sources/phone/phone";
@@ -34,7 +35,7 @@ export const registeredSourcesOf = (
   imessageSource,
   windows ? windowsWhatsappSource : whatsappSource,
   phoneSource,
-  ...bridgedSources,
+  ...bridgedSourcesOf({ instagram: instagramExportDoor }),
   githubSource,
   mailSource,
   gmailSource,
