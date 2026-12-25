@@ -853,7 +853,7 @@ private struct MeasureSharedHeight: ViewModifier {
     }
 }
 
-/// Launches a freshly sent owner bubble from the composer, up and to the right (`BubbleTravel`).
+/// Launches a freshly sent owner bubble straight up from the composer (`BubbleTravel`).
 private struct SentBubbleArrival: ViewModifier {
     let isNew: Bool
     @State private var isLanded = false
