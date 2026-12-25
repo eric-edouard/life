@@ -29,20 +29,41 @@ struct CompactTabsSlot: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             if isKept {
+                let gradientHeight = height + gap + homeIndicatorRoom + Metrics.Spacing.xxl + Metrics.Spacing.l
                 ScrollEdgePocket(edge: .bottom)
-                // Straight vertical background gradient within the view when bottom tabs are shown (never on Duo side
-                // rail), rising smoothly behind the tabs and composer so scrolling text stays clean (owner, 25 Dec 2026).
-                LinearGradient(
-                    stops: [
-                        .init(color: Palette.bg.opacity(0.98), location: 0.0),
-                        .init(color: Palette.bg.opacity(0.88), location: 0.42),
-                        .init(color: Palette.bg.opacity(0.45), location: 0.72),
-                        .init(color: Palette.bg.opacity(0.0), location: 1.0),
-                    ],
-                    startPoint: .bottom,
-                    endPoint: .top
-                )
-                .frame(height: height + gap + homeIndicatorRoom + Metrics.Spacing.xxl + Metrics.Spacing.l)
+                // Progressive vertical blur within the view when bottom tabs are shown (never on Duo side rail),
+                // replacing the black gradient 1-to-1 so content behind the tabs and composer softens smoothly from
+                // full blur at the bottom into clear transparency at the top (owner, 25 Dec 2026).
+                ZStack {
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.0),
+                                    .init(color: .black.opacity(0.82), location: 0.48),
+                                    .init(color: .black.opacity(0.28), location: 0.78),
+                                    .init(color: .clear, location: 1.0),
+                                ],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        )
+                    Rectangle()
+                        .fill(.regularMaterial)
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.0),
+                                    .init(color: .black.opacity(0.75), location: 0.36),
+                                    .init(color: .clear, location: 0.72),
+                                ],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        )
+                }
+                .frame(height: gradientHeight)
                 .padding(.bottom, -homeIndicatorRoom)
                 .transition(.opacity)
             }

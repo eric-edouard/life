@@ -215,7 +215,8 @@ struct AskField: View {
                     keepThreadWarmWhileComposing()
                 },
                 startsTalking: startsTalking,
-                heldRun: dictationRun
+                heldRun: dictationRun,
+                hasAttachments: !attachments.isEmpty && isAttaching
             )
             .identified(
                 draftEdit.map { edit in !edit.isByHand ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
@@ -225,8 +226,7 @@ struct AskField: View {
         .motion(Motion.keyboard, value: draftEdit != nil)
         .motion(Motion.keyboard, value: messageTarget)
         .motion(Motion.keyboard, value: givenBack.wrappedValue.count)
-        .motion(Motion.keyboard, value: attachments)
-        .motion(Motion.standard, value: attachments.map(\.isUploading))
+        .motion(Motion.keyboard, value: attachments.map(\.id))
         .motion(Motion.keyboard, value: pendantNotice?.id)
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
