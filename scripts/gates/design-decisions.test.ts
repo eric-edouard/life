@@ -296,7 +296,7 @@ const checks: Record<string, () => void> = {
     expect(bar).not.toContain("ToolbarItem");
   },
   "swipe-between-tabs": () => {
-    expect(app("Root/RootView")).toContain("TabPager(isSwipeEnabled:");
+    expect(app("Root/RootView")).toMatch(/TabPager\(\s*isSwipeEnabled:/);
     expect(app("Messaging/ChatRowCell")).not.toContain("edge: .leading");
   },
   "sent-under-pill": () => {
@@ -617,6 +617,17 @@ const checks: Record<string, () => void> = {
       expect(block).not.toContain("CatalogComponent");
     }
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
+  },
+  "thread-requests-verb-row": () => {
+    const row = app("Items/ItemRow");
+    expect(row).toContain("verbThreadRow");
+    expect(row).toContain("settledThreadRow");
+    expect(row).toContain(
+      "ThreadRequestVerbPill(verb: verb, isPrimary: isSoloOpen)"
+    );
+    expect(app("Items/VoicesRow")).toContain(
+      "ThreadRequestVerbPill(verb: .start, isPrimary: isSoloOpen)"
+    );
   },
   ...extraDesignDecisionChecksOf({
     app,

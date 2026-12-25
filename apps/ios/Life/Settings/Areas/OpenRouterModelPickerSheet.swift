@@ -90,7 +90,7 @@ struct OpenRouterModelPickerSheet: View {
 
     private var searchField: some View {
         HStack(spacing: Metrics.Spacing.s) {
-            Image(systemName: "magnifyingglass").font(.line).foregroundStyle(Palette.muted)
+            Glyph(.search, size: Metrics.Spacing.l).foregroundStyle(Palette.muted)
             TextField("Search models", text: $query)
                 .font(.rowTitle)
                 .foregroundStyle(Palette.fg)
@@ -100,7 +100,7 @@ struct OpenRouterModelPickerSheet: View {
                 Button {
                     query = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill").font(.line).foregroundStyle(Palette.muted)
+                    Glyph(.close, size: Metrics.Spacing.l).foregroundStyle(Palette.muted)
                         .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
                 }
                 .buttonStyle(.plain)
@@ -132,21 +132,16 @@ struct OpenRouterModelPickerSheet: View {
                 SettingsGroupTitle(title: "All \(models.count) models", isFirst: true)
                 Spacer()
                 Menu {
-                    ForEach(Sort.allCases, id: \.self) { option in
-                        Button {
-                            sort = option
-                        } label: {
-                            if sort == option {
-                                Label(option.rawValue, systemImage: "checkmark")
-                            } else {
-                                Text(option.rawValue)
-                            }
+                    Picker("Sort", selection: $sort) {
+                        ForEach(Sort.allCases, id: \.self) { option in
+                            Text(option.rawValue).tag(option)
                         }
                     }
                 } label: {
                     HStack(spacing: Metrics.Spacing.xs) {
                         Text(sort.rawValue).font(.lineStrong).foregroundStyle(Palette.fg)
-                        Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Palette.muted)
+                        Glyph(.fold, size: Metrics.Spacing.l).foregroundStyle(Palette.muted).rotationEffect(
+                            .degrees(180))
                     }
                     .frame(minHeight: Metrics.tapTarget)
                 }
@@ -226,9 +221,9 @@ struct OpenRouterModelPickerSheet: View {
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: Metrics.Spacing.s)
                 if model.id == currentId || (currentId == nil && model.isRecommended) {
-                    Image(systemName: "checkmark").font(.lineStrong).foregroundStyle(Palette.ok)
+                    Glyph(.tick, size: Metrics.Spacing.l).foregroundStyle(Palette.ok)
                 } else {
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
+                    Glyph(.fold, size: Metrics.Spacing.l).foregroundStyle(Palette.muted).rotationEffect(.degrees(90))
                 }
             }
             .padding(.vertical, Metrics.Spacing.s)
@@ -291,7 +286,7 @@ private struct OpenRouterModelDetailView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             Button(action: onBack) {
                 HStack(spacing: Metrics.Spacing.xs) {
-                    Image(systemName: "chevron.left").font(.lineStrong)
+                    Glyph(.back, size: Metrics.Spacing.l)
                     Text("All models").font(.lineStrong)
                 }
                 .foregroundStyle(Palette.fg)

@@ -54,13 +54,8 @@ struct AIChoiceLines: View {
                                 zoom: .system
                             )
                         } label: {
-                            HStack(spacing: Metrics.Spacing.xs) {
-                                Text(openRouterModelName(in: openRouterModels))
-                                    .font(.line).foregroundStyle(Palette.muted).lineLimit(1)
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.muted)
-                            }
-                            .frame(minHeight: Metrics.tapTarget)
-                            .contentShape(.rect)
+                            RowValue(text: openRouterModelName(in: openRouterModels))
+                                .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                     } else {
