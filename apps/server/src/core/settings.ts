@@ -25,13 +25,6 @@ import {
   Settings,
 } from "./settings-schema";
 
-export type {
-  MessagingSignals,
-  OpenRouterSpeed,
-  PayWith,
-  Settings,
-  VoiceTranscriber,
-} from "./settings-schema";
 export {
   Currency,
   isObject,
