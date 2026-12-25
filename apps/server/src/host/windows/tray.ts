@@ -52,9 +52,13 @@ export interface TrayUpdate {
 /** What the tray shows: the rows, whether its icon carries the flag's dot, and any pending Windows update. */
 export interface TrayMenu {
   broken: boolean;
+  /** This PC is parked for Move Life: the tray shows "Life is ready to move…". */
+  moveParked?: boolean;
   /** Recordings are being imported or exported: neither can start again until it ends. */
   recordingsRunning?: boolean;
   rows: TrayRow[];
+  /** Life is set up: the tray offers "Move to another computer…". */
+  started?: boolean;
   update?: TrayUpdate;
 }
 
@@ -219,6 +223,7 @@ export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
 export type TrayClick =
   | "agent-accounts"
   | "messaging-sign-in"
+  | "move-life"
   | "open-life"
   | "pair-an-app"
   | "quit"
@@ -226,7 +231,7 @@ export type TrayClick =
   | "teach-your-voice";
 
 const CLICK =
-  /^\{"click":"(agent-accounts|messaging-sign-in|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
+  /^\{"click":"(agent-accounts|messaging-sign-in|move-life|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

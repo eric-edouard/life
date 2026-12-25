@@ -1979,7 +1979,7 @@ h3.grp small {
   justify-content: space-between;
   gap: 14px;
   padding: 20px 18px;
-  background: var(--fill);
+  background: var(--tile);
   border-radius: 14px;
 }
 
@@ -2056,7 +2056,7 @@ h3.grp small {
   padding: 14px 16px;
   margin: 0;
   list-style: none;
-  background: var(--fill);
+  background: var(--tile);
   border-radius: 12px;
 }
 
@@ -2087,14 +2087,6 @@ h3.grp small {
   margin: 0 4px;
   background: color-mix(in srgb, var(--fg) 25%, transparent);
   border-radius: 50%;
-}
-
-.field-lbl {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

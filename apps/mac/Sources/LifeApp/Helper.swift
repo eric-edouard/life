@@ -152,6 +152,11 @@ enum Helper {
         await run(executable: binary, args, environment: environment, input: input)
     }
 
+    private enum CancellableOutcome: Sendable {
+        case finished(CommandResult)
+        case timedOut
+    }
+
     /// One helper command to its end, its process group ended when its task is cancelled: one that waits on his browser, or
     /// that may take only so long.
     @MainActor static func runCancellable(_ args: [String]) async -> CommandResult {
@@ -159,6 +164,29 @@ enum Helper {
         let ran = await HelperStream.run(
             executable: binary, args, environment: environment, directory: support, line: { lines.append($0) })
         return (ran.code, lines.joined(separator: "\n"), ran.err)
+    }
+
+    /// One helper command with a bounded timeout; cancellation or timeout terminates its process group.
+    static func runCancellable(_ args: [String], timeout: Duration) async -> CommandResult {
+        await withTaskGroup(of: CancellableOutcome?.self) { group in
+            group.addTask {
+                let result = await runCancellable(args)
+                return .finished(result)
+            }
+            group.addTask {
+                do { try await Task.sleep(for: timeout) } catch { return nil }
+                return .timedOut
+            }
+            while let outcome = await group.next() {
+                guard let outcome else { continue }
+                group.cancelAll()
+                switch outcome {
+                case .finished(let result): return result
+                case .timedOut: return (-1, "", "timed out")
+                }
+            }
+            return (-1, "", "cancelled")
+        }
     }
 
     /// One helper command, its stdout lines passed to `line` as it prints, to its exit code. A cancelled task ends the
@@ -187,8 +215,8 @@ enum Helper {
     }
 
     /// The helper's typed answers; a failed command is never decoded as a successful empty answer.
-    static func info() async -> Result<Info, HelperReadFailure> {
-        let answer = await run(["app"])
+    @MainActor static func info() async -> Result<Info, HelperReadFailure> {
+        let answer = await runCancellable(["app"], timeout: .seconds(30))
         return HelperRead.parse(Info.self, code: answer.code, out: answer.out)
     }
 

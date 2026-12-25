@@ -67,6 +67,7 @@ declare module "*/setup-state.js" {
   }) => boolean;
   export const nextStep: () => string;
   export const isAlone: () => boolean;
+  export const isKnown: (id: string) => boolean;
   export const live: () => string[];
   export const phoneOriginProblem: () => string;
   export const progressSteps: () => string[];
@@ -234,6 +235,13 @@ declare module "*/setup-address.js" {
 }
 
 declare module "*/setup-whatsapp.js" {
+  const path: string;
+  export default path;
+}
+
+declare module "*/setup-move.js" {
+  export function movePageHtml(S: Record<string, unknown>): string;
+  export function welcomeMoveHtml(S: Record<string, unknown>): string;
   const path: string;
   export default path;
 }

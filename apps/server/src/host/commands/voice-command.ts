@@ -10,6 +10,7 @@ import {
   confirmOwnerVoice,
   readOwnerVoiceClip,
 } from "../../voice-server/teach-owner-voice";
+import { isMoveParked } from "../backups/move-lease";
 import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
@@ -62,9 +63,13 @@ export const shouldStartVoiceOnRefreshOf = (
     effectiveVoiceTranscriberOf(current.voice?.transcriber, capable) ===
       "local");
 
-async function startCommand(refresh: boolean): Promise<number> {
+export async function startCommand(refresh: boolean): Promise<number> {
   // Before the early return: a Mac may hold only the retired job.
   await removeRetiredVoiceJob();
+  if (isMoveParked()) {
+    process.stdout.write("voice: parked for move\n");
+    return 0;
+  }
   if (
     refresh &&
     !shouldStartVoiceOnRefreshOf(

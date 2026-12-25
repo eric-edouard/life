@@ -815,3 +815,55 @@ func preAdmissionGatewayFailureRetries() async throws {
     try await eventually { gatewayAttempts == 2 }
     #expect(gatewayAttempts == 2)
 }
+
+@MainActor
+@Test(
+    "mac-frozen-restart-unblocks-hung-read: restart() cancels an in-flight readInfo and resumes waiters instead of deadlocking"
+)
+func restartRecoversFromHungReadInfo() async throws {
+    let ready = try answer(wanted: [["gateway"]])
+    let firstReadStarted = TestValue(false)
+    let firstReadCancelled = TestValue(false)
+    let reads = TestValue(0)
+    let supervisor = Supervisor(
+        readInfo: {
+            reads.value += 1
+            if reads.value == 1 {
+                firstReadStarted.value = true
+                do {
+                    try await Task.sleep(for: .seconds(60))
+                } catch {
+                    firstReadCancelled.value = true
+                    return .failure(.unreachable)
+                }
+            }
+            return .success(ready)
+        },
+        process: { _ in Process() },
+        refreshVoice: { 0 },
+        readIntegrations: { _ in .success([]) },
+        readHandoffs: { _, _, _ in .failure(.unreachable) },
+        runProcess: { _ in }
+    )
+    defer { supervisor.stop() }
+
+    let initialTask = Task { await supervisor.start() }
+    try await eventually { firstReadStarted.value }
+
+    // A second refresh queues behind the hung read; restart() must resume it and recover cleanly.
+    let waiterDone = TestValue(false)
+    let waiterTask = Task {
+        await supervisor.refresh()
+        waiterDone.value = true
+    }
+    await Task.yield()
+
+    await supervisor.restart()
+    #expect(firstReadCancelled.value)
+    #expect(reads.value >= 2)
+    #expect(supervisor.info != nil)
+    #expect(!supervisor.isFrozen)
+    try await eventually { waiterDone.value }
+    await initialTask.value
+    await waiterTask.value
+}

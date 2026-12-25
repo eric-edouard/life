@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
+import { clearParkedState, writeParkedState } from "../backups/move-lease";
 import { jobArgsOf } from "../processes/voice";
 import { applyExitOverride } from "./cli-output";
-import { buildVoiceCommand } from "./voice-command";
+import { buildVoiceCommand, startCommand } from "./voice-command";
 
 /** What a checkout answers once `voice run` reached its action: a child runs only in Life.app's helper. */
 const NOT_THE_HELPER = 2;
@@ -19,5 +20,34 @@ describe("voice run", (): void => {
       { from: "user" }
     );
     expect(slot.code).toBe(NOT_THE_HELPER);
+  });
+});
+
+describe("voice start while parked", (): void => {
+  it("voice-start-skips-when-move-parked: a parked computer never restarts voice jobs on refresh or start", async (): Promise<void> => {
+    const logged: string[] = [];
+    const writeSpy = spyOn(process.stdout, "write").mockImplementation(
+      (chunk) => {
+        logged.push(String(chunk));
+        return true;
+      }
+    );
+    writeParkedState({
+      hostId: "host-parked-voice-test",
+      parkedAt: "2026-12-25T10:00:00.000Z",
+      repository: "/tmp/made-up-backup/restic",
+      version: 1,
+    });
+    try {
+      expect(await startCommand(true)).toBe(0);
+      expect(await startCommand(false)).toBe(0);
+      expect(logged).toEqual([
+        "voice: parked for move\n",
+        "voice: parked for move\n",
+      ]);
+    } finally {
+      clearParkedState();
+      writeSpy.mockRestore();
+    }
   });
 });
