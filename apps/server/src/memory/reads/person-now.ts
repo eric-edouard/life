@@ -45,6 +45,7 @@ export type PersonRow = Party & {
   deepLink?: string;
   lastExchangeAt?: string;
   level?: ClosenessLevel;
+  levels?: { personal: ClosenessLevel; work: ClosenessLevel };
   needsYou: boolean;
 };
 
@@ -76,7 +77,7 @@ export const rowOf = (
     ...party,
     ...(deepLink ? { deepLink } : {}),
     ...(last ? { lastExchangeAt: last } : {}),
-    ...(l ? { level: closerOf(l) } : {}),
+    ...(l ? { level: closerOf(l), levels: l } : {}),
     needsYou: hasAsk || matters.some((m) => m.needsYou && isIn(m, party.ref)),
   };
 };

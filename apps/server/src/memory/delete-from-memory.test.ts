@@ -12,6 +12,7 @@ import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
 import { buildIndex } from "../test-data/build-index";
 import { writePassages } from "../test-data/write-passages";
+import { communicationStylePath } from "./communication-styles/communication-style-read";
 import {
   deletionsNow,
   readCorrections,
@@ -48,13 +49,17 @@ import {
 import { search } from "./search/search";
 import { LOCK } from "./store/memory-lock";
 import {
+  COMMUNICATION_STYLES,
   CORRECTIONS,
   INDEX,
   MATTER_LOG,
   OBSERVATIONS,
+  PAGES,
   PASSAGES,
   UNITS,
 } from "./store/memory-paths";
+import { PERIOD_CURSORS } from "./units/changed-periods";
+import * as sourcesModule from "./units/sources";
 import { SOURCES } from "./units/sources";
 import { dayUnitId } from "./units/unit-ids";
 
@@ -806,5 +811,108 @@ it("deletion-preview-reads-matter-log: poisoned versions are ignored, event ids 
     rmSync(MATTER_LOG, { force: true });
     rmSync(CORRECTIONS, { force: true });
     rmSync(MATTER_INDEX, { force: true });
+  }
+});
+
+it("deleting an unanswered 1:1 chat message hides the person's communication style via styleTargetOfChat", async () => {
+  const { Database } = await import("bun:sqlite");
+  const { madeBy, unit: unitFixture } =
+    await import("../test-data/record-fixtures");
+  const chat = "unanswered-ana-room";
+  const anaRef = "person:test-ana";
+  const unitId = dayUnitId({
+    at: "2026-12-03T09:00:00.000Z",
+    chat,
+    source: "whatsapp",
+  } as SourceEvent);
+  const pageFile = join(PAGES, "people", "test-ana.md");
+  const styleFile = communicationStylePath(anaRef);
+  const unitFile = join(UNITS, "2026-12-03.jsonl");
+  const wa = SOURCES.find((s) => s.name === "whatsapp");
+  const spy = spyOn(sourcesModule, "enabledSources").mockReturnValue(
+    (wa
+      ? [
+          {
+            ...wa,
+            messaging: {
+              chatList: () => [
+                {
+                  chat,
+                  isGroup: false,
+                  members: ["Test Ana"],
+                  name: null,
+                },
+              ],
+              readChatKeyOf: () => (c: string) => c,
+            },
+          },
+        ]
+      : []) as never
+  );
+  try {
+    mkdirSync(dirname(pageFile), { recursive: true });
+    mkdirSync(dirname(styleFile), { recursive: true });
+    mkdirSync(dirname(unitFile), { recursive: true });
+    mkdirSync(dirname(PERIOD_CURSORS), { recursive: true });
+    writeFileSync(pageFile, "# Test Ana\n");
+    writeJson(styleFile, {
+      built: "2026-12-03T12:00:00.000Z",
+      inputs: "a".repeat(16),
+      lines: [
+        {
+          kind: "chat",
+          quotes: [
+            {
+              at: "2026-12-03T09:00:00.000Z",
+              text: "pinging you about Friday",
+            },
+          ],
+          source: "whatsapp",
+          text: "Brief check-ins",
+          writer: "owner",
+        },
+      ],
+      madeBy,
+      page: anaRef,
+      schemaVersion: 2,
+    });
+    const unit = Unit.parse(
+      unitFixture({
+        date: "2026-12-03",
+        end: "2026-12-03T09:00:00.000Z",
+        id: unitId,
+        key: chat,
+        people: ["person:me"],
+        source: "whatsapp",
+        start: "2026-12-03T09:00:00.000Z",
+      })
+    );
+    writeFileSync(unitFile, `${JSON.stringify(unit)}\n`);
+    const cursors = new Database(PERIOD_CURSORS);
+    cursors.exec(
+      "create table if not exists chats (source text, chat text, chat_name text, all_calls integer, first_at text, he_wrote integer, senders text)"
+    );
+    cursors
+      .query("insert into chats values ('whatsapp', ?, null, 0, ?, 1, '[]')")
+      .run(chat, "2026-12-03T09:00:00.000Z");
+    cursors.close();
+    const preview = await deleteFromMemory(
+      { refs: [unitId], said: "delete that message" },
+      NO_ADD_ON_SHOWN
+    );
+    if (!("confirm" in preview)) {
+      throw new Error("expected a preview");
+    }
+    expect(preview.reaches.shown).toContain(
+      shownKeyOf.communicationStyle(anaRef)
+    );
+  } finally {
+    spy.mockRestore();
+    rmSync(pageFile, { force: true });
+    rmSync(COMMUNICATION_STYLES, { force: true, recursive: true });
+    rmSync(unitFile, { force: true });
+    rmSync(PERIOD_CURSORS, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(INDEX, { force: true });
   }
 });

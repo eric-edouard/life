@@ -312,4 +312,68 @@ describe("read-only power and sessions", () => {
     expect(parked?.model).toBe("custom-model");
     expect(parked?.options).toBe('[{"id":"effort","value":"high"}]');
   });
+
+  it("dead channel.* events do not bypass the stranger inferred-matter trust boundary", async () => {
+    const t = setup();
+    const { seedMatterEvents } = await import("../../test-data/test-matters");
+    const { MATTER_INDEX } = await import("../../memory/matters/matter-index");
+    const { MATTER_LOG } = await import("../../memory/store/memory-paths");
+    const { rmSync } = await import("node:fs");
+    const matterId = "matter_00000000c001";
+    const at = clock().toISOString();
+    seedMatterEvents([
+      {
+        at,
+        goal: "Stranger inquiry",
+        id: matterId,
+        origin: "inferred",
+        people: [],
+        primary: { at, channel: "whatsapp", ref: "stranger-chat" },
+        projects: [],
+      },
+    ]);
+    const id = register(t.agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where agent_id = ?",
+      [LATER, id]
+    );
+    const work = openAssignment(t.agentService, id, {
+      matter: matterId,
+      openedBy: "agent_service",
+    });
+    seeding(t.agentService.db).run(
+      "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at) values (?, ?, 'first turn', ?, ?, ?)",
+      [id, work, at, at, at]
+    );
+    seeding(t.agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [LATER, work]
+    );
+    seeding(t.agentService.db).run(
+      "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'e1', ?, '{}', ?)",
+      [work, "channel.created", at]
+    );
+    // Advance past EVENT_GAP_MS (10 min) and DEFAULT_SETTLE_MS (60 s) so dueOf is actually due
+    // and wakeDue reaches isRefusedOnItsMatter.
+    advance(HOUR);
+    try {
+      await wakeDue(t.agentService);
+      expect(t.fake.said).toHaveLength(0);
+
+      // Control: in the exact same due setup, an explicit message.received event wakes the agent,
+      // proving channel.created was refused by isRefusedOnItsMatter rather than skipped as not-yet-due.
+      seeding(t.agentService.db).run(
+        "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'e2', ?, '{}', ?)",
+        [work, "message.received", at]
+      );
+      await wakeDue(t.agentService);
+      expect(t.fake.said).toHaveLength(1);
+    } finally {
+      rmSync(MATTER_LOG, { force: true });
+      rmSync(MATTER_INDEX, { force: true });
+    }
+  });
 });

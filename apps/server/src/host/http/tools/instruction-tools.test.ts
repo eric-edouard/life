@@ -859,6 +859,13 @@ it("only the owner's phone can amend situational skills, without changing instru
   const safeView = await call(phone, "read_instructions", { history: true });
   expect(safeView.isError).toBe(false);
   expect(SkillsView.parse(JSON.parse(safeView.text)).skills).toBeUndefined();
+
+  // Tool help notes that ask-before-send on a person covers their 1:1 chat, not groups containing them (#4220).
+  const page = await call(phone, "fetch", {
+    id: "ask/apply_owner_instruction",
+  });
+  expect(page.isError).toBe(false);
+  expect(page.text).toContain("1:1 chat, not groups containing them");
 });
 
 // Regression (#2553): apply_owner_instruction surfaces standing narrower restraints when a broader grant is applied.

@@ -166,10 +166,7 @@ async function isRefusedOnItsMatter(
   const isExplicitWaitMatch =
     found.cause === "event" &&
     found.selectedEvents.some(
-      (e) =>
-        e.name === "message.received" ||
-        e.name === "call.ended" ||
-        e.name.startsWith("channel.")
+      (e) => e.name === "message.received" || e.name === "call.ended"
     );
   let why: string | undefined;
   if (isUnaskedReplyOf(matter)) {
