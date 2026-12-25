@@ -345,6 +345,7 @@ struct CatalogView: View {
                     StepsLine(stage: .sending)
                     StepsLine(stage: .received)
                     StepsLine(stage: .queued)
+                    StepsLine(isCompacting: true)
                     StepsLine()
                 }
                 section("After Hey Life: still listening, his voice again, closed") {

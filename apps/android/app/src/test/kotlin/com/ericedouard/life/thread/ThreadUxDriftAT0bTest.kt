@@ -69,6 +69,14 @@ class ThreadUxDriftAT0bTest {
         assertTrue(compacting.isCompacting)
         assertEquals("Compacting conversation", compacting.talkBackLabel)
 
+        val thinking = LiveAnswer().apply { draw(MainSessionLine.Thinking()) }
+        assertTrue(showsCompactingLine(isWorking = true, isCompacting = true, live = thinking))
+        assertFalse(showsCompactingLine(isWorking = true, isCompacting = false, live = thinking))
+        val sending = LiveAnswer()
+        assertFalse(showsCompactingLine(isWorking = true, isCompacting = true, live = sending))
+        thinking.connection = LiveAnswer.Stage.Reconnecting
+        assertFalse(showsCompactingLine(isWorking = true, isCompacting = true, live = thinking))
+
         val fallbackSettings = SettingsView(
             sections = emptyList(),
             settings = emptyList(),

@@ -132,6 +132,9 @@ class ThreadModel(
     val timeline: ThreadTimeline by derivedStateOf { ThreadTimeline.of(entries, lateReplies, page?.cards.orEmpty(), ZoneId.systemDefault()) }
 
     val isWorking: Boolean by derivedStateOf { entries.any { it.phase == Phase.Sending } }
+    private var isLiveCompacting by mutableStateOf(false)
+    /** Confirmed compaction in progress on the main session. */
+    val isCompacting: Boolean get() = isLiveCompacting || page?.mainSession?.compacting == true
     val canStop: Boolean get() = asks.any { it.phase == Phase.Sending && !it.isStopping } || runningKey != null
     private val runningKey: String? get() = history.entries.lastOrNull { !it.isSettled }?.askKey
 
@@ -227,7 +230,7 @@ class ThreadModel(
     private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
 
     private fun startOver() {
-        page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false
+        page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false; isLiveCompacting = false
         history = History(); rows = emptyMap(); receipts = emptyMap(); reacted = emptyMap(); clearedReactions = emptySet(); reactionTokens.clear()
         streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear(); applyingSettings.clear()
         suggestion = null; replyingTo = null; jump = null
@@ -287,6 +290,7 @@ class ThreadModel(
             if (text != newestText || asks.isNotEmpty()) {
                 newestText = text
                 page = newest
+                if (newest.mainSession?.compacting == false && !isWorking) isLiveCompacting = false
                 suggestion = newest.suggestion
                 seedCursor(newest)
                 adopt(newest)
@@ -712,6 +716,7 @@ class ThreadModel(
                     }
                     taken()
                     if (line is MainSessionLine.Thinking && line.entry != null) update(row) { it.copy(entry = line.entry, replyEntry = line.replyEntry) }
+                    if (line is MainSessionLine.Compacting) isLiveCompacting = line.active
                     position++
                     // Each try hears every line again: only the ones after the last drawn are new.
                     if (position >= answer.lineCount) answer.connection = null
@@ -736,6 +741,7 @@ class ThreadModel(
         if (!holds(api) || streams[row] !== answer) return
         settle(api, row, ask.key, answer, outcome, sent, backoff, mayHaveGone = ask.mayHaveGone || answer.isTaken)
         if (asks.none { it.id == row && it.phase == Phase.Sending }) streams.remove(row)
+        if (!isWorking) isLiveCompacting = false
         save()
         if (isInFront && asks.none { it.id == row && it.isUnsettled }) sendWaiting(api)
     }

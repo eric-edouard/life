@@ -7,6 +7,11 @@ struct StepsLine: View {
     var verb: String?
     var what = ""
     var stage = LiveAnswer.Stage.thinking
+    var isCompacting = false
+
+    private var showsCompacting: Bool {
+        isCompacting && (stage == .thinking || stage == .received)
+    }
 
     private var line: String {
         switch stage {
@@ -21,7 +26,14 @@ struct StepsLine: View {
 
     var body: some View {
         Group {
-            if stage == .thinking {
+            if showsCompacting {
+                Shimmer(duration: Motion.askShimmer) {
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        Glyph(.compact, size: 14)
+                        Text("Compacting…")
+                    }
+                }
+            } else if stage == .thinking {
                 ShimmerText(text: Text(line), duration: Motion.askShimmer)
             } else {
                 Text(line).foregroundStyle(Palette.muted)
@@ -30,6 +42,7 @@ struct StepsLine: View {
         .font(.line)
         .fixedSize(horizontal: false, vertical: true)
         .contentTransition(.opacity)
+        .motion(Motion.standard, value: showsCompacting)
         .motion(Motion.standard, value: line)
         .frame(maxWidth: .infinity, alignment: .leading)
     }

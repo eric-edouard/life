@@ -82,10 +82,11 @@ fun ThreadRoute(app: App) {
             now = Instant.now()
         }
     }
-    val mainSessionPill = remember(app.thread.page?.mainSession, app.store.settingsModel.view, app.thread.isWorking, app.thread.outOfReachSince != null, now) {
+    val mainSessionPill = remember(app.thread.page?.mainSession, app.store.settingsModel.view, app.thread.isCompacting, app.thread.isWorking, app.thread.outOfReachSince != null, now) {
         MainSessionPillPresentation.of(
             status = app.thread.page?.mainSession,
             settings = app.store.settingsModel.view,
+            isCompacting = app.thread.isCompacting,
             isWorking = app.thread.isWorking,
             isOutOfReach = app.thread.outOfReachSince != null,
             now = now,

@@ -226,25 +226,26 @@ private struct Blurred: ViewModifier {
     }
 }
 
-/// The thinking line's words: muted, with a bright sweep across them every `shimmer` seconds (still under Reduce Motion).
-public struct ShimmerText: View {
-    public let text: Text
+/// Muted content with a bright sweep across it every `duration` seconds (still under Reduce Motion).
+public struct Shimmer<Content: View>: View {
     private let duration: TimeInterval
-    public init(text: Text, duration: TimeInterval = Motion.shimmer) {
-        self.text = text
+    private let content: Content
+
+    public init(duration: TimeInterval = Motion.shimmer, @ViewBuilder content: () -> Content) {
         self.duration = duration
+        self.content = content()
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public var body: some View {
-        text.foregroundStyle(Palette.muted).overlay {
+        content.foregroundStyle(Palette.muted).overlay {
             if !reduceMotion {
                 TimelineView(.animation) { context in
                     let t =
                         context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: duration)
                         / duration
                     let at = -0.3 + 1.6 * t
-                    text.accessibilityHidden(true).foregroundStyle(Palette.fg).mask {
+                    content.accessibilityHidden(true).foregroundStyle(Palette.fg).mask {
                         LinearGradient(
                             stops: [
                                 .init(color: .clear, location: at - 0.25), .init(color: .black, location: at),
@@ -254,6 +255,20 @@ public struct ShimmerText: View {
                 }
             }
         }
+    }
+}
+
+/// The thinking line's words: muted, with a bright sweep across them every `shimmer` seconds (still under Reduce Motion).
+public struct ShimmerText: View {
+    public let text: Text
+    private let duration: TimeInterval
+    public init(text: Text, duration: TimeInterval = Motion.shimmer) {
+        self.text = text
+        self.duration = duration
+    }
+
+    public var body: some View {
+        Shimmer(duration: duration) { text }
     }
 }
 

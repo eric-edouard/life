@@ -188,6 +188,7 @@ sealed interface MainSessionLine {
     /** Where his ask stands before anything thinks: Life has it, or it waits behind his last ask. */
     data class Status(val isQueued: Boolean) : MainSessionLine
     data class Thinking(val entry: Int? = null, val replyEntry: Int? = null) : MainSessionLine
+    data class Compacting(val active: Boolean) : MainSessionLine
     data class Step(val verb: String, val what: String) : MainSessionLine
     data class Words(val text: String) : MainSessionLine
     /** Life's reaction to the owner's ask as it works (A079). */
@@ -210,6 +211,7 @@ sealed interface MainSessionLine {
                     else -> null
                 }
                 "thinking" -> Thinking(field("entry")?.toIntOrNull(), field("replyEntry")?.toIntOrNull())
+                "compacting" -> (o["active"] as? JsonPrimitive)?.booleanOrNull?.let(::Compacting)
                 "step" -> Step(field("verb").orEmpty(), field("what").orEmpty())
                 "words" -> field("text")?.let(::Words)
                 "reaction" -> field("with")?.takeIf { it.isNotEmpty() }?.let(::Reaction)

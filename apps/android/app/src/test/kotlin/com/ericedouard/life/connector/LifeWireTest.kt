@@ -242,9 +242,10 @@ class LifeWireTest {
         assertEquals(MainSessionLine.BlockLoading("visual"), lines[4])
         assertEquals(MainSessionLine.Block, lines[6])
         assertEquals(MainSessionLine.Reaction("👀"), lines[7])
+        assertEquals(MainSessionLine.Compacting(true), lines[8])
         assertEquals(MainSessionLine.FaceID("dec_000000000001", "0000000000000001"), lines[9])
-        // Streaming block delta, compacting, and final answer are handled outside MainSessionLine.
-        for (index in listOf(5, 8, 10)) assertNull(lines[index])
+        // Streaming block delta and final answer are handled outside MainSessionLine.
+        for (index in listOf(5, 10)) assertNull(lines[index])
     }
 
     @Test fun readsTheAskEnd() {
