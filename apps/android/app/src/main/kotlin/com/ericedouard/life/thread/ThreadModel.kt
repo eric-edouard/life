@@ -68,10 +68,11 @@ class ThreadModel(
     private val hasNetwork: () -> Boolean = { true },
     private val now: () -> Instant = Instant::now,
     private val pause: suspend (Long) -> Unit = { delay(it) },
-    private val onSettingChanged: () -> Unit = {},
+    private val onSettingChanged: suspend (pairingId: String) -> Boolean = { true },
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
     private val appliedSettings = AppliedSettingTracker(records)
+    private val applyingSettings = mutableSetOf<String>()
     /** The newest page read: its entries and its cards. */
     var page by mutableStateOf<ThreadPage?>(null)
         private set
@@ -219,7 +220,7 @@ class ThreadModel(
     private fun startOver() {
         page = null; problem = null; failuresInARow = 0; missedSince = null; isOffline = false
         history = History(); rows = emptyMap()
-        streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear()
+        streams.clear(); flying.clear(); pausing.clear(); tried.clear(); held.clear(); applyingSettings.clear()
         suggestion = null; replyingTo = null; jump = null
         asksTaken = 0; asksHeld = 0; answersBegun = 0; answersLanded = 0; asksFailed = 0
         cursor = null; headCursor = null; unbroken = emptySet(); hasScrolledBack = false; isLoadingEarlier = false
@@ -439,10 +440,11 @@ class ThreadModel(
         current() ?: return null
         val said = words.trim()
         if (said.isEmpty() && files.isEmpty()) return null
-        val reply = replyingTo?.takeIf { from?.open == null && from?.title == null }
+        val normalizedFrom = from?.let { screenContextFor(it.open, it.tab, it.title) }
+        val reply = replyingTo?.takeIf { normalizedFrom?.open == null && normalizedFrom?.title == null }
         val row = begin(
-            if (from?.open != null && from.title != null && matter == null) "About ${from.title}" + (if (said.isEmpty()) "" else ": $said") else said,
-            if (reply?.entry == null) from else Composer.replying(from ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
+            if (normalizedFrom?.open != null && normalizedFrom.title != null && matter == null) "About ${normalizedFrom.title}" + (if (said.isEmpty()) "" else ": $said") else said,
+            if (reply?.entry == null) normalizedFrom else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
             key, matter, continues, files,
         ) ?: return null
         if (reply != null) replyingTo = null
@@ -478,7 +480,8 @@ class ThreadModel(
         val api = current() ?: return null
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
-            words = words, files = files, key = key, matter = matter, continues = continues, screen = screen,
+            words = words, files = files, key = key, matter = matter, continues = continues,
+            screen = screen?.let { screenContextFor(it.open, it.tab, it.title) },
         )
         suggestion = null
         change { it.copy(asks = it.asks + entry) }
@@ -607,9 +610,10 @@ class ThreadModel(
         val sent = phone?.changes.orEmpty()
         val request = AskRequest(
             words = ask.words.ifEmpty { null }, files = ask.files.map { it.copy(size = null) }.ifEmpty { null },
-            wroteAt = ask.at, screen = ask.screen, matter = ask.matter, continues = ask.continues, phoneChanges = sent.ifEmpty { null },
+            wroteAt = ask.at, screen = ask.screen?.let { screenContextFor(it.open, it.tab, it.title) },
+            matter = ask.matter, continues = ask.continues, phoneChanges = sent.ifEmpty { null },
         )
-        val outcome: Result<AskResult> = coroutineScope {
+        val outcome: Result<Pair<AskResult, Boolean>> = coroutineScope {
             val lines = Channel<MainSessionLine>(Channel.UNLIMITED)
             val drawing = launch {
                 var position = 0
@@ -634,10 +638,7 @@ class ThreadModel(
             }
             try {
                 val rawReply = api.askLife(request, ask.key) { lines.trySend(it) }
-                if (AppliedSettingTracker.replyHasSettingAct(rawReply) && appliedSettings.consumeOnce(api.pairingId, ask.key)) {
-                    onSettingChanged()
-                }
-                Result.success(AskResult.parse(rawReply))
+                Result.success(AskResult.parse(rawReply) to AppliedSettingTracker.replyHasSettingAct(rawReply))
             } catch (e: LifeError) {
                 Result.failure(e)
             } finally {
@@ -648,20 +649,40 @@ class ThreadModel(
         flying -= row
         // Paired again, or he deleted it: nothing of it is drawn or kept.
         if (!holds(api) || streams[row] !== answer) return
-        settle(api, row, answer, outcome, sent, backoff, mayHaveGone = ask.mayHaveGone || answer.isTaken)
+        settle(api, row, ask.key, answer, outcome, sent, backoff, mayHaveGone = ask.mayHaveGone || answer.isTaken)
         if (asks.none { it.id == row && it.phase == Phase.Sending }) streams.remove(row)
         save()
         if (isInFront && asks.none { it.id == row && it.isUnsettled }) sendWaiting(api)
     }
 
+    /** Refreshes settings once for a confirmed reply setting act, marking applied only after refresh succeeds on the same pairing. */
+    private fun applySettingOnce(api: LifeAPI, changeId: String) {
+        if (changeId.isBlank() || !holds(api)) return
+        if (appliedSettings.hasApplied(api.pairingId, changeId)) return
+        val inFlightKey = "${api.pairingId}|$changeId"
+        if (!applyingSettings.add(inFlightKey)) return
+        scope.launch {
+            try {
+                val ok = onSettingChanged(api.pairingId)
+                if (ok && holds(api)) {
+                    appliedSettings.markApplied(api.pairingId, changeId)
+                }
+            } finally {
+                applyingSettings -= inFlightKey
+            }
+        }
+    }
+
     /** `mayHaveGone`: Life may have the ask whatever this try met. Only its own result, which names its entry, says it ended. */
     private fun settle(
-        api: LifeAPI, row: String, answer: LiveAnswer, outcome: Result<AskResult>, sent: List<PhoneChange>, backoff: Long, mayHaveGone: Boolean,
+        api: LifeAPI, row: String, askKey: String, answer: LiveAnswer, outcome: Result<Pair<AskResult, Boolean>>,
+        sent: List<PhoneChange>, backoff: Long, mayHaveGone: Boolean,
     ) {
         val wasStopped = asks.any { it.id == row && it.isStopping }
         update(row) { it.copy(isStopping = false) }
         val error = outcome.exceptionOrNull()
-        when (val result = outcome.getOrNull()) {
+        val parsed = outcome.getOrNull()
+        when (val result = parsed?.first) {
             is AskResult.Reply -> {
                 // Answered on its own it keeps its answer; with none, it shares the earlier ask's.
                 update(row) {
@@ -674,6 +695,7 @@ class ThreadModel(
                 if (asks.any { it.id == row && it.replyEntry == null }) answersLanded++
                 // Life has the changes it carried; one noted meanwhile goes with his next words.
                 change { it.copy(changes = it.changes - sent.toSet()) }
+                if (parsed.second) applySettingOnce(api, askKey)
                 scope.launch { refresh() }
             }
             is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped) {

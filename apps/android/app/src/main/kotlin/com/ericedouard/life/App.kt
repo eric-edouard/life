@@ -117,7 +117,10 @@ class App(application: Application) : AndroidViewModel(application) {
         store.askRecords,
         store.reads,
         { store.network.isThere },
-        onSettingChanged = { store.scope.launch { store.settingsModel.refresh() } },
+        onSettingChanged = { pairingId ->
+            store.pairing.load()?.pairingId == pairingId &&
+                store.settingsModel.refresh()?.let { it.readFrom == pairingId } == true
+        },
     ) { pairingId, page ->
         val now = System.currentTimeMillis()
         lastHomeThreadRead.value = Triple(pairingId, page, now)

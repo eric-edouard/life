@@ -13,8 +13,8 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * Durably tracks settings changes Life performed on the owner's words so each change applies on the phone **at most
- * once** per `(pairingId, changeId)` (`LifeThread`, row A096). Reloads and restarts never re-apply an already-applied
- * change; switching pairings isolates and clears prior state.
+ * once** per `(pairingId, changeId)` (`LifeThread`, row A096). Persisted via `AnswerRecords` (synchronous atomic
+ * `commit()` in `AnswerStore`) with no eviction cap so old changes never replay; switching pairings isolates state.
  */
 class AppliedSettingTracker(private val records: AnswerRecords) {
     @Serializable private data class Saved(val pairingId: String, val applied: Set<String>)
@@ -31,31 +31,37 @@ class AppliedSettingTracker(private val records: AnswerRecords) {
         if (saved != null && saved.pairingId == pairingId) applied.addAll(saved.applied)
     }
 
-    /**
-     * Marks `changeId` as applied for `pairingId`. Returns `true` strictly the FIRST time for this `(pairingId, changeId)`,
-     * `false` on every subsequent read/refresh/restart.
-     */
-    fun consumeOnce(pairingId: String, changeId: String): Boolean {
-        if (changeId.isBlank()) return false
+    /** True if `changeId` has already been durably applied for `pairingId`. */
+    fun hasApplied(pairingId: String, changeId: String): Boolean {
+        if (pairingId.isBlank() || changeId.isBlank()) return false
         sync(pairingId)
-        if (!applied.add(changeId)) return false
-        while (applied.size > MAX_KEPT) {
-            val oldest = applied.firstOrNull() ?: break
-            applied.remove(oldest)
-        }
-        records.write(RECORD_NAME, wireJson.encodeToString(Saved(pairingId, applied)))
+        return changeId in applied
+    }
+
+    /**
+     * Durably records `changeId` as applied for `pairingId` after the settings refresh succeeds.
+     * Returns `true` iff newly persisted; returns `false` (leaving memory unchanged) if already applied or write failed.
+     */
+    fun markApplied(pairingId: String, changeId: String): Boolean {
+        if (pairingId.isBlank() || changeId.isBlank()) return false
+        sync(pairingId)
+        if (changeId in applied) return false
+        val next = LinkedHashSet(applied)
+        next.add(changeId)
+        if (!records.write(RECORD_NAME, wireJson.encodeToString(Saved(pairingId, next)))) return false
+        applied.add(changeId)
         return true
     }
 
-    fun clear() {
+    fun clear(): Boolean {
+        if (!records.write(RECORD_NAME, "")) return false
         activePairingId = null
         applied.clear()
-        records.write(RECORD_NAME, "")
+        return true
     }
 
     companion object {
-        private const val RECORD_NAME = "applied-settings"
-        private const val MAX_KEPT = 200
+        internal const val RECORD_NAME = "applied-settings"
 
         /** True when an `ask_life` reply payload contains at least one `"kind":"setting"` act (row A096). */
         fun replyHasSettingAct(text: String): Boolean {
