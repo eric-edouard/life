@@ -817,8 +817,12 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
         const parts = check.path.split(".");
         const star = parts.indexOf("*");
         if (star > 0) {
+          for (const part of parts.slice(0, star - 1)) {
+            into[part] ??= {};
+            into = into[part] as Record<string, unknown>;
+          }
           const [arrKey = "", field = ""] = [parts[star - 1], parts[star + 1]];
-          const existing = result[arrKey];
+          const existing = into[arrKey];
           const firstItem: unknown = Array.isArray(existing)
             ? existing[0]
             : undefined;
@@ -826,7 +830,7 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
             typeof firstItem === "object" && firstItem !== null
               ? Object.fromEntries(Object.entries(firstItem))
               : {};
-          result[arrKey] = [first];
+          into[arrKey] = [first];
           first[field] = Object.hasOwn(check, "includes")
             ? [first[field], check.includes].flat().filter(Boolean)
             : (first[field] ?? []);

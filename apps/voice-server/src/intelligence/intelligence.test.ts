@@ -9,6 +9,7 @@ import {
   intelligenceRuns,
   ownerEdits,
   people,
+  speakerAssignments,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
@@ -369,6 +370,57 @@ test("speaker kinds map back to unnamed speakers; confirmed media leaves the inp
   expect(call).toContain('- S1: "Ploy"');
   expect(call).not.toContain("S2");
   expect(second?.result?.speakerIdentities).toEqual([]);
+});
+
+test("recognized voices keep their kind and withOwner in speakerIdentities", async () => {
+  const [nina] = env.db
+    .insert(people)
+    .values([{ aliases: [], name: "Nina" }])
+    .returning()
+    .all();
+  const model = fakeModel(() => ({
+    speakers: [
+      speakerAnswer({ kind: "live", speaker: "S1", withOwner: false }),
+      speakerAnswer({ kind: "live", speaker: "S2", withOwner: true }),
+    ],
+  }));
+  const app = appWith(model);
+  const id = conversation(app, 4);
+  const jobId = jobOf(id)?.id ?? "";
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      id: randomUUID(),
+      jobId,
+      personId: nina?.id ?? null,
+      score: 0.67,
+      source: "recognized",
+      speakerLabel: "speaker_0",
+      status: "person",
+    })
+    .run();
+
+  await post(app, id);
+  const [run] = await settled(id);
+  expect(run?.state).toBe("valid");
+  expect(model.calls[0]?.user).toContain('- S1: "Nina" (voice match)');
+  expect(run?.result?.speakerIdentities).toMatchObject([
+    {
+      evidenceTurnIds: [],
+      jobId,
+      kind: "live",
+      name: null,
+      personId: null,
+      speakerLabel: "speaker_0",
+      withOwner: false,
+    },
+    {
+      jobId,
+      kind: "live",
+      speakerLabel: "speaker_1",
+      withOwner: true,
+    },
+  ]);
 });
 
 test("the call says who unnamed speakers are, grounded in their turns", async () => {

@@ -207,9 +207,10 @@ async function execute(
   return run;
 }
 
-// Who the model says each unnamed speaker is. A name counts only with turns that show it,
-// and only turns of this conversation; a known person only when the owner has one by that name
-// or alias. Its turns are those up to `last`, the end of the window read.
+// Who the model says each unnamed speaker is, plus how it heard automatically recognized voices
+// (`kind`, `withOwner`) so overheard false matches still carry `withOwner: false`. A name counts
+// only with turns that show it, and only turns of this conversation; a known person only when the
+// owner has one by that name or alias. Its turns are those up to `last`, the end of the window read.
 function speakerIdentities(
   speakers: Voices["speakers"],
   input: Input,
@@ -217,19 +218,32 @@ function speakerIdentities(
 ) {
   return speakers.flatMap((s) => {
     const known = input.unnamed.get(s.speaker);
-    if (!known) {
+    if (known) {
+      const evidence = within(s.evidenceTurnIds, 0, last);
+      const name = s.name.trim();
+      return [
+        {
+          ...known,
+          evidenceTurnIds: name && evidence.length > 0 ? evidence : [],
+          kind: s.kind,
+          name: name && evidence.length > 0 && name.length <= 80 ? name : null,
+          personId:
+            input.people.find((p) => isCalled(p, s.knownPerson))?.id ?? null,
+          withOwner: s.withOwner,
+        },
+      ];
+    }
+    const rec = input.recognized.get(s.speaker);
+    if (!rec) {
       return [];
     }
-    const evidence = within(s.evidenceTurnIds, 0, last);
-    const name = s.name.trim();
     return [
       {
-        ...known,
-        evidenceTurnIds: name && evidence.length > 0 ? evidence : [],
+        ...rec,
+        evidenceTurnIds: [],
         kind: s.kind,
-        name: name && evidence.length > 0 && name.length <= 80 ? name : null,
-        personId:
-          input.people.find((p) => isCalled(p, s.knownPerson))?.id ?? null,
+        name: null,
+        personId: null,
         withOwner: s.withOwner,
       },
     ];

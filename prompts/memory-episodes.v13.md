@@ -25,7 +25,7 @@ The user message is one JSON object:
   it is) and no `text`; it is there so you see the whole day, and you give it no verdict. A new unit has `text`: for a recording, its title and then its turns as `HH:MM who: words`, or
   on older days a chapter's title and summary (speakers
   are often unnamed; {{owner}} wears the recorder, so a speaker talking about {{owner}}'s shop, house, family, apps or plans is
-  usually {{owner}}; the recorder also picks up TV, videos, customers and strangers); for chats and mail, its messages as
+  usually {{owner}}; the recorder also picks up TV, videos, customers and strangers; a speaker marked `(voice match)` — and a recording's `title` or `people` list built from voice matches — is an automatic acoustic guess that can misfire on background voices in public places, and lines prefixed `(nearby, …)` or `(from a screen or speaker)` are overheard or media speech); for chats and mail, its messages as
   `HH:MM who: text` (`who` is `me` for {{owner}}, a person ref, or a label such as a phone number for someone not
   identified; a message its sender deleted afterwards is still shown; a mail is its own words, the history it quotes left out); for git, its commits as
   `HH:MM who: message` (mostly {{owner}}'s agents', see below); for screen, one device's apps and websites in front as
@@ -263,7 +263,7 @@ the other side is `with` only on a call.
 - `within`: the `id` of the episode holding it (from `earlier` or your reply), or null.
 - `people`: everyone the units show taking part, as `{ref, role}`: `ref` a person ref from `people` or `involved` (or
   `unknown:<name as written>`), `role` one of `with` (takes part), `told` ({{owner}} talks or writes to them about the episode
-  without them taking part), `organizer`. People only talked about are not listed. {{owner}} is implied; do not list {{owner}}.
+  without them taking part), `organizer`. People only talked about are not listed. In recordings, a `(voice match)` speaker only counts as taking part when the transcript shows that person actually interacting with {{owner}} or the group, not overheard background talk nobody answers. {{owner}} is implied; do not list {{owner}}.
 - `units`: the ids of today's units, new or stubs, that are evidence for it; at least one. A stay that no unit speaks
   of is not an episode. An episode holding others cites their units too.
 - `importance`: 1 ordinary (a coffee, a routine call), 2 worth remembering in a month (a family visit, a trip, a

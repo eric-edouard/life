@@ -33,6 +33,8 @@ export interface SourceLine {
   text: string;
   /** A recorded turn's voice: its label in its recording (`voiceKey`), kept so a read can tell the voices apart. */
   voice?: string;
+  /** True when the speaker name came from automatic voice recognition rather than the owner's confirmation. */
+  voiceMatch?: boolean;
 }
 
 export interface Source {
