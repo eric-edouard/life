@@ -166,14 +166,13 @@ function withdrawRequestForOwner(
   asker: string,
   request: object,
   explicitNow?: Date,
-  refuseOwnerSteered?: boolean
+  refuseOwnerSteered = false
 ) {
   const w = Withdrawal.safeParse(request);
   if (!w.success) {
     throw notDone(z.prettifyError(w.error));
   }
   const isHis = asker === OWNER_ASKER;
-  const refusesSteered = refuseOwnerSteered ?? !isHis;
   // Read, check and withdraw in one turn: an answer or edit landing between them is never withdrawn unseen.
   return inOwnerRequestsTurn(() => {
     const now = explicitNow ?? clock();
@@ -186,7 +185,7 @@ function withdrawRequestForOwner(
       throw notDone(`${d.id} was asked by another agent.`);
     }
     if (
-      refusesSteered &&
+      refuseOwnerSteered &&
       (d.handEditedAt !== undefined ||
         d.revision !== undefined ||
         d.changed?.includes("edit:hand") === true)
