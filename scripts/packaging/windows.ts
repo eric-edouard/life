@@ -17,6 +17,8 @@ import {
   cachedDownload,
   GIT_WINDOWS,
   GOG_WINDOWS,
+  isWindowsLlamaRuntimeFile,
+  LLAMA_WINDOWS,
   RESTIC_WINDOWS,
 } from "@life/server/src/core/pinned";
 import { resticBinaryPath, WINDOWS } from "@life/server/src/core/platform";
@@ -273,6 +275,37 @@ export async function renameRestic(
     );
   }
   await rename(join(dir, only), join(dir, target));
+}
+
+/** Stages `llama-server.exe` and its runtime DLLs into `llama/` and its OpenMP license into `licenses/`, dropping unrelated CLI tools. */
+export async function stageWindowsLlama(
+  app: string,
+  unpack: (pin: Pin, dest: string) => Promise<void> = unpackArchive
+) {
+  const staging = join(app, ".llama-staging");
+  const dest = join(app, "llama");
+  const licenses = join(app, "licenses");
+  await rm(staging, { force: true, recursive: true });
+  try {
+    await unpack(LLAMA_WINDOWS, staging);
+    await mkdir(dest, { recursive: true });
+    await mkdir(licenses, { recursive: true });
+    const entries = await readdir(staging);
+    for (const name of entries) {
+      if (isWindowsLlamaRuntimeFile(name)) {
+        await copyFile(join(staging, name), join(dest, name));
+      } else if (name === "LICENSE-LLVM-OpenMP") {
+        await copyFile(join(staging, name), join(licenses, name));
+      }
+    }
+    if (!existsSync(join(dest, "llama-server.exe"))) {
+      throw new Error(
+        `windows: bundled llama archive is missing llama-server.exe`
+      );
+    }
+  } finally {
+    await rm(staging, { force: true, recursive: true });
+  }
 }
 
 /** The build only includes the service. Life installs the chosen weights on the PC. */
@@ -563,6 +596,7 @@ async function build(version: string) {
       await renameRestic(bin, basename(resticDest));
       await unpackArchive(GOG_WINDOWS, bin);
     })(),
+    stageWindowsLlama(APP),
     (async () => {
       await unpackArchive(GIT_WINDOWS, gitDir, EXCLUDED_BUNDLED_GIT_TAR_PATHS);
       await pruneAndVerifyBundledGit(gitDir);

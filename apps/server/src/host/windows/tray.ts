@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { ComputerHandoff } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import type { EmbedderModelStatus } from "../processes/embedder-model";
 import type { Diagnostics } from "./diagnostics";
 
 // The Windows tray's menu, as the supervisor works it out and `tray.ps1` draws it: one row per integration that is on, what
@@ -96,10 +97,30 @@ const needsMessagingSignIn = (i: Integration) =>
 const lineOf = (i: Integration) =>
   i.why ?? (i.state === "connecting" ? i.backfill : undefined);
 
-/** The rows: any steps handed off from the phone first, then one per integration that is on (what needs him first). */
+/** A tray row showing semantic search model download progress while downloading; undefined otherwise. */
+export function embedderTrayRowOf(
+  status?: EmbedderModelStatus
+): TrayRow | undefined {
+  if (status?.state !== "downloading") {
+    return undefined;
+  }
+  const total = Math.max(1, status.totalBytes);
+  const downloaded = Math.max(0, Math.min(total, status.downloadedBytes));
+  const percent = Math.round((downloaded / total) * 100);
+  const downloadedMb = Math.round(downloaded / 1_048_576);
+  const totalMb = Math.max(1, Math.round(total / 1_048_576));
+  return {
+    dot: "connecting",
+    line: `${downloadedMb} of ${totalMb} MB · keyword search works now`,
+    text: `Downloading semantic search (${percent}%)`,
+  };
+}
+
+/** The rows: any steps handed off from the phone first, then one per integration that is on (what needs him first), then any active embedder download. */
 export function trayRowsOf(
   integrations: readonly Integration[],
-  handoffs: readonly ComputerHandoff[] = []
+  handoffs: readonly ComputerHandoff[] = [],
+  embedder?: EmbedderModelStatus
 ): TrayRow[] {
   const handoffRows: TrayRow[] = [];
   for (const h of handoffs) {
@@ -129,19 +150,25 @@ export function trayRowsOf(
       text: i.name,
     });
   }
-  return [...handoffRows, ...integrationRows];
+  const embedderRow = embedderTrayRowOf(embedder);
+  return [
+    ...handoffRows,
+    ...integrationRows,
+    ...(embedderRow === undefined ? [] : [embedderRow]),
+  ];
 }
 
 /** The menu the tray draws: its rows, whether its icon carries the flag's dot, and any pending update offer. */
 export function trayMenuOf(
   integrations: readonly Integration[],
   handoffs: readonly ComputerHandoff[] = [],
-  update?: TrayUpdate
+  update?: TrayUpdate,
+  embedder?: EmbedderModelStatus
 ): TrayMenu {
   return {
     broken:
       handoffs.length > 0 || integrations.some((i) => i.state === "broken"),
-    rows: trayRowsOf(integrations, handoffs),
+    rows: trayRowsOf(integrations, handoffs, embedder),
     ...(update === undefined ? {} : { update }),
   };
 }

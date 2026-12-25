@@ -746,4 +746,10 @@ describe("on-demand embedder download lifecycle (M7)", () => {
     });
     expect([crossProcessEnsure, crossProcessReconcile]).toEqual([0, 0]);
   });
+
+  test("WINDOWS_HOST enables local semantic search embedder", async () => {
+    const { WINDOWS_HOST } = await import("../platform/host-platform-windows");
+    expect(WINDOWS_HOST.runsEmbedder).toBe(true);
+    expect(WINDOWS_HOST.localVoiceLaunch(() => "launched")).toBe("launched");
+  });
 });

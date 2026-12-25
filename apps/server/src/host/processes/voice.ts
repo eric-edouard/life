@@ -318,6 +318,10 @@ export const SPEECH_NEEDS_SETUP_WHY = {
     "Choose cloud transcription with OpenRouter in Life's setup to start transcribing.",
 } as const;
 
+/** The embedder's `llama-server` executable beside `helpers` (`llama/llama-server` on macOS, `llama/llama-server.exe` on Windows). */
+export const embedderBinaryPath = (helpers: string, windows: boolean) =>
+  join(helpers, "llama", windows ? "llama-server.exe" : "llama-server");
+
 /**
  * The one table: how each child runs now, a reason it can't (a string), or nothing when the host lacks that capability.
  */
@@ -329,7 +333,7 @@ export const VOICE_LAUNCHES: Record<
     embedderModelPath !== undefined && embedderModelPath !== ""
       ? hostPlatformFor(windows).localVoiceLaunch(() => ({
           args: embedderArgsOf(embedderModelPath),
-          binary: join(at.helpers, "llama", "llama-server"),
+          binary: embedderBinaryPath(at.helpers, windows),
           env: {},
         }))
       : undefined,
@@ -638,6 +642,12 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
   const launch = VOICE_LAUNCHES[child](inputs);
   if (typeof launch !== "object") {
     return { reason: launch ?? "off", state: "refused" as const };
+  }
+  if (child === "embedder" && !existsSync(launch.binary)) {
+    return {
+      reason: "embedder binary not installed",
+      state: "refused" as const,
+    };
   }
   const env = passedWith(launch.env);
   if (child === "identity") {

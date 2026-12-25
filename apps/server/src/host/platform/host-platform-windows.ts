@@ -100,7 +100,7 @@ export const WINDOWS_HOST: HostPlatform = {
   localSpeechNeedsLanguages: true,
   importsRecordings: false,
   phoneNeedsReachableAddress: true,
-  runsEmbedder: false,
+  runsEmbedder: true,
   runsAdminCommands: false,
   signsInToSites: true,
   unlocksFromPhone: false,
@@ -122,7 +122,7 @@ export const WINDOWS_HOST: HostPlatform = {
     stopRunning: () => Promise.resolve(),
   },
   listenForWhatsapp,
-  localVoiceLaunch: () => undefined,
+  localVoiceLaunch: (make) => make(),
   openSetup: async (step) => {
     if (!existsSync(SETUP_PAGE_FILE)) {
       throw notDone("Life's setup page is not running here.");
@@ -192,6 +192,9 @@ export const WINDOWS_HOST: HostPlatform = {
       : []),
     ...(host.canRunVoiceServer
       ? ([["voice", "run", "server"]] satisfies LifeCommand[])
+      : []),
+    ...(host.canRunEmbedder === true
+      ? ([["voice", "run", "embedder"]] satisfies LifeCommand[])
       : []),
   ],
   lifeExecutable: "life.exe",

@@ -237,6 +237,7 @@ export interface HostPlatform {
   supervised: (host: {
     agentService: boolean;
     callSound?: boolean;
+    canRunEmbedder?: boolean;
     canRunVoiceServer: boolean;
     /** Messaging is set up here: its homeserver has a config. */
     hasHomeserver?: boolean;

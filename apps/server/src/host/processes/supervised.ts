@@ -23,6 +23,7 @@ export const supervisedOf = (host: {
   agentService: boolean;
   /** Calls are listened to, or some heard before still have to go (`wantsCallSound`). */
   callSound?: boolean;
+  canRunEmbedder?: boolean;
   canRunVoiceServer: boolean;
   /** Messaging is set up here: its homeserver has a config. */
   hasHomeserver?: boolean;

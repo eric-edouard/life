@@ -148,6 +148,28 @@ export const GIT_WINDOWS: Pin = {
   url: `https://github.com/git-for-windows/git/releases/download/v${GIT_VERSION}.windows.1/Git-${GIT_VERSION}-64-bit.tar.bz2`,
 };
 
+/** llama.cpp's server for Windows (x64 CPU), from the same release as the Mac's: a zip holding `llama-server.exe` and its DLLs. */
+export const LLAMA_WINDOWS: Pin = {
+  sha256: "98901e327c252875accaf2d1bf364e10e868843b0b63468baad1aa945cdc5da2",
+  url: "https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-win-cpu-x64.zip",
+};
+
+const LLAMA_WINDOWS_EXACT = new Set([
+  "llama-server.exe",
+  "llama-server-impl.dll",
+  "llama-common.dll",
+  "llama.dll",
+  "mtmd.dll",
+  "ggml.dll",
+  "ggml-base.dll",
+  "libomp.dll",
+]);
+
+/** Whether an unpacked file from `LLAMA_WINDOWS` is `llama-server.exe` or a runtime DLL it loads from beside it. */
+export const isWindowsLlamaRuntimeFile = (name: string): boolean =>
+  LLAMA_WINDOWS_EXACT.has(name) ||
+  (name.startsWith("ggml-cpu-") && name.endsWith(".dll"));
+
 /** What the bundles keep of the release: the server and the libraries it loads from beside it (@loader_path). */
 const LLAMA_LOADED = [
   "llama-server",
