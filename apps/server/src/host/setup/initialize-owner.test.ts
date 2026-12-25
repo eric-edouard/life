@@ -25,11 +25,11 @@ import {
   loadTruth,
   readOwner,
 } from "../../memory/identity/read-truth";
+import { providerOf } from "../../models/llm";
 import { ownerIn } from "../../records/people-file";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { changeSetting } from "../settings/settings-gate";
 import {
-  DEFAULT_OPENROUTER_BUDGET_USD,
   DEFAULT_SOURCES,
   engineChangesOf,
   init,
@@ -116,7 +116,7 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
   ]);
   const cap = {
     key: "budget.monthlyUsd",
-    value: DEFAULT_OPENROUTER_BUDGET_USD,
+    value: providerOf("openrouter").defaultMonthlyBudgetUsd,
   };
   expect(engineChangesOf("both")).toEqual([
     agentService,
@@ -192,7 +192,10 @@ test("ai-preserves-configured-agent-service: choosing an engine again keeps paus
     }
     expect(engineChangesOf("openrouter", { agentService })).toEqual([
       { key: "engine", value: "openrouter" },
-      { key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD },
+      {
+        key: "budget.monthlyUsd",
+        value: providerOf("openrouter").defaultMonthlyBudgetUsd,
+      },
     ]);
   } finally {
     writeSettings(SETTINGS, before);

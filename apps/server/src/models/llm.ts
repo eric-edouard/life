@@ -295,6 +295,8 @@ export const providerOf = (engine: Engine) => {
   const {
     accountLabel,
     defaultMemoryStatus,
+    defaultMonthlyBudgetUsd,
+    hasSpeedRouting,
     hasSubscriptionTier,
     integration,
     isPrepaid,
@@ -304,6 +306,8 @@ export const providerOf = (engine: Engine) => {
   return {
     accountLabel,
     defaultMemoryStatus,
+    defaultMonthlyBudgetUsd,
+    hasSpeedRouting,
     hasSubscriptionTier,
     integration,
     isPrepaid,

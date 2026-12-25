@@ -534,6 +534,7 @@ export const codex: Provider = {
     ],
     value: AI_VALUE,
   },
+  isSetupSubscription: (type) => type === "chatgpt",
   keys: [],
   label: "Codex",
   get models(): Record<Tier, string> {
@@ -543,6 +544,7 @@ export const codex: Provider = {
       : { deep: model, fast: model, instant: model, judge: model, main: model };
   },
   quota: codexQuota,
+  requiresIsolatedHome: true,
   setupInstanceId: "codex",
 };
 

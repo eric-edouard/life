@@ -15,6 +15,7 @@ import type {
 } from "../../../core/model-selection";
 import { AGENT_CHOICES } from "../../../core/paths";
 import { settings } from "../../../core/settings";
+import { providerBySetupInstance } from "../../../models/llm";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
 import { READS_THREAD } from "../tool-guard";
 import { readT3Usage } from "./t3-usage";
@@ -205,7 +206,7 @@ function missingHostHooksOf(
     missing.push("keeping his own provider setup out");
   }
   if (
-    p.driver === "codex" &&
+    providerBySetupInstance(p.driver)?.requiresIsolatedHome === true &&
     isOffLifesCodexHome(settings?.providerInstances?.[p.instanceId])
   ) {
     missing.push(
@@ -290,15 +291,6 @@ export function t3RefusalOf(
     : classified.detail;
 }
 
-/** T3 names API keys, Bedrock and custom endpoints itself (other clouds have no type), then passes on whatever Claude calls
- * the plan ("max", "Claude Ultra"). So refuse what is not a personal paid plan: a list of accepted names locks out the next one. */
-const isClaudeSubscription = (type: unknown) =>
-  typeof type === "string" &&
-  type !== "" &&
-  !/api|bedrock|customendpoint|enterprise|free|team/u.test(
-    type.toLowerCase().replaceAll(/[\s_-]+/gu, "")
-  );
-
 /** Only the primary subscription named in setup. T3 reports API keys and custom endpoints separately.
  * Check the same fresh snapshot as the model, including on resumed turns. Manual picks stay available. */
 function setupRefusalOf(
@@ -313,18 +305,21 @@ function setupRefusalOf(
       p.auth.status === "authenticated"
   );
   const account = accounts[0];
-  const type = account?.auth.type;
+  const provider = providerBySetupInstance(picked);
   const subscription =
-    picked === "codex" ? type === "chatgpt" : isClaudeSubscription(type);
+    provider?.isSetupSubscription?.(account?.auth.type) === true;
   if (
     accounts.length !== 1 ||
     account?.instanceId !== id ||
     !subscription ||
     account.auth.endpoint !== undefined
   ) {
-    return `Life needs one signed-in ${
-      picked === "codex" ? "ChatGPT" : "Claude Pro or Max"
-    } subscription in AI accounts. To choose an account and model yourself, open Settings › AI usage.`;
+    const planLabel =
+      provider?.subscriptionLabel ??
+      provider?.accountLabel ??
+      provider?.label ??
+      picked;
+    return `Life needs one signed-in ${planLabel} subscription in AI accounts. To choose an account and model yourself, open Settings › AI usage.`;
   }
   return undefined;
 }
@@ -657,15 +652,12 @@ export async function refreshAgentChoices(
 ) {
   signIns = undefined;
   const config = Config.parse(await client.config());
-  const providers = config.providers
-    .filter(needsSignIn)
-    .map(({ driver }) =>
-      driver === "claudeAgent"
-        ? "Claude Code"
-        : driver === "codex"
-          ? "Codex"
-          : "another provider"
-    );
+  const providers = config.providers.filter(needsSignIn).map(({ driver }) => {
+    const provider = providerBySetupInstance(driver);
+    return provider !== undefined
+      ? (provider.programLabel ?? provider.label)
+      : "another provider";
+  });
   signIns = { at: realTime(), providers: [...new Set(providers)] };
   const choices = agentChoicesOf(catalogOf(config));
   choices.planUsages = accountPlanUsagesOf(config.providers);

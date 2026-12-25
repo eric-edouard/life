@@ -73,8 +73,8 @@ export const add = (a: Tokens, b: Tokens): Tokens => ({
  * only). Counts only, never ids or text; made only by `readsOf` (memory/runs/run.ts), required by `askOnce`.
  */
 export type CallReads = ReadCounts & { readonly [MADE_BY_READS_OF]: true };
-/** Units read, counted by source: a call's (`CallReads`) or a sum of them. */
-export type ReadCounts = Partial<Record<SourceName | "memory", number>>;
+/** Units read, counted by source (and `"memory"`): a call's (`CallReads`) or a sum of them. */
+export type ReadCounts = Partial<Record<SourceName, number>>;
 declare const MADE_BY_READS_OF: unique symbol;
 
 /** An image as claude's stream-json input takes it (an API call builds its data URL from it). */
@@ -175,7 +175,11 @@ export interface Provider {
   contextTokens: number;
   /** Status line shown in the AI overview when no subscription quota reading exists. */
   defaultMemoryStatus?: string;
+  /** Default monthly spend cap (USD) seeded when this provider is chosen and no budget is set yet. */
+  defaultMonthlyBudgetUsd?: number;
   effort?: Record<Tier, string>;
+  /** Whether speed/host routing settings (e.g. `openrouter.speed`) apply to this provider. */
+  hasSpeedRouting?: true;
   /** Whether `memoryTier` controls this provider's non-pinned memory calls. */
   hasSubscriptionTier?: true;
   /** Where its calls go first: `isModelProviderReachable` asks it. */
@@ -184,6 +188,8 @@ export interface Provider {
   integration: IntegrationTerms;
   /** Paid from prepaid API credit rather than a subscription plan window. */
   isPrepaid?: true;
+  /** Whether a T3 account's `auth.type` represents a personal paid subscription eligible for setup. */
+  isSetupSubscription?: (authType: unknown) => boolean;
   /** The keys it takes, one per router of its routes, each with the page where it is made; a fallback router's is optional. */
   keys: { name: string; opens: string; optional?: true }[];
   /** What he calls it. */
@@ -191,9 +197,15 @@ export interface Provider {
   models: Record<Tier, string>;
   /** The price row (`core/prices.ts`) an estimate of its spend is priced at; absent on a subscription. */
   pricedAs?: string;
+  /** Program name shown in sign-in prompts (e.g. "Claude Code"); defaults to `label`. */
+  programLabel?: string;
   quota?: () => Promise<Quota | undefined>;
+  /** Whether T3 accounts on this driver must use Life's isolated home instead of a user or managed home. */
+  requiresIsolatedHome?: true;
   /** T3 agent instance id corresponding to this provider when chosen in setup (`setupProvider`). */
   setupInstanceId?: "claudeAgent" | "codex";
+  /** Subscription plan wording shown in setup refusals (e.g. "Claude Pro or Max"); defaults to `accountLabel ?? label`. */
+  subscriptionLabel?: string;
 }
 
 /** What the AI is good for, the same whichever engine runs it: one example ask and the gist of Life's answer. */

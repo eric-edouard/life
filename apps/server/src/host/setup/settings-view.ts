@@ -150,8 +150,10 @@ const readOpenRouterOverlay = (
   defs: readonly SettingDefinition[],
   current: Settings
 ): Promise<OpenRouterOverlay> | undefined => {
-  const isOpenRouterActive =
-    current.engine === "openrouter" || current.backfillEngine === "openrouter";
+  const isOpenRouterActive = [current.engine, current.backfillEngine].some(
+    (engine) =>
+      engine !== undefined && providerOf(engine).hasSpeedRouting === true
+  );
   const hasOpenRouterRow = defs.some(
     (d): boolean => d.key === "openrouter.speed"
   );
