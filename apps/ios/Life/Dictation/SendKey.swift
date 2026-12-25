@@ -37,6 +37,8 @@ struct SendKey: View {
     var width: CGFloat?
     /// The app it sends through where he has a choice: its mark on the key, a long press opens the others.
     var network: ComposerNetwork?
+    /// Optional long-press Queue action while the main session is working (default tap steers).
+    var onQueue: (() -> Void)?
 
     var body: some View {
         Group {
@@ -59,6 +61,23 @@ struct SendKey: View {
                         Button("Use \(NetworkName.name(chat.source))") { network.pick(chat) }
                     }
                 }
+            } else if let onQueue {
+                Menu {
+                    Button("Steer") {
+                        if isLit { press() }
+                    }
+                    Button("Queue") {
+                        if isLit { onQueue() }
+                    }
+                } label: {
+                    face.contentShape(.rect)
+                } primaryAction: {
+                    if isLit { press() }
+                }
+                .disabled(!isLit || dictation.isSending)
+                .menuStyle(.button)
+                .menuOrder(.fixed)
+                .accessibilityHint("Tap to steer, hold to queue")
             } else {
                 Button(action: press) { face }.disabled(!isLit || dictation.isSending)
             }

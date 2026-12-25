@@ -576,6 +576,31 @@ struct ThreadView: View {
                             holds: !scrollState.anchorsBottomOnSizeChanges && place.phase != .animating)
                     }
                 }
+                if !thread.queuedAsks.isEmpty {
+                    ForEach(thread.queuedAsks) { queued in
+                        QueuedAskRow(
+                            queued: queued,
+                            sendNow: {
+                                Motion.animate(Motion.turn) { thread.sendQueuedAskNow(queued.id) }
+                            },
+                            edit: {
+                                guard let item = thread.takeQueuedAskForEdit(queued.id) else { return }
+                                fillAsk?(item.words)
+                            },
+                            cancel: {
+                                Motion.animate(Motion.standard) { thread.cancelQueuedAsk(queued.id) }
+                            }
+                        )
+                        .transition(
+                            .asymmetric(
+                                insertion: .modifier(
+                                    active: BubbleTravel(way: .fromField, isThere: false),
+                                    identity: BubbleTravel(way: .fromField, isThere: true)
+                                ).combined(with: .opacity),
+                                removal: .opacity
+                            ))
+                    }
+                }
                 if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
                 Notices()
             }
@@ -622,6 +647,9 @@ struct ThreadView: View {
         // changes (keyboard open, composer expansion). `.pinned` and `.reading` keep top anchoring so streaming,
         // rich visual rendering, or keyboard focus while scrolled up never jumps.
         .defaultScrollAnchor(scrollState.anchorsBottomOnSizeChanges ? .bottom : .top, for: .sizeChanges)
+        .onChange(of: thread.isWorking) { _, isWorking in
+            if !isWorking { thread.drainNextQueuedAskIfIdle() }
+        }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom
         } action: {
@@ -920,6 +948,15 @@ private struct EntryView: View {
     var isVoiceConfirmed = false
     var onVoiceConfirmFinished: ((OwnerVoiceRecovery.ConfirmState) -> Void)?
     private static let reactions = Reaction.rating.map(\.rawValue)
+
+    /// Interactive dynamic blocks (questions / yes-no buttons / item cards / settings) that render below Copy/Reply/Share.
+    private static func isDynamicActionItem(_ item: AnswerView.Item) -> Bool {
+        guard case .block(let block) = item else { return false }
+        switch block {
+        case .questions, .items, .settings: return true
+        default: return false
+        }
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.designCatalog) private var catalog
     @Environment(LifeReachability.self) private var reachability
@@ -1034,26 +1071,42 @@ private struct EntryView: View {
             if let direct {
                 DirectAnswerRow(answer: direct, at: entry.at)
             } else if !items.isEmpty {
-                AnswerWithActions(
-                    entry: live == nil ? entry : nil, parts: live == nil ? thread.parts(of: entry) : []
-                ) {
+                // Separate trailing interactive blocks (questions / yes-no buttons / item cards / settings) so Copy,
+                // Reply, and Share always sit directly under the prose answer, with breathing room above dynamic UI.
+                let splitIndex = items.lastIndex(where: { !Self.isDynamicActionItem($0) }).map { $0 + 1 } ?? 0
+                let contentItems = Array(items.prefix(splitIndex))
+                let dynamicItems = Array(items.dropFirst(splitIndex))
+                if !contentItems.isEmpty {
+                    AnswerWithActions(
+                        entry: live == nil ? entry : nil, parts: live == nil ? thread.parts(of: entry) : []
+                    ) {
+                        AnswerView(
+                            items: contentItems,
+                            actions: live == nil ? actions : BlockActions(),
+                            arrives: live == nil && wasLive && !wasStreamed,
+                            allowsVisual: true
+                        )
+                        // A long press selects his words in place; his reaction is in the selection's menu.
+                        .selectionMenu { _ in
+                            guard live == nil else { return [] }
+                            return [
+                                UIMenu(
+                                    title: "React", options: .displayInline,
+                                    children: Self.reactions.map { e in
+                                        UIAction(title: e) { _ in react(e) }
+                                    })
+                            ]
+                        }
+                    }
+                }
+                if !dynamicItems.isEmpty {
                     AnswerView(
-                        items: items,
+                        items: dynamicItems,
                         actions: live == nil ? actions : BlockActions(),
                         arrives: live == nil && wasLive && !wasStreamed,
                         allowsVisual: true
                     )
-                    // A long press selects his words in place; his reaction is in the selection's menu.
-                    .selectionMenu { _ in
-                        guard live == nil else { return [] }
-                        return [
-                            UIMenu(
-                                title: "React", options: .displayInline,
-                                children: Self.reactions.map { e in
-                                    UIAction(title: e) { _ in react(e) }
-                                })
-                        ]
-                    }
+                    .padding(.top, contentItems.isEmpty ? 0 : Metrics.Spacing.s)
                 }
             }
             if let live {
@@ -1252,5 +1305,51 @@ private struct LateReplyView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A queued ask waiting for the active turn to finish: faded owner bubble with inline Send now, Edit and Cancel.
+private struct QueuedAskRow: View {
+    let queued: LifeThread.QueuedAsk
+    let sendNow: () -> Void
+    let edit: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
+            ThreadTurnQuestion(words: queued.words, files: queued.files)
+                .opacity(Metrics.Opacity.dim)
+            HStack(spacing: Metrics.Spacing.m) {
+                Text("Queued")
+                    .font(.meta)
+                    .foregroundStyle(Palette.muted)
+                Button(action: sendNow) {
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        Glyph(.send, size: 12)
+                        Text("Send now")
+                    }
+                    .font(.meta)
+                    .foregroundStyle(Palette.fg)
+                }
+                .buttonStyle(.plain)
+                Button(action: edit) {
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        Glyph(.pencil, size: 12)
+                        Text("Edit")
+                    }
+                    .font(.meta)
+                    .foregroundStyle(Palette.muted)
+                }
+                .buttonStyle(.plain)
+                Button(action: cancel) {
+                    Glyph(.close, size: 13)
+                        .foregroundStyle(Palette.muted)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel queued message")
+            }
+            .padding(.trailing, Metrics.Spacing.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }

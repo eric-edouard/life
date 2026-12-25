@@ -152,20 +152,25 @@ struct DictationField: View {
         guard dictation.claimLanded(landed) else { return false }
         let kept = keptCaret ?? (text: text.wrappedValue, selection: nil)
         caret = nil
+        let willSend = dictation.shouldSend(landed, to: target)
         // Pass the exact completed text through. A same-turn SwiftUI binding read can still show the old draft.
         var completed = text.wrappedValue
         if let landing = DictatedText.inserting(landed.words, into: text.wrappedValue, at: kept) {
             completed = landing.text
-            text.wrappedValue = completed
-            setSelection(TextSelection(insertionPoint: landing.caret))
+            if !willSend {
+                text.wrappedValue = completed
+                setSelection(TextSelection(insertionPoint: landing.caret))
+            }
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
             AccessibilityNotification.Announcement(landed.words).post()
         } else if !landed.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let trimmed = landed.words.trimmingCharacters(in: .whitespacesAndNewlines)
             completed = text.wrappedValue.isEmpty ? trimmed : text.wrappedValue + " " + trimmed
-            text.wrappedValue = completed
-            setSelection(TextSelection(insertionPoint: completed.endIndex))
+            if !willSend {
+                text.wrappedValue = completed
+                setSelection(TextSelection(insertionPoint: completed.endIndex))
+            }
             hasDictatedText = true
             dictation.confirmLanded(landed.recoveryID)
             AccessibilityNotification.Announcement(trimmed).post()
@@ -173,7 +178,7 @@ struct DictationField: View {
             // Empty land (allowed for ordinary `.field`): clean up any recovery file so nothing orphans on disk.
             dictation.confirmLanded(landed.recoveryID)
         }
-        if landed.isUnsure {
+        if landed.isUnsure, !willSend {
             unsureText = completed
             dictation.markUnsure()
         }

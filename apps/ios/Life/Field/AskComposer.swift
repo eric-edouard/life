@@ -35,6 +35,8 @@ struct AskComposer<Plus: View>: View {
     var focused: FocusState<Bool>.Binding
     let keys: Composer.Keys
     let send: (String, MainSessionRequest.Input) -> Void
+    /// Optional long-press Queue handler while the main session is working.
+    var onQueue: ((String, MainSessionRequest.Input) -> Void)? = nil
     let stop: () -> Void
     /// The + before the words, when this send takes files: beside them on one line, under them once he writes.
     let plus: Plus?
@@ -190,7 +192,14 @@ struct AskComposer<Plus: View>: View {
                                 isCard: true,
                                 isDictating: isDictationShown,
                                 stop: keys == .stop ? stop : nil,
-                                sparkle: sparkle, act: act, network: network
+                                sparkle: sparkle, act: act, network: network,
+                                onQueue: onQueue.map { queue in
+                                    {
+                                        let input: MainSessionRequest.Input = run.hasDictatedText ? .dictated : .typed
+                                        run.clearDictated()
+                                        queue(text, input)
+                                    }
+                                }
                             )
                         }
                         .transition(.opacity)
@@ -306,7 +315,7 @@ struct AskComposer<Plus: View>: View {
                 run.setSelection(TextSelection(insertionPoint: accepted.endIndex))
                 return
             }
-            if old.isEmpty, new.count > 1 {
+            if old.isEmpty, new.count > 1, focused.wrappedValue {
                 run.setSelection(TextSelection(insertionPoint: new.endIndex))
             }
         }

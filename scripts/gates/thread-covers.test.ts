@@ -250,6 +250,7 @@ test("the thread is only turns: its scroll content draws the turn list, pending 
     "if thread.hasEarlier {",
     "if timeline.lines.isEmpty { empty }",
     "ForEach(Array(lines.enumerated())[first...], id: \\.element.turnID) { index, item in",
+    "if !thread.queuedAsks.isEmpty {",
     "if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }",
     "Notices()",
   ]);

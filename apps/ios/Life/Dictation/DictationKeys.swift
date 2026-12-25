@@ -17,6 +17,8 @@ struct DictationKeys: View {
     var act = SendKey.Act.send
     /// The app a merged chat's Send goes through.
     var network: ComposerNetwork?
+    /// Long-press Queue action while the main session is working (default tap steers).
+    var onQueue: (() -> Void)?
 
     var body: some View {
         // A chat's keys are full tap targets side by side; the discs inside them keep the gap.
@@ -30,7 +32,6 @@ struct DictationKeys: View {
                 DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: true)
                     .frame(width: slot, height: Metrics.tapTarget)
                     .offset(x: showsTrailing ? -(slot + gap) : 0)
-                    .motion(Motion.keyboard, value: showsTrailing)
                 ZStack {
                     Group {
                         if let stop, dictation.phase == .rest {
@@ -40,24 +41,29 @@ struct DictationKeys: View {
                             SendKey(
                                 dictation: dictation,
                                 isLit: isRunning || (hasWords && dictation.phase == .rest),
-                                send: send, isCard: true, act: act, width: slot, network: network
+                                send: send, isCard: true, act: act, width: slot, network: network, onQueue: onQueue
                             )
                         }
                     }
-                    .crossFades(isShown: !showsSparkle)
+                    .opacity(showsSparkle ? 0 : 1)
+                    .allowsHitTesting(!showsSparkle)
+                    .accessibilityHidden(showsSparkle)
                     if let sparkle {
-                        SparkleKey(sparkle: sparkle).crossFades(isShown: showsSparkle)
+                        SparkleKey(sparkle: sparkle)
+                            .opacity(showsSparkle ? 1 : 0)
+                            .allowsHitTesting(showsSparkle)
+                            .accessibilityHidden(!showsSparkle)
                     }
                 }
                 .offset(x: showsTrailing ? 0 : slot)
                 .opacity(showsTrailing ? 1 : 0)
                 .allowsHitTesting(showsTrailing)
                 .accessibilityHidden(!showsTrailing)
-                .motion(Motion.keyboard, value: showsTrailing)
                 .frame(width: slot, height: Metrics.tapTarget)
                 .clipped()
             }
             .frame(width: showsTrailing ? slot * 2 + gap : slot, height: Metrics.tapTarget, alignment: .trailing)
+            .motion(Motion.keyboard, value: showsTrailing)
         } else {
             GlassEffectContainer(spacing: gap) {
                 HStack(spacing: gap) {

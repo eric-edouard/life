@@ -781,7 +781,8 @@ struct RootView: View {
                 text: fieldText,
                 attachments: $attachments, canAttach: !isNaming,
                 canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
-                isWorking: thread.canStop && !isNaming,
+                // Only show Stop on the main Life thread; Request/Matter/Profile overlays always show Send (and steer).
+                isWorking: fieldOwner == .thread && thread.canStop && !isNaming,
                 isFocused: $isAsking,
                 contextPrompt: isNaming
                     ? "Type or say their name"
@@ -797,6 +798,8 @@ struct RootView: View {
                         let target = life.pairedLife
                         Task { await life.nameTyped(for: target) }
                     } : { send($0, input: $1) },
+                onQueue: fieldOwner == .thread && thread.canStop && !isNaming
+                    ? { queueSend($0, input: $1) } : nil,
                 stop: { Task { await thread.stop() } },
                 cancelDraftEdit: cancelDraftEdit,
                 messageTarget: replyBar,
@@ -1184,6 +1187,12 @@ struct RootView: View {
             isAsking = false
             return
         }
+        // Clear the shared composer state before popping overlays so the main thread's composer underneath never
+        // briefly flashes the overlay's text or races with AskField's owner-change reset during zoom-back.
+        (thread.replyTarget, thread.changedReminder) = (nil, nil)
+        text = ""
+        isAsking = false
+        attachments = []
         let sent =
             if let about {
                 thread.tell(
@@ -1192,16 +1201,28 @@ struct RootView: View {
                 thread.ask(words, files: files, screen: thread.replying(on: screen), input: input)
             }
         guard sent != nil else { return }
-        (thread.replyTarget, thread.changedReminder) = (nil, nil)
-        text = ""
-        isAsking = false
-        attachments = []
         if about != nil {
             // Back on Life's chat root, to see the answer come.
             door.closeOverlays()
             door.closeAll(in: .life)
         } else if screen.tab == Onboarding.setupInterviewTab {
             onboarding.answer(.setupInterview, isLeft: false)
+        }
+    }
+
+    private func queueSend(_ words: String, input: MainSessionRequest.Input? = nil) {
+        guard !isResolvingOverlay else { return }
+        let files = attachments.compactMap(\.sent)
+        guard files.count == attachments.count else { return }
+        let screen = Onboarding.screen(
+            cards.threadScreen(onTop: door.askPages), asking: onboarding.next,
+            isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
+        (thread.replyTarget, thread.changedReminder) = (nil, nil)
+        text = ""
+        isAsking = false
+        attachments = []
+        Motion.animate(Motion.turn) {
+            _ = thread.queueAsk(words, files: files, screen: thread.replying(on: screen), input: input)
         }
     }
 

@@ -600,6 +600,65 @@ public final class LifeThread {
         return wordsBeforeQuestions(in: entry)?.components(separatedBy: "\n\n").last
     }
     /// The answer his next words reply to, shown in the bar over the field until he sends or drops it.
+    /// A follow-up message queued behind an active turn (long-press Send → Queue), auto-sent once Life finishes
+    /// or steered immediately via Send now.
+    public struct QueuedAsk: Identifiable, Equatable, Sendable {
+        public let id: UUID
+        public let words: String
+        public let files: [ThreadFile]
+        public let screen: MainSessionScreen
+        public let input: MainSessionRequest.Input?
+
+        public init(
+            id: UUID = UUID(), words: String, files: [ThreadFile] = [], screen: MainSessionScreen,
+            input: MainSessionRequest.Input? = nil
+        ) {
+            self.id = id
+            self.words = words
+            self.files = files
+            self.screen = screen
+            self.input = input
+        }
+    }
+
+    public private(set) var queuedAsks: [QueuedAsk] = []
+
+    /// Queues a message to send automatically once the active turn settles; sends immediately if Life is already idle.
+    @discardableResult
+    public func queueAsk(
+        _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen,
+        input: MainSessionRequest.Input? = nil
+    ) -> UUID? {
+        let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty || !files.isEmpty else { return nil }
+        if !isWorking {
+            return ask(words, files: files, screen: screen, input: input)
+        }
+        let item = QueuedAsk(words: trimmed, files: files, screen: screen, input: input)
+        queuedAsks.append(item)
+        return item.id
+    }
+
+    public func cancelQueuedAsk(_ id: UUID) {
+        queuedAsks.removeAll { $0.id == id }
+    }
+
+    public func takeQueuedAskForEdit(_ id: UUID) -> QueuedAsk? {
+        guard let index = queuedAsks.firstIndex(where: { $0.id == id }) else { return nil }
+        return queuedAsks.remove(at: index)
+    }
+
+    public func sendQueuedAskNow(_ id: UUID) {
+        guard let item = takeQueuedAskForEdit(id) else { return }
+        _ = ask(item.words, files: item.files, screen: item.screen, input: item.input)
+    }
+
+    public func drainNextQueuedAskIfIdle() {
+        guard !isWorking, let next = queuedAsks.first else { return }
+        queuedAsks.removeFirst()
+        _ = ask(next.words, files: next.files, screen: next.screen, input: next.input)
+    }
+
     public var replyTarget: ReplyTarget? { didSet { if replyTarget != nil { changedReminder = nil } } }
     /// The reminder his next words are about.
     public var changedReminder: ChangedReminder? { didSet { if changedReminder != nil { replyTarget = nil } } }
