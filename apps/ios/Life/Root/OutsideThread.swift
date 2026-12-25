@@ -185,6 +185,9 @@ extension OutsideThread: TabbedPage {
     var interviewAsks = 0
     /// The room `TabPager` leaves the keyboard, over both tabs.
     var keyboardRoom: CGFloat = 0
+    /// Screen-space center of the detached bottom-right Search button in `CompactTabs`, read by
+    /// `CompactSearchZoomSource` inside each `NavigationStack` layer so native `.zoom` survives tab hiding.
+    var compactSearchCenter: CGPoint?
     var settingsPath: [SettingsStep] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }
@@ -237,6 +240,11 @@ extension OutsideThread: TabbedPage {
         layer == lifePath.last?.id.uuidString ?? AppTab.life.rawValue
             || layer == messagingPath.last?.id.uuidString ?? AppTab.messaging.rawValue
     }
+    /// The zoom-source scope of whichever root or pushed page is currently on top of the active tab.
+    var frontScope: String {
+        let path = selectedTab == .life ? lifePath : messagingPath
+        return path.last?.id.uuidString ?? selectedTab.rawValue
+    }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
         let path = selectedTab == .life ? lifePath : messagingPath
@@ -256,6 +264,13 @@ extension OutsideThread: TabbedPage {
     var isPendantInFront: Bool {
         let path = selectedTab == .life ? lifePath : messagingPath
         guard let top = path.last, isTopLayer(top.id, in: selectedTab), case .pendant = top.what else { return false }
+        return true
+    }
+    /// Whether Search is the top pushed page on the active tab (Search lifts its own composer locally so `TabPager`
+    /// never shrinks the underlying Life/Messaging/Settings screen while Search is open).
+    var isSearchInFront: Bool {
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard let top = path.last, case .search = top.what else { return false }
         return true
     }
     /// Whether the Settings Updates page is currently uncovered in front.
@@ -280,8 +295,10 @@ extension OutsideThread: TabbedPage {
         closed: (() -> Void)? = nil
     ) {
         if what.isPushed, keyboardRoom > 0 {
-            // The keyboard goes with every page opened, and its room before the push: a page resized in the middle of its
-            // transition stays short, over a blank band, until it ends.
+            // The keyboard goes with every page opened, and its room before the push: resign first responder first so
+            // UIKit doesn't snapshot the departing field and pop the keyboard back up on return, and drop the room so
+            // a page resized in the middle of its transition never stays short over a blank band.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             keyboardRoom = 0
             UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?
                 .layoutIfNeeded()
@@ -464,6 +481,7 @@ struct OverlayPage: View {
         .environment(\.pageID, page.id)
         // Not over their own pages, nor a file's or web page's, whose bar is its own.
         .phoneControls(keepsPhoneControls ? page.id : nil)
+        .compactSearchZoomSource(scope: page.id.uuidString)
     }
 
     private var keepsPhoneControls: Bool {

@@ -181,9 +181,16 @@ struct RootView: View {
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(ChatInteraction.self) { chatInteraction = $0 }
         .onPreferenceChange(SecretFieldFocused.self) { typing in Motion.animate { isTypingSecret = typing } }
-        // Never keep the keyboard open when presenting a new sheet or full-screen Ask/Matter/Profile view.
+        // Never keep the keyboard or its TabPager room open when presenting or popping a sheet or pushed page
+        // (e.g. Search, ChatPage): clearing keyboardRoom synchronously prevents the parent screen's composer from
+        // floating mid-screen until keyboardWillHide fires after the pop transition finishes.
         .onChange(of: door.shown.count) { old, new in
-            if new > old { dismissKeyboard() }
+            if new != old {
+                dismissKeyboard()
+                if door.keyboardRoom > 0 {
+                    door.keyboardRoom = 0
+                }
+            }
         }
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
         .onChange(of: door.selectedTab) { old, _ in
@@ -524,6 +531,7 @@ struct RootView: View {
             .modifier(
                 PhoneControls(scope: Self.lifeScope, isRailOnly: isSessionPillExpanded, centerY: $settingsCenterY)
             )
+            .compactSearchZoomSource(scope: Self.lifeScope)
             .toolbar {
                 if sideBar != nil {
                     // On Duo's vertical rail all buttons move to the side; a principal item keeps the top navigation

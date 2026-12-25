@@ -60,8 +60,9 @@ struct TabPager<Life: View, Messaging: View>: View {
             .ignoresSafeArea(.container, edges: .top)
         }
         // The keyboard's room is made here, once: the padding stands inside what ignores the system's own (outside it, every
-        // field in both tabs was lifted twice).
-        .padding(.bottom, door.keyboardRoom)
+        // field in both tabs was lifted twice). While Search is in front, Search lifts its own bottom bar locally so the
+        // underlying Life/Messaging/Settings screen never shrinks or floats on Back.
+        .padding(.bottom, door.isSearchInFront ? 0 : door.keyboardRoom)
         .ignoresSafeArea(.keyboard)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
             notice in
