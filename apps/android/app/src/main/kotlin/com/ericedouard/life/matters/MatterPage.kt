@@ -131,7 +131,7 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                 RequestCard(
                     card, app.store.answers, cardNow = { app.thread.page.cardToAnswer(request.ref) }, check = { app.check(request.ref) },
                     discard = { option -> card.card?.let { app.discard(option, it) } },
-                    signIns = app.store.signIns, refresh = app::refresh,
+                    signIns = app.store.signIns, refresh = app::refresh, adminRuns = app.store.adminRuns,
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }

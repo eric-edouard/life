@@ -65,6 +65,8 @@ import com.ericedouard.life.answers.requiresProofReview
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
+import com.ericedouard.life.signin.AdminPart
+import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.signin.SignInPart
 import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.ui.Brand
@@ -93,6 +95,7 @@ fun RequestCard(
     onToast: ((String) -> Unit)? = null,
     everyone: List<Party> = emptyList(),
     onLoadPeople: (suspend () -> Unit)? = null,
+    adminRuns: AdminRuns? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -102,6 +105,7 @@ fun RequestCard(
     val isOutOfReach by answers.isOutOfReach.collectAsStateWithLifecycle()
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val flows by signIns.flows.collectAsStateWithLifecycle()
+    val adminFlows = adminRuns?.flows?.collectAsStateWithLifecycle()?.value.orEmpty()
     val state = states[ask.ref]
     val given = answers.answerGiven(ask.ref)
     val clock = hisClock()
@@ -145,8 +149,11 @@ fun RequestCard(
         ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
         card?.needsFoot?.let { Line(CardLine(it)) }
         if (!ask.isAnswerable || card == null) {
-            // Life may ask it again: that is another sign-in.
-            LaunchedEffect(flows[ask.ref]) { signIns.left(ask.ref) }
+            // Life may ask it again: that is another sign-in or admin run.
+            LaunchedEffect(flows[ask.ref], adminFlows[ask.ref]) {
+                signIns.left(ask.ref)
+                adminRuns?.left(ask.ref)
+            }
             Line(closedLine(ask, state, given, clock))
             return@Column
         }
@@ -183,19 +190,21 @@ fun RequestCard(
         if (card.change(null)?.state == DraftChange.State.NOT_CHANGED) Line(CardLine("Not changed"))
         val oneTap = card.oneTapOptions
         val signIn = card.signInHere
+        val admin = card.adminHere.takeIf { adminRuns != null }
         val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
         val offered = card.offered(state, given, unsure, isOutOfReach).let { all -> draft?.inOrder?.filter { it in all } ?: all }
         val buttons = card.splitButtons(offered, draft)
         val mainOptions = buttons.main
         val overflow = buttons.overflow
+        val handledForms = (if (signIn != null) 1 else 0) + (if (admin != null) 1 else 0)
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
             card.whyNotSend(DRAWN_DRAFT_FIELDS)?.let { Line(CardLine(it)) }
         } else if (card.reviewFiles.isNotEmpty() && card.options.any { card.requiresProofReview(it) }) {
             Line(CardLine("Review attached files on your iPhone or Mac"))
-        } else if (!card.multiSelect && card.options.size > oneTap.size + if (signIn == null) 0 else 1) {
+        } else if (!card.multiSelect && card.options.size > oneTap.size + handledForms) {
             Line(CardLine("More answers on your iPhone or Mac"))
         }
-        if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
+        if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val tap = { option: Option ->
             tappedId = option.id
             when {
@@ -237,6 +246,18 @@ fun RequestCard(
             else card.buttonLabel(option, state, given)
         signIn?.let { (option, need) ->
             SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = card.primaryOption == null, refresh)
+        }
+        if (admin != null && adminRuns != null) {
+            AdminPart(
+                card = card,
+                option = admin.first,
+                command = admin.second,
+                held = adminFlows[ask.ref],
+                adminRuns = adminRuns,
+                isOutOfReach = isOutOfReach,
+                isPick = card.primaryOption == null && signIn == null,
+                refresh = refresh,
+            )
         }
         if (card.multiSelect) {
             val rows = card.multiSelectRows(isOutOfReach)

@@ -171,6 +171,7 @@ data class CardPage(val ref: String) : Page {
                             },
                             contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                             visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                            adminRuns = app.store.adminRuns,
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(

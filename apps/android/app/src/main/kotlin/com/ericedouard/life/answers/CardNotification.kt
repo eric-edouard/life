@@ -58,8 +58,8 @@ object CardNotification {
 
     // Its answers
 
-    /** It checks him, signs him in or unlocks his computer: whichever way he answers, he does it on the card. */
-    private val RequestForOwner.isForTheCard get() = isSignIn || options.any { it.verifiesOwner || it.signsIn || it.unlocksHost }
+    /** It checks him, signs him in, runs as admin, or unlocks his computer: whichever way he answers, he does it on the card. */
+    private val RequestForOwner.isForTheCard get() = isSignIn || isAdmin || options.any { it.verifiesOwner || it.signsIn || it.runsAdmin || it.unlocksHost }
 
     /** Needs nothing more than the tap, and acts on nothing outward. His word that a step is done waits for its Undo in
      * the app, a hand-over hands a goal only the card shows, and a check of him or of his bank runs in the app. */
