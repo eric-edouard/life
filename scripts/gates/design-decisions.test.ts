@@ -22,6 +22,9 @@ const DOOR_THEN_RAIL = `.outsideThreadDoor(door)
         .environment(\\.hasTrailingSideBar`;
 /** The bars' glass of 16 Dec (`clear-bar-glass`), superseded by `soft-glass-composer`. */
 const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
+/** `ItemRow` opens the ask card, or directly opens his computer's screen when that is all it asks. */
+const OPEN_ASK_FROM_ROW =
+  /door\?\.open\(\s*(?:screen\.map \{ \.computerScreen\(\$0\) \} \?\? )?\.ask\(/;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "../..");
@@ -128,7 +131,7 @@ const checks: Record<string, () => void> = {
     expect(linkRow).toContain("struct ChatLinkRow");
     const item = app("Items/ItemRow");
     expect(item).toContain("ChatLinkRow(");
-    expect(item).toContain("door?.open(.ask(");
+    expect(item).toMatch(OPEN_ASK_FROM_ROW);
     const tv = app("Thread/ThreadView");
     expect(tv).toContain(".scrollBounceBehavior(.always, axes: .vertical)");
     expect(tv).toContain(".scrollDismissesKeyboard(.interactively)");

@@ -169,6 +169,16 @@ extension LifeStore {
         return true
     }
 
+    /// His Done tap over his computer's screen (`ComputerScreenPage`): sent now, never kept for later, so what he reads
+    /// over the screen is what happened.
+    @discardableResult
+    func answerOnComputerScreen(
+        _ request: AnswerRequest, for target: PairedLife?,
+        settled: (ActionState<ActionProof>) -> Void
+    ) async -> ActionState<ActionProof> {
+        await answer(request, for: target, delivery: .sendNow, settled: settled)
+    }
+
     /// A Face ID check his live Ask Life answer confirms in place (`InlineFaceID`, the `face_id` line): the device-owner
     /// check on tap, then its confirming option with `ownerVerified`, sent now, never queued. True only once Life took it.
     func confirmInline(_ check: InlineFaceID) async -> Bool {
