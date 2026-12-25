@@ -64,6 +64,7 @@ import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.LimitlessPage
+import com.ericedouard.life.pendant.OmiLiveAudioBatch
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
 import com.ericedouard.life.pendant.PendantLink
@@ -738,14 +739,15 @@ class Store(private val context: Context) {
         ).also { wakeDetectorOrNull = it }
     }
 
-    /** Non-blocking hook for live pendant pages: caches recent Opus packets, runs wake detection, and drives speech end. */
+    /** Non-blocking hook for live Limitless pages: caches recent Opus packets, runs wake detection, and drives speech end. */
     internal fun onLivePendantPage(page: LimitlessPage) {
         val chunks = page.audioChunks()
         if (chunks.isEmpty()) return
-        val activePairing = currentVoicePairingId() ?: return
+        if (currentVoicePairingId() == null) return
         val now = System.currentTimeMillis()
         val pageOpenedAt = page.openedAt
         val pageUptime = page.uptime
+        val allPackets = ArrayList<ByteArray>()
         synchronized(liveOpusPackets) {
             for (chunk in chunks) {
                 var packetMs = chunk.startMs
@@ -753,31 +755,56 @@ class Store(private val context: Context) {
                 var packetUptime = pageUptime?.let { it + chunkOffset }
                 for (packet in chunk.opusPackets) {
                     liveOpusPackets.addLast(LiveOpusPacket(packetMs, page.boot, page.index, packetUptime, packet))
+                    allPackets += packet
                     packetMs += LIVE_PACKET_MS
                     packetUptime = packetUptime?.plus(LIVE_PACKET_MS)
                 }
             }
-            val cutoff = now - LIVE_BUFFER_MAX_MS
-            while (liveOpusPackets.isNotEmpty() && liveOpusPackets.first().startMs < cutoff) {
-                liveOpusPackets.removeFirst()
-            }
-            while (liveOpusPackets.size > LIVE_MAX_PACKETS) {
-                liveOpusPackets.removeFirst()
-            }
+            trimLivePacketsLocked(now)
         }
+        dispatchLiveAudio(pageIndex = page.index, startMs = chunks.first().startMs, packets = allPackets, now = now)
+    }
+
+    /** Non-blocking hook for live Omi audio batches (`OmiLiveSession`, C24/C25): feeds Hey Life without blocking BLE or disk. */
+    internal fun onLiveOmiAudio(batch: OmiLiveAudioBatch) {
+        if (batch.packets.isEmpty()) return
+        if (currentVoicePairingId() == null) return
+        val now = batch.receivedAtMillis
+        synchronized(liveOpusPackets) {
+            var packetMs = batch.startMillis
+            for (packet in batch.packets) {
+                liveOpusPackets.addLast(LiveOpusPacket(packetMs, boot = null, pageIndex = batch.pageIndex, uptimeMs = null, opus = packet))
+                packetMs += LIVE_PACKET_MS
+            }
+            trimLivePacketsLocked(now)
+        }
+        dispatchLiveAudio(pageIndex = batch.pageIndex, startMs = batch.startMillis, packets = batch.packets, now = now)
+    }
+
+    private fun trimLivePacketsLocked(now: Long) {
+        val cutoff = now - LIVE_BUFFER_MAX_MS
+        while (liveOpusPackets.isNotEmpty() && liveOpusPackets.first().startMs < cutoff) {
+            liveOpusPackets.removeFirst()
+        }
+        while (liveOpusPackets.size > LIVE_MAX_PACKETS) {
+            liveOpusPackets.removeFirst()
+        }
+    }
+
+    private fun dispatchLiveAudio(pageIndex: Long, startMs: Long, packets: List<ByteArray>, now: Long) {
+        val activePairing = currentVoicePairingId() ?: return
         val activeAsk = heyLifeOrNull?.state?.value
         val needsWake = wakeDetectorOrNull?.tryBeginPage() == true
         val needsSpeech = activeAsk != null && !activeAsk.isFinal
         if (!needsWake && !needsSpeech) return
         scope.launch(Dispatchers.Default) {
-            val allPackets = chunks.flatMap { it.opusPackets }
-            val pcm = decodeOpusToPcm(allPackets) ?: ShortArray(0)
+            val pcm = decodeOpusToPcm(packets) ?: ShortArray(0)
             if (needsWake) {
                 wakeDetector.processAccepted(
                     WakeAudioPage(
-                        pageIndex = page.index,
-                        deviceTimeMillis = chunks.first().startMs,
-                        packetCount = allPackets.size,
+                        pageIndex = pageIndex,
+                        deviceTimeMillis = startMs,
+                        packetCount = packets.size,
                         receivedAtMillis = now,
                         pcm = pcm,
                     ),
@@ -785,13 +812,12 @@ class Store(private val context: Context) {
             }
             if (pcm.isNotEmpty() && currentVoicePairingId() == activePairing) {
                 val durationMs = pcm.size * 1000L / 16_000L
-                val frameStartMs = chunks.first().startMs
                 val outboxEntries = runCatching { quietOutbox.all() }.getOrDefault(emptyList()).map {
                     QuietInterval(it.pairingId, it.startMs, it.endMs)
                 }
                 val quiet = isHeyLifeRangeQuiet(
-                    startMs = frameStartMs,
-                    endMs = frameStartMs + durationMs,
+                    startMs = startMs,
+                    endMs = startMs + durationMs,
                     isPlaybackHeard = playbackOrNull?.isHeardByPendant == true,
                     isDictating = dictationCapture.isRecording,
                     outboxIntervals = outboxEntries,
@@ -800,7 +826,7 @@ class Store(private val context: Context) {
                 if (!quiet) {
                     val isVoice = pcmRms(pcm) >= LIVE_VOICE_RMS
                     scope.launch(Dispatchers.Main.immediate) {
-                        heyLifeOrNull?.onSpeechFrame(frameStartMs, isVoice, durationMs)
+                        heyLifeOrNull?.onSpeechFrame(startMs, isVoice, durationMs)
                     }
                 }
             }

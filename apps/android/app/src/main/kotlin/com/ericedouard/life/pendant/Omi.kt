@@ -2,12 +2,16 @@ package com.ericedouard.life.pendant
 
 import java.util.UUID
 
-// The Omi pendant's offline ring (firmware 3.0.20 and later, ring custody from 3.0.24), ported from the iPhone's
-// `apps/ios/Kit/Sources/PendantProtocol/Omi.swift`. See `docs/research/omi.md`. Codec only: no I/O.
+// The Omi pendant's offline ring (firmware 3.0.20 and later, ring custody from 3.0.24) and live audio framing,
+// ported from the iPhone's `apps/ios/Kit/Sources/PendantProtocol/Omi.swift`. See `docs/research/omi.md`. Codec only: no I/O.
 
 object OmiGatt {
-    /** Advertised: how a scan finds an Omi. Its live audio is never subscribed to. */
+    /** Advertised: how a scan finds an Omi. Live audio is subscribed only after `CUSTODY_ENABLE` grants `0x02`
+     * (custody firmware) or right after `INFO` with phone-side disk persistence (pre-custody ring firmware). */
     val audioService: UUID = UUID.fromString("19B10000-E8F2-537E-4F6C-D104768A1214")
+
+    /** Live Opus audio stream (`transport.c`: `[packet_id u16 LE, frag_idx u8, payload...]`). */
+    val audioData: UUID = UUID.fromString("19B10001-E8F2-537E-4F6C-D104768A1214")
     val storageService: UUID = UUID.fromString("30295780-4301-EABD-2904-2849ADFEAE43")
 
     /** Ring commands are written here, and every ring notification comes on it. */
@@ -70,6 +74,19 @@ sealed interface OmiCommand {
         override val bytes get() = byteArrayOf(0x15) + bigEndian(ringId) + bigEndian(to)
     }
 
+    /** Enables custody live-persist (`0x14`): `[0x14, version, caps]`. Must be ACKed with `0x02` granted before
+     * subscribing to `OmiGatt.audioData`. */
+    data class CustodyEnable(
+        val version: Int = OmiCustody.CONTRACT_VERSION,
+        val caps: Int = OmiCustody.SUPPORTED_MASK,
+    ) : OmiCommand {
+        override val bytes get() = byteArrayOf(0x14, version.toByte(), caps.toByte())
+    }
+
+    data object Stop : OmiCommand {
+        override val bytes = byteArrayOf(0x03)
+    }
+
     companion object {
         /** The clock write: epoch seconds, little-endian, to `OmiGatt.timeWrite`. */
         fun clock(unixMillis: Long): ByteArray {
@@ -91,9 +108,9 @@ data class OmiRingInfo(
     /** The ring's id when the firmware vouches for it: ADVANCE_ID checks it, and a new one is a new flash life. */
     val ringId: Long? get() = custody?.takeIf { it.caps and OmiCustody.RING_ID_CAP != 0 }?.ringId
 
-    /** Whether the Omi goes on writing its ring while a phone holds the link without streaming. An older one drops
-     * that audio (`transport.c`, `pusher`, read at 3.0.20, 3.0.21, 3.0.23, 3.0.24 and 3.0.26). */
-    val recordsWhileHeld: Boolean get() = ringId != null && custody!!.caps and OmiCustody.LIVE_PERSIST_CAP != 0
+    /** Whether the Omi goes on writing its ring while a phone holds the link and streams live audio. An older one
+     * drops audio unless subscribed (`transport.c`, `pusher`, read at 3.0.20, 3.0.21, 3.0.23, 3.0.24 and 3.0.26). */
+    val recordsWhileHeld: Boolean get() = ringId != null && custody!!.supportsLivePersist
 
     /** Whether this ring is not the one the phone's flash life holds (`lastSeq`, `ringId` from `PendantStore`): a new id, or
      * a write number at or below the newest record stored (a cleared ring restarts at 0). */
@@ -104,18 +121,26 @@ data class OmiRingInfo(
 /** INFO's custody tail (`custody.h`): capability bits, the contract version, and a random id the ring takes anew
  * whenever it is cleared. The id is unsigned on the wire; a Long keeps its bits. */
 data class OmiCustody(val caps: Int, val version: Int, val ringId: Long) {
+    val supportsLivePersist: Boolean get() = caps and LIVE_PERSIST_CAP != 0
+
     companion object {
-        /** `OMI_CAP_LIVE_PERSIST`: a connected phone no longer keeps audio out of the ring. */
+        /** `OMI_CAP_LIVE_PERSIST`: live audio is also written to the offline ring while streaming. */
         const val LIVE_PERSIST_CAP = 0x02
 
         /** `OMI_CAP_RING_ID`: `ringId` is real and ADVANCE_ID checks it. */
         const val RING_ID_CAP = 0x08
+
+        /** `OMI_CAP_SUPPORTED_MASK` for contract version 1. */
+        const val SUPPORTED_MASK = 0x0F
+
+        const val CONTRACT_VERSION = 1
     }
 }
 
 /** One notification on `OmiGatt.storageControl`: an opcode byte, then its payload, numbers big-endian. */
 sealed interface OmiNotification {
-    data class Ack(val status: Int) : OmiNotification
+    /** `grantedCaps` is present only on an exact 3-byte `CUSTODY_ENABLE` ACK (`[0x01, status, grantedCaps]`). */
+    data class Ack(val status: Int, val grantedCaps: Int? = null) : OmiNotification
 
     data class Info(val info: OmiRingInfo) : OmiNotification
 
@@ -127,6 +152,9 @@ sealed interface OmiNotification {
     /** A read begins at `start`: the next data byte is that record's first. */
     data class ReadBegin(val start: Long, val count: Long) : OmiNotification
 
+    /** Live batch committed to the SD ring (`0x06`, 19 bytes: `ring_id`, `ring_seq`, `live_index`). */
+    data class LiveMark(val ringId: Long, val ringSeq: Long, val liveIndex: Int) : OmiNotification
+
     companion object {
         fun decode(bytes: ByteArray): OmiNotification {
             val op = bytes.firstOrNull()?.toInt() ?: throw ProtocolException("empty notification")
@@ -136,7 +164,8 @@ sealed interface OmiNotification {
             return when (op) {
                 0x01 -> {
                     need(2)
-                    Ack(bytes[1].toInt() and 0xFF)
+                    val granted = if (bytes.size == 3) bytes[2].toInt() and 0xFF else null
+                    Ack(bytes[1].toInt() and 0xFF, granted)
                 }
                 0x02 -> {
                     need(31)
@@ -158,19 +187,136 @@ sealed interface OmiNotification {
                     need(13)
                     ReadBegin(uint(bytes, 1, 8), uint(bytes, 9, 4))
                 }
+                0x06 -> {
+                    if (bytes.size != 19) throw ProtocolException("truncated opcode 6")
+                    val liveIndex = ((bytes[17].toInt() and 0xFF) shl 8) or (bytes[18].toInt() and 0xFF)
+                    LiveMark(uint(bytes, 1, 8), uint(bytes, 9, 8), liveIndex)
+                }
                 else -> throw ProtocolException("unknown opcode $op")
             }
         }
     }
 }
 
-/** One ring record: a 4-byte big-endian UTC second, then 440 bytes of Opus frames. The phone stores it unread; the
- * server places and decodes it. */
+/** One ring record: a 4-byte big-endian UTC second, then 440 bytes of Opus frames packed as `[length][frame]...`. */
 object OmiRecord {
-    const val SIZE = 444
+    const val STAMP_SIZE = 4
+    const val PAYLOAD_SIZE = 440
+    const val SIZE = STAMP_SIZE + PAYLOAD_SIZE
+    const val MAX_FRAME_SIZE = 255
 
     /** About the audio one holds: 5 frames of 20 ms, at the Omi's 32 kbps. For words on screen, never for a place in time. */
     const val MILLIS = 100L
+
+    data class Packed(val records: List<ByteArray>, val rejected: Int)
+
+    /** Losslessly packs `frames` into one or more 444-byte records by exact byte budget (`1 + frame.size`, preserving
+     * the trailing zero terminator at `PAYLOAD_SIZE - 1`). Empty or oversized (`> 255`) frames are rejected explicitly. */
+    fun pack(timestampSeconds: Long, frames: List<ByteArray>): Packed {
+        val limit = PAYLOAD_SIZE - 1
+        val stamp = timestampSeconds.coerceIn(0L, 0xFFFF_FFFFL)
+        val records = mutableListOf<ByteArray>()
+        var payload = ByteArray(PAYLOAD_SIZE)
+        var used = 0
+        var rejected = 0
+
+        fun emit() {
+            if (used == 0) return
+            val record = ByteArray(SIZE)
+            record[0] = (stamp shr 24).toByte()
+            record[1] = (stamp shr 16).toByte()
+            record[2] = (stamp shr 8).toByte()
+            record[3] = stamp.toByte()
+            payload.copyInto(record, destinationOffset = STAMP_SIZE)
+            records += record
+            payload = ByteArray(PAYLOAD_SIZE)
+            used = 0
+        }
+
+        for (frame in frames) {
+            if (frame.isEmpty() || frame.size > MAX_FRAME_SIZE || 1 + frame.size > limit) {
+                rejected++
+                continue
+            }
+            if (used + 1 + frame.size > limit) emit()
+            payload[used++] = frame.size.toByte()
+            frame.copyInto(payload, destinationOffset = used)
+            used += frame.size
+        }
+        emit()
+        return Packed(records, rejected)
+    }
+
+    /** Extracts 20 ms Opus frames from a 444-byte `OmiRecord` (`ring_protocol.dart` `parseAudioPayload`). */
+    fun unpackFrames(record: ByteArray): List<ByteArray> {
+        if (record.size != SIZE) throw ProtocolException("truncated record: ${record.size}")
+        val frames = mutableListOf<ByteArray>()
+        var offset = STAMP_SIZE
+        while (offset < record.size - 1) {
+            val length = record[offset].toInt() and 0xFF
+            if (length == 0) {
+                offset += 1
+                continue
+            }
+            if (offset + 1 + length >= record.size) break
+            frames += record.copyOfRange(offset + 1, offset + 1 + length)
+            offset += length + 1
+        }
+        return frames
+    }
+}
+
+/** Reassembles live Opus frames from `OmiGatt.audioData` (`transport.c`: `[packet_id u16 LE, frag_idx u8, payload...]`). */
+class OmiLiveAudioReassembler {
+    data class Result(val frames: List<ByteArray>, val droppedGap: Boolean)
+
+    private var expectedPacketId: Int? = null
+    private var expectedFragmentIndex: Int = 0
+    private var currentFrame = ByteArray(0)
+
+    fun accept(packet: ByteArray): Result {
+        if (packet.size <= 3) return Result(emptyList(), droppedGap = false)
+        val packetId = (packet[0].toInt() and 0xFF) or ((packet[1].toInt() and 0xFF) shl 8)
+        val fragmentIndex = packet[2].toInt() and 0xFF
+        val payload = packet.copyOfRange(3, packet.size)
+
+        val frames = mutableListOf<ByteArray>()
+        var droppedGap = false
+
+        val expected = expectedPacketId
+        if (expected != null && packetId != expected) {
+            droppedGap = true
+            currentFrame = ByteArray(0)
+            expectedFragmentIndex = 0
+        }
+        expectedPacketId = (packetId + 1) and 0xFFFF
+
+        when {
+            fragmentIndex == 0 -> {
+                if (currentFrame.isNotEmpty()) frames += currentFrame
+                currentFrame = payload
+                expectedFragmentIndex = 1
+            }
+            fragmentIndex == expectedFragmentIndex && currentFrame.isNotEmpty() -> {
+                currentFrame += payload
+                expectedFragmentIndex = (expectedFragmentIndex + 1) and 0xFF
+            }
+            else -> {
+                droppedGap = true
+                currentFrame = ByteArray(0)
+                expectedFragmentIndex = 0
+            }
+        }
+        return Result(frames, droppedGap)
+    }
+
+    fun flush(): ByteArray? {
+        if (currentFrame.isEmpty()) return null
+        val frame = currentFrame
+        currentFrame = ByteArray(0)
+        expectedFragmentIndex = 0
+        return frame
+    }
 }
 
 /** Rebuilds whole records from data notifications that split them anywhere. One per read: `begin` at its start. */

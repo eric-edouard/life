@@ -18,9 +18,9 @@ interface OmiRing {
  * stop costs speech at every copy, against a phone that rarely dies in one. One with an id frees only on
  * ADVANCE_ID, which names the ring, and refuses if it was cleared since.
  *
- * Pages are `PendantStore.lifeBase` + the ring number. A new ring id, a write number at or below what the phone holds,
- * or a number that comes back with other bytes is a cleared ring: a new life. So is another Omi's ring. The drain alone
- * begins one, so what an Omi let go of still brings stays in its own.
+ * Pages are `PendantStore.ringBaseFor(seq)` + the ring number. A new ring id, a write number at or below what the phone
+ * holds, or a number that comes back with other bytes is a cleared ring: a new life. So is another Omi's ring. The drain
+ * alone begins one, so what an Omi let go of still brings stays in its own.
  */
 class RingDrain(
     private val ring: OmiRing,
@@ -28,39 +28,57 @@ class RingDrain(
     private val omi: String,
     private val store: PendantStore,
     private val outbox: Outbox,
+    /** Runs once `INFO` has been read and the flash life prepared, BEFORE the offline READ loop begins. */
+    private val onInfo: suspend (OmiRingInfo) -> Unit = {},
+    /** Invoked if a `LIVE_MARK` (`0x06`) arrives on `storageControl` during this drain. */
+    private val onLiveMark: (OmiNotification.LiveMark) -> Unit = {},
     /** On INFO and after each window saved and freed: how many of the ring's records are left, as of INFO, and how many it can hold. */
     private val onWindow: (left: Long, capacity: Long) -> Unit = { _, _ -> },
 ) {
-    data class Drained(val records: Int, val recordsWhileHeld: Boolean)
+    data class Drained(
+        val records: Int,
+        val recordsWhileHeld: Boolean,
+        val caughtUp: Boolean = true,
+        val info: OmiRingInfo? = null,
+    )
 
     suspend fun run(): Drained {
         val info = info()
         synchronized(outbox) {
             // A life from before its Omi was noted is this one's: until then no other could be chosen.
             val isAnother = store.lifeOmi.let { it != null && it != omi }
-            if (isAnother || info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(omi, info.ringId)
-            else {
+            val boundary = store.highestRingBoundary
+            val resetBelowBoundary = info.ringId == null && boundary != null && info.write < boundary
+            if (isAnother || resetBelowBoundary || info.startsNewLife(store.lastSeq, store.ringId)) {
+                store.newLife(omi, info.ringId)
+            } else {
                 if (store.lifeOmi == null) store.lifeOmi = omi
                 if (store.sharedThrough == null) store.sharedThrough = store.lastSeq
             }
         }
+        // Pre-custody live audio subscribes right after INFO, before or beside the drain (never after it).
+        onInfo(info)
         onWindow(info.write - info.read, info.capacity)
         var next = info.read
         var stored = 0
+        var caughtUp = true
         try {
             while (next < info.write) {
                 if (!outbox.hasRoom()) throw PhoneFull()
                 val read = read(next, minOf(WINDOW, info.write - next).toInt())
                 stored += read.stored
                 next = read.advanceTo ?: throw ProtocolException("nothing came from $next")
-                // Cleared since INFO: the next drain meets the new ring.
-                if (!isFreed(info.ringId, next)) break
+                // Cleared since INFO: the next drain meets the new ring; do not treat this cycle as caught up.
+                if (!isFreed(info.ringId, next)) {
+                    caughtUp = false
+                    break
+                }
                 onWindow(info.write - next, info.capacity)
             }
         } finally {
             outbox.close()
         }
-        return Drained(stored, info.recordsWhileHeld)
+        return Drained(stored, info.recordsWhileHeld, caughtUp = caughtUp, info = info)
     }
 
     /** The ring's numbers. Just connected, the Omi may still be mounting its SD card: asked again, then said. */
@@ -68,9 +86,12 @@ class RingDrain(
         repeat(INFO_TRIES) {
             ring.send(OmiCommand.Info)
             while (true) {
-                val reply = ring.next()
-                if (reply is OmiNotification.Info) return reply.info
-                if (reply is OmiNotification.Ack && reply.status != 0) break
+                when (val reply = ring.next()) {
+                    is OmiNotification.Info -> return reply.info
+                    is OmiNotification.Ack -> if (reply.status != 0) break
+                    is OmiNotification.LiveMark -> onLiveMark(reply)
+                    else -> {}
+                }
             }
         }
         throw StorageNotReady()
@@ -89,6 +110,7 @@ class RingDrain(
                     is OmiNotification.Data -> run.add(stream.append(reply.bytes))
                     is OmiNotification.Done -> break
                     is OmiNotification.Ack -> if (reply.status != 0) throw ProtocolException("READ refused: ${reply.status}")
+                    is OmiNotification.LiveMark -> onLiveMark(reply)
                     is OmiNotification.Info -> {}
                 }
                 if (System.nanoTime() - flushed >= FLUSH_MILLIS * 1_000_000) {
@@ -106,11 +128,12 @@ class RingDrain(
     private fun store(records: List<Pair<Long, ByteArray>>) = synchronized(outbox) {
         var left = records
         while (left.isNotEmpty()) {
-            val base = store.lifeBase
             val shared = store.sharedThrough ?: -1
-            // One source at a time: what the shared one has already, then the Omi's own.
-            val isShared = left.first().first <= shared
-            val part = left.takeWhile { (seq, _) -> (seq <= shared) == isShared }
+            // Group by (isShared, ringBaseFor(seq)) so pre-live and post-live ranges each land in their own band.
+            val firstSeq = left.first().first
+            val isShared = firstSeq <= shared
+            val base = store.ringBaseFor(firstSeq)
+            val part = left.takeWhile { (seq, _) -> (seq <= shared) == isShared && store.ringBaseFor(seq) == base }
             val source = if (isShared) Uploader.SHARED_SOURCE else Uploader.sourceOf(omi)
             val durable = outbox.append(source, part.map { (seq, record) -> base + seq to record })
             if (durable > 0) store.lastSeq = maxOf(store.lastSeq, part.take(durable).maxOf { it.first })
@@ -123,11 +146,14 @@ class RingDrain(
     private suspend fun isFreed(ringId: Long?, to: Long): Boolean {
         ring.send(if (ringId != null) OmiCommand.AdvanceId(ringId, to) else OmiCommand.Advance(to))
         while (true) {
-            val ack = ring.next() as? OmiNotification.Ack ?: continue
-            return when (ack.status) {
-                0 -> true
-                OmiStatus.RING_ID_MISMATCH -> false
-                else -> throw ProtocolException("ADVANCE refused: ${ack.status}")
+            when (val reply = ring.next()) {
+                is OmiNotification.LiveMark -> onLiveMark(reply)
+                is OmiNotification.Ack -> return when (reply.status) {
+                    0 -> true
+                    OmiStatus.RING_ID_MISMATCH -> false
+                    else -> throw ProtocolException("ADVANCE refused: ${reply.status}")
+                }
+                else -> {}
             }
         }
     }

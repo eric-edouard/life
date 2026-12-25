@@ -18,41 +18,78 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 
 /** One Bluetooth connection to a pendant, its services known. Every call throws once the link is lost, or once the
- * pendant leaves it unanswered. One caller at a time: Android runs one GATT operation at a time. */
+ * pendant leaves it unanswered. GATT operations are serialized through [gattOp]: Android runs one GATT operation at a time. */
 @SuppressLint("MissingPermission") // The service runs only once BLUETOOTH_SCAN and BLUETOOTH_CONNECT are granted.
 class GattLink private constructor(private val gatt: BluetoothGatt, private val events: GattEvents) : AutoCloseable {
-    suspend fun write(service: UUID, characteristic: UUID, bytes: ByteArray) = written {
-        gatt.writeCharacteristic(find(service, characteristic), bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+    private val gattOp = Mutex()
+
+    suspend fun write(service: UUID, characteristic: UUID, bytes: ByteArray) = gattOp.withLock {
+        written {
+            gatt.writeCharacteristic(find(service, characteristic), bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+        }
     }
 
     /** The value of `characteristic`; null when the pendant has none, or refuses. */
-    suspend fun read(service: UUID, characteristic: UUID): ByteArray? {
-        val found = gatt.getService(service)?.getCharacteristic(characteristic) ?: return null
+    suspend fun read(service: UUID, characteristic: UUID): ByteArray? = gattOp.withLock {
+        val found = gatt.getService(service)?.getCharacteristic(characteristic) ?: return@withLock null
         events.forgetReads()
-        return if (gatt.readCharacteristic(found)) events.awaitRead() else null
+        if (gatt.readCharacteristic(found)) events.awaitRead() else null
     }
 
     /** What `characteristic` notifies comes from `notification` from now on. */
-    suspend fun subscribe(service: UUID, characteristic: UUID) {
-        val found = find(service, characteristic)
-        gatt.setCharacteristicNotification(found, true)
-        written { gatt.writeDescriptor(found.getDescriptor(CLIENT_CONFIG), BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) }
+    suspend fun subscribe(service: UUID, characteristic: UUID) = gattOp.withLock {
+        subscribeLocked(service, characteristic)
+    }
+
+    /** Subscribes `characteristic` directly to `heard`; throws if missing or descriptor write fails. */
+    suspend fun subscribeWithListener(service: UUID, characteristic: UUID, heard: (ByteArray) -> Unit) = gattOp.withLock {
+        events.listeners[characteristic] = heard
+        try {
+            subscribeLocked(service, characteristic)
+        } catch (e: Throwable) {
+            events.listeners.remove(characteristic)
+            throw e
+        }
+    }
+
+    /** Best-effort unsubscribe and listener removal for `characteristic` (never leaves dangling callback). */
+    suspend fun unsubscribe(service: UUID, characteristic: UUID) {
+        events.listeners.remove(characteristic)
+        gattOp.withLock {
+            val found = gatt.getService(service)?.getCharacteristic(characteristic) ?: return@withLock
+            gatt.setCharacteristicNotification(found, false)
+            val descriptor = found.getDescriptor(CLIENT_CONFIG) ?: return@withLock
+            runCatching {
+                written { gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE) }
+            }
+        }
     }
 
     /** What `characteristic` notifies goes to `heard` alone, on Android's own thread. Nothing comes where the pendant has none, or
      * refuses: that costs no copy its link. */
-    suspend fun hear(service: UUID, characteristic: UUID, heard: (ByteArray) -> Unit) {
-        if (gatt.getService(service)?.getCharacteristic(characteristic)?.getDescriptor(CLIENT_CONFIG) == null) return
+    suspend fun hear(service: UUID, characteristic: UUID, heard: (ByteArray) -> Unit) = gattOp.withLock {
+        if (gatt.getService(service)?.getCharacteristic(characteristic)?.getDescriptor(CLIENT_CONFIG) == null) return@withLock
         events.listeners[characteristic] = heard
         try {
-            subscribe(service, characteristic)
+            subscribeLocked(service, characteristic)
         } catch (e: IllegalStateException) {
             // Left unanswered, a late answer would be taken for the next write's: the link starts over.
             if (e is CancellationException) throw e
+            events.listeners.remove(characteristic)
         }
+    }
+
+    private suspend fun subscribeLocked(service: UUID, characteristic: UUID) {
+        val found = find(service, characteristic)
+        val descriptor = found.getDescriptor(CLIENT_CONFIG)
+            ?: throw ProtocolException("the pendant has no CCCD on $characteristic")
+        gatt.setCharacteristicNotification(found, true)
+        written { gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) }
     }
 
     suspend fun notification(): ByteArray = events.awaitNotification()
