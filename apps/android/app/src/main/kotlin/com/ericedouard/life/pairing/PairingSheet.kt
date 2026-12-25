@@ -2,6 +2,7 @@ package com.ericedouard.life.pairing
 
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
@@ -76,6 +80,15 @@ private fun NoOffer(status: PairingStatus, model: PairingModel, scan: () -> Unit
     for (half in Half.entries.filter { status.of(it) != null || it in status.unread }) {
         Pill(if (half == Half.Life) "Forget this computer" else "Forget voice server", primary = false, Modifier.fillMaxWidth()) { forgetting = half }
     }
+    val uriHandler = LocalUriHandler.current
+    BasicText(
+        "Privacy policy",
+        Modifier
+            .fillMaxWidth()
+            .clickable { runCatching { uriHandler.openUri(PRIVACY_POLICY_URL) } }
+            .padding(vertical = 12.dp),
+        style = small(brand.muted).copy(textAlign = TextAlign.Center, textDecoration = TextDecoration.Underline),
+    )
 }
 
 @Composable
@@ -144,3 +157,6 @@ fun PairLines(lines: List<PairOffer.Line>) = Panel {
 
 /** How long "Paired" stays before the thread. */
 private const val PAIRED_MILLIS = 1_200L
+
+/** Life's published privacy policy, matching the iOS pairing and Settings screens. */
+private const val PRIVACY_POLICY_URL = "https://hostedbyme.app/privacy"

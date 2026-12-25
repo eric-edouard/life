@@ -74,13 +74,15 @@ const NOT_CALLED: Record<string, string> = {
   "designs.ericedouard.com": "the designs app, a developer's tool",
   "developer.1password.com":
     "1Password CLI and service account docs linked from Settings → Privacy → Saved logins; opened by his tap, Life sends nothing to it",
+  "developers.google.com":
+    "Google API Services User Data Policy linked from the static privacy policy page (apps/landing/privacy/index.html); opened by a visitor's tap, Life sends nothing to it",
   "download.pytorch.org":
     "the voice identity app's torch index on Linux builds, fetched by uv at install; nothing of his is sent",
   "elevenlabs.io": "the source for historical transcription rates",
   "go.dev":
     "Go for Windows, downloaded by a pinned SHA-256 while building the Windows package (scripts/packaging/windows-bridges.ts), never by the installed app",
   "hostedbyme.app":
-    "the web relay's apex: each Mac's address is `<name>.hostedbyme.app`, reached through the relay; Life dials only relay.hostedbyme.app",
+    "the web relay's apex (also hosts Life's static landing and /privacy page, opened by his tap): each Mac's address is `<name>.hostedbyme.app`, reached through the relay; Life dials only relay.hostedbyme.app",
   "ig.me":
     "an Instagram chat's open link, opened by his tap on his phone; Life sends nothing to it",
   "json-schema.org":

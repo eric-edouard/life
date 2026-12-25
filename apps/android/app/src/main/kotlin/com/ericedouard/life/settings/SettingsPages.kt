@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.Party
@@ -266,6 +267,10 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
             }
             SettingsRow("Other services", "Connection, updates, downloads") { app.pages.open(OtherServicesPage) }
+            val uriHandler = LocalUriHandler.current
+            SettingsRow("Privacy policy", "What Life keeps and shares") {
+                runCatching { uriHandler.openUri("https://hostedbyme.app/privacy") }
+            }
         }
         // Its rows stand under `SecurityArea`.
         SettingsArea.Security -> {}
