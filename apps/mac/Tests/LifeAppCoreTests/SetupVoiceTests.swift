@@ -209,6 +209,27 @@ import Testing
         #expect(setup.step != .voice && setup.closingState == .connected && helper.asked.isEmpty)
     }
 
+    @Test("startVoice jumps to VoiceStep only when a pendant is paired, not merely when phonePaired is true")
+    func startVoiceRequiresPairedPendant() async throws {
+        let helper = try VoiceHelper(started: true, paired: true)
+        defer { helper.close() }
+        let setup: Setup = helper.setup
+        helper.replay.replies["settings"] = (0, #"{"sources":["voice"]}"#, "")
+        await helper.replay.supervisor.refresh()
+        setup.jump(to: .langs)
+        setup.langs = ["English"]
+        setup.modeLanguages = ["English"]
+        setup.languageMode = .local
+        await setup.startVoice()
+        #expect(setup.step != .voice && helper.asked.isEmpty)
+
+        helper.replay.integrations = [try fixtureIntegration("pendant", ["state": "working"])]
+        await helper.replay.supervisor.refresh()
+        setup.jump(to: .langs)
+        await setup.startVoice()
+        #expect(setup.step == .voice && helper.count("owner-state") == 1)
+    }
+
     @Test("teach-voice-before-setup: opened before Life is set up, setup itself goes on")
     func beforeSetup() async throws {
         let helper = try VoiceHelper(started: false, paired: false)

@@ -490,4 +490,12 @@ func menuIntegrationStatus() throws {
     #expect(waHealthy.menuStatus == "48,000 messages since 2014")
     #expect(waHealthy.menuHelp == "Link WhatsApp to read and send.")
     #expect(!waHealthy.menuShowsSignIn)
+
+    let voiceBroken = try fixtureIntegration(
+        "pendant", ["id": "voice", "name": "Voice", "state": "broken", "why": "Speech service isn’t running."])
+    #expect(voiceBroken.menuTitle == "Voice service stopped")
+    #expect(voiceBroken.menuStatus == "Speech service isn’t running.")
+    let voiceWorking = try fixtureIntegration("pendant", ["id": "voice", "name": "Voice", "state": "working"])
+    #expect(voiceWorking.menuTitle == "Voice")
+    #expect(pendant.menuTitle == pendant.name)
 }

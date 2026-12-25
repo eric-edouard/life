@@ -391,7 +391,8 @@ internal struct SetupRenderedUITests {
             let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
             defer { defaults.removePersistentDomain(forName: suiteName) }
 
-            let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+            let info: Info = try RenderedSetupHarness.makeInfo(
+                started: true, paired: true, merging: ["showExportRecordings": true])
             let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
             defer { supervisor.stop() }
             let closed: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
@@ -437,7 +438,8 @@ internal struct SetupRenderedUITests {
     @Test("rendered-menubar-fda-finder-help-and-embedder-progress")
     internal func renderedMenuBarShowsFDAHelpAndEmbedderDownloadProgress() async throws {
         _ = RenderedSetupHarness.launchAppOnce
-        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let info: Info = try RenderedSetupHarness.makeInfo(
+            started: true, paired: true, merging: ["showExportRecordings": true])
         let notesFDA: Integration = try RenderedSetupHarness.makeIntegration(
             id: "source:notes", name: "Apple Notes", state: "waiting_on_user",
             overrides: [
@@ -506,6 +508,65 @@ internal struct SetupRenderedUITests {
             if pausedCalls.withLock({ $0 }) > 0 { break }
         }
         #expect(pausedCalls.withLock { $0 } == 1)
+    }
+
+    @Test("rendered-menubar-gates-pendant-and-voice-rows")
+    internal func renderedMenuBarGatesPendantAndVoiceRows() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+
+        // Without paired pendant or recordings: Pendant, working Voice, Voice export menu, and Teach Voice stay hidden.
+        let hiddenInfo: Info = try RenderedSetupHarness.makeInfo(
+            started: true, paired: false,
+            merging: ["showTeachVoice": false, "showExportRecordings": false])
+        let pendantWorking: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "pendant", name: "Pendant", state: "working", overrides: ["group": "voice"])
+        let voiceWorking: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "voice", name: "Voice", state: "working", overrides: ["group": "voice"])
+        let hiddenSupervisor: Supervisor = RenderedSetupHarness.makeSupervisor(
+            info: hiddenInfo, integrations: [pendantWorking, voiceWorking])
+        defer { hiddenSupervisor.stop() }
+        await hiddenSupervisor.refresh()
+
+        let hiddenHost: NSHostingView<MenuBar> = .init(rootView: MenuBar.made(hiddenSupervisor))
+        let hiddenWindow: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: 420),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { hiddenWindow.orderOut(nil) }
+        hiddenWindow.contentView = hiddenHost
+        hiddenWindow.orderBack(nil)
+        for _ in 0..<10 { await RenderedSetupHarness.pump(hiddenHost) }
+        let hiddenText: String = RenderedSetupHarness.allVisibleText(in: hiddenHost).joined(separator: "\n")
+        #expect(!hiddenText.contains("Pendant"))
+        #expect(!hiddenText.contains("Voice service stopped"))
+        #expect(!hiddenText.contains("Teach Life your voice…"))
+        #expect(!hiddenText.contains("Voice"))
+
+        // With paired pendant, broken voice service, and flags enabled: all expected rows appear.
+        let shownInfo: Info = try RenderedSetupHarness.makeInfo(
+            started: true, paired: true,
+            merging: ["showTeachVoice": true, "showExportRecordings": true])
+        let voiceBroken: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "voice", name: "Voice", state: "broken",
+            overrides: ["group": "voice", "why": "Speech service isn’t running."])
+        let shownSupervisor: Supervisor = RenderedSetupHarness.makeSupervisor(
+            info: shownInfo, integrations: [pendantWorking, voiceBroken])
+        defer { shownSupervisor.stop() }
+        await shownSupervisor.refresh()
+
+        let shownHost: NSHostingView<MenuBar> = .init(rootView: MenuBar.made(shownSupervisor))
+        let shownWindow: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: 420),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { shownWindow.orderOut(nil) }
+        shownWindow.contentView = shownHost
+        shownWindow.orderBack(nil)
+        for _ in 0..<10 { await RenderedSetupHarness.pump(shownHost) }
+        let shownText: String = RenderedSetupHarness.allVisibleText(in: shownHost).joined(separator: "\n")
+        #expect(shownText.contains("Pendant"))
+        #expect(shownText.contains("Voice service stopped"))
+        #expect(shownText.contains("Speech service isn’t running."))
+        #expect(shownText.contains("Teach Life your voice…"))
+        #expect(shownText.contains("Voice"))
     }
 
     @Test("rendered-whatsapp-signin-live-stage-cancel-and-retry")

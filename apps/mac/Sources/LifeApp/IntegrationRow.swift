@@ -29,7 +29,7 @@ struct IntegrationRow: View {
                     }
                     .padding(.top, Brand.Spacing.optical)
                     VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
-                        Text(integration.name)
+                        Text(integration.menuTitle)
                         Text(integration.menuStatus)
                             .font(Brand.sans(Brand.FontSize.caption))
                             .foregroundStyle(integration.state == .broken ? Brand.flag : Brand.muted)

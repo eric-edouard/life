@@ -33,6 +33,11 @@ extension Integration {
         needsSignIn == true && !menuOpensDiskAccess && storeAbsent != true
     }
 
+    /// The row's title in the menu bar: a stopped voice service names itself plainly.
+    public var menuTitle: String {
+        id == "voice" && state == .broken ? "Voice service stopped" : name
+    }
+
     public var menuStatus: String {
         if state == .unknown { return "Status unavailable" }
         if let why, !why.isEmpty { return why }
