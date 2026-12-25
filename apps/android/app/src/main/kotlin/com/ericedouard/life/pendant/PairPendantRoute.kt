@@ -194,7 +194,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
                 val reason = when (phase.reason) {
                     Reason.NoneHeard -> "scan_timed_out"
                     Reason.DidNotPair -> "did_not_pair"
-                    Reason.TooOld -> "firmware_too_old"
+                    is Reason.TooOld -> "firmware_too_old"
                     else -> "nothing_answered"
                 }
                 app.store.reportProgress(
@@ -208,7 +208,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
             }
             PendantPairing.Paired -> {
                 app.store.uiFailures.clear("pendant_pair")
-                status.firmware?.let { revision ->
+                status.omi.firmware?.let { revision ->
                     app.store.reportProgress(
                         com.ericedouard.life.settings.phone.PhoneReport.pendantFirmware(
                             kind = kindName,

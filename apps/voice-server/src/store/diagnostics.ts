@@ -359,6 +359,7 @@ export function storeDiagnostic(db: Db, d: DiagnosticUpload): boolean {
   const crossedRepeatBucket =
     isRepeat &&
     previousCount !== undefined &&
+    newCount > previousCount &&
     repeatBucketOf(previousCount) !== newBucket;
   if ((inserted !== undefined || crossedRepeatBucket) && d.kind !== "metrics") {
     const context = diagnosticContextOf(
