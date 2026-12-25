@@ -333,6 +333,9 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "timestamp of last APNs registration acknowledgment for bounded 6 h refresh",
   recordingGlance: "Watch cache of current recording status",
   watchGlanceSequence: "monotonic Watch relay cursor",
+  watchSnapshot:
+    "Watch cache of latest WatchSnapshot (waiting cards, next event, active work)",
+  watchSnapshotSequence: "monotonic Watch snapshot relay cursor",
   webAddressDone: "pairings whose one-time web-address setup completed",
   webAddressTried: "retry timing for one-time web-address setup",
   reminderAnswers: "his reminder answers waiting to reach Life",
