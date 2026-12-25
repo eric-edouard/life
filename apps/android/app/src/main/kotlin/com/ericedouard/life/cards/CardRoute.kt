@@ -173,6 +173,7 @@ data class CardPage(val ref: String) : Page {
                             visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                             api = app.store::api,
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
+                            adminRuns = app.store.adminRuns,
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(

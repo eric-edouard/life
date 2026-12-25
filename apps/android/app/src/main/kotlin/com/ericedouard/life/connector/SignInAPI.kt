@@ -75,7 +75,7 @@ suspend fun LifeAPI.connectOnePassword(token: String): OnePassword =
 suspend fun LifeAPI.disconnectOnePassword(): OnePassword = readable(phoneOnly("/vault/1password/disconnect", JsonObject(emptyMap()), OP_SECONDS))
 
 /** The text of a route his phone alone may call. `isSecret`: over the Mac link only. */
-private suspend fun LifeAPI.phoneOnly(path: String, body: JsonObject?, seconds: Long, isSecret: Boolean = false): String {
+internal suspend fun LifeAPI.phoneOnly(path: String, body: JsonObject?, seconds: Long, isSecret: Boolean = false): String {
     val reply = exchange(path, body?.toString(), seconds, isSecret)
     return when (reply.code) {
         200 -> reply.text
@@ -86,7 +86,7 @@ private suspend fun LifeAPI.phoneOnly(path: String, body: JsonObject?, seconds: 
     }
 }
 
-private inline fun <reified T> readable(text: String): T =
+internal inline fun <reified T> readable(text: String): T =
     runCatching { LifeAPI.json.decodeFromString<T>(text) }.getOrNull() ?: throw LifeError.Failed("Life's answer is not readable.")
 
 /** His computer opens a clean browser and waits on the site. */
