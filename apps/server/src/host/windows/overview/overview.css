@@ -11,7 +11,7 @@
   box-sizing: border-box;
 }
 
-[hidden] {
+[hidden]:not(.panel) {
   display: none !important;
 }
 
@@ -37,13 +37,20 @@ ul {
 }
 
 body {
-  font-family: var(--sans);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   font-size: var(--text-line);
   font-weight: 450;
   line-height: 1.4;
   color: var(--fg);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+.count,
+.q {
+  font-family: var(--sans);
 }
 
 button {
@@ -123,6 +130,10 @@ header p,
   text-align: center;
   white-space: nowrap;
   border-radius: 999px;
+  transition:
+    background 0.15s ease,
+    opacity 0.15s ease,
+    scale 0.12s ease;
 }
 
 .chip {
@@ -131,7 +142,7 @@ header p,
   background: var(--tint);
 }
 
-.chip:hover {
+.chip:hover:not(:disabled) {
   background: var(--glass);
 }
 
@@ -142,7 +153,7 @@ header p,
   background: var(--tile);
 }
 
-.buttons .chip:hover {
+.buttons .chip:hover:not(:disabled) {
   background: var(--glass);
 }
 
@@ -155,7 +166,7 @@ header p,
   background: var(--fg);
 }
 
-.cream:hover {
+.cream:hover:not(:disabled) {
   opacity: 0.9;
 }
 
@@ -235,6 +246,7 @@ header p,
   width: 100%;
   height: 29px;
   padding: 0 0 0 8px;
+  transition: opacity 0.15s ease;
 }
 
 .out .node {
@@ -249,6 +261,7 @@ header p,
   z-index: -1;
   content: "";
   border-radius: 8px;
+  transition: background 0.15s ease;
 }
 
 .side {
@@ -392,6 +405,9 @@ header p,
   height: 76px;
   background: var(--fg);
   border-radius: var(--panel-radius);
+  transition:
+    opacity 0.15s ease,
+    scale 0.12s ease;
 }
 
 .l {
@@ -427,7 +443,19 @@ header p,
   scrollbar-width: thin;
   background: var(--paper);
   border-radius: var(--panel-radius);
-  animation: arrive 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 0.2s ease,
+    transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1),
+    display 0.2s allow-discrete;
+}
+
+.panel[hidden] {
+  display: none;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(18px);
 }
 
 .open-out .panel {
@@ -435,10 +463,18 @@ header p,
   left: 0;
 }
 
-@keyframes arrive {
-  from {
+.open-out .panel[hidden] {
+  transform: translateX(-18px);
+}
+
+@starting-style {
+  .panel:not([hidden]) {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateX(18px);
+  }
+
+  .open-out .panel:not([hidden]) {
+    transform: translateX(-18px);
   }
 }
 
@@ -464,9 +500,13 @@ header p,
   color: var(--muted);
   background: var(--tint);
   border-radius: 50%;
+  transition:
+    background 0.15s ease,
+    opacity 0.15s ease,
+    scale 0.12s ease;
 }
 
-.close:hover {
+.close:hover:not(:disabled) {
   background: var(--glass);
 }
 
@@ -559,6 +599,7 @@ h3 {
   height: 100%;
   background: var(--fg);
   border-radius: 3px;
+  transition: width 0.3s ease-out;
 }
 
 .fill.agents {
@@ -674,6 +715,15 @@ div.pills {
   text-align: center;
   white-space: nowrap;
   border-radius: 999px;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease,
+    scale 0.12s ease;
+}
+
+.pills button:hover:not(:disabled, [aria-pressed="true"]) {
+  background: var(--wash);
 }
 
 .pills button[aria-pressed="true"] {
@@ -696,6 +746,13 @@ select {
   /* the arrow stands in from the rounded end */
   border-right: 10px solid transparent;
   border-radius: 999px;
+  transition:
+    background 0.15s ease,
+    opacity 0.15s ease;
+}
+
+select:hover:not(:disabled) {
+  background: var(--glass);
 }
 
 option {
@@ -720,7 +777,7 @@ option {
   width: 18px;
   height: 18px;
   content: "";
-  background: var(--paper);
+  background: light-dark(var(--paper), var(--fg));
   border-radius: 50%;
   transition: translate 0.2s;
 }
@@ -741,10 +798,43 @@ dialog {
   background: var(--paper);
   border: 0;
   border-radius: var(--panel-radius);
+  opacity: 0;
+  transform: scale(0.96) translateY(4px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    display 0.18s allow-discrete,
+    overlay 0.18s allow-discrete;
+}
+
+dialog[open] {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
 }
 
 dialog::backdrop {
+  background: rgb(0 0 0 / 0%);
+  transition:
+    background 0.18s ease,
+    display 0.18s allow-discrete,
+    overlay 0.18s allow-discrete;
+}
+
+dialog[open]::backdrop {
   background: rgb(0 0 0 / 40%);
+}
+
+@starting-style {
+  dialog[open]::backdrop {
+    background: rgb(0 0 0 / 0%);
+  }
 }
 
 dialog p {
@@ -1017,6 +1107,7 @@ ul.going {
   cursor: pointer;
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   border-radius: var(--block-radius);
+  transition: background 0.15s ease;
 }
 
 .target:hover,
@@ -1099,6 +1190,12 @@ ul.going {
   animation-duration: 0.42s;
 }
 
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.2s;
+  animation-timing-function: ease;
+}
+
 /* Activity */
 .layers {
   display: flex;
@@ -1117,9 +1214,14 @@ ul.going {
   padding: 0 14px;
   font-weight: 600;
   border-radius: 999px;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease,
+    scale 0.12s ease;
 }
 
-.layers button:hover {
+.layers button:hover:not(:disabled) {
   background: var(--wash);
 }
 
@@ -1137,6 +1239,9 @@ ul.going {
   padding: 8px;
   margin: 0 -8px;
   border-radius: 8px;
+  transition:
+    background 0.15s ease,
+    opacity 0.15s ease;
 }
 
 .entry:hover {
@@ -1289,6 +1394,10 @@ pre {
   padding: 0 14px;
   color: var(--muted);
   border-radius: 999px;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease;
 }
 
 .settings-nav-item:hover {
@@ -1373,9 +1482,14 @@ pre {
   color: var(--muted);
   background: var(--tint);
   border-radius: 50%;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    opacity 0.15s ease,
+    scale 0.12s ease;
 }
 
-.setting-info-toggle:hover {
+.setting-info-toggle:hover:not(:disabled) {
   color: var(--fg);
   background: var(--glass);
 }
@@ -1529,9 +1643,45 @@ pre {
   }
 }
 
+/* tactile press feedback across interactive controls */
+.chip:active:not(:disabled),
+.cream:active:not(:disabled),
+.close:active:not(:disabled),
+.pills button:active:not(:disabled),
+.layers button:active:not(:disabled),
+.setting-info-toggle:active:not(:disabled),
+.grid button:active:not(:disabled),
+.node:active:not(:disabled),
+.entry:active:not(:disabled),
+.settings-nav-item:active:not(:disabled),
+.deeper:active:not(:disabled),
+.setting-reset:active:not(:disabled),
+.settings-search-clear:active:not(:disabled),
+.switch:active:not(:disabled) {
+  opacity: 0.78;
+}
+
+.hub:active:not(:disabled) .mark {
+  opacity: 0.78;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chip:active:not(:disabled),
+  .cream:active:not(:disabled),
+  .close:active:not(:disabled),
+  .pills button:active:not(:disabled),
+  .layers button:active:not(:disabled),
+  .setting-info-toggle:active:not(:disabled),
+  .grid button:active:not(:disabled),
+  .hub:active:not(:disabled) .mark {
+    scale: 0.97;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
-  *::before {
+  *::before,
+  *::after {
     transition: none !important;
     animation: none !important;
   }
