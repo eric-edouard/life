@@ -8225,7 +8225,7 @@
   },
   "apps/server/src/sources/tests/chat-voice-notes.test.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/sources/tests/copier-passes.test.ts": {

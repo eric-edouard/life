@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
@@ -895,4 +895,113 @@ test("no new string comparison of stored instants (.at.localeCompare or .map(x =
     return n > cap ? [`${f}: ${n} > ${cap}`] : [];
   });
   expect(over).toEqual([]);
+});
+
+// #2609: slicing any stored ISO instant with `.slice(0, 10)` cuts a UTC day even when `.toISOString()` happened in
+// another file. Pre-existing sites are ratcheted at their exact current count with zero slack.
+const SLICE_DAY = /\.slice\(0,\s*10\)/;
+const SLICE_DAY_CEILING: Record<string, number> = {
+  "apps/server/src/agent-service-reads/reminder-words.ts": 1,
+  "apps/server/src/agent-service/main-session/change-reminder.ts": 1,
+  "apps/server/src/agent-service/test-support/test-agent-service.ts": 1,
+  "apps/server/src/agent-service/wakes/arrival-route.ts": 1,
+  "apps/server/src/agent-service/wakes/meaning-hits-poll.ts": 1,
+  "apps/server/src/core/clock.ts": 2,
+  "apps/server/src/core/log.ts": 1,
+  "apps/server/src/host/backups/assistant-import.ts": 1,
+  "apps/server/src/host/health/spending.ts": 5,
+  "apps/server/src/host/integrations/backfill-estimate.ts": 1,
+  "apps/server/src/host/integrations/integrations.ts": 1,
+  "apps/server/src/host/matters/matter-waits.ts": 1,
+  "apps/server/src/host/night/nightly.ts": 1,
+  "apps/server/src/host/status/host-activity.ts": 1,
+  "apps/server/src/memory/appointments/arrival-appointments.ts": 4,
+  "apps/server/src/memory/appointments/build-appointments.ts": 2,
+  "apps/server/src/memory/asks/needs.ts": 1,
+  "apps/server/src/memory/corrections/status-folds.ts": 2,
+  "apps/server/src/memory/deletion-targets.ts": 1,
+  "apps/server/src/memory/index/memory-store.ts": 3,
+  "apps/server/src/memory/lookups/open-items.ts": 1,
+  "apps/server/src/memory/matters/instructions.ts": 1,
+  "apps/server/src/memory/matters/matter-steps.ts": 2,
+  "apps/server/src/memory/observer/matter-reread.ts": 1,
+  "apps/server/src/memory/pages/doubts.ts": 2,
+  "apps/server/src/memory/people/details.ts": 1,
+  "apps/server/src/memory/reads/matter-thread.ts": 1,
+  "apps/server/src/memory/reads/read-person-page.ts": 1,
+  "apps/server/src/memory/runs/run-log.ts": 2,
+  "apps/server/src/memory/runs/spends.ts": 3,
+  "apps/server/src/memory/search/chat-hits.ts": 1,
+  "apps/server/src/memory/search/screen-words-read.ts": 1,
+  "apps/server/src/memory/search/search.ts": 1,
+  "apps/server/src/memory/time/zone-time.ts": 3,
+  "apps/server/src/memory/units/episode-span.ts": 1,
+  "apps/server/src/memory/units/historical-zones.ts": 2,
+  "apps/server/src/memory/units/passage-rebuild.ts": 1,
+  "apps/server/src/memory/units/read-files.ts": 1,
+  "apps/server/src/test-data/appointments-calendar-test-harness.ts": 1,
+  "apps/server/src/todo-list/backend.ts": 1,
+  "apps/server/src/wire/main-session-wire.ts": 1,
+};
+test("no new .slice(0, 10) day cuts outside exact ratcheted counts", () => {
+  expect("since.slice(0, 10)").toMatch(SLICE_DAY);
+  expect("o.at.slice(0, 10)").toMatch(SLICE_DAY);
+  expect("localDate(o.at)").not.toMatch(SLICE_DAY);
+  const all = texts();
+  const mismatches = [...all].flatMap(([f, text]) => {
+    const n = text.split("\n").filter((l) => SLICE_DAY.test(l)).length;
+    const cap = SLICE_DAY_CEILING[f] ?? 0;
+    if (n > cap) return [`${f}: ${n} > ${cap}`];
+    if (n < cap) return [`${f}: ${n} < ${cap} (lower SLICE_DAY_CEILING)`];
+    return [];
+  });
+  const stale = Object.keys(SLICE_DAY_CEILING).filter((f) => !all.has(f));
+  expect([...mismatches, ...stale]).toEqual([]);
+});
+
+// #2594: a nested worktree can resolve `@life/*` through the parent checkout's node_modules, hiding moved or deleted
+// files locally. Verify every `@life/*` import specifier names an existing file in this checkout.
+const WORKSPACE_ROOTS: Record<string, string> = {
+  "@life/design/": "apps/design/",
+  "@life/push-relay/": "apps/push-relay/",
+  "@life/server/": "apps/server/",
+  "@life/web-relay/": "apps/web-relay/",
+};
+const WORKSPACE_IMPORT =
+  /(?:^[ \t]*(?:import|export|\})[^'\n]*\bfrom\s+|^[ \t]*import\s+|\bimport\s*\(\s*)"(@life\/[^"]+)"/gm;
+const missingWorkspaceImportsOf = (
+  file: string,
+  text: string,
+  rootDir = LIFE_CODE_DIR
+) =>
+  [...text.matchAll(WORKSPACE_IMPORT)].flatMap(([, spec = ""]) => {
+    const prefix = Object.keys(WORKSPACE_ROOTS).find((p) => spec.startsWith(p));
+    if (prefix === undefined) {
+      return [];
+    }
+    const base = join(
+      rootDir,
+      WORKSPACE_ROOTS[prefix] ?? "",
+      spec.slice(prefix.length)
+    );
+    const exists =
+      existsSync(`${base}.ts`) ||
+      existsSync(`${base}.tsx`) ||
+      existsSync(join(base, "index.ts")) ||
+      existsSync(base);
+    return exists ? [] : [`${file} imports missing ${spec}`];
+  });
+test("every @life/* import resolves to an existing file in this checkout", () => {
+  expect(
+    missingWorkspaceImportsOf(
+      "scripts/made-up.ts",
+      'import { x } from "@life/server/src/does-not-exist";\nimport { clock } from "@life/server/src/core/clock";'
+    )
+  ).toEqual([
+    "scripts/made-up.ts imports missing @life/server/src/does-not-exist",
+  ]);
+  const missing = [...codeOf()].flatMap(([f, text]) =>
+    missingWorkspaceImportsOf(f, text)
+  );
+  expect(missing).toEqual([]);
 });
