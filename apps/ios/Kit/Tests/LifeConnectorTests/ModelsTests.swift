@@ -683,9 +683,11 @@ private func asks(
     }
 }
 
-/// Life's wire read of one matter carries the v2 fields.
-@Test func theWireMatterReadsItsWatchAndWork() throws {
+/// Life's wire read of one matter carries the v2 fields and what its page opens with.
+@Test func theWireMatterReadsItsWatchWorkAndBriefing() throws {
     let matter = try decoded(Matter.self, wireText("life/read_matter.json"))
+    #expect(matter.matterBriefing?.headline == "The shop's quote is all that's missing.")
+    #expect(matter.matterBriefing?.parts.map(\.title) == ["The quote", "A new strap"])
     #expect(matter.lifecycle == .open && matter.control == .life)
     #expect(matter.watch?.expects == "The shop's quote")
     #expect(matter.work.agent == nil && matter.work.lease == .idle)

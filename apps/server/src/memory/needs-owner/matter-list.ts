@@ -22,6 +22,7 @@ import { selectWorkerOf } from "../matters/held-matters";
 import { matterOverridesNow } from "../matters/instructions";
 import { isAsleepUntil } from "../matters/matter-asleep";
 import { nextLookOfMatter, workLevelOf } from "../matters/matter-attention";
+import { matterRefFilterOf } from "../matters/matter-briefing-input";
 import type { GateMatter } from "../matters/matter-delivery";
 import { askLookOf, readGateMatters } from "../matters/matter-delivery";
 import { isOpenMatter } from "../matters/matter-events";
@@ -46,10 +47,6 @@ import {
   matterOfSteps,
   matterPeopleOf,
 } from "../matters/matter-steps";
-import {
-  matterRefFilterOf,
-  readCachedMatterVisual,
-} from "../matters/matter-visual-cache";
 import type { MatterView } from "../matters/matters";
 import {
   matterBookOf,
@@ -614,7 +611,6 @@ export async function oneMatter<A, S = undefined>(
   const isWaiting = row.nextStep?.kind === "wait_owner_request";
   const context = isWaiting ? undefined : v.nextStep?.context;
   const stored = readMatterById(v.id);
-  const visual = readCachedMatterVisual(stored, v, deletionsNow());
   return {
     ...row,
     ...(context && row.nextStep
@@ -636,7 +632,6 @@ export async function oneMatter<A, S = undefined>(
         : [],
     spending: spendingOf?.(v.id),
     steps: stepsWithUndoOf(v, people),
-    ...(visual ? { visual } : {}),
   };
 }
 

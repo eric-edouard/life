@@ -215,11 +215,11 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`).",
   },
-  "matter-visual": {
+  "matter-briefing": {
     input:
-      "Input: the open Matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns, watch and `allowedRefs`.",
+      "Input: the open matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns and watch, its open `requests` and `allowedRefs`.",
     subgroup: "Matters",
-    when: "On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`).",
+    when: "Every 5 minutes and as a request opens or closes, for each open matter whose words or requests changed or one of whose days passed (`writeMatterBriefingsNow`, `host/matters/matter-briefing-inputs.ts`).",
   },
   "memory-appointments": {
     input:

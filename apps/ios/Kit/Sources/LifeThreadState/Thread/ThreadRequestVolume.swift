@@ -220,6 +220,41 @@ public enum ThreadRequestVolume {
         }
     }
 
+    /// Plans matter-page request density: the first inline-eligible request opens in place, every subsequent one folds
+    /// into a compact row with a chevron, and non-inline requests stay rows. Preserves input order verbatim.
+    public static func planForMatter(items: [Item]) -> [Entry] {
+        var didExpandFirst = false
+        return items.map { item in
+            let mode: Mode
+            switch item.presentation {
+            case .inlineDraft(let info):
+                if !didExpandFirst {
+                    didExpandFirst = true
+                    mode = .expanded(requiresExpandGate: info.needsExpansionBeforeApproval)
+                } else {
+                    mode = .compact
+                }
+            case .inlineAction(let info):
+                if !didExpandFirst {
+                    didExpandFirst = true
+                    mode = .expanded(requiresExpandGate: info.needsExpansionBeforeApproval)
+                } else {
+                    mode = .compact
+                }
+            case .row:
+                mode = .row
+            }
+            return Entry(
+                ref: item.ask.ref,
+                presentation: item.presentation,
+                mode: mode,
+                header: .omitted,
+                relationship: item.ask.requestForOwner.flatMap(relationship(of:)),
+                estimatedHeight: 0
+            )
+        }
+    }
+
     /// Plans density across every contiguous `.request` run in `lines`, breaking runs on turns, day boundaries, and
     /// attached-vs-independent boundaries while keeping chronological order and `turnID`s unchanged.
     public static func standalonePlan(

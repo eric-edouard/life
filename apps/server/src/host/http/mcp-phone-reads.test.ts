@@ -8,6 +8,7 @@ import { readChangeStamp } from "../../core/file-stamp";
 import { writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/identity/party";
+import { MATTER_BRIEFINGS_DIR } from "../../memory/pages/matter-briefing-pass";
 import {
   PROJECT_SITUATION_PROMPT,
   PROJECT_SITUATIONS,
@@ -16,6 +17,7 @@ import {
 } from "../../memory/pages/situation-parts";
 import * as identity from "../../memory/people/network-identity";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
+import * as models from "../../models/llm";
 import {
   GRAN_PICTURE,
   kitOnWhatsapp,
@@ -28,6 +30,7 @@ import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import type { WakeLine } from "../agents/registered-agents";
+import { writeMatterBriefingsNow } from "../matters/matter-briefing-inputs";
 
 const mcpToolCall = z.object({
   result: z.object({
@@ -676,10 +679,26 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
         },
       },
     ]);
+    // What its page opens with, as both phones decode it.
+    const ask = spyOn(models, "askOnce").mockResolvedValue({
+      headline: "The shop's quote is all that's missing.",
+      parts: [
+        {
+          date: "2026-10-16",
+          text: "The shop said it would call.",
+          title: "The quote",
+        },
+        { date: null, text: "", title: "A new strap" },
+      ],
+      visual: null,
+    });
+    await writeMatterBriefingsNow({ mayAsk: () => Promise.resolve(true) });
+    ask.mockRestore();
     expectWire(
       "read_matter",
       await read("read_matter", { id: "matter_aaaaaaaaaaaa" })
     );
+    rmSync(MATTER_BRIEFINGS_DIR, { force: true, recursive: true });
     rmSync(MATTER_LOG, { force: true });
     expectWire(
       "read_matter_found",

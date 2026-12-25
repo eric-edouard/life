@@ -143,10 +143,10 @@
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
-    "after": ["sha256:40b4f229357bee8e"],
+    "after": ["sha256:a50218c7c2f2e61b"],
     "before": ["{\"no\":\"not done\",\"unsure\":\"may have happened\"}"],
     "key": "const:DONE",
-    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each finished step. The people pages he approved on 23 Dec 2026 (plan/2026-12-23-people-page-visuals.md; PRs #4957 and #5114) add the words for their two steps."
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each finished step. The people pages he approved on 23 Dec 2026 (plan/2026-12-23-people-page-visuals.md; PRs #4957 and #5114) add the words for their two steps. The matter page he approved on 25 Dec 2026 (\"yes to both, build iPhone and Android together full send\"; plan/2026-12-25-matter-page-levels.md; PR #5721) replaces the matter drawing's words with its briefing's."
   },
   {
     "after": ["\"/[^\\\\s\\\"'<>@]+@[^\\\\s\\\"'<>@]+/gu\""],
@@ -912,10 +912,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it. Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately, let Life judge when to notify unless he also sets `interrupt`."
   },
   {
-    "after": ["sha256:50c765cceee17ea6"],
+    "after": ["sha256:12e0170d39746acd"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offer on a matter."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offer on a matter. The owner, 25 Dec 2026: \"yes to both, build iPhone and Android together full send\" (plan/2026-12-25-matter-page-levels.md; PR #5721): his own read, never an agent's, carries `matterBriefing` and its drawing."
   },
   {
     "after": ["sha256:9456f8b4073d7dc6"],

@@ -7,6 +7,8 @@ import SwiftUI
 /// opens the source ref on tap, and provides a native 44 pt Play/Pause disc when the source carries pendant audio.
 struct MatterEvidenceRow: View {
     let source: Matter.EvidenceSource
+    /// The day drawn beside the row, said first on its button.
+    var spokenDay: String?
     let formatTime: (Date) -> String
 
     @Environment(\.openURL) private var openURL
@@ -18,8 +20,13 @@ struct MatterEvidenceRow: View {
     @State private var playToken = 0
 
     private var sourceMeta: String {
-        let channel = source.channel.map { $0.capitalized }
+        let channel = source.channel.map { NetworkName.name($0) }
         return [channel, formatTime(source.at)].compactMap(\.self).joined(separator: " · ")
+    }
+
+    private var spoken: String {
+        let quote = source.quote?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return [spokenDay, quote.isEmpty ? nil : quote, sourceMeta].compactMap(\.self).joined(separator: ". ")
     }
 
     private var channelGlyph: Glyph.Mark? {
@@ -65,8 +72,8 @@ struct MatterEvidenceRow: View {
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
-                            Text(source.ref)
-                                .font(.codeInline)
+                            Text(source.channel?.capitalized ?? "Source")
+                                .font(.body15)
                                 .foregroundStyle(Palette.fg)
                         }
                         HStack(spacing: Metrics.Spacing.compact) {
@@ -87,6 +94,7 @@ struct MatterEvidenceRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(spoken)
             .accessibilityHint("Opens the original source")
         }
         .frame(maxWidth: .infinity, alignment: .leading)

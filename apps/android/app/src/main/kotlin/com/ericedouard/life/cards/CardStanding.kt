@@ -143,10 +143,6 @@ fun pageAutoReturnTick(
 val RequestForOwner.activeVisual: LifeBlock.Visual?
     get() = if (isHandEdited) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs, it.digest) }
 
-/** Matter label for a card when attached to one or more matters. */
-fun RequestForOwner.matterLine(): String? =
-    matter?.name ?: onMatters.mapNotNull { it.name.trim().ifEmpty { null } }.takeIf { it.isNotEmpty() }?.joinToString(", ")
-
 internal const val MULTI_SELECT_DONE_ID = "__multi_select_done__"
 
 /** What a card says under its words, and whether it is a problem. */

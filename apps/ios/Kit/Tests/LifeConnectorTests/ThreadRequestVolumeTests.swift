@@ -651,3 +651,25 @@ private func volUTCCalendar() throws -> Calendar {
     #expect(plan[1].mode == .compact)
     #expect(plan[60].mode == .expanded(requiresExpandGate: false))
 }
+
+@Test func matterPageListsEveryPendingRequestFirstExpandedOthersCompact() throws {
+    let asks = try parseVolItems([
+        volActionJSON(
+            ref: "dec_call", title: "Call the movers before noon",
+            deadline: "2026-12-28T11:00:00.000Z"),
+        volDraftJSON(
+            ref: "dec_lift", to: "Avery", chatKey: "c_avery",
+            matterID: "matter_piano", matterName: "Move Rowan’s piano to the new flat",
+            deadline: "2026-12-29T18:00:00.000Z"),
+        volActionJSON(
+            ref: "dec_zone", title: "Pick the resident zone"),
+    ])
+    let plan = ThreadRequestVolume.planForMatter(items: asks.map(volumeItem))
+    #expect(plan.map(\.ref) == ["dec_call", "dec_lift", "dec_zone"])
+    #expect(
+        plan.map(\.mode) == [
+            .expanded(requiresExpandGate: false),
+            .compact,
+            .compact,
+        ])
+}

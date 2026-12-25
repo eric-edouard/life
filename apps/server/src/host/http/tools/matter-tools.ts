@@ -4,6 +4,7 @@ import { Refused } from "../../../core/refused";
 import {
   filterVisibleMatterStepsOf,
   resolveVisibleMatterSourcesOf,
+  visibleMatterBookOf,
 } from "../../../memory/matters/matter-direct";
 import { readMatterById } from "../../../memory/matters/matter-index-reads";
 import { readThreadBook } from "../../../memory/matters/matters";
@@ -24,6 +25,7 @@ import {
   readActiveAgentOf,
   readAgentsOnMatter,
 } from "../../agents/registered-agents";
+import { matterBriefingPartsOf } from "../../matters/matter-briefing-inputs";
 import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
 import { readMatterTalk } from "../../matters/matter-talk-read";
 import {
@@ -188,6 +190,14 @@ export const MATTER_TOOLS = [
               history: talk.history?.filter(
                 (h) => h.kind !== "step" || toldLines.has(h)
               ),
+              ...(can.isHisRead
+                ? matterBriefingPartsOf(
+                    visibleMatterBookOf(found.book).find(
+                      (m) => m.id === matter.id
+                    ),
+                    open
+                  )
+                : {}),
             };
       return {
         ...forReader,
@@ -214,7 +224,7 @@ export const MATTER_TOOLS = [
         "none when none has one): a draft to them follows it. `spending`: turns recorded for this matter when work began, excluding turns with unknown matter, `tokens`, `estimatedListPriceCost` (his plans' turns at list price, never metered), `meteredUsageCost` (dollars OpenRouter charged for turns on pi; only when any) and `hasCompleteCostData` (false: one turn without a price, cost or usage, a floor); none when the agent service can't be read. `told`: his words in its conversation, oldest first, as its worker was handed them (`at`, `words`, `kind`:",
         "`redraft`, a change he asked of its draft). When present on the matter: `deadline`, `sources` (cited evidence quotes, channels and refs), and `unknowns`. The matter as its events read (#2443): `lifecycle` (open, closing: Life reads it over until his word, closed), `closed` once closed (`at`, `ending` done or dropped, `proof`: who proved it, code, model or owner, and the records it rests on, `refs`, each `at` and `ref`; `why` junked when its mail was since moved to",
         "junk or trash), `control` (life, or owner: he holds it, by his word, his own send or his hand edit), `mode` (what Life may do on it unasked, by his instructions: handle, prepare, tell or out), `watch` while it waits (`expects`, `who`, `until`: silence past it makes it due), `work` (its worker as the agent service leases it: `agent`; `lease` running: a turn runs now, idle: between turns, or with no `agent` none holds it, parked: stopped; `lastResult`, its last turn's",
-        "outcome) and `history` (dated lines, oldest first: `at`, `kind` opened, step, watch, deferred or closed, with `text`, `ref` and `ending` when they have them). `document`: its working document. A registered agent gets no `situation` (its words are in `document`) and a `history` without its steps (they are in `steps`).",
+        "outcome) and `history` (dated lines, oldest first: `at`, `kind` opened, step, watch, deferred or closed, with `text`, `ref` and `ending` when they have them). `matterBriefing`: what its page opens with, written for him: `headline` (where it stands, one sentence; absent until his newest answer is in it) and `parts` (what is open beside the requests: `title`, `text`, `date`), with one drawing (`visual`) when seeing helps; absent until written. `document`: its working document. A registered agent gets neither these nor `situation` (its words are in `document`) and a `history` without its steps (they are in `steps`).",
       ].join(" "),
     ],
     surfaces: ["connector", "reads"],

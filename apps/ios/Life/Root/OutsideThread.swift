@@ -52,8 +52,10 @@ enum OutsideThread {
     case settingsAsk(SettingsAsk)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
-    /// Full-screen Matter view (from a chat link, ask breadcrumb, or profile).
+    /// Full-screen Matter view (from a chat link, request row, or profile).
     case matter(MatterPresentation)
+    /// Full-screen Matter history view (pushed from a matter page).
+    case matterHistory(MatterPresentation)
     /// Full-screen Person profile view (from a face or link).
     case profile(ProfilePresentation)
     /// The Pendant's sheet, from the top-right control.
@@ -141,8 +143,8 @@ extension OutsideThread: TabbedPage {
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
-            .settings(nil), .settingsPage, .search:
+        case .ask, .matter, .matterHistory, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding,
+            .agentWork, .pendant, .settings(nil), .settingsPage, .search:
             true
         default: false
         }
@@ -155,7 +157,7 @@ extension OutsideThread: TabbedPage {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet, .search,
-            .voiceNamePicker, .chatPage:
+            .voiceNamePicker, .chatPage, .matterHistory:
             false
         default: true
         }
@@ -457,6 +459,7 @@ struct OverlayPage: View {
             switch page.what {
             case .ask(let presentation): CardFullScreenView(presentation: presentation)
             case .matter(let presentation): MatterFullScreenView(presentation: presentation)
+            case .matterHistory(let presentation): MatterHistoryView(presentation: presentation)
             case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
             case .file(let presentation): FilePage(presentation: presentation)
             case .artifact(let presentation): ArtifactPreviewPage(presentation: presentation)
@@ -643,8 +646,8 @@ private struct ModalLevel: ViewModifier {
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
-        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
-            .settingsPage, .confirm, .filesPicker, .photos, .search:
+        case .ask, .matter, .matterHistory, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding,
+            .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .search:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

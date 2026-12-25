@@ -4,11 +4,12 @@ import SwiftUI
 
 struct MatterStepRow: View {
     let step: MatterStep
+    var showsDay = true
 
     private var isDone: Bool { step.ending != nil }
 
     private var metaLine: String {
-        let parts = [step.day, step.with?.name, step.when].compactMap { value -> String? in
+        let parts = [showsDay ? step.day : nil, step.with?.name, step.when].compactMap { value -> String? in
             guard let value, !value.isEmpty else { return nil }
             return value
         }
@@ -37,8 +38,8 @@ struct MatterStepRow: View {
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text(step.text)
-                    .font(.body15)
-                    .foregroundStyle(isDone ? Palette.muted : Palette.fg)
+                    .font(showsDay ? .body15 : .rowTitle)
+                    .foregroundStyle(Palette.fg)
                     .fixedSize(horizontal: false, vertical: true)
                 if let quoteLine {
                     Text("“\(quoteLine)”")

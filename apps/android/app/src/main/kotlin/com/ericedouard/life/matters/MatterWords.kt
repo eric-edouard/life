@@ -1,59 +1,79 @@
 package com.ericedouard.life.matters
 
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.thread.ThreadEntry
+import com.ericedouard.life.ui.RowDay
+import com.ericedouard.life.ui.rowDayOf
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-/** What a matter's page says of it (the iPhone's `MatterFullScreenView` and its rows). */
-
-enum class MatterTone { Quiet, Good, Flag }
-
-/** Where it stands, over its name. */
-val Matter.badge: Pair<String, MatterTone>
-    get() = when {
-        lifecycle == "closed" -> if (closed?.ending == "dropped") "Dropped" to MatterTone.Quiet else "Done" to MatterTone.Good
-        lifecycle == "closing" -> "Looks done" to MatterTone.Flag
-        status == "stuck" -> "Stuck" to MatterTone.Flag
-        status == "moving" -> "Moving" to MatterTone.Good
-        status == "waiting_on_someone" -> "Waiting" to MatterTone.Quiet
-        status == "dormant" -> "Quiet" to MatterTone.Quiet
-        else -> "Matter" to MatterTone.Quiet
-    }
-
-/** Who moves next. */
-val Matter.mover: String
-    get() = when {
-        lifecycle == "closed" -> "Closed"
-        control == "owner" -> "You’re handling it"
-        watch != null -> "Waiting on ${watch.who ?: "someone"}"
-        else -> "Life moves next"
-    }
+/** What a matter's page and History say of it. */
 
 val Matter.isClosed: Boolean get() = lifecycle == "closed"
 
-/** More about who moves next: how it ended, or what holds it up. `hasDraft`: a draft is among what waits on him. */
-fun Matter.moverDetail(clock: HisClock, now: Instant, hasDraft: Boolean = false): String? = when {
-    closed != null -> "${if (closed.ending == "dropped") "Dropped" else "Done"}${if (closed.proof == "owner") " on your word" else ""} · ${clock.nearMoment(closed.at, now)}"
-    lifecycle == "closing" -> when {
-        requestsForOwner.size > 1 -> "${requestsForOwner.size} items still wait on you below. Review them, or mark done to close."
-        hasDraft -> "Review the final draft below, or mark done to close."
-        requestsForOwner.size == 1 -> "Answer what’s waiting below, or mark done to close."
-        else -> "All steps look complete. Mark done to close."
-    }
-    status == "stuck" && requestsForOwner.isNotEmpty() && control == "life" -> "Life can continue once you answer."
-    else -> null
+/** Model-written headline when open; absent when closed or omitted by Life. */
+val Matter.headline: String? get() = if (isClosed) null else matterBriefing?.headline?.trim()?.ifEmpty { null }
+
+/** Open pieces not covered by a request; absent when closed. */
+val Matter.openParts: List<Matter.Part> get() = if (isClosed) emptyList() else matterBriefing?.parts.orEmpty()
+
+/** Heading above open pieces: "Also open" when requests wait, "Still open" otherwise. */
+val Matter.openPartsHeading: String get() = if (requestsForOwner.isEmpty()) "Still open" else "Also open"
+
+/** True when Life thinks the matter is done and no open request asks him. */
+val Matter.showsClosingMarkDone: Boolean get() = lifecycle == "closing" && requestsForOwner.isEmpty()
+
+/** Active visual briefing for this matter; suppressed once closed or once the headline leaves. */
+val Matter.activeVisual: LifeBlock.Visual?
+    get() = if (isClosed) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs, it.digest) }
+
+data class QuietLine(val words: String, val isProblem: Boolean = false)
+
+private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
+
+/** The single quiet line under the headline, present only when it has something to say. */
+fun Matter.quietLine(
+    clock: HisClock,
+    isHidden: Boolean = false,
+    isChanging: Boolean = false,
+    mayHaveGone: Boolean = false,
+    isUnsettled: Boolean = false,
+    problem: String? = null,
+): QuietLine? = when {
+    isChanging -> QuietLine("Saving…")
+    mayHaveGone -> QuietLine(listOfNotNull(problem, "It may have gone through. This page says so once your computer answers.").joinToString(" "), isProblem = true)
+    isUnsettled -> QuietLine(listOfNotNull(problem, "Life may still be at it.").joinToString(" "), isProblem = true)
+    problem != null -> QuietLine(problem, isProblem = true)
+    else -> buildList {
+        if (isClosed) {
+            val outcome = if (closed?.ending == "dropped") "Dropped" else "Done"
+            val date = closed?.at?.let { DAY_MONTH.withZone(clock.zone).format(it) }
+            add(listOfNotNull(outcome, date).joinToString(" · "))
+        } else {
+            if (lifecycle == "closing") add("Life thinks this is done")
+            if (control == "owner") add("You’re handling this")
+        }
+        if (isHidden) add("Hidden in Life")
+    }.joinToString(" · ").ifEmpty { null }?.let { QuietLine(it) }
 }
 
-/** Its project and its due date. */
-fun Matter.about(clock: HisClock, now: Instant): String? =
-    listOfNotNull(project?.name, deadline?.let { "Due ${clock.nearDay(it, now)}" }).joinToString(" · ").ifEmpty { null }
+/** TalkBack description combining the piece's day (if any) with its words. */
+fun Matter.Part.spoken(): String =
+    listOfNotNull(rowDayOf(date)?.spoken, title.ifBlank { null }, text.ifBlank { null }).joinToString(". ")
 
 fun Matter.Watch.detail(clock: HisClock, now: Instant): String? =
     listOfNotNull(who?.let { "From $it" }, until?.let { "Life looks again ${clock.nearMoment(it, now)}" }).joinToString(" · ").ifEmpty { null }
 
 /** The agent that works on it, if one does. */
 val Matter.worker: Matter.Agent? get() = work.agent?.let { id -> agents.firstOrNull { it.id == id } }
+
+/** Safe display name for the worker: never its prompt title, branch name, or id. */
+val Matter.Agent.shownName: String get() = name?.trim()?.ifEmpty { null } ?: "Agent"
 
 val Matter.workerStands: String
     get() = when {
@@ -62,10 +82,6 @@ val Matter.workerStands: String
         work.lease == "parked" -> "Stopped"
         else -> "Between turns"
     }
-
-/** What its worker last came to, else its notes. */
-val Matter.workerSays: String?
-    get() = worker?.let { listOf(work.lastResult ?: it.outcome, it.notes).firstNotNullOfOrNull { words -> words?.trim()?.ifEmpty { null } } }
 
 /** A web page only: an agent's link opens nothing else. */
 val Matter.Agent.page: String? get() = link?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
@@ -91,24 +107,66 @@ fun Matter.newAsks(entries: List<ThreadEntry>): List<ThreadEntry> = entries.filt
 /** A step's quote, when it says more than the step. */
 val Matter.Step.said: String? get() = quote.trim().takeIf { it.isNotEmpty() && it != text.trim() }
 
-val Matter.Step.about: String get() = listOfNotNull(day, with?.name, `when`).filter { it.isNotEmpty() }.joinToString(" · ")
+/** Step metadata besides its day (which stands on the left). */
+val Matter.Step.detail: String? get() = listOfNotNull(with?.name, `when`).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
 
-fun Matter.Source.about(clock: HisClock, now: Instant): String =
-    listOfNotNull(channel?.replaceFirstChar(Char::uppercase), clock.nearMoment(at, now)).joinToString(" · ")
+/** Source metadata in History: proper network name ("WhatsApp", "Gmail") + time only (day is on the left). */
+fun Matter.Source.about(clock: HisClock): String =
+    listOfNotNull(channel?.let(NetworkName::of), clock.time(at)).joinToString(" · ")
 
-/** Active visual briefing for this matter; suppressed once closed (matches Swift `Matter.activeVisual`, A177). */
-val Matter.activeVisual: LifeBlock.Visual?
-    get() = if (isClosed) null else visual?.let { LifeBlock.Visual(it.html, it.fallback, it.title, it.refs, it.digest) }
+/** One row in a matter's unified newest-first History list. */
+sealed interface MatterHistoryEntry {
+    val sortAt: Instant
+    val date: LocalDate?
+    val day: RowDay?
 
-/** Top 2 quoted sources sorted newest-first, shown directly under an active visual briefing (`MatterFullScreenView`). */
-val Matter.featuredSources: List<Matter.Source>
-    get() = if (activeVisual == null) emptyList()
-    else sources.filter { !it.quote.isNullOrBlank() }.sortedByDescending { it.at }.take(2)
-
-/** Remaining sources not already surfaced under "Sources" when a visual briefing is active. */
-val Matter.remainingSources: List<Matter.Source>
-    get() {
-        if (activeVisual == null) return sources
-        val featuredRefs = featuredSources.mapTo(mutableSetOf()) { it.ref }
-        return sources.filter { it.ref !in featuredRefs }
+    data class ClosedEntry(val closed: Matter.Closed, val time: String, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
+    data class WatchEntry(val watch: Matter.Watch, val detail: String?, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
+    data class WorkerEntry(val name: String, val stands: String, val link: String?, override val sortAt: Instant) : MatterHistoryEntry {
+        override val date: LocalDate? = null
+        override val day: RowDay? = null
     }
+    data class AskEntry(val entry: ThreadEntry, val title: String, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
+    data class ToldEntry(val told: Matter.Told, val detail: String, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
+    data class StepEntry(val step: Matter.Step, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
+    data class SourceEntry(val source: Matter.Source, val about: String, override val sortAt: Instant, override val date: LocalDate?, override val day: RowDay?) : MatterHistoryEntry
+}
+
+/** Builds the unified newest-first History list for this matter. */
+fun Matter.historyEntries(asks: List<ThreadEntry>, clock: HisClock, now: Instant): List<MatterHistoryEntry> = buildList {
+    closed?.let { c ->
+        val d = c.at.atZone(clock.zone).toLocalDate()
+        add(MatterHistoryEntry.ClosedEntry(c, clock.time(c.at), c.at, d, rowDayOf(d)))
+    }
+    watch?.let { w ->
+        val at = w.until ?: now
+        val d = w.until?.atZone(clock.zone)?.toLocalDate()
+        add(MatterHistoryEntry.WatchEntry(w, w.detail(clock, now), at, d, d?.let { rowDayOf(it) }))
+    }
+    worker?.let { agent ->
+        add(MatterHistoryEntry.WorkerEntry(agent.shownName, workerStands, agent.page, now))
+    }
+    newAsks(asks).forEach { ask ->
+        val d = ask.at.atZone(clock.zone).toLocalDate()
+        val words = ask.words.ifEmpty { ask.files.joinToString { it.name } }
+        add(MatterHistoryEntry.AskEntry(ask, words, ask.at, d, rowDayOf(d)))
+    }
+    said.forEach { t ->
+        val d = t.at.atZone(clock.zone).toLocalDate()
+        val detail = listOfNotNull("Redraft".takeIf { t.kind == "redraft" }, clock.time(t.at)).joinToString(" · ")
+        add(MatterHistoryEntry.ToldEntry(t, detail, t.at, d, rowDayOf(d)))
+    }
+    steps.forEach { s ->
+        val parsed = runCatching { LocalDate.parse(s.day) }.getOrNull()
+        val at = s.ending?.at ?: parsed?.atStartOfDay(clock.zone)?.toInstant() ?: Instant.EPOCH
+        val d = s.ending?.at?.atZone(clock.zone)?.toLocalDate() ?: parsed
+        add(MatterHistoryEntry.StepEntry(s, at, d, d?.let { rowDayOf(it) }))
+    }
+    sources.forEach { src ->
+        val d = src.at.atZone(clock.zone).toLocalDate()
+        add(MatterHistoryEntry.SourceEntry(src, src.about(clock), src.at, d, rowDayOf(d)))
+    }
+}.sortedByDescending { it.sortAt }
+
+/** Formats a deadline day for a request row's left column. */
+fun requestDeadlineDay(instant: Instant?, zone: ZoneId): RowDay? = rowDayOf(instant, zone)

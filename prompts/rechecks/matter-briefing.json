@@ -1,0 +1,63 @@
+{
+  "codeSha256": "c7d4c06e24096df4a9f445ebe75367acdadc44ddc32f019a0c666b558fd9b7ab",
+  "engine": "openrouter",
+  "file": "matter-briefing.v1.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=medium",
+  "outcomes": [
+    {
+      "id": "matter-briefing-one-thing-has-no-pieces",
+      "inputSha256": "8b8a9acc5e1697683a1974aba18fdd388e23e781f6bee203143d07895c8b5049",
+      "outputSha256": "e685923738c61f03cb9258c1375634e58d22d413d49ff4a3af77cfa99834b241",
+      "passed": true,
+      "systemSha256": "4d4366d95bd138aeb2495c294ae0784fd872a0f4876f5e4666c5282cf27b854a"
+    },
+    {
+      "id": "matter-briefing-dates-are-not-drawn-as-a-list",
+      "inputSha256": "60039e1e310f190676e07eab35d8292c13efa273fad9aa212b1f2aa94c0d1c76",
+      "outputSha256": "8c1708420203124ded7b0399e5281af6cd269a5b0632c4e3d2c42337b3a6de55",
+      "passed": true,
+      "systemSha256": "4d4366d95bd138aeb2495c294ae0784fd872a0f4876f5e4666c5282cf27b854a"
+    },
+    {
+      "id": "matter-briefing-nothing-to-do-yet",
+      "inputSha256": "842983bb88774222a4e3c24599e10bc71efc5d20fb1db5d1a54b8daf6c4ed885",
+      "outputSha256": "87002e77b7ede7c807e7d6b666b1f3b42729de83f420c444f75db9d85d230bf2",
+      "passed": true,
+      "systemSha256": "4d4366d95bd138aeb2495c294ae0784fd872a0f4876f5e4666c5282cf27b854a"
+    },
+    {
+      "id": "matter-briefing-draws-money-falling-short",
+      "inputSha256": "0c1813df4f0f0eefcc681afb1ead8b9c0655e5613bd2decc528002126acaeead",
+      "outputSha256": "91c692ce3015e3aad2a1c462bb30c75f9bb81674e8891b2de06f90524de598bf",
+      "passed": true,
+      "systemSha256": "4d4366d95bd138aeb2495c294ae0784fd872a0f4876f5e4666c5282cf27b854a"
+    },
+    {
+      "id": "matter-briefing-leaves-requests-to-their-cards",
+      "inputSha256": "5e9bff2625ccacfb70d0a34c651d2dfc277a66f4587b19c03cfb2d5640862621",
+      "outputSha256": "a7adcbfd890011aac93ebffb39fb358a7af988194ba624dad209f904f40d2a95",
+      "passed": true,
+      "systemSha256": "4d4366d95bd138aeb2495c294ae0784fd872a0f4876f5e4666c5282cf27b854a"
+    },
+    {
+      "id": "matter-briefing-hides-the-machinery",
+      "inputSha256": "22589a66941c7a400d42ec13293aa329aa649c01cbe3c671b8099e3e101839bf",
+      "outputSha256": "6910c02d9be493306035c341c8e16f46dc8033b0b58d3a1e4e7e1b9e5a257df2",
+      "passed": true,
+      "systemSha256": "4d4366d95bd138aeb2495c294ae0784fd872a0f4876f5e4666c5282cf27b854a"
+    },
+    {
+      "id": "matter-briefing-draws-stays-that-overlap",
+      "inputSha256": "4f84e994d1865feb25fdf0aa02f2c8b1f6c050eb4c4c4ee0538969ae6d27ad73",
+      "outputSha256": "bb717ce56530be89e233598ccd598502ae15c9c9b6df84c55cfa0906fdc63c8d",
+      "passed": true,
+      "systemSha256": "4d4366d95bd138aeb2495c294ae0784fd872a0f4876f5e4666c5282cf27b854a"
+    }
+  ],
+  "outputs": "prompts/rechecks/matter-briefing.calls.json",
+  "outputsSha256": "3dac8ed7265691001727eb06b19b124f545c04db106a13587995bb2f14ea1ab7",
+  "promptSha256": "02868a198756ae86273a4721a1de9666bdca8131c6a19d836cb74969a06a3087",
+  "realCalls": 7,
+  "routes": ["openrouter:DeepInfra"]
+}

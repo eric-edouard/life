@@ -44,7 +44,7 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Take over a matter and hand it back
 
-Evidence: [steer-running-turns.ts](../../../apps/server/src/agent-service/wakes/steer-running-turns.ts), [MatterControlBar.swift](../../../apps/ios/Life/Items/MatterControlBar.swift), [hand-back.ts](../../../apps/server/src/agent-service/wakes/hand-back.ts), [arrival-route.ts](../../../apps/server/src/agent-service/wakes/arrival-route.ts)
+Evidence: [steer-running-turns.ts](../../../apps/server/src/agent-service/wakes/steer-running-turns.ts), [MatterFullScreenView.swift](../../../apps/ios/Life/Items/MatterFullScreenView.swift), [hand-back.ts](../../../apps/server/src/agent-service/wakes/hand-back.ts), [arrival-route.ts](../../../apps/server/src/agent-service/wakes/arrival-route.ts)
 
 Related tests: [owner-holds.test.ts](../../../apps/server/src/agent-service/wakes/owner-holds.test.ts), [arrival-route.test.ts](../../../apps/server/src/agent-service/wakes/arrival-route.test.ts)
 

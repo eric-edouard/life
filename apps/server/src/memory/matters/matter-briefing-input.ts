@@ -1,11 +1,7 @@
-import { join } from "node:path";
-
-import { VISUALS_STATE_DIR } from "../../core/paths";
 import type { MatterNow, RawRef } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { readTurnClip } from "../../voice-server/voice-server-speakers";
 import { parseTurnRef } from "../../voice-server/voice-turns";
-import type { VisualBody } from "../../wire/answer-blocks";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isGone } from "../corrections/deletions";
@@ -16,22 +12,16 @@ import {
   isVoiceTurnDeleted,
   voiceDeletionScopeOf,
 } from "../index/voice-deletion-scope";
-import { inputsOf } from "../runs/run";
-import { readVisualFile, writeVisualFile } from "../runs/visual-cache";
 import { readIndex } from "../store/read-index";
 import { isEligibleForMatterReview } from "./matter-events";
 import { isStepHiddenOf } from "./matter-hidden-sources";
 import { matterPeopleOf } from "./matter-steps";
 import type { MatterView } from "./matters";
 
-// Host-local rebuildable cache of Matter visual briefings (`LIFE_STATE_DIR/visuals/matters/<matterId>.json`).
-// Never exported (`KEPT_OUT`), never mutates append-only `memory/`, and invalidates immediately on any source deletion,
-// cut, hidden source, or state change.
+// What a matter's briefing is written from, and which of a matter's records may show at all: nothing he deleted, cut or
+// hid (`.claude/rules/memory.md`). The briefing itself is `memory/pages/matter-briefing-pass.ts`.
 
-export const MATTER_VISUALS_DIR = join(VISUALS_STATE_DIR, "matters");
-export const MATTER_VISUAL_PROMPT = "matter-visual.v2";
-
-export type MatterVisualView = Pick<
+export type MatterBriefingView = Pick<
   MatterView,
   | "goal"
   | "id"
@@ -46,7 +36,7 @@ export type MatterVisualView = Pick<
   | "with"
 >;
 
-export type MatterVisualStored = Pick<
+export type MatterBriefingStored = Pick<
   MatterNow,
   | "body"
   | "bodySuppressed"
@@ -103,7 +93,7 @@ function hiddenFilterOf(hidden: readonly string[]) {
 }
 
 /** Canonical `person:<id>` refs involved in a Matter (via `matterPeopleOf`), excluding deleted person refs. */
-function visiblePeopleRefsOf(view: MatterVisualView, d: Deletions): string[] {
+function visiblePeopleRefsOf(view: MatterBriefingView, d: Deletions): string[] {
   return matterPeopleOf(view)
     .filter((id) => Boolean(id) && !id.startsWith("unknown:"))
     .map((id) => (id.startsWith("person:") ? id : `person:${id}`))
@@ -159,7 +149,7 @@ export function matterRefFilterOf(
  * unit/episode deletion scope whose conversation match cannot be verified synchronously.
  */
 export function visibleRawSourcesSyncOf(
-  stored: MatterVisualStored | null | undefined,
+  stored: MatterBriefingStored | null | undefined,
   d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ): RawRef[] {
@@ -242,9 +232,9 @@ export async function filterVisibleMatterStepsOf<
   return out;
 }
 
-/** Visible undeleted, unhidden, uncut sources formatted for Matter visual generation and cache hashing. */
+/** Visible undeleted, unhidden, uncut sources as a briefing is told them. */
 function visibleSourcesOf(
-  stored: MatterVisualStored | null | undefined,
+  stored: MatterBriefingStored | null | undefined,
   d: Deletions,
   hidden: readonly string[] = hiddenSourcesNow()
 ) {
@@ -265,7 +255,7 @@ function visibleSourcesOf(
  * and attaches optional `audio` for up to `maxAudioClips` newest visible voice-turn sources.
  */
 export async function resolveVisibleMatterSourcesOf(
-  stored: MatterVisualStored | null | undefined,
+  stored: MatterBriefingStored | null | undefined,
   {
     d = deletionsNow(),
     hidden = hiddenSourcesNow(),
@@ -363,7 +353,7 @@ export async function resolveVisibleMatterSourcesOf(
 
 /** Visible undeleted, unhidden, uncut steps of a MatterView (applying the same voice-deletion guard as sources). */
 function visibleStepsOf(
-  view: MatterVisualView,
+  view: MatterBriefingView,
   d: Deletions,
   hidden: readonly string[] = hiddenSourcesNow()
 ) {
@@ -391,10 +381,10 @@ function visibleStepsOf(
     }));
 }
 
-/** Bare refs already present on the visible Matter that may appear in `visual.refs`. */
+/** Bare refs already present on the visible Matter that may be linked from its drawing. */
 export function allowedMatterRefsOf(
-  stored: MatterVisualStored | null | undefined,
-  view: MatterVisualView,
+  stored: MatterBriefingStored | null | undefined,
+  view: MatterBriefingView,
   d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ): string[] {
@@ -420,14 +410,10 @@ export function allowedMatterRefsOf(
   return [...refs];
 }
 
-/**
- * One canonical visible input for a Matter's visual briefing.
- * Excludes `told` (conversation stays native) and filters hidden/deleted/cut sources so deleted or hidden prose
- * can never enter the prompt or survive in cache.
- */
-export function matterVisualInputOf(
-  stored: MatterVisualStored | null | undefined,
-  view: MatterVisualView,
+/** All a briefing is told of the matter itself, its deleted, cut and hidden records left out; his words to its worker (`told`) stay on the page. */
+export function matterToldOf(
+  stored: MatterBriefingStored | null | undefined,
+  view: MatterBriefingView,
   d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ) {
@@ -468,19 +454,10 @@ export function matterVisualInputOf(
   };
 }
 
-/** Stable fingerprint of prompt + canonical visible Matter state. */
-export const matterVisualInputHashOf = (
-  stored: MatterVisualStored | null | undefined,
-  view: MatterVisualView,
-  d: Deletions = deletionsNow(),
-  hidden: readonly string[] = hiddenSourcesNow()
-) =>
-  inputsOf(MATTER_VISUAL_PROMPT, matterVisualInputOf(stored, view, d, hidden));
-
-/** Whether a Matter is eligible for visual generation (open, not suppressed, non-trivial). */
-export function isMatterVisualEligible(
-  stored: MatterVisualStored | null | undefined,
-  view: MatterVisualView,
+/** Whether a matter gets a briefing: open, its notes not suppressed, and more to it than its one step. */
+export function isMatterBriefed(
+  stored: MatterBriefingStored | null | undefined,
+  view: MatterBriefingView,
   d: Deletions = deletionsNow(),
   hidden: readonly string[] = hiddenSourcesNow()
 ): boolean {
@@ -502,70 +479,4 @@ export function isMatterVisualEligible(
     visibleSteps.length >= 2 ||
     visibleSources.length >= 2
   );
-}
-
-/** Verifies a generated or cached visual is still eligible, matches `inputHash`, and cites only currently visible refs. */
-export function canPublishMatterVisual(
-  stored: MatterVisualStored | null | undefined,
-  view: MatterVisualView,
-  inputHash: string,
-  visual: VisualBody | null,
-  d: Deletions = deletionsNow(),
-  hidden: readonly string[] = hiddenSourcesNow()
-): boolean {
-  if (!isMatterVisualEligible(stored, view, d, hidden)) {
-    return false;
-  }
-  if (matterVisualInputHashOf(stored, view, d, hidden) !== inputHash) {
-    return false;
-  }
-  if (visual?.refs && visual.refs.length > 0) {
-    const allowed = new Set(allowedMatterRefsOf(stored, view, d, hidden));
-    for (const raw of visual.refs) {
-      const bare = raw.startsWith("life:") ? raw.slice(5) : raw;
-      if (isGone(bare, d) || isCut(bare, d) || !allowed.has(bare)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-/** Reads the cached visual entry if present, eligible, and fresh for current visible state, deletions, and hidden sources. */
-export function readCachedMatterVisualEntry(
-  stored: MatterVisualStored | null | undefined,
-  view: MatterVisualView,
-  d: Deletions = deletionsNow(),
-  dir = MATTER_VISUALS_DIR,
-  hidden: readonly string[] = hiddenSourcesNow()
-): { visual: VisualBody | null } | undefined {
-  if (!isMatterVisualEligible(stored, view, d, hidden)) {
-    return undefined;
-  }
-  const kept = readVisualFile(dir, view.id);
-  return kept &&
-    canPublishMatterVisual(stored, view, kept.inputHash, kept.visual, d, hidden)
-    ? { visual: kept.visual }
-    : undefined;
-}
-
-/** Reads the validated cached `VisualBody` for a Matter, or `null` if none/stale/ineligible/suppressed. */
-export const readCachedMatterVisual = (
-  stored: MatterVisualStored | null | undefined,
-  view: MatterVisualView,
-  d: Deletions = deletionsNow(),
-  dir = MATTER_VISUALS_DIR,
-  hidden: readonly string[] = hiddenSourcesNow()
-): VisualBody | null =>
-  readCachedMatterVisualEntry(stored, view, d, dir, hidden)?.visual ?? null;
-
-/** Atomically writes a cached Matter visual (`visual` or explicit `null` when plain text won). */
-export function writeCachedMatterVisual(
-  id: string,
-  inputHash: string,
-  visual: VisualBody | null,
-  now: Date,
-  dir = MATTER_VISUALS_DIR
-): void {
-  writeVisualFile(dir, id, { inputHash, now, visual });
 }

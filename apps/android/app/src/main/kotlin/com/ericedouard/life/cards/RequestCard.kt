@@ -122,6 +122,10 @@ fun RequestCard(
     draftEdits: DraftEditStore? = null,
     onCommitEdit: (() -> Unit)? = null,
     dictationHost: DictationHost? = null,
+    showHeader: Boolean = true,
+    framed: Boolean = true,
+    showDeadlineLine: Boolean = true,
+    showOwnWordsField: Boolean = true,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -157,14 +161,18 @@ fun RequestCard(
     var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var reviewReloadAttempt by remember(ask.ref) { mutableStateOf(0) }
     val activeLoadedReviewIDs: Set<String>? = if (card?.reviewFiles.isNullOrEmpty()) emptySet() else loadedReviewFileIDs
+    val containerModifier = if (framed) {
+        Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(Brand.block)).padding(16.dp)
+    } else {
+        Modifier.fillMaxWidth()
+    }
     Column(
-        Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(Brand.block)).padding(16.dp),
+        containerModifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
-        card?.matterLine()?.let { BasicText(it, style = small(brand.muted)) }
+        if (showHeader) BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
         ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
-        card?.deadlineLine(clock)?.let { Line(CardLine(it)) }
+        if (showDeadlineLine) card?.deadlineLine(clock)?.let { Line(CardLine(it)) }
         card?.cardWords?.forEach { word ->
             when (word) {
                 is CardWord.Sentence -> MarkdownWords(word.words)
@@ -553,7 +561,7 @@ fun RequestCard(
             }
         }
         // Own words: never offered on a sign-in card (`card.takesOwnWords` enforces `!isSignIn`).
-        if (card.takesOwnWords) {
+        if (showOwnWordsField && card.takesOwnWords) {
             val isRunning = state?.isRunning == true
             val canSendWords = !isRunning && ownWords.trim().isNotEmpty()
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
