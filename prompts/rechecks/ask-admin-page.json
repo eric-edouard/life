@@ -1,5 +1,5 @@
 {
-  "codeSha256": "c91b8d34d6685e0eab40fc23619b2c5ba47b57819e4024bf8023ba1f029dd9de",
+  "codeSha256": "552a1d7e23db7bc5d4c3d6dd7f2ef4366317175450a33e981c77a09da91d6299",
   "engine": "openrouter",
   "file": "ask-admin-page.v1.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-admin-page.calls.json",
-  "outputsSha256": "fb88c9a9c15101828cb77d7d8775795f9a707dd6013e2be8dc2ffc13bcbade49",
+  "outputsSha256": "295bddcf2bf37321b45b8657f766a4c0a0acad8bb2be47826e1c83d14b8a4fbe",
   "promptSha256": "fb8c74145f5d58dedf7e94d91c30daa50790427d24a6f3caf81a61a170575b8a",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]
