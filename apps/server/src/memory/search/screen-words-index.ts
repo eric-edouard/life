@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { digest } from "../../core/hash";
@@ -236,7 +236,17 @@ export function searchScreenWordsIndex(
     return undefined;
   }
 
-  const db = openIndex(options.path ?? SCREEN_WORDS_SEARCH);
+  const indexPath = options.path ?? SCREEN_WORDS_SEARCH;
+  let first: IndexedScreenRow | undefined;
+  options.readRows({ afterId: 0 }, (row) => {
+    first = row;
+    return "stop";
+  });
+  if (!first && !existsSync(indexPath)) {
+    return [];
+  }
+
+  const db = openIndex(indexPath);
   try {
     const hasRows = syncIndex(db, options);
     if (!hasRows) {
