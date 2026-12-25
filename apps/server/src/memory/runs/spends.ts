@@ -10,6 +10,15 @@ import type { VoiceSpending } from "../../voice-server/voice-server-spending";
 // agent's models; `web_search` stays readable only in the spending days written before turns stopped carrying it), Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
 // `meteredUsageCost`, dollars a provider charges (the local models at $0); `estimatedListPriceCost`, his plans' tokens priced at list.
 
+const SPEND_PROVIDERS = [
+  "elevenlabs",
+  "describer",
+  "apple",
+  "speech",
+  "web_search",
+] as const;
+type BuiltinSpendProvider = (typeof SPEND_PROVIDERS)[number];
+
 /** A spend's provider: an `Engine`, `"unknown"`, or a local/cloud resource (`"elevenlabs"`, `"describer"`, `"apple"`, `"speech"`, `"web_search"`). */
 export type SpendProvider = Engine;
 export type Basis = "meteredUsageCost" | "estimatedListPriceCost";
@@ -41,7 +50,7 @@ export interface Spend extends SpendAttribution {
   usd?: number;
 }
 
-const LOCAL: Record<string, SpendProvider> = {
+const LOCAL: Record<string, BuiltinSpendProvider> = {
   describer: "describer",
   foundation: "apple",
 };
@@ -66,7 +75,7 @@ export function spendsOfLine(
 ): Spend[] {
   if (e.kind === "model.local") {
     const provider = LOCAL[String(e.model)];
-    return provider !== undefined && provider !== ""
+    return provider !== undefined
       ? [
           {
             at: e.at,
