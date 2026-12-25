@@ -202,6 +202,9 @@ describe("peer-inbox & peer-tools", () => {
         agent: peerAgentRow.id,
         can: agentToolCapabilitiesOf(peerAgentRow),
         isPhone: false,
+        reader: "agent" as const,
+        report: () => undefined,
+        server: { name: "agent_service" },
       };
       const peerCaller = agentToolCallerOf(
         svc,
