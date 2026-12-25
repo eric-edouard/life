@@ -141,17 +141,23 @@ import java.io.File
  * feature, each in its feature's package, all over one file, so a write across two parts is still one write.
  */
 class Store(private val context: Context) {
+    private val onReset = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    private fun registerReset(block: () -> Unit) {
+        onReset += block
+    }
+    private fun <T> T.resetWith(block: T.() -> Unit): T = apply { registerReset { block() } }
+
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
     /** Eagerly constructed before `PairingStore` so `knownAlarmIds` is seeded before `OF_PAIRING` can wipe `prefs`. */
     val reminderRingerStore = ReminderRingerStore(prefs)
 
-    val wording = NotificationWordingStore(prefs)
+    val wording = NotificationWordingStore(prefs).resetWith { clear() }
     /** Already-cached face bitmap lookup supplied by `App` while running (C165); never blocks. */
     @Volatile var faceBitmap: ((Party) -> Bitmap?)? = null
-    val standIns = SystemStandIns(context, wording) { pairing.load() }
-    private val cardNotices = SystemCardNotices(context, standIns, wording, faceBitmap = { faceBitmap?.invoke(it) }) { pairing.load() }
-    private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }
-    private val computerNotice = SystemComputerNotice(context)
+    val standIns = SystemStandIns(context, wording) { pairing.load() }.resetWith { clear() }
+    private val cardNotices = SystemCardNotices(context, standIns, wording, faceBitmap = { faceBitmap?.invoke(it) }) { pairing.load() }.resetWith { clear() }
+    private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }.resetWith { clear() }
+    private val computerNotice = SystemComputerNotice(context).resetWith { clear() }
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
     private val _voicePairingId = MutableStateFlow<String?>(null)
     /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
@@ -180,21 +186,24 @@ class Store(private val context: Context) {
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
-    val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }
-    val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
+    val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }.resetWith {
+        clear()
+        HomeWidget.refresh(context)
+    }
+    val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }.resetWith { dropOthers() }
     val dismissedAppearances = com.ericedouard.life.thread.DismissedAppearancesStore(File(context.filesDir, "dismissed-appearances")) {
         pairing.load()?.let { com.ericedouard.life.thread.DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId) }
-    }
+    }.resetWith { clear() }
     val files = PhoneFiles(
         File(context.filesDir, "tray"), File(context.cacheDir, "files"), isUnread = { Half.Life in pairing.status.value.unread },
-    ) { pairing.load()?.pairingId }
+    ) { pairing.load()?.pairingId }.resetWith { dropOthers() }
     val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
     val cardsTold = CardsTold(prefs, pairing, cardNotices)
-    val replyStore = ReplyStore(prefs)
+    val replyStore = ReplyStore(prefs).resetWith { clear() }
     /** Words he typed on a notification, until the app sends them (`App.replied`). */
-    val reply = MutableStateFlow<Reply?>(replyStore.load())
-    val settings = SettingsStore(prefs)
+    val reply = MutableStateFlow<Reply?>(replyStore.load()).resetWith { value = null }
+    val settings = SettingsStore(prefs).resetWith { forgetReminders() }
 
     /** Work that outlives a screen: a turned one never loses his change. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -297,25 +306,8 @@ class Store(private val context: Context) {
 
     /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
     private fun left() {
-        standIns.clear()
-        notices.clear()
-        cardNotices.clear()
-        wording.clear()
-        replyStore.clear()
-        reply.value = null
-        scope.launch { reminderRinger.forget() }
-        signIns.forget()
-        adminRuns.forget()
-        unlockStore.paired(pairedMacLink())
-        computerNotice.clear()
-        reads.dropOthers()
-        files.dropOthers()
-        dismissedAppearances.clear()
+        onReset.forEach { it() }
         com.ericedouard.life.messaging.clearCopiedPhotos(context.cacheDir)
-        homeGlance.clear()
-        HomeWidget.refresh(context)
-        settings.forgetReminders()
-        playbackOrNull?.forget()
         dictationRecovery.clearAll()
         scope.launch { resetComposerUpload() }
         clearClipCache()
@@ -388,7 +380,7 @@ class Store(private val context: Context) {
     }
 
     /** Voices answered during this session ("Named just now"), cleared automatically on re-pairing or sign-out. */
-    val namedVoices = NamedVoices()
+    val namedVoices = NamedVoices().resetWith { clear() }
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
@@ -446,7 +438,10 @@ class Store(private val context: Context) {
             scope = scope,
             speeds = PrefsSpeedPreference(prefs),
             quietOutbox = quietOutbox,
-        ).also { playbackOrNull = it }
+        ).also {
+            playbackOrNull = it
+            registerReset { it.forget() }
+        }
     }
 
     internal fun voicePairingId(voice: com.ericedouard.life.Pairing): String = voicePairingKey(voice)
@@ -527,7 +522,10 @@ class Store(private val context: Context) {
     }
 
     /** His sign-ins on cards, in memory alone. */
-    val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) } }
+    val signIns by lazy {
+        SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) }
+            .also { registerReset { it.forget() } }
+    }
 
     /** Shared computer password store behind `BIOMETRIC_STRONG`, keyed by Mac link ID (C5 Admin & C3 Unlock). */
     val macPassword by lazy {
@@ -567,6 +565,8 @@ class Store(private val context: Context) {
 
     // After `pushToken`, `ownerPrompt`, `macPassword` and `unlockStore`: it runs at once.
     init {
+        registerReset { scope.launch { reminderRinger.forget() } }
+        registerReset { unlockStore.paired(pairedMacLink()) }
         syncVoicePairingId()
         if (Half.Life !in pairing.status.value.unread) unlockStore.paired(pairedMacLink())
         scope.launch {
@@ -587,7 +587,7 @@ class Store(private val context: Context) {
             passwords = macPassword,
             stayAwake = { SignInWorker.start(context) },
             onRefused = { unlockStore.adminRefused() },
-        )
+        ).also { registerReset { it.forget() } }
     }
 
     /** Process-wide dead proxy coordinator for sealed visuals & previews, with C2 site sign-in handoff hook. */
