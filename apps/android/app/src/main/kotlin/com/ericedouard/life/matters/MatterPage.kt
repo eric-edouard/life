@@ -59,6 +59,7 @@ import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenInLifeToggleRow
+import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -216,6 +217,13 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         }
         if (matter.unknowns.isNotEmpty()) Section("Open questions") { matter.unknowns.forEach { BasicText("• $it", style = body(brand.muted)) } }
     }
+    HowLifeHandles(
+        app = app,
+        title = "How Life handles this",
+        own = setOf("matter:${matter.id}"),
+        reaching = emptySet(),
+        scope = "matter:${matter.id}",
+    )
 }
 
 @Composable

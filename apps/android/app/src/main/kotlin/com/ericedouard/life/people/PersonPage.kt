@@ -1,11 +1,15 @@
 package com.ericedouard.life.people
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
@@ -18,8 +22,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -30,6 +38,8 @@ import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.blocks.LifeBlock
+import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.thread.AskedFrom
@@ -39,6 +49,7 @@ import com.ericedouard.life.matters.MatterRow
 import com.ericedouard.life.messaging.ChatInfo
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenInLifeToggleRow
+import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -50,6 +61,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.SectionHeading
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 
@@ -61,6 +73,14 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
         val chatModel = remember(chatTarget) { chatTarget?.let(app.chats::page) }
         val chat = chatModel?.chat
         var isChatInfoOpen by rememberSaveable { mutableStateOf(false) }
+        val portraits = remember(ref) { PortraitOpening() }
+        var opensOnText by remember(ref) { mutableStateOf(false) }
+        LaunchedEffect(read?.top == null, read != null) {
+            if (read != null && read.top == null) opensOnText = true
+        }
+        LaunchedEffect(read?.portrait, read != null) {
+            if (read != null) portraits.take(read.portrait)
+        }
         PageFrame(app, "Profile", field = { AskField(app, AskedFrom(open = ref, title = name?.take(500))) }) { padding ->
             ScrollingColumn(padding) {
                 var problem by remember(ref) { mutableStateOf<String?>(null) }
@@ -71,9 +91,6 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                 }
                 if (app.people.hasNoPage(ref)) return@ScrollingColumn Evidence(app, ref)
                 if (name != null) Head(app, read?.party, name)
-                if (chatModel != null && chat != null) {
-                    SettingsRow("Chat settings", chat.networks.joinToString(" · ") { NetworkName.of(it) }.ifEmpty { null }) { isChatInfoOpen = true }
-                }
                 val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
                 if (ref != "person:me" && name != null) {
                     HiddenInLifeToggleRow(
@@ -87,7 +104,16 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                     QuietNote(it)
                     Pill("Try again", primary = false) { attempt++ }
                 }
-                if (read != null) Known(app, read) else if (problem == null) QuietNote("Reading…")
+                if (read != null) {
+                    val top = if (opensOnText) null else read.top
+                    val portrait = portraits.showing(read.portrait)
+                    Known(app, read, top, portrait)
+                } else if (problem == null) {
+                    QuietNote("Reading…")
+                }
+                if (chatModel != null && chat != null) {
+                    SettingsRow("Chat settings", chat.networks.joinToString(" · ") { NetworkName.of(it) }.ifEmpty { null }) { isChatInfoOpen = true }
+                }
             }
         }
         if (isChatInfoOpen && chatModel != null && chat != null) {
@@ -107,30 +133,193 @@ private fun Head(app: App, party: Party?, name: String) {
     }
 }
 
-/** How to reach them, right under who they are; then what waits on him, their matters, Life's reading and their details. */
+/** How to reach them, pending cards, where things stand, lately (private days covered), portrait, matters, details, and instructions. */
 @Composable
-private fun Known(app: App, read: PersonNow) {
+private fun Known(app: App, read: PersonNow, top: PersonNow.Top?, portrait: PersonNow.Portrait?) {
     val brand = Brand.current
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     ReachRow(app, read)
     read.requestsForOwner.mapNotNull { app.thread.page?.card(it.ref) }.forEach { ask ->
         CardRow(ask, app.store.answers, ask.isDiscarded(gone)) { app.pages.open(CardPage(ask.ref)) }
     }
-    if (read.open.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHeading("Active matters")
-            BasicText("Quiet matters aren’t shown.", style = small(brand.muted))
-            read.open.take(MATTERS_SHOWN).forEach { matter ->
-                MatterRow(app, matter.id, matter.name)
-            }
+    if (top != null) {
+        WhereThingsStand(top)
+        if (top.lately.isNotEmpty()) RecentDays(top)
+        if (portrait != null && !portrait.isEmpty) PersonPortraitView(app, portrait, read)
+        ActiveMatters(app, read)
+    } else {
+        ActiveMatters(app, read)
+        if (read.situation.isNotEmpty()) {
+            AnswerParts(app, remember(read.situation) { AnswerPart.of(read.situation.joinToString("\n\n") { it.markdown }) }, say = null)
         }
-    }
-    if (read.situation.isNotEmpty()) {
-        AnswerParts(app, remember(read.situation) { AnswerPart.of(read.situation.joinToString("\n\n") { it.markdown }) }, say = null)
+        if (portrait != null && !portrait.isEmpty) PersonPortraitView(app, portrait, read)
     }
     if (read.details.isNotEmpty()) {
         SelectionContainer {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { read.details.forEach { BasicText(it.text, style = small(brand.muted)) } }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                read.details.forEach { BasicText(it.text, style = small(brand.muted)) }
+            }
+        }
+    }
+    if (read.party.ref != "person:me") {
+        HowLifeHandles(
+            app = app,
+            title = "How Life handles this",
+            own = setOf(read.party.ref),
+            reaching = emptySet(),
+            scope = read.party.ref,
+        )
+    }
+}
+
+@Composable
+private fun ActiveMatters(app: App, read: PersonNow) {
+    if (read.open.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeading("Active matters")
+        BasicText("Quiet matters aren’t shown.", style = small(Brand.current.muted))
+        read.open.take(MATTERS_SHOWN).forEach { matter ->
+            MatterRow(app, matter.id, matter.name)
+        }
+    }
+}
+
+@Composable
+private fun WhereThingsStand(top: PersonNow.Top) {
+    val brand = Brand.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            BasicText(top.headline, Modifier.semantics { heading() }, style = heading(brand.ink))
+            if (top.text.isNotBlank()) BasicText(top.text, style = body(brand.ink))
+        }
+        if (top.rows.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                top.rows.forEach { row ->
+                    Row(
+                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = row.spoken() },
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        BasicText(row.label(), Modifier.width(68.dp), style = small(brand.muted))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            BasicText(row.title, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+                            if (row.text.isNotBlank()) BasicText(row.text, style = small(brand.muted))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Recent days with private days covered until explicitly tapped (keyed by full day record so rewrites re-cover). */
+@Composable
+private fun RecentDays(top: PersonNow.Top) {
+    val brand = Brand.current
+    var uncovered by remember(top.lately) { mutableStateOf(emptySet<PersonNow.Top.RecentDay>()) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BasicText("Lately", Modifier.semantics { heading() }, style = heading(brand.ink))
+        top.lately.forEach { day ->
+            val isCovered = day.isPrivate && day !in uncovered
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(Modifier.width(48.dp)) {
+                    BasicText(day.number(), style = heading(brand.muted))
+                    if (top.spansMonths) BasicText(day.month(), style = small(brand.muted))
+                }
+                Spacer(Modifier.width(12.dp))
+                if (isCovered) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { uncovered = uncovered + day }
+                            .clearAndSetSemantics { contentDescription = day.spoken(isCovered = true) },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        BasicText(PersonNow.Top.RecentDay.COVER, style = small(brand.muted))
+                    }
+                } else {
+                    Column(
+                        Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = day.spoken(isCovered = false) },
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        BasicText(day.title, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+                        if (day.text.isNotBlank()) BasicText(day.text, style = small(brand.muted))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonPortraitView(app: App, portrait: PersonNow.Portrait, person: PersonNow) {
+    val brand = Brand.current
+    var openYears by remember(portrait.shownSince) { mutableStateOf(emptySet<Int>()) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        portrait.picture?.takeIf { it.html.isNotBlank() }?.let { picture ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BasicText(picture.title, Modifier.semantics { heading() }, style = heading(brand.ink))
+                    BasicText(picture.caption, style = small(brand.muted))
+                }
+                SealedVisualBlock(
+                    app = app,
+                    visual = LifeBlock.Visual(
+                        html = picture.html,
+                        fallback = "The picture isn’t showing right now.",
+                        title = picture.title,
+                        refs = emptyList(),
+                    ),
+                )
+            }
+        }
+        portrait.about?.let { about ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText(about.title, Modifier.semantics { heading() }, style = heading(brand.ink))
+                about.lines.forEach { line ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(line.title, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+                        if (line.text.isNotBlank()) BasicText(line.text, style = small(brand.muted))
+                    }
+                }
+                about.quote?.let { quote ->
+                    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BasicText("“${quote.text}”", style = body(brand.ink))
+                        BasicText(quote.source(), style = small(brand.muted))
+                    }
+                }
+            }
+        }
+        if (portrait.years.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BasicText("Your years", Modifier.semantics { heading() }, style = heading(brand.ink))
+                portrait.years.forEach { year ->
+                    val isOpen = year.from in openYears
+                    val days = person.daysInTouch(year)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) {
+                                openYears = if (isOpen) openYears - year.from else openYears + year.from
+                            }
+                            .padding(vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            BasicText(year.label, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+                            if (days != null) BasicText(days, style = small(brand.muted))
+                        }
+                        if (isOpen && year.text.isNotBlank()) {
+                            BasicText(year.text, style = small(brand.muted))
+                        }
+                    }
+                }
+            }
         }
     }
 }
