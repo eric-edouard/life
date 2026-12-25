@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { clock, MIN } from "../../core/clock";
+import { MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { VISUALS_STATE_DIR } from "../../core/paths";
 import { BLOCKS } from "../../wire/answer-blocks";
@@ -208,7 +208,7 @@ export const writeMatterBriefings = ({
     timeoutMs: TIMEOUT_MS,
     write: (id, briefing, { hash, input, readAt }) => {
       const { deadline, requests } = input.told;
-      const today = localDate(clock());
+      const today = dayNow();
       const instants = [deadline, ...requests.map((r) => r.deadline)];
       const days = [
         ...briefing.parts.flatMap((p) => p.date ?? []),

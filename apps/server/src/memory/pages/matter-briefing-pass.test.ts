@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { clock, DAY } from "../../core/clock";
 import * as models from "../../models/llm";
 import * as corrections from "../corrections/corrections";
-import { localDate } from "../time/zone-store";
+import { dayNow } from "../time/zone-store";
 import type { MatterBriefingInput } from "./matter-briefing-pass";
 import {
   checkedBriefing,
@@ -144,7 +144,7 @@ test("a deletion or a hidden source takes all of it once the matter reads otherw
 });
 
 test("a day it names has passed: written again once, not at every pass", async () => {
-  const today = localDate(clock());
+  const today = dayNow();
   ask.mockResolvedValue(said({ parts: [{ ...LIFT, date: today }] }));
   await pass();
   await pass();

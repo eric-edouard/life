@@ -20,11 +20,7 @@ import {
 } from "../../memory/intake/arrival-intake";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
 import { askItemsOf, ICON_PICKS } from "../../memory/ledger/read-ledger";
-import {
-  canOpenRefWith,
-  findRef,
-  readsOnce,
-} from "../../memory/lookups/find-refs";
+import { findRef, readsOnce } from "../../memory/lookups/find-refs";
 import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
 import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
