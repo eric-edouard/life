@@ -1,7 +1,10 @@
 import type { ShapeReport } from "../../core/shape-report";
 import type { SourceName } from "../../core/source-name";
 import type { SourceEvent, SourceFile } from "../../records/source";
-import type { IntegrationTerms } from "../../wire/integration";
+import type {
+  IntegrationAppearance,
+  IntegrationTerms,
+} from "../../wire/integration";
 import type { MessagingReads, SendPath } from "./chat-contract";
 import type {
   ChatOpenFacts,
@@ -223,6 +226,8 @@ export type ZoneSample =
   | { kind: "photos"; at: string; offset: number };
 
 export type Descriptor = {
+  /** Optional visual metadata (accent colour and symbol) sent over the wire on `/status/integrations`. */
+  appearance?: IntegrationAppearance;
   /** The app's root on his phone (`whatsapp://`), where a chat with no exact link lands (glossary "chat open link"). */
   appOpenUrl?: string;
   /** Single implementer (Apple Health): watcher job syncs phone-uploaded measurements and auto-enables on first upload (`host/watcher/watch-jobs.ts`). */

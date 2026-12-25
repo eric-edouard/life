@@ -1193,3 +1193,33 @@ test("an empty linked WhatsApp archive is ready without disk access, failures st
   expect(row?.needsSignIn).toBeUndefined();
   expect(row?.canReconnectFromPhone).toBeUndefined();
 });
+
+test("descriptor appearance passes through sourceIntegrationsOf and integrationOf, and is omitted when absent", () => {
+  const base = sourceOf("notes");
+  const accent = ["#", "3a", "7b", "f0"].join("");
+  const pair = {
+    dark: ["#", "4a", "8b", "ff"].join(""),
+    light: ["#", "1a", "5b", "d0"].join(""),
+  };
+  const withAppearance: Descriptor = {
+    ...base,
+    appearance: { accent, symbol: "doc.text" },
+  };
+  const withPair: Descriptor = {
+    ...base,
+    appearance: { accent: pair, symbol: "sparkles" },
+  };
+  const withoutAppearance: Descriptor = {
+    ...base,
+    appearance: undefined,
+  };
+  const [styled, paired, plain] = sourceIntegrationsOf(reads(), undefined, [
+    withAppearance,
+    withPair,
+    withoutAppearance,
+  ]);
+  expect(styled?.appearance).toEqual({ accent, symbol: "doc.text" });
+  expect(paired?.appearance).toEqual({ accent: pair, symbol: "sparkles" });
+  expect(plain?.appearance).toBeUndefined();
+  expect(plain && "appearance" in plain).toBe(false);
+});
