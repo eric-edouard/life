@@ -64,6 +64,25 @@ struct ThreadView: View {
         })
     }
 
+    private func syncKeyboardScrollInset(_ notice: Notification) {
+        guard let scroll = place.scroll else { return }
+        let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
+        let screen = (notice.object as? UIScreen)?.bounds
+        let overlap: CGFloat = end.height > 1 ? max(0, screen.map { $0.maxY - end.minY } ?? end.height) : 0
+        let extra = max(0, overlap - scroll.safeAreaInsets.bottom)
+        guard abs(scroll.contentInset.bottom - extra) > 0.5 else { return }
+        let wasAtBottom = scrollState.anchorsBottomOnSizeChanges
+        scroll.contentInset.bottom = extra
+        scroll.verticalScrollIndicatorInsets.bottom = extra
+        if wasAtBottom { place.scrollToBottom(animated: false) }
+    }
+
+    private func clearKeyboardScrollInset() {
+        guard let scroll = place.scroll, scroll.contentInset.bottom != 0 else { return }
+        scroll.contentInset.bottom = 0
+        scroll.verticalScrollIndicatorInsets.bottom = 0
+    }
+
     /// What the turns' stack is called, to place a question in it.
     static let stack = "threadStack"
 
@@ -649,6 +668,14 @@ struct ThreadView: View {
         .defaultScrollAnchor(scrollState.anchorsBottomOnSizeChanges ? .bottom : .top, for: .sizeChanges)
         .onChange(of: thread.isWorking) { _, isWorking in
             if !isWorking { thread.drainNextQueuedAskIfIdle() }
+        }
+        // Pure UIKit `contentInset.bottom` on keyboard settle keeps the latest message scrollable above the GPU-lifted
+        // composer without mutating SwiftUI safeAreaInsets or rebuilding `ThreadView` during interactive drag.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) {
+            syncKeyboardScrollInset($0)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            clearKeyboardScrollInset()
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom

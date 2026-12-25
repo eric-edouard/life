@@ -703,6 +703,7 @@ struct RootView: View {
         }
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
         .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
+        .keyboardLiftOffset(hasBottomTabs: page == nil && door.lifePath.isEmpty && !isFocusedWithoutKeyboard)
     }
 
     private func askRef(of page: OutsideThread, fallbackAskPages: [UUID] = []) -> String? {
