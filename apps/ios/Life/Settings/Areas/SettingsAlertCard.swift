@@ -51,7 +51,7 @@ extension SettingsAlert {
         case .accessGone:
             Words(title: "Life can’t read your messages", line: "Your computer took back Full Disk Access.")
         case .backupStopped: Words(title: "Backup stopped", line: "Nothing new is copied.", wayOut: "Go without")
-        case .signedOut(_, let name):
+        case .signedOut(_, let name, _):
             Words(
                 title: "\(name) is signed out", line: "Its messages don’t reach Life.", wayOut: "Stop using \(name)")
         case .pendantFull:
@@ -89,7 +89,7 @@ extension SettingsAlert {
         case .memoryAIStopped: "When Life can’t learn"
         case .accessGone: "When its access is gone"
         case .backupStopped: "When backup stops"
-        case .signedOut(_, let name): "When \(name) is signed out"
+        case .signedOut(_, let name, _): "When \(name) is signed out"
         case .pendantFull: "When it’s full"
         case .stepStopped(_, let name, _): "When \(name) stops working"
         }
@@ -284,7 +284,7 @@ struct SettingsAlertCard: View {
         switch alert {
         case .backupStopped:
             door.confirmNoBackup(isStopped: true) { run { await life.leaveOut(.backup) } }
-        case .signedOut(let source, let name):
+        case .signedOut(let source, let name, _):
             door.confirmStopUsing(name) { run { await life.leaveOut(.source(source, name: name)) } }
         case .leftTyped, .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped:
             break

@@ -34,6 +34,9 @@ public struct SettingsReminders: Hashable, Sendable {
 
     public init() { /* nothing put away */  }
 
+    /// Another computer, or none: what he put away there says nothing of the next.
+    public static func startOver(in defaults: UserDefaults) { defaults.removeObject(forKey: key) }
+
     public mutating func putAway(_ id: String, _ choice: Choice, now: Date, calendar: Calendar = .current) {
         let until: Date? =
             switch choice {

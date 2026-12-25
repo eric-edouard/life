@@ -940,6 +940,7 @@ final class LifeStore {
         hiddenResetEpoch &+= 1
         ClipAudio.clear()
         SettingsRepairs.startOver(in: .standard)
+        SettingsReminders.startOver(in: .standard)
         hostUpdates.reset()
         homeGlance.clear()
         watch?.clear(now: now())

@@ -195,4 +195,9 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable, VersionedRead {
     public let why: String?
     /// What his agents can run on now, from T3's catalog; empty before Life first read it.
     public let choices: [AgentChoice]
+
+    /// Whether something can carry out what he asks of an agent now.
+    public var isServed: Bool {
+        agentServiceState != .off && agentServiceState != .unreadable && helper != .notRunning
+    }
 }

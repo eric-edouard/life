@@ -321,3 +321,45 @@ func aNumberedListUnderALineOfWordsIsAListWhateverItsFirstNumber(newline: String
     #expect(first.text.first?.isBold == true)
     #expect(first.items.flatMap(\.text).compactMap(\.link).count == 1)
 }
+
+/// CommonMark reads `[x]: y` as a link's address and draws nothing.
+@Test func aNameInBracketsAndWhatFollowsItAreNeverLost() throws {
+    #expect(ContextMarkdown.blocks("[Ana]: ok") == [.paragraph([Inline("[Ana]: ok")])])
+    #expect(ContextMarkdown.plainText("[Ana]: ok") == "[Ana]: ok")
+    #expect(
+        ContextMarkdown.blocks("> [Ana]: ok\n\n*Ana, mail*")
+            == [.quote([Inline("[Ana]: ok")], source: [Inline("Ana, mail")])])
+    #expect(
+        ContextMarkdown.blocks("- [Ana]: ok")
+            == [.list([ContextListItem(marker: "•", text: [Inline("[Ana]: ok")], items: [])])])
+    #expect(
+        ContextMarkdown.blocks("[Ana] came.\n\n[Ana]: ok")
+            == [.paragraph([Inline("[Ana] came.")]), .paragraph([Inline("[Ana]: ok")])])
+    let sources = ContextMarkdown.blocks("Sources:\n\n[1]: https://a.test/lease\n[2]: https://a.test/bill")
+    #expect(sources.count == 2)
+    guard case .paragraph(let head) = sources[0], case .paragraph(let body) = sources[1] else {
+        Issue.record("expected two paragraphs, got \(sources)")
+        return
+    }
+    #expect(words(head) == "Sources:")
+    #expect(words(body) == "[1]: https://a.test/lease\n[2]: https://a.test/bill")
+    // One a link opens by has done its work.
+    #expect(
+        ContextMarkdown.blocks("Read [the lease][1]\n\n[1]: https://a.test/lease")
+            == [
+                .paragraph([
+                    Inline("Read "),
+                    Inline("the lease", link: .web(try #require(URL(string: "https://a.test/lease")))),
+                ])
+            ])
+    #expect(ContextMarkdown.blocks("```\n[Ana]: ok\n```") == [.code("[Ana]: ok")])
+}
+
+@Test func aLinkWithNoWordsShowsItsAddress() throws {
+    let url = try #require(URL(string: "https://a.test/x"))
+    for label in ["", " "] {
+        #expect(
+            ContextMarkdown.blocks("[\(label)](https://a.test/x)")
+                == [.paragraph([Inline("https://a.test/x", link: .web(url))])])
+    }
+}

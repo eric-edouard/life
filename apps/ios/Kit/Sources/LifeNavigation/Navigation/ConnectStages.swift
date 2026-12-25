@@ -243,4 +243,28 @@ public enum AppUse {
             }
         return "Last used: \(when)"
     }
+
+    /// Row title inside a connected app's sheet: marks this phone so he can't revoke it by mistake.
+    public static func pairingTitle(_ app: PairedApp, in pairings: [PairedApp], ownClient: String?) -> String {
+        if let ownClient, app.client == ownClient { return "This phone" }
+        if pairings.count == 1 { return "Connected" }
+        let others = pairings.filter { $0.client != ownClient }
+        if others.count == 1 { return "Another pairing" }
+        return "Pairing \((others.firstIndex(where: { $0.id == app.id }) ?? 0) + 1)"
+    }
+
+    /// Confirmation prompt when revoking a pairing.
+    public static func revokePrompt(isThisPhone: Bool) -> (title: String, message: String) {
+        if isThisPhone {
+            (
+                "Revoke this phone?",
+                "This phone loses Life right away. Pair it again from your computer.",
+            )
+        } else {
+            (
+                "Revoke this app?",
+                "It loses access right away. Pairing it again takes a new code on your computer.",
+            )
+        }
+    }
 }

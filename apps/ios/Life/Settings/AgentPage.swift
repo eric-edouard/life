@@ -71,7 +71,10 @@ struct AgentDetail: View {
                 Button(current.isStopped ? "Start again" : GlanceCopy.stop) { startOrStop(current) }
                     .buttonStyle(.pill(.quiet, isBusy: isStopping))
             } else {
-                ReadWait(state: agents[""], missing: "Life no longer has this agent.")
+                ReadWait(
+                    state: agents[""],
+                    missing: agents.value?.isServed == false
+                        ? "Life isn’t running your agents." : "Life no longer has this agent.")
             }
         }
         .disabled(life.isOutOfReach)
