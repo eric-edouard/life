@@ -5,16 +5,22 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { DAY } from "../../core/clock";
+import { readMatterBook } from "../../memory/matters/matters";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { MATTER_BRIEFINGS_DIR } from "../../memory/pages/matter-briefing-pass";
+import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { dayNow } from "../../memory/time/zone-store";
 import * as models from "../../models/llm";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { buildServer } from "../http/mcp";
-import { writeMatterBriefingsNow } from "./matter-briefing-inputs";
+import {
+  matterBriefingInputOf,
+  writeMatterBriefingsNow,
+} from "./matter-briefing-inputs";
 
 // What a matter's page opens with, from the stored matter and its open requests to his phone's read, over a made-up
 // move and a stubbed model.
@@ -125,4 +131,28 @@ test("his read carries the briefing; a request asked since drops its sentence, s
   await write();
   expect(ask).toHaveBeenCalledTimes(2);
   expect((await read()).matterBriefing?.headline).toBeDefined();
+});
+
+test("it is told who each person is to him, not only a ref", async () => {
+  const book = await readMatterBook(await readPeople(), dayNow());
+  const view = book.find((m) => m.id === PIANO);
+  if (!view) {
+    throw new Error("the made-up matter is missing");
+  }
+  const input = matterBriefingInputOf({ ...view, with: ["person:rowan"] }, [], {
+    partyOf: (ref) => ({
+      kind: "person",
+      line: "father; lives in Nice",
+      name: "Rowan Example",
+      picture: { id: "face" },
+      ref,
+    }),
+  });
+  expect(input?.told.people).toEqual([
+    {
+      line: "father; lives in Nice",
+      name: "Rowan Example",
+      ref: "person:rowan",
+    },
+  ]);
 });

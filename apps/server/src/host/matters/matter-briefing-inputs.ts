@@ -18,6 +18,7 @@ import {
   readMatterBriefing,
   writeMatterBriefings,
 } from "../../memory/pages/pages";
+import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { mayAskEngine } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
@@ -29,12 +30,14 @@ import { readOpenRequestsAndKey } from "../open-requests/open-requests";
 /** What `view`'s briefing is written from now; undefined for a matter that gets none (`isMatterBriefed`). */
 export function matterBriefingInputOf(
   view: MatterView,
-  open: readonly RequestForOwner[]
+  open: readonly RequestForOwner[],
+  people: Pick<People, "partyOf">
 ): MatterBriefingInput | undefined {
   const stored = readMatterById(view.id);
   if (!isMatterBriefed(stored, view)) {
     return undefined;
   }
+  const told = matterToldOf(stored, view);
   const requests = requestsOnMatterOf(open, view.id);
   return {
     shownUnder: {
@@ -42,8 +45,13 @@ export function matterBriefingInputOf(
       requestRefs: requests.map((r) => r.ref),
     },
     told: {
-      ...matterToldOf(stored, view),
+      ...told,
       allowedRefs: allowedMatterRefsOf(stored, view).map((r) => `life:${r}`),
+      // Who each is to him: without it the notes' full name is all there is to call his father by.
+      people: told.people.map((ref) => {
+        const { line, name } = people.partyOf(ref);
+        return { line: line ?? null, name, ref };
+      }),
       requests: requests.map((r) => ({
         deadline: r.deadline,
         isDraft: r.draft !== null,
@@ -57,7 +65,7 @@ export function matterBriefingInputOf(
 
 type Book = Promise<Map<string, MatterView>>;
 /** The book read for `key`: read again only once a file it rests on, his day or a hidden source changed. */
-let kept: { book: Book; key: string } | undefined;
+let kept: { book: Book; key: string; people: Promise<People> } | undefined;
 
 async function readBookAndRequests() {
   const { generation, key, requestsForOwner } = await readOpenRequestsAndKey({
@@ -66,16 +74,22 @@ async function readBookAndRequests() {
   const hidden = hiddenSourcesNow();
   const now = JSON.stringify([generation, key, hidden]);
   if (kept?.key !== now) {
+    const people = readPeople();
     const book = (async () => {
-      const all = await readMatterBook(await readPeople(), dayNow());
+      const all = await readMatterBook(await people, dayNow());
       return new Map(visibleMatterBookOf(all, hidden).map((v) => [v.id, v]));
     })();
-    kept = { book, key: now };
+    const entry = { book, key: now, people };
+    kept = entry;
     book.catch(() => {
-      kept = undefined;
+      // Only its own: another read may have kept a newer one meanwhile.
+      if (kept === entry) {
+        kept = undefined;
+      }
     });
   }
-  return { book: await kept.book, open: requestsForOwner };
+  const [book, people] = await Promise.all([kept.book, kept.people]);
+  return { book, open: requestsForOwner, people };
 }
 
 /** Writes the briefing of every matter whose words or requests changed; an unchanged one costs no call. */
@@ -90,7 +104,7 @@ export async function writeMatterBriefingsNow({
     readInput: async (id) => {
       const now = await readBookAndRequests();
       const view = now.book.get(id);
-      return view && matterBriefingInputOf(view, now.open);
+      return view && matterBriefingInputOf(view, now.open, now.people);
     },
     subjects: [...book.keys()],
   });
@@ -99,10 +113,11 @@ export async function writeMatterBriefingsNow({
 /** What his own read of a matter carries beside it: its briefing and drawing, or neither when none may show or it can't be told. */
 export function matterBriefingPartsOf(
   view: MatterView | undefined,
-  open: readonly RequestForOwner[]
+  open: readonly RequestForOwner[],
+  people: Pick<People, "partyOf">
 ) {
   try {
-    const input = view && matterBriefingInputOf(view, open);
+    const input = view && matterBriefingInputOf(view, open, people);
     const briefing = input && readMatterBriefing(view.id, input);
     if (!briefing) {
       return {};
