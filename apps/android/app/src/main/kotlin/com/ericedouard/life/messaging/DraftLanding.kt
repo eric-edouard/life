@@ -1,6 +1,7 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.connector.LifeError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

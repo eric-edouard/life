@@ -469,6 +469,7 @@ class HeyLifeLiveCoordinator(
             } catch (_: Throwable) {
                 null
             }
+            requestEndJob = null
             val current = session.state ?: return@launch
             if (current.id != askId || current.phase != HeyLifeState.Phase.Listening || current.isClosed) {
                 requestEnd.forget()
