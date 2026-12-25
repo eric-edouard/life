@@ -68,7 +68,7 @@ internal fun ChatInfo(app: App, model: ChatPageModel, chat: PageChat, close: () 
                 Modifier.fillMaxWidth().inset.padding(vertical = 12.dp).semantics(mergeDescendants = true) {},
                 Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
             ) {
-                ChatFace(chat.name, chat.picture, chat.partyKind, chat.networks.take(2), pictures)
+                ChatFace(chat.name, chat.picture, chat.partyKind, chat.networks.take(2), pictures, isGroup = chat.isGroup)
                 BasicText(chat.name, style = heading(brand.ink).copy(textAlign = TextAlign.Center))
                 BasicText(chat.subline, style = small(brand.muted).copy(textAlign = TextAlign.Center))
                 val openLinks = remember(chat) { chatOpenLinks(chat) }
