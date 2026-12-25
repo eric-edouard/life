@@ -802,12 +802,7 @@ struct RootView: View {
                 dictationRun: dictationRun
             )
         }
-        .frame(maxWidth: .infinity)
-        .padding(.leading, Metrics.Spacing.l)
-        .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)
-        .padding(.top, Metrics.Spacing.s)
-        // The Duo rail ends one spacing step below the safe area. Keep the usual gap above the keyboard.
-        .padding(.bottom, sideBar != nil && !isKeyboardUp ? -Metrics.Spacing.s : Metrics.Spacing.s)
+        .composerBarInsets(sideBar: sideBar, isKeyboardUp: isKeyboardUp)
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
     }
 
