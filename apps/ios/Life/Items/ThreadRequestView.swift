@@ -107,14 +107,16 @@ struct ThreadRequestVerbPill: View {
     let verb: ThreadRequestPresentation.Verb
     var isPrimary = false
 
+    private static let minWidth: CGFloat = 64
+    private static let minHeight: CGFloat = 32
+
     var body: some View {
         Text(verb.rawValue)
             .font(.lineStrong)
             .foregroundStyle(isPrimary ? Palette.on : Palette.fg)
-            .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 14)
-            .frame(minWidth: 64, minHeight: 32)
+            .frame(minWidth: Self.minWidth, minHeight: Self.minHeight)
             .background(Capsule().fill(isPrimary ? Palette.fg : Palette.tint))
     }
 }

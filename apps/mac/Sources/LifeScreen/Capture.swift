@@ -63,7 +63,7 @@ import ScreenRules
         let old = stream
         stream = nil
         // Already stopped by the system is stopped all the same.
-        try? await old?.stopCapture()
+        do { try await old?.stopCapture() } catch { /* Already stopped by the system. */  }
         // Recheck generation after awaiting stopCapture so a superseded switch never publishes stale metadata.
         guard mine == turn else { return }
         let filter = SCContentFilter(display: shown.display, excludingWindows: [])
@@ -104,7 +104,7 @@ import ScreenRules
             }
         }
         guard mine == turn else {
-            try? await self.stream?.stopCapture()
+            do { try await self.stream?.stopCapture() } catch { /* Superseded capture already stopped. */  }
             self.stream = nil
             return
         }

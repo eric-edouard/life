@@ -49,7 +49,7 @@ struct LifePicture: View {
     private func face(_ name: String, @ViewBuilder picture: () -> some View) -> some View {
         VStack(spacing: Metrics.Spacing.s) {
             picture()
-            Text(name).font(.lineStrong).foregroundStyle(Palette.fg).lineLimit(1).minimumScaleFactor(0.7)
+            Text(name).font(.lineStrong).foregroundStyle(Palette.fg).lineLimit(2).minimumScaleFactor(0.7)
         }
         .frame(width: Metrics.Settings.lifeFace)
     }
