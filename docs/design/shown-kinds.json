@@ -40,6 +40,9 @@
         }
       ]
     },
+    "answer block: links": {
+      "component": "LinkCard"
+    },
     "answer block: pictures": {},
     "answer block: place": {
       "component": "PlaceBlock"

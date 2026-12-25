@@ -1,4 +1,5 @@
 import LifeThreadState
+import LifeUI
 import LifeWire
 import SwiftUI
 
@@ -14,6 +15,12 @@ struct BlockView: View {
         switch block {
         case .contact(let contacts): ContactAnswer(contacts: contacts)
         case .items(let refs): CardList(rows: CardRow.itemsRows(of: refs, ask: cards.ask))
+        case .links(let links):
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ForEach(links) { link in
+                    LinkCard(url: link.url, line: link.line, keyFact: link.keyFact, title: link.title)
+                }
+            }
         case .pictures(let refs): PicturesBlock(refs: refs)
         case .place(let place): PlaceAnswer(place: place)
         case .questions:

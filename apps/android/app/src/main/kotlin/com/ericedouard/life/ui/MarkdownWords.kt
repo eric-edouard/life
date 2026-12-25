@@ -196,9 +196,17 @@ private fun Blocks(blocks: List<MarkdownBlock>, look: WordsLook, opensLinks: Boo
             is MarkdownBlock.Words -> Words(block.words, look, opensLinks, top)
             is MarkdownBlock.Items -> Items(block.items, look, opensLinks, top)
             is MarkdownBlock.Quote -> Quote(block, look, opensLinks, top)
-            is MarkdownBlock.CodeLines -> BasicText(
-                block.code, top.fillMaxWidth().background(Brand.current.card, RoundedCornerShape(Brand.control)).padding(12.dp), style = look.code,
-            )
+            is MarkdownBlock.CodeLines -> Column(
+                top.fillMaxWidth().background(Brand.current.card, RoundedCornerShape(Brand.control)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BasicText(block.code, style = look.code)
+                if (opensLinks) DisableSelection {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        CopyButton(block.code, "Copy")
+                    }
+                }
+            }
             is MarkdownBlock.Table -> Table(block, look, opensLinks, top)
             MarkdownBlock.Space -> {}
         }

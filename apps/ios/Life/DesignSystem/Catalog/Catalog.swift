@@ -425,6 +425,18 @@ struct CatalogView: View {
                     ),
                 ])
             },
+            Sample("LinksBlock", model: .links) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    if let pr = URL(string: "https://github.com/example/repo/pull/42") {
+                        LinkCard(url: pr, line: "Review summary and deployment notes", title: "Release check")
+                            .allowsHitTesting(false)
+                    }
+                    if let report = URL(string: "https://example.test/report") {
+                        LinkCard(url: report, line: "Published report and summary", title: "Weekly audit")
+                            .allowsHitTesting(false)
+                    }
+                }
+            },
             Sample("PlaceBlock", route: ("asks", 8), model: .place) {
                 // Through an answer's maps chips: every maps app, as the gallery counts them, then this phone's.
                 let place = LifeBlock.Place(address: "12 Rue Neuve, Lille", name: "Café Lune")
