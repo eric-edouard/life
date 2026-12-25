@@ -3,7 +3,7 @@ import { spyOn, test } from "bun:test";
 
 import { z } from "zod";
 
-import type { AskOnceOptions } from "../models/model-call";
+import type { AskOnceOptions } from "../models/contract/model-call";
 
 // The process `assistant-import.test.ts` kills: it imports the export named in its environment, judges one call, then
 // hangs in the second as a slow model would. Run as `bun test ./<this file>` so it can stand in for the model.

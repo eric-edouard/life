@@ -23,8 +23,8 @@ import type {
   Provider,
   Quota,
   Tier,
-} from "./model-call";
-import { extractJson, failureOf } from "./model-call";
+} from "./contract/model-call";
+import { extractJson, failureOf } from "./contract/model-call";
 import { promptNameOf, promptText } from "./prompt-parts";
 import {
   allmodels,

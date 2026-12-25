@@ -62,6 +62,7 @@ const SOURCE_DOORS: Record<string, string> = {
   github: "github",
   health: "apple-health",
   imessage: "imessage-source",
+  instagram: "instagram-export-copy",
   mail: "mail-sources",
   notes: "notes",
   phone: "phone",

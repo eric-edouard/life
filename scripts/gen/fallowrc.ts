@@ -256,7 +256,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
       "apps/voice-server/**/*.test.ts packages/voice-db/**/*.test.ts apps/voice-server/**/fixtures/** apps/voice-server/src/test-support/**"
     ),
     words(
-      "core-pure core-clock core-io push-relay voice-server voice-backup voice-cut voice-db voice-entry voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-wiring voice-workers"
+      "core-pure core-clock core-io push-relay voice-server voice-backup voice-cut voice-db voice-entry voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-wake voice-wiring voice-workers"
     ),
   ],
   [
@@ -283,7 +283,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
     "voice-wiring",
     words("apps/voice-server/src/services.ts"),
     words(
-      "push-relay voice-backup voice-db voice-intelligence voice-mac voice-naming voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-workers"
+      "push-relay voice-backup voice-db voice-intelligence voice-mac voice-naming voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-wake voice-workers"
     ),
   ],
   [
@@ -361,17 +361,24 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
     ),
   ],
   [
+    "voice-wake",
+    words("apps/voice-server/src/wake/**"),
+    words(
+      "core-clock core-io voice-db voice-shared voice-store voice-transcribe"
+    ),
+  ],
+  [
     "voice-reads",
     words("apps/voice-server/src/reads/**"),
     words(
-      "core-pure core-clock core-io voice-backup voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-shared voice-speakers voice-store voice-transcribe"
+      "core-pure core-clock core-io voice-backup voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-shared voice-speakers voice-store voice-transcribe voice-wake"
     ),
   ],
   [
     "voice-routes",
     words("apps/voice-server/src/routes/**"),
     words(
-      "core-pure core-clock core-io push-relay voice-backup voice-cut voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-voices voice-wiring"
+      "core-pure core-clock core-io push-relay voice-backup voice-cut voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-voices voice-wake voice-wiring"
     ),
   ],
   ["voice-voices", words("apps/voice-server/src/voices/**"), words("")],

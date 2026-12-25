@@ -26,7 +26,7 @@ import {
   EXCHANGE_COUNTS,
   MENTIONS,
 } from "../memory/store/memory-paths";
-import type { AskOnceOptions } from "../models/model-call";
+import type { AskOnceOptions } from "../models/contract/model-call";
 import { Correction } from "../records/correction";
 import type { SourceEvent } from "../records/source";
 import { periodWorld } from "../test-data/period-world";

@@ -11,7 +11,7 @@ import { FLASH_MODEL } from "../../core/model-selection";
 import { readOpenRouterKey } from "../../core/secret";
 import type { OpenRouterSpeed } from "../../core/settings";
 import { OpenRouterSpeed as OpenRouterSpeedSchema } from "../../core/settings";
-import type { Answer, ModelCall, Tokens } from "../model-call";
+import type { Answer, ModelCall, Tokens } from "../contract/model-call";
 import {
   add,
   extractJson,
@@ -19,7 +19,7 @@ import {
   imageBlock,
   leftMs,
   NONE,
-} from "../model-call";
+} from "../contract/model-call";
 import { readOpenRouterHosts } from "./openrouter-catalog";
 
 /** Placeholder host prefix in a deferred route (`@auto:<speed>`), expanded asynchronously in `askRoutes`. */

@@ -7450,11 +7450,6 @@
       "count": 3
     }
   },
-  "apps/server/src/models/model-call.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "apps/server/src/models/model-stages.test.ts": {
     "no-loop-func": {
       "count": 2

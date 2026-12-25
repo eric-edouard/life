@@ -293,5 +293,37 @@
     "match": "voice-tests->voice-workers",
     "path": ".fallowrc.json",
     "reason": "B-VOICE review fix: root wiring and tests inject worker URLs; stages no longer import worker entry wiring"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-wake",
+    "path": ".fallowrc.json",
+    "reason": "zoning previously unzoned apps/voice-server/src/wake/** as voice-wake; keep until main baseline records the zone"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-wiring->voice-wake",
+    "path": ".fallowrc.json",
+    "reason": "zoning previously unzoned apps/voice-server/src/wake/** as voice-wake; keep until main baseline records the zone"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-reads->voice-wake",
+    "path": ".fallowrc.json",
+    "reason": "zoning previously unzoned apps/voice-server/src/wake/** as voice-wake; keep until main baseline records the zone"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-routes->voice-wake",
+    "path": ".fallowrc.json",
+    "reason": "zoning previously unzoned apps/voice-server/src/wake/** as voice-wake; keep until main baseline records the zone"
   }
 ]
