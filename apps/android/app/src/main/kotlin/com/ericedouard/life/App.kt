@@ -116,6 +116,7 @@ import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
 import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
+import com.ericedouard.life.watch.WatchSnapshotBuilder
 import com.ericedouard.life.voice.OwnerVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -522,6 +523,7 @@ class App(application: Application) : AndroidViewModel(application) {
                     val current = store.pairing.load()?.takeIf { it.pairingId == originPairingId } ?: return@withContext
                     if (!shouldPublishHomeGlance(hidden.showsHiddenInLife)) return@withContext
                     val nextWork = HomeGlance.workOf(w, System.currentTimeMillis())
+                    store.watchRelay.updateWork(originPairingId, nextWork.readAt, nextWork.doing, hidden.showsHiddenInLife)
                     if (store.homeGlance.update(originPairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(work = nextWork) }) {
                         HomeWidget.refresh(getApplication())
                     }
@@ -650,6 +652,7 @@ class App(application: Application) : AndroidViewModel(application) {
             store.dismissedAppearances.clear()
             store.clipAudio.clear()
             store.homeGlance.clear()
+            store.watchRelay.clear()
             HomeWidget.refresh(getApplication())
         }
     }
@@ -676,6 +679,11 @@ class App(application: Application) : AndroidViewModel(application) {
         val cards = HomeGlance.cardsOf(page, readAt, current.endpoint.origin, current.endpoint.clientId) { ask ->
             HomeGlance.isLocallyHandled(ask, ask.isDiscarded(gone), queuedRefs, answerStates)
         }
+        WatchSnapshotBuilder.cardsOf(page, readAt, hidden.showsHiddenInLife) { ask ->
+            HomeGlance.isLocallyHandled(ask, ask.isDiscarded(gone), queuedRefs, answerStates)
+        }?.let { (at, count, items) ->
+            store.watchRelay.updateCards(pairingId, at, count, items, hidden.showsHiddenInLife)
+        }
         if (store.homeGlance.update(pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(cards = cards) }) {
             HomeWidget.refresh(getApplication())
         }
@@ -691,6 +699,7 @@ class App(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 if (store.pairing.load()?.pairingId != current.pairingId) return@withContext
                 val event = HomeGlance.NextEvent(readAt = asked, event = HomeGlance.eventOf(read.event))
+                store.watchRelay.updateEvent(current.pairingId, asked, WatchSnapshotBuilder.eventOf(event.event), hidden.showsHiddenInLife)
                 if (store.homeGlance.update(current.pairingId, current.endpoint.origin, current.endpoint.clientId) { it.copy(nextEvent = event) }) {
                     HomeWidget.refresh(getApplication())
                 }
@@ -899,6 +908,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             store.reads.clear()
             store.homeGlance.clear()
+            store.watchRelay.clearContent()
             HomeWidget.refresh(getApplication())
             if (clearDetails) store.clearClipCache()
         }

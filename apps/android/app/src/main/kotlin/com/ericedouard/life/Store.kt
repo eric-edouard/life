@@ -109,6 +109,8 @@ import com.ericedouard.life.pendant.attempt
 import com.ericedouard.life.unlock.UnlockStore
 import com.ericedouard.life.unlock.asUnlockTransport
 import com.ericedouard.life.update.HostUpdates
+import com.ericedouard.life.watch.DataLayerWatchTransport
+import com.ericedouard.life.watch.WatchRelay
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
 import com.ericedouard.life.voice.FileQuietRangeOutbox
@@ -174,6 +176,9 @@ class Store(private val context: Context) {
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }
+    val watchRelay: WatchRelay by lazy {
+        WatchRelay(prefs, DataLayerWatchTransport(context), scope, currentPairingId = { pairing.load()?.pairingId })
+    }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val dismissedAppearances = com.ericedouard.life.thread.DismissedAppearancesStore(File(context.filesDir, "dismissed-appearances")) {
         pairing.load()?.let { com.ericedouard.life.thread.DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId) }
@@ -199,6 +204,11 @@ class Store(private val context: Context) {
             combine(pendant.status, pendant.chosen, pendant.syncOn) { status, chosen, isSyncOn ->
                 PendantTileState.of(chosen != null, pendant.kind, status, isSyncOn)
             }.distinctUntilChanged().collect { PendantRecordingTile.requestUpdate(context) }
+        }
+        scope.launch(Dispatchers.Default) {
+            combine(pendant.status, pendant.chosen, pendant.syncOn, settings.phone) { status, chosen, isSyncOn, phone ->
+                WatchRelay.recordingForContext(context, status, chosen != null, isSyncOn, phone)
+            }.distinctUntilChanged().collect { watchRelay.updateRecording(it) }
         }
     }
 
@@ -306,6 +316,7 @@ class Store(private val context: Context) {
         dismissedAppearances.clear()
         com.ericedouard.life.messaging.clearCopiedPhotos(context.cacheDir)
         homeGlance.clear()
+        watchRelay.clear()
         HomeWidget.refresh(context)
         settings.forgetReminders()
         playbackOrNull?.forget()
