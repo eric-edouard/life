@@ -260,27 +260,30 @@ struct ThreadRequestView: View {
             isIndependent && canDismiss && effectiveHeader != .individual ? { dismissAppearance() } : nil
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            switch effectiveHeader {
-            case .individual:
-                FromLifeSeparator(
-                    ref: liveAsk.ref,
-                    at: liveAsk.at,
-                    label: nil,
-                    onDismiss: canDismiss ? { dismissAppearance() } : nil
-                )
-            case .sharedLead(let label):
-                FromLifeSeparator(
-                    ref: liveAsk.ref,
-                    at: liveAsk.at,
-                    label: label,
-                    onDismiss: nil
-                )
-            case .omitted:
-                EmptyView()
+            if liveAsk.isAnswerable {
+                switch effectiveHeader {
+                case .individual:
+                    FromLifeSeparator(
+                        ref: liveAsk.ref,
+                        at: liveAsk.at,
+                        label: nil,
+                        onDismiss: canDismiss ? { dismissAppearance() } : nil
+                    )
+                case .sharedLead(let label):
+                    FromLifeSeparator(
+                        ref: liveAsk.ref,
+                        at: liveAsk.at,
+                        label: label,
+                        onDismiss: nil
+                    )
+                case .omitted:
+                    EmptyView()
+                }
             }
             contentView(perItemDismiss: perItemDismiss)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .motion(Motion.standard, value: liveAsk.state)
         .id(liveAsk.ref)
     }
 
@@ -322,10 +325,12 @@ struct ThreadRequestView: View {
     }
 
     @ViewBuilder private func rowFallback(perItemDismiss: (() -> Void)?) -> some View {
-        if effectiveHeader == .individual, let reason = ThreadRequestPresentation.standaloneReason(for: liveAsk) {
+        if liveAsk.isAnswerable, effectiveHeader == .individual,
+            let reason = ThreadRequestPresentation.standaloneReason(for: liveAsk)
+        {
             MarkdownView(text: reason, isAnswer: true)
         }
-        if let perItemDismiss {
+        if liveAsk.isAnswerable, let perItemDismiss {
             HStack(alignment: .center, spacing: Metrics.Spacing.s) {
                 ItemRow(ask: liveAsk, isSoloOpen: isSoloOpen)
                 ThreadRequestDismissButton(ref: liveAsk.ref, action: perItemDismiss)

@@ -76,7 +76,7 @@ struct ItemRow: View {
     var body: some View {
         let marker = ask.marker(isQueued: cards.isQueued(ask.ref))
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            if isInThread && !isOnTheirMatter && marker == .settled {
+            if isInThread && !isOnTheirMatter && !ask.isAnswerable {
                 settledThreadRow
             } else if isInThread && !isOnTheirMatter && ask.isAnswerable && marker == .bullet {
                 verbThreadRow
@@ -140,9 +140,10 @@ struct ItemRow: View {
     /// Settled request in the thread: calm tick and what happened, with no strikethrough on the title.
     private var settledThreadRow: some View {
         let summary = ThreadRequestPresentation.settledSummary(for: ask)
+        let mark: Glyph.Mark = ask.state == .later || ask.state == .waitingOnSomeone ? .clock : .tick
         return Button(action: openAsk) {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                Glyph(.tick, size: faceSize)
+                Glyph(mark, size: faceSize)
                     .foregroundStyle(ask.closed?.sent != nil ? Palette.ok : Palette.muted)
                     .frame(width: faceSize + 2)
                     .accessibilityHidden(true)

@@ -37,6 +37,8 @@ struct SendKey: View {
     var width: CGFloat?
     /// The app it sends through where he has a choice: its mark on the key, a long press opens the others.
     var network: ComposerNetwork?
+    /// Optional long-press Queue action while the main session is working (default tap steers).
+    var onQueue: (() -> Void)?
 
     var body: some View {
         Group {
@@ -59,6 +61,35 @@ struct SendKey: View {
                         Button("Use \(NetworkName.name(chat.source))") { network.pick(chat) }
                     }
                 }
+            } else if let onQueue {
+                Menu {
+                    Button {
+                        if isLit { press() }
+                    } label: {
+                        Label {
+                            Text("Steer")
+                        } icon: {
+                            Glyph.image(.send)
+                        }
+                    }
+                    Button {
+                        if isLit { onQueue() }
+                    } label: {
+                        Label {
+                            Text("Queue")
+                        } icon: {
+                            Glyph.image(.clock)
+                        }
+                    }
+                } label: {
+                    face.contentShape(.rect)
+                } primaryAction: {
+                    if isLit { press() }
+                }
+                .disabled(!isLit || dictation.isSending)
+                .menuStyle(.button)
+                .menuOrder(.fixed)
+                .accessibilityHint("Tap to steer, hold to queue")
             } else {
                 Button(action: press) { face }.disabled(!isLit || dictation.isSending)
             }
@@ -81,17 +112,9 @@ struct SendKey: View {
             }
         }
         .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-        .background {
-            if isCard {
-                Circle().fill(isOn ? Palette.fg : Palette.fg.opacity(Metrics.Opacity.well))
-            }
-        }
-        // Inline fields keep their own glass disc (the bar's clear glass until lit); the card field already sits
-        // inside Liquid Glass.
-        .modifier(
-            CardOrGlass(
-                isCard: isCard, glass: isOn ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive()
-            )
+        .glassEffect(
+            isOn ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive(),
+            in: .circle
         )
         .scaleEffect(isCard && !isOn ? 0.96 : 1)
         .motion(Motion.standard, value: isOn)

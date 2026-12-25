@@ -444,24 +444,35 @@ public final class ThreadRequests {
         }
     }
 
-    /// Agents' questions and drafts that wait on him: each a row in the thread at its own time until he answers it. With the
-    /// broken setup of `SetupLine`, all the badge counts.
-    /// Resolves to one live revision per chain; drops superseded, withdrawn, queued, answered or discarded cards.
+    /// Agents' questions and drafts in the thread at their own time: open requests wait inline, and once answered/sent
+    /// they collapse in place into persistent receipt rows so the owner never loses track of what happened.
+    /// Resolves to one live revision per chain; drops superseded, withdrawn, broken-setup, and discarded cards.
     public func threadRows(isDiscarded: (RequestForOwner) -> Bool) -> [RequestThreadItem] {
         var seen = Set<String>()
-        return (read.value?.waiting ?? []).compactMap { candidate in
+        let candidates = (read.value?.cards ?? []) + Array(answeredAsks.values)
+        return candidates.compactMap { candidate in
             let liveRef = latestRef(from: candidate.ref)
             guard seen.insert(liveRef).inserted,
                 let live = ask(liveRef),
-                live.isAnswerable,
-                !isWithdrawn(liveRef),
-                let card = live.requestForOwner,
-                card.replacedBy == nil,
-                !card.isBrokenSetup,
-                answeredAsks[live.ref] == nil,
-                !isQueued(live.ref),
-                !isDiscarded(card)
+                !isWithdrawn(liveRef)
             else { return nil }
+            if live.isAnswerable {
+                guard let card = live.requestForOwner,
+                    card.isWaitingOnOwner == true,
+                    card.replacedBy == nil,
+                    !card.isBrokenSetup,
+                    !isQueued(live.ref),
+                    !isDiscarded(card)
+                else { return nil }
+                return live
+            }
+            // Keep acted-on / settled / later / in-progress requests in place as compact collapsed receipt rows.
+            guard live.closed?.withdrawn == nil,
+                live.state == .settled || live.state == .later
+                    || live.state == .underWay || live.state == .waitingOnSomeone
+            else { return nil }
+            let source = live.asked ?? live.requestForOwner
+            guard source?.isBrokenSetup != true, source?.group != .voice else { return nil }
             return live
         }
     }

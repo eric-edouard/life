@@ -173,12 +173,12 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
 
         if lastBoundsSize.width != size.width {
             lastBoundsSize = size
-            let expectedX = offsetX(for: displayed, width: size.width)
-            if !scrollView.isDragging, !scrollView.isDecelerating, transitionAnimator == nil,
-                abs(scrollView.contentOffset.x - expectedX) > 0.5
-            {
-                scrollView.setContentOffset(CGPoint(x: expectedX, y: 0), animated: false)
-            }
+        }
+        // Always ensure the pager rests on a full page boundary when idle (never stuck halfway between Life and
+        // Messaging after a Duo fold/unfold, rotation, or mid-swipe disable).
+        let expectedX = offsetX(for: displayed, width: size.width)
+        if !isMoving, abs(scrollView.contentOffset.x - expectedX) > 0.5 {
+            scrollView.setContentOffset(CGPoint(x: expectedX, y: 0), animated: false)
         }
     }
 
@@ -194,6 +194,20 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
         }
         if scrollView.isScrollEnabled != isSwipeEnabled {
             scrollView.isScrollEnabled = isSwipeEnabled
+            if !isSwipeEnabled {
+                // Disabling swipe mid-drag/transition (e.g. pushing a page or opening the keyboard) must snap to the
+                // active tab immediately instead of freezing halfway between tabs.
+                transitionAnimator?.stopAnimation(true)
+                transitionAnimator = nil
+                let width = view.bounds.width
+                if width > 0 {
+                    let expectedX = offsetX(for: displayed, width: width)
+                    if abs(scrollView.contentOffset.x - expectedX) > 0.5 {
+                        scrollView.setContentOffset(CGPoint(x: expectedX, y: 0), animated: false)
+                    }
+                }
+                flushPendingRootsIfIdle()
+            }
         }
         if displayed != selection {
             animate(to: selection)
@@ -266,6 +280,11 @@ private final class PagerHostController<Life: View, Messaging: View>: UIViewCont
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        syncFromOffset(scrollView)
+        flushPendingRootsIfIdle()
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         syncFromOffset(scrollView)
         flushPendingRootsIfIdle()
     }

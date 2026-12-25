@@ -83,34 +83,47 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
 
     /// One-line plain summary of what happened on a settled request (no strikethrough on the title).
     public static func settledSummary(for ask: RequestThreadItem) -> String? {
-        guard let closed = ask.closed else {
-            return ask.state == .settled ? "Done" : nil
-        }
-        if closed.sent != nil { return "Sent" }
-        if let withdrawn = closed.withdrawn {
-            if let why = withdrawn.why?.trimmingCharacters(in: .whitespacesAndNewlines), !why.isEmpty {
-                return why
+        if let closed = ask.closed {
+            if closed.sent != nil {
+                let recipient =
+                    (ask.asked?.head?.name ?? ask.asked?.draft?.to
+                    ?? ask.requestForOwner?.head?.name ?? ask.requestForOwner?.draft?.to)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if let recipient, !recipient.isEmpty { return "Sent to \(recipient)" }
+                return "Sent"
             }
-            return "No longer needed"
-        }
-        if let ran = closed.ran {
-            switch ran.result {
-            case .done: return "Done"
-            case .failed: return ran.error ?? "Failed"
-            case .nothing, .unknown: return "Finished"
+            if let withdrawn = closed.withdrawn {
+                if let why = withdrawn.why?.trimmingCharacters(in: .whitespacesAndNewlines), !why.isEmpty {
+                    return why
+                }
+                return "No longer needed"
+            }
+            if let ran = closed.ran {
+                switch ran.result {
+                case .done: return "Done"
+                case .failed: return ran.error ?? "Failed"
+                case .nothing, .unknown: return "Finished"
+                }
+            }
+            if let answer = closed.answer {
+                let pickedIDs = Set(answer.options)
+                let options = closed.options ?? ask.asked?.options ?? []
+                let labels = options.filter { pickedIDs.contains($0.id) }.map(\.label)
+                if !labels.isEmpty { return labels.joined(separator: ", ") }
+                if let note = answer.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
+                    return note
+                }
+                return "Answered"
             }
         }
-        if let answer = closed.answer {
-            let pickedIDs = Set(answer.options)
-            let options = closed.options ?? ask.asked?.options ?? []
-            let labels = options.filter { pickedIDs.contains($0.id) }.map(\.label)
-            if !labels.isEmpty { return labels.joined(separator: ", ") }
-            if let note = answer.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
-                return note
-            }
-            return "Answered"
+        switch ask.state {
+        case .settled: return "Done"
+        case .later: return "Later"
+        case .underWay: return "Under way"
+        case .waitingOnSomeone: return "Waiting on reply"
+        case .outdated: return "No longer needed"
+        case .needsYou, .unknown: return nil
         }
-        return ask.state == .settled ? "Done" : nil
     }
 
     /// Standalone inline threshold: short drafts act in place immediately; longer drafts expand in place first.

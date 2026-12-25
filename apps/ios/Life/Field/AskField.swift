@@ -104,6 +104,8 @@ struct AskField: View {
     /// Messages of his that did not go, before the field's own words: one row each above it.
     var givenBack: Binding<[String]> = .constant([])
     let send: (String, MainSessionRequest.Input) -> Void
+    /// Optional long-press Queue handler while the main session is working.
+    var onQueue: ((String, MainSessionRequest.Input) -> Void)? = nil
     let stop: () -> Void
     var cancelDraftEdit: () -> Void = {}
     /// The message or answer his Send replies to or edits (a draft edit takes the bar first).
@@ -199,7 +201,7 @@ struct AskField: View {
                     text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
-                send: send, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
+                send: send, onQueue: onQueue, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
                 sparkle: sparkle, translation: translation, act: act,
                 resetKey: "\(cards.pairing):\(draftKey ?? ""):\(dictationResetToken)",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
@@ -231,10 +233,13 @@ struct AskField: View {
                 dictationRun?.dictation.disarmSend()
             }
             if !old.continuesComposer(into: new) {
-                dictationResetToken += 1
-                if draftEdit == nil { text = "" }
-                attachments.forEach { life.uploads.remove($0.upload) }
-                attachments = []
+                let hadState = draftEdit != nil || !text.isEmpty || !attachments.isEmpty
+                if draftEdit == nil, !text.isEmpty { text = "" }
+                if !attachments.isEmpty {
+                    attachments.forEach { life.uploads.remove($0.upload) }
+                    attachments = []
+                }
+                if hadState { dictationResetToken += 1 }
             }
         }
     }
@@ -324,7 +329,7 @@ struct AskField: View {
         } label: {
             Glyph(.plus, size: 20).foregroundStyle(Palette.fg)
                 .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                .background(Palette.fg.opacity(Metrics.Opacity.well), in: .circle)
+                .glassEffect(Glass.bar.interactive(), in: .circle)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .contentShape(.rect)
         }
