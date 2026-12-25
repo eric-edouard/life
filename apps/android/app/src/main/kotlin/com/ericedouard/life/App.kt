@@ -435,7 +435,14 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api).resetWith { forget() }
-    val people = People(store::api, showsHiddenInLife = { hidden.showsHiddenInLife }, hiddenEpoch = { hidden.epoch }).resetWith { forget() }
+    val people = People(
+        store::api,
+        cache = store.reads,
+        showsHiddenInLife = { hidden.showsHiddenInLife },
+        hiddenEpoch = { hidden.epoch },
+        isPersonHidden = { hiddenInLife?.personRefs?.contains(it) == true },
+        isHiddenKnown = { hiddenInLife != null },
+    ).resetWith { forget(clearDisk = false) }
     val matters = Matters(store::api, viewModelScope).resetWith { forget() }
     val chats = Chats(
         store::api,
@@ -921,7 +928,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     private fun purgeHiddenCaches(clearDetails: Boolean) {
         chats.purgeHiddenCaches(includeLists = true, clearDetails = clearDetails, clearDisk = false)
-        people.forget()
+        people.forget(clearDisk = false)
         store.agents.forgetWork()
         thread.clearRevealedHistory(clearDisk = false)
         lastHomeThreadRead.value = null

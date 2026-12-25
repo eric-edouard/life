@@ -170,7 +170,7 @@
     "wake",
     "watch"
   ],
-  "screen": ["connector", "settings", "shell", "signin", "ui"],
+  "screen": ["connector", "settings", "shell", "signin", "toasts", "ui"],
   "sealedpage": ["blocks", "connector", "shell", "ui"],
   "settings": [
     "answers",

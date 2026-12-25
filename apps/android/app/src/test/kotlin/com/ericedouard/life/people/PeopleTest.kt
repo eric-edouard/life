@@ -1,5 +1,6 @@
 package com.ericedouard.life.people
 
+import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
@@ -71,6 +72,134 @@ class PeopleTest {
             people.read("person:test-ana")
             assertNull(people["person:test-ana"])
             assertFalse(people.hasNoPage("person:test-ana"))
+        }
+    }
+
+    @Test fun decodesReachPageAndToleratesExtraFields() {
+        val decoded = reachPage(
+            """
+            {
+              "reach": [
+                {
+                  "network": "whatsapp",
+                  "label": "WhatsApp",
+                  "accounts": [
+                    { "handle": "+33600000004", "title": "Ana B", "open": { "url": "https://wa.me/33600000004" } }
+                  ]
+                }
+              ],
+              "next": "cursor_1",
+              "extra": true
+            }
+            """.trimIndent(),
+        )!!
+        assertEquals("WhatsApp", decoded.reach.single().label)
+        assertEquals("cursor_1", decoded.next)
+        assertNull(reachPage("No channels known."))
+    }
+
+    @Test fun reachFastPathShortCircuitsAndClearsOnceNowArrives() = FakeLife().use { life ->
+        val store = FakeLife.Memory(life.pair())
+        val client = MCPClient(store)
+        val people = People(api = { store.held?.let { LifeAPI(client, it.pairingId) } })
+        runBlocking {
+            life.answer = {
+                """{"reach":[{"network":"whatsapp","label":"WhatsApp","accounts":[{"handle":"+33600000004","open":{"url":"https://wa.me/33600000004"}}]}]}"""
+            }
+            assertNull(people.readReach("person:test-ana"))
+            assertTrue("\"person:test-ana/reach\"" in life.bodies.last())
+            assertEquals("WhatsApp", people.reach("person:test-ana").single().label)
+
+            life.answer = { fixture("read_people_and_organizations_now") }
+            assertNull(people.read("person:test-ana"))
+            val callsBeforeShortCircuit = life.bodies.size
+            assertNull(people.readReach("person:test-ana"))
+            assertEquals(callsBeforeShortCircuit, life.bodies.size)
+        }
+    }
+
+    @Test fun diskCacheHydratesNonHiddenPeopleSkipsHiddenAndPurgesOnlyPeople() = FakeLife().use { life ->
+        val dir = kotlin.io.path.createTempDirectory("people-cache-test").toFile()
+        try {
+            val store = FakeLife.Memory(life.pair())
+            val pairingId = store.held!!.pairingId
+            val client = MCPClient(store)
+            val cache = ReadCache(dir) { store.held?.pairingId }
+            cache.write(pairingId, "design", """{"ok":true}""")
+
+            var isHidden = false
+            var showsHidden = false
+            val people = People(
+                api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                cache = cache,
+                showsHiddenInLife = { showsHidden },
+                isPersonHidden = { isHidden && it == "person:secret" },
+            )
+            runBlocking {
+                life.answer = { fixture("read_people_and_organizations_now") }
+                assertNull(people.read("person:test-ana"))
+
+                val restarted = People(
+                    api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                    cache = cache,
+                )
+                restarted.seedCached("person:test-ana")
+                assertEquals("Test Ana", restarted["person:test-ana"]?.party?.name)
+
+                // Hidden person is never written to or seeded from disk.
+                isHidden = true
+                assertNull(people.read("person:secret"))
+                assertNull(cache.read(pairingId, People.cacheKey("person:secret")))
+                cache.write(pairingId, People.cacheKey("person:secret"), fixture("read_people_and_organizations_now"))
+                val hiddenRestart = People(
+                    api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                    cache = cache,
+                    isPersonHidden = { it == "person:secret" },
+                )
+                hiddenRestart.seedCached("person:secret")
+                assertNull(hiddenRestart["person:secret"])
+
+                // Revealed mode never writes or seeds from disk.
+                showsHidden = true
+                assertNull(people.read("person:revealed"))
+                assertNull(cache.read(pairingId, People.cacheKey("person:revealed")))
+                val revealedRestart = People(
+                    api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                    cache = cache,
+                    showsHiddenInLife = { true },
+                )
+                revealedRestart.seedCached("person:test-ana")
+                assertNull(revealedRestart["person:test-ana"])
+
+                // Unknown hidden-in-life state fails closed for both writes and reads.
+                showsHidden = false
+                val unknownHidden = People(
+                    api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                    cache = cache,
+                    isHiddenKnown = { false },
+                )
+                assertNull(unknownHidden.read("person:unknown-hidden"))
+                assertNull(cache.read(pairingId, People.cacheKey("person:unknown-hidden")))
+                unknownHidden.seedCached("person:test-ana")
+                assertNull(unknownHidden["person:test-ana"])
+
+                // Canonical party.ref hidden check also blocks persistence even when queried by alias ref.
+                val aliasHidden = People(
+                    api = { store.held?.let { LifeAPI(client, it.pairingId) } },
+                    cache = cache,
+                    isPersonHidden = { it == "person:test-ana" },
+                )
+                assertNull(aliasHidden.read("person:alias-ana"))
+                assertNull(cache.read(pairingId, People.cacheKey("person:alias-ana")))
+
+                // forget() clears people memory + disk entries while keeping unrelated cache files.
+                restarted.forget()
+                assertNull(restarted["person:test-ana"])
+                assertNull(cache.read(pairingId, People.cacheKey("person:test-ana")))
+                assertEquals("""{"ok":true}""", cache.read(pairingId, "design"))
+            }
+        } finally {
+            dir.deleteRecursively()
         }
     }
 }
