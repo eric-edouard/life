@@ -260,9 +260,8 @@ struct AgentsAndAppsTiles: View {
     }
 }
 
-/// People and services: what others see of him, his logins, and who hears of Life itself.
+/// People and services: what others see of him, and who hears of Life itself.
 struct PeopleAndServicesTiles: View {
-    @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
@@ -270,18 +269,12 @@ struct PeopleAndServicesTiles: View {
     var body: some View {
         let networks = networksOn
         let reports = reportsOn
-        let logins = life.savedLogins.list().count + (life.macPassword.isKeptAny ? 1 : 0)
         PlaceTileGrid {
             PlaceTile(
                 title: "Read receipts and typing", words: Self.receipts(networks),
                 zooming: { door.openSettings(.privacy(.receipts), zoom: .from($0)) }
             ) { PlacePicture { Self.ticks(isOn: networks?.isEmpty == false, in: $0) } }
             .accessibilityIdentifier(AID.settingsSection("privacy.receipts"))
-            PlaceTile(
-                title: "Saved logins", words: logins == 0 ? "None" : logins == 1 ? "1 login" : "\(logins) logins",
-                zooming: { door.openSettings(.vault, zoom: .from($0)) }
-            ) { PlacePicture { Self.key(in: $0) } }
-            .accessibilityIdentifier(AID.vault)
             PlaceTile(
                 title: "Usage and diagnostics", words: Self.reports(reports),
                 zooming: { door.openSettings(.privacy(.diagnostics), zoom: .from($0)) }
@@ -333,13 +326,6 @@ struct PeopleAndServicesTiles: View {
         let color: Color = isOn ? Palette.ai : Palette.faint
         context.line([CGPoint(x: 77, y: 68), CGPoint(x: 83, y: 74), CGPoint(x: 93, y: 61)], width: 3, color)
         context.line([CGPoint(x: 92, y: 74), CGPoint(x: 103, y: 61)], width: 3, color)
-    }
-
-    private static func key(in context: GraphicsContext) {
-        let ring = Path(ellipseIn: CGRect(x: 36, y: 27, width: 26, height: 26))
-        context.stroke(ring, with: .color(Palette.fg), style: StrokeStyle(lineWidth: 6))
-        context.line([CGPoint(x: 64, y: 40), CGPoint(x: 104, y: 40), CGPoint(x: 104, y: 52)], width: 6, Palette.fg)
-        context.line([CGPoint(x: 90, y: 40), CGPoint(x: 90, y: 49)], width: 6, Palette.fg)
     }
 
     private static func pulse(isOn: Bool, in context: GraphicsContext) {
