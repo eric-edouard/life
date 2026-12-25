@@ -5,13 +5,15 @@ import { actOnSite, OffSite, readShown } from "./signed-in-page";
 
 const ORIGIN = "https://portal.example.com";
 
+const exprOf = (params: Record<string, unknown>) =>
+  typeof params.expression === "string" ? params.expression : "";
+
 const makePage = (
   handler: (method: string, params: Record<string, unknown>) => unknown
 ): SignedInPage => ({
   isClosed: () => false,
   origin: ORIGIN,
-  send: (method, params) =>
-    Promise.resolve(handler(method, (params ?? {}) as Record<string, unknown>)),
+  send: (method, params) => Promise.resolve(handler(method, params)),
   session: "sess-1",
 });
 
@@ -36,7 +38,7 @@ describe("signed-in-page interactive guards", () => {
     const scripts: string[] = [];
     const page = makePage((method, params) => {
       if (method === "Runtime.evaluate") {
-        const expr = String(params.expression ?? "");
+        const expr = exprOf(params);
         scripts.push(expr);
         return okShown(expr.includes("if (!true)"));
       }
@@ -57,7 +59,7 @@ describe("signed-in-page interactive guards", () => {
     let inserted = false;
     const page = makePage((method, params) => {
       if (method === "Runtime.evaluate") {
-        const expr = String(params.expression ?? "");
+        const expr = exprOf(params);
         if (expr.includes("document.activeElement !== el")) {
           return {
             result: {
@@ -93,7 +95,7 @@ describe("signed-in-page interactive guards", () => {
     let clicked = false;
     const offSitePage = makePage((method, params) => {
       if (method === "Runtime.evaluate") {
-        const expr = String(params.expression ?? "");
+        const expr = exprOf(params);
         if (expr.includes("el.click()")) {
           clicked = true;
           return { result: { value: { ok: true } } };
@@ -152,13 +154,16 @@ describe("signed-in-page interactive guards", () => {
     });
     expect(err).toBeInstanceOf(Error);
     expect(err).not.toBeInstanceOf(OffSite);
-    expect((err as Error).message).toContain("Life refused");
+    if (!(err instanceof Error)) {
+      throw new Error("expected Error");
+    }
+    expect(err.message).toContain("Life refused");
   });
 
   test("actOnSite select refuses non-select or missing option", async () => {
     const page = makePage((method, params) => {
       if (method === "Runtime.evaluate") {
-        const expr = String(params.expression ?? "");
+        const expr = exprOf(params);
         if (expr.includes('el.tagName !== "SELECT"')) {
           return { result: { value: { error: "no matching option on e2" } } };
         }
