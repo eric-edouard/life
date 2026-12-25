@@ -30,6 +30,8 @@ struct SearchPage: View {
     @State private var hintIndex = 0
     @FocusState private var isFocused: Bool
 
+    private static let focusDelay: Duration = .milliseconds(220)
+    private static let hintInterval: Duration = .seconds(2.6)
     private static let emptyHints = [
         "People & organizations",
         "Messages across your apps",
@@ -80,19 +82,9 @@ struct SearchPage: View {
             searchComposer
                 .padding(.top, Metrics.Spacing.l)
         }
-        .task {
-            try? await Task.sleep(for: .milliseconds(220))
-            if isTopLayer { isFocused = true }
-        }
+        .task { await focusAfterZoom() }
         .task(id: words.isEmpty && !reduceMotion) {
-            guard words.isEmpty, !reduceMotion else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2.6))
-                guard !Task.isCancelled else { break }
-                Motion.animate(Motion.standard) {
-                    hintIndex = (hintIndex + 1) % Self.emptyHints.count
-                }
-            }
+            await rotateEmptyHints(isActive: words.isEmpty && !reduceMotion)
         }
         .onChange(of: query) { search() }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
@@ -121,6 +113,7 @@ struct SearchPage: View {
         .padding(.horizontal, Metrics.gutter)
         .contentShape(.rect)
         .onTapGesture { isFocused = false }
+        .accessibilityAddTraits(.isButton)
     }
 
     private var searchComposer: some View {
@@ -153,6 +146,20 @@ struct SearchPage: View {
 
     private func search(isRetry: Bool = false) {
         store.update(query: query, api: life.api, isOutOfReach: life.isOutOfReach, isRetry: isRetry)
+    }
+
+    private func focusAfterZoom() async {
+        do { try await Task.sleep(for: Self.focusDelay) } catch { return }
+        if isTopLayer { isFocused = true }
+    }
+
+    private func rotateEmptyHints(isActive: Bool) async {
+        guard isActive else { return }
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: Self.hintInterval) } catch { return }
+            guard !Task.isCancelled else { break }
+            Motion.animate(Motion.standard) { hintIndex = (hintIndex + 1) % Self.emptyHints.count }
+        }
     }
 
     // MARK: Found
