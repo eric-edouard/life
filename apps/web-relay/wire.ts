@@ -14,18 +14,45 @@ export const AddressLabel = z
   .regex(SHAPE)
   .refine((name) => !name.includes("--"));
 
-export const SignupRequest = z.object({
+export const AppleProof = z
+  .object({
+    attestation: z.string().max(16_384),
+    challenge: z.string().max(64),
+    keyId: z.string().max(64),
+  })
+  .strict();
+export type AppleProof = z.infer<typeof AppleProof>;
+
+export const AndroidProof = z
+  .object({
+    chain: z
+      .array(z.string().max(12_000))
+      .min(2)
+      .max(6)
+      .refine((c) => c.reduce((n, s) => n + s.length, 0) <= 15_360),
+    challenge: z.string().max(64),
+    kind: z.literal("android"),
+  })
+  .strict();
+export type AndroidProof = z.infer<typeof AndroidProof>;
+
+export const Proof = z.union([AppleProof, AndroidProof]);
+export type Proof = z.infer<typeof Proof>;
+
+const SignupBase = z.object({
   accountUri: z.string().max(200),
-  attestation: z.string().max(16_384),
-  challenge: z.string().max(64),
-  keyId: z.string().max(64),
   name: z.string().max(64).optional(),
   op: z.literal("signup"),
 });
+
+export const SignupRequest = z.union([
+  SignupBase.extend(AppleProof.shape).strict(),
+  SignupBase.extend(AndroidProof.shape).strict(),
+]);
 export type SignupRequest = z.infer<typeof SignupRequest>;
 
 /** A Mac's request: anything else is refused before any rule runs. */
-export const MacRequest = z.discriminatedUnion("op", [
+export const MacRequest = z.union([
   z.object({ op: z.literal("challenge") }),
   z.object({ name: z.string().max(64), op: z.literal("check") }),
   SignupRequest,

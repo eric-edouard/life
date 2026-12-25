@@ -149,12 +149,26 @@ export async function proofRequest() {
 const isProofRefusalOf = (error: string): boolean =>
   error.startsWith("challenge") || error.startsWith("attestation");
 
-const isSameProof = (a: Proof | undefined, b: Proof | undefined): boolean =>
-  a !== undefined &&
-  b !== undefined &&
-  a.attestation === b.attestation &&
-  a.challenge === b.challenge &&
-  a.keyId === b.keyId;
+const isSameProof = (a: Proof | undefined, b: Proof | undefined): boolean => {
+  if (a === undefined || b === undefined) {
+    return false;
+  }
+  if ("kind" in a || "kind" in b) {
+    return (
+      "kind" in a &&
+      "kind" in b &&
+      a.kind === b.kind &&
+      a.challenge === b.challenge &&
+      a.chain.length === b.chain.length &&
+      a.chain.every((cert, i) => cert === b.chain[i])
+    );
+  }
+  return (
+    a.attestation === b.attestation &&
+    a.challenge === b.challenge &&
+    a.keyId === b.keyId
+  );
+};
 
 /** The phone's proof, kept, then the sign-up tried immediately with the existing pick or a fresh random name. */
 async function receiveProof(proof: Proof) {
