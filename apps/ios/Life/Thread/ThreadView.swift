@@ -892,7 +892,9 @@ private struct EntryView: View {
     @State private var stepFailure: String?
 
     private var handedItems: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.presentation != nil } }
-    private var hasRunningHanded: Bool { handedItems.contains { $0.presentation == .underWay } }
+    private var hasRunningHanded: Bool {
+        handedItems.contains { $0.presentation == .underWay || $0.waitUntil != nil }
+    }
     private var handedRows: some View {
         ForEach(Array(handedItems.enumerated()), id: \.offset) { offset, work in handedRow(work, offset: offset) }
     }

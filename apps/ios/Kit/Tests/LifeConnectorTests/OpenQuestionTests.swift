@@ -169,11 +169,52 @@ private let screen = MainSessionScreen(tab: "thread")
     #expect(thread.questions(in: thread.entries[0])[0].delivery == .waiting)
     #expect(thread.offeredPromptSuggestion == nil)
 
-    // A failed reply reports `.failed` instead of `.settled`.
+    // A failed reply reports `.failed` instead of `.settled`, and reopening + picking the same option resends it.
     life.asked = { _ in #"{"kind":"error","entry":6,"what":"Couldn't answer"}"# }
     #expect(thread.answerQuestion(1, in: thread.entries[0], with: "Friday", screen: screen))
     try await until { thread.entries.last?.phase == .failed }
     #expect(thread.questions(in: thread.entries[0])[1].delivery == .failed)
+    life.asked = { _ in #"{"kind":"reply","entry":7,"text":"Booked.","refs":[],"acts":[]}"# }
+    thread.reopenQuestion(1, in: thread.entries[0])
+    #expect(thread.answerQuestion(1, in: thread.entries[0], with: "Friday", screen: screen))
+    try await until { thread.entries.last?.phase == .answered }
+    #expect(thread.questions(in: thread.entries[0])[1].delivery == .settled)
+}
+
+@MainActor @Test func steeredQuestionReplyFollowsSharedTurnThroughWorkingAndFailure() async throws {
+    let life = FakeLife()
+    let releaseFirst = AsyncStream.makeStream(of: String.self)
+    life.asked = { progress in
+        let words = life.askedRequests.withLock { $0.last?.words }
+        if words == "Van: Small" {
+            progress(Data(#"{"kind":"thinking","entry":5}"#.utf8))
+            var iterator = releaseFirst.stream.makeAsyncIterator()
+            return await iterator.next() ?? #"{"kind":"reply","entry":5,"text":"Done.","refs":[],"acts":[]}"#
+        }
+        // Steered reply finishes immediately with empty text and points to root entry 5.
+        progress(Data(#"{"kind":"thinking","entry":6,"replyEntry":5}"#.utf8))
+        return #"{"kind":"reply","entry":6,"text":"","refs":[],"acts":[]}"#
+    }
+    let thread = LifeThread(api: life)
+    thread.adopt([try record(4, words: "Move", answer: severalAsked)])
+    thread.setOpenQuestions([4])
+    let asked = thread.entries[0]
+
+    #expect(thread.answerQuestion(0, in: asked, with: "Small", screen: screen))
+    try await until { thread.entries.last?.entry == 5 }
+    let first = try #require(thread.entries.first { $0.entry == 5 })
+
+    // Second answer steers into entry 5: its own reply finishes empty, but delivery stays `.working(first.id)`.
+    #expect(thread.answerQuestion(1, in: asked, with: "Friday", screen: screen))
+    try await until { thread.entries.contains { $0.entry == 6 && $0.phase == .answered && $0.replyEntry == 5 } }
+    #expect(thread.questions(in: asked)[0].delivery == .working(first.id))
+    #expect(thread.questions(in: asked)[1].delivery == .working(first.id))
+
+    // If the shared root turn fails, the steered answer also reflects `.failed` (never falsely `.settled`).
+    releaseFirst.continuation.yield(#"{"kind":"error","entry":5,"what":"Couldn't finish"}"#)
+    try await until { thread.entries.first { $0.entry == 5 }?.phase == .failed }
+    #expect(thread.questions(in: asked)[0].delivery == .failed)
+    #expect(thread.questions(in: asked)[1].delivery == .failed)
 }
 
 @MainActor @Test func aChangedAnswerIsANewReplyToTheSameEntry() async throws {

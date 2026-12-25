@@ -312,7 +312,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
             case let (check?, reason?): return "\(check) · \(reason)"
             case let (check?, nil): return check
             case let (nil, reason?): return reason
-            case (nil, nil): return waitReason?.wordsOrNil != nil || waitUntil != nil ? "Waiting" : nil
+            case (nil, nil): return waitReason?.wordsOrNil != nil || (now == nil && waitUntil != nil) ? "Waiting" : nil
             }
         }
 

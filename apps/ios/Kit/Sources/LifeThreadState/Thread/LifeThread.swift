@@ -470,22 +470,14 @@ public final class LifeThread {
         return []
     }
 
-    private func workingEntryID(for reply: ThreadEntry) -> UUID {
-        if let shared = reply.replyEntry,
-            let owner = entries.first(where: { $0.entry == shared && $0.phase == .sending })
-        {
-            return owner.id
+    private func delivery(forSharedReply shared: Int?, own: AskedQuestion.Delivery) -> AskedQuestion.Delivery {
+        guard let shared, let owner = entries.first(where: { $0.entry == shared }) else { return own }
+        return switch owner.phase {
+        case .sending: .working(owner.id)
+        case .waiting: .waiting
+        case .answered: .settled
+        case .failed, .stopped: .failed
         }
-        return reply.id
-    }
-
-    private func workingEntryID(forWire w: ThreadWireEntry) -> UUID {
-        if let shared = w.replyEntry,
-            let owner = entries.first(where: { $0.entry == shared && $0.phase == .sending })
-        {
-            return owner.id
-        }
-        return stableRowID(for: w.id)
     }
 
     /// His replies to entry `number`'s questions, first to last; not one he let go of before Life got it.
@@ -500,22 +492,24 @@ public final class LifeThread {
             let delivery: AskedQuestion.Delivery =
                 if w.error != nil {
                     .failed
-                } else if w.answer == nil {
-                    .working(workingEntryID(forWire: w))
                 } else {
-                    .settled
+                    self.delivery(
+                        forSharedReply: w.replyEntry,
+                        own: w.answer == nil ? .working(stableRowID(for: w.id)) : .settled)
                 }
             return QuestionReplyRecord(reply: parsed.reply, words: w.words ?? "", delivery: delivery)
         }
         let pendingRecords: [QuestionReplyRecord] = activePending.compactMap { p in
             guard let parsed = QuestionReply.parse(p.key), parsed.entry == number else { return nil }
-            let delivery: AskedQuestion.Delivery =
+            let own: AskedQuestion.Delivery =
                 switch p.phase {
-                case .sending: .working(workingEntryID(for: p))
+                case .sending: .working(p.id)
                 case .waiting: .waiting
                 case .answered: .settled
                 case .failed, .stopped: .failed
                 }
+            let delivery =
+                own == .failed ? .failed : self.delivery(forSharedReply: p.replyEntry, own: own)
             return QuestionReplyRecord(reply: parsed.reply, words: p.words, delivery: delivery)
         }
         return (wireRecords + pendingRecords).sorted { $0.reply < $1.reply }
@@ -534,8 +528,9 @@ public final class LifeThread {
             questions(in: entry).contains(where: { $0.id == at && $0.state == .open })
         else { return false }
         let asked = askedQuestions(in: entry)
-        // The answer Life has already: he only closes the question again.
-        let isGiven = answersGiven(to: number, asked: asked)[at]?.words == words
+        // The answer Life already holds (and that didn't fail): he only closes the question again.
+        let previous = answersGiven(to: number, asked: asked)[at]
+        let isGiven = previous?.words == words && previous?.delivery != .failed
         reopenedQuestions[number]?.remove(at)
         // A tap answers what the bar over the field was for.
         if replyTarget?.entry.entry == number, replyTarget?.question == at { replyTarget = nil }
