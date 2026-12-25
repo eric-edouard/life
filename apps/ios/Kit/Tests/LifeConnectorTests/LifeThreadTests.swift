@@ -1061,7 +1061,7 @@ func wireEntry(
 }
 
 @Test func contactBlockParsesOneOrSeveralAndBuildsSafeDialURLs() throws {
-    #expect(LifeBlock.catalog == 6)
+    #expect(LifeBlock.catalog == 7)
 
     // Single organization contact
     let singleText = """

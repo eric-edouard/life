@@ -17,7 +17,7 @@ struct BlockView: View {
         case .items(let refs): CardList(rows: CardRow.itemsRows(of: refs, ask: cards.ask))
         case .links(let links):
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                ForEach(links) { link in
+                ForEach(Array(links.enumerated()), id: \.offset) { _, link in
                     LinkCard(url: link.url, line: link.line, keyFact: link.keyFact, title: link.title)
                 }
             }

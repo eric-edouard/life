@@ -132,9 +132,13 @@ sealed interface LifeBlock {
                 fun opt(key: String, max: Int) = item[key].words()?.trim()?.takeIf { it.isNotEmpty() && it.length <= max }
                 return Links.Entry(url, opt("title", 120), opt("keyFact", 80), opt("line", 200))
             }
-            val list = (o["links"] as? JsonArray)?.let { items ->
-                items.mapNotNull { (it as? JsonObject)?.let(::entry) }.takeIf { it.size == items.size }
-            } ?: listOfNotNull(entry(o))
+            val list = if ("links" in o) {
+                (o["links"] as? JsonArray)?.let { items ->
+                    items.mapNotNull { (it as? JsonObject)?.let(::entry) }.takeIf { it.size == items.size }
+                } ?: return null
+            } else {
+                listOfNotNull(entry(o))
+            }
             return list.takeIf { it.size in 1..8 }
         }
     }
