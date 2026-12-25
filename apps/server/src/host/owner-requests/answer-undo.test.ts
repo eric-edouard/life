@@ -364,7 +364,7 @@ test("undoOf enforces every OPTION_MARK_RULES.undoPolicy variant (never, before_
         at: "2026-11-18T09:00:00.000Z",
         id,
         kind: "ended",
-        schemaVersion: 1,
+        schemaVersion: 3,
       },
     })
   ).toBeNull();
@@ -375,7 +375,7 @@ test("undoOf enforces every OPTION_MARK_RULES.undoPolicy variant (never, before_
         at: "2026-11-18T09:00:00.000Z",
         id,
         kind: "done-seen",
-        schemaVersion: 1,
+        schemaVersion: 3,
         state: "seen",
       },
     })
