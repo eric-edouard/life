@@ -53,6 +53,7 @@ const CORE_USED_BY_VOICE = [
   "cached",
   "clock",
   "developer-reporting",
+  "digest",
   "distance",
   "embedder",
   "file-access",
@@ -63,6 +64,7 @@ const CORE_USED_BY_VOICE = [
   "local-speech-languages",
   "log-line",
   "quiet",
+  "reporting-consent",
   "restic",
   "sqlite",
   "thrown-error",
@@ -72,6 +74,7 @@ const CORE_USED_BY_VOICE = [
 const CORE_USED_BY_VOICE_SCRIPTS = [
   "cli-env",
   "clock",
+  "digest",
   "hash",
   "helper-environment",
   "path-inside",
