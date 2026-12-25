@@ -3,7 +3,8 @@
 // arguments. The credential pass always runs and prints only paths; the personal pass skips when his data is absent
 // (other machines). `--mask` copies stdin to stdout with credentials masked: logs and failure mails go through it.
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
 
 import { git } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
@@ -103,10 +104,68 @@ export function readCredentialFiles(
     .filter((f) => f.length > 0);
 }
 
+const CI_HOME_LOGINS = new Set(["runner", "root"]);
+
+/** Pattern matching the owner's home path (and `/Users/<login>`, `/home/<login>`, `C:\Users\<login>`), skipping generic CI runner homes. */
+export function homePathPatternOf(home = homedir()): string | undefined {
+  const clean = home.replace(/[\\/]+$/, "");
+  if (clean.length <= 1) {
+    return undefined;
+  }
+  const login = basename(clean);
+  if (CI_HOME_LOGINS.has(login)) {
+    return undefined;
+  }
+  const parts = [RegExp.escape(clean)];
+  if (login.length > 2) {
+    const escapedLogin = RegExp.escape(login);
+    parts.push(
+      `(?:/Users/|/home/|[A-Za-z]:[\\\\/]Users[\\\\/])${escapedLogin}(?![A-Za-z0-9_.-])`
+    );
+  }
+  return parts.join("|");
+}
+
+/** The tracked files (under `pathspecs`) holding the owner's home directory path. */
+export function readHomePathFiles(
+  pathspecs: string[],
+  cwd = ".",
+  ref?: string,
+  home = homedir()
+) {
+  const pattern = homePathPatternOf(home);
+  if (pattern === undefined) {
+    return [];
+  }
+  const grep = git(cwd, [
+    "grep",
+    "-I",
+    "-l",
+    "-P",
+    "-e",
+    pattern,
+    ...(ref === undefined ? [] : [ref]),
+    "--",
+    ...pathspecs,
+  ]);
+  if (grep.exitCode !== 0 && grep.exitCode !== 1) {
+    throw new Error(`scrub: git grep failed: ${grep.stderr.toString()}`);
+  }
+  return grep.stdout
+    .toString()
+    .split("\n")
+    .filter((f) => f.length > 0);
+}
+
 export async function scrub(pathspecs: string[], ref?: string): Promise<void> {
   const leaked = readCredentialFiles(pathspecs, ".", ref);
   if (leaked.length > 0) {
     console.error(`scrub: credentials in\n${leaked.join("\n")}`);
+    process.exit(1);
+  }
+  const homeLeaks = readHomePathFiles(pathspecs, ".", ref);
+  if (homeLeaks.length > 0) {
+    process.stderr.write(`scrub: home path in\n${homeLeaks.join("\n")}\n`);
     process.exit(1);
   }
   if (!existsSync(join(OWNER_DATA_DIR, "truth"))) {

@@ -665,3 +665,65 @@ test("correct_memory and recordHisCorrection refuse deleted, move-ended and obse
     { kind: "outdated", observations: ["obs_000000000002"] },
   ]);
 });
+
+test("closing a whole matter by the owner's words keeps those words on the closed event, and stores none when omitted (#4813)", async () => {
+  const { readMatterLog } = await import("../../memory/matters/matter-events");
+  const { MATTER_LOG } = await import("../../memory/store/memory-paths");
+  const clear = () => rmSync(MATTER_LOG, { force: true });
+  const seedOpen = () => {
+    clear();
+    const at = "2026-11-18T10:00:00.000Z";
+    appendMatterEvent({
+      at,
+      by: "owner",
+      goal: "The boiler works",
+      kind: "opened",
+      matterId: matter.id,
+      origin: "ask",
+      people: [],
+      primary: { at, ref: `msg:gmail|${matter.id}` },
+      projects: [],
+    });
+  };
+  try {
+    seedOpen();
+    await correct({
+      correction: {
+        kind: "outdated",
+        matter: matter.id,
+        note: "Already paid this morning",
+      },
+      kind: "memory",
+    });
+    expect(
+      readMatterLog(MATTER_LOG).filter((e) => e.kind === "closed")
+    ).toMatchObject([
+      {
+        by: "owner",
+        ending: "done",
+        kind: "closed",
+        matterId: matter.id,
+        said: "Already paid this morning",
+      },
+    ]);
+    seedOpen();
+    await correct({
+      correction: { kind: "outdated", matter: matter.id },
+      kind: "memory",
+    });
+    const closedWithoutWords = readMatterLog(MATTER_LOG).filter(
+      (e) => e.kind === "closed"
+    );
+    expect(closedWithoutWords).toMatchObject([
+      {
+        by: "owner",
+        ending: "done",
+        kind: "closed",
+        matterId: matter.id,
+      },
+    ]);
+    expect(closedWithoutWords[0]?.said).toBeUndefined();
+  } finally {
+    clear();
+  }
+});

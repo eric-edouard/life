@@ -141,6 +141,6 @@ export function partyOf(
   };
 }
 
-export { normalize } from "./unit-names";
+export { nameKey, normalize } from "./unit-names";
 
 export { tiesNow } from "./ties";

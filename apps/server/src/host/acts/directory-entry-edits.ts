@@ -79,13 +79,14 @@ export const DirectoryEntryChange = z.object({
 export type DirectoryEntryChange = z.infer<typeof DirectoryEntryChange>;
 type Change = DirectoryEntryChange;
 
+const LINE_END = /\r?\n/;
 const NEWLINE = /[\r\n]/;
 const HEADING = /^#{1,2} /m;
 /** A goal's own number, at the start of its text. */
 const GOAL_NUMBER = /^\s*\d+\.\s/;
 const CONTINUES = /^(\s|-)/;
-const ME_HEADING = /^# Me\n+/;
-const BLANK_LINE = /\n\s*\n/;
+const ME_HEADING = /^# Me(?:\r?\n)+/;
+const BLANK_LINE = /\r?\n[ \t]*\r?\n/;
 const NOT_SLUG = /[^a-z0-9]+/g;
 const DASHES = /^-|-$/g;
 
@@ -215,12 +216,25 @@ export function checkGoalsShown(me: string, a: Change) {
   if (a.goalsShown === undefined) {
     return;
   }
-  // The blocks the change is written to, and both sides cleaned alike: words read from me.md itself match too.
+  // The blocks the change is written to, and both sides cleaned alike: words read from me.md itself (whole block)
+  // or from Settings (each goal's own line, apart from its notes) both match.
   const wordsOf = (goal: string) => goalWordsOf(goal.replace(GOAL_NUMBER, ""));
-  const texts = goalBlocksOf(me).blocks.map((b) => wordsOf(b.join("\n")));
-  const now =
-    a.action === "reorder" ? texts : texts.filter((_, k) => k + 1 === a.number);
-  if (!isDeepStrictEqual(now, a.goalsShown.map(wordsOf))) {
+  const { blocks } = goalBlocksOf(me);
+  const picked =
+    a.action === "reorder"
+      ? blocks
+      : blocks.filter((_, k) => k + 1 === a.number);
+  const shown = a.goalsShown.map(wordsOf);
+  const matches =
+    isDeepStrictEqual(
+      picked.map((b) => wordsOf(b.join("\n"))),
+      shown
+    ) ||
+    isDeepStrictEqual(
+      picked.map((b) => wordsOf(b[0] ?? "")),
+      shown
+    );
+  if (!matches) {
     refuse(
       "his goals changed since they were read. Read them again, then make the change."
     );
@@ -269,7 +283,7 @@ export function withGoal(
   text: string,
   { number, projects }: { number?: number; projects?: string[] }
 ) {
-  const lines = me.trimEnd().split("\n");
+  const lines = me.trimEnd().split(LINE_END);
   const goals = ownerSection(lines, "Goals");
   const body = text.replace(GOAL_NUMBER, "");
   if (NEWLINE.test(body)) {
@@ -300,7 +314,7 @@ export function withGoal(
 
 /** me.md's goals as blocks (a goal's line and the lines under it), with where `## Goals` is. */
 function goalBlocksOf(me: string) {
-  const lines = me.trimEnd().split("\n");
+  const lines = me.trimEnd().split(LINE_END);
   const goals = ownerSection(lines, "Goals") ?? refuse("me.md has no goals.");
   const starts = goalStartsOf(lines, goals);
   const blocks = starts.map((start, k) =>
@@ -362,7 +376,7 @@ export function withAbout(me: string, text: string) {
 
 /** me.md with `## What Life may keep` set to `text` (the section made at the end if it was not there). */
 export function withMayKeep(me: string, text: string) {
-  const lines = me.trimEnd().split("\n");
+  const lines = me.trimEnd().split(LINE_END);
   const section = ownerSection(lines, "What Life may keep");
   if (!section) {
     return `${lines.join("\n")}\n\n## What Life may keep\n${text}\n`;

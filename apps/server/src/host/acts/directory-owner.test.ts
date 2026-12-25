@@ -735,3 +735,29 @@ test("owner-me-languages-refused: about and called never silently drop a languag
   ).rejects.toThrow("languages use kind `person`");
   expect(file("me.md")).toBe(before);
 });
+
+test("rewording a goal on CRLF me.md or with notes and bare number lines never repeats notes or fails (#5157)", async (): Promise<void> => {
+  await withGoalsAndProjects(
+    "# Me\r\n\r\n## Goals\r\n1.\r\n2. Grow the shop. (`shop`)\r\n   Check inventory.\r\n3. Rest.\r\n"
+  );
+  // Settings serves only the goal's own line (`Grow the shop.`), so `goalsShown` carries just that line.
+  await send({
+    action: "edit",
+    goalsShown: ["Grow the shop."],
+    kind: "goal",
+    number: 1,
+    text: "Grow the shop steadily.",
+  });
+  expect(file("me.md")).toBe(
+    "# Me\n\n## Goals\n1.\n1. Grow the shop steadily. (`shop`)\n   Check inventory.\n3. Rest.\n"
+  );
+  await send({
+    action: "reorder",
+    goalsShown: ["Grow the shop steadily.", "Rest."],
+    kind: "goal",
+    order: [2, 1],
+  });
+  expect(file("me.md")).toBe(
+    "# Me\n\n## Goals\n1.\n1. Rest.\n2. Grow the shop steadily. (`shop`)\n   Check inventory.\n"
+  );
+});

@@ -1059,3 +1059,45 @@ test("only-what-i-ask: a paired app's card, which no gate reads, waits quietly; 
   });
   expect(await isSilent("Does the third day suit you?")).toBe(false);
 });
+
+test("two results reported in the same millisecond with different text are both read by the reporting assignment (#4731)", async () => {
+  const c = await handed();
+  const { db } = c.agentService;
+  const parent = c.painter.assignment;
+  const worker = c.plumber.assignment;
+  const at = clock().toISOString();
+  const seed = seeding(db);
+  const entryId = c.plumber.entry;
+  const sourceCursor = handedRecordName(entryId, c.plumber.ask);
+  for (const ask of ["ask_same_ms_1", "ask_same_ms_2"] as const) {
+    seed.run(
+      "insert into handed_work (entry_id, ask, assignment_id, kind, handed_at) values (?1, ?2, ?3, 'work', ?4)",
+      [entryId, ask, worker, at]
+    );
+    seed.run(
+      "insert into event (assignment_id, name, event_id, payload, received_at, consumed_at) values (?1, 'ask.told', ?2, '{}', ?3, ?3)",
+      [worker, ask, at]
+    );
+    seed.run(
+      "insert or replace into cursor (name, value) select ?1, json_set(value, '$.ask', ?2, '$.reportsTo', ?3) from cursor where name = ?4",
+      [handedRecordName(entryId, ask), ask, parent, sourceCursor]
+    );
+  }
+  // Clock stays stopped at `at` across both calls so both results carry the exact same millisecond.
+  deliverHandedWork(db, worker, {
+    asks: ["ask_same_ms_1"],
+    isFailure: false,
+    openCards: "ignored",
+    refs: [],
+    text: "First result",
+  });
+  deliverHandedWork(db, worker, {
+    asks: ["ask_same_ms_2"],
+    isFailure: false,
+    openCards: "ignored",
+    refs: [],
+    text: "Second result",
+  });
+  const taken = takeHandedResults(db, parent, worker);
+  expect(taken.map((r) => r.text)).toEqual(["First result", "Second result"]);
+});

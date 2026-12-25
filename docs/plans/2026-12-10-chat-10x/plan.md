@@ -1,16 +1,16 @@
 # Messaging tab 10x: build plan
 
-The goal is to make every Messaging request at least 10x faster, measured on his live data. All benches below are read-only. Every bench that writes runs on a copied state under `/Users/ericedouard/.t3/worktrees/life/messaging-run/perf/<area>/state`.
+The goal is to make every Messaging request at least 10x faster, measured on his live data. All benches below are read-only. Every bench that writes runs on a copied state under `~/.t3/worktrees/life/messaging-run/perf/<area>/state`.
 
-The main bench runs from `cd /Users/ericedouard/.t3/worktrees/life/chat-10x`:
+The main bench runs from `cd ~/.t3/worktrees/life/chat-10x`:
 
 ```
-WT=$PWD LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" bun /Users/ericedouard/.t3/worktrees/life/messaging-run/perf/bench-all.ts
+WT=$PWD LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" bun ~/.t3/worktrees/life/messaging-run/perf/bench-all.ts
 ```
 
 Each area also has its own bench. They take the same env, plus `LIFE_CODE_DIR=$PWD` for the list cases:
 
-| Bench | Path under `/Users/ericedouard/.t3/worktrees/life/messaging-run/perf/` |
+| Bench | Path under `~/.t3/worktrees/life/messaging-run/perf/` |
 |---|---|
 | List cases | `list/cases.ts` |
 | One moved chat's refold | `list/moved.ts` |

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { parseFrontmatter } from "../core/markdown-frontmatter";
 import {
+  goalPartsOf,
   goalStartsOf,
   goalsOf,
   ownerSection,
@@ -44,4 +45,25 @@ test("canonical truth parsers retain old text boundaries, unknown-key refusal an
   expect(() => parseOwnerEntry("schemaVersion: 1\npeople: []\n")).toThrow(
     'has no "me"'
   );
+});
+
+test("me.md with CRLF line ends, bare number lines, and goal notes apart from the goal line (#5157)", () => {
+  const crlf =
+    "# Me\r\n\r\nA made-up life.\r\n\r\n## Goals\r\n1.\r\n2. Grow. (`orchard`)\r\n   Keep this note.\r\n3. Rest.\r\n\r\n## What Life may keep\r\nAll.\r\n";
+  const me = parseOwnerText(crlf);
+  expect(me.about).toBe("A made-up life.");
+  expect(me.mayKeep).toBe("All.");
+  const lines = crlf.split(/\r?\n/);
+  const section = ownerSection(lines, "Goals");
+  expect(section).toEqual({ at: 4, end: 9 });
+  // Bare `1.` is ignored by both `goalStartsOf` and `goalsOf` / `goalPartsOf`.
+  expect(goalStartsOf(lines, section ?? { at: 0, end: 0 })).toEqual([6, 8]);
+  expect(goalsOf(me.goals)).toEqual([
+    { projects: ["orchard"], text: "Grow. Keep this note." },
+    { projects: [], text: "Rest." },
+  ]);
+  expect(goalPartsOf(me.goals)).toEqual([
+    { notes: "Keep this note.", projects: ["orchard"], text: "Grow." },
+    { projects: [], text: "Rest." },
+  ]);
 });

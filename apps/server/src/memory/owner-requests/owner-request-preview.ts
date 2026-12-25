@@ -95,7 +95,7 @@ const footerLineOf = (
 
 /** The draft as its block shows it: the chat, its last messages, the message replied to, then the draft (`DraftBlock.swift`). */
 const draftLinesOf = (d: StoredDraft) => [
-  `Draft to ${d.to}${d.people ? ` (${d.people} people)` : ""} on ${d.channel}:`,
+  `Draft to ${d.to}${d.people ? ` (${d.people === 1 ? "Group" : `${d.people} people`})` : ""} on ${d.channel}:`,
   ...(d.recent ?? []).map(
     (m) =>
       `  ${m.sender.name}, ${m.at.slice(0, 16)}: ${m.text ?? m.file?.name ?? ""}`

@@ -108,6 +108,55 @@ test("only OutsideThread presents anything over the thread", () => {
   expect(presenting).toEqual([DOOR]);
 });
 
+/** Presentation modifiers used in `OutsideThread.swift`: every top-level modifier chained on `content` in `ModalLevel.body`, plus any call taking `isPresented:` or `item:`. */
+function presentationModifiersOf(source: string): string[] {
+  const found = new Set<string>();
+  const modalBody = blocksOf(
+    source,
+    /private struct ModalLevel: ViewModifier \{/g
+  )[0];
+  const body =
+    modalBody !== undefined
+      ? blocksOf(modalBody, /func body\(content: Content\) -> some View \{/g)[0]
+      : undefined;
+  if (body !== undefined) {
+    let depth = 0;
+    for (const line of body.split("\n")) {
+      if (depth === 0) {
+        const m = /^\s*\.([a-z][A-Za-z0-9]*)\s*\(/.exec(line);
+        if (m?.[1] !== undefined) {
+          found.add(m[1]);
+        }
+      }
+      for (const ch of line) {
+        if (ch === "(" || ch === "{") depth += 1;
+        else if (ch === ")" || ch === "}") depth -= 1;
+      }
+    }
+  }
+  for (const m of source.matchAll(
+    /\.?\b([a-z][A-Za-z0-9]*)\s*\([^)]*\b(?:isPresented|item)\s*:/g
+  )) {
+    if (m[1] !== undefined) {
+      found.add(m[1]);
+    }
+  }
+  return [...found].sort();
+}
+
+test("every presentation modifier used in OutsideThread is matched by PRESENTS", () => {
+  const used = presentationModifiersOf(code(DOOR).join("\n"));
+  expect(used.length).toBeGreaterThan(0);
+  const missed = used.filter((name) => !PRESENTS.test(`.${name}(`));
+  expect(missed).toEqual([]);
+  // Self-check: a new modifier in ModalLevel.body or taking isPresented:/item: is extracted.
+  expect(
+    presentationModifiersOf(
+      "private struct ModalLevel: ViewModifier {\n  func body(content: Content) -> some View {\n    content\n      .quickLookPreview($url)\n  }\n}\nfunc x() { newModal(isPresented: $a) {} }"
+    )
+  ).toEqual(["newModal", "quickLookPreview"]);
+});
+
 test("every OutsideThread case has a live caller", () => {
   const doorSource = code(DOOR).join("\n");
   const enumBody =
