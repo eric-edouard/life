@@ -24,10 +24,12 @@ class SearchStoreTest {
     @Test fun sectionOrderFollowsOriginTab() {
         val fromLife = GlobalSearch.sectionOrder(Tab.Life)
         assertEquals(GlobalSearch.SectionKind.People, fromLife.first())
+        assertTrue(GlobalSearch.SectionKind.Screen in fromLife)
         assertTrue(GlobalSearch.SectionKind.Settings in fromLife)
 
         val fromMessaging = GlobalSearch.sectionOrder(Tab.Messaging)
         assertEquals(listOf(GlobalSearch.SectionKind.Chats, GlobalSearch.SectionKind.Messages), fromMessaging.take(2))
+        assertTrue(GlobalSearch.SectionKind.Screen in fromMessaging)
         assertFalse(GlobalSearch.SectionKind.Settings in fromMessaging)
     }
 
@@ -56,6 +58,14 @@ class SearchStoreTest {
         val phone = parsePhoneSearch(fixture("search_phone.json"))
         assertEquals(PhoneSearchReply.Tier.DEEP, phone.tier)
         assertEquals(PhoneSearchHit.Kind.TRANSCRIPT, phone.hits.first().kind)
+
+        val screen = parsePhoneSearch(
+            """{"tier":"fast","hits":[{"id":"screen-words:12","kind":"screen","title":"Safari · Kyoto train","snippet":"Kyoto station","at":"2026-12-10T10:00:00Z","appName":"Safari","screenRef":"screen-words:12"}]}""",
+        )
+        assertEquals(PhoneSearchReply.Tier.FAST, screen.tier)
+        assertEquals(PhoneSearchHit.Kind.SCREEN, screen.hits.first().kind)
+        assertEquals("Safari", screen.hits.first().appName)
+        assertEquals("screen-words:12", screen.hits.first().screenRef)
 
         val future = parsePhoneSearch(
             """{"tier":"quantum","hits":[{"id":"x","kind":"future_kind","title":"T","snippet":"S","at":""}]}""",
@@ -130,9 +140,16 @@ class SearchStoreTest {
                     PhoneSearchReply(
                         tier = tier,
                         hits = if (tier == PhoneSearchReply.Tier.FAST) {
-                            listOf(PhoneSearchHit(id = "t1", kind = PhoneSearchHit.Kind.LIFE_TURN, title = "Dinner", snippet = "Kyoto spot", at = "2026-12-10T10:00:00Z", turnId = 7))
+                            listOf(
+                                PhoneSearchHit(id = "t1", kind = PhoneSearchHit.Kind.LIFE_TURN, title = "Dinner", snippet = "Kyoto spot", at = "2026-12-10T10:00:00Z", turnId = 7),
+                                PhoneSearchHit(id = "screen-words:1", kind = PhoneSearchHit.Kind.SCREEN, title = "Safari · Dinner", snippet = "Kyoto ramen", at = "2026-12-10T10:00:00Z", appName = "Safari", screenRef = "screen-words:1"),
+                            )
                         } else {
-                            listOf(PhoneSearchHit(id = "v1", kind = PhoneSearchHit.Kind.TRANSCRIPT, title = "Maya · Pendant", snippet = "Dinner in Kyoto", at = "2026-12-10T10:00:00Z", conversationId = "conv_1"))
+                            listOf(
+                                PhoneSearchHit(id = "v1", kind = PhoneSearchHit.Kind.TRANSCRIPT, title = "Maya · Pendant", snippet = "Dinner in Kyoto", at = "2026-12-10T10:00:00Z", conversationId = "conv_1"),
+                                PhoneSearchHit(id = "screen-words:1", kind = PhoneSearchHit.Kind.SCREEN, title = "Safari · Dinner", snippet = "dup", at = "2026-12-10T10:00:00Z", appName = "Safari", screenRef = "screen-words:1"),
+                                PhoneSearchHit(id = "screen-words:2", kind = PhoneSearchHit.Kind.SCREEN, title = "Chrome · Izakaya", snippet = "Evening meal", at = "2026-12-10T09:00:00Z", appName = "Google Chrome", screenRef = "screen-words:2"),
+                            )
                         },
                         notices = if (tier == PhoneSearchReply.Tier.DEEP) listOf("Indexing older recordings") else null,
                     )
@@ -144,11 +161,13 @@ class SearchStoreTest {
             assertEquals(listOf(SearchStore.DEBOUNCE_MILLIS), pauses)
             assertEquals(2, store.messages.size)
             assertEquals(1, store.turns.size)
+            assertEquals(listOf("screen-words:1"), store.screen.map { it.id })
             assertTrue(store.isSearching)
             assertFalse(store.hasFailed)
 
             deepGate.complete(Unit)
             assertEquals(1, store.transcripts.size)
+            assertEquals(listOf("screen-words:1", "screen-words:2"), store.screen.map { it.id })
             assertEquals(listOf("Indexing older recordings"), store.notices)
             assertFalse(store.isSearching)
 

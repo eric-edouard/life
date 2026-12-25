@@ -6,10 +6,12 @@ import Testing
 @Test func globalSearchSectionOrderFollowsOriginTab() {
     let fromLife = GlobalSearch.sectionOrder(for: .life)
     #expect(fromLife.first == .people)
+    #expect(fromLife.contains(.screen))
     #expect(fromLife.contains(.settings))
 
     let fromMessaging = GlobalSearch.sectionOrder(for: .messaging)
     #expect(fromMessaging.prefix(2) == [.chats, .messages])
+    #expect(fromMessaging.contains(.screen))
     #expect(!fromMessaging.contains(.settings))
 }
 
@@ -44,6 +46,14 @@ import Testing
     let reply = try PhoneSearchReply.parsed(wireText("life/search_phone.json"))
     #expect(reply.tier == .deep)
     #expect(reply.hits.first?.kind == .transcript)
+
+    let screen = try PhoneSearchReply.parsed(
+        #"{"tier":"fast","hits":[{"id":"screen-words:12","kind":"screen","title":"Safari · Kyoto train","snippet":"Kyoto station","at":"2026-12-10T10:00:00Z","appName":"Safari","screenRef":"screen-words:12"}]}"#
+    )
+    #expect(screen.tier == .fast)
+    #expect(screen.hits.first?.kind == .screen)
+    #expect(screen.hits.first?.appName == "Safari")
+    #expect(screen.hits.first?.screenRef == "screen-words:12")
 
     let future = try PhoneSearchReply.parsed(
         #"{"tier":"quantum","hits":[{"id":"x","kind":"future_kind","title":"T","snippet":"S","at":""}]}"#

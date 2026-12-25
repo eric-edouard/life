@@ -214,6 +214,7 @@ struct SearchPage: View {
         let chats: [ChatRow]
         let messages: [ChatMessageSearchReply.Hit]
         let turns: [Turn]
+        let screen: [PhoneSearchHit]
         let transcripts: [PhoneSearchHit]
         let settings: [SettingsFind]
 
@@ -222,6 +223,7 @@ struct SearchPage: View {
             people = local.people
             chats = local.chats
             messages = store.messages
+            screen = store.screen
             transcripts = store.transcripts
             settings = local.settings
             let shown = Set(local.heldTurns.compactMap(\.entry))
@@ -235,8 +237,8 @@ struct SearchPage: View {
         }
 
         var isEmpty: Bool {
-            people.isEmpty && chats.isEmpty && messages.isEmpty && turns.isEmpty && transcripts.isEmpty
-                && settings.isEmpty
+            people.isEmpty && chats.isEmpty && messages.isEmpty && turns.isEmpty && screen.isEmpty
+                && transcripts.isEmpty && settings.isEmpty
         }
         var pictureIDs: [String] {
             people.compactMap(\.party.picture?.id) + chats.flatMap(\.pictureIDs)
@@ -293,6 +295,9 @@ struct SearchPage: View {
                     SearchMark(mark: .life)
                 }
             }
+        case .screen:
+            if !found.screen.isEmpty { title("On your screen") }
+            ForEach(found.screen) { screenHit($0, tokens: found.tokens) }
         case .transcripts:
             if !found.transcripts.isEmpty { title("Said aloud") }
             ForEach(found.transcripts) { transcript($0, tokens: found.tokens) }
@@ -338,6 +343,19 @@ struct SearchPage: View {
                     name: hit.chat.name, kind: hit.chat.partyKind, picture: hit.chat.picture.map { .one($0.id) }
                 ).badged(networks: [hit.chat.source])
             }
+        }
+    }
+
+    private func screenHit(_ hit: PhoneSearchHit, tokens: [String]) -> some View {
+        let ref = hit.screenRef ?? hit.id
+        let source = zoomID(zoomScope, "screen \(hit.id)")
+        return SearchRow(
+            title: hit.title, time: time(Self.instant(hit.at)),
+            detail: GlobalSearch.excerpt(of: hit.snippet, tokens: tokens), tokens: tokens, zoom: source
+        ) {
+            door.open(.ask(.evidence(ref)), zoom: .from(source))
+        } leading: {
+            SearchMark(mark: .computer)
         }
     }
 
