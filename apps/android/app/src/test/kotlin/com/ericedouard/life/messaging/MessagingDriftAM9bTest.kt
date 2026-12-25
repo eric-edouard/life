@@ -5,7 +5,6 @@ import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
@@ -27,97 +26,26 @@ import org.junit.Test
 class MessagingDriftAM9bTest {
     // #5352 PageDraftReveal
 
-    @Test fun pageDraftRevealRevealsOnceCancelsOnUserScrollAndSuppressesPillDuringJump() {
-        val geometry = PageDraftReveal.Geometry(
-            offsetY = 0.0,
-            contentHeight = 1400.0,
-            containerHeight = 600.0,
-            draftMinY = 900.0,
-            draftMaxY = 1120.0,
-        )
-        // Normal draft seats bottom + margin inside viewport: 1120 + 16 - 600 = 536.
-        assertEquals(536.0, PageDraftReveal.targetOffset(geometry)!!, 0.01)
+    @Test fun pageDraftRevealStartsPendingCancelsOnUserScrollAndClearsAnimatingOnIdle() {
+        val initial = PageDraftReveal(isPending = true)
+        assertTrue(initial.isPending)
+        assertFalse(initial.isAnimatingReveal)
 
-        // Multi-screen draft aligns its top + margin so the owner starts at the beginning.
-        val tall = geometry.copy(draftMinY = 700.0, draftMaxY = 1600.0, contentHeight = 1800.0)
-        assertEquals(684.0, PageDraftReveal.targetOffset(tall)!!, 0.01)
-
-        // Invalid geometry returns null safely.
-        assertNull(PageDraftReveal.targetOffset(geometry.copy(containerHeight = 0.0)))
-        assertNull(PageDraftReveal.targetOffset(geometry.copy(draftMaxY = geometry.draftMinY)))
-
-        // Arrival triggers one-shot reveal; identical in-flight target does not re-fire.
-        val initial = PageDraftReveal(revealsDraft = true)
-        val (animating, firstTarget) = initial.revealTarget(
-            hasWaitingDraft = true,
-            isTopLayer = true,
-            isRestoringRotation = false,
-            isUserScrolling = false,
-            geometry = geometry,
-        )
-        assertEquals(536.0, firstTarget!!, 0.01)
-        assertTrue(animating.isAnimatingReveal)
-        assertFalse(PageDraftReveal.showsDraftPill(true, isRestoringRotation = false, isAnimatingReveal = animating.isAnimatingReveal, geometry = geometry))
-        val (_, repeatTarget) = animating.revealTarget(
-            hasWaitingDraft = true,
-            isTopLayer = true,
-            isRestoringRotation = false,
-            isUserScrolling = false,
-            geometry = geometry,
-        )
-        assertNull(repeatTarget)
+        // Programmatic reveal suppresses pill flash until scroll settles.
+        val jumping = initial.notePillJump()
+        assertFalse(jumping.isPending)
+        assertTrue(jumping.isAnimatingReveal)
+        val idleAfterJump = jumping.noteScrollIdle()
+        assertFalse(idleAfterJump.isPending)
+        assertFalse(idleAfterJump.isAnimatingReveal)
 
         // Manual scroll cancels auto-reveal permanently.
-        val cancelled = initial.revealTarget(
-            hasWaitingDraft = true,
-            isTopLayer = true,
-            isRestoringRotation = false,
-            isUserScrolling = true,
-            geometry = geometry,
-        ).first
+        val cancelled = initial.noteUserScroll()
         assertFalse(cancelled.isPending)
         assertFalse(cancelled.isAnimatingReveal)
-        assertNull(
-            cancelled.revealTarget(
-                hasWaitingDraft = true,
-                isTopLayer = true,
-                isRestoringRotation = false,
-                isUserScrolling = false,
-                geometry = geometry,
-            ).second,
-        )
-
-        // Pill floats once scroll is idle and draft is still below viewport.
-        assertTrue(PageDraftReveal.showsDraftPill(true, isRestoringRotation = false, isAnimatingReveal = false, geometry = geometry))
-        assertFalse(PageDraftReveal.showsDraftPill(false, isRestoringRotation = false, isAnimatingReveal = false, geometry = geometry))
-        assertFalse(PageDraftReveal.showsDraftPill(true, isRestoringRotation = true, isAnimatingReveal = false, geometry = geometry))
     }
 
-    @Test fun pageDraftRevealWaitingOutgoingPredicateGuardsAllClosedAndBusyStates() {
-        assertTrue(
-            PageDraftReveal.isWaitingOutgoingDraft(
-                hasDraft = true,
-                hasOutgoingOption = true,
-                isAnswerable = true,
-                isClosed = false,
-                isSent = false,
-                isQueued = false,
-                isDiscarded = false,
-                isAnswering = false,
-                isEditing = false,
-            ),
-        )
-        assertFalse(PageDraftReveal.isWaitingOutgoingDraft(false, true, true, false, false, false, false, false, false))
-        assertFalse(PageDraftReveal.isWaitingOutgoingDraft(true, false, true, false, false, false, false, false, false))
-        assertFalse(PageDraftReveal.isWaitingOutgoingDraft(true, true, true, true, false, false, false, false, false))
-        assertFalse(PageDraftReveal.isWaitingOutgoingDraft(true, true, true, false, true, false, false, false, false))
-        assertFalse(PageDraftReveal.isWaitingOutgoingDraft(true, true, true, false, false, true, false, false, false))
-        assertFalse(PageDraftReveal.isWaitingOutgoingDraft(true, true, true, false, false, false, true, false, false))
-        assertFalse(PageDraftReveal.isWaitingOutgoingDraft(true, true, true, false, false, false, false, true, false))
-        assertFalse(PageDraftReveal.isWaitingOutgoingDraft(true, true, true, false, false, false, false, false, true))
-    }
-
-    // #5418 Upward pagination runaway guard
+    // #5418 Upward and downward pagination runaway guard
 
     @Test fun paginationNextCursorStopsRepeatingCyclicEmptyAndBlankCursors() {
         assertEquals("c2", paginationNextCursor("c1", "c2", addedCount = 5, seenCursors = emptySet()))
@@ -128,7 +56,7 @@ class MessagingDriftAM9bTest {
         assertNull("Null cursor stops", paginationNextCursor("c1", null, addedCount = 5, seenCursors = emptySet()))
     }
 
-    @Test fun chatPageModelStopsUpwardPaginationOnStuckAndCyclicCursors() = runBlocking {
+    @Test fun chatPageModelStopsUpwardAndDownwardPaginationOnStuckAndCyclicCursors() = runBlocking {
         FakeLife().use { life ->
             val store = FakeLife.Memory(life.pair())
             val client = MCPClient(store)
@@ -137,9 +65,7 @@ class MessagingDriftAM9bTest {
             life.answer = {
                 step++
                 when (step) {
-                    // Initial page returns msg 2 with earlier = c1.
                     1 -> pageJson(listOf("m2" to "2026-12-25T10:02:00Z"), earlier = "c1")
-                    // First earlier page returns msg 1 with a stuck repeating cursor c1.
                     2 -> pageJson(listOf("m1" to "2026-12-25T10:01:00Z"), earlier = "c1")
                     else -> pageJson(listOf("m0" to "2026-12-25T10:00:00Z"), earlier = "c1")
                 }
@@ -172,12 +98,33 @@ class MessagingDriftAM9bTest {
             val requestsAfterCycle = life.bodies.size
             model.readEarlier()
             assertEquals(requestsAfterCycle, life.bodies.size)
+
+            // readLater() also terminates cleanly on stuck/cyclic cursor.
+            model.close()
+            step = 0
+            life.answer = {
+                step++
+                when (step) {
+                    1 -> pageJson(listOf("m10" to "2026-12-25T10:10:00Z"), earlier = null, later = "l1")
+                    2 -> pageJson(listOf("m11" to "2026-12-25T10:11:00Z"), earlier = null, later = "l2")
+                    else -> pageJson(listOf("m12" to "2026-12-25T10:12:00Z"), earlier = null, later = "l1")
+                }
+            }
+            model.open(around = "m10")
+            assertTrue(model.hasLater)
+            model.readLater()
+            assertTrue(model.hasLater)
+            model.readLater()
+            assertFalse("Cyclic later cursor terminates pagination", model.hasLater)
+            val requestsAfterLaterCycle = life.bodies.size
+            model.readLater()
+            assertEquals(requestsAfterLaterCycle, life.bodies.size)
         }
     }
 
     // #5489 ChatSends.draftActivity
 
-    @Test fun draftActivityTracksWroteSinceRevisionStopAndReplacementChain() {
+    @Test fun draftActivityTracksWroteSinceRevisionStopAndIgnoresHandEditedAndTyped() {
         val door = object : ChatSendDoor {
             override suspend fun askAndSend(
                 card: OwnerComposedMessage,
@@ -203,6 +150,14 @@ class MessagingDriftAM9bTest {
         assertTrue(sends.draftActivity(wroteSince).isRedrafting)
         assertTrue(sends.draftActivity(wroteSince).isBusy)
 
+        // Hand-edited and typed drafts must never deadlock as redrafting when wroteSince is set.
+        val handEdited = wroteSince.copy(handEditedAt = "2026-12-25T10:01:00Z")
+        assertFalse(sends.draftActivity(handEdited).isRedrafting)
+        assertFalse(sends.draftActivity(handEdited).isBusy)
+        val typed = wroteSince.copy(typed = true)
+        assertFalse(sends.draftActivity(typed).isRedrafting)
+        assertFalse(sends.draftActivity(typed).isBusy)
+
         // Stop suppresses redrafting for that exact cardVersion.
         sends.stopChange(wroteSince.requestForOwner, wroteSince.cardVersion)
         assertFalse(sends.draftActivity(wroteSince).isRedrafting)
@@ -213,25 +168,15 @@ class MessagingDriftAM9bTest {
         // fallbackSentChange marks redrafting when revision is active.
         assertTrue(sends.draftActivity(base, fallbackSentChange = "Make it shorter").isRedrafting)
 
-        // RequestForOwner overload shares the same logic and ignores NOT_CHANGED revision.
-        val cardNotChanged = RequestForOwner(
-            ref = "draft:card",
-            cardVersion = "v1",
-            group = RequestForOwnerGroup.YOUR_MOVE,
-            title = "Reply to Maple",
-            question = "Send?",
-            asker = "life",
-            options = emptyList(),
-            clips = emptyList(),
-            likelyPeople = emptyList(),
-            links = emptyList(),
+        // NOT_CHANGED revision is not busy; REDOING is redrafting.
+        val notChanged = base.copy(
             revision = RequestForOwner.Revision("2026-12-25T10:00:00Z", "shorter", RequestForOwner.Revision.State.NOT_CHANGED),
         )
-        assertFalse(sends.draftActivity(cardNotChanged).isBusy)
-        val cardRedoing = cardNotChanged.copy(
+        assertFalse(sends.draftActivity(notChanged).isBusy)
+        val redoing = base.copy(
             revision = RequestForOwner.Revision("2026-12-25T10:01:00Z", "shorter", RequestForOwner.Revision.State.REDOING),
         )
-        assertTrue(sends.draftActivity(cardRedoing).isRedrafting)
+        assertTrue(sends.draftActivity(redoing).isRedrafting)
     }
 
     // #5409 Paged chat attachments
@@ -244,12 +189,10 @@ class MessagingDriftAM9bTest {
 
         val paged = AttachmentPager(count = 3, initialIndex = 1)
         assertTrue(paged.isPaged)
-        assertTrue(paged.canGoPrevious)
-        assertTrue(paged.canGoNext)
+        assertEquals(1, paged.currentIndex)
         assertEquals("2 of 3", paged.positionLabel)
-        assertEquals("3 of 3", paged.step(1).positionLabel)
-        assertFalse(paged.step(5).canGoNext)
-        assertFalse(paged.step(-5).canGoPrevious)
+        assertEquals(0, AttachmentPager(count = 3, initialIndex = -4).currentIndex)
+        assertEquals(2, AttachmentPager(count = 3, initialIndex = 99).currentIndex)
 
         val at = Instant.parse("2026-12-25T09:00:00Z")
         fun msg(id: String, offsetSec: Long, files: List<ChatMessage.File>, hidden: Boolean = false, deleted: ChatMessage.Deleted? = null) =
@@ -287,7 +230,7 @@ class MessagingDriftAM9bTest {
         assertNotNull(items.firstOrNull { it.token == "t-2" })
     }
 
-    private fun pageJson(messages: List<Pair<String, String>>, earlier: String?): String {
+    private fun pageJson(messages: List<Pair<String, String>>, earlier: String?, later: String? = null): String {
         val chat = JsonObject(mapOf("ref" to JsonPrimitive("chat:whatsapp|birch-room"), "name" to JsonPrimitive("Birch")))
         val msgArray = JsonArray(
             messages.map { (id, iso) ->
@@ -308,6 +251,7 @@ class MessagingDriftAM9bTest {
             "isStart" to JsonPrimitive(earlier == null),
         )
         earlier?.let { fields["earlier"] = JsonPrimitive(it) }
+        later?.let { fields["later"] = JsonPrimitive(it) }
         return Json.encodeToString(JsonObject.serializer(), JsonObject(fields))
     }
 }

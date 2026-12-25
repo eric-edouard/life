@@ -65,6 +65,9 @@ import com.ericedouard.life.push.tellPushedEntry
 import com.ericedouard.life.sealedpage.AndroidProxyBackend
 import com.ericedouard.life.sealedpage.SealedProxy
 import com.ericedouard.life.sealedpage.VisualHeightStore
+import com.ericedouard.life.settings.networks.AndroidSiteSignInProfileBackend
+import com.ericedouard.life.settings.networks.SiteSignInGate
+import com.ericedouard.life.settings.networks.SiteSignInProfile
 import com.ericedouard.life.settings.AutomationModel
 import com.ericedouard.life.settings.InstructionsModel
 import com.ericedouard.life.settings.agents.AgentsModel
@@ -483,6 +486,18 @@ class Store(private val context: Context) {
 
     /** Process-wide dead proxy coordinator for sealed visuals & previews, with C2 site sign-in handoff hook. */
     val sealedProxy = SealedProxy(AndroidProxyBackend)
+
+    /** Dedicated isolated WebView profile & crash-recovery eraser for C2 network sign-in pages. */
+    val siteSignInProfile by lazy {
+        SiteSignInProfile(File(context.filesDir, SiteSignInProfile.MARKER_FILE), AndroidSiteSignInProfileBackend)
+    }
+
+    /** Serializes T4 dead-proxy suspension with C2's isolated sign-in profile so the two never run together. */
+    val siteSignInGate by lazy { SiteSignInGate(sealedProxy, siteSignInProfile) }
+
+    init {
+        scope.launch { siteSignInProfile.eraseIfMarked() }
+    }
 
     /** Persisted bounded LRU of visual resting heights (digests + integer dp heights only, zero HTML/PII). */
     val visualHeights by lazy { VisualHeightStore(File(context.cacheDir, VisualHeightStore.FILE_NAME)) }

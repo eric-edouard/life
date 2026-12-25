@@ -17,6 +17,8 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
+import com.ericedouard.life.answers.DraftEditStore
+import com.ericedouard.life.answers.MatterHoldLease
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
@@ -30,11 +32,12 @@ import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.changeHiddenInLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.thread.ThreadPage
+import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.home.readNextCalendarEvent
+import com.ericedouard.life.matters.holdMatter
 import com.ericedouard.life.settings.openComputerSetup
 import com.ericedouard.life.settings.readDesignCatalog
-import com.ericedouard.life.home.readNextCalendarEvent
-import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
@@ -75,7 +78,9 @@ import com.ericedouard.life.settings.shouldPublishHomeGlance
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
+import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.settings.phone.SleptComputer
 import com.ericedouard.life.settings.openSettings
@@ -125,6 +130,19 @@ class App(application: Application) : AndroidViewModel(application) {
         get() = getApplication<Application>().getSystemService(AccessibilityManager::class.java)
             .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
     val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
+    private val matterHoldLease = MatterHoldLease(
+        scope = store.scope,
+        hold = { matter, isHis ->
+            val api = store.api() ?: return@MatterHoldLease false
+            runCatching { api.holdMatter(matter, isHis); true }.getOrDefault(false)
+        },
+        pairing = { store.pairing.load()?.pairingId },
+    )
+    /** Shared hand-edit draft store across cards, matters, and chats (Order T5: A161, A162). */
+    val draftEdits = DraftEditStore(
+        lease = matterHoldLease,
+        pairing = { store.pairing.load()?.pairingId },
+    )
     val hidden: HiddenRevealController = HiddenRevealController(onPurge = ::purgeHiddenCaches)
     private val hiddenPageViews = mutableMapOf<String, String>()
     val hiddenInLife: HiddenInLife? get() = store.settingsModel.view?.hiddenInLife
@@ -136,7 +154,6 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.open(page)
         hiddenPageViews.put(pages.top.id, token)?.let(hidden::endView)
     }
-
     val thread = ThreadModel(
         store::api,
         store.answers,
@@ -208,6 +225,9 @@ class App(application: Application) : AndroidViewModel(application) {
     /** The thread's field is asked to take the keyboard, until it did. */
     var wantsField by mutableStateOf(false)
 
+    /** True while a Settings wording editor holds half-typed changes so shares and `talk` links wait. */
+    var hasUnsavedWordingEdit by mutableStateOf(false)
+
     /** Puts `words` in the thread's field, after any he already typed, for him to change and send. */
     fun write(words: String) {
         draft("").add(words)
@@ -247,7 +267,7 @@ class App(application: Application) : AndroidViewModel(application) {
         toasts.post(Toast(if (isFull) "This phone is full." else "Life couldn’t save it.", tone = Toast.Tone.Problem))
     }
 
-    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.record.isOpen, pairing.offer)
+    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.record.isOpen, pairing.offer, hasUnsavedWordingEdit)
 
     private fun takeShares() {
         if (canTakeShares) store.shares.moveTo(draft(""), fields::keep) { tray.put(it, "") }
@@ -281,6 +301,7 @@ class App(application: Application) : AndroidViewModel(application) {
         fields.keep()
         if (!isLeaving) return
         discards.endAll()
+        draftEdits.onBackground()
         thread.wentToBackground()
         tray.left()
         if (hidden.resetForBackground()) {
@@ -394,7 +415,7 @@ class App(application: Application) : AndroidViewModel(application) {
             store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
         }
         viewModelScope.launch {
-            combine(store.pairing.status, snapshotFlow { setup.record.isOpen to pairing.offer }) { _, _ -> }.collect {
+            combine(store.pairing.status, snapshotFlow { Triple(setup.record.isOpen, pairing.offer, hasUnsavedWordingEdit) }) { _, _ -> }.collect {
                 tray.open()
                 takeShares()
             }
@@ -494,6 +515,7 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.closeAll(kept)
         toasts.clear()
         discards.clear()
+        draftEdits.startOver()
         hidden.resetForBackground()
         hiddenPageViews.clear()
         fields.clear()
@@ -504,6 +526,7 @@ class App(application: Application) : AndroidViewModel(application) {
         people.forget()
         matters.forget()
         entryToShow = null
+        hasUnsavedWordingEdit = false
         homeEventReadAt = 0L
         lastHomeThreadRead.value = null
         design = Design.builtIn
@@ -625,8 +648,12 @@ class App(application: Application) : AndroidViewModel(application) {
         cardNow: () -> RequestForOwner? = { thread.page.cardToAnswer(card.ref) },
     ) {
         val about = "discard-${card.ref}"
+        draftEdits.setAside(card.ref)
         val isGone = discards.discard(
-            option, card, DRAWN_DRAFT_FIELDS, cardNow = cardNow, ended = { toasts.withdraw(about) },
+            option, card, DRAWN_DRAFT_FIELDS, cardNow = cardNow, ended = {
+                toasts.withdraw(about)
+                draftEdits.forget(card.ref)
+            },
             refused = { why -> toasts.post(Toast("Draft not discarded", detail = why, tone = Toast.Tone.Problem)) },
             unsure = { why -> toasts.post(Toast("Life may not have discarded it", detail = why, tone = Toast.Tone.Problem)) },
         )
@@ -637,6 +664,28 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         toasts.post(Toast("Draft discarded", action = undo), about, Discards.UNDO_MILLIS)
         if (pages.top.page == CardPage(card.ref)) pages.back()
+    }
+
+    /** Saves the active hand edit without sending; restores words on refusal and refreshes on success (A161). */
+    fun commitDraftEdit(onSaved: (() -> Unit)? = null) {
+        val submission = draftEdits.commit() ?: return
+        val request = submission.toAnswerRequest() ?: return
+        val capturedPairing = store.pairing.load()?.pairingId
+        viewModelScope.launch {
+            draftEdits.waitForHandBack(submission.edit.matter)
+            val state = store.answers.editDraft(request)
+            if (store.pairing.load()?.pairingId != capturedPairing) return@launch
+            val made = state.result?.editedCard?.cardVersion
+            val succeeded = state is ActionState.Succeeded
+            draftEdits.saveSettled(submission.edit.ref, isTaken = succeeded, madeVersion = made)
+            if (succeeded) {
+                thread.refresh()
+                onSaved?.invoke()
+            } else if (state !is ActionState.Idle) {
+                val why = (state as? ActionState.Failed)?.failure?.reason ?: "Couldn’t save your edit."
+                toasts.post(Toast("Draft not saved", detail = why, tone = Toast.Tone.Problem))
+            }
+        }
     }
 
     /** Toggles temporary "Show hidden for now" inside `Settings > Privacy > Hidden` (#5468). */
@@ -721,7 +770,6 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { people.loadDirectory() }
         viewModelScope.launch { store.agents.refreshWork() }
     }
-
     /** He asks for the thread again: Try again, on a read that failed. */
     fun refresh() {
         viewModelScope.launch { thread.refresh() }
@@ -773,8 +821,23 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     private fun open(screen: ScreenLink) = when (screen) {
-        ScreenLink.Thread, ScreenLink.Share -> pages.closeAll(Tab.Life)
-        ScreenLink.Pendant -> pages.replace(PendantPage)
+        ScreenLink.Thread -> pages.closeAll(Tab.Life)
+        ScreenLink.Share -> if (!hasUnsavedWordingEdit) pages.closeAll(Tab.Life) else Unit
+        ScreenLink.Talk -> if (!hasUnsavedWordingEdit) {
+            pages.closeAll(Tab.Life)
+            wantsField = true
+        } else {
+            Unit
+        }
+        ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight -> pages.replace(PendantPage)
+        ScreenLink.AgentWork -> {
+            pages.replace(SettingsPage)
+            openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Automation), SettingsPath.More(SettingsArea.Automation))))
+        }
+        ScreenLink.ComputerScreen -> {
+            pages.replace(SettingsPage)
+            openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Computer))))
+        }
         ScreenLink.Messaging -> pages.closeAll(Tab.Messaging)
         is ScreenLink.Settings -> openSettingsAt(screen.place)
         is ScreenLink.Entry -> {

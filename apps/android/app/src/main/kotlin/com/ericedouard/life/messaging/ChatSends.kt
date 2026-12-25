@@ -426,44 +426,15 @@ class ChatSends(
         draft: ChatPageDraft,
         originalRef: String? = null,
         fallbackSentChange: String? = null,
-    ): DraftActivity = draftActivity(
-        ref = draft.requestForOwner,
-        cardVersion = draft.cardVersion,
-        hasWroteSince = draft.wroteSince != null,
-        revision = draft.revision,
-        originalRef = originalRef,
-        fallbackSentChange = fallbackSentChange,
-    )
-
-    fun draftActivity(
-        card: RequestForOwner,
-        originalRef: String? = null,
-        fallbackSentChange: String? = null,
-    ): DraftActivity = draftActivity(
-        ref = card.ref,
-        cardVersion = card.cardVersion,
-        hasWroteSince = card.wroteSince != null,
-        revision = card.revision,
-        originalRef = originalRef,
-        fallbackSentChange = fallbackSentChange,
-    )
-
-    private fun draftActivity(
-        ref: String,
-        cardVersion: String,
-        hasWroteSince: Boolean,
-        revision: RequestForOwner.Revision?,
-        originalRef: String?,
-        fallbackSentChange: String?,
     ): DraftActivity {
+        val ref = draft.requestForOwner
         val otherRef = originalRef?.takeIf { it != ref }
         val isAnswering = ref in answeringDrafts || (otherRef != null && otherRef in answeringDrafts)
         val isRevising = ref in revising || (otherRef != null && otherRef in revising)
         val sentChange = revising[ref] ?: fallbackSentChange
-        val isChangeRedoing = sentChange != null ||
-            (revision != null && revision.state != RequestForOwner.Revision.State.NOT_CHANGED)
-        val isRedrafting = !isChangeStopped(ref, cardVersion) && (
-            hasWroteSince ||
+        val isChangeRedoing = sentChange != null || draft.revision?.state == RequestForOwner.Revision.State.REDOING
+        val isRedrafting = !isChangeStopped(ref, draft.cardVersion) && (
+            (!draft.isHandEdited && draft.isRedrafting) ||
                 isChangeRedoing ||
                 ref in redrafting ||
                 (otherRef != null && otherRef in redrafting)

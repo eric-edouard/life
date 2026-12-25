@@ -627,7 +627,7 @@ function convertFlash(raw: unknown) {
 }
 
 /** The pacing numbers that are now constants of their rules (his yes of 22 Dec 2026). */
-const RETIRED_NUMBERS = new Set([
+const RETIRED_NUMBERS: readonly string[] = [
   "askWithinDays",
   "autoAddDaily",
   "cardMaxHoldHours",
@@ -636,13 +636,13 @@ const RETIRED_NUMBERS = new Set([
   "ownPromiseWaitHours",
   "urgentWithinHours",
   "wakeSettleSeconds",
-]);
+];
 
 /** One-time drop of `RETIRED_NUMBERS`; the backup keeps their values. */
 function dropRetiredNumbers(raw: unknown) {
   if (!(isObject(raw) && isObject(raw.preferences))) return false;
   const before = Object.entries(raw.preferences);
-  const kept = before.filter(([k]) => !RETIRED_NUMBERS.has(k));
+  const kept = before.filter(([k]) => !RETIRED_NUMBERS.includes(k));
   if (kept.length === before.length) return false;
   if (kept.length > 0) raw.preferences = Object.fromEntries(kept);
   else delete raw.preferences;

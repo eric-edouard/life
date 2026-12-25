@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,7 +129,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         DraftReply.writing(activeEntry, target, newestMsg, activeEntry?.let { entry -> app.thread.live[entry.id] }, app.thread.isOffline)
     }
     val hasWaitingDraft = DraftReply.hasWaitingDraft(openDrafts, sends)
-    var draftReveal by remember(activeTarget) { mutableStateOf(PageDraftReveal(revealsDraft = hasWaitingDraft)) }
+    var draftReveal by remember(activeTarget) { mutableStateOf(PageDraftReveal(isPending = true)) }
     val showsFoot = sends.outgoing.isNotEmpty() || openDrafts.isNotEmpty() || sends.activeDrafts.isNotEmpty() || writing != null
     /** What stands under the newest message. */
     val underRows by rememberUpdatedState((if (typing.isEmpty() && !model.isLaterMissing) 0 else 1) + (if (showsFoot) 1 else 0))
@@ -147,11 +148,18 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         }
     }
 
+    LaunchedEffect(state.interactionSource) {
+        state.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                draftReveal = draftReveal.noteUserScroll()
+            }
+        }
+    }
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.collect { isMoving ->
             if (state.layoutInfo.totalItemsCount == 0) return@collect
             if (isMoving) {
-                if (!state.isAtFoot) draftReveal = draftReveal.noteUserScroll()
+                if (!draftReveal.isAnimatingReveal && !state.isAtFoot) draftReveal = draftReveal.noteUserScroll()
                 return@collect
             }
             draftReveal = draftReveal.noteScrollIdle()
@@ -184,12 +192,17 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     // What comes at the foot pushes nothing by itself: the list holds the row it had.
     LaunchedEffect(rows.first().message.id, typing.isEmpty(), sends.launched, showsFoot) { if (isAtNewest && jumpTo == null) state.scrollToItem(0) }
-    LaunchedEffect(hasWaitingDraft, draftReveal.isPending, state.layoutInfo.totalItemsCount) {
+    LaunchedEffect(hasWaitingDraft, state.layoutInfo.totalItemsCount > 0) {
         if (hasWaitingDraft && draftReveal.isPending && jumpTo == null && !isAtNewest && state.layoutInfo.totalItemsCount > 0 && !state.isScrollInProgress) {
-            draftReveal = draftReveal.notePillJump(0.0)
+            draftReveal = draftReveal.notePillJump()
             isAtNewest = true
-            state.animateScrollToItem(0)
-            draftReveal = draftReveal.noteScrollIdle()
+            scope.launch {
+                try {
+                    state.animateScrollToItem(0)
+                } finally {
+                    draftReveal = draftReveal.noteScrollIdle()
+                }
+            }
         }
     }
     LaunchedEffect(state) {
@@ -331,32 +344,19 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                                 val photos = if (file.kind == "photo") {
                                     chatPhotoItems(rows, chat::openFor, token, preview)
                                 } else emptyList()
-                                val initialIndex = photos.indexOfFirst { it.token == token }
-                                if (photos.size > 1 && initialIndex >= 0) {
-                                    app.pages.open(
-                                        ChatFilePage(
-                                            token = token,
-                                            name = file.name?.ifBlank { null } ?: wordOf(file.kind),
-                                            mime = file.mime,
-                                            preview = preview,
-                                            openLabel = openLabel,
-                                            openUrl = openUrl,
-                                            items = photos,
-                                            initialIndex = initialIndex,
-                                        ),
-                                    )
-                                } else {
-                                    app.pages.open(
-                                        ChatFilePage(
-                                            token = token,
-                                            name = file.name?.ifBlank { null } ?: wordOf(file.kind),
-                                            mime = file.mime,
-                                            preview = preview,
-                                            openLabel = openLabel,
-                                            openUrl = openUrl,
-                                        ),
-                                    )
-                                }
+                                val initialIndex = photos.indexOfFirst { it.token == token }.coerceAtLeast(0)
+                                app.pages.open(
+                                    ChatFilePage(
+                                        token = token,
+                                        name = file.name?.ifBlank { null } ?: wordOf(file.kind),
+                                        mime = file.mime,
+                                        preview = preview,
+                                        openLabel = openLabel,
+                                        openUrl = openUrl,
+                                        items = if (photos.size > 1) photos else emptyList(),
+                                        initialIndex = if (photos.size > 1) initialIndex else 0,
+                                    ),
+                                )
                             },
                             playback = app.store.playback,
                             loadVoiceWords = { id -> app.chats.voiceTranscripts.words(id) },
@@ -379,11 +379,11 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             val pill = waitingPill(
                 newMessagesCount = newCount,
                 reactionKey = model.reactionOutOfSight?.key,
-                hasDraft = hasWaitingDraft && !draftReveal.isAnimatingReveal,
+                hasDraft = hasWaitingDraft,
                 showsSends = sends.outgoing.isNotEmpty() || sends.activeDrafts.isNotEmpty(),
                 isAtFoot = state.isAtFoot,
                 isAtNewest = isAtNewest,
-                isHeadedToFoot = false,
+                isHeadedToFoot = draftReveal.isAnimatingReveal,
                 isFarUp = isFarUp,
             )
             if (pill != null) {
@@ -393,11 +393,14 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                         model.noteSeenMessages(setOf(reactionTarget))
                         jumpTo = reactionTarget
                     } else {
-                        if (pill is WaitingPill.Draft) draftReveal = draftReveal.notePillJump(0.0)
+                        if (pill is WaitingPill.Draft) draftReveal = draftReveal.notePillJump()
                         isAtNewest = true
                         scope.launch {
-                            state.animateScrollToItem(0)
-                            draftReveal = draftReveal.noteScrollIdle()
+                            try {
+                                state.animateScrollToItem(0)
+                            } finally {
+                                draftReveal = draftReveal.noteScrollIdle()
+                            }
                         }
                     }
                 }

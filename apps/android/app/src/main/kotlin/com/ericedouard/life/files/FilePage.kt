@@ -78,17 +78,12 @@ data class FilePage(val file: ThreadFile) : Page {
 /** Pure paging state shared by paged chat attachments and media galleries (`AttachmentViewer.swift`, `#5409`). */
 data class AttachmentPager(
     val count: Int,
-    val index: Int = 0,
+    val initialIndex: Int = 0,
 ) {
     val safeCount: Int = count.coerceAtLeast(0)
-    val currentIndex: Int = clamp(index, safeCount)
+    val currentIndex: Int = clamp(initialIndex, safeCount)
     val isPaged: Boolean get() = safeCount > 1
-    val canGoPrevious: Boolean get() = currentIndex > 0
-    val canGoNext: Boolean get() = currentIndex + 1 < safeCount
     val positionLabel: String? get() = if (isPaged) "${currentIndex + 1} of $safeCount" else null
-
-    fun select(next: Int): AttachmentPager = copy(index = clamp(next, safeCount))
-    fun step(delta: Int): AttachmentPager = select(currentIndex + delta)
 
     companion object {
         fun clamp(value: Int, count: Int): Int = if (count <= 0) 0 else value.coerceIn(0, count - 1)
@@ -237,8 +232,8 @@ private fun ShownChatFile(app: App, page: ChatFileItem) {
  * At 1x scale, single-finger horizontal drags pass through unconsumed so a surrounding `HorizontalPager` can swipe. */
 @Composable
 internal fun ZoomedPhoto(picture: ImageBitmap, name: String) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    var scale by remember(picture) { mutableFloatStateOf(1f) }
+    var offset by remember(picture) { mutableStateOf(Offset.Zero) }
     fun zoom(to: Float, around: Offset, pan: Offset, size: IntSize) {
         val next = to.coerceIn(1f, 5f)
         // What is under his fingers stays under them, from the middle of the page.
