@@ -1,6 +1,8 @@
 import { clock } from "../../core/clock";
+import { reportToDeveloper } from "../../core/developer-reporting";
 import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { cardMoved, notDone } from "../../core/refused";
 import { mentionsAt } from "../../sources/shared/chat-takes";
 import { bubblesOf, StoredDraft } from "../asks/draft";
@@ -174,6 +176,10 @@ export async function editDraftByHand(
     };
   });
   log("requestForOwner.draft_edited", { by: "owner", id });
+  reportToDeveloper(LIFE_STATE_DIR, {
+    event: "card_draft_edited",
+    editCountBucket: "1",
+  });
   takeMattersHeAnswered([card.matter], atNow);
   return { cardVersion, id };
 }

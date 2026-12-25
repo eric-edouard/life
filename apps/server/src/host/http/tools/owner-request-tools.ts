@@ -1,6 +1,8 @@
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
+import { reportToDeveloper } from "../../../core/developer-reporting";
+import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone, Refused } from "../../../core/refused";
 import { stopRevision } from "../../../memory/needs-owner/answer-owner-request";
 import { OwnerAnswerFields } from "../../../memory/owner-requests/defer-owner-request";
@@ -329,6 +331,11 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
       if (undo || rate !== undefined) {
         return afterAnswer(ref, { rate, undo });
       }
+      reportToDeveloper(LIFE_STATE_DIR, {
+        event: "feature_used",
+        feature: "card_answered",
+        callerKind: call.isHisPhone ? "phone" : "connector",
+      });
       return answerWithResult(ref, a, call);
     },
     says: [

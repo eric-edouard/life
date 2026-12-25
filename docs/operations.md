@@ -678,6 +678,29 @@ GROUP BY platform, surface, prev_surface
 ORDER BY installs DESC, max_attempt DESC
 ```
 
+## Retention, dwell, frustration and feature adoption
+
+Under Share feature usage (`reporting.analytics`, independent random ID — never join with `diagnostics` or `setup`):
+
+```sql
+-- Daily active installs & coarse configuration
+SELECT toDate(timestamp) AS day, uniq(distinct_id) AS dau, properties.platform, properties.osMajor, properties.ramBucket
+FROM events
+WHERE event = 'install_active' AND timestamp > now() - INTERVAL 30 DAY
+GROUP BY day, properties.platform, properties.osMajor, properties.ramBucket
+ORDER BY day DESC
+```
+
+```sql
+-- Feature adoption & frustration signals (edits, withdrawals, stops, revocations, setting toggles)
+SELECT event, properties.feature, properties.by, properties.settingKey, count() AS n, uniq(distinct_id) AS installs
+FROM events
+WHERE event IN ('feature_used', 'card_draft_edited', 'card_withdrawn', 'life_ask_stopped', 'app_revoked', 'setting_toggled')
+  AND timestamp > now() - INTERVAL 7 DAY
+GROUP BY event, properties.feature, properties.by, properties.settingKey
+ORDER BY n DESC
+```
+
 ## Audits
 
 When the owner says something didn't work, the agent takes it in and a Claude session audits it. An audit changes no

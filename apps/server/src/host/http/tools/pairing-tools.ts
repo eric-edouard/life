@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { reportToDeveloper } from "../../../core/developer-reporting";
+import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
 import { clearVoiceLiveActivityTokens } from "../../../phone-push/voice-server-push";
 import { mintPairingCode } from "../../connector/oauth";
@@ -105,6 +107,10 @@ export const REVOKE_PAIRED_APP = sharedWrite({
         clearAsks: !hasPairedPhone(),
       });
     }
+    reportToDeveloper(LIFE_STATE_DIR, {
+      event: "app_revoked",
+      kind: wasPhone ? "phone" : "other",
+    });
     caller.acted({ kind: "done", what: `Revoked ${revoked.name}` });
     return revoked;
   },

@@ -68,6 +68,7 @@ import {
   pushNewRequestsIfChanged,
 } from "../owner-requests/owner-request-push";
 import { readRunning, untilNewCode } from "../processes/running-code";
+import { reportInstallActiveIfDue } from "../settings/install-active";
 import { mintReportingConsents } from "../settings/reporting-consents";
 import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
 import { hear, speechIn } from "./hear-wake-words";
@@ -366,6 +367,8 @@ export async function watch(
   // One-time (17 Dec 2026): a failure crashes the watcher, shown on the Crashes card, before it reads any message.
   await convertInstructionsAtStart();
   mintReportingConsents();
+  reportInstallActiveIfDue();
+  setInterval(() => reportInstallActiveIfDue(), 60 * 60 * 1000).unref();
   if (!isMeasuredCopy()) {
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })

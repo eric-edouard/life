@@ -279,6 +279,97 @@ describe("developer reporting", (): void => {
         phoneBuild: "20261225.0900",
       },
     });
+    // Wave 2 analytics events stay strictly under `reporting.analytics` and reject unknown keys.
+    for (const analyticsEvent of [
+      {
+        event: "install_active",
+        hasPhone: true,
+        hasPendant: false,
+        hasBackup: true,
+        hasAgentService: true,
+        hasVoice: true,
+        arch: "arm64",
+        osMajor: "mac_25",
+        ramBucket: "16-32gb",
+      },
+      {
+        event: "feature_used",
+        feature: "memory_search",
+        callerKind: "phone",
+        outcome: "ok",
+        latencyBucket: "<100ms",
+      },
+      { event: "card_draft_edited", editCountBucket: "1" },
+      { event: "card_withdrawn", by: "owner" },
+      {
+        event: "life_ask_stopped",
+        phase: "streaming",
+        elapsedBucket: "2-10s",
+      },
+      { event: "app_revoked", kind: "phone" },
+      {
+        event: "setting_toggled",
+        settingKey: "agentService",
+        to: "off",
+        togglesIn60sBucket: "2",
+      },
+      {
+        event: "app_session",
+        startKind: "cold",
+        durationBucket: "10-60s",
+        platform: "ios",
+        phoneBuild: "20261225.0900",
+      },
+      {
+        event: "screen_dwell",
+        surface: "settings",
+        prevSurface: "chat_list",
+        dwellBucket: "300s+",
+        platform: "android",
+        phoneBuild: "10000001",
+      },
+      {
+        event: "read_latency",
+        surface: "chat_list",
+        bucketMs: "0.5-2s",
+        outcome: "ok",
+        platform: "ios",
+      },
+      {
+        event: "network_state_changed",
+        state: "host_unreachable",
+        durationBucket: "60-300s",
+        platform: "ios",
+      },
+      {
+        event: "worker_run",
+        worker: "upload",
+        outcome: "retry",
+        attemptBucket: "2",
+        platform: "android",
+      },
+      {
+        event: "push_event",
+        kind: "reminder",
+        outcome: "received",
+        platform: "android",
+      },
+      {
+        event: "permission_state",
+        permission: "microphone",
+        state: "denied_permanently",
+        platform: "android",
+      },
+    ]) {
+      expect(captureOf(errors, analyticsEvent, start)).toBeUndefined();
+      expect(captureOf(usage, analyticsEvent, start - 1)).toBeUndefined();
+      expect(captureOf(usage, analyticsEvent, start)?.event).toBe(
+        analyticsEvent.event
+      );
+      expect(
+        captureOf(usage, { ...analyticsEvent, secret: "nope" }, start)
+      ).toBeUndefined();
+    }
     // Android numeric VERSION_CODE build is accepted.
     const androidReport = PhoneEvent.parse({
       event: "ui_failure",
@@ -316,6 +407,24 @@ describe("developer reporting", (): void => {
       voiceStage: "identity",
       repeatBucket: "6-20",
     });
+    expect(
+      captureOf(
+        usage,
+        {
+          event: "feature_used",
+          feature: "memory_search",
+          callerKind: "phone",
+        },
+        start
+      )?.properties.platform
+    ).toBe(process.platform === "win32" ? "windows" : "macos");
+    expect(
+      PhoneEvent.safeParse({
+        event: "feature_used",
+        feature: "memory_search",
+        platform: "macos",
+      }).success
+    ).toBe(false);
     // Hostile payloads are rejected.
     for (const bad of [
       { ...report, surface: "private_screen" },

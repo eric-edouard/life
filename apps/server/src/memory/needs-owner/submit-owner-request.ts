@@ -1,10 +1,12 @@
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { reportToDeveloper } from "../../core/developer-reporting";
 import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { isOnlyWhatHeAsks } from "../../core/settings";
 import type { AdminUse } from "../asks/admin-command";
@@ -131,8 +133,16 @@ export function appendWithdrawals(lines: Withdrawn[], by: string) {
 
 /** One `requestForOwner.withdrawn` line for each card withdrawn, by `by` (who withdrew it). */
 const logWithdrawn = (by: string, cards: { id: string }[]) => {
+  const closedBy =
+    by === "owner" || by === "undo" || by === "expired" || by === "superseded"
+      ? by
+      : "other";
   for (const { id } of cards) {
     log("requestForOwner.withdrawn", { by, id });
+    reportToDeveloper(LIFE_STATE_DIR, {
+      event: "card_withdrawn",
+      by: closedBy,
+    });
   }
 };
 
