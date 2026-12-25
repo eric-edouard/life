@@ -60,6 +60,11 @@ export const speechModeOf = (of: {
 
 export type ComputerShape = "laptop" | "mini";
 
+export interface HostComputer {
+  hasScreen?: boolean;
+  shape: ComputerShape;
+}
+
 /** Whether a Mac's `machine_name` names a Mac mini (pure). */
 export const computerShapeOf = (machineName?: string): ComputerShape =>
   /\bmac\s*mini\b/i.test(machineName ?? "") ? "mini" : "laptop";
@@ -68,7 +73,7 @@ export const computerShapeOf = (machineName?: string): ComputerShape =>
 export const hostComputerOf = (
   machine: { machine_name?: string },
   displays?: readonly { spdisplays_ndrvs?: readonly unknown[] }[]
-): { hasScreen?: boolean; shape: ComputerShape } => {
+): HostComputer => {
   const shape = computerShapeOf(machine.machine_name);
   if (shape !== "mini") {
     return { shape };

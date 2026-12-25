@@ -1,6 +1,7 @@
 // Windows' never sleep: the active power plan's lid action set to "do nothing" and its sleep timeout to never, on power and
 // on battery. His values before Life changed them are kept and put back when never sleep is lifted or Life is uninstalled.
 
+import { dlopen, FFIType } from "bun:ffi";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -50,6 +51,72 @@ export const batteryOf = (text: string | null) => {
     ? null
     : { isOnBattery: status === 1 || status === 4 || status === 5, percent };
 };
+
+/** `sizeof(LASTINPUTINFO)`: `UINT cbSize` (4) + `DWORD dwTime` (4). */
+const LAST_INPUT_INFO_SIZE = 8;
+
+/** `2^32` ms: wraparound modulus for 32-bit `GetTickCount()` and `LASTINPUTINFO.dwTime`. */
+const TICK_COUNT_MOD = 0x1_0000_0000;
+
+/** Seconds since last input from 32-bit `GetTickCount()` and `LASTINPUTINFO.dwTime`, handling 49.7-day wraparound (pure). */
+export const idleSecondsOf = (tickCount: number, lastInputTick: number) =>
+  ((tickCount - lastInputTick + TICK_COUNT_MOD) % TICK_COUNT_MOD) / 1000;
+
+export interface IdleKernel {
+  getLastInputTime: () => number | null;
+  getTickCount: () => number;
+}
+
+function windowsIdleKernel(): IdleKernel {
+  const user32 = dlopen("user32.dll", {
+    GetLastInputInfo: { args: [FFIType.ptr], returns: FFIType.i32 },
+  }).symbols;
+  const kernel32 = dlopen("kernel32.dll", {
+    GetTickCount: { args: [], returns: FFIType.u32 },
+  }).symbols;
+  return {
+    getLastInputTime: () => {
+      const info = new Uint8Array(LAST_INPUT_INFO_SIZE);
+      const view = new DataView(info.buffer);
+      view.setUint32(0, LAST_INPUT_INFO_SIZE, true);
+      return user32.GetLastInputInfo(info) !== 0
+        ? view.getUint32(4, true)
+        : null;
+    },
+    getTickCount: () => kernel32.GetTickCount(),
+  };
+}
+
+let cachedIdleKernel: IdleKernel | null | undefined;
+
+/** Seconds since last Windows keyboard/mouse input via `GetLastInputInfo`; null if unavailable or FFI fails. */
+export function readWindowsIdleSeconds(
+  loadKernel?: () => IdleKernel
+): number | null {
+  try {
+    let kernel: IdleKernel | null;
+    if (loadKernel !== undefined) {
+      kernel = loadKernel();
+    } else {
+      if (cachedIdleKernel === undefined) {
+        cachedIdleKernel = windowsIdleKernel();
+      }
+      kernel = cachedIdleKernel;
+    }
+    if (!kernel) {
+      return null;
+    }
+    const lastInput = kernel.getLastInputTime();
+    return lastInput === null
+      ? null
+      : idleSecondsOf(kernel.getTickCount(), lastInput);
+  } catch {
+    if (loadKernel === undefined) {
+      cachedIdleKernel = null;
+    }
+    return null;
+  }
+}
 
 const run = (args: string[]) => exec(args, { timeout: 20_000 });
 const powercfg = (...args: string[]) => run(["powercfg", ...args]);
@@ -131,7 +198,7 @@ export const WINDOWS_POWER: HostPower = {
     return {
       battery: battery?.percent ?? null,
       isGranted: true,
-      idleSeconds: null,
+      idleSeconds: readWindowsIdleSeconds(),
       isHeld: isPlanHeldOf(values),
       isHot: false,
       isOnBattery: battery?.isOnBattery ?? false,
