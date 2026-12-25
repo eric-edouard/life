@@ -40,6 +40,8 @@ nor the state above, and on one this file does not name:
   and the next read folds the matter log again in one transaction.
 - `chat-search.sqlite`, the chat search index (`memory/search/chat-search-index.ts`): delete it and the next passes
   rebuild it in slices from each messaging source's own cursor.
+- `screen-words-search.sqlite`, the screen words FTS5 search index (`memory/search/screen-words-index.ts`): delete it
+  and the next screen-words search rebuilds it incrementally from `archive/screen.sqlite`.
 - `memory/skill-selections.json`: observer-selected learned skill ids per matter (`memory/observer/matter-observer.ts`,
   `memory/reads/skill-guidance.ts`); deleted, the next observation passes select in-scope skills again.
 
