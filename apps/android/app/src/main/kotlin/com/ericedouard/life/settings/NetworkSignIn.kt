@@ -25,6 +25,7 @@ private val SECRETS = setOf("password", "passcode", "token", "secret")
     /** Another way to sign in (`qr` or `phone`). */
     val fallbackFlow: String? = null,
     val fields: List<Field> = emptyList(),
+    val cookies: Site? = null,
     val display: Display? = null,
 ) {
     @Serializable enum class Kind(val wire: String) {
@@ -36,6 +37,37 @@ private val SECRETS = setOf("password", "passcode", "token", "secret")
         @SerialName("display_and_wait") Wait("display_and_wait"),
         @SerialName("user_input") Form("user_input"),
         @SerialName("unknown") Unknown("unknown"),
+    }
+
+    /** Browser capture spec for a `cookies` step (Instagram, Messenger, LinkedIn; `BridgeSignInStep.Cookies`). */
+    @Serializable data class Site(
+        val url: String,
+        val userAgent: String? = null,
+        val waitForUrlPattern: String? = null,
+        val extractJs: String? = null,
+        val fields: List<CookieField> = emptyList(),
+    )
+
+    @Serializable data class CookieField(
+        val id: String,
+        val required: Boolean = true,
+        val sources: List<CookieSource> = emptyList(),
+    )
+
+    @Serializable data class CookieSource(
+        val type: Kind = Kind.Unknown,
+        val name: String,
+        val cookieDomain: String? = null,
+        val requestUrlRegex: String? = null,
+    ) {
+        @Serializable enum class Kind {
+            @SerialName("cookie") Cookie,
+            @SerialName("local_storage") LocalStorage,
+            @SerialName("request_body") RequestBody,
+            @SerialName("request_header") RequestHeader,
+            @SerialName("special") Special,
+            @SerialName("unknown") Unknown,
+        }
     }
 
     @Serializable data class Field(val id: String, val name: String, val type: String? = null, val description: String? = null) {
@@ -111,6 +143,7 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
         data object Idle : Phase
         data object Starting : Phase
         data class Form(val step: SignInStep, val isSending: Boolean = false) : Phase
+        data class Site(val step: SignInStep, val isSending: Boolean = false) : Phase
         data class Waiting(val step: SignInStep) : Phase
         data object Done : Phase
         /** `wait`: what his computer may still be waiting for, asked again as he comes back. */
@@ -124,6 +157,8 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
         private set
 
     private var network: String? = null
+    /** The pairing this sign-in began under: credentials never cross to another computer. */
+    private var originPairingId: String? = null
     /** The page it goes on for: the last one opened. */
     private var visit: Any? = null
     private var job: Job? = null
@@ -139,7 +174,10 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
     }
 
     /** From the beginning, by the way Life prefers or the one he chose. */
-    fun start(flow: String? = null) = begin(Phase.Starting) { api, network -> api.startNetworkSignIn(network, flow) }
+    fun start(flow: String? = null) {
+        originPairingId = null
+        begin(Phase.Starting) { api, network -> api.startNetworkSignIn(network, flow) }
+    }
 
     /** His tap on Continue: what he typed leaves the phone, and the fields. */
     fun submit() {
@@ -147,6 +185,19 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
         val answers = step.fields.associate { it.id to typed[it.id]?.text?.toString().orEmpty() }
         if (answers.values.any { it.isBlank() }) return
         begin(Phase.Form(step, isSending = true)) { api, network -> api.answerNetworkSignIn(network, step, answers) }
+    }
+
+    /** Captured site sign-in cookies/values leave once, never logged or retried automatically. */
+    fun submitSite(answers: Map<String, String>) {
+        val step = (phase as? Phase.Site)?.takeIf { !it.isSending }?.step ?: return
+        if (answers.isEmpty()) return
+        begin(Phase.Site(step, isSending = true)) { api, network -> api.answerNetworkSignIn(network, step, answers) }
+    }
+
+    /** Ends an in-progress site sign-in with a clear message (off-site redirect, refusal, or unsupported WebView). */
+    fun failSite(why: String) {
+        if ((phase as? Phase.Site)?.isSending != false) return
+        phase = Phase.Failed(why)
     }
 
     /** His tap on Try again. */
@@ -167,6 +218,7 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
         job?.cancel()
         job = null
         network = null
+        originPairingId = null
         visit = null
         typed = emptyMap()
         phase = Phase.Idle
@@ -181,6 +233,12 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
             phase = Phase.Failed(LifeError.NotPaired.reason)
             return
         }
+        val expectedPairing = originPairingId
+        if (expectedPairing != null && api.pairingId != expectedPairing) {
+            forget()
+            return
+        }
+        originPairingId = api.pairingId
         phase = shown
         job = scope.launch(start = CoroutineStart.UNDISPATCHED) { run(api, network, first) }
     }
@@ -228,7 +286,12 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
                     return
                 }
                 SignInStep.Kind.Site -> {
-                    phase = Phase.Failed("This network signs in on its own site, which isn’t on Android yet. Sign in on your computer.")
+                    val site = step.cookies
+                    phase = if (site != null && SiteSignInPolicy.isPublicHttps(site.url)) {
+                        Phase.Site(step)
+                    } else {
+                        Phase.Failed("This sign-in page can’t be opened on this phone. Sign in on your computer.")
+                    }
                     return
                 }
                 SignInStep.Kind.AppKeys, SignInStep.Kind.Unknown -> {

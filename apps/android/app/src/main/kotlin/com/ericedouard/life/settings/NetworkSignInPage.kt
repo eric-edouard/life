@@ -4,10 +4,14 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -62,13 +66,39 @@ internal fun NetworkSignInContent(app: App, network: String, name: String) {
             activity?.setRecentsScreenshotEnabled(model.phase == NetworkSignIn.Phase.Idle)
         }
     }
+    val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
     PageFrame(app, "Sign in to $name") { padding ->
+        val phase = model.phase
+        val site = (phase as? NetworkSignIn.Phase.Site)?.takeIf { !it.isSending }?.step?.cookies
+        if (phase is NetworkSignIn.Phase.Site && site != null) {
+            Column(Modifier.fillMaxSize().padding(padding), Arrangement.spacedBy(8.dp)) {
+                if (isOutOfReach) Said("Your computer isn’t answering right now.", isProblem = true)
+                Said(SiteSignInPolicy.passwordNote(name))
+                key(phase.step.stepId) {
+                    NetworkSignInSiteView(
+                        app = app,
+                        name = name,
+                        site = site,
+                        isOutOfReach = isOutOfReach,
+                        onCaptured = model::submitSite,
+                        onFailed = model::failSite,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                }
+                OtherWay(model, phase.step, isOff = false)
+            }
+            return@PageFrame
+        }
         SettingsColumn(padding) {
-            when (val phase = model.phase) {
+            when (phase) {
                 NetworkSignIn.Phase.Idle, NetworkSignIn.Phase.Starting -> UnderWay("Starting $name sign-in…")
                 is NetworkSignIn.Phase.Form -> {
                     Form(model, phase)
                     OtherWay(model, phase.step, isOff = phase.isSending)
+                }
+                is NetworkSignIn.Phase.Site -> {
+                    Said(SiteSignInPolicy.passwordNote(name))
+                    UnderWay("Connecting $name…")
                 }
                 is NetworkSignIn.Phase.Waiting -> {
                     phase.step.words(network)?.let { Said(it, isLarge = true) }

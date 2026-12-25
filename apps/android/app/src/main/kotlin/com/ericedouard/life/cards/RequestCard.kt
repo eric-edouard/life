@@ -62,6 +62,7 @@ import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.ownWordsTitle
+import com.ericedouard.life.answers.phoneSignInNetwork
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
@@ -100,6 +101,7 @@ fun RequestCard(
     api: () -> LifeAPI? = { null },
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
+    onSignInNetwork: ((String) -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -315,6 +317,10 @@ fun RequestCard(
         fun label(option: Option): String =
             if (state?.isRunning == true && tappedId == option.id) runningLabel(option.outgoing)
             else card.buttonLabel(option, state, given)
+        val phoneSignIn = card.phoneSignInNetwork
+        if (phoneSignIn != null && onSignInNetwork != null && !isOutOfReach) {
+            Pill("Sign in here", primary = true, Modifier.fillMaxWidth()) { onSignInNetwork(phoneSignIn) }
+        }
         signIn?.let { (option, need) ->
             SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null, refresh)
         }
