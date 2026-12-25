@@ -39,6 +39,12 @@ import com.ericedouard.life.matters.holdMatter
 import com.ericedouard.life.settings.openComputerSetup
 import com.ericedouard.life.settings.readDesignCatalog
 import com.ericedouard.life.thread.ThreadPage
+import com.ericedouard.life.dictation.Dictation
+import com.ericedouard.life.dictation.DictationCapture
+import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.dictation.DictationHostFailure
+import com.ericedouard.life.dictation.MediaCodecOpusEncoder
+import com.ericedouard.life.dictation.OnDeviceSpeech
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
@@ -257,6 +263,50 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** The thread's field is asked to take the keyboard, until it did. */
     var wantsField by mutableStateOf(false)
+
+    /** App-wide dictation engine keeping capture alive across `Matter -> Thread` (`#5342`). */
+    val dictationHost: DictationHost by lazy {
+        val engine = Dictation(
+            scope = viewModelScope,
+            begin = { ended ->
+                store.composerUpload()?.begin()
+                val target = dictationHost.dictation.recoveryTarget ?: "thread"
+                store.dictationCapture.begin(target, ended)
+            },
+            transcribe = { audio ->
+                val pcm = if (DictationCapture.isOggAudio(audio)) {
+                    dictationHost.dictation.state.value.activeRecoveryId?.let { id ->
+                        runCatching { store.dictationRecovery.loadPcm(id) }.getOrNull()
+                    }
+                } else {
+                    audio
+                }
+                val local = pcm?.takeIf { it.isNotEmpty() }?.let {
+                    runCatching { OnDeviceSpeech.transcribePcm(getApplication(), it) }.getOrNull()
+                }
+                if (local != null && !local.isUnsure) return@Dictation local
+                val upload = store.composerUpload() ?: run {
+                    if (local != null) return@Dictation local
+                    throw DictationHostFailure(LifeError.NotPaired)
+                }
+                val ogg = if (DictationCapture.isOggAudio(audio)) audio else MediaCodecOpusEncoder.encode(audio)
+                try {
+                    val words = upload.words(ogg, isPreview = false)
+                    Dictation.Written(words.text, isUnsure = words.isUnsure, isFromHost = true)
+                } catch (e: Throwable) {
+                    if (local != null) return@Dictation local
+                    throw DictationHostFailure(e)
+                }
+            },
+            isPermissionRefused = { store.dictationCapture.isPermissionRefused() },
+            listenAhead = { ogg ->
+                store.composerUpload()?.words(ogg, isPreview = true)
+            },
+            recoveryStore = store.dictationRecovery,
+            onCancel = { store.scope.launch { store.resetComposerUpload() } },
+        ).apply { configure(Dictation.Target.Composer, suspending = false) }
+        DictationHost(engine, store.scope) { store.resetComposerUpload() }
+    }
 
     /** True while a Settings wording editor holds half-typed changes so shares and `talk` links wait. */
     var hasUnsavedWordingEdit by mutableStateOf(false)
@@ -580,6 +630,7 @@ class App(application: Application) : AndroidViewModel(application) {
         matters.forget()
         entryToShow = null
         hasUnsavedWordingEdit = false
+        dictationHost.onPairingChanged()
         homeEventReadAt = 0L
         lastHomeThreadRead.value = null
         design = Design.builtIn
