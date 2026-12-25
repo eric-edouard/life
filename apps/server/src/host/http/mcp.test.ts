@@ -46,6 +46,7 @@ const HIS_ONLY = [
   "read_hey_life_readiness",
   "read_hey_life_request_end",
   "read_system_resource_samples",
+  "read_screen_words_today",
   "read_model_spending",
   "read_life_conversation",
 ];

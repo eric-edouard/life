@@ -82,6 +82,8 @@ public enum SettingsPath: Hashable, Sendable {
     case chatFilter(id: String?)
     /// When the computer may sleep.
     case computerSleep
+    /// Remember the screen: today as marks, a time to forget, the apps he excludes.
+    case rememberedScreen
     /// Computer's settings and pages under its picture, as pictures: its More.
     case connectionAndSetup
     /// The steps that finish at the computer, its permissions among them.

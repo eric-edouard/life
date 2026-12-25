@@ -126,6 +126,11 @@ declare module "*/setup-agents.js" {
   export default path;
 }
 
+declare module "*/page-clock.js" {
+  const path: string;
+  export default path;
+}
+
 declare module "*/setup-steps.js" {
   export function speechScopeOf(state: unknown): "local" | "hybrid" | "mai";
   export function speechStatusOf(job: {

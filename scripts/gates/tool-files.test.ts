@@ -47,6 +47,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
     "read_life_status",
     "read_memory_changes",
     "read_processing_runs",
+    "read_screen_words_today",
     "read_system_resource_samples",
   ],
   "matter-tools.ts": ["read_matter", "read_matters"],

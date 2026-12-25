@@ -73,7 +73,7 @@ struct ComputerPage: View {
                 }
             }
         } choices: {
-            ComputerRows()
+            ComputerRows(screenWindows: life.screenTodayStore.value?.count)
         }
         .onChange(of: settings[""].loadedAt) { isAsleep = false }
         .task { await life.refreshSettings() }
@@ -130,7 +130,9 @@ struct ComputerPage: View {
     /// The load is a sample a minute: read as often while this page is in front.
     private func followLoad() async {
         while !Task.isCancelled {
-            await life.refreshComputerLoad()
+            async let load: Void = life.refreshComputerLoad()
+            async let screen = life.rereadScreenToday()
+            _ = await (load, screen)
             do { try await Task.sleep(for: .seconds(60)) } catch { return }
         }
     }
@@ -294,6 +296,8 @@ struct ComputerControls: View {
 
 /// Sleep, backup, updates and the page with the rest.
 struct ComputerRows: View {
+    /// Windows Life read on its screen today; nil before any read.
+    let screenWindows: Int?
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(HostUpdates.self) private var hostUpdates
@@ -319,6 +323,9 @@ struct ComputerRows: View {
             isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks"),
             zooming: { door.open(.computerUpdates, zoom: .from($0)) }
         )
+        if let remembers = view?.setting(SettingsMap.remembersScreen) {
+            RememberedScreenRow(setting: remembers, screen: RememberedScreen(view, windows: screenWindows))
+        }
         let setup = ComputerSetup(view, integrations: integrations.value)
         SettingsRowButton(
             title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,

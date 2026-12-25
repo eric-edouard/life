@@ -16,7 +16,7 @@ const [onMac = "", onWindows = ""] = swiftCodeOf(
 ).split("private static func onWindows");
 const drawnWords = (code: string) => [
   ...code.matchAll(
-    /case \.(?<step>\w+)(?: where isRepair)?:\s*FinishWindow\(title: (?<title>"[^"]+"), button: (?<button>"[^"]+")\)/g
+    /case \.(?<step>\w+)(?: where [^:]+)?:\s*FinishWindow\(title: (?<title>"[^"]+"), button: (?<button>"[^"]+")\)/g
   ),
 ];
 
@@ -34,8 +34,8 @@ const MAC_WINDOWS: Record<string, string[]> = {
 
 test("each window the phone draws has the words of that Mac window", () => {
   const drawn = drawnWords(onMac);
-  // A backup that stopped has its own.
-  expect(drawn).toHaveLength(Object.keys(MAC_WINDOWS).length + 1);
+  // A backup that stopped has its own, and each of the screen's three uses.
+  expect(drawn).toHaveLength(Object.keys(MAC_WINDOWS).length + 3);
   expect(new Set(drawn.map((d) => d.groups?.step))).toEqual(
     new Set(Object.keys(MAC_WINDOWS))
   );

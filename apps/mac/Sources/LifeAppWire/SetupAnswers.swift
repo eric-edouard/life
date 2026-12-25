@@ -36,7 +36,7 @@ public struct SetupSettings: Decodable, Sendable {
     public let screen: Screen?
 
     public struct Screen: Decodable, Sendable {
-        /// Remembers your screen, once he answered.
+        /// Remember the screen, once he answered.
         public let remembersWords: Bool?
     }
 

@@ -92,7 +92,7 @@
             }
           }
         ],
-        "detail": "Life isn’t allowed to see your screen yet."
+        "detail": "Needs Screen Recording"
       },
       {
         "id": "calls",
@@ -166,7 +166,7 @@
             }
           }
         ],
-        "detail": "Life isn’t allowed to see your screen yet."
+        "detail": "Needs Screen Recording"
       },
       {
         "id": "login",

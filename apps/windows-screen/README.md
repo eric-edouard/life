@@ -1,7 +1,7 @@
 # life-screen and life-listen on Windows
 
 The PC's screen on its owner's paired iPhone, and their hands on it: Windows' half of
-[See my computer](../../docs/use/computer-screen.md); and the front window's words, for Remembers your screen. It speaks the Mac helper's frames and input lines
+[See my computer](../../docs/use/computer-screen.md); and the front window's words, for Remember the screen. It speaks the Mac helper's frames and input lines
 (`apps/mac/Sources/ScreenRules`), which `apps/server/src/host/http/computer-screen.ts` runs and reads.
 
 - `life-screen stream`: frames on stdout, lines on stdin, until either ends. Every end lets go of every button and key.

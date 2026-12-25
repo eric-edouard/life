@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Life's switch: brand-tinted, so the enabled track stays unmistakably sage in dark windows (including inactive ones).
 struct LifeSwitchStyle: ToggleStyle {
+    /// Its words stand beside it already: only VoiceOver says them again.
+    var hidesLabel = false
     @Environment(\.colorScheme) private var colorScheme
 
     func makeBody(configuration: Configuration) -> some View {
@@ -9,9 +11,11 @@ struct LifeSwitchStyle: ToggleStyle {
             configuration.isOn.toggle()
         } label: {
             HStack(alignment: .center, spacing: Brand.Spacing.row) {
-                configuration.label
-                    .foregroundStyle(Brand.fg)
-                Spacer(minLength: Brand.Spacing.row)
+                if !hidesLabel {
+                    configuration.label
+                        .foregroundStyle(Brand.fg)
+                    Spacer(minLength: Brand.Spacing.row)
+                }
                 Capsule()
                     .fill(configuration.isOn ? Brand.ok : Brand.glass)
                     .frame(width: Brand.Size.languagePill, height: Brand.Size.stepRow)

@@ -14,8 +14,8 @@ public final class Setup {
     public static let keptTicked = "setupTickedSources"
     public static let keptNeverSleep = "setupNeverSleep"
     public static let returningFromSettings = "setupReturningFromSettings"
-    /// He tapped "Turn it on" and has not left that page yet: kept through macOS' Quit & Reopen, gone with the window.
-    public static let turnedScreenOn = "setupTurnedScreenOn"
+    /// The use he said yes to while macOS asks: kept through its Quit & Reopen, gone with the window.
+    public static let keptScreenUse = "setupScreenUse"
 
     /// Whether setup's last page was ever reached: from then on Life opens on the map, a phone paired or not.
     public static let reachedEnd = "setupReachedEnd"
@@ -77,13 +77,18 @@ public final class Setup {
     public internal(set) var suggestedEmail: String?
     /// Identity & Always On values explicitly confirmed via `"That’s me"`, invalidated on any edit.
     public internal(set) var confirmedIdentity: ConfirmedIdentity?
-    // "Let your computer reach you": his answers in the settings, what macOS allows, and the parts asked on this visit.
+    // "Let your computer reach you": his answers in the settings, what macOS allows, the uses the page walks through and
+    // where it is, then the parts asked for that one on this visit.
     public internal(set) var screenOnPhone: Bool?
     public internal(set) var listensToCalls: Bool?
     public internal(set) var remembersWords: Bool?
     public internal(set) var screenAccess: [String: String] = [:]
     public internal(set) var screenAsked: [ScreenPart] = []
     public internal(set) var isSavingScreen = false
+    var screenUses = ScreenUse.allCases
+    var screenAt = 0
+    var saidYesToUse = false
+    var screenSaveFailed = false
     // Step 3: how Life thinks.
     public var ai: AIPick?
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
@@ -373,7 +378,7 @@ public final class Setup {
 
     /// The window closed: nothing is read for it any more.
     public func pause() {
-        host.defaults.removeObject(forKey: Self.turnedScreenOn)
+        host.defaults.removeObject(forKey: Self.keptScreenUse)
         pendingPageID = nil
         explicit = nil
         inSourceFlow = false
@@ -559,7 +564,7 @@ public final class Setup {
         if inSourceFlow {
             return step == .messaging || step == .far
         }
-        if step == .voice { return true }
+        if step == .voice || (step == .computerScreen && screenAt > 0) { return true }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
         if explicit != nil, !firstRun.contains(step) || isScreenAlone {
             return false
@@ -628,6 +633,10 @@ public final class Setup {
         guard !savingFar else { return }
         if step == .voice {
             leaveVoiceScreen()
+            return
+        }
+        if step == .computerScreen, screenAt > 0 {
+            showUseBefore()
             return
         }
         if inSourceFlow {

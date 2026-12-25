@@ -763,6 +763,237 @@ dialog .chip {
   padding: 0 20px;
 }
 
+/* one level under "Remember the screen": his day as marks, a time to forget, the apps Life reads */
+.deeper {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.deeper .glyph {
+  color: var(--muted);
+}
+
+.top + h2 + .controls {
+  margin-top: 4px;
+}
+
+.day {
+  position: relative;
+  flex: none;
+  height: 98px;
+  margin: 18px 6px 10px 0;
+}
+
+.base,
+.band,
+.seen,
+.day time {
+  position: absolute;
+}
+
+.base {
+  top: 35px;
+  right: -6px;
+  left: 0;
+  height: 4px;
+  background: var(--tint);
+  border-radius: 2px;
+}
+
+.band {
+  top: 0;
+  right: -6px;
+  height: 74px;
+  background: var(--tint);
+  border-radius: var(--control-radius);
+}
+
+.seen {
+  top: 9px;
+  width: 6px;
+  height: 56px;
+  background: var(--fg);
+  border-radius: 3px;
+}
+
+.day.quiet .seen {
+  opacity: 0.3;
+}
+
+.day .going {
+  opacity: 0.35;
+  scale: 1 0.6;
+  animation: shrink 0.3s ease-out;
+}
+
+@keyframes shrink {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.day time {
+  top: 80px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+  translate: -50%;
+}
+
+.day .now {
+  right: -6px;
+  translate: none;
+}
+
+.forget,
+.apps,
+.skipped {
+  display: grid;
+  flex: none;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.skipped {
+  gap: 0;
+}
+
+.forget .status,
+.apps .status,
+.skipped .status {
+  margin: 0;
+  font-size: var(--text-line);
+}
+
+.forget .chip {
+  justify-self: start;
+}
+
+.forget :disabled {
+  cursor: default;
+}
+
+ul.going {
+  display: grid;
+  gap: 8px;
+}
+
+.going li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.going li > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.going time {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.cream.wide {
+  width: 100%;
+}
+
+.note {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.forget .note {
+  text-align: center;
+}
+
+.gone-now {
+  padding: 8px 0;
+  font-weight: 600;
+  color: var(--ok);
+  text-align: center;
+}
+
+.letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  font-weight: 600;
+  background: var(--tint);
+}
+
+.letter.tiny {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  border-radius: 5px;
+}
+
+.letter.large {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  font-size: var(--text-title);
+  border-radius: var(--control-radius);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 4px;
+}
+
+.grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.grid button > span:not(.letter) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grid small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.grid [aria-pressed="false"] .letter {
+  opacity: 0.35;
+}
+
+.grid [aria-pressed="false"] > span {
+  color: var(--muted);
+}
+
+.grid .saving {
+  opacity: 0.5;
+}
+
+.name-field {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  margin-top: 16px;
+  font: inherit;
+  font-size: var(--text-body);
+  color: var(--fg);
+  background: var(--tint);
+  border: 0;
+  border-radius: var(--control-radius);
+}
+
 /* the import */
 .count {
   margin-top: 16px;

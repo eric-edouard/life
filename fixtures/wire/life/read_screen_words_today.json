@@ -1,0 +1,58 @@
+{
+  "apps": [
+    {
+      "app": "com.apple.Safari",
+      "excludedAs": null,
+      "name": "Safari"
+    },
+    {
+      "app": "com.apple.mail",
+      "excludedAs": null,
+      "name": "Mail"
+    },
+    {
+      "app": "com.apple.iCal",
+      "excludedAs": null,
+      "name": "Calendar"
+    },
+    {
+      "app": "Diary",
+      "excludedAs": "Diary",
+      "name": "Diary"
+    }
+  ],
+  "count": 5,
+  "from": "2026-11-10T00:00:00.000Z",
+  "marks": [
+    {
+      "app": "com.apple.Safari",
+      "appName": "Safari",
+      "at": "2026-11-10T10:00:00.000Z",
+      "title": "Alder cabin, by the lake"
+    },
+    {
+      "app": "com.apple.Safari",
+      "appName": "Safari",
+      "at": "2026-11-10T08:00:00.000Z",
+      "title": "Boat hire on the lake"
+    },
+    {
+      "app": "com.apple.mail",
+      "appName": "Mail",
+      "at": "2026-11-10T06:00:00.000Z",
+      "title": "Ferry times"
+    },
+    {
+      "app": "com.apple.iCal",
+      "appName": "Calendar",
+      "at": "2026-11-10T04:00:00.000Z",
+      "title": "Week 46"
+    },
+    {
+      "app": "com.apple.mail",
+      "appName": "Mail",
+      "at": "2026-11-10T02:00:00.000Z",
+      "title": "Keys for Saturday"
+    }
+  ]
+}

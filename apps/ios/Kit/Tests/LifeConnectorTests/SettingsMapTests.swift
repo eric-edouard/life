@@ -98,7 +98,7 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     for key in ["screen.remembersWords", "screen.excludedApps"] {
         #expect(
             SettingsMap.place(of: key, in: view)
-                == SettingsMap.Place(path: [.area(.privacy), .privacy(.sources)], setting: key))
+                == SettingsMap.Place(path: [.area(.computer), .rememberedScreen]))
     }
     let rows = SettingsMap.groups(of: .computer, in: view.settings).flatMap(\.entries).flatMap(\.keys)
     #expect(rows == ["host.screenOnPhone"], "nothing falls under Other")

@@ -37,6 +37,7 @@ import {
   setupPageUrlOf,
 } from "../platform/children";
 import { hasPhoneLink } from "../platform/phone-link";
+import { isValidBcp47Tag } from "../platform/screen-windows";
 import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
 import type { whatsappLive } from "../platform/whatsapp-live";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
@@ -46,6 +47,7 @@ import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
 import type { OverviewPageHost } from "./overview/overview-page";
+import pageClockJs from "./page-clock.js" with { type: "file" };
 import type { NetworkSignInHost } from "./setup-network-sign-in";
 import {
   NETWORK_SIGN_IN_HOST,
@@ -117,6 +119,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
   "/marks/providers/openai.svg": {
     file: openaiMark,
     type: "image/svg+xml",
+  },
+  "/page-clock.js": {
+    file: pageClockJs,
+    type: "text/javascript; charset=utf-8",
   },
   "/setup-agents.js": {
     file: setupAgentsJs,
@@ -216,6 +222,7 @@ const WHOLE_COMMANDS = new Set([
   "backup unsaved-key",
   "bridge restart",
   "computer-screen ask microphone",
+  "computer-screen ocr-status",
   "computer-screen status",
   "pair --link",
   "sign-in codex",
@@ -255,6 +262,7 @@ function isInit(rest: readonly string[]): boolean {
 /** The commands that take one argument: the account, the folder. */
 const ONE_ARG: Record<string, (arg: string) => boolean> = {
   "backup start": (arg) => !!arg,
+  "computer-screen install-ocr": isValidBcp47Tag,
   "connect-google": (arg) => arg.includes("@"),
   "sign-in codex model": (arg) => {
     const trimmed = arg.trimStart();

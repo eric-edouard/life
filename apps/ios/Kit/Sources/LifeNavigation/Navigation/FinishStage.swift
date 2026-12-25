@@ -64,13 +64,15 @@ public struct FinishStage: Hashable, Sendable {
     public let didNotHold: Bool
     /// The computer it waits at: which window to look for.
     public let system: ComputerSystem
+    /// What the screen's window there is about.
+    public let use: ScreenUse
 
     public init(
         _ step: FinishStep, state: State, hasAsked: Bool = false, isRepair: Bool = false, reason: String? = nil,
-        didNotHold: Bool = false, system: ComputerSystem = .unknown
+        didNotHold: Bool = false, system: ComputerSystem = .unknown, use: ScreenUse = .phone
     ) {
         (self.step, self.state, self.hasAsked, self.isRepair) = (step, state, hasAsked, isRepair)
-        (self.reason, self.didNotHold, self.system) = (reason, didNotHold, system)
+        (self.reason, self.didNotHold, self.system, self.use) = (reason, didNotHold, system, use)
     }
 
     /// Where `step` stands from what Life read, and whether this iPhone just asked for its window (pure).
@@ -104,10 +106,10 @@ public struct FinishStage: Hashable, Sendable {
         self.init(
             step, state: state, hasAsked: isOpen || hasJustAsked, isRepair: isRepair,
             reason: isRepair ? view?.setupStep(at: step.rawValue)?.reason : nil, didNotHold: didNotHold,
-            system: system)
+            system: system, use: ScreenUse(view))
     }
 
-    public var window: FinishWindow? { .of(step, isRepair: isRepair, on: system) }
+    public var window: FinishWindow? { .of(step, isRepair: isRepair, use: use, on: system) }
 
     public var title: String {
         switch state {
@@ -125,7 +127,7 @@ public struct FinishStage: Hashable, Sendable {
             switch step {
             case .neverSleep: "Finish Never sleep"
             case .backup: isRepair ? "Fix backup" : "Set up backup"
-            case .screen: "See your computer here"
+            case .screen: use == .phone ? "See your computer here" : "Allow Screen Recording"
             }
         }
     }
@@ -163,7 +165,10 @@ public struct FinishStage: Hashable, Sendable {
             isRepair
                 ? reason ?? "Nothing new is copied. A full or unplugged drive stops it."
                 : "If your computer breaks, your memory is still safe."
-        case .screen: "Its screen on this page, to look at and to use."
+        case .screen:
+            use == .phone
+                ? "Its screen on this page, to look at and to use."
+                : "Life sees nothing of its screen until you allow it there."
         }
     }
 

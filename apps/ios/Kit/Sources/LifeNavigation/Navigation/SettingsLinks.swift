@@ -19,6 +19,7 @@ public enum SettingsLinks {
             "ai-usage/models": [.area(.aiUsage), .more(.aiUsage), .ai(.models)],
             "automation/agents": [.area(.automation), .more(.automation), .agents],
             "automation/earlier-instructions": [.area(.automation), .more(.automation), .history],
+            "computer/screen": [.area(.computer), .rememberedScreen],
             "computer/sleep": [.area(.computer), .computerSleep],
             "computer/setup": [.area(.computer), .more(.computer), .computerSetup],
             "computer/updates": [.area(.computer), .updates],

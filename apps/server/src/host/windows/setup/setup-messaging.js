@@ -3,11 +3,11 @@
 // sign-in one step at a time behind this page's own server (`setup-network-sign-in.ts`); leaving the page stops it, and it
 // starts again from the rows.
 
+import pageNow from "../page-clock.js";
 import { esc, mark, whyLine } from "./setup-agents.js";
 import SETUP_CATALOG from "./setup-catalog.js";
 import { json, readStreamLines } from "./setup-run.js";
 import { S } from "./setup-state.js";
-import { pageNow } from "./setup-steps.js";
 
 /** @typedef {{ backfill?: string, holds?: string, icon?: string, id: string, isHomeserverMissing?: boolean, name: string, needsSignIn?: boolean, privacy?: string, state: string, why?: string }} App */
 /** @typedef {{ description?: string, id: string, name: string, type?: string }} Field */
