@@ -412,23 +412,61 @@ interface Look {
 /** The steps of one call by the short id a call names them by. */
 type ShownSteps = ReadonlyMap<string, ShownStep>;
 
+/** The newest matters that rest on a step's own line: one line can hold several obligations, so the model judges. */
+const SAME_LINE_MATTERS = 5;
+function sameLineMattersOf(
+  { line }: ShownStep,
+  matters: readonly MatterNow[],
+  ended: readonly MatterNow[]
+) {
+  const key = refKeyOf(line.ref);
+  const isOnLine = (m: MatterNow) =>
+    [m.primary, ...m.steps.flatMap((s) => s.refs)].some(
+      (r) => refKeyOf(r.ref) === key
+    );
+  const all = [
+    ...ended.filter(isOnLine).map((m) => ({
+      ended: {
+        as: m.closed?.ending,
+        at: m.closed?.at,
+        quotes: m.closed?.refs.flatMap((r) => r.quote ?? []),
+      },
+      goal: m.goal,
+      title: titleOfMatter(m),
+    })),
+    ...matters.flatMap((m, i) =>
+      isOnLine(m)
+        ? [{ goal: m.goal, matter: `m${i + 1}`, title: titleOfMatter(m) }]
+        : []
+    ),
+  ].slice(-SAME_LINE_MATTERS);
+  return all.length === 0 ? {} : { sameLineMatters: all };
+}
+
 const inputOf = (
   shown: ShownSteps,
   matters: readonly MatterNow[],
   instructions: string,
   reads: readonly ObserverReadResult[],
   look: Look
-) => ({
-  instructions,
-  matters: oneCallOf(matters, look.matterChars),
-  now: look.now.toISOString(),
-  reads: reads.map(({ payload, request, status }) => ({
-    payload: payload ?? null,
-    request,
-    status,
-  })),
-  steps: [...shown].map(([id, s]) => ({ id, ...s.shown })),
-});
+) => {
+  const ended = readUnmergedMatters().filter((m) => m.closed !== undefined);
+  return {
+    instructions,
+    matters: oneCallOf(matters, look.matterChars),
+    now: look.now.toISOString(),
+    reads: reads.map(({ payload, request, status }) => ({
+      payload: payload ?? null,
+      request,
+      status,
+    })),
+    steps: [...shown].map(([id, s]) => ({
+      id,
+      ...s.shown,
+      ...sameLineMattersOf(s, matters, ended),
+    })),
+  };
+};
 
 /** Asks about `shown` in bounded rounds of reads; returns the final verdicts and what the run read. */
 async function askVerdicts(
