@@ -178,6 +178,42 @@ Life is in a private pilot. Choose the computer that will stay on.
 Then [install Life on your iPhone](docs/use/install.md#on-your-iphone) through TestFlight and scan the code on your computer.
 For development, follow the [Mac source build](docs/use/install.md#from-source) or [Windows packaging instructions](docs/releasing.md#windows-builds).
 
+## Platforms
+
+Life runs as twin hosts (**macOS** and **Windows**) and twin phone apps (**iOS** and **Android**). `—` marks OS-only capabilities.
+
+### Computer (macOS & Windows)
+
+| Feature | macOS | Windows |
+| --- | :---: | :---: |
+| Memory, MCP connector & registered agents | ✅ | ✅ |
+| Local semantic search (`llama-server`) | ✅ | ✅ |
+| Desktop Overview & Universal Settings UI | ✅ | ✅ |
+| Messaging bridges & inline sign-in from menu bar / tray | ✅ | ✅ |
+| Website / Vault sign-in cards | ✅ | ✅ |
+| Remote computer screen, preview still & input control | ✅ | ✅ |
+| Frozen-supervisor detection & recovery | ✅ | ✅ |
+| Encrypted cloud backups & auto-updates | ✅ | ✅ |
+| Local dictation (`hearsDictation`) | ✅ | ❌ |
+| Portrait virtual display ("Phone Screen") | ✅ | ❌ |
+| Unlock from phone & phone-approved admin commands | ✅ | ❌ |
+| Apple sources (iMessage, Apple Notes, Photos, Reminders) | ✅ | — |
+
+### Phone & Watch (iOS & Android)
+
+| Feature | iOS | Android |
+| --- | :---: | :---: |
+| Life thread, cards, drafts (including files) & multi-question blocks | ✅ | ✅ |
+| Messaging (rooms, swipe-to-reply, reactions, read receipts, media) | ✅ | ✅ |
+| Global Search (local + remote messages, answers & transcripts) | ✅ | ✅ |
+| Voice, pendant (Omi & Limitless BLE), Hey Life & dictation | ✅ | ✅ |
+| Remote computer screen, full control, unlock & admin approval | ✅ | ✅ |
+| Home widget (avatars & next event) & earlier-draft comparison | ✅ | ✅ |
+| Watch companion (pendant, waiting cards, next event & agent work) | ✅ | ✅ |
+| Live status (Live Activities / ongoing live notification) | ✅ | ✅ |
+| Animated Lottie stickers | ✅ | ⚠️ |
+| Siri App Intents & on-device Library backup | ✅ | — |
+
 ## Maps
 
 [**Product map**](https://eric-edouard.github.io/life/product.html) · what Life can do.
