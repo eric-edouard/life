@@ -6,7 +6,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Global search (`OutsideThread.search`): reuses `ComposerGlass` + `DictationField` at the bottom in the exact same
+/// Global search (`OutsideThread.search`): reuses `ComposerGlass` + `AskComposer` at the bottom in the exact same
 /// frame as `AskField`, so transitioning from Ask Life to Search keeps Liquid Glass intact with zero glitch. What this
 /// phone holds shows as he types; his messages, Life's answers and what was said aloud follow from his computer. A
 /// result opens over the search, which is as he left it when he comes back; Life's answers open where they stand in
@@ -21,33 +21,19 @@ struct SearchPage: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.isTopLayer) private var isTopLayer
-    @Environment(\.systemRailEdge) private var sideBar
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var query = ""
     @State private var store = SearchStore()
+    @State private var local = LocalFound.empty
     @State private var zoomScope = UUID()
-    @State private var hintIndex = 0
     @FocusState private var isFocused: Bool
-
-    private static let focusDelay: Duration = .milliseconds(220)
-    private static let hintInterval: Duration = .seconds(2.6)
-    private static let emptyHints = [
-        "People & organizations",
-        "Messages across your apps",
-        "What you asked Life",
-        "Moments said aloud",
-        "Any setting",
-    ]
 
     var body: some View {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let found = Found(words, on: self)
-        Group {
-            if words.isEmpty {
-                emptyState
-            } else {
-                List {
+        let found = Found(local: local, store: store)
+        ZStack {
+            List {
+                if !words.isEmpty {
                     Group {
                         ForEach(GlobalSearch.sectionOrder(for: presentation.origin), id: \.self) {
                             section($0, of: found)
@@ -67,10 +53,16 @@ struct SearchPage: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Palette.bg)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .scrollEdgeEffectStyle(.soft, for: .vertical)
-                .scrollDismissesKeyboard(.interactively)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .scrollDismissesKeyboard(.interactively)
+            .opacity(words.isEmpty ? 0 : 1)
+            .allowsHitTesting(!words.isEmpty)
+
+            if words.isEmpty {
+                SearchEmptyState { isFocused = false }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,14 +71,36 @@ struct SearchPage: View {
         .toolbarTitleDisplayMode(.inline)
         .stationaryNavigationBar()
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-            searchComposer
-                .padding(.top, Metrics.Spacing.l)
+            SearchComposerBar(
+                origin: presentation.origin,
+                query: $query,
+                focused: $isFocused,
+                isOutOfReach: life.isOutOfReach
+            ) { words, input in
+                let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, !life.isOutOfReach else { return }
+                leaveForLife()
+                thread.ask(trimmed, screen: MainSessionScreen(tab: "life"), input: input)
+            }
+            .padding(.top, Metrics.Spacing.l)
         }
-        .task { await focusAfterZoom() }
-        .task(id: words.isEmpty && !reduceMotion) {
-            await rotateEmptyHints(isActive: words.isEmpty && !reduceMotion)
+        .task {
+            if life.people.value == nil { await life.refreshPeople() }
         }
-        .onChange(of: query) { search() }
+        .task {
+            try? await Task.sleep(for: .milliseconds(280))
+            if isTopLayer, !isFocused { isFocused = true }
+        }
+        .onChange(of: isTopLayer) { _, top in
+            if !top { isFocused = false }
+        }
+        .onChange(of: words) { _, next in
+            refreshLocal(next)
+            search()
+        }
+        .onChange(of: life.people.value?.people.count) {
+            if !words.isEmpty { refreshLocal(words) }
+        }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
             if !isOutOfReach, store.hasFailed { search(isRetry: true) }
         }
@@ -94,72 +108,19 @@ struct SearchPage: View {
         .accessibilityIdentifier(AID.searchPage)
     }
 
-    private var emptyState: some View {
-        VStack(spacing: Metrics.Spacing.m) {
-            Glyph(.search, size: 28)
-                .foregroundStyle(Palette.faint)
-            Text("Search your life")
-                .font(.header)
-                .foregroundStyle(Palette.fg)
-            Text(Self.emptyHints[hintIndex])
-                .font(.titleLight)
-                .foregroundStyle(Palette.muted)
-                .contentTransition(.opacity)
-                .multilineTextAlignment(.center)
-                .id(hintIndex)
-                .transition(Motion.fade)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, Metrics.gutter)
-        .contentShape(.rect)
-        .onTapGesture { isFocused = false }
-        .accessibilityAddTraits(.isButton)
-    }
-
-    private var searchComposer: some View {
-        ComposerGlass {
-            AskComposer(
-                prompt: presentation.origin == .messaging ? "Search chats and Life" : "Search Life",
-                text: $query,
-                focused: $isFocused,
-                keys: Composer.keys(
-                    isWorking: false, isEditingDraft: false, text: query,
-                    filesUp: [], takesFiles: false, canSend: !life.isOutOfReach
-                ),
-                send: { words, input in
-                    let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !trimmed.isEmpty, !life.isOutOfReach else { return }
-                    leaveForLife()
-                    thread.ask(trimmed, screen: MainSessionScreen(tab: "life"), input: input)
-                },
-                stop: {},
-                plus: Glyph(.search, size: 18)
-                    .foregroundStyle(Palette.muted)
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget),
-                recoveryTarget: "composer:search",
-                textFieldID: "search-composer"
-            )
-            .composerGlassRow(hasLeadingKey: true)
-        }
-        .composerBarInsets(sideBar: sideBar, isKeyboardUp: door.keyboardRoom > 0)
+    private func refreshLocal(_ words: String) {
+        local = LocalFound(
+            words,
+            origin: presentation.origin,
+            people: life.people.value?.people ?? [],
+            chats: messaging.list.rows,
+            settings: settings.value,
+            thread: thread
+        )
     }
 
     private func search(isRetry: Bool = false) {
         store.update(query: query, api: life.api, isOutOfReach: life.isOutOfReach, isRetry: isRetry)
-    }
-
-    private func focusAfterZoom() async {
-        do { try await Task.sleep(for: Self.focusDelay) } catch { return }
-        if isTopLayer { isFocused = true }
-    }
-
-    private func rotateEmptyHints(isActive: Bool) async {
-        guard isActive else { return }
-        while !Task.isCancelled {
-            do { try await Task.sleep(for: Self.hintInterval) } catch { return }
-            guard !Task.isCancelled else { break }
-            Motion.animate(Motion.standard) { hintIndex = (hintIndex + 1) % Self.emptyHints.count }
-        }
     }
 
     // MARK: Found
@@ -174,54 +135,92 @@ struct SearchPage: View {
         let at: Date?
     }
 
-    /// Everything the words match now, this phone's own first.
-    private struct Found {
-        let tokens: [String]
-        var people: [PersonRow] = []
-        var chats: [ChatRow] = []
-        var messages: [ChatMessageSearchReply.Hit] = []
-        var turns: [Turn] = []
-        var transcripts: [PhoneSearchHit] = []
-        var settings: [SettingsFind] = []
+    /// On-device matches computed only when the query changes, never during keyboard or animation frames.
+    private struct LocalFound {
+        static let empty = LocalFound()
 
-        @MainActor init(_ words: String, on page: SearchPage) {
+        let tokens: [String]
+        let people: [PersonRow]
+        let chats: [ChatRow]
+        let heldTurns: [Turn]
+        let settings: [SettingsFind]
+
+        private init() {
+            tokens = []
+            people = []
+            chats = []
+            heldTurns = []
+            settings = []
+        }
+
+        @MainActor init(
+            _ words: String,
+            origin: AppTab,
+            people everyone: [PersonRow],
+            chats allChats: [ChatRow],
+            settings settingsValue: SettingsView?,
+            thread: LifeThread
+        ) {
             let tokens = GlobalSearch.tokens(of: words)
             self.tokens = tokens
-            guard !tokens.isEmpty else { return }
+            guard !tokens.isEmpty else {
+                people = []
+                chats = []
+                heldTurns = []
+                settings = []
+                return
+            }
             // Someone he names comes before someone whose line mentions the word.
-            let everyone = page.life.people.value?.people ?? []
             let named = everyone.filter { GlobalSearch.matches($0.party.name, tokens: tokens) }
+            let namedIDs = Set(named.map(\.id))
             let mentioned = everyone.filter { row in
-                GlobalSearch.matches("\(row.party.name) \(row.party.line ?? "")", tokens: tokens)
-                    && !named.contains { $0.id == row.id }
+                !namedIDs.contains(row.id)
+                    && GlobalSearch.matches("\(row.party.name) \(row.party.line ?? "")", tokens: tokens)
             }
             people = Array((named + mentioned).prefix(5))
             chats = Array(
-                page.messaging.list.rows.filter {
+                allChats.filter {
                     GlobalSearch.matches("\($0.name) \($0.last.preview)", tokens: tokens)
                 }.prefix(5))
-            messages = page.store.messages
-            transcripts = page.store.transcripts
-            if page.presentation.origin == .life {
-                // One whose name says it, before one found by its other words.
-                let matches = SettingsFind.matches(words, in: page.settings.value)
+            if origin == .life {
+                let matches = SettingsFind.matches(words, in: settingsValue)
                 let isNamed = { (item: SettingsFind) in GlobalSearch.matches(item.title, tokens: tokens) }
                 settings = Array((matches.filter(isNamed) + matches.filter { !isNamed($0) }).prefix(4))
+            } else {
+                settings = []
             }
-            turns = Self.turns(on: page, tokens: tokens)
+            heldTurns = Array(
+                thread.entries.reversed().lazy.compactMap { entry -> Turn? in
+                    let answer = AnswerPart.plainText(of: thread.parts(of: entry))
+                    guard GlobalSearch.matches("\(entry.words) \(answer)", tokens: tokens) else { return nil }
+                    return Turn(
+                        id: entry.entry.map { "\($0)" } ?? entry.id.uuidString, entry: entry.entry, local: entry.id,
+                        title: entry.words, detail: GlobalSearch.excerpt(of: answer, tokens: tokens), at: entry.at)
+                }.prefix(4))
         }
+    }
 
-        @MainActor private static func turns(on page: SearchPage, tokens: [String]) -> [Turn] {
-            let held = page.thread.entries.reversed().lazy.compactMap { entry -> Turn? in
-                let answer = AnswerPart.plainText(of: page.thread.parts(of: entry))
-                guard GlobalSearch.matches("\(entry.words) \(answer)", tokens: tokens) else { return nil }
-                return Turn(
-                    id: entry.entry.map { "\($0)" } ?? entry.id.uuidString, entry: entry.entry, local: entry.id,
-                    title: entry.words, detail: GlobalSearch.excerpt(of: answer, tokens: tokens), at: entry.at)
-            }.prefix(4)
-            let shown = Set(held.compactMap(\.entry))
-            return held
-                + page.store.turns.filter { hit in hit.turnId.map { !shown.contains($0) } ?? false }.map {
+    /// Everything the words match now, this phone's own first.
+    private struct Found {
+        let tokens: [String]
+        let people: [PersonRow]
+        let chats: [ChatRow]
+        let messages: [ChatMessageSearchReply.Hit]
+        let turns: [Turn]
+        let transcripts: [PhoneSearchHit]
+        let settings: [SettingsFind]
+
+        @MainActor init(local: LocalFound, store: SearchStore) {
+            tokens = local.tokens
+            people = local.people
+            chats = local.chats
+            messages = store.messages
+            transcripts = store.transcripts
+            settings = local.settings
+            let shown = Set(local.heldTurns.compactMap(\.entry))
+            turns =
+                local.heldTurns
+                + store.turns.filter { hit in hit.turnId.map { !shown.contains($0) } ?? false }.map {
                     Turn(
                         id: "\($0.turnId ?? 0)", entry: $0.turnId, local: nil, title: $0.title, detail: $0.snippet,
                         at: SearchPage.instant($0.at))
@@ -395,5 +394,93 @@ struct SearchPage: View {
     private func leaveForLife() {
         if presentation.origin == .messaging { door.closeSearch() }
         door.closeAll(in: .life, animated: false)
+    }
+}
+
+/// Isolated empty-state placeholder so its gentle rotating hints never invalidate `SearchPage` or overlap mid-fade.
+private struct SearchEmptyState: View {
+    private static let hints = [
+        "People & organizations",
+        "Messages across your apps",
+        "What you asked Life",
+        "Moments said aloud",
+        "Any setting",
+    ]
+
+    let dismissKeyboard: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hintIndex = 0
+    @State private var isHintVisible = true
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.m) {
+            Glyph(.search, size: 28)
+                .foregroundStyle(Palette.faint)
+            Text("Search your life")
+                .font(.header)
+                .foregroundStyle(Palette.fg)
+            Text(Self.hints[hintIndex])
+                .font(.titleLight)
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+                .opacity(isHintVisible ? 1 : 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, Metrics.gutter)
+        .contentShape(.rect)
+        .onTapGesture(perform: dismissKeyboard)
+        .accessibilityAddTraits(.isButton)
+        .task(id: !reduceMotion) {
+            guard !reduceMotion else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2.6))
+                guard !Task.isCancelled else { break }
+                withAnimation(.easeOut(duration: 0.18)) { isHintVisible = false }
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled else { break }
+                hintIndex = (hintIndex + 1) % Self.hints.count
+                withAnimation(.easeIn(duration: 0.26)) { isHintVisible = true }
+            }
+        }
+    }
+}
+
+/// Isolated bottom composer bar reusing `ComposerGlass` + `AskComposer` in the exact same frame as `AskField`,
+/// lifting locally by `door.keyboardRoom` inside `.safeAreaBar(edge: .bottom)` so the composer rides above the
+/// keyboard and the empty state stays centered without shrinking the underlying tab in `TabPager`.
+private struct SearchComposerBar: View {
+    let origin: AppTab
+    @Binding var query: String
+    var focused: FocusState<Bool>.Binding
+    let isOutOfReach: Bool
+    let send: (String, MainSessionRequest.Input) -> Void
+
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.systemRailEdge) private var sideBar
+
+    var body: some View {
+        let lift = sideBar == nil ? door.keyboardRoom : 0
+        ComposerGlass {
+            AskComposer(
+                prompt: origin == .messaging ? "Search chats and Life" : "Search Life",
+                text: $query,
+                focused: focused,
+                keys: Composer.keys(
+                    isWorking: false, isEditingDraft: false, text: query,
+                    filesUp: [], takesFiles: false, canSend: !isOutOfReach
+                ),
+                send: send,
+                stop: {},
+                plus: Glyph(.search, size: 18)
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget),
+                recoveryTarget: "composer:search",
+                textFieldID: "search-composer"
+            )
+            .composerGlassRow(hasLeadingKey: true)
+        }
+        .composerBarInsets(sideBar: sideBar, isKeyboardUp: lift > 0)
+        .padding(.bottom, lift)
     }
 }

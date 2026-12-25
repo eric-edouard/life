@@ -21,7 +21,7 @@ struct CompactTabs: View {
                     Spacer(minLength: Metrics.Spacing.zero)
                     Button {
                         Haptics.play(.selection)
-                        door.openSearch(zoom: .of("search.compact"))
+                        door.openSearch(zoom: .from(CompactSearchZoomSource.zoomID(door.frontScope)))
                     } label: {
                         Glyph(.search, size: 18)
                             .foregroundStyle(Palette.fg)
@@ -30,7 +30,12 @@ struct CompactTabs: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.bar.interactive(), in: .circle)
-                    .pageZoomSource("search.compact")
+                    .onGeometryChange(for: CGPoint.self) {
+                        let frame = $0.frame(in: .global)
+                        return CGPoint(x: frame.midX, y: frame.midY)
+                    } action: { center in
+                        if center.x > 0, center.y > 0 { door.compactSearchCenter = center }
+                    }
                     .accessibilityLabel("Search Life")
                     .accessibilityIdentifier(AID.search)
                     .padding(.trailing, Metrics.Spacing.l)
