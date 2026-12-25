@@ -157,4 +157,18 @@ class ThreadRulesTest {
         repeat(2) { field.add("Book the plumber") }
         assertEquals("Tell Kit\n\nBook the plumber", field.text.toString())
     }
+
+    @Test fun blockLoadingShowsUntilTheBlockArrives() {
+        val parsed = MainSessionLine.parse("""{"kind":"block_loading","type":"visual"}""")
+        assertEquals(MainSessionLine.BlockLoading("visual"), parsed)
+        assertNull(MainSessionLine.parse("""{"kind":"block_loading","type":""}"""))
+        val live = LiveAnswer()
+        live.draw(parsed!!)
+        assertEquals("visual", live.loadingBlock)
+        // Unrelated streamed words keep the loading placeholder steady until the block replaces it.
+        live.draw(MainSessionLine.Words("Here it is:"))
+        assertEquals("visual", live.loadingBlock)
+        live.draw(MainSessionLine.Block)
+        assertNull(live.loadingBlock)
+    }
 }

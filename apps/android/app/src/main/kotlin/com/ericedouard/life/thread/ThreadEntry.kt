@@ -120,6 +120,9 @@ class LiveAnswer {
     /** Inline biometric check requested mid-answer (row A097); one instance kept per check `ref` across replays. */
     var faceID by mutableStateOf<InlineFaceID?>(null)
         private set
+    /** Block type currently being generated, shown as a fixed-height placeholder (row A044). */
+    var loadingBlock by mutableStateOf<String?>(null)
+        private set
     /** Its words so far; a step or a block between two runs keeps them apart. */
     val runs = mutableStateListOf<String>()
 
@@ -140,7 +143,8 @@ class LiveAnswer {
                 if (progress == Stage.Sending || progress == Stage.Received) progress = if (line.isQueued) Stage.Queued else Stage.Received
             is MainSessionLine.Thinking -> { progress = Stage.Thinking; step = null }
             is MainSessionLine.Step -> { progress = Stage.Thinking; step = line; startsRun = true }
-            MainSessionLine.Block -> startsRun = true
+            is MainSessionLine.BlockLoading -> loadingBlock = line.type
+            MainSessionLine.Block -> { startsRun = true; loadingBlock = null }
             is MainSessionLine.Words -> {
                 if (line.text.isEmpty()) return
                 step = null

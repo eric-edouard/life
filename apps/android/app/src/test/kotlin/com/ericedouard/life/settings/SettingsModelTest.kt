@@ -486,6 +486,31 @@ class SettingsModelTest {
         assertNull(choices.pending)
     }
 
+    @Test fun refusedEditsStayListedUntilDismissedOrPairingChanges() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        refusal = "Pick Auto, Light or Dark."
+        model.change(model.setting("look"), JsonPrimitive("dark"))
+        settled()
+        assertEquals(listOf("look" to "Pick Auto, Light or Dark."), model.refusedEdits)
+        // A plain refresh clears inline `refusal`, while Connection's list holds it until dismissed.
+        refusal = null
+        model.refresh()
+        assertNull(model.refusal("look"))
+        assertEquals(listOf("look" to "Pick Auto, Light or Dark."), model.refusedEdits)
+        model.dismissRefusal("look")
+        assertTrue(model.refusedEdits.isEmpty())
+
+        // Pairing switch also wipes kept refusals so another Life's edit never leaks.
+        refusal = "Not now."
+        model.change(model.setting("look"), JsonPrimitive("dark"))
+        settled()
+        assertEquals(1, model.refusedEdits.size)
+        store.held = store.held!!.copy(pairingId = "pairing-2")
+        model.refresh()
+        assertTrue(model.refusedEdits.isEmpty())
+    }
+
     private companion object {
         const val NEVER = SettingsMap.NEVER_SLEEP
         const val KEEP = SettingsMap.KEEP_AWAKE

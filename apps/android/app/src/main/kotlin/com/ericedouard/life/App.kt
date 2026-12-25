@@ -55,6 +55,7 @@ import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pairing.PairingStatus
+import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
@@ -66,8 +67,11 @@ import com.ericedouard.life.settings.NetworkSignIn
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
+import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SleptComputer
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.share.Shared
@@ -183,6 +187,9 @@ class App(application: Application) : AndroidViewModel(application) {
     /** The thread's field is asked to take the keyboard, until it did. */
     var wantsField by mutableStateOf(false)
 
+    /** True while a Settings wording editor holds half-typed changes so shares and `talk` links wait. */
+    var hasUnsavedWordingEdit by mutableStateOf(false)
+
     /** Puts `words` in the thread's field, after any he already typed, for him to change and send. */
     fun write(words: String) {
         draft("").add(words)
@@ -222,7 +229,7 @@ class App(application: Application) : AndroidViewModel(application) {
         toasts.post(Toast(if (isFull) "This phone is full." else "Life couldn’t save it.", tone = Toast.Tone.Problem))
     }
 
-    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.record.isOpen, pairing.offer)
+    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.record.isOpen, pairing.offer, hasUnsavedWordingEdit)
 
     private fun takeShares() {
         if (canTakeShares) store.shares.moveTo(draft(""), fields::keep) { tray.put(it, "") }
@@ -450,6 +457,7 @@ class App(application: Application) : AndroidViewModel(application) {
         people.forget()
         matters.forget()
         entryToShow = null
+        hasUnsavedWordingEdit = false
         homeEventReadAt = 0L
         lastHomeThreadRead.value = null
         design = Design.builtIn
@@ -636,7 +644,22 @@ class App(application: Application) : AndroidViewModel(application) {
 
     private fun open(screen: ScreenLink) = when (screen) {
         ScreenLink.Thread, ScreenLink.Share -> pages.closeAll(Tab.Life)
-        ScreenLink.Pendant -> pages.replace(PendantPage)
+        ScreenLink.Talk -> if (!hasUnsavedWordingEdit) {
+            pages.closeAll(Tab.Life)
+            wantsField = true
+        } else {
+            Unit
+        }
+        ScreenLink.Pendant, ScreenLink.PendantLight -> pages.replace(PendantPage)
+        ScreenLink.PendantPair -> pages.replace(PairPendantPage)
+        ScreenLink.AgentWork -> {
+            pages.replace(SettingsPage)
+            openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Automation), SettingsPath.More(SettingsArea.Automation))))
+        }
+        ScreenLink.ComputerScreen -> {
+            pages.replace(SettingsPage)
+            openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Computer))))
+        }
         ScreenLink.Messaging -> pages.closeAll(Tab.Messaging)
         is ScreenLink.Settings -> openSettingsAt(screen.place)
         is ScreenLink.Entry -> {

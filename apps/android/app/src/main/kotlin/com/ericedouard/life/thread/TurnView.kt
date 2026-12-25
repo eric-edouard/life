@@ -231,6 +231,16 @@ private fun Answer(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (live != null) {
             live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
+            live.loadingBlock?.let { kind ->
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 96.dp)
+                        .clip(RoundedCornerShape(Brand.block)).background(Brand.current.tint)
+                        .padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    QuietNote(if (kind == "visual") "Making picture…" else "Loading…")
+                }
+            }
             InlineFaceIDRow(live, app)
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest)

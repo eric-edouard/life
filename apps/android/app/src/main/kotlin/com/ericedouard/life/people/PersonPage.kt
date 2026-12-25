@@ -60,10 +60,22 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
         val chatModel = remember(chatTarget) { chatTarget?.let(app.chats::page) }
         val chat = chatModel?.chat
         var isChatInfoOpen by rememberSaveable { mutableStateOf(false) }
-        PageFrame(app, "Profile", field = { AskField(app, AskedFrom(open = ref, title = name?.take(500))) }) { padding ->
+        var problem by remember(ref) { mutableStateOf<String?>(null) }
+        var attempt by remember(ref) { mutableIntStateOf(0) }
+        val prompt = name?.let { "Ask Life about $it…" } ?: "Ask Life about this person…"
+        PageFrame(
+            app,
+            "Profile",
+            field = {
+                AskField(
+                    app,
+                    AskedFrom(open = ref, title = name?.take(500)),
+                    prompt = prompt,
+                    isSendBlocked = read == null && problem == null && !app.people.hasNoPage(ref),
+                )
+            },
+        ) { padding ->
             ScrollingColumn(padding) {
-                var problem by remember(ref) { mutableStateOf<String?>(null) }
-                var attempt by remember(ref) { mutableIntStateOf(0) }
                 LaunchedEffect(ref, attempt) {
                     problem = null
                     problem = app.people.read(ref)
