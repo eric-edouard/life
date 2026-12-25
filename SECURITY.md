@@ -555,7 +555,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (memory search, card answers, to-dos, etc.), frustration/lifecycle signals (`card_draft_edited`, `card_withdrawn`,
   `life_ask_stopped`, `app_revoked`, `setting_toggled` using closed enums and buckets only), phone session/dwell/latency/network/worker/push/permission
   summaries (`app_session`, `screen_dwell`, `read_latency`, `network_state_changed`, `worker_run`, `push_event`,
-  `permission_state`), each step of a computer update once (offered, downloading, installing, started, with the
+  `permission_state`), and macOS (`Life.app`) also reports `app_session`, `screen_dwell`, `read_latency`,
+  `network_state_changed` and `permission_state` via `life settings report-usage` under Share usage analytics
+  (`reporting.analytics`), with no `phoneBuild` and no PII, each step of a computer update once (offered, downloading, installing, started, with the
   versions before and after), and the phone's setup, pairing, voice training and sync steps. His paired phone posts them to its
   Life (`POST /reporting/phone`, his phone's app only, `http/phone-reporting-route.ts`), which forwards only fixed
   event names, enum fields (the step, Omi or Limitless, the connection state, the failure class), the pendant's

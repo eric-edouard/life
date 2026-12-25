@@ -88,6 +88,14 @@ final class OverviewModel {
         case overview
         case activity
         case settings
+
+        var telemetrySurface: String {
+            switch self {
+            case .overview: "other"
+            case .activity: "activity"
+            case .settings: "settings"
+            }
+        }
     }
 
     /// What a choice asks before it is pressed.
@@ -141,6 +149,7 @@ final class OverviewModel {
             if mode == .settings {
                 Task { await settingsStore.load() }
             }
+            UsageReporter.shared.enterSurface(mode.telemetrySurface)
         }
     }
 

@@ -31,15 +31,26 @@ struct OverviewHost {
 
 extension OverviewHost {
     static func mac(supervisor: Supervisor) -> Self {
-        func read<T: Decodable>(_ path: String) async -> Result<T, HelperReadFailure> where T: Sendable {
+        func read<T: Decodable>(_ path: String, surface: String) async -> Result<T, HelperReadFailure>
+        where T: Sendable {
             guard let status = supervisor.info?.status else { return .failure(.unreachable) }
-            return await status.readResult(path)
+            let started = Date.now
+            let result: Result<T, HelperReadFailure> = await status.readResult(path)
+            let outcome: String
+            switch result {
+            case .success: outcome = "ok"
+            case .failure: outcome = "error"
+            }
+            UsageReporter.shared.recordReadLatency(
+                surface: surface, durationSeconds: Date.now.timeIntervalSince(started), outcome: outcome)
+            return result
         }
         return Self(
-            overview: { await read("status/overview") },
-            activity: { await read(activityPath($0, cursor: $1)) },
+            overview: { await read("status/overview", surface: "other") },
+            activity: { await read(activityPath($0, cursor: $1), surface: "activity") },
             words: { id, from in
-                let answer: Result<ActivityText, HelperReadFailure> = await read(wordsPath(id, from: from))
+                let answer: Result<ActivityText, HelperReadFailure> = await read(
+                    wordsPath(id, from: from), surface: "activity")
                 switch answer {
                 case .success(let text): return .success(text)
                 case .failure(.http(404)): return .success(nil)
@@ -48,7 +59,16 @@ extension OverviewHost {
             },
             settings: {
                 guard let status = supervisor.info?.status else { return .failure(.unreachable) }
-                return await status.settings()
+                let started = Date.now
+                let result = await status.settings()
+                let outcome: String
+                switch result {
+                case .success: outcome = "ok"
+                case .failure: outcome = "error"
+                }
+                UsageReporter.shared.recordReadLatency(
+                    surface: "settings", durationSeconds: Date.now.timeIntervalSince(started), outcome: outcome)
+                return result
             },
             changeSettings: { changes, confirmed in
                 guard let status = supervisor.info?.status else { return HelperReadFailure.unreachable.reason }
