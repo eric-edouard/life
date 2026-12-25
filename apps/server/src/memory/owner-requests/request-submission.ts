@@ -55,6 +55,122 @@ export const Option = z
     verifiesOwner: z.literal(true).optional(),
   })
   .strict();
+
+/** Every action mark an option may carry (`Option`). The one list: a `Record<OptionMark, …>` missing one does not compile. */
+export const OPTION_MARKS = [
+  "adds",
+  "ends",
+  "looks",
+  "outgoing",
+  "runsAdmin",
+  "showsComputer",
+  "signsIn",
+  "takes",
+  "verifiesOwner",
+] as const;
+export type OptionMark = (typeof OPTION_MARKS)[number];
+
+export type OptionMarkUndoPolicy =
+  | "before_outcome"
+  | "before_taken"
+  | "even_after_taken"
+  | "if_removable"
+  | "if_unsent"
+  | "never";
+
+/** Policy metadata for one option mark: auto-send, held-card answering, note rules, icon rules, and undo policy. */
+export interface OptionMarkRule {
+  /** Whether an outgoing option carrying this mark may auto-send on his ask (`sendNowProblemOf`). */
+  allowsAutoSend: boolean;
+  /** Whether a card with this mark may be answered while `held` (inline Face ID confirmation). */
+  allowsHeldAnswer: boolean;
+  /** Whether picking this option forbids a free-text `note` (`pickProblemOf`). */
+  forbidsNote: boolean;
+  /** Whether this option must have no `icon` (Life draws its own). */
+  iconFree: boolean;
+  /** How an answered card whose picked option carries this mark may be undone (`undoOf`). */
+  undoPolicy: OptionMarkUndoPolicy;
+}
+
+export const OPTION_MARK_RULES: Record<OptionMark, OptionMarkRule> = {
+  adds: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: false,
+    forbidsNote: false,
+    iconFree: true,
+    undoPolicy: "if_removable",
+  },
+  ends: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: false,
+    forbidsNote: false,
+    iconFree: false,
+    undoPolicy: "before_outcome",
+  },
+  looks: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: false,
+    forbidsNote: false,
+    iconFree: true,
+    undoPolicy: "before_outcome",
+  },
+  outgoing: {
+    allowsAutoSend: true,
+    allowsHeldAnswer: false,
+    forbidsNote: false,
+    iconFree: true,
+    undoPolicy: "if_unsent",
+  },
+  runsAdmin: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: false,
+    forbidsNote: false,
+    iconFree: true,
+    undoPolicy: "never",
+  },
+  showsComputer: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: false,
+    forbidsNote: false,
+    iconFree: true,
+    undoPolicy: "before_taken",
+  },
+  signsIn: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: false,
+    forbidsNote: false,
+    iconFree: false,
+    undoPolicy: "even_after_taken",
+  },
+  takes: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: false,
+    forbidsNote: false,
+    iconFree: false,
+    undoPolicy: "before_taken",
+  },
+  verifiesOwner: {
+    allowsAutoSend: false,
+    allowsHeldAnswer: true,
+    forbidsNote: true,
+    iconFree: true,
+    undoPolicy: "before_taken",
+  },
+};
+
+/** The action marks carried by option `o`. */
+export const optionMarksOf = (
+  o: Partial<Record<OptionMark, unknown>>
+): OptionMark[] => OPTION_MARKS.filter((m) => Boolean(o[m]));
+
+/** Whether any option in `options` carries a mark satisfying `predicate`. */
+export const hasOptionMarkWhere = (
+  options: readonly Partial<Record<OptionMark, unknown>>[],
+  predicate: (rule: OptionMarkRule, mark: OptionMark) => boolean
+): boolean =>
+  options.some((o) =>
+    optionMarksOf(o).some((m) => predicate(OPTION_MARK_RULES[m], m))
+  );
 /** One plan step: what is done, by whom, its muted second line (`when`), and its end icon: a source (`SourceName`, as a draft's `channel`) or a kind. */
 export const PlanStep = z
   .object({

@@ -1,4 +1,4 @@
-import type { AutomationAct } from "../../core/imessage-automation";
+import type { AutomationAct } from "../../core/imessage-automation-acts";
 import type { ChatTakes } from "../shared/chat-contract";
 import { NO_MESSAGE_ACTS } from "../shared/chat-takes";
 
