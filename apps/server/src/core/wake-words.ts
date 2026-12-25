@@ -51,20 +51,30 @@ const hasRequest = (words: string) =>
   LETTER_OR_DIGIT.test(words.replace(WAKES, " "));
 
 /**
+ * Every greeting followed by Life's own name ("ey Life" counts) that has words asked after it, in order.
+ */
+export function anchoredWakesOf(
+  words: string
+): { end: number; start: number }[] {
+  const found: { end: number; start: number }[] = [];
+  for (const match of words.matchAll(WAKES)) {
+    if (match[1] === undefined || !wakes().isName(match[1])) continue;
+    const end = match.index + match[0].length;
+    if (hasRequest(words.slice(end))) {
+      found.push({ end, start: match.index });
+    }
+  }
+  return found;
+}
+
+/**
  * The one rule for where a request starts: at the first greeting followed by Life's own name ("ey Life" counts). Said
  * again, "Hey Life" is part of that request. Undefined with no such greeting, or with nothing asked after it.
  */
 export function anchoredWakeOf(
   words: string
 ): { end: number; start: number } | undefined {
-  for (const match of words.matchAll(WAKES)) {
-    if (match[1] === undefined || !wakes().isName(match[1])) continue;
-    const end = match.index + match[0].length;
-    return hasRequest(words.slice(end))
-      ? { end, start: match.index }
-      : undefined;
-  }
-  return undefined;
+  return anchoredWakesOf(words)[0];
 }
 
 /**

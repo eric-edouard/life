@@ -88,6 +88,12 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    it. Speech before the greeting and the rest of the pendant audio stay local. Refused, unreachable or
    failed, the clip keeps its local words at once (`wake.clip_local`) and the job completes.
 
+   For live hands-free sends (`POST /dictation/hey-life/verified`), `heyLifeCheck` (Life's setting
+   `voice.heyLifeCheck`, in Privacy) defaults to `wake`: once the voice that said "Hey Life" is confirmed
+   his, clearly non-owner speakers after it are cut while unsure, short or unplaced words stay in marked
+   `isPartlyUnconfirmed` so outgoing messages wait for his Send. Setting it to `everything` requires every
+   kept word to be in a clean turn confirmed his.
+
    One rule decides what goes up: kept speech on every page the server doesn't hold, across the whole archive, read
    an hour of capture at a time. The phone keeps one cursor in `upload.sqlite`: below it every page is with the
    server or has nothing to send. Past it, the server's pages (`GET /sources/{id}/blocks`: jobs and fragments, old

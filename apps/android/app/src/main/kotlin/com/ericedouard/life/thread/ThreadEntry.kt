@@ -14,6 +14,7 @@ import com.ericedouard.life.connector.MainSessionLine
 import com.ericedouard.life.connector.Reminder
 import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.WireEntry
+import com.ericedouard.life.voice.VoiceTurn
 import kotlinx.serialization.Serializable
 
 /** One exchange as the thread shows it: Life's record of one, or an ask of this phone until the record holds it. */
@@ -50,6 +51,8 @@ data class ThreadEntry(
     val handed: List<Handed> = emptyList(),
     val progress: WireEntry.Progress? = null,
     val isSpoken: Boolean = false,
+    /** Voice turn ref attached to a voice-refused spoken entry (rows A036 & C68). */
+    val spokenTurn: VoiceTurn? = null,
     /** Asked with "Hey Life", which the pendant heard: its words are whole. */
     val isFromWake: Boolean = false,
     val reminder: Reminder? = null,
@@ -95,7 +98,7 @@ data class ThreadEntry(
             phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
-            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, isFromWake = w.wakeStart != null, reminder = w.reminder,
+            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder,
             memoryReceipt = w.memoryReceipt, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
         )
     }
@@ -113,6 +116,9 @@ class LiveAnswer {
         private set
     /** Life's reaction streamed before the answer finishes (row A079). */
     var reaction by mutableStateOf<String?>(null)
+        private set
+    /** Inline biometric check requested mid-answer (row A097); one instance kept per check `ref` across replays. */
+    var faceID by mutableStateOf<InlineFaceID?>(null)
         private set
     /** Its words so far; a step or a block between two runs keeps them apart. */
     val runs = mutableStateListOf<String>()
@@ -142,6 +148,9 @@ class LiveAnswer {
                 startsRun = false
             }
             is MainSessionLine.Reaction -> reaction = line.emoji
+            is MainSessionLine.FaceID -> {
+                if (faceID?.ref != line.ref) faceID = InlineFaceID(line.ref, line.cardVersion)
+            }
         }
     }
 }

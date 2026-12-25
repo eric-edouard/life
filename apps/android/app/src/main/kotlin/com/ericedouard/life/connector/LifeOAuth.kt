@@ -273,9 +273,11 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     class Refused(why: String, val isInvalid: Boolean = false, val isAlreadyRemoved: Boolean = false) : LifeError(why)
     /** A 5xx (`status`), a JSON-RPC error, an answer that is not what was asked. `hasGone` false: the call itself never
      * left this phone, so nothing ran. */
-    class Failed(why: String, status: Int? = null, val hasGone: Boolean = true) : LifeError(why) {
+    class Failed(why: String, val status: Int? = null, val hasGone: Boolean = true) : LifeError(why) {
         /** What a proxy or a tunnel answers for a computer it cannot reach (the iPhone's `MacReach`). */
         val isGateways = status in setOf(502, 503, 504, 530)
+        /** Voice routes refused before or at routing (`403` / `404`): older host without voice setup. */
+        val refusesVoiceSetup = status == 403 || status == 404
     }
     /** The stream ended with no result: the call may or may not have run. */
     data object StreamDropped : LifeError("The connection dropped before Life answered.")

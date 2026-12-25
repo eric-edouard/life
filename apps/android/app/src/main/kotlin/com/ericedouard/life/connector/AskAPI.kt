@@ -82,6 +82,8 @@ sealed interface MainSessionLine {
     data class Words(val text: String) : MainSessionLine
     /** Life's reaction to the owner's ask as it works (A079). */
     data class Reaction(val emoji: String) : MainSessionLine
+    /** An inline biometric confirmation requested mid-answer (`request_owner_face_id`, row A097). */
+    data class FaceID(val ref: String, val cardVersion: String) : MainSessionLine
     /** A block Life checked: the words after it are apart from those before. */
     data object Block : MainSessionLine
 
@@ -99,6 +101,11 @@ sealed interface MainSessionLine {
                 "step" -> Step(field("verb").orEmpty(), field("what").orEmpty())
                 "words" -> field("text")?.let(::Words)
                 "reaction" -> field("with")?.takeIf { it.isNotEmpty() }?.let(::Reaction)
+                "face_id" -> {
+                    val ref = field("ref")?.takeIf { it.isNotEmpty() } ?: return null
+                    val version = field("cardVersion")?.takeIf { it.isNotEmpty() } ?: return null
+                    FaceID(ref, version)
+                }
                 "block" -> Block
                 else -> null
             }

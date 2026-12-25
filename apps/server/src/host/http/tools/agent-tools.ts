@@ -272,7 +272,8 @@ export const AGENT_TOOLS = [
       if (
         (ask.wakeStart !== undefined ||
           ask.speechStart !== undefined ||
-          ask.closed !== undefined) &&
+          ask.closed !== undefined ||
+          ask.isPartlyUnconfirmed !== undefined) &&
         call.isHisPhone !== true
       ) {
         throw notDone(
