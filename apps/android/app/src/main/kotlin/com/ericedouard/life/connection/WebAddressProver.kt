@@ -11,8 +11,10 @@ import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Produces a base64 DER X.509 certificate chain attesting [clientDataHash], or null if unavailable. */
 fun interface KeystoreAttester {
@@ -117,7 +119,9 @@ class WebAddressProver(
         } catch (_: Exception) {
             // Silent: never blocks UI or surfaces attestation errors.
         } finally {
-            mutex.withLock { inFlight -= captured }
+            withContext(NonCancellable) {
+                mutex.withLock { inFlight -= captured }
+            }
         }
     }
 

@@ -110,6 +110,7 @@ class WebAddressProofTest {
         val store = FakeLife.Memory(life.pair())
         val client = MCPClient(store)
         val prefs = FakePreferences()
+        val started = CompletableDeferred<Unit>()
         val gate = CompletableDeferred<Unit>()
         var calls = 0
 
@@ -120,18 +121,20 @@ class WebAddressProofTest {
             clock = { 10_000L },
             proofCall = {
                 calls++
+                started.complete(Unit)
                 gate.await()
-                WebAddressProof.Answer.Done
+                WebAddressProof.Answer.Later
             },
         )
         runBlocking {
             val first = async { prover.prove() }
+            started.await()
             val second = async { prover.prove() }
             gate.complete(Unit)
             first.await()
             second.await()
             assertEquals(1, calls)
-            assertTrue(prefs.getBoolean(WebAddressProver.DONE_KEY, false))
+            assertFalse(prefs.getBoolean(WebAddressProver.DONE_KEY, false))
         }
     }
 
@@ -142,7 +145,7 @@ class WebAddressProofTest {
         var currentPairing = "pairing-old"
         var attestCalls = 0
 
-        val prover = WebAddressProver(
+        val doneProver = WebAddressProver(
             prefs = prefs,
             api = { LifeAPI(client, store.held!!.pairingId) },
             pairingId = { currentPairing },
@@ -156,8 +159,27 @@ class WebAddressProofTest {
                 WebAddressProof.Answer.Done
             },
         )
+        val proveProver = WebAddressProver(
+            prefs = prefs,
+            api = { LifeAPI(client, store.held!!.pairingId) },
+            pairingId = { currentPairing },
+            attester = {
+                attestCalls++
+                listOf("leaf", "inter")
+            },
+            clock = { 50_000L },
+            proofCall = {
+                currentPairing = "pairing-newest"
+                WebAddressProof.Answer.Prove(sampleChallengeObj)
+            },
+        )
         runBlocking {
-            prover.prove()
+            doneProver.prove()
+            assertEquals(0, attestCalls)
+            assertFalse(prefs.getBoolean(WebAddressProver.DONE_KEY, false))
+            assertEquals(-1L, prefs.getLong(WebAddressProver.TRIED_AT_KEY, -1L))
+
+            proveProver.prove()
             assertEquals(0, attestCalls)
             assertFalse(prefs.getBoolean(WebAddressProver.DONE_KEY, false))
             assertEquals(-1L, prefs.getLong(WebAddressProver.TRIED_AT_KEY, -1L))

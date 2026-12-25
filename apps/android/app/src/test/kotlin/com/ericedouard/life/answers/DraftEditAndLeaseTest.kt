@@ -273,6 +273,7 @@ class DraftEditAndLeaseTest {
         assertEquals(listOf("mat_2" to true, "mat_1" to false), holds)
 
         // ✕ (cancel bubble)
+        edits.cancel()
         holds.clear()
         edits.begin(byHand("dec_1", listOf("A"), matter = "mat_1"))
         edits.setWords("A!")

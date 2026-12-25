@@ -87,7 +87,7 @@ class ComputerScreenControlTest {
         assertFalse(json.contains(""""phoneScreen""""))
     }
 
-    @Test fun numberedBatchesCoalesceAndDisplayChangePrunesQueueWhileKeepingButtonUp() = runBlocking {
+    @Test fun numberedBatchesCoalesceAndDisplayChangePrunesQueueWhileKeepingButtonUp() = runBlocking<Unit> {
         val stream = Channel<Heard>(Channel.UNLIMITED)
         val batches = mutableListOf<Batch>()
         var hold: CompletableDeferred<Unit>? = null
@@ -166,7 +166,7 @@ class ComputerScreenControlTest {
         stream.close()
     }
 
-    @Test fun longPasteChunksSafelyAcrossSurrogatePairsUnderServerLimits() = runBlocking {
+    @Test fun longPasteChunksSafelyAcrossSurrogatePairsUnderServerLimits() = runBlocking<Unit> {
         val stream = Channel<Heard>(Channel.UNLIMITED)
         val batches = mutableListOf<Batch>()
         val view = ComputerScreenView(
@@ -202,7 +202,7 @@ class ComputerScreenControlTest {
         stream.close()
     }
 
-    @Test fun phoneScreenClampingSwitchingPendingCancellationAndFallbackNotice() = runBlocking {
+    @Test fun phoneScreenClampingSwitchingPendingCancellationAndFallbackNotice() = runBlocking<Unit> {
         // Clamping rules matching iOS PhoneScreen.clamped exactly.
         assertEquals(PhoneScreen(392, 852), PhoneScreen.clamped(393.0, 852.0))
         assertEquals(PhoneScreen(392, 852), PhoneScreen.clamped(852.0, 393.0))

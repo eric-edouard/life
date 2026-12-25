@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
         app.store.settlePushToken()
         app.store.proveWebAddress()
         app.store.refreshExactAlarmState()
+        app.store.syncHealthIfDue(this)
     }
 
     override fun onStop() {

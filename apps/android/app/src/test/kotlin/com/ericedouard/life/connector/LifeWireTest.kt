@@ -239,10 +239,12 @@ class LifeWireTest {
         assertEquals(MainSessionLine.Thinking(), lines[1])
         assertEquals(MainSessionLine.Step("Opening", "the matter"), lines[2])
         assertEquals(MainSessionLine.Words("Done. "), lines[3])
-        assertEquals(MainSessionLine.Block, lines[5])
-        assertEquals(MainSessionLine.Reaction("👀"), lines[6])
-        // A block on its way, a Face ID check: not drawn here yet, and no error.
-        for (index in listOf(4, 7)) assertNull(lines[index])
+        assertEquals(MainSessionLine.BlockLoading("visual"), lines[4])
+        assertEquals(MainSessionLine.Block, lines[6])
+        assertEquals(MainSessionLine.Reaction("👀"), lines[7])
+        assertEquals(MainSessionLine.FaceID("dec_000000000001", "0000000000000001"), lines[9])
+        // Streaming block delta, compacting, and final answer are handled outside MainSessionLine.
+        for (index in listOf(5, 8, 10)) assertNull(lines[index])
     }
 
     @Test fun readsTheAskEnd() {

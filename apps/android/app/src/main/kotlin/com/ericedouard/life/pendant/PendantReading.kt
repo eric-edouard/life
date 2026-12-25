@@ -159,12 +159,13 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
             CopyFailure.NotBonded -> "Pair it again."
             CopyFailure.StorageNotReady -> "Turn the Omi off and on."
             CopyFailure.PhoneFull, CopyFailure.CantSave -> "Free some space on this phone."
-            is CopyFailure.TooOld -> "Update it with Life on an iPhone, then try again."
+            is CopyFailure.TooOld -> if (failure.canUpdate) "Update it on the Pendant page." else "Life can’t use or update this one."
             CopyFailure.Interrupted -> "Keep your pendant close and try again. If it stops each time, restart it."
         },
         when (failure) {
             CopyFailure.PhoneFull, CopyFailure.CantSave -> PendantFix.FreeSpace
             CopyFailure.NotBonded -> PendantFix.PairAgain
+            is CopyFailure.TooOld -> null
             else -> PendantFix.SyncNow
         },
     )

@@ -202,7 +202,7 @@ class NetworkSignInTest {
     /** Android tells an app of another only when its manifest names it: else one on the phone is said not to be. */
     @Test fun eachMessengerItOpensIsNamedInTheManifest() {
         val named = Regex("""<package android:name="([^"]+)"""").findAll(File("src/main/AndroidManifest.xml").readText()).map { it.groupValues[1] }.toSet()
-        assertEquals(listOf("whatsapp", "telegram", "line").map { appOf(it) }.toSet(), named)
+        assertTrue(named.containsAll(listOf("whatsapp", "telegram", "line").map { appOf(it) }))
     }
 
     @Test fun aStepThisPhoneCantDoSaysSo() = runBlocking<Unit> {

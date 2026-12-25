@@ -23,6 +23,9 @@ import com.ericedouard.life.pendant.CatchUp
 import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.NearbyAccess
 import com.ericedouard.life.pendant.OmiFacts
+import com.ericedouard.life.pendant.OmiUpdate
+import com.ericedouard.life.pendant.OmiUpdateState
+import com.ericedouard.life.pendant.OmiUpdateStep
 import com.ericedouard.life.pendant.PendantGlance
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantLink
@@ -74,6 +77,7 @@ class PendantPagePictures : Pictures() {
         store.pendant.recorder = null
         store.pendant.kind = PendantKind.Omi
         store.pendant.change { PendantStatus() }
+        store.omiUpdater.step.value = OmiUpdateStep.None
         store.pairing.pairing = null
     }
 
@@ -205,6 +209,30 @@ class PendantPagePictures : Pictures() {
         }
     }
 
+    @Test fun updateLosingRecordings() = pendant(
+        "pendant-update-loses", "An Omi too old for Life: the update, and what it loses, before anything is asked.", "is lost with the update", Light, Dark, LargeText,
+    ) { fine(it).copy(link = PendantLink.Away, failure = CopyFailure.TooOld("3.0.19", canUpdate = true), failedAt = it, omi = omi(it).copy(copiedAt = null, firmware = "3.0.19")) }
+
+    @Test fun updating() = pendant(
+        "pendant-updating", "The update on its way to the Omi: nothing else on the page is his to do.", "Updating your Omi", Light, Dark,
+        step = OmiUpdateStep.Run(OmiUpdateState.Uploading(113_000, 269_100)),
+    ) { fine(it) }
+
+    @Test fun updateRefused() = pendant(
+        "pendant-update-battery", "Too little battery to start: how much it needs.", "Charge it to 30%",
+        step = OmiUpdateStep.Refused(OmiUpdate.Refusal.BatteryLow, 12),
+    ) { fine(it) }
+
+    @Test fun updateNotInstalled() = pendant(
+        "pendant-update-not-installed", "The Omi came back on its old firmware: one more try.", "The update didn’t install",
+        step = OmiUpdateStep.Run(OmiUpdateState.NotInstalled("3.0.24")),
+    ) { fine(it) }
+
+    @Test fun updateUnreachable() = pendant(
+        "pendant-update-unreachable", "The Omi has not come back in time: it may still be installing.", "Check again",
+        step = OmiUpdateStep.Run(OmiUpdateState.Unreachable),
+    ) { fine(it) }
+
     @Test fun replacing() = pendant(
         "pendant-replace", "Replacing a pendant with audio not on the computer yet: how much, and to upload it first or not.", "Upload first", Light, Dark, LargeText,
         page = ReplacePendantPage,
@@ -216,6 +244,7 @@ class PendantPagePictures : Pictures() {
 
     private fun pendant(
         name: String, shows: String, says: String, vararg looks: Look = arrayOf(Light), link: String = ScreenLink.PENDANT_LINK, page: Page? = null,
+        step: OmiUpdateStep = OmiUpdateStep.None,
         status: (Long) -> PendantStatus,
     ) =
         picture(name, "Pendant", shows, *looks, life = { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to syncOn)) }, link = link) {
@@ -228,6 +257,7 @@ class PendantPagePictures : Pictures() {
             }
             store.pendant.lastRecordAt = System.currentTimeMillis() - 2 * MINUTE
             store.pendant.change { status(System.currentTimeMillis()) }
+            store.omiUpdater.step.value = step
             if (page != null) open(page)
             see(says)
         }

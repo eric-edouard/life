@@ -162,7 +162,8 @@ or unreadable one is let go of without reconnecting until the owner updates it a
   or pending connect 2 s before the uploader's (Omi's `prepareDFU`) and opens none until then (Kit's
   `OmiFirmwareUpdater`). The update counts only when the revision reads 3.0.26 on a link Life opened after that; a
   restart on the old firmware may be tried once more on his tap, and after a second one an Omi on 3.0.19 or older
-  can't be used, while one on 3.0.22 to 3.0.25 syncs as before. Below 3.0.6 Life can't use or update it. Evidence,
+  can't be used, while one on 3.0.22 to 3.0.25 syncs as before. Below 3.0.6 Life can't use or update it. The Android
+  app does the same with the same file (`apps/android`, `OmiUpdater`), not yet proved on an Omi. Evidence,
   checked on 19 Dec 2026 (the full table: `docs/plans/2026-12-19-pendant-firmware-updates.md`):
   - Every CV1 tag from 3.0.2 to 3.0.26 builds MCUmgr's Bluetooth DFU; its MCUboot is overwrite-only with downgrade
     prevention, so nothing reverts. The upload is confirm-only, as Omi's app and jig: a test would mean nothing.

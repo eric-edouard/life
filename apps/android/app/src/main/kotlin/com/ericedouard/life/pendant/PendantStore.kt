@@ -54,7 +54,7 @@ class PendantStore(private val prefs: SharedPreferences) {
             prefs.edit(commit = true) {
                 putString("confirmedRecorder", value)
                 // What was learned is that Omi's own.
-                if (isAnother) { remove("omiFacts"); remove("batterySteps"); remove("lastRecordAt") }
+                if (isAnother) { remove("omiFacts"); remove("batterySteps"); remove("lastRecordAt"); remove("updatesNotInstalled") }
             }
             if (isAnother) change {
                 it.copy(
@@ -77,6 +77,11 @@ class PendantStore(private val prefs: SharedPreferences) {
     var lastRecordAt: Long
         get() = prefs.getLong("lastRecordAt", 0)
         set(value) = prefs.edit(commit = true) { putLong("lastRecordAt", value) }
+
+    /** How many firmware updates ended with this Omi still on its old one: a second is the last. */
+    var updatesNotInstalled: Int
+        get() = prefs.getInt("updatesNotInstalled", 0)
+        set(value) = prefs.edit(commit = true) { putInt("updatesNotInstalled", value) }
 
     /** The ring number of the newest record stored in this flash life; -1 before the first. */
     var lastSeq: Long

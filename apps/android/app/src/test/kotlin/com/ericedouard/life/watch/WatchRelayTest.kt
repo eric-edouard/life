@@ -37,7 +37,7 @@ class WatchRelayTest {
         needsJson: String = "[]",
     ): RequestForOwner {
         val draftPart = draftJson?.let { ""","draft":$it""" }.orEmpty()
-        val raw = """{"ref":"$ref","cardVersion":"v1","group":"your move","isWaitingOnOwner":true,"title":"$title","question":"Handle this?","asker":"Life","options":$optionsJson,"needs":$needsJson$draftPart}"""
+        val raw = """{"ref":"$ref","cardVersion":"v1","group":"your move","isWaitingOnOwner":true,"title":"$title","question":"Handle this?","asker":"Life","options":$optionsJson,"needs":$needsJson,"clips":[],"likelyPeople":[],"links":[]$draftPart}"""
         return LifeAPI.json.decodeFromString(raw)
     }
 
