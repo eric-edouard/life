@@ -70,16 +70,17 @@ function openIndex(path: string) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openWritable(path, 30_000);
   db.run("pragma secure_delete = on");
-  let needsVacuum = false;
-  db.transaction(() => {
-    if (readUserVersion(db) !== INDEX_VERSION) {
-      resetTablesInTx(db);
-      db.run(`pragma user_version = ${INDEX_VERSION}`);
-      needsVacuum = true;
-    } else {
+  const needsVacuum = db
+    .transaction(() => {
+      if (readUserVersion(db) !== INDEX_VERSION) {
+        resetTablesInTx(db);
+        db.run(`pragma user_version = ${INDEX_VERSION}`);
+        return true;
+      }
       db.run(SCHEMA);
-    }
-  }).immediate();
+      return false;
+    })
+    .immediate();
   if (needsVacuum) {
     db.run("vacuum");
   }
@@ -119,7 +120,13 @@ function deletionsDigestOf(d: Deletions) {
   const cuts = [...d.cuts.entries()]
     .filter(([ref]) => ref.startsWith("screen-words:"))
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([ref, list]) => [ref, [...list].sort()]);
+    .map(([ref, list]) => [
+      ref,
+      [...list].sort(
+        (a, b) =>
+          a.from - b.from || a.to - b.to || a.digest.localeCompare(b.digest)
+      ),
+    ]);
   return digest("sha256", JSON.stringify({ cuts, refs }), 16);
 }
 
@@ -139,61 +146,61 @@ function syncIndex(
 
   const archiveFirstKey = first ? `${first.id}:${first.at}` : "";
   const currentDigest = deletionsDigestOf(deletions);
-  let needsVacuum = false;
-  let hasRows = false;
+  const { hasRows, needsVacuum } = db
+    .transaction(() => {
+      let indexedLastId = Number(metaGet(db, "last_id") ?? "0");
+      const indexedFirstKey = metaGet(db, "first_key") ?? "";
+      const applied = metaGet(db, "applied") ?? "";
 
-  db.transaction(() => {
-    let indexedLastId = Number(metaGet(db, "last_id") ?? "0");
-    const indexedFirstKey = metaGet(db, "first_key") ?? "";
-    const applied = metaGet(db, "applied") ?? "";
+      if (!first) {
+        if (indexedLastId > 0) {
+          resetTablesInTx(db);
+          return { hasRows: false, needsVacuum: true };
+        }
+        return { hasRows: false, needsVacuum: false };
+      }
 
-    if (!first) {
+      // Detect shrunk/replaced archive (first row changed or last indexed id vanished) or changed deletions/cuts.
+      let lastStillExists = indexedLastId === 0;
       if (indexedLastId > 0) {
+        readRows({ id: indexedLastId }, () => {
+          lastStillExists = true;
+          return "stop";
+        });
+      }
+      const archiveChanged =
+        !lastStillExists ||
+        (indexedFirstKey !== "" && indexedFirstKey !== archiveFirstKey);
+      const deletionsChanged = indexedLastId > 0 && applied !== currentDigest;
+
+      let reset = false;
+      if (archiveChanged || deletionsChanged) {
         resetTablesInTx(db);
-        needsVacuum = true;
+        indexedLastId = 0;
+        reset = true;
       }
-      return;
-    }
 
-    hasRows = true;
-
-    // Detect shrunk/replaced archive (first row changed or last indexed id vanished) or changed deletions/cuts.
-    let lastStillExists = indexedLastId === 0;
-    if (indexedLastId > 0) {
-      readRows({ id: indexedLastId }, () => {
-        lastStillExists = true;
-        return "stop";
+      let maxSeenId = indexedLastId;
+      readRows({ afterId: indexedLastId }, (row) => {
+        if (row.id > maxSeenId) {
+          maxSeenId = row.id;
+        }
+        const shown = transformRow(row);
+        if (shown) {
+          indexRow(db, shown);
+        }
+        return undefined;
       });
-    }
-    const archiveChanged =
-      !lastStillExists ||
-      (indexedFirstKey !== "" && indexedFirstKey !== archiveFirstKey);
-    const deletionsChanged = indexedLastId > 0 && applied !== currentDigest;
 
-    if (archiveChanged || deletionsChanged) {
-      resetTablesInTx(db);
-      indexedLastId = 0;
-      needsVacuum = true;
-    }
-
-    let maxSeenId = indexedLastId;
-    readRows({ afterId: indexedLastId }, (row) => {
-      if (row.id > maxSeenId) {
-        maxSeenId = row.id;
+      if (maxSeenId > indexedLastId || applied !== currentDigest) {
+        metaSet(db, "first_key", archiveFirstKey);
+        metaSet(db, "last_id", String(maxSeenId));
+        metaSet(db, "applied", currentDigest);
       }
-      const shown = transformRow(row);
-      if (shown) {
-        indexRow(db, shown);
-      }
-      return undefined;
-    });
 
-    if (maxSeenId > indexedLastId || applied !== currentDigest) {
-      metaSet(db, "first_key", archiveFirstKey);
-      metaSet(db, "last_id", String(maxSeenId));
-      metaSet(db, "applied", currentDigest);
-    }
-  }).immediate();
+      return { hasRows: true, needsVacuum: reset };
+    })
+    .immediate();
 
   if (needsVacuum) {
     db.run("vacuum");
@@ -225,7 +232,7 @@ export function searchScreenWordsIndex(
   if (terms.length === 0) {
     return [];
   }
-  if (isCjkOrThai && terms.some((t) => [...t].length < 3)) {
+  if (isCjkOrThai && terms.some((t) => Array.from(t).length < 3)) {
     return undefined;
   }
 
