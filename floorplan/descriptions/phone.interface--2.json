@@ -60,10 +60,6 @@
       "name": "Loading spinner",
       "description": "Shows the app's own ring spinner."
     },
-    "apps/ios/Life/DesignSystem/SpringPressStyle.swift": {
-      "name": "Spring press effect",
-      "description": "Shrinks and dims a button slightly with a spring while pressed."
-    },
     "apps/ios/Life/DesignSystem/StateDot.swift": {
       "name": "State colour dot",
       "description": "Shows a coloured dot beside a state word, pulsing while recording."

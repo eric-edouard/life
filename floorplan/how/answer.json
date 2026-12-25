@@ -36,13 +36,13 @@
       "id": "change", "label": "Added words or Stop", "runs": "owner",
       "summary": "The owner can correct, add a second question or stop while Life works. New words go into the running work.",
       "details": "New words do not wait behind the current answer. The model receives them during its work and decides: they either change the work or are a separate question, which can get its own answer at once. If the agent program cannot take them at that moment, Life offers them again after the next step.\n\nStop ends the exact request it was tapped on, never a later one. If the agent program does not stop within 10 seconds, Life stops its whole session. Actions already completed are not undone.",
-      "code": ["apps/server/src/agent-service/main-session/main-session.ts", "apps/server/src/agent-service/main-session/follow-up-answers.ts", "apps/server/src/agent-service/main-session/main-turn-end.ts", "prompts/main-session-steer.v2.md"]
+      "code": ["apps/server/src/agent-service/main-session/main-session.ts", "apps/server/src/agent-service/main-session/follow-up-answers.ts", "apps/server/src/agent-service/main-session/main-turn-end.ts", "prompts/main-session-steer.v3.md"]
     },
     {
       "id": "model", "label": "Ask Life session", "runs": "outside",
       "summary": "A model on the owner's own AI account reads the question, chooses what to look up, and writes the answer.",
       "details": "The agent program T3 runs on the computer and calls the provider the owner chose. Without another choice, Claude uses Sonnet 5.6 and Codex uses GPT-6.3-Astra, both at medium effort. The owner can pick another model for Ask Life. If the owner set a backup model in T3, it can take over when the account reaches its usage limit.\n\nAfter an answer, the session can stay ready for 20 minutes, so that the next question starts faster. It is kept only when nothing in it can still act by itself.\n\nLife does not prescribe the steps. The instructions ask for the answer first, for links to the evidence, and for a clear statement of what is unknown. The session can also change things in Life, but only on the owner's words.",
-      "code": ["prompts/main-session.v29.md", "prompts/answer-first.v3.md", "apps/server/src/agent-service-reads/agent-choices.ts", "apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts", "apps/server/src/agent-service/runtimes/t3/t3-turn.ts"]
+      "code": ["prompts/main-session.v42.md", "prompts/answer-first.v3.md", "apps/server/src/agent-service-reads/agent-choices.ts", "apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts", "apps/server/src/agent-service/runtimes/t3/t3-turn.ts"]
     },
     {
       "id": "memory", "label": "Memory search and reads", "runs": "computer",

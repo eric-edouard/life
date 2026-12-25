@@ -4,10 +4,6 @@
       "name": "Computer screen routes",
       "description": "Admits only the paired phone over the encrypted link to view and control the computer."
     },
-    "apps/server/src/host/http/computer-screen.ts": {
-      "name": "Screen view and input",
-      "description": "Streams the computer's screen from a native helper and passes the phone's clicks and keys to it."
-    },
     "apps/server/src/host/platform/unlock-mac.ts": {
       "name": "Mac lock state",
       "description": "Reads whether the Mac screen is locked for Unlock from iPhone."

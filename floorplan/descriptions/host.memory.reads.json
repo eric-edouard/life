@@ -28,10 +28,6 @@
       "name": "Memory change feed",
       "description": "Reads what changed in memory since a cursor, and one observation with its evidence."
     },
-    "apps/server/src/memory/reads/day-records.ts": {
-      "name": "Nightly day records",
-      "description": "Asks a model for a record of each recent finished day, again only when its inputs changed."
-    },
     "apps/server/src/memory/reads/feed-page.ts": {
       "name": "Feed paging by cursor",
       "description": "Cuts a page of items past a cursor from several append-only sources in a set order."

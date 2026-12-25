@@ -43,10 +43,6 @@
     "apps/ios/Life/Playback/RecordingPlayer.swift": {
       "name": "Cited recording player",
       "description": "Loads a recording cited in an answer and shows either a read-along turn or the whole conversation player."
-    },
-    "apps/ios/Life/Playback/SpeedPill.swift": {
-      "name": "Playback speed button",
-      "description": "Shows a pill that steps between 1, 1.5 and 2 times speed on each tap."
     }
   }
 }

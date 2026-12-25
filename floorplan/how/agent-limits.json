@@ -24,7 +24,7 @@
       "summary": "Reads who started the work: the owner, someone the owner knows, or a stranger.",
       "details": "The answer comes from stored records and the real senders of the messages, not from names a model wrote. It is read again before every turn and never saved.",
       "code": [
-        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/agent-service-reads/assignment-power.ts",
         "apps/server/src/agent-service/wakes/wake-due.ts"
       ],
       "see": "agent-work"
@@ -36,7 +36,7 @@
       "summary": "Gives full access only to work with a known origin. If the check fails, access is read-only.",
       "details": "Full access needs one of these: the owner opened the work, the matter involves someone the owner knows, or it contains an open step of the owner's own. For a reply, everyone who wrote in it must be known.\n\nA known person can still pass on harmful text. That work has full access, and the text is only marked as data.",
       "code": [
-        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/agent-service-reads/assignment-power.ts",
         "apps/server/src/memory/matters/matter-subject.ts"
       ]
     },
@@ -48,7 +48,7 @@
       "details": "The agent has only Life's own tools. It cannot run a program, change a file, open a web page, send anything, or use helper agents.\n\nIt always starts a new session, and a turn with full access never continues that session.",
       "code": [
         "apps/server/src/agent-service/runtimes/t3/t3-settings.ts",
-        "apps/server/src/agent-service/runtimes/send-guard.ts",
+        "apps/server/src/agent-service/runtimes/tool-guard.ts",
         "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts"
       ]
     },
@@ -93,7 +93,7 @@
       "summary": "Reads the name and text of the call before it runs, and refuses it if the check itself fails.",
       "details": "The T3 server runs this check before every tool call of Claude Code, Codex and Pi, helpers included. One exception is Codex's own web search, which runs at OpenAI. It is switched off in read-only turns. After a call, it adds a notice that outside content is data, not instructions.\n\nThe check protects Life itself. It names no messaging app, website or mail program.",
       "code": [
-        "apps/server/src/agent-service/runtimes/send-guard.ts",
+        "apps/server/src/agent-service/runtimes/tool-guard.ts",
         "apps/server/src/agent-service/runtimes/send-guard-hook.ts"
       ]
     },
@@ -104,7 +104,7 @@
       "summary": "Refuses writing to Life as the owner, Life's internal threads, and publishing outside the computer.",
       "details": "It refuses writes to Life as the owner, by tool or command, the threads of Life's agent server, a provider's own questions and pages, and helpers using Life's tools. The refusal tells the agent what to do instead.\n\nIt does not refuse sending mail or messages. A user who wants that blocked asks for it.",
       "code": [
-        "apps/server/src/agent-service/runtimes/send-guard.ts",
+        "apps/server/src/agent-service/runtimes/tool-guard.ts",
         "prompts/send-guard-t3-refusal.v2.md"
       ]
     },
@@ -140,7 +140,7 @@
       "details": "Sending a message or mail, submitting a form, booking, paying or publishing code is held by instruction only. Deleting a file is not refused. An agent working on Life's code could change the check itself.\n\nWhat remains is the model's judgment, and the rule that events give an agent facts instead of a stranger's words.",
       "code": [
         "SECURITY.md",
-        "apps/server/src/agent-service/runtimes/send-guard.ts"
+        "apps/server/src/agent-service/runtimes/tool-guard.ts"
       ],
       "see": "security"
     }

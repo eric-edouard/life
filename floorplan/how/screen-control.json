@@ -43,7 +43,7 @@
       "details": "The host remembers which local connections the link itself opened. A request from any other connection is refused, even with the phone’s own valid token.\n\nThis keeps the screen off the public web address. A stolen token alone is not enough: the caller also needs the paired phone’s key.",
       "code": [
         "apps/server/src/host/http/computer-screen-routes.ts",
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
         "apps/server/src/host/http/sign-in-routes.ts"
       ],
       "see": "private-connection"
@@ -55,7 +55,7 @@
       "summary": "A new view closes the one before it. The host then checks the switch and the lock before it starts.",
       "details": "The earlier phone shows “Open on another phone”. The next view waits until the earlier helper program has gone, so two phones never control the computer together.\n\nA locked computer is never shown. If the system does not say whether it is locked, the host treats it as locked.",
       "code": [
-        "apps/server/src/host/http/computer-screen.ts"
+        "apps/server/src/host/connector/computer-screen.ts"
       ]
     },
     {
@@ -66,7 +66,7 @@
       "details": "Unlocking uses a separate check with Face ID and is off by default. After it succeeds, the view opens.\n\nA Windows PC can only be unlocked at the PC.",
       "code": [
         "apps/ios/Life/ComputerScreen/ComputerScreenNotice.swift",
-        "apps/server/src/host/http/computer-screen.ts"
+        "apps/server/src/host/connector/computer-screen.ts"
       ]
     },
     {
@@ -103,7 +103,7 @@
       "code": [
         "apps/mac/Sources/ScreenRules/PictureFlow.swift",
         "apps/windows-screen/src/rules.rs",
-        "apps/server/src/host/http/computer-screen.ts"
+        "apps/server/src/host/connector/computer-screen.ts"
       ]
     },
     {
@@ -127,7 +127,7 @@
       "code": [
         "apps/ios/Life/ComputerScreen/ComputerScreenHands.swift",
         "apps/ios/Kit/Sources/LifeTransport/ComputerScreenView.swift",
-        "apps/server/src/host/http/computer-screen.ts"
+        "apps/server/src/host/connector/computer-screen.ts"
       ]
     },
     {
@@ -149,7 +149,7 @@
       "summary": "The view ends on Close, Stop, a lock, a revoked phone, or 10 seconds without a word from the phone.",
       "details": "Leaving the app also ends it. The host checks every second that the switch is on and that the phone is still paired.\n\nThe helper releases every mouse button it holds before it leaves. If it was stopped by force, the host starts it once more only to release them. Otherwise the computer could be left in the middle of a drag.",
       "code": [
-        "apps/server/src/host/http/computer-screen.ts",
+        "apps/server/src/host/connector/computer-screen.ts",
         "apps/mac/Sources/LifeScreen/ScreenView.swift",
         "apps/windows-screen/src/view.rs"
       ]
@@ -161,7 +161,7 @@
       "summary": "The host writes one line: that the phone used the computer, for how long, and why it ended.",
       "details": "The line holds no picture, no typed word and no name of an app.\n\nOn a Mac, Settings → Computer also shows a small still picture, renewed about every 5 seconds while that page is in front. It uses the same checks, but allows no input, shows no sign from Life and writes no line.",
       "code": [
-        "apps/server/src/host/http/computer-screen.ts",
+        "apps/server/src/host/connector/computer-screen.ts",
         "apps/server/src/host/health/owner-changes.ts",
         "apps/ios/Life/Settings/Areas/ComputerStill.swift"
       ]

@@ -16,10 +16,6 @@
       "name": "Codex setup action states",
       "description": "Defines the managed Codex operations that can run, such as linking, updating, removing or selecting a model."
     },
-    "apps/mac/Sources/LifeAppCore/CodexScope.swift": {
-      "name": "Codex login link state",
-      "description": "Defines whether Life's ChatGPT login is linked to the primary Codex account, separate or unreadable."
-    },
     "apps/mac/Sources/LifeAppCore/DiagnosticsExport.swift": {
       "name": "Local diagnostics archive",
       "description": "Writes an archive with only allowlisted setup summaries and events when the owner saves diagnostics."

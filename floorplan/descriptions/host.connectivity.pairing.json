@@ -8,10 +8,6 @@
       "name": "Access token check",
       "description": "Verifies the bearer token on connector requests and words the refusals."
     },
-    "apps/server/src/host/http/oauth.ts": {
-      "name": "Pairing and token issuer",
-      "description": "Approves apps by pairing code and issues and rotates their tokens."
-    },
     "apps/server/src/host/http/sign-in-routes.ts": {
       "name": "Phone sign-in routes",
       "description": "Accepts passwords and codes for a request's site sign-in from the paired phone, never logging them."

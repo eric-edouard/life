@@ -62,7 +62,7 @@
       "summary": "A model without tools decides whether the news concerns an open matter, deserves a new one, or needs nothing.",
       "details": "The model runs at the AI provider the owner chose. It receives the new lines, the open matters they may concern, and the standing instructions. A new matter needs one of five reasons: money, legal, health, a promise with a real consequence, or an instruction of the owner. A message that expects an answer counts as the last one. An errand, an idea or a small favour opens nothing.\n\nBefore it answers, it can ask code to look something up, such as a payment or an earlier conversation: at most 3 rounds and 12 lookups. That is how it finds that a bill was already paid.\n\nThe messages are given as untrusted data. The model has no tools, so an order hidden in a message has nothing to act with. It can still mislead the judgment, which is why later steps do not rely on the model.",
       "code": [
-        "prompts/memory-matter-observer.v20.md",
+        "prompts/memory-matter-observer.v23.md",
         "apps/server/src/memory/observer/matter-observer.ts",
         "apps/server/src/memory/observer/matter-observer-readers.ts"
       ]
@@ -86,7 +86,7 @@
       "summary": "The usual result: no matter, no agent, no notification. The message can still become a fact in memory.",
       "details": "Doing nothing is an accepted answer, and the instructions to the model describe at length what should not be followed. The text stays in the source archive, and the separate reading that extracts facts still covers it, so the owner can ask about it later.",
       "code": [
-        "prompts/memory-matter-observer.v20.md",
+        "prompts/memory-matter-observer.v23.md",
         "apps/server/src/memory/observer/matter-arrival.ts"
       ],
       "see": "facts"
@@ -126,7 +126,7 @@
       "details": "Code looks at who the matter involves. An agent gets full access when the owner opened the work, when the matter involves someone the owner knows, or when it contains a step the owner wrote. Otherwise no agent starts on it.\n\nA reply is judged more strictly, by the actual senders of the messages and never by the names the model listed. If anyone in the chat is unknown to the owner, the agent that drafts the reply can only read: it cannot run commands, change files or open web pages. The check is repeated before each run. If the people or the matter cannot be read, the access is read-only.",
       "code": [
         "apps/server/src/memory/matters/matter-subject.ts",
-        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/agent-service-reads/assignment-power.ts",
         "apps/server/src/agent-service/wakes/wake-due.ts"
       ],
       "see": "agent-limits"
@@ -140,7 +140,7 @@
       "code": [
         "apps/server/src/agent-service/owner-requests/spending-stop.ts",
         "apps/server/src/host/health/spending.ts",
-        "apps/server/src/agent-service/wakes/wake-rule.ts",
+        "apps/server/src/agent-service/contracts/wake-rule.ts",
         "apps/server/src/core/preferences.ts"
       ]
     },
@@ -153,7 +153,7 @@
       "code": [
         "apps/server/src/agent-service/wakes/wake-due.ts",
         "apps/server/src/agent-service/assignments/agent-packet.ts",
-        "apps/server/src/agent-service/runtimes/send-guard.ts"
+        "apps/server/src/agent-service/runtimes/tool-guard.ts"
       ],
       "see": "agent-work"
     },

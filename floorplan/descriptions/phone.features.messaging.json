@@ -12,10 +12,6 @@
       "name": "Draft taps",
       "description": "Remembers the owner's last tap on each draft across pages, and holds a discard until Undo expires."
     },
-    "apps/ios/Life/Messaging/ChatDayHeader.swift": {
-      "name": "Chat day header",
-      "description": "Draws the day label between messages, pinned at the top only while the chat scrolls."
-    },
     "apps/ios/Life/Messaging/ChatPageBar.swift": {
       "name": "Chat page bar",
       "description": "Draws the chat's top bar with the person and a button to open each network's app."

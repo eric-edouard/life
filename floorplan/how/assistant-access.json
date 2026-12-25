@@ -69,7 +69,7 @@
       "details": "MCP is the open protocol that these assistants use to call tools. The app finds the sign-in page by itself from the address.\n\nA registering app may only send its sign-in answer to Claude’s or ChatGPT’s own addresses, or to a program on the same computer as the browser. An assistant hosted on any other website is refused.",
       "code": [
         "apps/ios/Life/Settings/ConnectorAddress.swift",
-        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/connector/oauth.ts",
         "docs/use/connect.md"
       ]
     },
@@ -93,7 +93,7 @@
       "summary": "The host recognises the web relay by its fixed id, then decrypts the traffic with its own key.",
       "details": "The relay may use only two doors on the computer: this encrypted port and the certificate question. It cannot use the phone’s protocol.\n\nAfter decryption, the gateway handles the request like any other. The sign-in pages, the brand files and published pages are open to visitors. Everything else needs a token.",
       "code": [
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
         "apps/server/src/host/http/server.ts",
         "apps/server/src/host/http/auth.ts"
       ],
@@ -107,7 +107,7 @@
       "details": "The code has 6 characters, lasts 5 minutes, works once and stops after 5 wrong tries. A new code replaces the last one. Only the owner’s phone app can make one remotely, never an assistant.\n\nA typed code approves an ordinary app. It can never give the rights of the owner’s phone, which need the secret inside the QR code.",
       "code": [
         "apps/server/src/host/http/tools/pairing-tools.ts",
-        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/connector/oauth.ts",
         "apps/ios/Life/Settings/ConnectorAddress.swift"
       ]
     },
@@ -118,7 +118,7 @@
       "summary": "Life’s own page names the app and where the answer goes. The owner types the code to approve it.",
       "details": "The sign-in is OAuth with PKCE: the app must later prove that it is the one that started the sign-in, so an intercepted answer is useless.\n\nA wrong or expired code shows the page again. The page asks the owner to type the code only if the owner started the connection. An app that nobody approves is kept only in memory.",
       "code": [
-        "apps/server/src/host/http/oauth.ts"
+        "apps/server/src/host/connector/oauth.ts"
       ]
     },
     {
@@ -128,7 +128,7 @@
       "summary": "The host signs a token for one hour, and gives the app a second one to renew it.",
       "details": "The renewal token lasts 90 days and is replaced at each use. It works once more within a minute, for an app that lost the answer. The host stores only its hash.\n\nLife is the only issuer of these tokens. Each token names one address and one app, so a token from another service is refused.",
       "code": [
-        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/connector/oauth.ts",
         "apps/server/src/host/connector/oauth-store.ts"
       ]
     },

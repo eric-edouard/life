@@ -21,7 +21,7 @@
       "summary": "At the first pairing, the host makes a secret key. Its public half becomes the computer’s id on the link.",
       "details": "The key is stored in the host’s private state folder and never leaves the computer. The link starts within 5 seconds of the key being made. A computer that has never paired a phone has no key and sends nothing to the relay.\n\nOn Windows, the host first checks that the iroh component loads. If it does not, the QR code carries no key and the phone needs an HTTPS address instead.",
       "code": [
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
         "apps/server/src/host/platform/phone-link.ts",
         "apps/server/src/core/secret.ts"
       ]
@@ -33,7 +33,7 @@
       "summary": "The computer shows a QR code with its public key, the relay’s address, a short code and a separate secret.",
       "details": "The code has 6 characters, lasts 5 minutes and allows 5 wrong tries. The secret is 32 random bytes and appears only inside the QR code. The host keeps hashes of both.\n\nThe two are separate on purpose. The short code can be read aloud or typed, and it approves an ordinary app. Only the secret in the QR code gives a device the rights of the owner’s phone.\n\nThe same QR code also carries the phone’s token for the voice server, so one scan pairs both.",
       "code": [
-        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/connector/oauth.ts",
         "apps/server/src/host/cli.ts",
         "apps/server/src/host/processes/voice.ts"
       ]
@@ -58,8 +58,8 @@
       "summary": "The phone sends the code, the secret and its ids. If they are right, the host stores the ids as paired.",
       "details": "This uses its own protocol, before the phone may send any request. The host answers only “ok” or “refused”. One proof may name at most 4 ids, and a second phone cannot reuse a code that another phone has proved.\n\nThe phone then signs in with the same code and receives its access tokens. If the pairing fails, the phone keeps its earlier pairing.",
       "code": [
-        "apps/server/src/host/http/mac-link.ts",
-        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/connector/mac-link.ts",
+        "apps/server/src/host/connector/oauth.ts",
         "apps/ios/Life/Settings/PairingCard.swift"
       ]
     },
@@ -72,7 +72,7 @@
       "code": [
         "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
         "apps/ios/Kit/Sources/MacLink/MacLinkAddress.swift",
-        "apps/server/src/host/http/mac-link.ts"
+        "apps/server/src/host/connector/mac-link.ts"
       ]
     },
     {
@@ -82,7 +82,7 @@
       "summary": "A public relay passes encrypted bytes between the two devices. It cannot read them.",
       "details": "The relay is n0’s public iroh relay in Singapore. Life’s developer does not run it. It sees both devices’ IP addresses and ids, when they connect and how much data moves. The content is encrypted between the phone’s key and the computer’s key.\n\nIts address is a constant in the host’s code. There is no setting to choose another relay: that takes a changed build and a new pairing. This is not the web relay, which serves paired assistants.",
       "code": [
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
         "SECURITY.md"
       ],
       "see": "assistant-access"
@@ -105,7 +105,7 @@
       "summary": "The host compares the caller’s id with its paired phones. An unknown id is closed before a request is read.",
       "details": "iroh proves that the caller holds the key behind its id, so an id cannot be copied. If the host cannot read its list of paired phones, it also closes the connection.\n\nTwo exceptions exist: a phone that is proving a pairing code, and the web relay, recognised by its fixed id. Neither can use the phone’s protocol.",
       "code": [
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
         "apps/server/src/host/connector/oauth-store.ts"
       ],
       "see": "security"
@@ -117,7 +117,7 @@
       "summary": "Each request gets its own stream to the host: tools, recordings, files, notification words and the screen.",
       "details": "The host pipes each stream to its own port on the computer. Tools and files go to the gateway, which checks an access token on every request. Recordings go on to the voice server, which checks its own token.\n\nA stream is read only as fast as the other side takes it, so a large upload does not fill memory. An upload may last as long as needed, but it fails after 60 seconds without movement.",
       "code": [
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
         "apps/server/src/host/http/voice-forward.ts",
         "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
         "apps/server/src/host/http/auth.ts"

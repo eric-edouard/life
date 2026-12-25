@@ -52,10 +52,6 @@
       "name": "Computer setup step rows",
       "description": "Shows each computer setup step's status and opens it there when needed."
     },
-    "apps/ios/Life/Settings/NetworkReconnectPage.swift": {
-      "name": "Network reconnect screen",
-      "description": "Walks the owner through signing a disconnected messaging network back in."
-    },
     "apps/ios/Life/Settings/OwnerVoiceClipsSheet.swift": {
       "name": "Voice clip confirmation sheet",
       "description": "Plays up to eight short clips so the owner can confirm which contain the owner's voice."
@@ -127,10 +123,6 @@
     "apps/ios/Life/Settings/Areas/SettingsPageScaffold.swift": {
       "name": "Settings page layout",
       "description": "Lays out a Settings page with title, question, scrolling content and the floating ask button."
-    },
-    "apps/ios/Life/Settings/Areas/SettingsProblem.swift": {
-      "name": "Settings problem card",
-      "description": "Shows the one problem that needs the owner now, with its fix when the phone has one."
     },
     "apps/ios/Life/Settings/Areas/SettingsRouting.swift": {
       "name": "Settings routing",

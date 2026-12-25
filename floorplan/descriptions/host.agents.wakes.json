@@ -28,10 +28,6 @@
       "name": "Due turn starter",
       "description": "Starts the turns that are due, answers and first turns first, and delays background work over the monthly budget."
     },
-    "apps/server/src/agent-service/wakes/wake-rule.ts": {
-      "name": "Assignment wake rule",
-      "description": "Decides when an assignment wakes, why, what holds it back and how failed turns retry."
-    },
     "apps/server/src/events/channel-events-poll.ts": {
       "name": "Non-message event polling",
       "description": "Answers polls for ended calls, payments, arrivals and recorded conversations with facts only."

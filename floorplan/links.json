@@ -49,6 +49,8 @@
   ["commitments.matters", "host.commitments.updates"],
   ["commitments.waits", "host.agents.wakes"],
   ["commitments.appointments", "host.commitments.appointments"],
+  ["commitments.reminders", "host.agents.main"],
+  ["commitments.reminders", "phone.features.thread"],
   ["commitments.todos", "host.commitments.todos"],
   ["commitments.payments", "host.commitments.payments"],
   ["agents", "host.agents"],

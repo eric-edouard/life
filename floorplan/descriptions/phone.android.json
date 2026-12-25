@@ -8,14 +8,6 @@
       "name": "Android app build settings",
       "description": "Sets the Android app's id, version limits and dependencies."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/Bands.kt": {
-      "name": "Flash generation page bands",
-      "description": "Gives each new life of the pendant's flash its own page number range."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/BootReceiver.kt": {
-      "name": "Restart after reboot",
-      "description": "Restarts pendant sync after a reboot if it was left on and Bluetooth is still permitted."
-    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt": {
       "name": "Android Life tool call base",
       "description": "Makes one typed tool call to the host under the current pairing."
@@ -28,25 +20,9 @@
       "name": "Android connector requests",
       "description": "Posts tool calls to the host and reads plain or streamed replies."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/DrainedRun.kt": {
-      "name": "Safe pendant advance point",
-      "description": "Works out how far the pendant may free records without skipping any that were not stored."
-    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt": {
       "name": "Android entry point",
       "description": "Starts the app, hands it links and tells it when it goes away and comes back."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/Omi.kt": {
-      "name": "Pendant Bluetooth protocol",
-      "description": "Defines the pendant's Bluetooth commands and decodes its replies."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/OmiDrain.kt": {
-      "name": "Pendant record download",
-      "description": "Connects to the pendant, reads its stored audio records and saves them on the phone."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/Outbox.kt": {
-      "name": "Pending upload files",
-      "description": "Keeps downloaded pendant records in files until the server has them."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt": {
       "name": "Android pairing link",
@@ -55,14 +31,6 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/Store.kt": {
       "name": "Android app storage",
       "description": "Joins what each feature keeps on the phone and gives the host's connector for the current pairing."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/SyncService.kt": {
-      "name": "Background sync service",
-      "description": "Drains the pendant and uploads records on a repeating cycle while Android shows a notification."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/Uploader.kt": {
-      "name": "Pendant record upload",
-      "description": "Uploads saved records to the voice server, oldest first."
     },
     "apps/android/build.gradle.kts": {
       "name": "Android shared build plugins",
@@ -79,18 +47,6 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/cards/RequestCard.kt": {
       "name": "Android card with answers",
       "description": "Shows a card with its reason, its draft and its one-tap answers."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/CardsAPI.kt": {
-      "name": "Android card calls",
-      "description": "Sends an answer to a card and reads cards and drafts."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/SettingsAPI.kt": {
-      "name": "Android settings calls",
-      "description": "Reads and changes the owner's settings on the host."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ThreadAPI.kt": {
-      "name": "Android thread calls",
-      "description": "Reads the thread and sends an ask, with its progress lines."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingModel.kt": {
       "name": "Android pairing steps",
@@ -284,14 +240,6 @@
       "name": "Android pairing confirmation",
       "description": "Asks the owner to confirm a pairing link, then pairs the host and the voice server."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/AgentMenu.kt": {
-      "name": "Android AI account choices",
-      "description": "Builds the menu of AI accounts, models and effort levels for an AI setting and words the current pick."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/PhoneSettings.kt": {
-      "name": "Android phone-applied settings",
-      "description": "Stores the settings the phone itself applies, such as appearance, haptics and pendant warnings."
-    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/Setting.kt": {
       "name": "Android setting definition",
       "description": "Reads one setting from the host, with the control that draws it and its choices."
@@ -336,25 +284,9 @@
       "name": "Android card page",
       "description": "Shows one card on its own page and as a row in a list."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/DesignAPI.kt": {
-      "name": "Android design read",
-      "description": "Reads the look the owner set."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/EvidenceAPI.kt": {
-      "name": "Android reference read",
-      "description": "Reads what a link into the owner's memory names."
-    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/evidence/EvidenceRoute.kt": {
       "name": "Android memory reference page",
       "description": "Shows in words what a link into the owner's memory names."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/PeopleAPI.kt": {
-      "name": "Android person read",
-      "description": "Reads the page of a person or an organization from the owner's Life."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/MattersAPI.kt": {
-      "name": "Android matter read",
-      "description": "Reads one matter in full from the owner's Life."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/matters/Matters.kt": {
       "name": "Android matters",
@@ -423,10 +355,6 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/files/PhoneFiles.kt": {
       "name": "Android files on disk",
       "description": "Says where the files of the owner’s asks are kept on the phone, per pairing."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/FilesAPI.kt": {
-      "name": "Android file calls",
-      "description": "Sends a file to Life and reads one of the thread back."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/share/Shared.kt": {
       "name": "Android share reading",
@@ -544,30 +472,6 @@
       "name": "Android location step",
       "description": "Asks for location at setup, once a pendant is paired."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/OmiPicker.kt": {
-      "name": "Nearby Omi list",
-      "description": "Finds the Omis nearby for the owner to pick one, or says Bluetooth is off."
-    },
-    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/MadeUpDay.kt": {
-      "name": "Made-up day for pictures",
-      "description": "Builds an invented morning of thread messages and cards for the Android screen pictures."
-    },
-    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/MadeUpLife.kt": {
-      "name": "Made-up host for pictures",
-      "description": "Runs a local stand-in host on the Android test device, answering tool calls with invented data."
-    },
-    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/Pictures.kt": {
-      "name": "Android screen picture harness",
-      "description": "Takes screenshots of the real Android app on an emulator, in chosen looks, against a stand-in host."
-    },
-    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/SetupPictures.kt": {
-      "name": "Android setup pictures",
-      "description": "Takes pictures of the setup screens shown after a first pairing."
-    },
-    "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/ShellPictures.kt": {
-      "name": "Android main screen pictures",
-      "description": "Takes pictures of pairing, the thread, Messaging, Settings and an unreachable computer."
-    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/ComputerReach.kt": {
       "name": "Computer silence decision",
       "description": "Decides when to tell the owner that the computer stopped answering an online phone, or is back."
@@ -603,10 +507,6 @@
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/LinkKeeper.kt": {
       "name": "Pendant reconnect loop",
       "description": "Keeps reconnecting to the Omi and copying, waiting longer after each failure."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/NearbyOmis.kt": {
-      "name": "Nearby Omi scan",
-      "description": "Scans for Omi pendants in range so the owner can choose one."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/Omi.kt": {
       "name": "Android Omi message format",
@@ -676,10 +576,6 @@
       "name": "Android message",
       "description": "Draws one message: its bubble, quote, ticks, reactions and links."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ChatPageAPI.kt": {
-      "name": "Android chat page reads",
-      "description": "Reads a page of a chat and an edited message's versions from Life."
-    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/ChatColours.kt": {
       "name": "Android chat colours",
       "description": "Gives the owner's bubble each network's colours, light and dark."
@@ -696,17 +592,9 @@
       "name": "What an Android chat row says",
       "description": "Works out a chat's second line, its time, its networks and what is read aloud."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ChatsAPI.kt": {
-      "name": "Android chat reads",
-      "description": "Reads the chat list and people's pictures from Life."
-    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Face.kt": {
       "name": "Android face",
       "description": "Draws someone's picture, or their initial in their own colour."
-    },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ChatMarksAPI.kt": {
-      "name": "Android chat marks and receipts, sent",
-      "description": "Sends Life one change of a chat's marks, or the read receipt the owner allowed."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatMarking.kt": {
       "name": "Android chat marks",

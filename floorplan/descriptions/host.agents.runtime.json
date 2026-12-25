@@ -8,10 +8,6 @@
       "name": "Agent read tool gate",
       "description": "Offers the connector's read tools to agents only when this is the owner's own Life."
     },
-    "apps/server/src/agent-service/runtimes/contract.ts": {
-      "name": "Agent runtime interface",
-      "description": "Defines what a runtime must do to run an agent turn, with its updates, results and session states."
-    },
     "apps/server/src/agent-service/runtimes/run-provider-diagnostic.ts": {
       "name": "Failed turn error category",
       "description": "Reduces a failed turn to a provider name and outcome category for optional error reports."

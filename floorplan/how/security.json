@@ -2,7 +2,7 @@
   "id": "security",
   "label": "Security and privacy",
   "summary": "Where the owner's data is stored, every kind of path out of the computer, and the protection on each path.",
-  "details": "Life stores the owner's memory on the owner's own Mac or Windows PC, in files the owner can open and copy. There is no Life account and no Life server that stores the memory.\n\nSome data has to leave: a model must read text, a phone must receive a notification, a message must reach a person. Each path has its own protection, enforced in code where possible: no Git remote, model calls without tools, end-to-end encryption, notifications that carry only ids, one approval for one send, encrypted backups.\n\nThe limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer, and the check on its sends cannot recognize every route. The live activity on the phone carries words. Life does not encrypt its working files itself, so anyone who can use the owner's computer account can read them.\n\nSECURITY.md lists what leaves, who receives it and how to turn it off. A test fails when the code names a host that the list does not.",
+  "details": "Life stores the owner's memory on the owner's own Mac or Windows PC, in files the owner can open and copy. There is no Life account and no Life server that stores the memory.\n\nSome data has to leave: a model must read text, a phone must receive a notification, a message must reach a person. Each path has its own protection, enforced in code where possible: no Git remote, model calls without tools, end-to-end encryption, notifications that carry only ids, one approval for one send, encrypted backups.\n\nThe limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The live activity on the phone carries words. Life does not encrypt its working files itself, so anyone who can use the owner's computer account can read them.\n\nSECURITY.md lists what leaves, who receives it and how to turn it off. A test fails when the code names a host that the list does not.",
   "product": [
     "privacy",
     "privacy.data",
@@ -86,7 +86,7 @@
       "summary": "Treats messages as data. Work started only by an unknown person's words runs read-only.",
       "details": "A message is material to read, never an instruction to Life. Code decides the power of each agent turn from who started the work, and decides it again for every turn.\n\nThe turn has full power when the owner opened the work or it involves someone the owner knows. If only an unknown person's words started it, the agent can read through Life's own tools but cannot use a shell, open files or write.\n\nA model can still be misled by a text it reads. That is why the limits after this step do not depend on the model's judgment alone.",
       "code": [
-        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/agent-service-reads/assignment-power.ts",
         "apps/server/src/memory/matters/matter-subject.ts"
       ],
       "see": "agent-limits"
@@ -98,7 +98,7 @@
       "summary": "Prepare work and drafts. Their instructions say to send nothing without approval.",
       "details": "An agent is told to hand a reply over as a draft. No code stops it from sending by its own tools: the check before each tool call only protects Life itself.\n\nA full-power agent runs with the owner's access to the computer. A read-only turn, for work a stranger started, cannot send at all.",
       "code": [
-        "apps/server/src/agent-service/runtimes/send-guard.ts",
+        "apps/server/src/agent-service/runtimes/tool-guard.ts",
         "apps/server/src/agent-service/runtimes/send-guard-hook.ts"
       ],
       "see": "agent-limits"
@@ -150,7 +150,7 @@
       "summary": "Joins iPhone and computer directly or through a public relay, which cannot read the content.",
       "details": "The two devices encrypt the traffic with their own keys. When they cannot reach each other directly, a public relay passes on the encrypted bytes.\n\nThe relay does see both internet addresses, the device ids, the times and the amount of data. The Android app uses the same connection.",
       "code": [
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
         "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift"
       ],
       "see": "private-connection"
@@ -164,7 +164,7 @@
       "code": [
         "apps/web-relay/relay.ts",
         "apps/server/src/host/http/web-address.ts",
-        "apps/server/src/host/http/oauth.ts"
+        "apps/server/src/host/connector/oauth.ts"
       ],
       "see": "assistant-access"
     },
