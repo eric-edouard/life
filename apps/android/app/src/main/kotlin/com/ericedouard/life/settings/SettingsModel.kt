@@ -11,6 +11,7 @@ import com.ericedouard.life.connector.changeSetting
 import com.ericedouard.life.connector.changeSkippedSetupStep
 import com.ericedouard.life.connector.readIntegrations
 import com.ericedouard.life.connector.readSettings
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -151,7 +152,7 @@ class SettingsModel(
         val after = answered
         val held = view
         val read = try {
-            api.readSettings(held)
+            api.readSettings(held).copy(readAt = Instant.now())
         } catch (e: LifeError) {
             if (holds(api) && mine > landed) failure = e
             return null

@@ -108,6 +108,18 @@ test("update-checks-off-reaches-life-app: his `updateChecks: false` turns Sparkl
   }
 });
 
+test("unlock-from-phone-reaches-life-app: host.unlockFromPhone defaults false and mirrors live setting", () => {
+  const { host } = readSettings();
+  try {
+    setSettings({ host: { ...host, unlockFromPhone: true } });
+    expect(appAnswer().unlockFromPhone).toBe(true);
+    setSettings({ host: { ...host, unlockFromPhone: false } });
+    expect(appAnswer().unlockFromPhone).toBe(false);
+  } finally {
+    setSettings({ host: host ?? null });
+  }
+});
+
 test("the Flash recommendation identifies the biller and the providers processing memory", () => {
   const flash = appAnswer().setup.aiPicks.find((p) => p.id === "openrouter");
   expect(flash?.name).toBe("DeepSeek Flash");

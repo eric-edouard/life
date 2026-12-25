@@ -27,6 +27,17 @@ sealed interface AiAccountAct {
         override val wire get() = "allow_usage_access"
         override val unsure get() = "Usage access may have been allowed. Check this account before trying again."
     }
+
+    /** Turns on T3's OpenRouter (`pi`) instance with the key already held on the computer (`#5486`). */
+    data object TurnOn : AiAccountAct {
+        override val wire get() = "turn_on"
+        override val unsure get() = "OpenRouter may be on now. Check this account before trying again."
+    }
+
+    companion object {
+        /** T3's instance that runs on OpenRouter: the one account this app can turn on. */
+        const val OPEN_ROUTER = "pi"
+    }
 }
 
 /**
@@ -61,33 +72,62 @@ class AiAccountActs(
     private val isCurrent get() = api()?.pairingId == pairingId
 
     /** Why nobody knows yet how his last act on `account` ended, until T3 has read it since. */
-    fun unsure(account: AiAccount): String? = unsures[account.instanceId].takeIf { isCurrent }?.takeIf { account.checkedAt?.isAfter(it.at) != true }?.words
+    fun unsure(account: AiAccount): String? =
+        unsure(account.instanceId, account.checkedAt)
+
+    /** Why nobody knows yet how his last act on `instanceId` ended, until T3 has read it since `checkedAt`. */
+    fun unsure(instanceId: String, checkedAt: Instant? = null): String? =
+        unsures[instanceId].takeIf { isCurrent }?.takeIf { checkedAt?.isAfter(it.at) != true }?.words
 
     /** Why his last act on it was not done, until his next one. */
     fun refusal(id: String): String? = refusals[id].takeIf { isCurrent }
 
     /** `account` as he saw it, `readFrom` the pairing it was read from. */
     fun act(account: AiAccount, act: AiAccountAct, readFrom: String?) {
+        actOnId(account.instanceId, act, readFrom, checkedAt = account.checkedAt)
+    }
+
+    /** Turns on OpenRouter (`pi`) after the user confirms the dialog. */
+    fun turnOnOpenRouter(readFrom: String?, checkedAt: Instant? = null, onDone: () -> Unit = {}) {
+        actOnId(AiAccountAct.OPEN_ROUTER, AiAccountAct.TurnOn, readFrom, checkedAt = checkedAt, onDone = onDone)
+    }
+
+    private fun actOnId(
+        id: String,
+        act: AiAccountAct,
+        readFrom: String?,
+        checkedAt: Instant?,
+        onDone: () -> Unit = {},
+    ) {
         val api = current()?.takeIf { it.pairingId == readFrom } ?: return
-        val id = account.instanceId
-        if (busy != null || unsure(account) != null) return
+        if (busy != null || unsure(id, checkedAt) != null) return
         busy = id
         refusals.remove(id)
         unsures.remove(id)
         scope.launch {
             var refusal: String? = null
+            var isDone = false
             val doubt = try {
                 val answer = api.changeAiAccount(id, act)
-                if (answer.isDone) null else answer.note ?: act.unsure
+                if (answer.isDone) {
+                    isDone = true
+                    null
+                } else {
+                    answer.note ?: act.unsure
+                }
             } catch (e: LifeError) {
                 if (e.isLost) act.unsure else null.also { refusal = e.reason }
             }
             if (current()?.pairingId != api.pairingId) return@launch
-            refusal?.let { refusals[id] = it }
-            doubt?.let { unsures[id] = Unsure(it, now()) }
-            // What stands now shows before another act can go.
+            // Refresh before recording `Unsure.at`, so this automatic refresh keeps the warning visible
+            // until a fresh settings read lands after it (`view.readAt > it.at`).
             settings.refresh()
-            if (current()?.pairingId == api.pairingId) busy = null
+            if (current()?.pairingId == api.pairingId) {
+                refusal?.let { refusals[id] = it }
+                doubt?.let { unsures[id] = Unsure(it, now()) }
+                busy = null
+                if (isDone) onDone()
+            }
         }
     }
 }

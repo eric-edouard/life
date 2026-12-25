@@ -52,6 +52,9 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 
+/** Whether the pendant's `"Off"` light option is shown: developer mode on, or already off so it can be turned back on (`#5486`). */
+internal fun shouldShowPendantLightOff(isDeveloper: Boolean, isOff: Boolean): Boolean = isDeveloper || isOff
+
 /** The pendant: how bright its light is, then how Life hears him. */
 @Composable
 internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
@@ -59,8 +62,22 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     WhileInFront { app.voice.readStatus() }
     RemindAgain(app, "When it’s full", SettingsAlert.PendantFull.id)
     listed.firstOrNull { it.key == SettingsMap.PENDANT_LIGHT }?.let { light ->
-        SettingEditorOf(app, view, light, isNamed = true)
-        val isOff = view.setting(SettingsMap.PENDANT_LIGHT_OFF)?.let(model::shown)?.isOn == true
+        val offSetting = view.setting(SettingsMap.PENDANT_LIGHT_OFF)
+        val offShown = offSetting?.let(model::shown)
+        val isOff = offShown?.isOn == true
+        val canEditOff = offSetting != null && offSetting.notYet == null && offShown != null && offSetting.isKnown(offShown)
+        SettingEditorOf(app, view, light, isNamed = true) { next ->
+            model.change(light, next)
+            if (isOff && offSetting != null && canEditOff) {
+                model.change(offSetting, kotlinx.serialization.json.JsonPrimitive(false))
+            }
+        }
+        if (offSetting != null && canEditOff && shouldShowPendantLightOff(app.store.settings.isDeveloperShown, isOff)) {
+            SwitchRow("Off", isOn = isOff) { turnOff ->
+                model.change(offSetting, kotlinx.serialization.json.JsonPrimitive(turnOff))
+            }
+            if (isOff) Said("No light, even while recording. People nearby can’t tell.")
+        }
         pendantLight(light, isOff, model.shown(light))?.let { (glow, caption) ->
             PendantPicture(glow)
             caption?.let { Said(it) }
@@ -81,7 +98,7 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
  * app doesn't send the light to the pendant yet. */
 internal fun pendantLight(light: Setting, isOff: Boolean, shown: JsonElement?): Pair<Float, String?>? {
     if (light.notYet != null) return null
-    if (isOff) return 0f to "The light is fully off. Developer turns it back on."
+    if (isOff) return 0f to null
     val level = shown?.takeIf(light::isKnown)?.amount ?: return null
     return 0.22f + 0.78f * (level.toFloat() / 100f).coerceIn(0f, 1f) to null
 }

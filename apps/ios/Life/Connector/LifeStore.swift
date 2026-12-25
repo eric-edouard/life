@@ -41,6 +41,9 @@ final class LifeStore {
     /// A person's or organization's page, by ref: what their profile shows.
     let personStore: ReadStore<PersonNow>
     var person: [String: ReadState<PersonNow>] { personStore.pages }
+    /// A person's deterministic channels (`<ref>/reach`), fetched ahead of `<ref>/now` on a cold open.
+    let personReachStore: ReadStore<ReachPage>
+    var personCache: ReadCache?
     /// A matter's page, by id: what its full-screen view shows (cached across opens so deep links render immediately).
     let mattersStore: ReadStore<Matter>
     var matters: [String: ReadState<Matter>] { mattersStore.pages }
@@ -210,6 +213,8 @@ final class LifeStore {
             })
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         personStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
+        personReachStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
+        personCache = Self.personPageCache(tokens)
         mattersStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         linksStore = ReadStore(generation: parties.generation, capacity: Self.pagesKept)
         designReadStore = ReadStore(generation: parties.generation)
@@ -593,11 +598,39 @@ final class LifeStore {
         center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
     }
 
+    /// Hydrates a non-hidden person's last cached page from disk so reopening renders immediately before network refresh.
+    func seedCachedPersonIfNeeded(_ ref: String) {
+        guard personStore[ref].value == nil, !isPersonHiddenInLife(ref), !isSuppressingHiddenDiskCache else { return }
+        guard let kept = personCache?.load(ref), let value = try? PersonNow.parsed(kept.text) else { return }
+        parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
+        personStore.apply(.succeeded(value, kept.at), key: ref)
+    }
+
     /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `target`.
     func refreshPerson(_ ref: String, for target: PairingTarget) async {
         if isPersonHiddenInLife(ref) { hiddenContent.noteHiddenRead() }
-        await read(personStore, key: ref, target: target) { [api] _ in
+        seedCachedPersonIfNeeded(ref)
+        let shouldPersist = isCurrentPairing(target) && !isPersonHiddenInLife(ref) && !isSuppressingHiddenDiskCache
+        let gate = shouldPersist ? personCache?.writeGate() : nil
+        await read(
+            personStore, key: ref, target: target, parse: PersonNow.parsed,
+            keep: { [weak self] raw, asked in
+                guard let self, let gate, self.isCurrentPairing(target), !self.isPersonHiddenInLife(ref),
+                    !self.isSuppressingHiddenDiskCache
+                else { return }
+                await gate.store(raw, key: ref, asked: asked)
+            }
+        ) { [api] _ in
             try await api.fetch("\(ref)/now", for: target)
+        }
+    }
+
+    /// A person's deterministic channels (`<ref>/reach`), read in parallel on a cold open so channels appear before `now`.
+    func refreshPersonReach(_ ref: String, for target: PairingTarget) async {
+        guard personStore[ref].value == nil else { return }
+        if isPersonHiddenInLife(ref) { hiddenContent.noteHiddenRead() }
+        await read(personReachStore, key: ref, target: target) { [api] _ in
+            try await api.fetch("\(ref)/reach", for: target)
         }
     }
 
@@ -844,6 +877,7 @@ final class LifeStore {
             cards.setPairingScope(origin: endpoint.origin, clientID: endpoint.clientID)
             unlock.paired(endpoint.computer)
             messaging.list.restoreCacheIfNeeded(Self.chatListCache(tokens))
+            if personCache == nil { personCache = Self.personPageCache(tokens) }
             warmFaces()
         }
         thread.restoreIfNeeded()
@@ -851,14 +885,22 @@ final class LifeStore {
         cards.restoreDismissedAppearancesIfNeeded()
     }
 
-    private static func chatListCache(_ tokens: any TokenStore) -> ReadCache? {
+    private static func encryptedCache(_ tokens: any TokenStore, folder: String) -> ReadCache? {
         tokens.load().flatMap { credentials in
             MacLinkSecret.read().map {
                 ReadCache(
-                    directory: URL.applicationSupportDirectory.appending(path: "lifelog/chat-list"),
+                    directory: URL.applicationSupportDirectory.appending(path: folder),
                     secret: $0, pairing: credentials.endpoint)
             }
         }
+    }
+
+    private static func chatListCache(_ tokens: any TokenStore) -> ReadCache? {
+        encryptedCache(tokens, folder: "lifelog/chat-list")
+    }
+
+    private static func personPageCache(_ tokens: any TokenStore) -> ReadCache? {
+        encryptedCache(tokens, folder: "lifelog/people")
     }
 
     /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, cards, answers and their
@@ -880,6 +922,9 @@ final class LifeStore {
         dropFiles(except: [])
         designReadStore.startOver()
         personStore.startOver()
+        personReachStore.startOver()
+        personCache?.clear()
+        personCache = Self.personPageCache(tokens)
         mattersStore.startOver()
         linksStore.startOver()
         peopleStore.startOver()
