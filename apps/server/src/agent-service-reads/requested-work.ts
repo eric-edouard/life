@@ -426,6 +426,14 @@ export const requestedWakeOf = (
         wokenKeyOf(x) === wokenKeyOf(e) &&
         isStandingAskEvent(s, x)
     );
+  // Draft my replies covers any new message in the chat since requests-only began, even after a turn set no wait.
+  const isReplyWake = (e: SelectedEvent): boolean => {
+    if (boundary || e.name !== MATTER_WOKE_EVENT || !isStandingReplyAskOf(s)) {
+      return false;
+    }
+    const w = parseJsonWith(e.payload, WokenFor, e.name);
+    return Date.parse(w.source?.at ?? e.receivedAt) >= cutoff;
+  };
   return {
     allowClock: wait !== undefined || isFirst,
     events: events.filter((e) => {
@@ -447,6 +455,7 @@ export const requestedWakeOf = (
         (isFirst &&
           e.name === MATTER_WOKE_EVENT &&
           Date.parse(e.receivedAt) >= cutoff) ||
+        isReplyWake(e) ||
         isAsked(e)
       );
     }),

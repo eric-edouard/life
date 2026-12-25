@@ -419,8 +419,6 @@ release_mac() {
     fi
     # Held during the build: nothing was swapped.
     [[ $out == *SWAP_HELD* ]] && { say "mac waits: held during the build of ${HEAD:0:9}"; return }
-    # Another agent's pull moved the checkout during this pass, so nothing was built: the next tick takes the new head.
-    [[ $out == HEAD_CHANGED ]] && { MOVED=1; say "mac waits for the next tick: the checkout moved past ${HEAD:0:9}"; return }
     if (( swap_rc == 0 )) && [[ $out == *SWAP_OK* ]]; then
       print $HEAD >$ST/mac.released; rm -f ${ST:?}/mac.busy-at ${ST:?}/mac.again $ST/mac.rollbacks $ST/mac.rollback-alert; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else
@@ -514,13 +512,11 @@ The previous version, $previous, has been restored and verified." restored "$pre
 }
 release_web() { release_relay; }
 
-MOVED=0
 for t in $DUE; do
   stop=$(lane_stop $LANE) && { say "$stop; ${t} and after wait"; break }
   [[ -s $ST/$t.hold ]] && { say "$t waits: held"; continue }
   from=$(<$ST/$t.released)
   "release_$t"
 done
-# A finished pass restarts the 15-minute clock, but an asked Mac update never restarts it for the relays it left waiting,
-# nor does a Mac the moving checkout skipped.
-[[ $LANE == phone ]] || (( ${#RESTING} || MOVED )) || rm -f ${ST:?}/due.since
+# A finished pass restarts the 15-minute clock, but an asked Mac update never restarts it for the relays it left waiting.
+[[ $LANE == phone ]] || (( ${#RESTING} )) || rm -f ${ST:?}/due.since

@@ -148,6 +148,17 @@ const restoreOtaFeed = async (
   });
 };
 
+const MANIFEST_BUNDLE_ID =
+  /<key>bundle-identifier<\/key>\s*<string>([^<]+)<\/string>/u;
+
+const manifestBundleIdOf = async (dir: string): Promise<string | undefined> => {
+  const file = Bun.file(join(dir, "manifest.plist"));
+  if (!(await file.exists())) {
+    return undefined;
+  }
+  return MANIFEST_BUNDLE_ID.exec(await file.text())?.[1];
+};
+
 /** A failed verification restores the complete last feed, including its IPA. */
 const publishOtaFeed = async (
   publicDir: string,
@@ -159,6 +170,21 @@ const publishOtaFeed = async (
   await rm(staged, { force: true, recursive: true });
   await mkdir(staged, { recursive: true });
   await write(staged);
+  const [prevBundleId, nextBundleId] = await Promise.all([
+    manifestBundleIdOf(publicDir),
+    manifestBundleIdOf(staged),
+  ]);
+  // Installing a renamed bundle id installs side-by-side and loses the pendant bond and phone state (#1734).
+  if (
+    prevBundleId !== undefined &&
+    nextBundleId !== undefined &&
+    prevBundleId !== nextBundleId
+  ) {
+    await rm(staged, { force: true, recursive: true });
+    throw new Error(
+      `OTA_BUNDLE_ID_CHANGED: refusing to replace ${prevBundleId} with ${nextBundleId} (an app-id change installs side-by-side and loses the pendant pairing)`
+    );
+  }
   await rm(previous, { force: true, recursive: true });
   const hasPrevious = existsSync(publicDir);
   if (hasPrevious) {

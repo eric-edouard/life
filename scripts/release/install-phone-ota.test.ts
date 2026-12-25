@@ -525,3 +525,70 @@ describe("swapping the install page's server back", () => {
     });
   });
 });
+
+// Regression case (#1734): changing the phone bundle id installs a second app side-by-side and silently loses the
+// pendant bond and phone state. Keep the shipped bundle id pinned and refuse OTA feeds that change bundle-identifier.
+describe("phone-app-id-in-place", () => {
+  it("keeps PHONE_BUNDLE_ID pinned to com.ericedouard.life for in-place upgrades", () => {
+    const yml = readFileSync(
+      join(import.meta.dir, "../../apps/ios/project.yml"),
+      "utf-8"
+    );
+    expect(
+      /^\s*PHONE_BUNDLE_ID:\s*com\.ericedouard\.life\s*$/mu.test(yml)
+    ).toBe(true);
+  });
+
+  it("refuses to replace an OTA feed with a different bundle-identifier and keeps the previous feed intact", async () => {
+    await withScratchDir("ota-bundle-id-", async (dir) => {
+      const publicDir = join(dir, "public");
+      const manifest = (bundleId: string, version: string) =>
+        otaManifestPlist({
+          bundleId,
+          ipaUrl: "https://phone.example.invalid/Life.ipa",
+          title: "Life",
+          version,
+        });
+      await publishOtaFeed(
+        publicDir,
+        async (staged) => {
+          await Bun.write(
+            join(staged, "manifest.plist"),
+            manifest("com.ericedouard.life", "1")
+          );
+        },
+        async () => {}
+      );
+      // Same bundle-identifier: in-place upgrade succeeds.
+      await publishOtaFeed(
+        publicDir,
+        async (staged) => {
+          await Bun.write(
+            join(staged, "manifest.plist"),
+            manifest("com.ericedouard.life", "2")
+          );
+        },
+        async () => {}
+      );
+      expect(
+        await Bun.file(join(publicDir, "manifest.plist")).text()
+      ).toContain("<string>2</string>");
+      // Different bundle-identifier: refused before swap, previous feed stays untouched.
+      await expect(
+        publishOtaFeed(
+          publicDir,
+          async (staged) => {
+            await Bun.write(
+              join(staged, "manifest.plist"),
+              manifest("com.ericedouard.life2", "3")
+            );
+          },
+          async () => {}
+        )
+      ).rejects.toThrow("OTA_BUNDLE_ID_CHANGED");
+      const kept = await Bun.file(join(publicDir, "manifest.plist")).text();
+      expect(kept).toContain("<string>com.ericedouard.life</string>");
+      expect(kept).toContain("<string>2</string>");
+    });
+  });
+});

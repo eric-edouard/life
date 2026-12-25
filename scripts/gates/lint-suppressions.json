@@ -7728,7 +7728,7 @@
   },
   "apps/server/src/sources/bridges/bridged.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/sources/calendar/google-calendar-events.ts": {

@@ -56,7 +56,7 @@ async function runBuildAndSwap(
   stub(
     bin,
     "git",
-    'if [ "$1" = "log" ]; then echo "abc1234 stub commit"; fi; exit 0'
+    'if [ "$1" = "worktree" ] && [ "$2" = "add" ]; then mkdir -p "$5/.git"; fi; if [ "$1" = "log" ]; then echo "abc1234 stub commit"; fi; exit 0'
   );
   stub(bin, "bun", `case "$*" in *--mask*) cat ;; *) ${bunStub} ;; esac`);
   stub(bin, "codesign", "exit 0");
@@ -210,6 +210,75 @@ describe("build-and-swap", () => {
     );
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toContain("BUILD_BAD");
+  });
+
+  // Regression case (#4727): builds in a standing worktree pinned to the requested commit even when the shared checkout
+  // moves to a newer commit.
+  it("builds from its own standing worktree at the exact commit even when the shared checkout moved", async () => {
+    using ws = testWorkspace();
+    const home = join(ws.path, "home");
+    const repo = join(home, "Work", "life");
+    const state = join(ws.path, "tools-state");
+    const tools = join(ws.path, "tools");
+    const bin = join(ws.path, "bin");
+    const builtAt = join(ws.path, "built-at.txt");
+    await prepare(home, tools, bin, "#!/bin/zsh\necho SWAP_OK\nexit 0\n");
+    const git = (...args: string[]) => {
+      const r = Bun.spawnSync(["git", ...args], {
+        cwd: repo,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_EMAIL: "t@example.invalid",
+          GIT_AUTHOR_NAME: "T",
+          GIT_COMMITTER_EMAIL: "t@example.invalid",
+          GIT_COMMITTER_NAME: "T",
+        },
+        stderr: "pipe",
+        stdout: "pipe",
+      });
+      expect(r.exitCode).toBe(0);
+      return r.stdout.toString().trim();
+    };
+    git("init", "-q");
+    await writeFile(join(repo, "f.txt"), "v1\n");
+    git("add", "f.txt");
+    git("commit", "-qm", "first");
+    const first = git("rev-parse", "HEAD");
+    await writeFile(join(repo, "f.txt"), "v2\n");
+    git("add", "f.txt");
+    git("commit", "-qm", "second");
+    const second = git("rev-parse", "HEAD");
+    expect(second).not.toBe(first);
+
+    stub(
+      bin,
+      "bun",
+      `case "$*" in *--mask*) cat ;; scripts/packaging/app.ts*) printf '%s\\n%s\\n' "$PWD" "$(git rev-parse HEAD)" > '${builtAt}'; exit 0 ;; *) exit 0 ;; esac`
+    );
+    stub(bin, "codesign", "exit 0");
+    stub(bin, "pgrep", "exit 1");
+
+    const proc = Bun.spawnSync(
+      ["/bin/zsh", join(tools, "build-and-swap.sh"), first],
+      {
+        env: {
+          HOME: home,
+          LIFE_RELEASE_REPO: repo,
+          LIFE_SIGN_IDENTITY: "STUB",
+          LIFE_TOOLS_STATE: state,
+          PATH: `${bin}:/usr/bin:/bin`,
+          TZ: "UTC",
+        },
+        stderr: "pipe",
+        stdout: "pipe",
+      }
+    );
+    expect(proc.exitCode).toBe(0);
+    expect(proc.stdout.toString()).toContain("SWAP_OK");
+    const [cwd, sha] = (await readFile(builtAt, "utf-8")).trim().split("\n");
+    expect(cwd).toEndWith("/derived/mac-build");
+    expect(sha).toBe(first);
+    expect(git("rev-parse", "HEAD")).toBe(second);
   });
 });
 

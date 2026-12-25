@@ -639,4 +639,38 @@ describe("reply matter news held back from a running turn", () => {
     await steerRunningTurns(s.agentService);
     expect(s.fake.steered).toHaveLength(1);
   });
+
+  // Regression case (#3376): in requests-only mode, a new message in a reply chat must wake its agent again even after
+  // an earlier turn on that chat ended without setting an explicit wait.
+  it("reply-matter-follow-up-without-wait: under requests-only, a new message wakes a reply agent that already had a turn and set no wait", async () => {
+    const { asg, s } = await pollReplyNews({
+      agentReplies: true,
+      requestsOnly: true,
+    });
+    expect(asg).toBeDefined();
+    expect(await nextPowerOf(s)).toBe("full");
+    await flush();
+    const agent = asg?.agent_id ?? "";
+    // The first turn finishes without setting an explicit wait (default wait stays active).
+    await s.end(agent);
+    await flush();
+    await s.end(agent);
+    await flush();
+    advance(MIN);
+    writers.set(refOfMessage(LATER), KNOWN);
+    const followUp = wakeOnMessage(s, LATER);
+    expect(followUp.queued.map((w) => w.eventId)).toEqual([
+      `${ID}:news:line:!chatKai/${LATER}`,
+    ]);
+    const active = activeAssignmentOfMatter(s.agentService.db, ID);
+    expect(active).toBeDefined();
+    const admitted = active ? requestedWakeOf(s.agentService.db, active) : null;
+    expect(admitted?.events.map((e) => e.eventId)).toContain(
+      `${ID}:news:line:!chatKai/${LATER}`
+    );
+    expect(await nextPowerOf(s)).toBe("full");
+    expect(s.eventRow(agent, `${ID}:news:line:!chatKai/${LATER}`)?.handed).toBe(
+      1
+    );
+  });
 });

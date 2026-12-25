@@ -161,11 +161,12 @@ const isListeningFor = (
   if (since === undefined || (matter && isStandingAskOf(matter, w))) {
     return true;
   }
+  const wakeAt = Date.parse(w.source?.at ?? w.until ?? w.at);
+  if (matter && isAskedReplyOf(matter) && wakeAt >= Date.parse(since)) {
+    return true;
+  }
   const start = requestedWaitSince(db, s, since);
-  return (
-    start !== undefined &&
-    Date.parse(w.source?.at ?? w.until ?? w.at) >= Date.parse(start)
-  );
+  return start !== undefined && wakeAt >= Date.parse(start);
 };
 
 const isAuthorizedForClaim = (

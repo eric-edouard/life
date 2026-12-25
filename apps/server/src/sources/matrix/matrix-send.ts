@@ -18,9 +18,9 @@ import {
   partsOf,
 } from "./matrix-content";
 import {
+  botOf,
   BRIDGES,
   CALL_MS,
-  configOf,
   eventAtOf,
   ghostOf,
   HOMESERVER_URL,
@@ -35,7 +35,6 @@ import {
   roomPeopleOf,
   roomTakesOf,
   SYNAPSE,
-  userOn,
   withBridgeDb,
   withHomeserver,
 } from "./matrix-homeserver";
@@ -141,16 +140,6 @@ const throwSendFailure = (e: Error): never => {
     ? notSent(`the homeserver refused it: ${e.message}`)
     : mayHaveGone(`the homeserver didn't answer (${e.message}): read the chat`);
 };
-
-/** The Matrix user of the bridge's own bot; none while its config can't be read (never the end of a send that went). */
-function botOf(bridge: string) {
-  try {
-    const name = configOf(bridge).appservice?.bot?.username;
-    return name === undefined ? undefined : userOn(name);
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * What the bridge's own bot says in the room of `event` it couldn't send, as the send's error: its `notice`, with whether
