@@ -1552,7 +1552,7 @@ test.skipIf(!browser)(
         "Runs everything, no plan needed"
       );
       expect(await flash.textContent()).toContain(
-        "providers running DeepSeek Flash with zero data retention"
+        "zero data retention hosts outside Anthropic and OpenAI"
       );
       await page.locator('[data-ai="codex"]').click();
       await page.locator(".steps li.bad").waitFor();

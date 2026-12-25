@@ -10,7 +10,7 @@ import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
 import type { Basis, TurnSpent } from "../../memory/runs/run-log";
 import { spendOfTurn } from "../../memory/runs/run-log";
-import { dayNow, dayRange } from "../../memory/time/zone-store";
+import { dayNow, dayRange, wall } from "../../memory/time/zone-store";
 import { readEngine } from "../../models/llm";
 import { readOpenRouterKeyUsage } from "../../models/runtime-auth";
 import type { RegisteredAgents } from "../agents/registered-agents";
@@ -193,7 +193,7 @@ async function readOpenRouterSpending(
   const agentBilledByDay = new Map<string, number>();
   for (const t of onIt) {
     if (typeof t.cost_usd === "number") {
-      const day = t.ended_at.slice(0, 10);
+      const day = wall(t.ended_at).day;
       agentBilledByDay.set(day, (agentBilledByDay.get(day) ?? 0) + t.cost_usd);
     }
   }
