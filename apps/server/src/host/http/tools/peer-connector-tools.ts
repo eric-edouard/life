@@ -263,6 +263,7 @@ export const MANAGE_CONNECTED_LIFE = connectorTool({
   input: ManageConnectedLifeInput,
   isHisOnly: true,
   name: "manage_connected_life",
+  phoneOnly: true,
   run: async (args, caller: Caller<LifeServer>) => {
     if (caller.isHisPhone !== true) {
       throw notDone("only his phone's Life app may manage Connected Lives.");

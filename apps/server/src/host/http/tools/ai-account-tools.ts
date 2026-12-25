@@ -99,6 +99,7 @@ export const CHANGE_AI_ACCOUNT = connectorTool({
   input: Ask,
   isHisOnly: true,
   name: "change_ai_account",
+  phoneOnly: true,
   run: async (
     ask: Ask,
     caller: Caller<LifeServer>

@@ -18,16 +18,19 @@ const LINES = [
   "no the blue one is on the shelf",
 ];
 
-const Reply = z.object({
-  result: z.object({
-    content: z.array(z.object({ text: z.string() })),
-    isError: z.boolean().optional(),
+const Reply = z.union([
+  z.object({
+    result: z.object({
+      content: z.array(z.object({ text: z.string() })),
+      isError: z.boolean().optional(),
+    }),
   }),
-});
+  z.object({ error: z.object({ message: z.string() }) }),
+]);
 const phone = () =>
   token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, args: object) => {
-  const { result } = Reply.parse(
+  const parsed = Reply.parse(
     (
       await rpc(bearer, "tools/call", {
         arguments: args,
@@ -35,7 +38,13 @@ const call = async (bearer: string, args: object) => {
       })
     ).json
   );
-  return { isError: result.isError === true, text: result.content[0]?.text };
+  if ("error" in parsed) {
+    return { isError: true, text: parsed.error.message };
+  }
+  return {
+    isError: parsed.result.isError === true,
+    text: parsed.result.content[0]?.text,
+  };
 };
 
 let asked: ReturnType<typeof spyOn<typeof claude, "ask">> | undefined;

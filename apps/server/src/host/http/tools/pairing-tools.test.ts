@@ -68,6 +68,12 @@ const pairTwo = () =>
 const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
   const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
+  if (json.error !== undefined) {
+    return {
+      isError: true,
+      text: String(json.error.message ?? ""),
+    };
+  }
   return {
     isError: json.result.isError as boolean,
     text: json.result.content[0].text as string,

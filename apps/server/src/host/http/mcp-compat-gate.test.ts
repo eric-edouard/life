@@ -731,7 +731,11 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
       ).toBe(true);
     }
 
-    const auth = await token();
+    const auth = await token({
+      agent: undefined,
+      client_id: "phone",
+      phone: true,
+    });
     const reply = await rpc(auth, "tools/list", {});
     expect(reply.res.status).toBe(200);
     const body = ToolsListBody.parse(reply.json);

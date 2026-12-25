@@ -27,6 +27,7 @@ export const MINT_PAIRING_CODE = connectorTool({
   input: z.object({}),
   isHisOnly: true,
   name: "mint_pairing_code",
+  phoneOnly: true,
   run: (
     _args: Record<string, never>,
     caller: Caller<LifeServer>

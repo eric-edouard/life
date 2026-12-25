@@ -113,7 +113,25 @@ test("a token signed with a key the issuer lacks is the token's fault", async ()
 });
 
 test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_owner`, `change_registered_agent` and `revoke_paired_app` ask for approval, `change_directory_entry`, `change_todo_item`, `save_owner_words_to_memory` and `ask_life` write but are not destructive", async () => {
-  const { json } = await rpc(await token(), "tools/list");
+  const { json } = await rpc(
+    await token({ agent: undefined, client_id: "phone", phone: true }),
+    "tools/list"
+  );
+  const { json: appJson } = await rpc(await token(), "tools/list");
+  const appNames = new Set(
+    appJson.result.tools.map((t: { name: string }) => t.name)
+  );
+  for (const phoneTool of [
+    "act_in_chat",
+    "change_ai_account",
+    "manage_connected_life",
+    "mint_pairing_code",
+    "read_hey_life_request_end",
+    "reconnect_messaging_network",
+    "sleep_host",
+  ]) {
+    expect(appNames.has(phoneTool)).toBe(false);
+  }
   const tools: {
     annotations: Record<string, boolean>;
     name: string;
@@ -251,16 +269,20 @@ test("his token only: an agent's read of read_system_resource_samples or read_mo
             : {},
         name,
       })
-    ).json.result;
-  for (const agent of await Promise.all(
+    ).json;
+  for (const reply of await Promise.all(
     HIS_ONLY.map((n) => call({ id: "agt_made" }, n))
   )) {
-    expect(agent).toMatchObject({ isError: true });
-    expect(agent.content[0].text).toContain("paired as an agent");
+    if (reply.error !== undefined) {
+      expect(reply.error.message).toBeTruthy();
+    } else {
+      expect(reply.result).toMatchObject({ isError: true });
+      expect(reply.result.content[0].text).toContain("paired as an agent");
+    }
   }
   expect(
     JSON.parse(
-      (await call({ agent: undefined }, "read_system_resource_samples"))
+      (await call({ agent: undefined }, "read_system_resource_samples")).result
         .content[0].text
     )
   ).toMatchObject({ hour: [] });
