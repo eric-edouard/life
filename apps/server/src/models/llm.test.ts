@@ -483,7 +483,9 @@ async function spawnBoth(
     writeFixtureReply(argv);
     return {
       // A failing run here is one whose time ran out.
-      exited: exit ? Bun.sleep(150).then(() => exit) : Promise.resolve(0),
+      exited: exit
+        ? Bun.sleep((o.timeout ?? opts.timeoutMs ?? 100) + 20).then(() => exit)
+        : Promise.resolve(0),
       signalCode: null,
       stderr: new Response("").body,
       stdout: Response.json(fixtureReply).body,
@@ -616,12 +618,12 @@ test("an ephemeral call to a model CLI keeps nothing on disk, answered or failed
     ["codex", true],
   ]);
   // 143: how a CLI ends when its time is up.
-  const cut = await spawnBoth({ ephemeral: true, timeoutMs: 100 }, 143);
+  const cut = await spawnBoth({ ephemeral: true, timeoutMs: 500 }, 143);
   expect(cut.runs).toHaveLength(2);
   expect(cut.dirs.flatMap((d) => readdirSync(d))).toEqual([]);
   expect(foldersOf(cut.runs).filter((d) => existsSync(d))).toEqual([]);
   // Any other call asks once more when its time runs out.
-  expect((await spawnBoth({ timeoutMs: 100 }, 143)).runs).toHaveLength(4);
+  expect((await spawnBoth({ timeoutMs: 500 }, 143)).runs).toHaveLength(4);
 });
 
 test("an ephemeral call to an API engine keeps nothing on disk, and is asked once when its time runs out", async () => {
