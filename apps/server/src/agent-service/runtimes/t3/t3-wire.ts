@@ -96,6 +96,7 @@ export type T3Run = z.infer<typeof T3Run>;
 /** The tokens of a provider turn (`OrchestrationV2ProviderTurnTokenUsage`, `TurnTokenUsage`). */
 const TokenUsage = z.object({
   cachedInputTokens: z.number().optional(),
+  costUsd: z.number().nonnegative().optional(),
   inputTokens: z.number().optional(),
   outputTokens: z.number().optional(),
 });

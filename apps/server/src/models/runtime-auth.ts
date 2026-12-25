@@ -39,6 +39,8 @@ export type { CodexReadiness } from "./providers/codex/codex-verify";
 export {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
+  type OpenRouterCatalogModel,
+  openRouterCatalogList,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
 } from "./providers/openrouter-catalog";

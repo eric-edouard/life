@@ -38,7 +38,7 @@ public enum AICardStatus: String, Sendable {
 extension Setup {
     public var aiAnswer: String? {
         guard !isAIBusy, agentSignIn == nil else { return nil }
-        if confirmingDeepSeek { return "Continue with DeepSeek" }
+        if confirmingDeepSeek { return "Continue with OpenRouter" }
         if flows["ai"]?.done == true { return "Continue" }
         if supervisor.info?.started == true, flows["ai"] == nil || flows["ai"]?.failed == true, isSavedAIWorking {
             return "Continue"

@@ -1387,7 +1387,6 @@
       },
       "isUnavailable": true,
       "isChanged": false,
-      "needs": "pendant",
       "key": "transcription",
       "label": "Transcribe audio",
       "rules": ["leaves", "disable"],
@@ -2022,9 +2021,29 @@
       "value": "fast"
     },
     {
+      "caption": "DeepSeek V4.1 Flash (recommended)",
+      "control": {
+        "kind": "text"
+      },
+      "default": null,
+      "info": {
+        "default": "DeepSeek V4.1 Flash (tested with Life, best value).",
+        "effect": "Changes the model used for background memory steps and voice summaries. Evaluation baselines stay pinned to DeepSeek Flash.",
+        "note": "Only models with zero-retention hosts outside Anthropic and OpenAI are offered.",
+        "title": "OpenRouter memory model",
+        "what": "Which zero-retention model on OpenRouter builds your memory and runs voice intelligence."
+      },
+      "isChanged": false,
+      "key": "openrouter.model",
+      "label": "OpenRouter memory model",
+      "rules": ["leaves"],
+      "section": "ai",
+      "value": null
+    },
+    {
       "choices": [
         {
-          "label": "Balanced (fp8)",
+          "label": "Balanced",
           "value": "balanced"
         },
         {
@@ -2041,15 +2060,15 @@
       },
       "default": "balanced",
       "info": {
-        "default": "Balanced (fp8).",
-        "effect": "Balanced prefers fp8 hosts for accuracy and price; Cheapest picks the lowest-cost ZDR hosts; Fastest prioritizes speed.",
-        "note": "Ask Life uses its own routing. On OpenRouter it uses DeepSeek Flash on hosts that keep no data.",
-        "title": "OpenRouter routing",
-        "what": "How Life picks zero-retention hosts on OpenRouter for background memory work."
+        "default": "Balanced.",
+        "effect": "Balanced prefers fp8 hosts for accuracy and price; Cheapest picks the lowest-cost zero-retention hosts; Fastest prioritizes speed.",
+        "note": "Applies to your OpenRouter model on hosts that keep no data.",
+        "title": "Speed",
+        "what": "How Life picks zero-retention hosts on OpenRouter."
       },
       "isChanged": false,
       "key": "openrouter.speed",
-      "label": "OpenRouter routing",
+      "label": "Speed",
       "rules": ["leaves"],
       "section": "ai",
       "value": "balanced"

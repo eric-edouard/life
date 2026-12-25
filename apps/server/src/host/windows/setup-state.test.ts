@@ -1281,12 +1281,12 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
           app: {
             aiOverview: {
               agents: {
-                configured: "DeepSeek covers memory only",
+                configured: "OpenRouter runs everything, pay as you go",
                 effective: "No account",
                 hasNoAccount: true,
               },
               askLife: {
-                configured: "DeepSeek covers memory only",
+                configured: "OpenRouter runs everything, pay as you go",
                 effective: "No account",
                 hasNoAccount: true,
                 source: "memory_only",

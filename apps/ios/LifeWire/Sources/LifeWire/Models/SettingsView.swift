@@ -428,11 +428,27 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
     public let accounts: [AccountPlanUsage]?
 }
 
+/// One zero-retention model in OpenRouter's live catalog, ready for the model picker.
+public struct OpenRouterCatalogModel: Decodable, Sendable, Equatable, Identifiable {
+    public let contextLength: Int
+    public let hostCount: Int
+    public let hosts: [String]
+    public let id: String
+    public let inputPerM: Double
+    public let isRecommended: Bool
+    public let maker: String
+    public let name: String
+    public let outputPerM: Double
+    public let priceMultiple: Double?
+    public let tier: String
+}
+
 /// Life's answer to `read_settings`: the sections in the screen's order, every setting, and the parts beside them
 /// (`SettingsParts.swift`), each none when the read is narrowed to a section or key that leaves it out.
 public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     public let version: String?
     public let aiOverview: AIAccountsOverview?
+    public let openRouterModels: [OpenRouterCatalogModel]?
     public let automation: Automation?
     public let yesterday: YesterdayNotifications?
     /// His areas and projects, which AI by project picks from; nil from a computer that sends no names.
@@ -766,15 +782,16 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
-            hostComputer, hostPower, hostScreen, hostUnlock, automation, yesterday, setupSteps, agentScopes,
-            openPairingExpiresAt, lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife
+        case version, aiOverview, openRouterModels, sections, settings, macSteps, macStepWords, pairedApps,
+            connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, automation, yesterday,
+            setupSteps, agentScopes, openPairingExpiresAt, lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(String.self, forKey: .version)
         aiOverview = try c.decodeIfPresent(AIAccountsOverview.self, forKey: .aiOverview)
+        openRouterModels = try c.decodeIfPresent([OpenRouterCatalogModel].self, forKey: .openRouterModels)
         automation = try c.decodeIfPresent(Automation.self, forKey: .automation)
         yesterday = try c.decodeIfPresent(YesterdayNotifications.self, forKey: .yesterday)
         agentScopes = try c.decodeIfPresent([AgentScopeName].self, forKey: .agentScopes)

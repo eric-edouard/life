@@ -15,6 +15,11 @@ enum AISheet {
     /// One of `SettingsMap.limits`.
     case limit(String)
     case model(String, name: String)
+    case openRouterModel(
+        currentId: String?,
+        job: OpenRouterModelPickerSheet.Job,
+        onPick: (OpenRouterCatalogModel) -> Void
+    )
     /// AI by project: every area and project with a choice of its own, or one of them by its id.
     case scopes
     case scope(String)
@@ -53,6 +58,8 @@ struct AISheetView: View {
             }
         case .limit(let key): AILimitSheet(key: key, close: close)
         case .model(let id, let name): AIModelSheet(id: id, name: name, close: close)
+        case .openRouterModel(let currentId, let job, let onPick):
+            OpenRouterModelPickerSheet(currentId: currentId, job: job, onPick: onPick, close: close)
         case .scopes: AIScopesSheet(close: close)
         case .scope(let id): AIScopeSheet(id: id, close: close)
         case .agent(let id): AgentSheet(id: id, close: close)

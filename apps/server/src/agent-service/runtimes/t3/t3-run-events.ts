@@ -71,7 +71,9 @@ export function providerTurnUsageOf(t: T3ProviderTurn): Usage | undefined {
   // apart (`Usage.tokensIn`), so a cached token is never priced twice.
   const input = turnTokensOf(t, "inputTokens");
   const cached = Math.min(input, turnTokensOf(t, "cachedInputTokens"));
+  const billedUsd = t.turnTokenUsage?.costUsd ?? t.tokenUsage?.costUsd;
   return {
+    ...(billedUsd !== undefined ? { billedUsd } : {}),
     contextFirst: context,
     contextLast: context,
     tokensCached: cached,
@@ -87,7 +89,11 @@ export function runUsageOf(turns: Usage[]): Usage | undefined {
   }
   const sum = (k: "tokensCached" | "tokensIn" | "tokensOut") =>
     turns.reduce((n, u) => n + u[k], 0);
+  const billed = turns.filter((u) => typeof u.billedUsd === "number");
   return {
+    ...(billed.length > 0
+      ? { billedUsd: billed.reduce((n, u) => n + (u.billedUsd ?? 0), 0) }
+      : {}),
     contextFirst: turns[0]?.contextFirst ?? null,
     contextLast: turns.at(-1)?.contextLast ?? null,
     tokensCached: sum("tokensCached"),

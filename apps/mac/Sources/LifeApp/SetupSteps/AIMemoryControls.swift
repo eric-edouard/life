@@ -169,18 +169,18 @@ internal struct AIMemoryControls: View {
 
     private var deepSeekDisclosureTile: some View {
         Tile {
-            Text("DeepSeek covers memory only")
+            Text("OpenRouter runs everything, pay as you go")
                 .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                 .foregroundStyle(Brand.fg)
             Sentence(
-                "Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription."
+                "One account and one credit for memory, voice, Ask Life and agents."
             )
             Sentence(
-                "Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only."
+                "Life sets a $20 monthly spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention hosts outside Anthropic and OpenAI."
             )
             HStack(spacing: Brand.Spacing.s) {
                 if isAccountsPage {
-                    Chip(words: "Continue with DeepSeek", small: true) {
+                    Chip(words: "Continue with OpenRouter", small: true) {
                         setup.confirmingDeepSeek = false
                         Task { await setup.pick(.openrouter) }
                     }

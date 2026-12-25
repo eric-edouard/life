@@ -975,12 +975,26 @@
     }
   },
   {
+    "key": "openrouter.model",
+    "label": "OpenRouter memory model",
+    "section": "ai",
+    "rules": ["leaves"],
+    "info": {
+      "title": "OpenRouter memory model",
+      "what": "Which zero-retention model on OpenRouter builds your memory and runs voice intelligence.",
+      "effect": "Changes the model used for background memory steps and voice summaries. Evaluation baselines stay pinned to DeepSeek Flash.",
+      "default": "DeepSeek V4.1 Flash (tested with Life, best value).",
+      "note": "Only models with zero-retention hosts outside Anthropic and OpenAI are offered."
+    },
+    "default": null
+  },
+  {
     "key": "openrouter.speed",
-    "label": "OpenRouter routing",
+    "label": "Speed",
     "section": "ai",
     "choices": [
       {
-        "label": "Balanced (fp8)",
+        "label": "Balanced",
         "value": "balanced"
       },
       {
@@ -994,11 +1008,11 @@
     ],
     "rules": ["leaves"],
     "info": {
-      "title": "OpenRouter routing",
-      "what": "How Life picks zero-retention hosts on OpenRouter for background memory work.",
-      "effect": "Balanced prefers fp8 hosts for accuracy and price; Cheapest picks the lowest-cost ZDR hosts; Fastest prioritizes speed.",
-      "default": "Balanced (fp8).",
-      "note": "Ask Life uses its own routing. On OpenRouter it uses DeepSeek Flash on hosts that keep no data."
+      "title": "Speed",
+      "what": "How Life picks zero-retention hosts on OpenRouter.",
+      "effect": "Balanced prefers fp8 hosts for accuracy and price; Cheapest picks the lowest-cost zero-retention hosts; Fastest prioritizes speed.",
+      "default": "Balanced.",
+      "note": "Applies to your OpenRouter model on hosts that keep no data."
     },
     "default": "balanced"
   },

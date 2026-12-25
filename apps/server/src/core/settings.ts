@@ -8,7 +8,11 @@ import type { Engine } from "./engine";
 import { keptReader } from "./file-read-cache";
 import { writeWhole } from "./files";
 import { withSyncLock } from "./lock";
-import { PI_FLASH, RETIRED_RUNTIME_INSTANCES } from "./model-selection";
+import {
+  FLASH_MODEL,
+  PI_FLASH,
+  RETIRED_RUNTIME_INSTANCES,
+} from "./model-selection";
 import { LIFE_STATE_DIR } from "./paths";
 import { HOME, isAppState, isPathInAppState } from "./platform";
 import type { Preferences } from "./preferences";
@@ -16,7 +20,6 @@ import { PREFERENCE_DEFAULTS } from "./preferences";
 import {
   isObject,
   isServiceOn,
-  OPENROUTER_MODEL_PATTERN,
   SERVICE_DEFAULTS,
   Settings,
 } from "./settings-schema";
@@ -119,14 +122,16 @@ function convertRuntimes(raw: unknown) {
   return true;
 }
 
-/** One-time conversion. Removes retired `openrouter.model` field; keeps any user-chosen OpenRouter ZDR models. */
+/** One-time conversion. Removes retired alias/flash `openrouter.model` slugs; keeps intentional user-chosen OpenRouter ZDR models. */
 function convertFlash(raw: unknown) {
   if (!isObject(raw)) return false;
   const route = raw.openrouter;
   if (
     isObject(route) &&
     typeof route.model === "string" &&
-    OPENROUTER_MODEL_PATTERN.test(route.model)
+    (route.model.startsWith("~deepseek/") ||
+      route.model === FLASH_MODEL ||
+      route.model === "deepseek/deepseek-v4-flash")
   ) {
     delete route.model;
     if (!Object.keys(route).length) delete raw.openrouter;

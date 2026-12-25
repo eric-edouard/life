@@ -60,6 +60,8 @@ object SettingsMap {
     const val ASK_LIFE_AI = "agentService.roleSelections"
     const val MEMORY_AI = "engine"
     const val MEMORY_EFFORT = "memoryTier"
+    const val OPENROUTER_MODEL = "openrouter.model"
+    const val OPENROUTER_SPEED = "openrouter.speed"
     const val SPENDING_LIMIT = "budget.monthlyUsd"
     const val ACCOUNT_DEFAULTS = "agentService.instanceDefaults"
     const val NOTIFICATION_WORDING = "phone.notificationWording"
@@ -190,7 +192,7 @@ object SettingsMap {
             reports.associateWith { PrivacyPage.Diagnostics } + chatSignals.associateWith { PrivacyPage.Receipts }
 
     private val developer = listOf(
-        Group("Agents and AI", one("agentService.claudeLogin", "openrouter.speed", "agentService.backgroundCompaction")),
+        Group("Agents and AI", one("agentService.claudeLogin", "agentService.backgroundCompaction")),
         Group("Pendant and voice", one("voice.heyLifeThreshold", PENDANT_LIGHT_OFF, "voice.ai", "voice.url")),
         Group(
             "Files and screen",
@@ -212,7 +214,7 @@ object SettingsMap {
         more.forEach { (area, groups) -> groups.keys.forEach { put(it, Home.More(area)) } }
         privacy.forEach { (page, groups) -> groups.keys.forEach { put(it, Home.Privacy(page)) } }
         privacyInPlace.forEach { (key, page) -> put(key, Home.Privacy(page)) }
-        (listOf(MEMORY_AI, MEMORY_EFFORT, AGENT_AI, ASK_LIFE_AI, SPENDING_LIMIT) + limits)
+        (listOf(MEMORY_AI, MEMORY_EFFORT, OPENROUTER_MODEL, OPENROUTER_SPEED, AGENT_AI, ASK_LIFE_AI, SPENDING_LIMIT) + limits)
             .forEach { put(it, Home.Page(SettingsArea.AiUsage)) }
         developer.keys.forEach { put(it, Home.Developer) }
     }

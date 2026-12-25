@@ -18,6 +18,8 @@ import { llmFor, providerBySetupInstance, providerOf } from "../../models/llm";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
+  type OpenRouterCatalogModel,
+  openRouterCatalogList,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
 } from "../../models/runtime-auth";
@@ -140,31 +142,43 @@ function readProfile() {
  * its words and status, and the words every step's row shares; with Profile, `profile`;
  * and, with Devices and pairing, his paired apps.
  */
-type OpenRouterOverlay = ReturnType<typeof openRouterSettingOverlay>;
+type OpenRouterOverlay = ReturnType<typeof openRouterSettingOverlay> & {
+  models: OpenRouterCatalogModel[];
+};
 
 const loadOpenRouterOverlay = async (
   current: Settings
 ): Promise<OpenRouterOverlay> => {
+  const activeModel = current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL;
   const catalog = await readOpenRouterCatalog();
-  if (catalog) await ensureModelEndpoints(DEFAULT_OPENROUTER_MODEL, catalog);
-  return openRouterSettingOverlay(
-    current.openrouter?.speed ?? "balanced",
-    catalog
-  );
+  if (catalog) await ensureModelEndpoints(activeModel, catalog);
+  return {
+    ...openRouterSettingOverlay(
+      current.openrouter?.speed ?? "balanced",
+      catalog,
+      activeModel
+    ),
+    models: openRouterCatalogList(catalog),
+  };
 };
 
 const readOpenRouterOverlay = (
   defs: readonly SettingDefinition[],
-  current: Settings
+  current: Settings,
+  needsAIOverview: boolean
 ): Promise<OpenRouterOverlay> | undefined => {
-  const isOpenRouterActive = [current.engine, current.backfillEngine].some(
-    (engine) =>
-      engine !== undefined && providerOf(engine).hasSpeedRouting === true
-  );
+  const isOpenRouterActive =
+    [current.engine, current.backfillEngine].some(
+      (engine) =>
+        engine !== undefined && providerOf(engine).hasSpeedRouting === true
+    ) ||
+    current.agentService?.setupProvider === "pi" ||
+    current.agentService?.defaultSelection?.instanceId === "pi";
   const hasOpenRouterRow = defs.some(
-    (d): boolean => d.key === "openrouter.speed"
+    (d): boolean => d.key === "openrouter.speed" || d.key === "openrouter.model"
   );
-  return isOpenRouterActive && hasOpenRouterRow
+  return (isOpenRouterActive && hasOpenRouterRow) ||
+    (isOpenRouterActive && needsAIOverview)
     ? loadOpenRouterOverlay(current)
     : undefined;
 };
@@ -220,6 +234,16 @@ const overlayRowOf = (
   }
   if (overlay && d.key === "openrouter.speed") {
     return { caption: overlay.speedCaption, choices: d.choices };
+  }
+  if (d.key === "openrouter.model") {
+    const activeId = current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL;
+    const match = overlay?.models.find((m) => m.id === activeId);
+    return {
+      caption: match
+        ? `${match.name} · ${match.hostCount} zero-retention ${match.hostCount === 1 ? "host" : "hosts"}`
+        : "DeepSeek V4.1 Flash (recommended)",
+      choices: d.choices,
+    };
   }
   if (hasAgentChoices(d)) {
     const now = clock();
@@ -427,6 +451,10 @@ export async function readSettingsView(
   const reason = autoAddReason(defs) ?? null;
   const choicesNow = reminderChoices(windows);
   const scopeKey = `${settingsProbeGenerationNow()}:${windows ? 1 : 0}:${q.key ?? ""}:${q.section ?? ""}:${JSON.stringify(current)}`;
+  const includes = (section: string) =>
+    q.key === undefined && (q.section ?? section) === section;
+  const needsAIOverview =
+    includes("ai") || includes("agents") || defs.some(hasAgentChoices);
   const [values, statuses, openRouterOverlay, access] = await Promise.all([
     readValuesNow(defs, current, reason),
     steps.length > 0
@@ -437,7 +465,7 @@ export async function readSettingsView(
         : readStatuses(steps, undefined, current)
       : new Map<string, MacStepStatus>(),
     cachedOpenRouterProbe(scopeKey, () =>
-      Promise.resolve(readOpenRouterOverlay(defs, current))
+      Promise.resolve(readOpenRouterOverlay(defs, current, needsAIOverview))
     ),
     readDestinationAccess(q.key, windows),
   ]);
@@ -452,10 +480,6 @@ export async function readSettingsView(
       choicesNow.calendar + (current.appointmentsCalendar ? " " + access : ""),
     ],
   ]);
-  const includes = (section: string) =>
-    q.key === undefined && (q.section ?? section) === section;
-  const needsAIOverview =
-    includes("ai") || includes("agents") || defs.some(hasAgentChoices);
   const catalog = needsAIOverview ? readAgentChoices() : undefined;
   const aiOverview = needsAIOverview
     ? readAIAccountsOverview({ catalog, current, words })
@@ -523,6 +547,9 @@ export async function readSettingsView(
   return {
     ...((includes("ai") || includes("agents")) && aiOverview !== undefined
       ? { aiOverview }
+      : {}),
+    ...(openRouterOverlay !== undefined
+      ? { openRouterModels: openRouterOverlay.models }
       : {}),
     ...(includes("agents") && { automation: readAutomation(current) }),
     ...(visibleSteps.length > 0 && {

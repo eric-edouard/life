@@ -11,6 +11,7 @@ struct MemoryAIPage: View {
     @Environment(OutsideThreadDoor.self) private var door
     @State private var picked: SettingValue?
     @State private var change = AISwitch(SettingsMap.memoryAI)
+    @State private var modelChange = AISwitch(SettingsMap.openRouterModel)
 
     var body: some View {
         let view = settings.value
@@ -27,11 +28,42 @@ struct MemoryAIPage: View {
         } picture: {
             if let known { picture(known) }
         } choices: {
+            let shownEngine = (picked ?? known?.value)?.text
+            let isOpenRouter = shownEngine == "openrouter"
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 if let status = view?.aiOverview?.memory.status { SettingsNoteLine(text: status) }
                 RemindAgain(ids: ["memoryAI"], about: "When Life can’t learn")
                 AISignIn(section: "ai")
-                if let effort = view?.setting(SettingsMap.memoryEffort) {
+                if isOpenRouter, let modelSetting = view?.setting(SettingsMap.openRouterModel) {
+                    let catalog = view?.openRouterModels ?? []
+                    let currentId = modelSetting.value.text
+                    let modelName =
+                        catalog.first { $0.id == currentId }?.name
+                        ?? catalog.first(where: \.isRecommended)?.name
+                        ?? "DeepSeek V4.1 Flash"
+                    SettingsRowButton(
+                        title: "Model", detail: modelName, id: AID.settingsRow(modelSetting.key),
+                        zooming: { source in
+                            door.open(
+                                .aiSheet(
+                                    .openRouterModel(currentId: currentId, job: .memory) { pickedModel in
+                                        let nextValue: SettingValue =
+                                            pickedModel.isRecommended ? .null : .string(pickedModel.id)
+                                        modelChange.use(nextValue, named: pickedModel.name, life: life, door: door)
+                                    }
+                                ),
+                                zoom: .from(source)
+                            )
+                        }
+                    )
+                    .disabled(modelChange.isBusy || life.isOutOfReach)
+                    AISwitchResult(change: modelChange)
+                    if let speed = view?.setting(SettingsMap.openRouterSpeed) {
+                        SettingsRowButton(
+                            title: speed.label, detail: speed.now, id: AID.settingsRow(speed.key),
+                            zooming: { door.openSetting(speed, zoom: .from($0)) })
+                    }
+                } else if !isOpenRouter, let effort = view?.setting(SettingsMap.memoryEffort) {
                     SettingsRowButton(
                         title: effort.label, detail: effort.now, id: AID.settingsRow(effort.key),
                         zooming: {

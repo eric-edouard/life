@@ -36,7 +36,7 @@ export interface RunEnd {
   providerResetAt?: string;
   usedBackup?: boolean;
   providerUsage?: {
-    provider: "Codex" | "Claude" | "AI provider";
+    provider: "Codex" | "Claude" | "OpenRouter" | "AI provider";
     limit?: UsageWindow;
   };
   failure?: "provider" | "stream" | "host";

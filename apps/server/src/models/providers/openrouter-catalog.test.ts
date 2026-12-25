@@ -13,6 +13,7 @@ import type { OpenRouterCatalogSnapshot } from "./openrouter-catalog";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
+  openRouterCatalogList,
   openRouterHostsOf,
   openRouterSettingOverlay,
   readOpenRouterCatalog,
@@ -255,9 +256,39 @@ describe("openrouter route resolution", (): void => {
         expect(providerOf("openrouter").pricedAs).toBe(
           "openrouter:deepseek/deepseek-v4.1-flash-1214"
         );
+        // Custom memory model routes dynamically while judge remains pinned.
+        setSettings({
+          ...before,
+          openrouter: { model: "moonshotai/kimi-k3.1-pro", speed: "balanced" },
+        });
+        expect(llmFor("main", "openrouter").model).toContain(
+          "openrouter:moonshotai/kimi-k3.1-pro@auto:balanced=high"
+        );
+        expect(llmFor("judge", "openrouter").model).toBe(
+          OPENROUTER_MODELS.judge
+        );
       } finally {
         setSettings(before);
       }
+    });
+  });
+});
+
+describe("openrouter catalog list for pickers", (): void => {
+  it("falls back to recommended Flash offline and computes tiers and multiples online", async (): Promise<void> => {
+    const offline = openRouterCatalogList(undefined);
+    expect(offline).toHaveLength(1);
+    expect(offline[0]?.id).toBe(DEFAULT_OPENROUTER_MODEL);
+    expect(offline[0]?.tier).toBe("tested");
+    expect(offline[0]?.isRecommended).toBe(true);
+
+    await withColdClock(async (): Promise<void> => {
+      const catalog = await loadCatalogWithEndpoints(DEFAULT_OPENROUTER_MODEL);
+      const list = openRouterCatalogList(catalog);
+      const flash = list.find((m) => m.id === DEFAULT_OPENROUTER_MODEL);
+      expect(flash?.tier).toBe("tested");
+      expect(flash?.priceMultiple).toBe(1);
+      expect(flash?.maker).toBe("DeepSeek");
     });
   });
 });

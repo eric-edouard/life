@@ -288,7 +288,7 @@ const sourcesStepAnswerOf = (S, sources) => {
 
 const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (S.confirmingDeepSeek === true) {
-    return "Continue with DeepSeek";
+    return "Continue with OpenRouter";
   }
   if (S.flows.ai?.done === true) {
     return "Continue";
@@ -657,7 +657,7 @@ export function createStepsUI(ctx) {
         : "";
     const confirmDeepSeek =
       S.confirmingDeepSeek === true
-        ? `<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips">${isInAccounts ? '<button type="button" class="chip sm" data-ai-confirm="openrouter">Continue with DeepSeek</button>' : ""}<button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>`
+        ? `<div class="tile" data-deepseek-disclosure><div class="kv"><b>OpenRouter runs everything, pay as you go</b><span>OpenRouter</span></div><div class="say">One account and one credit for memory, voice, Ask Life and agents.</div><div class="say">Life sets a $20 monthly spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention hosts outside Anthropic and OpenAI.</div><div class="chips">${isInAccounts ? '<button type="button" class="chip sm" data-ai-confirm="openrouter">Continue with OpenRouter</button>' : ""}<button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>`
         : "";
     const interruptedLabel =
       aiInterrupted === "codex"

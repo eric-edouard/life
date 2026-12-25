@@ -196,9 +196,13 @@ function ownSpendOfTurn(t: Omit<TurnSpent, "id">): Spend {
     input: (t.tokens_in ?? 0) + (t.tokens_cached ?? 0),
     output: t.tokens_out ?? 0,
   };
-  // Life names no agent provider (T3 does): a turn is metered when it reported the dollars it was billed, else priced at list.
-  const provider: SpendProvider = "unknown";
   const isBilled = typeof t.cost_usd === "number";
+  // Attribute metered OpenRouter Pi turns directly to OpenRouter so monthly budgets and rollups count them.
+  const isOpenRouterModel =
+    t.model !== null &&
+    (t.model.startsWith("openrouter/") || t.model.startsWith("pi:openrouter/"));
+  const provider: SpendProvider =
+    isBilled && isOpenRouterModel ? "openrouter" : "unknown";
   return {
     agent: t.agent_id,
     assignment: t.assignment_id,
