@@ -294,7 +294,7 @@ private fun HealthPermissionRow(
             RowButton("Allow", "Health Connect", onAllow)
         })
         HealthStatus.Off, HealthStatus.Partial, HealthStatus.On -> {
-            SwitchRow("Health Connect", "${status.label}\n$why", isOn = isEnabled, onChange = onToggle)
+            SwitchRow("Health Connect", "${status.label}\n$why", isOn = isEnabled, set = onToggle)
             PlainRow("Health Connect access", "Change in Health Connect", trailing = {
                 RowButton("Change", "Health Connect", onOpenSettings)
             })
