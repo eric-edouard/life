@@ -10,12 +10,15 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,14 +26,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
@@ -61,6 +67,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietLinkRow
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
@@ -262,6 +269,8 @@ fun CardRow(
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val queued by answers.queued.collectAsStateWithLifecycle()
     val title = ask.title ?: ask.question ?: ask.ref
+    val isQueued = queued.any { it.request.ref == ask.ref }
+    val isSettled = !isQueued && !isDiscarded && ask.state == RequestThreadItem.State.SETTLED
     var menuOpen by remember(ask.ref) { mutableStateOf(false) }
     val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null || onHide != null
     Box {
@@ -276,13 +285,31 @@ fun CardRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (isSettled) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_tick),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = if (ask.closed?.sent != null) brand.ok else brand.muted,
+                )
+            }
             Column(
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                BasicText(title, style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), queued.any { it.request.ref == ask.ref }, unsure, hisClock(), isDiscarded)?.let {
-                    BasicText(it.words, style = small(if (it.isProblem) brand.flag else brand.muted), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                BasicText(
+                    title,
+                    style = if (isSettled) body(brand.muted) else heading(brand.ink),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), isQueued, unsure, hisClock(), isDiscarded)?.let {
+                    BasicText(
+                        it.words,
+                        style = small(if (it.isProblem) brand.flag else brand.muted),
+                        maxLines = if (isSettled) 1 else 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (verb != null && ask.isAnswerable) {

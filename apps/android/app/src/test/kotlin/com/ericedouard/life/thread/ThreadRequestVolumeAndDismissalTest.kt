@@ -140,6 +140,20 @@ class ThreadRequestVolumeAndDismissalTest {
         val voiceCard = askItem(choiceCard(group = RequestForOwnerGroup.VOICE))
         assertEquals(ThreadRequestPresentation.Row, ThreadRequestPresentation.evaluate(voiceCard, voiceCard.ref))
 
+        // Peer Link outgoing approval card (no draft) stays on row and uses Review verb instead of Check.
+        val peerLinkCard = askItem(
+            choiceCard(
+                ref = "ask:peer-link",
+                options = listOf(
+                    Option(id = "send", label = "Send answer", outgoing = true),
+                    Option(id = "decline", label = "Don’t share", role = Option.Role.DECLINE),
+                ),
+            ),
+        )
+        val peerLinkPres = ThreadRequestPresentation.evaluate(peerLinkCard, peerLinkCard.ref)
+        assertEquals(ThreadRequestPresentation.Row, peerLinkPres)
+        assertEquals(ThreadRequestPresentation.Verb.REVIEW, ThreadRequestPresentation.verb(peerLinkCard, peerLinkPres))
+
         // Closed/queued/discarded/sendBlocked/guessed-recipient stay on row.
         assertEquals(ThreadRequestPresentation.Row, ThreadRequestPresentation.evaluate(askItem(choiceCard(), isOpen = false, state = RequestThreadItem.State.SETTLED), "ask:birch-1"))
         assertEquals(ThreadRequestPresentation.Row, ThreadRequestPresentation.evaluate(safeChoice, safeChoice.ref, isQueued = true))
