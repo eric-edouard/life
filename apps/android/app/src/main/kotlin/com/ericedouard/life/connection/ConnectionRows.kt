@@ -115,7 +115,7 @@ internal fun waitingWords(records: Long, isSyncOn: Boolean) = when {
 }
 
 /** Null: no longer paired with that half. */
-private suspend fun App.checkConnection(half: Half): ConnectionCheck? = when (half) {
+suspend fun App.checkConnection(half: Half): ConnectionCheck? = when (half) {
     Half.Life -> store.api()?.let { ConnectionCheck.ofLife(it, { store.network.isThere }, System::currentTimeMillis) }
     Half.Voice -> store.pairing.pairing?.let {
         ConnectionCheck.ofVoice(it, AppMacLink.of(getApplication()).client(it.macLink), { store.network.isThere }, System::currentTimeMillis)
