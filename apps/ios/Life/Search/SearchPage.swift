@@ -29,6 +29,8 @@ struct SearchPage: View {
     @State private var zoomScope = UUID()
     @FocusState private var isFocused: Bool
 
+    private static let focusDelay: Duration = .milliseconds(280)
+
     var body: some View {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let found = Found(local: local, store: store)
@@ -85,13 +87,8 @@ struct SearchPage: View {
             }
             .padding(.top, Metrics.Spacing.l)
         }
-        .task {
-            if people.value == nil { await life.refreshPeople() }
-        }
-        .task {
-            try? await Task.sleep(for: .milliseconds(280))
-            if isTopLayer, !isFocused { isFocused = true }
-        }
+        .task { await loadPeopleIfNeeded() }
+        .task { await focusAfterZoom() }
         .onChange(of: isTopLayer) { _, top in
             if !top { isFocused = false }
         }
@@ -122,6 +119,15 @@ struct SearchPage: View {
 
     private func search(isRetry: Bool = false) {
         store.update(query: query, api: life.api, isOutOfReach: life.isOutOfReach, isRetry: isRetry)
+    }
+
+    private func loadPeopleIfNeeded() async {
+        if people.value == nil { await life.refreshPeople() }
+    }
+
+    private func focusAfterZoom() async {
+        do { try await Task.sleep(for: Self.focusDelay) } catch { return }
+        if isTopLayer, !isFocused { isFocused = true }
     }
 
     // MARK: Found
@@ -400,6 +406,8 @@ struct SearchPage: View {
 
 /// Isolated empty-state placeholder so its gentle rotating hints never invalidate `SearchPage` or overlap mid-fade.
 private struct SearchEmptyState: View {
+    private static let hintInterval: Duration = .seconds(2.6)
+    private static let hintFadeGap: Duration = .milliseconds(200)
     private static let hints = [
         "People & organizations",
         "Messages across your apps",
@@ -413,6 +421,8 @@ private struct SearchEmptyState: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hintIndex = 0
     @State private var isHintVisible = true
+
+    private static let focusDelay: Duration = .milliseconds(280)
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.m) {
@@ -432,17 +442,19 @@ private struct SearchEmptyState: View {
         .contentShape(.rect)
         .onTapGesture(perform: dismissKeyboard)
         .accessibilityAddTraits(.isButton)
-        .task(id: !reduceMotion) {
-            guard !reduceMotion else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2.6))
-                guard !Task.isCancelled else { break }
-                withAnimation(.easeOut(duration: 0.18)) { isHintVisible = false }
-                try? await Task.sleep(for: .milliseconds(200))
-                guard !Task.isCancelled else { break }
-                hintIndex = (hintIndex + 1) % Self.hints.count
-                withAnimation(.easeIn(duration: 0.26)) { isHintVisible = true }
-            }
+        .task(id: !reduceMotion) { await rotateHints() }
+    }
+
+    private func rotateHints() async {
+        guard !reduceMotion else { return }
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: Self.hintInterval) } catch { return }
+            guard !Task.isCancelled else { break }
+            withAnimation(.easeOut(duration: 0.18)) { isHintVisible = false }
+            do { try await Task.sleep(for: Self.hintFadeGap) } catch { return }
+            guard !Task.isCancelled else { break }
+            hintIndex = (hintIndex + 1) % Self.hints.count
+            withAnimation(.easeIn(duration: 0.26)) { isHintVisible = true }
         }
     }
 }
@@ -459,6 +471,8 @@ private struct SearchComposerBar: View {
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.systemRailEdge) private var sideBar
+
+    private static let focusDelay: Duration = .milliseconds(280)
 
     var body: some View {
         let lift = sideBar == nil ? door.keyboardRoom : 0
