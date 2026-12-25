@@ -142,29 +142,39 @@ struct RootView: View {
                 OnboardingFlowView()
                     .transition(.opacity)
             } else {
-                TabView(selection: tabSelection) {
-                    // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
-                    // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
-                    // rests on the lens alone.
-                    Tab(value: AppTab.life) {
-                        lifeTab
-                            .toolbarVisibility(systemTabBar, for: .tabBar)
-                    } label: {
-                        Label(GlanceCopy.life, image: "tab.life")
+                Group {
+                    if isTabBarAtBottom {
+                        TabPager(isSwipeEnabled: swipesBetweenTabs, selection: tabSelection) {
+                            lifeTab
+                        } messaging: {
+                            MessagingTab(settingsCenterY: $settingsCenterY)
+                        }
+                    } else {
+                        TabView(selection: tabSelection) {
+                            // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
+                            // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
+                            // rests on the lens alone.
+                            Tab(value: AppTab.life) {
+                                lifeTab
+                                    .toolbarVisibility(systemTabBar, for: .tabBar)
+                            } label: {
+                                Label(GlanceCopy.life, image: "tab.life")
+                            }
+                            .accessibilityIdentifier(AID.lifeTab)
+                            Tab(value: AppTab.messaging) {
+                                MessagingTab(settingsCenterY: $settingsCenterY)
+                                    .toolbarVisibility(systemTabBar, for: .tabBar)
+                            } label: {
+                                let isOn: Bool = door.selectedTab == .messaging
+                                Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
+                            }
+                            .badge(messaging.list.unreadChats ?? 0)
+                            .accessibilityIdentifier(AID.messagingTab)
+                        }
+                        // The chosen tab in cream (`fg`), never the system's white or blue.
+                        .tint(Palette.fg)
                     }
-                    .accessibilityIdentifier(AID.lifeTab)
-                    Tab(value: AppTab.messaging) {
-                        MessagingTab(settingsCenterY: $settingsCenterY)
-                            .toolbarVisibility(systemTabBar, for: .tabBar)
-                    } label: {
-                        let isOn: Bool = door.selectedTab == .messaging
-                        Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
-                    }
-                    .badge(messaging.list.unreadChats ?? 0)
-                    .accessibilityIdentifier(AID.messagingTab)
                 }
-                // The chosen tab in cream (`fg`), never the system's white or blue.
-                .tint(Palette.fg)
                 // Drawn once over both tabs in the room each page's own bottom `safeAreaBar` (`CompactTabsSlot`)
                 // reserves, so every vertical scroll view owns its native `.soft` bottom scroll-edge blur directly.
                 // Stay pinned at the screen bottom while fading out behind a rising keyboard.
@@ -1264,6 +1274,10 @@ struct RootView: View {
 
     /// No vertical bar on the side: Life's compact tabs under the field, on every width (owner, 18 Dec 2026).
     private var isTabBarAtBottom: Bool { sideBar == nil }
+    private var swipesBetweenTabs: Bool {
+        areCompactTabsShown && door.lifePath.isEmpty && door.messagingPath.isEmpty && door.modals.isEmpty
+            && !isKeyboardUp && !isAsking
+    }
     private var areCompactTabsShown: Bool {
         chatInteraction != .reviewing
             && door.tabsShown(
