@@ -21,7 +21,7 @@ import { parseRef } from "../memory/refs/refs";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import { messageSenderOf } from "../memory/units/message-by-id";
 import type { AssignmentRow, SelectedEvent } from "./agent-service-read";
-import { assignmentOf } from "./agent-service-read";
+import { agentOf, assignmentOf } from "./agent-service-read";
 import {
   isStandingAskEvent,
   readHandedByTurn,
@@ -146,13 +146,19 @@ export const readAssignmentPower = async (
   db: Database,
   s:
     | (Pick<AssignmentRow, "id" | "matter_id" | "opened_by"> &
-        Partial<Pick<AssignmentRow, "reminder_id">>)
+        Partial<Pick<AssignmentRow, "agent_id" | "reminder_id">>)
     | null
     | undefined,
   events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
 ): Promise<AgentPower> => {
-  // A judged reminder's turn only reads, whoever opened it.
-  if (s === null || s === undefined || typeof s.reminder_id === "string") {
+  // Judged reminder and peer-ask turns always stay `reads`, whoever opened them or whether the peer is in `truth/`.
+  if (
+    s === null ||
+    s === undefined ||
+    typeof s.reminder_id === "string" ||
+    (typeof s.agent_id === "string" &&
+      agentOf(db, s.agent_id)?.role === "peers")
+  ) {
     return "reads";
   }
   if (s.opened_by === "owner") {

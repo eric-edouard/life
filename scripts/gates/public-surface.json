@@ -13,6 +13,8 @@
     "commands/agent-service-command.ts",
     "connector/connector-http.ts",
     "connector/local-key.ts",
+    "connector/peer-client.ts",
+    "connector/peer-store.ts",
     "connector/provider-setup-call.ts",
     "connector/tool-call.ts",
     "health/crash-card.ts",

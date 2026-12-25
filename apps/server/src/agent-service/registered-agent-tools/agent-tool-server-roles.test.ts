@@ -271,6 +271,7 @@ const ROLE_TOOL_SERVERS: Record<
       "answer_follow_up",
       "apply_owner_instruction",
       "ask_owner_to_unlock_host",
+      "ask_peer_life",
       "change_design",
       "change_directory_entry",
       "change_local_chat_state",
@@ -284,6 +285,7 @@ const ROLE_TOOL_SERVERS: Record<
       "delete_from_memory",
       "forward_owner_ask_to_agent",
       "keep_picture",
+      "list_peers",
       "open_mac_setup_step",
       "publish_web_page",
       "read_assignment",
@@ -299,20 +301,23 @@ const ROLE_TOOL_SERVERS: Record<
     ],
     // Each tool as its short line, its tool page beside the agent tool server (`readsServerOf`); +150 for
     // `request_owner_face_id` (#4269, Face ID checks on his ask); +150 for
-    // `publish_web_page` and `take_down_web_page`; +170 for `change_reminder` (23 Dec 2026).
-    total: 8770,
+    // `publish_web_page` and `take_down_web_page`; +170 for `change_reminder` (23 Dec 2026);
+    // +190 for `ask_peer_life` and `list_peers` (25 Dec 2026).
+    total: 8960,
   },
   worker: {
     longest: 850,
     tools: [
       "answer_assignment_question",
       "ask_owner_to_unlock_host",
+      "ask_peer_life",
       "change_setting",
       "create_matter",
       "create_web_page_draft",
       "end_matter_steps",
       "finish_assignment",
       "keep_picture",
+      "list_peers",
       "publish_web_page",
       "read_agent_turn_context",
       "read_assignment_origin_conversation",

@@ -2420,7 +2420,7 @@
       "count": 1
     },
     "typescript/strict-void-return": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/host/connector/oauth-lock.test.ts": {

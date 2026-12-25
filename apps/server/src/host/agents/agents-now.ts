@@ -396,9 +396,9 @@ export function agentsNow(db: Database, now: number, isForWakes = false) {
     ...agentsEndedSince(db, new Date(now - 7 * DAY).toISOString(), MAX_ACTIVE),
   ];
   const around = readAround(db);
-  // The reserved agent that judges his reminders is none of his to see or steer: its reminders are.
+  // Reserved agents (`reminders`, `peers`) are internal and never shown on his agent list.
   return rows
-    .filter((a) => a.role !== "reminders")
+    .filter((a) => a.role !== "reminders" && a.role !== "peers")
     .map((a) => nowOf(db, a, now, isForWakes, around));
 }
 

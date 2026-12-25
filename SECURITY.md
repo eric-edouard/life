@@ -369,11 +369,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Life verifies the publisher and digest of both Codex and its code-mode host from the same package before use.
   Choosing Install or Update requests the stable release. Automatic checks run at most daily while installed.
   Turn off update checks (`updateChecks: false`) or remove the component to stop them.
-- To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on Mac or Windows, with the connector on: the Mac link's
+- To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone or peer Life pairing on Mac or Windows, with the connector on: the Mac link's
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys (with Unlock from iPhone on, this includes his Mac's password, sealed
-  again to the Mac's helper). An install that never pairs a phone sends it nothing. Off with the connector
+  again to the Mac's helper). An install that never pairs a phone or peer sends it nothing. Off with the connector
   (`connector.off: true`).
+- To a paired peer's Life (`host/connector/peer-link.ts`, `life/peer-pair/1` and `life/peer/1` over the same encrypted iroh link above; off until explicitly paired via `bun life peer invite|join`): only the peer asks and replies sent to that paired peer. Peer state (`SECRET_DIRS.peers`, mode 0700/0600) stays out of exports and backups. Inbound peer asks always run in a reserved `"peers"` agent pinned to `"reads"` power (no shell, host files, web fetch, or external sends) and cannot call `ask_peer_life`. By default (`ask_first`), replies are card-gated and dispatched in code only on owner approval; in `direct` mode (explicit owner opt-in, with an optional plain-English rule), the `"peers"` agent may reply directly. Outbound peer payloads pass through `redact()` (strips card numbers, IBANs, passwords and key blocks, not general private text). Unpairing (`bun life peer unpair`) revokes access immediately (401); pausing (`bun life peer pause`) blocks inbound asks (403).
 - To Cloudflare (`1.1.1.1`), Google (`8.8.8.8`) and Quad9 (`9.9.9.9`), public name servers, from this computer and from
   his phone, iPhone or Android: the question where the relay above is, only when the network's own name servers can't
   be read or don't answer. They see the asker's IP address and the relay's name, never content, an endpoint id or a word

@@ -84,6 +84,13 @@ export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
     word: "his",
     writesQuietLine: true,
   },
+  peers: {
+    actsOnHisTurnOnly: false,
+    isHisRead: false,
+    requiresSaid: false,
+    word: "agent",
+    writesQuietLine: false,
+  },
   reader: {
     actsOnHisTurnOnly: false,
     isHisRead: false,

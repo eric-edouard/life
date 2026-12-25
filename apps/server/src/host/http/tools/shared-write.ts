@@ -106,7 +106,12 @@ export function writeAuthorizationOf(
  * worker's turn of read-only power: Life's reads, a card and its own assignment's lifecycle alone), or the reserved
  * `reminders` agent's: Life's reads and `settle_reminder` alone.
  */
-export type AgentToolRole = "main" | "reader" | "reminders" | "worker";
+export type AgentToolRole =
+  | "main"
+  | "peers"
+  | "reader"
+  | "reminders"
+  | "worker";
 
 /**
  * What a registered agent tool is to its agent's turn (`refusalOf` reads it, never a tool's name): `isActOf`, its call is an act

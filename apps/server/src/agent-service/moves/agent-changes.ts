@@ -362,8 +362,9 @@ function apply(
 ): { error: string } | { id: string } {
   const { db } = agentService;
   const id = c.agent ?? "";
-  // Life's own, on none of his lists: his words change the reminder, never the agent that judges it.
-  if (agentOf(db, id)?.role === "reminders") {
+  // Reserved internal agents (`reminders`, `peers`) are never steered by `change_registered_agent`.
+  const role = agentOf(db, id)?.role;
+  if (role === "reminders" || role === "peers") {
     return { error: `no registered agent ${id}` };
   }
   const refusal = (allowed: string[]) =>
