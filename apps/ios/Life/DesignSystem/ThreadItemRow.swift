@@ -41,7 +41,8 @@ struct ThreadItemRow<Detail: View>: View {
     /// Shown on its own (an ask Life brought, the one ask of an answer): open, it is one dark card.
     var isAlone = false
     /// Optional trailing pill action (e.g. Undo on an under-way handed work row), outside the row's own tap button.
-    var trailingAction: (title: String, run: () -> Void)? = nil
+    var trailingAction: (title: String, isBusy: Bool, run: () -> Void)? = nil
+    var flashesOnChange = true
     let toggle: () -> Void
     @ViewBuilder var detail: Detail
     @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
@@ -66,7 +67,9 @@ struct ThreadItemRow<Detail: View>: View {
                 }
                 if let trailingAction {
                     Button(trailingAction.title, action: trailingAction.run)
-                        .buttonStyle(.pill(.quiet, size: .compact))
+                        .buttonStyle(.pill(.quiet, size: .compact, isBusy: trailingAction.isBusy, isCompactWidth: true))
+                        .disabled(trailingAction.isBusy)
+                        .layoutPriority(1)
                 }
             }
             if isOpen {
@@ -86,7 +89,7 @@ struct ThreadItemRow<Detail: View>: View {
         )
         .background(isCard ? Palette.card : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
         .motion(Motion.standard, value: state.kind).motion(Motion.standard, value: line)
-        .washes(on: state.kind)
+        .washes(on: flashesOnChange ? state.kind : nil)
     }
 
     private var header: some View {

@@ -29,7 +29,7 @@ val LocalOpenLink = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /** The icons under Life's words: they, not their tap targets, line up with the words. */
 @Composable
-fun UnderWords(icons: @Composable RowScope.() -> Unit) = Row(Modifier.offset(x = (-12).dp), content = icons)
+fun UnderWords(modifier: Modifier = Modifier, icons: @Composable RowScope.() -> Unit) = Row(modifier.offset(x = (-12).dp), content = icons)
 
 /** Puts words on the clipboard as they are written. The system itself shows what was copied, but for a secret. */
 @Composable

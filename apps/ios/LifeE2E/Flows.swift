@@ -567,6 +567,27 @@ import XCTest
 /// U1: work handed on shows what is being done, never his words again; a row whose work is on a matter opens its page,
 /// one with none stays a plain line.
 @MainActor final class U1UnderWayRowOpensItsMatterTests: FlowTest {
+    func testUndoStopsOnlyTheChosenWorkWithoutOpeningItsMatter() {
+        launch("U1")
+        let undo = app.buttons.matching(NSPredicate(format: "label == %@", "Undo"))
+        appears(undo.firstMatch, "the running work has its own action")
+        XCTAssertEqual(undo.count, 2)
+        XCTAssertLessThan(undo.firstMatch.frame.width, app.frame.width / 3, "Undo hugs its label")
+        tapAtRest(undo.element(boundBy: 0))
+        appears(text("Stopped"), "the stop receipt replaces the action")
+        XCTAssertEqual(undo.count, 1)
+        let stops = calls().compactMap { $0["handed"] as? [String: Any] }
+        XCTAssertEqual(stops.count, 1)
+        XCTAssertEqual(stops.first?["entry"] as? Int, 103)
+        XCTAssertEqual(stops.first?["kind"] as? String, "other")
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "read_matter" })
+
+        tapAtRest(undo.firstMatch)
+        vanishes(undo.firstMatch, "work without a matter can also be stopped")
+        let last = calls().compactMap { $0["handed"] as? [String: Any] }.last
+        XCTAssertEqual(last?["kind"] as? String, "lookup")
+    }
+
     func testUnderWayRowOpensItsMatter() {
         launch("U1")
         appears(text("Looking it up"), "the plain row, titled by its kind")
