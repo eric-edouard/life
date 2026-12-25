@@ -458,13 +458,40 @@ class HeyLifeLiveTest {
             val coord = HeyLifeLiveCoordinator(
                 scope = scope,
                 pairingId = { "p1" },
-                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_400L) },
+                audioWindow = { _, _ ->
+                    when (poll) {
+                        0 -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_000L)
+                        1 -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, 3_000L)
+                        else -> HeyLifeAudioWindow(byteArrayOf(1, 2, 3), 1_000L, 4_000L)
+                    }
+                },
                 fetchWords = {
                     poll++
-                    HeyLifeWords(
-                        text = if (poll == 1) "Check demos, skip that" else "Check demos, skip that please",
-                        words = listOf(HeyLifeWords.Word("Check", 0.5, 0.7), HeyLifeWords.Word("skip", 0.8, 1.1)),
-                    )
+                    when (poll) {
+                        1 -> HeyLifeWords(
+                            text = "Check demos",
+                            words = listOf(HeyLifeWords.Word("Check", 0.5, 0.7), HeyLifeWords.Word("demos", 0.7, 0.9)),
+                        )
+                        2 -> HeyLifeWords(
+                            text = "Check demos skip that",
+                            words = listOf(
+                                HeyLifeWords.Word("Check", 0.5, 0.7),
+                                HeyLifeWords.Word("demos", 0.7, 0.9),
+                                HeyLifeWords.Word("skip", 1.2, 1.5),
+                                HeyLifeWords.Word("that", 1.5, 1.8),
+                            ),
+                        )
+                        else -> HeyLifeWords(
+                            text = "Check demos skip that please",
+                            words = listOf(
+                                HeyLifeWords.Word("Check", 0.5, 0.7),
+                                HeyLifeWords.Word("demos", 0.7, 0.9),
+                                HeyLifeWords.Word("skip", 1.2, 1.5),
+                                HeyLifeWords.Word("that", 1.5, 1.8),
+                                HeyLifeWords.Word("please", 2.2, 2.5),
+                            ),
+                        )
+                    }
                 },
                 fetchRequestEnd = { HeyLifeRequestEndReading.Cancelled },
                 fetchVerified = { sentCount++; HeyLifeVerified(text = "Should not run") },
@@ -566,13 +593,40 @@ class HeyLifeLiveTest {
             val joinCoord = HeyLifeLiveCoordinator(
                 scope = scope,
                 pairingId = { "p1" },
-                audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_400L) },
+                audioWindow = { _, _ ->
+                    when (livePollsAfterJoin) {
+                        0 -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 2_000L)
+                        1 -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, 3_000L)
+                        else -> HeyLifeAudioWindow(byteArrayOf(1, 2, 3), 1_000L, 4_000L)
+                    }
+                },
                 fetchWords = {
                     livePollsAfterJoin++
-                    HeyLifeWords(
-                        text = if (livePollsAfterJoin == 1) "Check demos, skip that" else "Check demos, skip that please",
-                        words = listOf(HeyLifeWords.Word("Check", 0.5, 0.7), HeyLifeWords.Word("skip", 0.8, 1.1)),
-                    )
+                    when (livePollsAfterJoin) {
+                        1 -> HeyLifeWords(
+                            text = "Check demos",
+                            words = listOf(HeyLifeWords.Word("Check", 0.5, 0.7), HeyLifeWords.Word("demos", 0.7, 0.9)),
+                        )
+                        2 -> HeyLifeWords(
+                            text = "Check demos skip that",
+                            words = listOf(
+                                HeyLifeWords.Word("Check", 0.5, 0.7),
+                                HeyLifeWords.Word("demos", 0.7, 0.9),
+                                HeyLifeWords.Word("skip", 1.2, 1.5),
+                                HeyLifeWords.Word("that", 1.5, 1.8),
+                            ),
+                        )
+                        else -> HeyLifeWords(
+                            text = "Check demos skip that please",
+                            words = listOf(
+                                HeyLifeWords.Word("Check", 0.5, 0.7),
+                                HeyLifeWords.Word("demos", 0.7, 0.9),
+                                HeyLifeWords.Word("skip", 1.2, 1.5),
+                                HeyLifeWords.Word("that", 1.5, 1.8),
+                                HeyLifeWords.Word("please", 2.2, 2.5),
+                            ),
+                        )
+                    }
                 },
                 fetchRequestEnd = { HeyLifeRequestEndReading.Cancelled },
                 fetchVerified = {

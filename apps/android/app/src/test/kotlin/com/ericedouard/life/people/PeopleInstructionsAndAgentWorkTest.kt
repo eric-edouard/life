@@ -83,7 +83,7 @@ class PeopleInstructionsAndAgentWorkTest {
         val person = PersonNow(
             party = com.ericedouard.life.answers.Party("person:birch", "Birch", com.ericedouard.life.answers.Party.Kind.PERSON),
             exchangeCounts = PersonNow.ExchangeCounts(
-                listOf(
+                daysByYear = listOf(
                     PersonNow.ExchangeCounts.YearCount(2022, 10),
                     PersonNow.ExchangeCounts.YearCount(2024, 5),
                 ),

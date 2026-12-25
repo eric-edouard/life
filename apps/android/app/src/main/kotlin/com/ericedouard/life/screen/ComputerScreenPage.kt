@@ -1218,7 +1218,7 @@ private fun ComputerScreenNoticeView(
                             scope.launch {
                                 try {
                                     when (val outcome = app.unlockHost()) {
-                                        HostUnlock.Outcome.Unlocked -> onOpen()
+                                        is HostUnlock.Outcome.Unlocked -> onOpen()
                                         HostUnlock.Outcome.Cancelled -> Unit
                                         is HostUnlock.Outcome.Failed -> failure = outcome.why
                                     }
