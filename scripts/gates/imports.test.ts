@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import { SourceName } from "../../apps/server/src/core/source-name";
+import { SOURCE_NAMES } from "../../apps/server/src/core/source-name";
 import { takesFrom, TEST_FILE } from "./gate-source.test";
 
 const listedTest = test.skipIf(!process.env.LIFE_LISTED);
@@ -67,7 +67,7 @@ const withoutKnownBunChildren = (among: Map<string, string>) =>
   );
 // A call's reads written by hand: a literal keyed by a source or `memory`.
 const READS_LITERAL = new RegExp(
-  `\\breads:\\s*\\{\\s*"?(${[...SourceName.options, "memory"].join("|")})"?\\s*:`
+  `\\breads:\\s*\\{\\s*"?(${[...SOURCE_NAMES, "memory"].join("|")})"?\\s*:`
 );
 // Every file that calls a model (a spawn or a router's endpoint), in one list.
 const MODEL_CALL_FILES = [

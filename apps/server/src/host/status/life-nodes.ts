@@ -1,5 +1,5 @@
 import { HOUR } from "../../core/clock";
-import { PROVIDERS } from "../../models/llm";
+import { providerOf } from "../../models/llm";
 import { formatLocalReset, isActiveReset } from "../../wire/main-session-wire";
 import type { OverviewNode } from "../../wire/overview";
 import { backupProblemOf } from "../health/backup-status";
@@ -465,7 +465,7 @@ function memoryAccountOf(r: AIRead): Account[] {
   }
   const { engine, usage } = r.accounts.memory;
   const own = { isAgents: false, name: r.engine.label, use: "Memory AI" };
-  if (PROVIDERS[engine].isPrepaid) {
+  if (providerOf(engine).isPrepaid) {
     return [
       {
         ...own,

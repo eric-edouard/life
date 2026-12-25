@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
-import { Engine } from "../../core/engine";
+import { BUILTIN_ENGINES } from "../../core/engine";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { WINDOWS } from "../../core/platform";
 import { SECRETS, writeSignInKey } from "../../core/secret";
@@ -100,7 +100,7 @@ test("every source but Told Life and Agents carries its terms, a bridged one's i
       .filter((d) => d.bridge)
       .map((d) => d.bridge)
   ).toEqual(expect.arrayContaining([...NETWORKS]));
-  for (const engine of Engine.options) {
+  for (const engine of BUILTIN_ENGINES) {
     terms.push(providerOf(engine).integration);
   }
   for (const t of terms) {

@@ -3,7 +3,7 @@ import { describe, expect, test as it } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import { SourceName } from "../../apps/server/src/core/source-name";
+import { SOURCE_NAMES } from "../../apps/server/src/core/source-name";
 import type { SyntaxNode } from "./gate-source.test";
 import {
   isInstructionsFile,
@@ -130,7 +130,7 @@ const LEDGERS = new Set([
   "INSTRUCTIONS",
   "STYLE_WANTS",
 ]);
-const SOURCES = new Set<string>(SourceName.options);
+const SOURCES = new Set<string>(SOURCE_NAMES);
 // Health checks, bridge checks, software updates and todo-backend reachability are not decisions.
 const HEALTH_CHECK =
   /bridge|engine|automation|access|update|actionChecks|writeWaitChecks/i;

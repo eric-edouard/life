@@ -12,7 +12,12 @@ import { notDone } from "../../core/refused";
 import type { Settings } from "../../core/settings";
 import { isBackupOn, readSettings } from "../../core/settings";
 import { appHere, SOURCES } from "../../memory/units/sources";
-import { hasRequiredKeys, PROVIDERS, readEngine } from "../../models/llm";
+import {
+  hasRequiredKeys,
+  providerOf,
+  PROVIDERS,
+  readEngine,
+} from "../../models/llm";
 import type {
   OverviewAction,
   OverviewControl,
@@ -390,19 +395,22 @@ export function aiControlsOf(r: ControlsRead): Control[] {
       ? []
       : [
           plain({
-            choices: engines.map((e) => ({
-              act: save("engine", e),
-              confirm:
-                e === engine
-                  ? null
-                  : {
-                      button: `Use ${PROVIDERS[e].label}`,
-                      title: `Use ${PROVIDERS[e].label} for memory?`,
-                      words: PROVIDERS[e].integration.privacy,
-                    },
-              id: e,
-              label: PROVIDERS[e].label,
-            })),
+            choices: engines.map((e) => {
+              const p = providerOf(e);
+              return {
+                act: save("engine", e),
+                confirm:
+                  e === engine
+                    ? null
+                    : {
+                        button: `Use ${p.label}`,
+                        title: `Use ${p.label} for memory?`,
+                        words: p.integration.privacy,
+                      },
+                id: e,
+                label: p.label,
+              };
+            }),
             id: "memory-ai",
             label: "Memory AI",
             look: "menu",

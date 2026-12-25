@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { readSettings, setSettings } from "../../core/settings";
-import { SourceName } from "../../core/source-name";
+import { SOURCE_NAMES } from "../../core/source-name";
 import { openWritable } from "../../core/sqlite";
 import { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
@@ -142,7 +142,7 @@ it("openable-matches-fetchable: every ref a card's link may name (`isOpenableRef
   // Every source on, a message ref of each; one ref of every other kind.
   spyOn(sources, "enabledSources").mockReturnValue(sources.SOURCES);
   const ids = [
-    ...SourceName.options.map((s) => `msg:${s}|x1`),
+    ...SOURCE_NAMES.map((s) => `msg:${s}|x1`),
     "chat:whatsapp|120@g.us",
     "ask/owner_request",
     "ask/nope",

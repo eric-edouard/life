@@ -3,7 +3,6 @@ import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { newestIn, writeJson } from "../../core/files";
-import { SourceName } from "../../core/source-name";
 import { Unit } from "../../records/unit";
 import type { Store } from "../../voice-server/voice-store";
 import { loadTruth, TRUTH } from "../identity/read-truth";
@@ -14,7 +13,7 @@ import { voiceUnits } from "./gather";
 import { preparePassages } from "./passage-writer";
 import { readUnitDays } from "./read-units";
 import { recordPublication } from "./record-publication";
-import { isStoredOnly, kindOf, sourceOf } from "./sources";
+import { isStoredOnly, kindOf, sourceOf, SOURCES } from "./sources";
 import { applyRules } from "./unit-rules";
 import { isFrozen } from "./units";
 
@@ -45,7 +44,7 @@ export async function publishUnits(evidence: Evidence, passages?: () => void) {
     at: clock().toISOString(),
     from: evidence.window.from,
     schemaVersion: 1,
-    sources: SourceName.options.filter((s) => s in evidence.read),
+    sources: SOURCES.map((s) => s.name).filter((s) => s in evidence.read),
     to: evidence.window.to,
   });
 }

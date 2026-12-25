@@ -2,13 +2,12 @@ import type { z } from "zod";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { sizeWords } from "../../core/size-words";
-import { SourceName } from "../../core/source-name";
 import { optionRoleOf } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
 import { bubblesOf, quotedWordsOf } from "../asks/draft";
 import { needsShownOf } from "../asks/needs";
 import type { StoredReviewFile } from "../asks/review-files";
-import { sourceOf } from "../units/sources";
+import { sourceByName } from "../units/sources";
 import type { HisMail } from "./draft-ask";
 import type { Ask, DONE_SEEN_BY, Option } from "./request-submission";
 import { doneSeenByOf } from "./submitted-request-events";
@@ -160,9 +159,8 @@ function answerLinesOf(ask: z.infer<typeof Ask>) {
 
 /** A chat's network as his phone names it (`Channel.name`), derived from `SOURCES`. */
 const channelNameOf = (channel: string) => {
-  const parsed = SourceName.safeParse(channel);
-  if (parsed.success) {
-    const s = sourceOf(parsed.data);
+  const s = sourceByName(channel);
+  if (s) {
     return s.kind === "mail" ? "Mail" : s.label;
   }
   return channel.charAt(0).toUpperCase() + channel.slice(1);

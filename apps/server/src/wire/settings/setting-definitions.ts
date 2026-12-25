@@ -519,6 +519,17 @@ export function controlOf(def: SettingDefinition) {
   if (v instanceof z.ZodArray && v.element instanceof z.ZodEnum) {
     return { kind: "multi", options: v.element.options } as const;
   }
+  if (
+    v instanceof z.ZodArray &&
+    v.element instanceof z.ZodString &&
+    def.choices &&
+    def.choices.length > 0
+  ) {
+    return {
+      kind: "multi",
+      options: def.choices.map((c) => String(c.value)),
+    } as const;
+  }
   if (def.choices) {
     return { kind: "pills" } as const;
   }

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { clock } from "../../core/clock";
-import { SourceName } from "../../core/source-name";
+import { SOURCE_NAMES } from "../../core/source-name";
 import {
   ANA,
   BOT,
@@ -512,7 +512,7 @@ test.each([
 
 test("every bridged network is a stored source name", () => {
   for (const { name } of NETWORKS) {
-    expect(SourceName.options).toContain(name);
+    expect(SOURCE_NAMES).toContain(name);
   }
 });
 
