@@ -3,9 +3,8 @@
 How-to: put Life on your Android phone, pair it and keep it up to date. You need Android 13 or later and Life already set
 up on [your computer](install.md).
 
-Life for Android isn't out yet: no release carries it. The link to its file will be here once one does. Until then, the
-person who gave you Life can send you a test version. It isn't on Google Play either, so your phone asks a few more
-questions than usual.
+Download `Life.apk` from the release link or the person who gave you Life. It isn't on Google Play yet, so your phone
+asks a few more questions than usual.
 
 ## Install it
 
@@ -31,7 +30,7 @@ and Android refuses to update Life with a file signed by anyone else.
 
 ## Update it
 
-Once releases carry Life for Android, it shows a new version in **Settings** when your computer knows of it:
+When a new version of Life for Android is out, it shows in **Settings** when your computer knows of it:
 tap **Get Life**. A file you were given works the same way. Install it over the old one. Your pairing and what waits to be sent stay. Don't
 uninstall Life first: that erases both.
 

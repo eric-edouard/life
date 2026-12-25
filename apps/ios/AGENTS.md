@@ -13,6 +13,7 @@ over them); a card's parts live in `LifeUI/CardBlocks.swift`, drawn by its one b
 
 What the phone shows and how it behaves is in `docs/product.md` ("The phone") and the dated picks in
 `docs/design/philosophy.md`; this file keeps the rules for its code.
+iOS and Android (`apps/android/AGENTS.md`) are first-class phone twins: ship user-facing phone changes on both platforms together unless an owner-approved platform difference applies.
 
 Once paired and past onboarding, `RootView` draws the system `TabView` (Life and Messaging; never before, so no tab bar in
 onboarding). With no system vertical bar on the side (every pose but the Duo on its side or folded and held sideways, where the system's tabs sit in that bar; never a sidebar) its bar is hidden for Life's own `CompactTabBar` under the field, drawn once over the tab view (`CompactTabs`, so its pill slides between tabs) in the room each tab keeps in its own bottom bar (`CompactTabsSlot`; which tabs

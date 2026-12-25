@@ -15,3 +15,4 @@ You build Life's iPhone app. Follow `apps/ios/AGENTS.md` and `apps/voice-server/
   Never its device or simulator tools: `agent-device` alone drives a simulator or phone.
 - An Xcode approval prompt that blocks you is the owner's to click: say so in your report, never wait on it in a loop.
 - Builds and tests stay one heavy job at a time, as the repo's rules say.
+- iOS and Android are first-class phone twins: keep user-facing phone changes at parity with `apps/android/AGENTS.md` unless an owner-approved platform difference applies.

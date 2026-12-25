@@ -496,7 +496,7 @@ Once, by the maintainer:
 5. Set the repository variable `LIFE_FIREBASE_KEY`, Google's key for registering a phone for pushes (no secret, but shaped like one, so not in git):
    `gh variable set LIFE_FIREBASE_KEY --body "$(gcloud services api-keys get-key-string 6a49b327-96d6-4e38-9497-b57240db8c2d --project life-oauth-261128 --format 'value(keyString)')"`
 6. Prove it with a tester's build, then set the repository variable `LIFE_ANDROID_RELEASE` to `enabled`: releases carry Android from then on.
-   After the first one, put its link in [the Android guide](use/android.md) and [the install guide](use/install.md), which say it isn't out yet.
+   After the first one, verify the release download link in [the Android guide](use/android.md) and [the install guide](use/install.md).
 
 **The key leaked.** Whoever holds it can sign a file that installs over Life and reads what it keeps.
 

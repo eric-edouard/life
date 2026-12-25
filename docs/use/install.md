@@ -1,11 +1,11 @@
 # Install Life
 
-How-to: set up Life on your computer and pair your iPhone. Use the download link from your pilot invitation.
+How-to: set up Life on your computer and pair your iPhone or Android phone. Use the download link from your pilot invitation.
 
 ## On your Windows PC
 
 Follow the [Windows setup guide](windows.md) to install Life, sign in and show the pairing code.
-Then continue [on your iPhone](#on-your-iphone).
+Then continue [on your iPhone](#on-your-iphone) or [on your Android phone](#on-your-android-phone).
 
 ## On your Mac
 
@@ -42,7 +42,7 @@ For details on what leaves your Mac and who receives it, see
 
 ## On your Android phone
 
-Life for Android isn't out yet. If you were given a test version, follow the [Android guide](android.md) to install, pair and update it.
+Follow the [Android guide](android.md) to install, pair and update Life on Android 13 or later.
 
 ## On your iPhone
 
