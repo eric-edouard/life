@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { DAY } from "../../core/clock";
@@ -12,6 +13,7 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import * as models from "../../models/llm";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import { buildServer } from "../http/mcp";
 import { writeMatterBriefingsNow } from "./matter-briefing-inputs";
 
 // What a matter's page opens with, from the stored matter and its open requests to his phone's read, over a made-up
@@ -29,12 +31,14 @@ const Read = z.object({
 const Answer = z.object({
   result: z.object({ content: z.array(z.object({ text: z.string() })) }),
 });
-/** The matter as his phone reads it, or a registered agent (`isHis` false). */
-const read = async (isHis = true) => {
+/** The matter as his phone reads it, or a registered agent (`isHis` false), on the connector or `app`. */
+const read = async (isHis = true, app?: Parameters<typeof rpc>[4]) => {
   const answer = await rpc(
     await token(isHis ? { agent: undefined, client_id: "phone" } : {}),
     "tools/call",
-    { arguments: { id: PIANO }, name: "read_matter" }
+    { arguments: { id: PIANO }, name: "read_matter" },
+    {},
+    app
   );
   const text = Answer.parse(answer.json).result.content[0]?.text ?? "";
   return Read.parse(JSON.parse(text));
@@ -103,6 +107,11 @@ test("his read carries the briefing; a request asked since drops its sentence, s
     "One call, then the piano can move."
   );
   expect((await read(false)).matterBriefing).toBeUndefined();
+  // Nor the reads door, whose caller names no agent here: no read there is his.
+  const reads = createMcpHandler(() => buildServer("reads").mcp);
+  expect(
+    (await read(true, { request: (r) => reads.fetch(r) })).matterBriefing
+  ).toBeUndefined();
   expect(first.requestsForOwner.map((r) => r.title)).toEqual([
     "Call the movers",
   ]);

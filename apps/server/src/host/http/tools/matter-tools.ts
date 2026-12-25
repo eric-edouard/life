@@ -190,10 +190,14 @@ export const MATTER_TOOLS = [
               history: talk.history?.filter(
                 (h) => h.kind !== "step" || toldLines.has(h)
               ),
-              ...matterBriefingPartsOf(
-                visibleMatterBookOf(found.book).find((m) => m.id === matter.id),
-                open
-              ),
+              ...(can.isHisRead
+                ? matterBriefingPartsOf(
+                    visibleMatterBookOf(found.book).find(
+                      (m) => m.id === matter.id
+                    ),
+                    open
+                  )
+                : {}),
             };
       return {
         ...forReader,

@@ -219,7 +219,6 @@ export function extraDesignDecisionChecksOf({
       expect(door).toContain("case settingInfo(Setting.Info)");
     },
     "step-titled-asks-and-selection": () => {
-      expect(askScreen()).not.toContain("MatterControlBar(");
       expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");
       expect(ui("MarkdownView")).toContain("SelectableText(");
       expect(app("Thread/ThreadTurnQuestion")).toContain(

@@ -62,8 +62,8 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     val name: String,
     /** `closing`, `done`, `dormant`, `moving`, `stuck` or `waiting_on_someone`. */
     val status: String,
-    /** Where it stands and its open pieces (`matterNow`), lossy-decoded so malformed payloads never fail `Matter`. */
-    @Serializable(with = LossyMatterNowReader::class) val matterNow: Now? = null,
+    /** Where it stands and its open pieces (`matterBriefing`), lossy-decoded so malformed payloads never fail `Matter`. */
+    @Serializable(with = LossyBriefingReader::class) val matterBriefing: Briefing? = null,
     val steps: List<Step> = emptyList(),
     val agents: List<Agent> = emptyList(),
     /** What waits on him about it. */
@@ -81,8 +81,8 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     /** Optional bespoke visual briefing, lossy-decoded; suppressed when closed (`Matter.activeVisual`). */
     @Serializable(with = RequestForOwner.LossyVisualReader::class) val visual: RequestForOwner.CardVisual? = null,
 ) {
-    /** Model-written headline and open pieces (`matterNow`). */
-    data class Now(val headline: String? = null, val parts: List<Part> = emptyList())
+    /** Model-written headline and open pieces (`matterBriefing`). */
+    data class Briefing(val headline: String? = null, val parts: List<Part> = emptyList())
     data class Part(val title: String, val text: String = "", val date: String? = null)
 
     @Serializable data class Request(val ref: String, val title: String? = null, val question: String? = null)
@@ -118,10 +118,10 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
         val audio: RequestForOwner.Clip.Audio? = null,
     )
 
-    object LossyMatterNowReader : KSerializer<Now?> {
-        override val descriptor: SerialDescriptor = buildClassSerialDescriptor("life.MatterNow")
+    object LossyBriefingReader : KSerializer<Briefing?> {
+        override val descriptor: SerialDescriptor = buildClassSerialDescriptor("life.MatterBriefing")
 
-        override fun deserialize(decoder: Decoder): Now? {
+        override fun deserialize(decoder: Decoder): Briefing? {
             val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return null
             val o = element as? JsonObject ?: return null
             val headline = if ("headline" in o && o["headline"] !is JsonNull) {
@@ -144,10 +144,10 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
                     Part(title = title, text = text, date = date)
                 }
             } else emptyList()
-            return if (headline == null && parts.isEmpty()) null else Now(headline = headline, parts = parts)
+            return if (headline == null && parts.isEmpty()) null else Briefing(headline = headline, parts = parts)
         }
 
-        override fun serialize(encoder: Encoder, value: Now?) {
+        override fun serialize(encoder: Encoder, value: Briefing?) {
             throw SerializationException("Read from Life, never written.")
         }
     }

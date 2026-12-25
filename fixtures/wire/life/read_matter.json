@@ -266,6 +266,21 @@
     }
   ],
   "told": [],
+  "matterBriefing": {
+    "headline": "The shop's quote is all that's missing.",
+    "parts": [
+      {
+        "date": "2026-10-16",
+        "text": "The shop said it would call.",
+        "title": "The quote"
+      },
+      {
+        "date": null,
+        "text": "",
+        "title": "A new strap"
+      }
+    ]
+  },
   "requestsForOwner": [
     {
       "said": null,

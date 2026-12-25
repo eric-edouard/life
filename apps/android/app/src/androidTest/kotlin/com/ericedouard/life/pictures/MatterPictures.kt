@@ -41,7 +41,7 @@ class MatterPictures : Pictures() {
     }
 
     @Test fun noTextYet() = picture(
-        "matter-no-text", "Matter (no text yet)", "No matterNow yet: name takes the headline slot, quiet line says You’re handling this, live request below.",
+        "matter-no-text", "Matter (no text yet)", "No briefing yet: name takes the headline slot, quiet line says You’re handling this, live request below.",
         Light, Dark,
         life = { life(PERMIT_MATTER, PERMIT_NAME, listOf(PERMIT_CARD)) },
     ) {
@@ -175,7 +175,7 @@ class MatterPictures : Pictures() {
         )
 
         const val PIANO_MATTER = """{"id":"matter_aaaaaaaaaaaa","name":"Move Rowan’s piano to the new flat","status":"moving",
-            "matterNow":{"headline":"One call and one yes, before the lift closes on 30 December.","parts":[
+            "matterBriefing":{"headline":"One call and one yes, before the lift closes on 30 December.","parts":[
               {"title":"Lift booking","text":"The building holds it for you until that evening.","date":"2026-12-30"},
               {"title":"Tuning","text":"Avery has not said which week suits.","date":null},
               {"title":"Old flat’s deposit","text":"The agency has not confirmed it received the photos.","date":null}
@@ -196,14 +196,14 @@ class MatterPictures : Pictures() {
             ]}"""
 
         const val AWNING_MATTER = """{"id":"matter_aaaaaaaaaaaa","name":"Repair the terrace awning","status":"waiting_on_someone",
-            "matterNow":{"headline":"The fitter comes on 31 December, unless it rains.","parts":[
+            "matterBriefing":{"headline":"The fitter comes on 31 December, unless it rains.","parts":[
               {"title":"Fitter’s visit","text":"Booked for the morning.","date":"2026-12-31"},
               {"title":"Fabric sample","text":"Avery has not chosen the colour.","date":null}
             ]},
             "requestsForOwner":[]}"""
 
         const val BOOK_MATTER = """{"id":"matter_aaaaaaaaaaaa","name":"Buy Rowan a birthday book","status":"moving",
-            "matterNow":{"headline":"It is ordered and should arrive by 29 December.","parts":[]},
+            "matterBriefing":{"headline":"It is ordered and should arrive by 29 December.","parts":[]},
             "requestsForOwner":[]}"""
 
         const val PERMIT_MATTER = """{"id":"matter_aaaaaaaaaaaa","name":"Renew the parking permit","status":"moving","control":"owner",

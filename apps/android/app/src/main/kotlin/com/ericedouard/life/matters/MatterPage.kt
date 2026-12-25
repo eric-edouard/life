@@ -367,6 +367,8 @@ private fun NeedsYouSection(app: App, matter: Matter, zone: java.time.ZoneId) {
                                 showHeader = false, framed = false,
                                 showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
                             )
+                            // His own words and everything else about it are on its page, as on the iPhone.
+                            QuietLinkRow("View request") { app.pages.open(CardPage(request.ref)) }
                         }
                     }
                 } else {

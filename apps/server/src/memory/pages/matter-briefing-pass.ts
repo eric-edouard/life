@@ -99,6 +99,8 @@ export function checkedBriefing(
   const words = [
     briefing.headline,
     ...briefing.parts.flatMap((p) => [p.title, p.text]),
+    briefing.visual?.title ?? "",
+    briefing.visual?.fallback ?? "",
   ];
   if (words.some((w) => LIFE_ID.test(w))) {
     throw new Error("it shows an id of Life's");

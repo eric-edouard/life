@@ -17,10 +17,10 @@ import java.util.Locale
 val Matter.isClosed: Boolean get() = lifecycle == "closed"
 
 /** Model-written headline when open; absent when closed or omitted by Life. */
-val Matter.headline: String? get() = if (isClosed) null else matterNow?.headline?.trim()?.ifEmpty { null }
+val Matter.headline: String? get() = if (isClosed) null else matterBriefing?.headline?.trim()?.ifEmpty { null }
 
 /** Open pieces not covered by a request; absent when closed. */
-val Matter.openParts: List<Matter.Part> get() = if (isClosed) emptyList() else matterNow?.parts.orEmpty()
+val Matter.openParts: List<Matter.Part> get() = if (isClosed) emptyList() else matterBriefing?.parts.orEmpty()
 
 /** Heading above open pieces: "Also open" when requests wait, "Still open" otherwise. */
 val Matter.openPartsHeading: String get() = if (requestsForOwner.isEmpty()) "Still open" else "Also open"

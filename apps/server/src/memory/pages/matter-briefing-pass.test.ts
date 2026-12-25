@@ -164,5 +164,14 @@ test("a reply with an id of Life's, a made-up amount or a wrong shape is refused
     check({ parts: [{ ...LIFT, text: "See obs_0a1b2c3d4e5f." }] })
   ).toThrow("id");
   expect(check({ parts: [{ ...LIFT, date: "30 December" }] })).toThrow();
+  // A drawing's own words are read aloud and shown when it can't draw.
+  const drawing = { fallback: "Two calls left.", html: "<p>2</p>" };
+  expect(check({ visual: drawing })).not.toThrow();
+  expect(check({ visual: { ...drawing, fallback: "€1,350 left." } })).toThrow(
+    "number"
+  );
+  expect(check({ visual: { ...drawing, title: `After ${CALL}` } })).toThrow(
+    "id"
+  );
   expect(check({ headline: "" })).toThrow();
 });

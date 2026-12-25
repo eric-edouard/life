@@ -28,19 +28,18 @@ import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Life's real answers (`fixtures/wire/life/`, the iPhone's too), `matterNow`, History, and what a matter's page says. */
+/** Life's real answers (`fixtures/wire/life/`, the iPhone's too), `matterBriefing`, History, and what a matter's page says. */
 class MatterTest {
     private fun fixture(name: String) = File("../../../fixtures/wire/life/$name.json").readText()
     private fun matter(json: String): Matter = LifeAPI.json.decodeFromString(json)
     private fun made(more: String) = matter("""{"id":"matter_aaaaaaaaaaaa","name":"Move Rowan’s piano to the new flat","status":"moving",$more}""")
     private val now = Instant.parse("2026-12-25T08:00:00Z")
 
-    @Test fun readsAMatterFixtureWithoutMatterNow() {
+    @Test fun readsAMatterAndItsBriefingAsLifeSendsThem() {
         val watch = matter(fixture("read_matter"))
         assertEquals("Mend Gran's watch", watch.name)
-        assertNull(watch.matterNow)
-        assertNull(watch.headline)
-        assertTrue(watch.openParts.isEmpty())
+        assertEquals("The shop's quote is all that's missing.", watch.headline)
+        assertEquals(listOf("The quote" to "2026-10-16", "A new strap" to null), watch.openParts.map { it.title to it.date })
         assertEquals("The shop's quote", watch.watch?.expects)
         assertEquals(5, watch.requestsForOwner.size)
         assertEquals(listOf(false, true), watch.steps.map { it.ending != null })
@@ -50,16 +49,16 @@ class MatterTest {
     /** One only a card names has no record: open, Life's, no worker. */
     @Test fun readsAMatterLifeHoldsNoRecordOf() {
         val found = matter(fixture("read_matter_found"))
-        assertNull(found.matterNow)
+        assertNull(found.matterBriefing)
         assertNull(found.worker)
         assertNull(found.closed)
         assertNull(found.quietLine(clock24))
     }
 
-    @Test fun decodesMatterNowWithAndWithoutHeadlineAndToleratesMalformedPayloads() {
+    @Test fun decodesTheBriefingWithAndWithoutHeadlineAndToleratesMalformedPayloads() {
         val full = made(
             """
-            "matterNow":{
+            "matterBriefing":{
               "headline":"One call and one yes, before the lift closes on 30 December.",
               "parts":[
                 {"title":"Lift booking","text":"The building holds it for you until that evening.","date":"2026-12-30"},
@@ -79,7 +78,7 @@ class MatterTest {
         // Headline absent once open requests changed: parts stay, name takes headline's place.
         val noHeadline = made(
             """
-            "matterNow":{
+            "matterBriefing":{
               "parts":[{"title":"Fitter’s visit","text":"Booked for the morning.","date":"2026-12-31"}]
             },
             "requestsForOwner":[]
@@ -89,19 +88,19 @@ class MatterTest {
         assertEquals(1, noHeadline.openParts.size)
         assertEquals("Still open", noHeadline.openPartsHeading)
 
-        // Malformed matterNow never fails the whole Matter decode.
+        // Malformed matterBriefing never fails the whole Matter decode.
         for (bad in listOf(
-            """"matterNow":"oops"""",
-            """"matterNow":42""",
-            """"matterNow":[]""",
-            """"matterNow":{"headline":123,"parts":[]}""",
-            """"matterNow":{"headline":"Ok","parts":"not-an-array"}""",
-            """"matterNow":{"headline":"Ok","parts":[{"text":"missing title"}]}""",
-            """"matterNow":{"headline":"Ok","parts":[{"title":"T","text":"X","date":99}]}""",
+            """"matterBriefing":"oops"""",
+            """"matterBriefing":42""",
+            """"matterBriefing":[]""",
+            """"matterBriefing":{"headline":123,"parts":[]}""",
+            """"matterBriefing":{"headline":"Ok","parts":"not-an-array"}""",
+            """"matterBriefing":{"headline":"Ok","parts":[{"text":"missing title"}]}""",
+            """"matterBriefing":{"headline":"Ok","parts":[{"title":"T","text":"X","date":99}]}""",
         )) {
             val decoded = made(bad)
             assertEquals("Move Rowan’s piano to the new flat", decoded.name)
-            assertNull("malformed should decode null: $bad", decoded.matterNow)
+            assertNull("malformed should decode null: $bad", decoded.matterBriefing)
         }
     }
 
@@ -120,7 +119,7 @@ class MatterTest {
 
         for (withText in listOf(false, true)) {
             val extra = if (withText) {
-                """$basePayload,"matterNow":{"headline":"One call before 30 December.","parts":[{"title":"Tuning","text":"Avery has not said which week suits.","date":null}]}"""
+                """$basePayload,"matterBriefing":{"headline":"One call before 30 December.","parts":[{"title":"Tuning","text":"Avery has not said which week suits.","date":null}]}"""
             } else {
                 basePayload
             }

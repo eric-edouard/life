@@ -60,7 +60,9 @@ export async function rpc(
   method: string,
   params: object = {},
   headers: Record<string, string> = {},
-  app = mcpConnector
+  app: {
+    request: (request: Request) => Response | Promise<Response>;
+  } = mcpConnector
 ) {
   const res = await app.request(
     new Request(RESOURCE, {

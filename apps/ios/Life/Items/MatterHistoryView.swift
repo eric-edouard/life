@@ -168,15 +168,20 @@ struct MatterHistoryView: View {
             }
         case .step(let step, _, let day):
             MatterStepRow(step: step, showsDay: false)
-                .accessibilityLabel("\(day.spoken()). \(step.text)")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(
+                    [
+                        day.spoken(), step.ending == nil ? nil : GlanceCopy.done, step.text,
+                        step.quote.isEmpty ? nil : step.quote, step.with?.name, step.when,
+                    ].compactMap(\.self).joined(separator: ". "))
         case .told(let told, _, _, let day):
             let time = clockTime(told.at)
             let subtitle = told.kind == "redraft" ? "Redraft · \(time)" : time
             RowWords(title: told.words, text: subtitle)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(day.spoken()). \(told.words)")
-        case .evidence(let source, _, _, _):
-            MatterEvidenceRow(source: source, formatTime: clockTime)
+        case .evidence(let source, _, _, let day):
+            MatterEvidenceRow(source: source, spokenDay: day.spoken(), formatTime: clockTime)
         }
     }
 
