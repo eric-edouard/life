@@ -22,6 +22,7 @@ import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.createsOrganizationBySheet
 import com.ericedouard.life.answers.heldAnswerWords
 import com.ericedouard.life.answers.isHandEdited
+import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.isRecipientGuessed
 import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
@@ -29,7 +30,6 @@ import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
 import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.picked
-import com.ericedouard.life.answers.requiresProofReview
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock

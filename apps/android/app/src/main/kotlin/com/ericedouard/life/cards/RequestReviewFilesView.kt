@@ -57,6 +57,7 @@ fun RequestReviewFilesView(
     val photos = remember(allReview) { RequestMediaGallery(allReview.items.filter { it.isPhoto }) }
     val documents = remember(allReview) { allReview.items.filterNot { it.isPhoto } }
     val optionLabels = remember(card.options) { card.options.associate { it.id to it.label } }
+    val pairingId = api()?.pairingId
     val reloadToken = "${if (isOutOfReach) "offline" else "online"}:$reloadAttempt"
 
     val unavailable = allReview.items.filter { item ->
@@ -66,7 +67,7 @@ fun RequestReviewFilesView(
     // Verify non-photo review files (e.g. PDFs) against the server and their bound SHA-256 digest.
     documents.forEach { doc ->
         val fileID = doc.fileID
-        LaunchedEffect(doc.id, reloadToken, doc.isAvailable) {
+        LaunchedEffect(doc.id, pairingId, reloadToken, doc.isAvailable) {
             if (fileID == null) return@LaunchedEffect
             if (!doc.isAvailable) {
                 onFileStateChanged(fileID, RequestMediaLoadState.FAILED)
@@ -98,9 +99,10 @@ fun RequestReviewFilesView(
                 reloadToken = reloadToken,
                 onOpen = onOpen?.let { open ->
                     { _, photoIndex ->
-                        val tapped = photos.items.getOrNull(photoIndex) ?: return@let
-                        val fullIndex = allReview.items.indexOfFirst { it.id == tapped.id }.coerceAtLeast(0)
-                        open(allReview.items, fullIndex)
+                        photos.items.getOrNull(photoIndex)?.let { tapped ->
+                            val fullIndex = allReview.items.indexOfFirst { it.id == tapped.id }.coerceAtLeast(0)
+                            open(allReview.items, fullIndex)
+                        }
                     }
                 },
                 onLoadStateChange = { item, state ->

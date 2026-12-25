@@ -1,7 +1,6 @@
 package com.ericedouard.life.cards
 
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -9,8 +8,12 @@ import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -163,8 +167,9 @@ private fun RequestMediaTile(
 ) {
     val brand = Brand.current
     val key = item.source.stableID
-    var loadedImage by remember(key) { mutableStateOf<ImageBitmap?>(null) }
-    var failed by remember(key) { mutableStateOf(false) }
+    val pairingId = api()?.pairingId
+    var loadedImage by remember(key, pairingId) { mutableStateOf<ImageBitmap?>(null) }
+    var failed by remember(key, pairingId) { mutableStateOf(false) }
 
     val loadState = when {
         loadedImage != null -> RequestMediaLoadState.LOADED
@@ -172,7 +177,7 @@ private fun RequestMediaTile(
         else -> RequestMediaLoadState.LOADING
     }
 
-    LaunchedEffect(key, reloadToken, item.isAvailable) {
+    LaunchedEffect(key, pairingId, reloadToken, item.isAvailable) {
         if (!item.isAvailable) {
             loadedImage = null
             failed = true
@@ -340,11 +345,12 @@ private fun PagerItemView(app: App, item: RequestMediaItem) {
     val folder = remember(openId) { File(context.cacheDir, "$OPENED/$openId") }
     DisposableEffect(folder) { onDispose { folder.deleteRecursively() } }
 
-    var bytesState by remember(item.id) { mutableStateOf<ByteArray?>(null) }
-    var imageState by remember(item.id) { mutableStateOf<ImageBitmap?>(null) }
-    var failed by remember(item.id) { mutableStateOf(false) }
+    val pairingId = app.store.api()?.pairingId
+    var bytesState by remember(item.id, pairingId) { mutableStateOf<ByteArray?>(null) }
+    var imageState by remember(item.id, pairingId) { mutableStateOf<ImageBitmap?>(null) }
+    var failed by remember(item.id, pairingId) { mutableStateOf(false) }
 
-    LaunchedEffect(item.id) {
+    LaunchedEffect(item.id, pairingId) {
         if (!item.isAvailable) {
             failed = true
             return@LaunchedEffect
@@ -403,7 +409,30 @@ private fun ZoomableMediaImage(picture: ImageBitmap, name: String) {
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .pointerInput(Unit) { detectTransformGestures { around, pan, by, _ -> zoom(scale * by, around, pan, size) } }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+                        val pointerCount = event.changes.count { it.pressed }
+                        // At 1x scale, leave single-finger horizontal drags unconsumed so HorizontalPager can swipe.
+                        if (pointerCount > 1 || scale > 1f) {
+                            val rawCentroid = event.calculateCentroid(useCurrent = false)
+                            val centroid = if (rawCentroid == Offset.Unspecified) {
+                                Offset(size.width / 2f, size.height / 2f)
+                            } else {
+                                rawCentroid
+                            }
+                            if (zoomChange != 1f || panChange != Offset.Zero) {
+                                zoom(scale * zoomChange, centroid, panChange, size)
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = {
                     zoom(if (scale > 1f) 1f else 2.5f, it, Offset.Zero, size)

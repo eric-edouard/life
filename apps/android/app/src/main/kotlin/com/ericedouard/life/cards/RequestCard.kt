@@ -62,7 +62,6 @@ import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.ownWordsTitle
-import com.ericedouard.life.answers.requiresProofReview
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
@@ -116,8 +115,9 @@ fun RequestCard(
     var ownWords by remember(ask.ref) { mutableStateOf("") }
     var moreOpen by remember(ask.ref) { mutableStateOf(false) }
     var isPickingPerson by remember(ask.ref) { mutableStateOf(false) }
-    var failedReviewFileIDs by remember(ask.ref, card?.cardVersion) { mutableStateOf(emptySet<String>()) }
-    var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion) { mutableStateOf(emptySet<String>()) }
+    val pairingId = api()?.pairingId
+    var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
+    var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var reviewReloadAttempt by remember(ask.ref) { mutableStateOf(0) }
     val activeLoadedReviewIDs: Set<String>? = if (card?.reviewFiles.isNullOrEmpty()) emptySet() else loadedReviewFileIDs
     Column(
@@ -146,14 +146,6 @@ fun RequestCard(
         ask.context?.let { ctx -> if (contextContent != null) contextContent(ctx) else MarkdownWords(ctx) }
         val contextGallery = remember(card?.ref, card?.lifeLinks) {
             card?.let { RequestMediaGallery.contextPictures(it.ref, it.lifeLinks) }
-        }
-        if (contextGallery != null && !contextGallery.isEmpty) {
-            RequestMediaGalleryView(
-                gallery = contextGallery,
-                api = api,
-                reloadToken = if (isOutOfReach) "offline" else "online",
-                onOpen = onOpenMedia,
-            )
         }
         if (card != null && card.reviewFiles.isNotEmpty()) {
             RequestReviewFilesView(
@@ -184,6 +176,13 @@ fun RequestCard(
                     reviewReloadAttempt++
                     refresh()
                 },
+                onOpen = onOpenMedia,
+            )
+        } else if (contextGallery != null && !contextGallery.isEmpty) {
+            RequestMediaGalleryView(
+                gallery = contextGallery,
+                api = api,
+                reloadToken = if (isOutOfReach) "offline" else "online",
                 onOpen = onOpenMedia,
             )
         }
@@ -337,7 +336,8 @@ fun RequestCard(
             }
             val isDoneBusy = state?.isRunning == true && tappedId == MULTI_SELECT_DONE_ID
             val doneEnabled = ticked.isNotEmpty() && state?.isRunning != true &&
-                card.unavailableProofReason(ticked, failedReviewFileIDs) == null
+                card.unavailableProofReason(ticked, failedReviewFileIDs) == null &&
+                card.options.none { it.id in ticked && card.isProofBlocked(it, failedReviewFileIDs, activeLoadedReviewIDs) }
             OptionButton(
                 label = if (isDoneBusy) runningLabel(isSend = false) else "Done",
                 isPrimary = true,

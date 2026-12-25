@@ -264,7 +264,7 @@ class RequestReviewFilesAndGalleryTest {
         assertFalse(card.isProofBlocked(sendOpt, failedReviewFileIDs = emptySet(), loadedReviewFileIDs = loadedAll))
         assertTrue(card.canSend(DRAWN_DRAFT_FIELDS, emptySet(), loadedAll))
         assertNull(card.whyNotSend(DRAWN_DRAFT_FIELDS, emptySet(), loadedAll))
-        assertEquals(listOf("send", "decline", "discard"), card.oneTapOptions(emptySet(), loadedAll).map { it.id })
+        assertEquals(listOf("send", "later", "decline", "discard"), card.oneTapOptions(emptySet(), loadedAll).map { it.id })
     }
 
     // --- 6. ChatPageDraft.whyNotSend removes hardcoded reviewFiles stub ---
