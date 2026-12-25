@@ -32,12 +32,13 @@ import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.ChatTarget
-import com.ericedouard.life.connector.PersonNow
+import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterRow
 import com.ericedouard.life.messaging.ChatInfo
+import com.ericedouard.life.settings.HiddenInLifeTarget
+import com.ericedouard.life.settings.HiddenInLifeToggleRow
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -72,6 +73,15 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                 if (name != null) Head(app, read?.party, name)
                 if (chatModel != null && chat != null) {
                     SettingsRow("Chat settings", chat.networks.joinToString(" · ") { NetworkName.of(it) }.ifEmpty { null }) { isChatInfoOpen = true }
+                }
+                val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+                if (ref != "person:me" && name != null) {
+                    HiddenInLifeToggleRow(
+                        app = app,
+                        target = HiddenInLifeTarget.Person(ref, name),
+                        isHidden = app.hiddenInLife?.personRefs?.contains(ref) == true,
+                        isEnabled = !isOutOfReach,
+                    )
                 }
                 problem?.let {
                     QuietNote(it)

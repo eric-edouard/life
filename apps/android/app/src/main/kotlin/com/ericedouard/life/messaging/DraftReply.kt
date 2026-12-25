@@ -11,9 +11,6 @@ import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatPageDraft
-import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.thread.LiveAnswer
 import com.ericedouard.life.thread.ThreadEntry
 

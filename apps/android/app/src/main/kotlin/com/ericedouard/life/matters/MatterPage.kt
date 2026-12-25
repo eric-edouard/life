@@ -54,10 +54,12 @@ import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.settings.AreYouSure
+import com.ericedouard.life.settings.HiddenInLifeTarget
+import com.ericedouard.life.settings.HiddenInLifeToggleRow
+import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -99,6 +101,14 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                 val now = Instant.now()
                 val hasDraft = matter?.requestsForOwner.orEmpty().any { app.thread.page?.card(it.ref)?.draft != null }
                 Head(matter, name, hasDraft, clock, now)
+                if (name != null) {
+                    HiddenInLifeToggleRow(
+                        app = app,
+                        target = HiddenInLifeTarget.Matter(id, name),
+                        isHidden = app.hiddenInLife?.matterIDs?.contains(id) == true,
+                        isEnabled = !isOutOfReach,
+                    )
+                }
                 problem?.let {
                     QuietNote(it)
                     Pill("Try again", primary = false) { attempt++ }

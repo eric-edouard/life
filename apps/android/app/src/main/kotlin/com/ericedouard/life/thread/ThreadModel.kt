@@ -11,26 +11,9 @@ import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.LifeBlock
-import com.ericedouard.life.connector.AskCode
-import com.ericedouard.life.connector.AskRequest
-import com.ericedouard.life.connector.AskResult
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.HistoryCursor
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.MainSessionLine
-import com.ericedouard.life.connector.PhoneChange
-import com.ericedouard.life.connector.PromptSuggestion
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ReminderAnswer
-import com.ericedouard.life.connector.WireEntry
-import com.ericedouard.life.connector.answerReminder
-import com.ericedouard.life.connector.askLife
-import com.ericedouard.life.connector.reactToEntry
-import com.ericedouard.life.connector.parseThread
-import com.ericedouard.life.connector.readLifeConversationText
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import java.time.Instant
 import java.time.ZoneId
@@ -70,6 +53,8 @@ class ThreadModel(
     private val now: () -> Instant = Instant::now,
     private val pause: suspend (Long) -> Unit = { delay(it) },
     private val onSettingChanged: suspend (pairingId: String) -> Boolean = { true },
+    private val showsHiddenInLife: () -> Boolean = { false },
+    private val hiddenEpoch: () -> Long = { 0L },
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
     private val appliedSettings = AppliedSettingTracker(records)
@@ -252,6 +237,22 @@ class ThreadModel(
         flushed = null; lostAsks = 0; newestText = null; isRestored = false; lastPresence = null
     }
 
+    /** Clears revealed/hidden in-memory history and optionally disk caches while keeping unsent asks safe. */
+    fun clearRevealedHistory(clearDisk: Boolean = true) {
+        page = null
+        history = History()
+        rows = emptyMap()
+        suggestion = null
+        newestText = null
+        cursor = null
+        headCursor = null
+        unbroken = emptySet()
+        hasScrolledBack = false
+        cursorTurn++
+        if (clearDisk) reads?.clear()
+        isRestored = false
+    }
+
     /** What the ask `entry`, not sent yet, waits for: Life itself, or only for Life to take the words before it. */
     fun waitsFor(entry: ThreadEntry): String {
         val isBehind = asks.takeWhile { it.id != entry.id }.any { it.phase == Phase.Sending && streams[it.id]?.isTaken != true }
@@ -266,10 +267,12 @@ class ThreadModel(
         restore(api)
         val turn = ++readTurn
         val readStarted = answers.beginRead()
+        val includeHidden = showsHiddenInLife()
+        val epoch = hiddenEpoch()
         try {
-            val text = api.readLifeConversationText()
+            val text = api.readLifeConversationText(includeHidden = includeHidden)
             val newest = withContext(Dispatchers.Default) { LifeAPI.parseThread(text) }
-            if (!holds(api)) return true
+            if (!holds(api) || epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return true
             pagesRead++
             problem = null
             failuresInARow = 0
@@ -287,9 +290,11 @@ class ThreadModel(
                 suggestion = newest.suggestion
                 seedCursor(newest)
                 adopt(newest)
-                withContext(Dispatchers.IO) { reads?.write(api.pairingId, KEPT, text) }
-                file?.write(api.pairingId) { history }
-                if (!holds(api)) return true
+                if (!includeHidden && !showsHiddenInLife() && epoch == hiddenEpoch()) {
+                    withContext(Dispatchers.IO) { reads?.write(api.pairingId, KEPT, text) }
+                    file?.write(api.pairingId) { history }
+                }
+                if (!holds(api) || epoch != hiddenEpoch()) return true
             }
             read(api.pairingId, newest)
             sendWaiting(api)
@@ -483,8 +488,12 @@ class ThreadModel(
             repeat(EMPTY_PAGES) {
                 val from = cursor ?: return
                 val turn = cursorTurn
-                val older = withContext(Dispatchers.Default) { LifeAPI.parseThread(api.readLifeConversationText(from)) }
-                if (!holds(api) || turn != cursorTurn || cursor != from) return
+                val includeHidden = showsHiddenInLife()
+                val epoch = hiddenEpoch()
+                val older = withContext(Dispatchers.Default) {
+                    LifeAPI.parseThread(api.readLifeConversationText(from, includeHidden = includeHidden))
+                }
+                if (!holds(api) || turn != cursorTurn || cursor != from || epoch != hiddenEpoch() || includeHidden != showsHiddenInLife()) return
                 val known = history.entries.map { it.id }.toSet()
                 val read = History(older.entries).forgetting(history).entries
                 val ids = read.map { it.id }.toSet()
@@ -492,7 +501,9 @@ class ThreadModel(
                 history = history.copy(entries = history.entries.filter { it.id !in ids } + read).sorted()
                 cursor = older.earlier
                 hasScrolledBack = true
-                file?.write(api.pairingId) { history }
+                if (!includeHidden && !showsHiddenInLife() && epoch == hiddenEpoch()) {
+                    file?.write(api.pairingId) { history }
+                }
                 if (read.any { it.follows == null && it.id !in known }) return
             }
         } catch (_: LifeError) {
@@ -843,13 +854,38 @@ class ThreadModel(
     }
 
     /** His Done or Later on a ring: shown once Life holds it; false when it does not. */
-    suspend fun answerReminder(reminder: Reminder, word: ReminderAnswer.Word): Boolean {
+    suspend fun answerReminder(reminder: Reminder, word: ReminderAnswer.Word): Boolean =
+        answerReminder(ReminderAnswer(word, reminder), reminder)
+
+    suspend fun answerReminder(answer: ReminderAnswer, reminder: Reminder): Boolean {
         val api = current() ?: return false
-        if (!api.answerReminder(ReminderAnswer(word, reminder))) return false
+        if (!api.answerReminder(answer)) return false
         if (!holds(api)) return true
-        val state = if (word == ReminderAnswer.Word.DONE) Reminder.State.DONE else Reminder.State.LATER
-        history = history.copy(entries = history.entries.map {
-            if (it.reminder?.id == reminder.id && it.reminder.ring == reminder.ring) it.copy(reminder = it.reminder.copy(state = state)) else it
+        val state = when (answer.answer) {
+            ReminderAnswer.Word.DONE -> Reminder.State.DONE
+            ReminderAnswer.Word.LATER -> Reminder.State.LATER
+            ReminderAnswer.Word.STOP -> Reminder.State.STOPPED
+            ReminderAnswer.Word.UNDO -> if (reminder.skipped != null) Reminder.State.WAITING else reminder.state
+        }
+        val isUndo = answer.answer == ReminderAnswer.Word.UNDO
+        history = history.copy(entries = history.entries.map { entry ->
+            val updatedRing = if (entry.reminder?.id == reminder.id && entry.reminder.ring == reminder.ring) {
+                entry.reminder.copy(
+                    state = state,
+                    skipped = if (isUndo) null else entry.reminder.skipped,
+                    undo = if (isUndo) null else entry.reminder.undo,
+                )
+            } else entry.reminder
+            val updatedList = entry.reminders.map { row ->
+                if (row.id == reminder.id && row.ring == reminder.ring) {
+                    row.copy(
+                        state = state,
+                        skipped = if (isUndo) null else row.skipped,
+                        undo = if (isUndo) null else row.undo,
+                    )
+                } else row
+            }
+            entry.copy(reminder = updatedRing, reminders = updatedList)
         })
         refresh()
         return true

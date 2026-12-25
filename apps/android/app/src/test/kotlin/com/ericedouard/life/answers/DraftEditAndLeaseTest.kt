@@ -481,4 +481,28 @@ class DraftEditAndLeaseTest {
         gate.complete(Unit)
         first.join()
     }
+
+    @Test
+    fun inFlightPollRaceWaitsForSaveSettledBeforeDroppingSession() {
+        val edits = store()
+        // Poll returns v2 before saveSettled(isTaken = true): must keep lease until keep() runs, never handBack.
+        edits.begin(byHand("dec_1", listOf("A"), matter = "mat_1", cardVersion = "v1"))
+        edits.setWords("A edited")
+        assertNotNull(edits.commit())
+        edits.draftShown("dec_1", listOf("A edited"), "v2")
+        edits.saveSettled("dec_1", isTaken = true, madeVersion = "v2")
+        assertEquals(listOf("mat_1" to true), holds)
+        assertNull(edits.editedWords("dec_1", "v1"))
+        assertNull(edits.editedWords("dec_1", "v2"))
+
+        // Poll returns v2 before saveSettled(isTaken = false): must preserve owner text and reopen.
+        holds.clear()
+        edits.begin(byHand("dec_1", listOf("A"), matter = "mat_1", cardVersion = "v1"))
+        edits.setWords("A kept")
+        assertNotNull(edits.commit())
+        edits.draftShown("dec_1", listOf("Server v2"), "v2")
+        edits.saveSettled("dec_1", isTaken = false)
+        assertEquals("dec_1", edits.activeEdit()?.ref)
+        assertEquals("A kept", edits.activeWords())
+    }
 }

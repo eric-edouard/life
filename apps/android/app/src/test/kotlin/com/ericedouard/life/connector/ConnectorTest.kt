@@ -26,6 +26,12 @@ import kotlin.concurrent.thread
 import java.util.concurrent.atomic.AtomicInteger
 import java.net.ServerSocket
 import java.net.InetAddress
+import com.ericedouard.life.settings.ReportingChange
+import com.ericedouard.life.settings.changeSetting
+import com.ericedouard.life.thread.readLifeConversation
+import com.ericedouard.life.settings.readReporting
+import com.ericedouard.life.settings.readSettings
+import com.ericedouard.life.settings.setReporting
 
 /** The sign-in and calls, end to end against a made-up Life on the loopback. */
 class ConnectorTest {

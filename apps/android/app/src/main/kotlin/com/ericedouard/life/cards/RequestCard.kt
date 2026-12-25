@@ -299,7 +299,7 @@ fun RequestCard(
             return@Column
         }
         val changing = card.changeUnderWay(state, given)
-        openLine(state, given, card, unsure, clock)?.takeUnless { changing != null && state?.isRunning == true }?.let { Line(it) }
+        openLine(state, given, card, unsure, clock)?.takeUnless { isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Check", primary = false, onClick = check)

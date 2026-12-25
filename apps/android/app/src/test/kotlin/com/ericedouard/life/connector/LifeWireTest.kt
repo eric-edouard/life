@@ -23,6 +23,9 @@ import com.ericedouard.life.cards.closedLine
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.oneTapOptions
 import com.ericedouard.life.cards.primaryOption
+import com.ericedouard.life.thread.AskCode
+import com.ericedouard.life.thread.AskResult
+import com.ericedouard.life.thread.MainSessionLine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import org.junit.Assert.assertEquals
@@ -31,6 +34,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.Instant
+import com.ericedouard.life.thread.Handed
+import com.ericedouard.life.thread.parseThread
 
 /** Life's real answers (`fixtures/wire/life/`, the iPhone's too): a drift in the wire fails here. */
 class LifeWireTest {

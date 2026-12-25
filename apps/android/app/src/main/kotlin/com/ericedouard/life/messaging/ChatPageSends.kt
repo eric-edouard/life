@@ -65,9 +65,6 @@ import com.ericedouard.life.cards.RequestMediaLoadState
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.RequestReviewFilesView
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.ChatPageDraft
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.sourceOf
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -180,9 +177,11 @@ internal fun ChatPageSends(
                     val actionRef = slot.active?.activeRef ?: ref
                     val action = answerStates[actionRef] ?: ActionState.Idle
                     val answers = DraftAnswers(draft.options, draft.askAgainAt, isDebt = draft.isPayment)
+                    val isSavingEdit = app.draftEdits.isSavingEdit(ref, draft.cardVersion)
                     val isUnsure = isDraftUnsure(draft, action, actionRef, unsureSends)
                     val tapped = tappedByRef[ref]?.takeIf {
-                        action != ActionState.Idle || ref in sends.answeringDrafts
+                        !isSavingEdit && app.store.answers.answerGiven(actionRef)?.edit == null &&
+                            (action != ActionState.Idle || ref in sends.answeringDrafts)
                     }
                     val barState = chatDraftBarState(slot, action, tapped, answers.send?.id, sends, isUnsure = isUnsure)
                     val delivery = when {
@@ -213,7 +212,6 @@ internal fun ChatPageSends(
                         } ?: chat?.open
                         val appName = appLink?.label?.removePrefix("Open in ")
                             ?: NetworkName.of(draftChannel ?: "mail")
-                        val isSavingEdit = app.draftEdits.isSavingEdit(ref, draft.cardVersion)
                         val isBusy = ref in sends.answeringDrafts || barState is DraftBarState.Busy
                         val canEdit = slot.active == null && shownCard.canHandEdit && !isBusy && !isSavingEdit && !isLifeOutOfReach
                         val isRevisingOpen = revisingRef == ref && barState is DraftBarState.Open
@@ -314,7 +312,10 @@ internal fun ChatPageSends(
                                     isOutOfReach = isLifeOutOfReach,
                                     onWordsChange = app.draftEdits::setWords,
                                     onCancelBubble = app.draftEdits::undoBubble,
-                                    onDone = { app.commitDraftEdit { app.store.scope.launch { model.refresh() } } },
+                                    onDone = {
+                                        tappedByRef.remove(ref)
+                                        app.commitDraftEdit { app.store.scope.launch { model.refresh() } }
+                                    },
                                 )
                             }
                             val draftGallery = remember(ref, shownDraft.files) {

@@ -1,6 +1,6 @@
 package com.ericedouard.life.onboarding
 
-import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.ThreadKit
 import com.ericedouard.life.thread.ThreadKit.Companion.asked
 import com.ericedouard.life.thread.ThreadKit.Companion.pageOf

@@ -42,6 +42,7 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RatingMark
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.laterEffect
@@ -144,9 +145,9 @@ fun rowLongPressLaterEffect(
     return card.laterEffect(now, clock)
 }
 
-/** Open identity-check (`isAboutWho`) card refs eligible for `PeopleWalkPage` (row A128). */
+/** Open non-voice identity-check (`isAboutWho`) card refs eligible for `PeopleWalkPage` (row A128). */
 fun openPeopleRefs(cards: List<RequestThreadItem>): List<String> =
-    cards.filter { it.isAnswerable && it.card?.isAboutWho == true }.map { it.ref }
+    cards.filter { it.isAnswerable && it.card?.isAboutWho == true && it.card.group != RequestForOwnerGroup.VOICE }.map { it.ref }
 
 /** Searchable who-is-it picker (`PersonPickList.swift`, row A121): Suggested, Everyone (max 60), or new person name. */
 @Composable

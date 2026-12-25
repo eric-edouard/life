@@ -1,7 +1,6 @@
 package com.ericedouard.life.files
 
 import com.ericedouard.life.answers.wireJson
-import com.ericedouard.life.connector.ThreadFile
 import java.io.File
 import kotlinx.serialization.Serializable
 

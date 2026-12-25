@@ -60,9 +60,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.ChatFileForm
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatOpen
+import com.ericedouard.life.files.ChatFileForm
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.body

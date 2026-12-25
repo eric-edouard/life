@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
-import com.ericedouard.life.connector.HostUpdate.Action
+import com.ericedouard.life.update.HostUpdate.Action
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.ui.Brand

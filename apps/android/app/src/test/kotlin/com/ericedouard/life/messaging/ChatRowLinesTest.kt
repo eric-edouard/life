@@ -1,14 +1,9 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.HisClock
-import com.ericedouard.life.connector.ChatList
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.NetworkReach
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.readChatList
 import com.ericedouard.life.settings.Integration
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

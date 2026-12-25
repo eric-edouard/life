@@ -34,7 +34,7 @@ import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock
-import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.thread.ThreadPage
 
 /** Distinct full-page states for a card opened by ref (A110): never conflate handled, discarded, not found, and out of reach. */
 sealed interface CardLoadPhase {

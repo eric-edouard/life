@@ -66,6 +66,8 @@ class DraftEditStore(
         val userEdited: MutableSet<Int> = mutableSetOf(),
         var leaseTake: MatterHoldLease.Take? = null,
         var saving: Boolean = false,
+        var savedTaken: Boolean = false,
+        var savedReplaced: Boolean = false,
         var savedMadeVersion: String? = null,
         var isSetAside: Boolean = false,
     )
@@ -177,6 +179,8 @@ class DraftEditStore(
             return null
         }
         session.saving = true
+        session.savedTaken = false
+        session.savedReplaced = false
         session.savedMadeVersion = null
         activeRef = null
         bump()
@@ -247,14 +251,18 @@ class DraftEditStore(
     fun saveSettled(ref: String, isTaken: Boolean, madeVersion: String? = null) {
         val session = sessions[ref] ?: return
         if (isTaken) {
+            session.savedTaken = true
             session.savedMadeVersion = madeVersion
             val matter = session.edit.matter
             val take = session.leaseTake
             session.leaseTake = null
             if (matter != null && take != null) lease?.keep(matter, take.token)
+            if (session.savedReplaced) sessions.remove(ref)
             bump()
         } else {
             session.saving = false
+            session.savedTaken = false
+            session.savedReplaced = false
             session.savedMadeVersion = null
             // Reopen and reacquire lease if no other draft is open in the field.
             if (activeRef == null) {
@@ -276,14 +284,17 @@ class DraftEditStore(
 
     /**
      * New server read of `ref` arrived:
-     * - If a save already produced `cardVersion`, forget the edit cleanly.
+     * - While `saving`, mark `savedReplaced` on a newer `cardVersion`; only drop the session once `saveSettled` also confirmed `savedTaken`.
      * - If actively editing (or set aside / refused), NEVER overwrite words the owner changed!
      *   Update `cardVersion` and unchanged bubble bases so Done targets the latest version.
      */
     fun draftShown(ref: String, words: List<String>, cardVersion: String?) {
         val session = sessions[ref] ?: return
         if (session.saving && cardVersion != null && (cardVersion == session.savedMadeVersion || cardVersion != session.edit.cardVersion)) {
-            finishSession(ref, remove = true)
+            session.savedReplaced = true
+            if (session.savedTaken) {
+                finishSession(ref, remove = true)
+            }
             return
         }
         if (applyServerUpdate(session, words, cardVersion)) {

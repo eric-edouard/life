@@ -52,8 +52,8 @@ import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.readReporting
-import com.ericedouard.life.connector.setReporting
+import com.ericedouard.life.settings.readReporting
+import com.ericedouard.life.settings.setReporting
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.toasts.ToastRoom

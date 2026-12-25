@@ -7,7 +7,7 @@ import androidx.compose.runtime.snapshotFlow
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.readLifeConversation
+import com.ericedouard.life.thread.readLifeConversation
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairOffer.Line
 import com.ericedouard.life.pairing.ask

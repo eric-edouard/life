@@ -4,6 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.phone.ComputerStepStage
+import com.ericedouard.life.settings.phone.FinishLine
+import com.ericedouard.life.settings.phone.FinishStage
 
 class ComputerStepStageTest {
     private fun view(
