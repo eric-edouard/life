@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -454,6 +456,7 @@ private fun Source(app: App, source: Matter.Source, about: String, onClick: () -
                 .weight(1f)
                 .clip(RoundedCornerShape(Brand.control))
                 .clickable(onClickLabel = "Open the original", role = Role.Button, onClick = onClick)
+                .height(IntrinsicSize.Min)
                 .heightIn(min = 48.dp)
                 .padding(vertical = 4.dp),
             Arrangement.spacedBy(12.dp),
@@ -463,6 +466,7 @@ private fun Source(app: App, source: Matter.Source, about: String, onClick: () -
                 Box(
                     Modifier
                         .width(2.dp)
+                        .fillMaxHeight()
                         .heightIn(min = 32.dp)
                         .padding(top = 4.dp)
                         .background(brand.muted, CircleShape),

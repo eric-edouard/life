@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -82,6 +84,7 @@ internal fun MessageFocusOverlay(
                     Modifier
                         .clip(CircleShape)
                         .background(brand.card)
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                         .semantics { contentDescription = "Reactions" },
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
