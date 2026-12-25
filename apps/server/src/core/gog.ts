@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { cached } from "./cached";
 import { HOUR, MIN } from "./clock";
-import { writeWhole } from "./files";
+import { readJson, writeJson, writeWhole } from "./files";
 import { log } from "./log";
 import { errorOf } from "./log-line";
 import { LIFE_STATE_DIR } from "./paths";
@@ -245,6 +245,8 @@ export function googleAccountsOf(answer: AccountsAnswer): GoogleAccount[] {
 
 // A consent revision contains no account or token; the sign-in and status processes share it.
 const GOOGLE_CONSENT_REVISION = join(LIFE_STATE_DIR, "google-consent-revision");
+/** Last successful `gog auth list --check` result for the current consent revision, for cold-start sync readers. */
+const GOOGLE_ACCOUNTS_CACHE = join(LIFE_STATE_DIR, "gog-accounts.json");
 
 export function recordGoogleConsentRevision() {
   mkdirSync(LIFE_STATE_DIR, { recursive: true });
@@ -277,6 +279,9 @@ export function readGoogleAccounts(): Promise<GoogleAccount[]> {
       const read = await readAccountsNow();
       if (revision === readGoogleConsentRevision()) {
         latestAccounts = read;
+        if (!isAccountsReadFailed) {
+          writeJson(GOOGLE_ACCOUNTS_CACHE, { accounts: read, revision });
+        }
       }
       return read;
     },
@@ -314,9 +319,22 @@ export function readAccountsShortOfGrant(
 }
 
 /** The accounts as `readGoogleAccounts` last read them, for a caller that can't wait (his own mail addresses). */
-export const latestGoogleAccounts = () => latestAccounts ?? [];
-/** The same, or none before gog's first answer in this process: unknown, not "no account". */
-export const latestGoogleAccountsIfRead = () => latestAccounts;
+export const latestGoogleAccounts = () => latestGoogleAccountsIfRead() ?? [];
+/** The same, or none before gog's first answer for the current consent revision: unknown, not "no account". */
+export const latestGoogleAccountsIfRead = (): GoogleAccount[] | undefined => {
+  if (latestAccounts !== undefined) {
+    return latestAccounts;
+  }
+  const stored = readJson<{
+    accounts?: GoogleAccount[];
+    revision?: string;
+  }>(GOOGLE_ACCOUNTS_CACHE);
+  if (stored?.accounts && stored.revision === readGoogleConsentRevision()) {
+    latestAccounts = stored.accounts;
+    return latestAccounts;
+  }
+  return undefined;
+};
 
 async function readAccountsNow() {
   isAccountsReadFailed = false;

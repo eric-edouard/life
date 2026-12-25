@@ -3,12 +3,15 @@ import { FULL_DISK } from "../../core/file-access";
 import { incomingArchived, readArchivedMessageAt } from "../archive/archived";
 import type { Descriptor } from "../shared/contract";
 import {
-  accountsGmailReads,
+  accountsGmailBackfilled,
+  accountsGmailKnown,
+  gmailMessageIds,
   isGmailFileRef,
   newestGmail,
   readGmail,
   readGmailFileBytes,
   readGmailSentTo,
+  readSkippedGmail,
 } from "./gmail-archive";
 import { copyGmail, hasCopiedGmail, readSkippedGmail } from "./gmail-copy";
 import { gmailSend } from "./gmail-send";
@@ -80,7 +83,10 @@ export const mailSource: Descriptor = {
   }),
   reach: { handles: (d) => [...d.email, ...d.cardMails], order: 4 },
   read: (since, before) =>
-    readMail(since, before, { gmailReads: accountsGmailReads() }),
+    readMail(since, before, {
+      gmailReads: accountsGmailBackfilled(),
+      skipMessageIds: gmailMessageIds(since, before),
+    }),
   readFileBytes: {
     read: ({ path, ref }) =>
       path?.endsWith(".emlx") ? emlxPart(path, ref) : undefined,
@@ -111,6 +117,10 @@ export const gmailSource: Descriptor = {
       ask: "What did Ana write me about the invoice?",
     },
   },
+  junkMail: {
+    idOfMessage: (message) => message,
+    readSkipped: (ids) => readSkippedGmail(ids),
+  },
   kind: "mail",
   junkMail: {
     // A Gmail message's stored message is `gmail:<thread>/<Message-ID>`.
@@ -129,7 +139,7 @@ export const gmailSource: Descriptor = {
   name: "gmail",
   newest: newestGmail,
   ownAccounts: () => {
-    const active = accountsGmailReads();
+    const active = accountsGmailKnown();
     return {
       accounts: active.map((a) => ({ address: a, addresses: [a] })),
       active,

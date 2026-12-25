@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 
+import { MIN } from "../../core/clock";
 import type { GogRunner } from "../../core/gog";
 import {
   GMAIL_SCOPE,
@@ -21,7 +22,11 @@ import {
   readArchived,
 } from "../archive/archived";
 import type { Newest, SentMail } from "../shared/contract";
-import { isSentToAny } from "../shared/normalize";
+import {
+  idPartsOf,
+  isSentToAny,
+  normalizeMessageId,
+} from "../shared/normalize";
 import { GMAIL_CALL_MS } from "./gmail-copy";
 import { isToSelf, readOwnMailAddresses, recipientsFieldOf } from "./mail";
 import { mailWordsOf, mimePart } from "./mail-mime";
@@ -51,6 +56,155 @@ export function accountsGmailReads(
   return [...new Set(accountsIn(archive).map((a) => a.toLowerCase()))].filter(
     (a) => !held || inGog.has(a)
   );
+}
+
+/**
+ * The accounts Gmail has finished backfilling (`cursors.done = 1`) and gog still holds: Apple Mail skips these
+ * completely (`mail-sources.ts`), while still reading older mail for accounts mid-backfill (deduped by Message-ID via
+ * `gmailMessageIds`).
+ */
+export function accountsGmailBackfilled(
+  archive = ARCHIVE,
+  on = settings().sources.includes("gmail"),
+  held = latestGoogleAccountsIfRead()
+) {
+  if (!on) {
+    return [];
+  }
+  const inGog = new Set(
+    held
+      ?.filter((a) => hasGrant(a, GMAIL_SCOPE))
+      .map((a) => a.address.toLowerCase())
+  );
+  return [
+    ...new Set(backfilledAccountsIn(archive).map((a) => a.toLowerCase())),
+  ].filter((a) => !held || inGog.has(a));
+}
+
+/**
+ * Every Gmail account known to gog (including newly connected accounts before their first archive copy), falling back
+ * to the archive's accounts before gog's first answer. Used by waits (`gmailSource.ownAccounts`).
+ */
+export function accountsGmailKnown(
+  archive = ARCHIVE,
+  on = settings().sources.includes("gmail"),
+  held = latestGoogleAccountsIfRead()
+) {
+  if (!on) {
+    return [];
+  }
+  if (held !== undefined) {
+    return [
+      ...new Set(
+        held
+          .filter((a) => hasGrant(a, GMAIL_SCOPE))
+          .map((a) => a.address.toLowerCase())
+      ),
+    ];
+  }
+  return [...new Set(accountsIn(archive).map((a) => a.toLowerCase()))];
+}
+
+const MESSAGE_ID_SKEW_MS = 5 * MIN;
+
+/**
+ * Normalized Message-IDs in the Gmail archive around `[since, before)` (with a 5-minute clock-skew margin), so Apple
+ * Mail skips any message Gmail already holds across different accounts or during backfill.
+ */
+export function gmailMessageIds(
+  since: Date,
+  before?: Date,
+  archive = ARCHIVE,
+  on = settings().sources.includes("gmail")
+): Set<string> {
+  if (!(on && existsSync(archiveDb("gmail", archive)))) {
+    return new Set();
+  }
+  const from = new Date(
+    Math.max(0, since.getTime() - MESSAGE_ID_SKEW_MS)
+  ).toISOString();
+  const to = before
+    ? new Date(before.getTime() + MESSAGE_ID_SKEW_MS).toISOString()
+    : undefined;
+  const db = openArchiveReadOnly("gmail", archive);
+  try {
+    const rows = to
+      ? db
+          .query<{ id: string }, [string, string]>(
+            "select distinct id from messages where at >= ?1 and at < ?2"
+          )
+          .all(from, to)
+      : db
+          .query<{ id: string }, [string]>(
+            "select distinct id from messages where at >= ?1"
+          )
+          .all(from);
+    return new Set(rows.map((r) => normalizeMessageId(r.id)).filter(Boolean));
+  } finally {
+    db.close();
+  }
+}
+
+const JUNK_LABELS = new Set(["SPAM", "TRASH"]);
+
+/**
+ * Of Gmail's ids (`gmail:<thread>/<Message-ID>`), those Gmail now labels `SPAM` or `TRASH` (checked live via gog
+ * `--readonly` against the account that archived each message). Errors leave the id unskipped so offline or revoked
+ * runs never wrongly close a matter.
+ */
+export async function readSkippedGmail(
+  ids: readonly string[],
+  { archive = ARCHIVE, run }: { archive?: string; run?: GogRunner } = {}
+): Promise<Set<string>> {
+  const skipped = new Set<string>();
+  const targets = ids.flatMap((id) => {
+    const parts = idPartsOf("gmail", id);
+    return parts ? [{ chat: parts.chat, id, key: parts.key }] : [];
+  });
+  if (!(targets.length && existsSync(archiveDb("gmail", archive)))) {
+    return skipped;
+  }
+  const rows: { account: string; eventId: string; id: string }[] = [];
+  const db = openArchiveReadOnly("gmail", archive);
+  try {
+    const find = db.query<
+      { account: string; eventId: string | null },
+      [string, string]
+    >(
+      "select account, eventId from messages where id = ?1 and chat = ?2 limit 1"
+    );
+    for (const t of targets) {
+      const row = find.get(t.key, t.chat);
+      if (row?.eventId) {
+        rows.push({
+          account: row.account,
+          eventId: row.eventId.startsWith("export:")
+            ? row.eventId.slice("export:".length)
+            : row.eventId,
+          id: t.id,
+        });
+      }
+    }
+  } finally {
+    db.close();
+  }
+  for (const row of rows) {
+    try {
+      const got = await gogJson<{ message?: { labelIds?: string[] } }>(
+        "gmail",
+        row.account,
+        ["get", row.eventId, "--readonly"],
+        run,
+        GMAIL_CALL_MS
+      );
+      if (got.message?.labelIds?.some((l) => JUNK_LABELS.has(l))) {
+        skipped.add(row.id);
+      }
+    } catch (error) {
+      log("source.read", { ...errorOf(error), ok: false, source: "gmail" });
+    }
+  }
+  return skipped;
 }
 
 /** One message's stored row, as `readGmail` reads it. */
@@ -153,6 +307,34 @@ export async function readGmailFileBytes(
     .map((n) => Number(n) + 1)
     .join(".");
   return mimePart(lastRaw.raw, section);
+}
+
+/** The accounts whose backfill cursor is complete (`done = 1`). */
+function backfilledAccountsIn(archive: string) {
+  if (!existsSync(archiveDb("gmail", archive))) {
+    return [];
+  }
+  const db = openArchiveReadOnly("gmail", archive);
+  try {
+    const hasCursors = Boolean(
+      db
+        .query(
+          "select 1 from sqlite_master where type = 'table' and name = 'cursors'"
+        )
+        .get()
+    );
+    if (!hasCursors) {
+      return [];
+    }
+    return db
+      .query<{ account: string }, []>(
+        "select account from cursors where done = 1"
+      )
+      .all()
+      .map((r) => r.account);
+  } finally {
+    db.close();
+  }
 }
 
 /** The accounts the archive holds (from its tiny `cursors` PK table, falling back to `messages` only on cursorless fixtures). */
