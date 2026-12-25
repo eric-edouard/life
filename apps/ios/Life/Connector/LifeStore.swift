@@ -481,10 +481,14 @@ final class LifeStore {
         thread.focusExchange(entryId: entry)
         guard let askedAt, !thread.entries.contains(where: { $0.entry == entry }) else { return }
         let resetEpoch = hiddenResetEpoch
-        let page = try? await api.readLifeConversation(
-            before: (askedAt + 1).formatted(.wire), beforeId: entry + 1, ifNot: nil)
-        guard resetEpoch == hiddenResetEpoch, case .value(let read, _)? = page else { return }
-        thread.adoptFocusedExchange(read)
+        do {
+            let page = try await api.readLifeConversation(
+                before: (askedAt + 1).formatted(.wire), beforeId: entry + 1, ifNot: nil)
+            guard resetEpoch == hiddenResetEpoch, case .value(let read, _) = page else { return }
+            thread.adoptFocusedExchange(read)
+        } catch {
+            return
+        }
     }
 
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,

@@ -3,6 +3,8 @@ import LifeUI
 import SwiftUI
 
 struct PersonChips: View {
+    private static let badgeSize: CGFloat = 24
+
     let people: [Party]
     var selectedRef: String? = nil
     var nameSomeone: (() -> Void)? = nil
@@ -20,11 +22,11 @@ struct PersonChips: View {
                         if isSelected {
                             Glyph(.tick, size: 14)
                                 .foregroundStyle(Palette.ok)
-                                .frame(width: 24, height: 24)
+                                .frame(width: Self.badgeSize, height: Self.badgeSize)
                                 .background(Palette.ok.opacity(Metrics.Opacity.wash), in: .circle)
                                 .transition(.scale.combined(with: .opacity))
                         } else {
-                            Face(party: party, size: 24)
+                            Face(party: party, size: Self.badgeSize)
                         }
                         Text(party.isOwner ? "It’s me" : party.name).font(.lineStrong).accessibleLineLimit()
                     }

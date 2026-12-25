@@ -9,9 +9,12 @@ public struct IntegrationAppearance: Codable, Equatable, Hashable, Sendable {
         private enum CodingKeys: String, CodingKey { case dark, light }
 
         public init(from decoder: any Decoder) throws {
-            if let single = try? decoder.singleValueContainer(), let hex = try? single.decode(String.self) {
-                self = .solid(hex)
+            do {
+                let single = try decoder.singleValueContainer()
+                self = .solid(try single.decode(String.self))
                 return
+            } catch {
+                // Fall through to keyed light/dark accent pair.
             }
             let container = try decoder.container(keyedBy: CodingKeys.self)
             self = .pair(

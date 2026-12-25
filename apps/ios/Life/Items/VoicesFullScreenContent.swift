@@ -16,6 +16,7 @@ import SwiftUI
 struct VoicesFullScreenContent: View {
     private static let pillMinimumScale: CGFloat = 0.7
     private static let clipTrimLimit = 220
+    private static let settledDisc: CGFloat = 56
 
     let presentationID: UUID
     /// Optional voice ref to start on (from a deep link); nil starts at the first open voice.
@@ -105,8 +106,8 @@ struct VoicesFullScreenContent: View {
                 id: presentationID,
                 handle: { words, target in await submitTypedVoiceName(words, for: target) }
             )
-            Task { await life.refreshPeople() }
         }
+        .task { await life.refreshPeople() }
         .onChange(of: openRefs) { _, refs in
             if let queuedRef = singleQueuedRef, !cards.isQueued(queuedRef) {
                 singleQueuedRef = nil
@@ -188,10 +189,10 @@ struct VoicesFullScreenContent: View {
         VStack(spacing: Metrics.Spacing.l) {
             ZStack {
                 Ripple(Palette.ok, once: settledBloom)
-                    .frame(width: 56, height: 56)
+                    .frame(width: Self.settledDisc, height: Self.settledDisc)
                 Circle()
                     .fill(Palette.ok.opacity(Metrics.Opacity.wash))
-                    .frame(width: 56, height: 56)
+                    .frame(width: Self.settledDisc, height: Self.settledDisc)
                 Glyph(.tick, size: 22)
                     .foregroundStyle(Palette.ok)
             }
@@ -485,6 +486,10 @@ struct VoicesFullScreenContent: View {
 // MARK: - Swipeable Moment Card
 
 private struct VoiceClipPager: View {
+    private static let dotSize: CGFloat = 6
+    private static let activeDotWidth: CGFloat = 18
+    private static let pagerButtonSize: CGFloat = 28
+
     let ref: String
     let clips: [RequestForOwner.Clip]
     @Binding var index: Int
@@ -518,7 +523,10 @@ private struct VoiceClipPager: View {
                             } label: {
                                 Capsule()
                                     .fill(i == safeIndex ? Palette.fg : Palette.muted.opacity(0.35))
-                                    .frame(width: i == safeIndex ? 18 : 6, height: 6)
+                                    .frame(
+                                        width: i == safeIndex ? Self.activeDotWidth : Self.dotSize,
+                                        height: Self.dotSize
+                                    )
                                     .padding(.vertical, 8)
                                     .contentShape(.rect)
                             }
@@ -609,7 +617,7 @@ private struct VoiceClipPager: View {
                 .rotationEffect(.degrees(isNext ? 180 : 0))
                 .foregroundStyle(Palette.fg)
                 .opacity(isDisabled ? 0.25 : 0.85)
-                .frame(width: 28, height: 28)
+                .frame(width: Self.pagerButtonSize, height: Self.pagerButtonSize)
                 .background(Palette.fg.opacity(Metrics.Opacity.wash), in: .circle)
                 .contentShape(.circle)
         }
@@ -628,6 +636,9 @@ struct VoiceNamePickerPresentation {
 }
 
 struct VoiceNamePickerSheet: View {
+    private static let closeButtonSize: CGFloat = 34
+    private static let clearButtonSize: CGFloat = 24
+
     let presentation: VoiceNamePickerPresentation
     let close: () -> Void
 
@@ -662,7 +673,7 @@ struct VoiceNamePickerSheet: View {
                 Button(action: close) {
                     Glyph(.close, size: 15)
                         .foregroundStyle(Palette.fg)
-                        .frame(width: 34, height: 34)
+                        .frame(width: Self.closeButtonSize, height: Self.closeButtonSize)
                         .background(Palette.tint, in: .circle)
                 }
                 .buttonStyle(.plain)
@@ -684,7 +695,7 @@ struct VoiceNamePickerSheet: View {
                     } label: {
                         Glyph(.close, size: 12)
                             .foregroundStyle(Palette.muted)
-                            .frame(width: 24, height: 24)
+                            .frame(width: Self.clearButtonSize, height: Self.clearButtonSize)
                             .background(Palette.fg.opacity(Metrics.Opacity.wash), in: .circle)
                     }
                     .buttonStyle(.plain)
@@ -692,7 +703,7 @@ struct VoiceNamePickerSheet: View {
                 }
             }
             .padding(.horizontal, Metrics.Spacing.m)
-            .frame(height: 44)
+            .frame(minHeight: Metrics.tapTarget)
             .background(Palette.tint, in: .capsule)
 
             ScrollView {
