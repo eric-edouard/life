@@ -1583,7 +1583,7 @@
     {
       "choices": [
         {
-          "label": "Pendant",
+          "label": "Recordings",
           "value": "voice"
         },
         {
@@ -1727,7 +1727,7 @@
     {
       "choices": [
         {
-          "label": "Pendant",
+          "label": "Recordings",
           "value": "voice"
         },
         {
