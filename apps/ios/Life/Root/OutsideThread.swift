@@ -295,9 +295,10 @@ extension OutsideThread: TabbedPage {
         open(.ask(ask), zoom: zoom)
     }
 
-    /// Search takes the tab's place at once, as the system's own search tab does: what moves is the field, with the
-    /// keyboard.
-    func openSearch() { self.open(.search(SearchPresentation(origin: selectedTab)), animated: false, zoom: .system) }
+    /// Opens Search with the same native zoom transition as Settings and Pendant.
+    func openSearch(zoom: ZoomOrigin = .system) {
+        self.open(.search(SearchPresentation(origin: selectedTab)), zoom: zoom)
+    }
 
     /// Leaves a search that is on top for the page it was asked from.
     func closeSearch() {

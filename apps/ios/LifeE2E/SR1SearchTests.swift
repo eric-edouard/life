@@ -3,7 +3,9 @@ import XCTest
 /// SR1: global search. This phone's chats show at once, his computer's messages follow, a result opens over the search
 /// and Back finds it as it was; the field's ✕ leaves it. Made-up people and words only.
 @MainActor internal final class SR1SearchTests: FlowTest {
-    private var searchField: XCUIElement { app.searchFields.firstMatch }
+    private var searchField: XCUIElement {
+        app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Search'")).firstMatch
+    }
 
     private func openSearch() {
         tap(AID.search)
@@ -11,9 +13,9 @@ import XCTest
         appears(app.keyboards.firstMatch, "the keyboard, up with it")
     }
 
-    /// The system's own ✕: "close" on iPhone, "Close" on the Duo.
+    /// Native Back button (same as Settings and Pendant on iPhone and Duo).
     private func leaveSearch() {
-        tapAtRest(app.buttons.matching(NSPredicate(format: "label ==[c] 'close'")).firstMatch)
+        back.tap()
     }
 
     /// Asked from inside a chat, ✕ gives that chat back, never the list under it.

@@ -22,50 +22,77 @@ struct SearchPage: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.systemRailEdge) private var sideBar
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var query = ""
     @State private var store = SearchStore()
     @State private var zoomScope = UUID()
+    @State private var hintIndex = 0
     @FocusState private var isFocused: Bool
+
+    private static let emptyHints = [
+        "People & organizations",
+        "Messages across your apps",
+        "What you asked Life",
+        "Moments said aloud",
+        "Any setting",
+    ]
 
     var body: some View {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let found = Found(words, on: self)
-        List {
-            Group {
-                if words.isEmpty {
-                    recents
-                } else {
-                    ForEach(GlobalSearch.sectionOrder(for: presentation.origin), id: \.self) { section($0, of: found) }
-                    if found.isEmpty, !store.isSearching {
-                        ChatListEmpty(title: "Nothing found", message: "Try another word, or ask Life", mark: .search)
+        Group {
+            if words.isEmpty {
+                emptyState
+            } else {
+                List {
+                    Group {
+                        ForEach(GlobalSearch.sectionOrder(for: presentation.origin), id: \.self) {
+                            section($0, of: found)
+                        }
+                        if found.isEmpty, !store.isSearching {
+                            ChatListEmpty(
+                                title: "Nothing found", message: "Try another word, or ask Life", mark: .search
+                            )
                             .transition(Motion.fade)
+                        }
+                        askLife(words)
+                        status
                     }
-                    askLife(words)
-                    status
+                    .listRowInsets(
+                        EdgeInsets(top: 0, leading: Metrics.Spacing.l, bottom: 0, trailing: Metrics.Spacing.l)
+                    )
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Palette.bg)
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
+                .scrollDismissesKeyboard(.interactively)
             }
-            .listRowInsets(EdgeInsets(top: 0, leading: Metrics.Spacing.l, bottom: 0, trailing: Metrics.Spacing.l))
-            .listRowSeparator(.hidden)
-            .listRowBackground(Palette.bg)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .scrollDismissesKeyboard(.immediately)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleDisplayMode(.inline)
         .stationaryNavigationBar()
-        // The field's ✕ is the one way out it shows; the swipe back stays.
-        .navigationBarBackButtonHidden()
-        .background { SwipesBackWithoutBar() }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
             searchComposer
                 .padding(.top, Metrics.Spacing.l)
         }
-        .onAppear {
+        .task {
+            try? await Task.sleep(for: .milliseconds(220))
             if isTopLayer { isFocused = true }
+        }
+        .task(id: words.isEmpty && !reduceMotion) {
+            guard words.isEmpty, !reduceMotion else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2.6))
+                guard !Task.isCancelled else { break }
+                Motion.animate(Motion.standard) {
+                    hintIndex = (hintIndex + 1) % Self.emptyHints.count
+                }
+            }
         }
         .onChange(of: query) { search() }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
@@ -75,42 +102,51 @@ struct SearchPage: View {
         .accessibilityIdentifier(AID.searchPage)
     }
 
+    private var emptyState: some View {
+        VStack(spacing: Metrics.Spacing.m) {
+            Glyph(.search, size: 28)
+                .foregroundStyle(Palette.faint)
+            Text("Search your life")
+                .font(.header)
+                .foregroundStyle(Palette.fg)
+            Text(Self.emptyHints[hintIndex])
+                .font(.titleLight)
+                .foregroundStyle(Palette.muted)
+                .contentTransition(.opacity)
+                .multilineTextAlignment(.center)
+                .id(hintIndex)
+                .transition(Motion.fade)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, Metrics.gutter)
+        .contentShape(.rect)
+        .onTapGesture { isFocused = false }
+    }
+
     private var searchComposer: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            ComposerGlass {
-                HStack(spacing: Metrics.Spacing.s) {
-                    Glyph(.search, size: 18)
-                        .foregroundStyle(Palette.muted)
-                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                    DictationField(
-                        prompt: presentation.origin == .messaging ? "Search chats and Life" : "Search Life",
-                        text: $query,
-                        axis: .horizontal,
-                        focused: $isFocused
-                    )
-                    .accessibilityAddTraits(.isSearchField)
-                    .submitLabel(.search)
-                    .onSubmit {
-                        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !words.isEmpty, !life.isOutOfReach else { return }
-                        leaveForLife()
-                        thread.ask(words, screen: MainSessionScreen(tab: "life"), input: .typed)
-                    }
-                }
-                .composerGlassRow(hasLeadingKey: true)
-            }
-            Button {
-                isFocused = false
-                door.closeSearch()
-            } label: {
-                Glyph(.close, size: 17)
-                    .foregroundStyle(Palette.fg)
-                    .frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .barGlass(in: .circle)
-            .accessibilityLabel("close")
+        ComposerGlass {
+            AskComposer(
+                prompt: presentation.origin == .messaging ? "Search chats and Life" : "Search Life",
+                text: $query,
+                focused: $isFocused,
+                keys: Composer.keys(
+                    isWorking: false, isEditingDraft: false, text: query,
+                    filesUp: [], takesFiles: false, canSend: !life.isOutOfReach
+                ),
+                send: { words, input in
+                    let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty, !life.isOutOfReach else { return }
+                    leaveForLife()
+                    thread.ask(trimmed, screen: MainSessionScreen(tab: "life"), input: input)
+                },
+                stop: {},
+                plus: Glyph(.search, size: 18)
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget),
+                recoveryTarget: "composer:search",
+                textFieldID: "search-composer"
+            )
+            .composerGlassRow(hasLeadingKey: true)
         }
         .composerBarInsets(sideBar: sideBar, isKeyboardUp: door.keyboardRoom > 0)
     }
@@ -212,14 +248,6 @@ struct SearchPage: View {
     }
 
     // MARK: Sections
-
-    @ViewBuilder private var recents: some View {
-        let recent = Array(messaging.list.rows.prefix(6))
-        if !recent.isEmpty {
-            title("Recent chats", isFirst: true)
-            ForEach(recent, id: \.target, content: chat)
-        }
-    }
 
     @ViewBuilder private func section(_ kind: GlobalSearch.SectionKind, of found: Found) -> some View {
         switch kind {
