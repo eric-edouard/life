@@ -396,6 +396,7 @@ export function trayStepOf(
   }
   const page = {
     "agent-accounts": "agents",
+    "messaging-sign-in": "messaging",
     "pair-an-app": "pair",
     "teach-your-voice": "voice",
   } as const;
