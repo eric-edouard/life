@@ -51,6 +51,8 @@ struct AnswerPills: View {
     var summaryEffect: String?
     /// Evidence-backed recommendation id; cream only when non-nil and not in `disabled` (SHARED-RULES §3).
     var recommended: String?
+    /// Optional multi-select confirm pill id: renders in calm sage green (`Palette.ok`) when enabled.
+    var confirm: String?
     /// The answer that sends a draft: its words, then the send arrow.
     var sends: String?
     var hasLater = true
@@ -75,7 +77,8 @@ struct AnswerPills: View {
     var body: some View {
         let recommendedAnswer = answers.first { $0.id == recommended }
         let isRecommendedBlocked = recommendedAnswer.map { disabled.contains($0.id) } ?? false
-        let recommendedKind: PillStyle.Kind = isRecommendedBlocked ? .quiet : .filled
+        let recommendedKind: PillStyle.Kind =
+            isRecommendedBlocked ? .quiet : recommendedAnswer?.id == confirm ? .done : .filled
         let existingLater = answers.first { $0.id == Self.later }
         let implicitLater = Answer(id: Self.later, label: UICopy.later, effect: existingLater?.effect ?? laterEffect)
         let otherAnswers = answers.filter { $0.id != recommendedAnswer?.id && !(hasLater && $0.id == Self.later) }
@@ -101,7 +104,9 @@ struct AnswerPills: View {
             }
             if oneRow {
                 HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-                    ForEach(rest, id: \.id) { pillWithCaption($0, .quiet, isPrimarySlot: false) }
+                    ForEach(rest, id: \.id) {
+                        pillWithCaption($0, kind(for: $0.id, fallback: .quiet), isPrimarySlot: false)
+                    }
                     if let recommendedAnswer {
                         pillWithCaption(recommendedAnswer, recommendedKind, isPrimarySlot: false)
                     }
@@ -109,11 +114,17 @@ struct AnswerPills: View {
             } else {
                 // At the largest sizes each answer gets the full width: a word is never broken to fit two.
                 PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
-                    ForEach(rest, id: \.id) { pillWithCaption($0, .quiet, isPrimarySlot: false) }
+                    ForEach(rest, id: \.id) {
+                        pillWithCaption($0, kind(for: $0.id, fallback: .quiet), isPrimarySlot: false)
+                    }
                 }
             }
         }
         .allowsHitTesting(busy == nil && confirmed == nil)
+    }
+
+    private func kind(for id: String, fallback: PillStyle.Kind) -> PillStyle.Kind {
+        id == confirm && !disabled.contains(id) ? .done : fallback
     }
 
     private func pillWithCaption(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {

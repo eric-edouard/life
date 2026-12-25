@@ -1,6 +1,7 @@
 package com.ericedouard.life.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -23,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ericedouard.life.R
 
 /** Minimum interactive touch target (Material / Android accessibility guideline). */
 const val MIN_TOUCH_TARGET_DP = 48
@@ -130,4 +136,71 @@ fun Modifier.dashedOutline(color: Color) = drawBehind {
         color, cornerRadius = CornerRadius(Brand.control.toPx()),
         style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
     )
+}
+
+const val PICK_ONE_OR_MORE = "Pick one or more"
+
+fun confirmChoiceLabel(count: Int): String = if (count > 1) "Confirm ($count)" else "Confirm"
+
+/** Multi-select square checkbox shared by Level 1 thread questions and Level 2 requests. */
+@Composable
+fun ChoiceCheckbox(isOn: Boolean, modifier: Modifier = Modifier) {
+    val brand = Brand.current
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier.size(22.dp).clip(shape)
+            .then(if (isOn) Modifier.background(brand.ink) else Modifier.border(2.dp, brand.muted, shape)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isOn) {
+            Icon(painterResource(R.drawable.ic_tick), contentDescription = null, tint = brand.page, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+/** Calm sage green Confirm pill for multi-select questions and requests, with disabled and busy states. */
+@Composable
+fun ConfirmPill(
+    count: Int,
+    enabled: Boolean = true,
+    isBusy: Boolean = false,
+    busyLabel: String = "Confirming…",
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val brand = Brand.current
+    if (isBusy) {
+        Row(
+            modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.muted)
+            BasicText(busyLabel, style = small(brand.ink))
+        }
+        return
+    }
+    val active = enabled && count > 0
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (active) brand.ok else brand.tint)
+            .alpha(if (active) 1f else 0.4f)
+            .then(if (active) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (active) {
+            Icon(painterResource(R.drawable.ic_tick), contentDescription = null, tint = brand.page, modifier = Modifier.size(16.dp))
+        }
+        BasicText(
+            confirmChoiceLabel(count),
+            style = TextStyle(
+                fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textAlign = TextAlign.Center,
+                color = if (active) brand.page else brand.ink,
+            ),
+        )
+    }
 }
