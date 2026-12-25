@@ -9,9 +9,11 @@ import {
   intentionOf,
   lastSweptEnd,
   lastTurns,
+  readWaitSchedule,
 } from "../../agent-service-reads/agent-service-read";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import type { StoredWaitSchedule } from "../../agent-service-reads/reminder-schedule";
+import { hasCurrentWait } from "../../agent-service-reads/requested-work";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
@@ -336,8 +338,11 @@ export async function resumedRecordOf(
   // A resumed provider may have compacted away a pending decision or the result of an earlier act.
   const pendingLine = pendingCardsOf(pending);
   const agent = a ?? agentOf(agentService.db, s.agent_id);
+  const schedule = hasCurrentWait(agentService.db, s)
+    ? readWaitSchedule(agentService.db, s.id)
+    : undefined;
   const decisions = [
-    ...(agent ? waitLinesOf(agent, s, true) : []),
+    ...(agent ? waitLinesOf(agent, s, true, schedule) : []),
     ...(power === "full" ? priorAsksOf(agentService, s) : []),
     ...(pendingLine !== undefined ? [pendingLine] : []),
     ...earlier,

@@ -19,6 +19,7 @@ import { callFilterOf } from "../events/ended-calls";
 import { OWNER_DAY_STARTED } from "../events/event-channels";
 import { waitChannelsOf } from "../events/events";
 import { filterRefusalOf } from "../events/wait-filters";
+import { lookForMatterWaits } from "../host/matters/matter-waits";
 import { appendMatterEvent } from "../memory/matters/matter-direct";
 import { isEligibleForMatterReview } from "../memory/matters/matter-events";
 import { readMatterById } from "../memory/matters/matter-index-reads";
@@ -401,7 +402,7 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
       })
     ).toContain("Not done");
 
-    // 5. Matter opened from a different ask/assignment
+    // 5. Matter opened from a different ask/assignment (even if bound to this worker!)
     const foreignMatter = "matter_00000000aa05";
     appendMatterEvent({
       at: nowIso,
@@ -417,6 +418,20 @@ describe("2. create_matter(attach) and drop_own_matter", () => {
       await callAgentToolOf(t, worker, "drop_own_matter", {
         matter: foreignMatter,
         reason: "try",
+      })
+    ).toContain("Not done");
+
+    // 6. Second assignment bound directly to an agent-opened Matter still cannot drop it
+    const otherWorker = register(t.agentService, {
+      brief: "Other worker",
+      matter: foreignMatter,
+      runtime: "claude",
+    });
+    await tick(t);
+    expect(
+      await callAgentToolOf(t, otherWorker, "drop_own_matter", {
+        matter: foreignMatter,
+        reason: "try from bound non-opener",
       })
     ).toContain("Not done");
   });
@@ -483,6 +498,15 @@ describe("3. Recurring wall-time schedule on set_assignment_wake_conditions", ()
     expect(firstUntil).toContain("T06:00:00Z"); // Europe/Paris (UTC+1 in Nov)
     const saved = readWaitSchedule(t.agentService.db, asg);
     expect(saved?.schedule.at).toBe(`${tomorrow}T07:00`);
+
+    // Secondary waitId without until does not inherit the primary wait's schedule
+    expect(
+      await callAgentToolOf(t, worker, "set_assignment_wake_conditions", {
+        events: [],
+        reason: "secondary without until",
+        waitId: "secondary",
+      })
+    ).toContain('"isError":true');
 
     // Shown in waitLinesOf
     const agentRow = agentOf(t.agentService.db, worker);
@@ -606,5 +630,40 @@ describe("4. owner_day event channel", () => {
     const turnsBefore = t.turns(worker).length;
     await tick(t);
     expect(t.turns(worker)).toHaveLength(turnsBefore + 1);
+  });
+
+  test("lookForMatterWaits wakes a canonical Matter watch waiting on owner_day", async () => {
+    using _z = spyOn(zoneStore, "zoneNow").mockReturnValue("UTC");
+    const { ask, t, worker } = await setupWithHandedWorker();
+    const created = mcpJson(
+      await callAgentToolOf(t, worker, "create_matter", {
+        ask,
+        attach: true,
+        goal: "Morning brief on owner_day",
+        name: "Brief watch",
+      })
+    );
+    const matterId = typeof created.id === "string" ? created.id : "";
+    expect(matterId).not.toBe("");
+    const waited = await callAgentToolOf(
+      t,
+      worker,
+      "set_assignment_wake_conditions",
+      {
+        events: [{ channels: ["owner_day"] }],
+        reason: "Wait for owner day on Matter",
+        until: ahead(2 * DAY),
+      }
+    );
+    expect(waited).not.toContain('"isError":true');
+    await endTurn(t, worker);
+
+    advance(DAY);
+    openEntry(t.agentService.db, { words: "Morning!" });
+    const { wakes } = await lookForMatterWaits(clock(), {
+      channels: eventChannelsOf(t.agentService.db),
+      sources: [],
+    });
+    expect(wakes.some((w) => w.matter === matterId)).toBe(true);
   });
 });

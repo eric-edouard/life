@@ -162,12 +162,11 @@ export function waitOf(
   if (d.zone !== undefined && d.schedule === undefined) {
     return { error: "`zone` goes with `schedule`" };
   }
-  if (
-    d.schedule !== undefined &&
-    (d.waitId !== undefined || d.stepId !== undefined)
-  ) {
+  const isSecondary = d.waitId !== undefined || d.stepId !== undefined;
+  if (isSecondary && (d.schedule !== undefined || d.end_schedule === true)) {
     return {
-      error: "`schedule` applies to the assignment's primary wait only",
+      error:
+        "`schedule` and `end_schedule` apply to the assignment's primary wait only",
     };
   }
   if (d.end_schedule && d.until === undefined) {
@@ -175,8 +174,9 @@ export function waitOf(
       error: "give `until` when ending a schedule (`end_schedule: true`)",
     };
   }
-  const effectiveSchedule: StoredWaitSchedule | undefined =
-    d.schedule !== undefined
+  const effectiveSchedule: StoredWaitSchedule | undefined = isSecondary
+    ? undefined
+    : d.schedule !== undefined
       ? {
           schedule: d.schedule,
           ...(d.zone !== undefined ? { zone: d.zone } : {}),

@@ -3,7 +3,7 @@
 Created: 2026-12-25
 Updated: 2026-12-25
 Branch: t3/daily-brief-thread-delivery
-PRs: pending
+PRs: https://github.com/eric-edouard/life/pull/5765
 Work-Outcome: Workers on owner-requested ongoing tasks can deliver silent/recurring updates directly in the owner's thread, attach to or drop Matters they opened, wait on timezone-aware recurring wall-time schedules, and wake when the owner's day starts.
 
 ## Objective

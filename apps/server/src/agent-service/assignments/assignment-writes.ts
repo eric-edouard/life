@@ -587,15 +587,19 @@ export async function setAssignmentWakeConditions(
   beforeCommit?: () => AssignmentRow,
   afterCommit?: (cur: AssignmentRow) => void
 ) {
+  const isCurrent = hasCurrentWait(agentService.db, s);
   const r = waitOf(
     input,
     at.getTime(),
-    readWaitSchedule(agentService.db, s.id)
+    isCurrent ? readWaitSchedule(agentService.db, s.id) : undefined
   );
   if (!("wait" in r)) {
     return r;
   }
-  const asked = r.wait;
+  const scheduleAction =
+    !isCurrent && r.scheduleAction === "keep" ? "clear" : r.scheduleAction;
+  const resolved = { ...r, scheduleAction };
+  const asked = resolved.wait;
   const stranger = asked.results?.find(
     (from) => reportingWorkOf(agentService.db, from, s.id).length === 0
   );
@@ -623,7 +627,7 @@ export async function setAssignmentWakeConditions(
     return commitCanonicalMatterWatch({
       afterCommit,
       agentService,
-      asked: r,
+      asked: resolved,
       at,
       cur,
       merged,
@@ -632,7 +636,7 @@ export async function setAssignmentWakeConditions(
   const arrived = runAgentServiceTransaction(agentService.db, () => {
     const active = beforeCommit ? beforeCommit() : cur;
     writeWait(agentService.db, active.id, merged.wait, false);
-    applyScheduleAction(agentService.db, active.id, r.scheduleAction);
+    applyScheduleAction(agentService.db, active.id, resolved.scheduleAction);
     markTurnHeard(agentService.db, active, "waited");
     afterCommit?.(active);
     return awaitResults(agentService.db, active.id, asked.results ?? []);

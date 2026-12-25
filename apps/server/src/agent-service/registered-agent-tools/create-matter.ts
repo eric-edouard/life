@@ -6,7 +6,7 @@ import {
   agentOf,
   openAssignmentOfMatter,
 } from "../../agent-service-reads/agent-service-read";
-import { handedAsksOf } from "../../agent-service-reads/handed-work-reads";
+import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { shownEntryOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
@@ -30,7 +30,10 @@ import { setTurnCredentialSubject } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { setAssignmentAndTurnMatter } from "../store/agent-session-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
+import {
+  forwardedAskReceiptOf,
+  readForwardedOwnerAsk,
+} from "../store/forwarded-ask-reads";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 // `create_matter` on the agent tool server (#2443): replaces `promote` and one-off projects with strictly less power.
@@ -267,11 +270,12 @@ export function dropOwnMatter(
       `${canonical} is protected (${m.followedFor}); only the owner can drop it.`
     );
   }
+  const receipt = forwardedAskReceiptOf(agentService.db, m.primary.ref);
+  const subjectEvent = currentSubjectOf(agentService.db, s.id)?.event ?? 0;
   const owns =
-    s.matter_id === canonical ||
-    handedAsksOf(agentService.db, s.id).some(
-      (r) => r.record.ask === m.primary.ref
-    );
+    receipt !== null &&
+    receipt.assignment_id === s.id &&
+    receipt.rowid > subjectEvent;
   if (!owns) {
     throw notDone(`${canonical} was not opened by this assignment.`);
   }
