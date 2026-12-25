@@ -188,7 +188,7 @@ struct AskField: View {
             }
             if !attachments.isEmpty, isAttaching {
                 AttachmentTray(attachments: $attachments)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+                    .transition(.opacity)
             }
             AskComposer(
                 prompt: prompt, spokenPrompt: spokenPrompt,
@@ -226,7 +226,6 @@ struct AskField: View {
         .motion(Motion.keyboard, value: draftEdit != nil)
         .motion(Motion.keyboard, value: messageTarget)
         .motion(Motion.keyboard, value: givenBack.wrappedValue.count)
-        .motion(Motion.keyboard, value: attachments.map(\.id))
         .motion(Motion.keyboard, value: pendantNotice?.id)
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
@@ -379,7 +378,9 @@ struct AskField: View {
         guard pairing == cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return false
         }
-        attachments.append(contentsOf: picked)
+        Motion.animate(Motion.keyboard) {
+            attachments.append(contentsOf: picked)
+        }
         let isChat = if case .chat = startOwner { true } else { false }
         picked.forEach { life.upload($0, for: target, isChat: isChat, chat: chat) }
         return true

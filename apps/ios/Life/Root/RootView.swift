@@ -288,7 +288,6 @@ struct RootView: View {
             guard scenePhase == .active else { return }
             life.beginSession()
             life.enterSurface(activeSurface)
-            dismissKeyboard()
             sync.becameActive()
             if life.isPaired { await messaging.readListFirst(on: door.selectedTab) }
             await life.refreshOnForeground()
