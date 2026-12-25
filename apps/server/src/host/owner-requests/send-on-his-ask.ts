@@ -12,6 +12,7 @@ import {
   requestInstructionsOf,
   withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
+import { hasOptionMarkWhere } from "../../memory/owner-requests/request-submission";
 import {
   PARTLY_UNCONFIRMED,
   TURNED_AWAY,
@@ -61,12 +62,7 @@ export function sendNowProblemOf(
   if (
     outgoing.length !== 1 ||
     only === undefined ||
-    only.adds ||
-    only.ends ||
-    only.looks ||
-    only.runsAdmin ||
-    only.signsIn ||
-    only.verifiesOwner
+    hasOptionMarkWhere([only], (rule) => !rule.allowsAutoSend)
   ) {
     return {
       why: "only a card whose one outgoing option just sends its draft is sent at once.",

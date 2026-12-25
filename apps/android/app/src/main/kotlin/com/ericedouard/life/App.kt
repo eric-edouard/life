@@ -865,14 +865,14 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     /** A pairing link he scanned: offered on its page, opened again if he left it meanwhile. False: it is no link of Life's. */
-    fun offerPairing(link: String): Boolean = offer(link, pages::open)
+    fun offerPairing(link: String, autoStartIfFirst: Boolean = false): Boolean = offer(link, pages::open, autoStartIfFirst)
 
-    private fun offer(link: String, open: (Page) -> Unit): Boolean {
+    private fun offer(link: String, open: (Page) -> Unit, autoStartIfFirst: Boolean = false): Boolean {
         if (pairing.isUnderWay) {
             toasts.say("Still pairing. Open that link again once it’s done.")
             return true
         }
-        val isOffered = pairing.offer(link)
+        val isOffered = pairing.offer(link, autoStartIfFirst)
         // The pairing page would be behind setup: said where he is.
         if (!isOffered && isInSetup(store.pairing.status.value)) toasts.say(pairing.problem.orEmpty()) else open(PairPage)
         return isOffered

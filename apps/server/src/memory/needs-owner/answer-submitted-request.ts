@@ -35,6 +35,7 @@ import {
   STALE_WORDS,
 } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
+import { hasOptionMarkWhere } from "../owner-requests/request-submission";
 import type { HeldNow } from "../owner-requests/send-outcome";
 import { isNothingSentOf } from "../owner-requests/send-outcome";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
@@ -133,7 +134,10 @@ const pickProblemOf = (
     if (!isOwnerVerified) {
       return "Confirm on your phone.";
     }
-    if (note !== undefined) {
+    if (
+      note !== undefined &&
+      hasOptionMarkWhere(picked, (rule) => rule.forbidsNote)
+    ) {
       return "a Face ID confirmation takes no words.";
     }
   }
@@ -535,7 +539,7 @@ export async function answerSubmittedRequest(
     // Only a Face ID check is answered while held: his phone's Ask Life confirms it inline before it is ever shown.
     if (
       card.state === "held" &&
-      !card.options.some((o) => o.verifiesOwner === true)
+      !hasOptionMarkWhere(card.options, (rule) => rule.allowsHeldAnswer)
     ) {
       throw noLongerOpen(`${id} is held.`);
     }

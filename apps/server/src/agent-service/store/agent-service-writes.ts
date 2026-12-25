@@ -48,7 +48,7 @@ import type {
   QuietLine,
 } from "../../records/registered-agent";
 import type { LatestMessages } from "../../wire/latest-messages-wire";
-import type { Runtime } from "../runtimes/contract";
+import type { Runtime } from "../contracts/contract";
 
 // The agent service's writes to its store (schema: `agent-service-reads/agent-service-schema.ts`), and its one opener: only the store writes it.
 // The connection `openAgentServiceStore` hands out is query-only (`pragma query_only`): a write anywhere but inside `writing` throws

@@ -295,14 +295,7 @@ fun chatDraftBarState(
             DraftDelivery.NotSent, is DraftDelivery.Handed, is DraftDelivery.PartlySent -> DraftBarState.Sending
         }
     }
-    val ref = draft.requestForOwner
-    val changeStopped = sends.isChangeStopped(ref, draft.cardVersion)
-    val isRedrafting = !changeStopped && (
-        (!draft.isHandEdited && draft.isRedrafting) ||
-            draft.revision?.state == RequestForOwner.Revision.State.REDOING ||
-            ref in sends.redrafting ||
-            sends.revising.containsKey(ref)
-        )
+    val isRedrafting = sends.draftActivity(draft).isRedrafting
     return DraftBarState.of(
         action = action,
         tapped = tappedOption,

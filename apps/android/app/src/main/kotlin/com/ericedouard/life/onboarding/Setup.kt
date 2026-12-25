@@ -100,6 +100,10 @@ class Setup(
     var hasPlayedDay by mutableStateOf(false)
     var hasStartedDay by mutableStateOf(false)
 
+    /** True when the owner asked from Settings to answer the setup interview under earlier thread words (B39). */
+    var isInterviewAsked by mutableStateOf(false)
+        private set
+
     private fun resetDayUi() {
         dayStage = DayStage.Intro
         dayVisited.clear()
@@ -153,6 +157,7 @@ class Setup(
     /** Clears pairing-bound walk cursor & in-memory session state on unpair/re-pair. */
     fun resetWalk() {
         isPutOff = false
+        isInterviewAsked = false
         resetDayUi()
         walkCursor = SetupWalkCursor()
     }
@@ -170,9 +175,9 @@ class Setup(
         if (!record.isBegun) record = record.copy(isBegun = true)
     }
 
-    /** His tap on "Set up your phone": what is left, asked again. Already open, a pairing link stands before it: it goes on after. */
+    /** His tap on "Set up your phone": clears `isPutOff` if deferred, or opens what is left. */
     fun reopen() {
-        if (record.isOpen) return
+        if (isShowing) return
         isPutOff = false
         resetDayUi()
         walkCursor = SetupWalkCursor()
@@ -226,8 +231,15 @@ class Setup(
         asked = asked.filter { it.id !in record.dismissed || SetupStage.Asking(it) in stages }
     }
 
+    /** Re-opens the setup interview under earlier thread words when asked from Settings (B39). */
+    fun askInterview() {
+        isInterviewAsked = true
+        record = record.copy(isInterviewDone = false)
+    }
+
     /** The setup interview answered, or left: his first words in the thread end it, shown or not. */
     fun finishInterview() {
+        isInterviewAsked = false
         record = record.copy(isInterviewDone = true)
     }
 }

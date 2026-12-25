@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { AGENT_ACTS_ENV } from "../../../core/agent-acts";
+import { READS_SERVER } from "../../contracts/contract";
 import {
   createT3ToolHooksHarness,
   T3_HOOK_CALL as HOOK_CALL,
@@ -23,9 +24,8 @@ import {
   type T3HooksProvider as Provider,
   type T3HooksScenarios as Scenarios,
 } from "../../test-support/t3-tool-hooks-harness";
-import { READS_SERVER } from "../contract";
-import { MAIN_THREAD, READS_THREAD, SEND_FACTS_ENV } from "../send-guard";
 import { guardToolHooksOf } from "../send-guard-env";
+import { MAIN_THREAD, READS_THREAD, SEND_FACTS_ENV } from "../tool-guard";
 import { OUTSIDE_NOTICE } from "../tool-results";
 
 const {

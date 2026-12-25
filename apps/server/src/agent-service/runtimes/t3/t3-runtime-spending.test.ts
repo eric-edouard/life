@@ -4,6 +4,8 @@ import { PREFERENCE_DEFAULTS } from "../../../core/preferences";
 import { listUsdOf } from "../../../core/prices";
 import { readSettings, SETTINGS, writeSettings } from "../../../core/settings";
 import { dayNow } from "../../../memory/time/zone-store";
+import type { RunEnd } from "../../contracts/contract";
+import { SessionLive } from "../../contracts/contract";
 import {
   expectOneT3Dispatch as expectOneDispatch,
   fakeT3Runtime as fakeT3,
@@ -12,8 +14,6 @@ import {
   t3TestAgent as agent,
   t3TestAgentOn as on,
 } from "../../test-support/t3-runtime-harness";
-import type { RunEnd } from "../contract";
-import { SessionLive } from "../contract";
 import { runningUsdOf } from "../spending-in-turn";
 import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "./t3-runtime";
 import type { T3Run } from "./t3-wire";

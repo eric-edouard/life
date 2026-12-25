@@ -133,8 +133,10 @@ private fun Home(app: App) {
                 val line = when (area) {
                     SettingsArea.Pendant -> pendant.words
                     SettingsArea.Computer -> app.computerState.line(app.isLifeReached)
+                    SettingsArea.Automation -> automationHomeLine(view?.automation?.title, app.store.agents.work)
                     SettingsArea.AiUsage -> view?.let { AccountShare.line(app.shares(it)) ?: it.homeLine(area, model::shown) }
                     SettingsArea.Privacy -> view?.let { it.privacySummary(app.store.agents.view, isPushed, model::shown) ?: it.homeLine(area, model::shown) }
+                    SettingsArea.Security -> view?.let { "Logins and connected apps" }
                     else -> view?.homeLine(area, model::shown)
                 }
                 val isMarked = marked == area
@@ -172,6 +174,7 @@ internal suspend fun readHome(model: SettingsModel, updates: HostUpdates, agents
     model.refreshIntegrations()
     updates.refresh()
     agents?.refresh()
+    agents?.refreshWork()
 }
 
 /**

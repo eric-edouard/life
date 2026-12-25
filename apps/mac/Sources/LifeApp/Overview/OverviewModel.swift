@@ -2,6 +2,8 @@ import AppKit
 import Foundation
 import LifeAppCore
 import LifeAppWire
+import LifeSettingsCore
+import LifeSettingsUI
 import LifeWire
 import Observation
 import SwiftUI
@@ -49,9 +51,45 @@ final class OverviewImports {
     fileprivate(set) var open: String?
 }
 
+/// Bridges `OverviewHost`'s local settings endpoints into `LifeSettingsUI.SettingsTransport`.
+struct MacSettingsTransport: SettingsTransport {
+    private let read: @MainActor @Sendable () async -> Result<SettingsView, HelperReadFailure>
+    private let write: @MainActor @Sendable ([SettingChangeRequest.Change], Bool) async -> String?
+
+    init(
+        read: @escaping @MainActor @Sendable () async -> Result<SettingsView, HelperReadFailure>,
+        write: @escaping @MainActor @Sendable ([SettingChangeRequest.Change], Bool) async -> String?
+    ) {
+        self.read = read
+        self.write = write
+    }
+
+    func readSettings() async -> Result<SettingsView, SettingsReadError> {
+        switch await read() {
+        case .success(let view):
+            return .success(view)
+        case .failure(.unreachable):
+            return .failure(.unreachable(HelperReadFailure.unreachable.reason))
+        case .failure(let failure):
+            return .failure(.failed(failure.reason))
+        }
+    }
+
+    func changeSettings(_ changes: [SettingChangeRequest.Change], confirmed: Bool) async -> String? {
+        await write(changes, confirmed)
+    }
+}
+
 /// The overview's state: what the host last answered, what moves, what he opened, and what each button started.
 @MainActor @Observable
 final class OverviewModel {
+    /// Which top-level surface the window is showing.
+    enum Mode: Equatable {
+        case overview
+        case activity
+        case settings
+    }
+
     /// What a choice asks before it is pressed.
     struct Asking {
         let node: OverviewState.Node
@@ -67,6 +105,7 @@ final class OverviewModel {
 
     let supervisor: Supervisor
     let imports: OverviewImports
+    let settingsStore: SettingsStore
     private let host: OverviewHost
     /// Setup's own way to add a source, sign in to Google and restart the bridges; no page of it is shown.
     private let setup: Setup
@@ -92,7 +131,25 @@ final class OverviewModel {
             if let oldValue { imports.ends[oldValue] = nil }
         }
     }
-    var showsActivity = false
+    var mode: Mode = .overview {
+        didSet {
+            guard mode != oldValue else { return }
+            if mode != .overview { closePanel() }
+            if mode == .settings {
+                Task { await settingsStore.load() }
+            }
+        }
+    }
+
+    var showsActivity: Bool {
+        get { mode == .activity }
+        set { mode = newValue ? .activity : (mode == .activity ? .overview : mode) }
+    }
+
+    var showsSettings: Bool {
+        get { mode == .settings }
+        set { mode = newValue ? .settings : (mode == .settings ? .overview : mode) }
+    }
     /// Setup's last page, until he opens the map from it.
     private(set) var end: OverviewNotice?
 
@@ -115,6 +172,9 @@ final class OverviewModel {
     ) {
         self.supervisor = supervisor
         self.imports = imports
+        self.settingsStore = SettingsStore(
+            transport: MacSettingsTransport(read: host.settings, write: host.changeSettings)
+        )
         // A window closed on this panel leaves it open.
         imports.open = nil
         self.host = host

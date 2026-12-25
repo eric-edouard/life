@@ -1,6 +1,6 @@
 import { MIN, realTime } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
-import { usesLocalSpeech } from "../../core/settings";
+import { usesLocalSpeech } from "../../core/settings-schema";
 import { readVoiceSecrets } from "../../voice-server/voice-server-call";
 import { hostPlatformFor } from "../platform/host-platform";
 import type { SpeechServiceRecord } from "../platform/speech-install";

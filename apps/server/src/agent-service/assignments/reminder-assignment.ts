@@ -28,6 +28,7 @@ import {
 import { clock, iso, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { notDone } from "../../core/refused";
+import { WAIT_TO } from "../contracts/wake-rule";
 import { NO_AGENT_CHOICE } from "../runtimes/runtime-for";
 import {
   closeOpenAssignment,
@@ -49,7 +50,6 @@ import {
   reminderWaitOf,
 } from "../store/reminder-writes";
 import { insertReminderUncheckedEntry } from "../store/thread-writes";
-import { WAIT_TO } from "../wakes/wake-rule";
 import { standingAgentOf } from "./role-agents";
 
 // A judged reminder's wait (docs/glossary.md, "judged reminder"): one assignment of the reserved `reminders` agent, opened,

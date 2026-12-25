@@ -14,14 +14,14 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 /** `offer` takes a link scanned, and shows this page again with it: the scanner is another app's screen, and he may come
  * back to the thread. False: it is no link of Life's. `close` leaves for the thread, once paired. */
 @Composable
-fun PairingRoute(store: PairingStore, model: PairingModel, offer: (String) -> Boolean, close: () -> Unit) {
+fun PairingRoute(store: PairingStore, model: PairingModel, offer: (String, Boolean) -> Boolean, close: () -> Unit) {
     val status by store.status.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     PairingSheet(status, model, scan = { activity?.let { scan(it, model, offer) } }, paired = { model.dismiss(); close() })
 }
 
-/** Google's scanner, open again after a code that is not Life's. */
-private fun scan(activity: Activity, model: PairingModel, offer: (String) -> Boolean) {
+/** Google's scanner, open again after a code that is not Life's. In-app scan auto-connects on first pairing (B227). */
+private fun scan(activity: Activity, model: PairingModel, offer: (String, Boolean) -> Boolean) {
     if (isPlayServicesOff(activity)) {
         model.problem = NO_SCANNER
         return
@@ -29,7 +29,7 @@ private fun scan(activity: Activity, model: PairingModel, offer: (String) -> Boo
     val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
     GmsBarcodeScanning.getClient(activity, options).startScan()
         .addOnSuccessListener { code ->
-            if (offer(code.rawValue.orEmpty())) return@addOnSuccessListener
+            if (offer(code.rawValue.orEmpty(), true)) return@addOnSuccessListener
             model.problem = "That isn’t a Life pairing code"
             Toast.makeText(activity, model.problem, Toast.LENGTH_SHORT).show()
             scan(activity, model, offer)

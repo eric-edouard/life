@@ -19,6 +19,7 @@ import {
 } from "../../memory/identity/read-truth";
 import { dayNow } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
+import { PROVIDERS } from "../../models/llm";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
@@ -578,11 +579,9 @@ async function changePartsOf(
           next.agentService = {
             ...next.agentService,
             setupProvider:
-              setupChoice === "openrouter"
-                ? "none"
-                : setupChoice === "codex"
-                  ? "codex"
-                  : "claudeAgent",
+              setupChoice === "both"
+                ? (PROVIDERS.claude.setupInstanceId ?? "none")
+                : (PROVIDERS[setupChoice].setupInstanceId ?? "none"),
           };
         }
         // A part gone from `next` is removed (null), not kept from `now`.

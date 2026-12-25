@@ -23,8 +23,8 @@ import {
 } from "../../memory/matters/matter-scope";
 import { briefText } from "../../models/prompt-parts";
 import { titleOfMatter } from "../../records/matter-event";
-import type { Agent as SessionAgent } from "../runtimes/contract";
-import { PrePromptCancelled } from "../runtimes/contract";
+import type { Agent as SessionAgent } from "../contracts/contract";
+import { PrePromptCancelled } from "../contracts/contract";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
   activeTurnCredentialOf,

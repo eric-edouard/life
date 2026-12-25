@@ -103,7 +103,9 @@ fun ThreadRoute(app: App) {
         },
         field = field,
     ) { padding ->
-        if (isInterviewing) return@PageFrame ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) }
+        val isThreadEmpty = app.thread.timeline.lines.isEmpty()
+        if (isInterviewing && isThreadEmpty) return@PageFrame ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) }
+        val showInterviewBelow = isInterviewing && !isThreadEmpty
         val isOutOfReach = app.thread.outOfReachSince != null
         val threadPage = app.thread.page
         val pairingId = app.store.api()?.pairingId
@@ -148,11 +150,26 @@ fun ThreadRoute(app: App) {
                         }
                     }
                 }
-                ThreadScreen(
-                    app,
-                    if (shown == null) padding
-                    else PaddingValues(padding.calculateStartPadding(sides), 0.dp, padding.calculateEndPadding(sides), padding.calculateBottomPadding()),
+                val threadPadding = if (shown == null && !showInterviewBelow) padding
+                else PaddingValues(
+                    padding.calculateStartPadding(sides),
+                    if (shown == null) padding.calculateTopPadding() else 0.dp,
+                    padding.calculateEndPadding(sides),
+                    if (showInterviewBelow) 0.dp else padding.calculateBottomPadding(),
                 )
+                if (showInterviewBelow) {
+                    Box(Modifier.weight(1f)) { ThreadScreen(app, threadPadding) }
+                    Column(
+                        Modifier.fillMaxWidth().padding(
+                            start = LocalDesign.current[DesignBasic.Gutter].dp,
+                            end = LocalDesign.current[DesignBasic.Gutter].dp,
+                            top = 12.dp,
+                            bottom = padding.calculateBottomPadding() + 12.dp,
+                        ),
+                    ) { Interview(later = app.setup::finishInterview) }
+                } else {
+                    ThreadScreen(app, threadPadding)
+                }
             }
             if (showModelPill) {
                 MainSessionDetails(

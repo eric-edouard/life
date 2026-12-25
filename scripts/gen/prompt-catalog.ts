@@ -101,7 +101,7 @@ export const CATALOG: Record<string, Entry> = {
   "ask-pages": {
     frame: "brief",
     input:
-      "One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
+      "One page for each heading: `draft`, `options`, `payment`, `plan`, `visual`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
     subgroup: "Cards",
     when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`).',
   },
@@ -435,7 +435,7 @@ export const CATALOG: Record<string, Entry> = {
   "send-guard-t3-refusal": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`).",
+    when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/tool-guard.ts`).",
   },
   "reminder-judge": {
     frame: "brief",

@@ -1,7 +1,7 @@
 import "../../test-data/only-in-tests";
 import { expect } from "bun:test";
 
-import type { Agent } from "../runtimes/contract";
+import type { Agent } from "../contracts/contract";
 import type { T3Client, T3Instructions } from "../runtimes/t3/t3-client";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import type { T3RuntimeDeps } from "../runtimes/t3/t3-runtime";
