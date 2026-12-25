@@ -124,34 +124,37 @@ class ConversationPlaybackController(
         failed = false
         fetchJob?.cancel()
         fetchJob = scope.launch {
-            val file = clips.file(span.jobId)
-            if (mine != generation) return@launch
-            isFetching = false
-            // Never steal playback if the user switched to something else or re-paired while loading.
-            if (pairingId() != expectedPairing) return@launch
-            if (playback.playingID != null && playback.playingID != holder) return@launch
-            if (file == null) {
-                failed = true
-                return@launch
+            try {
+                val file = clips.file(span.jobId)
+                if (mine != generation) return@launch
+                // Never steal playback if the user switched to something else or re-paired while loading.
+                if (pairingId() != expectedPairing) return@launch
+                if (playback.playingID != null && playback.playingID != holder) return@launch
+                if (file == null) {
+                    failed = true
+                    return@launch
+                }
+                val length = maxOf(0.0, span.end - span.start)
+                val played = playback.playFile(
+                    id = playbackID,
+                    file = file,
+                    startSeconds = span.start,
+                    lengthSeconds = length,
+                    applyPreferredSpeed = true,
+                    onEnd = {
+                        if (mine == generation && pairingId() == expectedPairing && index + 1 in spans.indices) {
+                            playFrom(index + 1)
+                        }
+                    },
+                )
+                if (mine != generation || pairingId() != expectedPairing) {
+                    if (played) playback.stopIf(playbackID)
+                    return@launch
+                }
+                if (!played) failed = true
+            } finally {
+                if (mine == generation) isFetching = false
             }
-            val length = maxOf(0.0, span.end - span.start)
-            val played = playback.playFile(
-                id = playbackID,
-                file = file,
-                startSeconds = span.start,
-                lengthSeconds = length,
-                applyPreferredSpeed = true,
-                onEnd = {
-                    if (mine == generation && pairingId() == expectedPairing && index + 1 in spans.indices) {
-                        playFrom(index + 1)
-                    }
-                },
-            )
-            if (mine != generation || pairingId() != expectedPairing) {
-                if (played) playback.stopIf(playbackID)
-                return@launch
-            }
-            if (!played) failed = true
         }
     }
 

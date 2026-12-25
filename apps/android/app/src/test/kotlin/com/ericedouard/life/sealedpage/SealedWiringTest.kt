@@ -69,7 +69,7 @@ class SealedWiringTest {
 
         // Malformed visual decodes lossily as null without failing the Matter decode.
         val badVisual = LifeAPI.json.decodeFromString<Matter>(
-            openJson.replace(Regex(""""visual": \{[\s\S]*\}"""), """"visual": 123"""),
+            openJson.replace(Regex(""""visual": \{[\s\S]*?\}"""), """"visual": 123"""),
         )
         assertNull(badVisual.visual)
         assertNull(badVisual.activeVisual)

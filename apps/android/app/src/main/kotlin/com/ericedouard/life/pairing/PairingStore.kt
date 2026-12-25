@@ -9,6 +9,7 @@ import com.ericedouard.life.addressWords
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.connection.ReachStore
+import com.ericedouard.life.connection.WebAddressProver
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.health.HealthCursorStore
@@ -157,7 +158,7 @@ class PairingStore(
             AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
             NotificationWordingStore.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
             ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
-            ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX, HealthCursorStore.PREFIX,
+            ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX, HealthCursorStore.PREFIX, WebAddressProver.PREFIX,
         )
     }
 }

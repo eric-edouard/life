@@ -48,7 +48,7 @@ import java.util.UUID
  * - Enforces public `https:` + step-site boundary in `shouldOverrideUrlLoading`, main-frame `shouldInterceptRequest`,
  *   and `onPageStarted`; off-site navigation ends the flow with a clear sentence.
  * - Captures cookies via the profile's `CookieManager.getCookie`, request headers natively, and `localStorage` +
- *   `extractJs` every 500 ms via `evaluateJavascript` — zero `addJavascriptInterface` bridge.
+ *   `extractJs` every 500 ms via `evaluateJavascript` — zero JS bridge.
  * - Sets `FLAG_SECURE`, disables Safe Browsing and multiple windows, and silences console logs.
  */
 @SuppressLint("SetJavaScriptEnabled")

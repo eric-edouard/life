@@ -169,7 +169,7 @@ class ComputerScreenTest {
         assertNull(startCoded(ByteBuffer.allocate(6).putInt(10).put(1).put(2).array()))
     }
 
-    @Test fun computerScreenViewAcksRequestsKeyframeSwitchesDisplayRetriesAndCloses() = runBlocking {
+    @Test fun computerScreenViewAcksRequestsKeyframeSwitchesDisplayRetriesAndCloses() = runBlocking<Unit> {
         val stream = Channel<Heard>(Channel.UNLIMITED)
         val batches = mutableListOf<Batch>()
         val failures = ArrayDeque<LifeError?>()
