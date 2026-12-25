@@ -363,16 +363,17 @@ const endFollowUp = (
   owePushIfAway(db, entry, "thread.failed");
 };
 
-/** Owes his phone a notification of entry `entry`'s outcome when no phone hears that ask now: he left, so he is told. A spoken ask has its own (`askSpoken`). */
+/** Owes his phone a notification of entry `pushEntry` (defaulting to `entry`) when no phone hears ask `entry` now: he left, so he is told. A spoken ask has its own (`askSpoken`). */
 export const owePushIfAway = (
   db: AgentService["db"],
   entry: number,
-  kind: UnsentThreadPush["kind"]
+  kind: UnsentThreadPush["kind"],
+  pushEntry = entry
 ): void => {
   const asks = asksOf.get(db)?.values() ?? [];
   for (const ask of asks) {
     if (ask.entry === entry && ask.hearers.size === 0) {
-      oweThreadPush(db, kind, entry, clock());
+      oweThreadPush(db, kind, pushEntry, clock());
     }
   }
 };

@@ -19,7 +19,7 @@ import {
   changeReminder,
   ReminderChange,
 } from "../main-session/change-reminder";
-import { answerFollowUp } from "../main-session/follow-up-answers";
+import { answerFollowUp, deliverPart } from "../main-session/follow-up-answers";
 import {
   askAgent,
   assignmentRecordOf,
@@ -94,6 +94,16 @@ export function mainSessionToolsOf(
       run: ({ entry, text }, _, turn) =>
         answerFollowUp(agentService, turn?.id, entry, text),
       says: "Answer a message that came during the work (`entry`, given with it) and go on working. `text`, the complete answer, reaches the phone at once under that question. Once per message. Text between tool calls is never its answer.",
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["main"],
+      input: z.object({
+        text: z.string().trim().min(1).max(20_000),
+      }),
+      name: "deliver_part",
+      run: ({ text }, _, turn) => deliverPart(agentService, turn?.id, text),
+      says: 'Send a finished part of the current ask to the thread now while you keep working on the rest (e.g. "do A, send me that first, then do B"). `text` appears at once under the ask and stays there; your final reply still answers the rest without repeating it.',
     }),
     registeredAgentTool({
       access: "write",

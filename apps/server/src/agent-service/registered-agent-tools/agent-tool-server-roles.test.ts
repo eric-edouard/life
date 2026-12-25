@@ -283,6 +283,7 @@ const ROLE_TOOL_SERVERS: Record<
       "create_matter",
       "create_web_page_draft",
       "delete_from_memory",
+      "deliver_part",
       "forward_owner_ask_to_agent",
       "keep_picture",
       "list_peers",
@@ -302,8 +303,9 @@ const ROLE_TOOL_SERVERS: Record<
     // Each tool as its short line, its tool page beside the agent tool server (`readsServerOf`); +150 for
     // `request_owner_face_id` (#4269, Face ID checks on his ask); +150 for
     // `publish_web_page` and `take_down_web_page`; +170 for `change_reminder` (23 Dec 2026);
-    // +190 for `ask_peer_life` and `list_peers` (25 Dec 2026).
-    total: 8960,
+    // +190 for `ask_peer_life` and `list_peers` (25 Dec 2026);
+    // +280 for `deliver_part` (#5141, 25 Dec 2026).
+    total: 9380,
   },
   worker: {
     longest: 850,
