@@ -11,6 +11,7 @@ import com.ericedouard.life.answers.LifeActions
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SendTap
+import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.card
 import com.ericedouard.life.answers.clock24
 import com.ericedouard.life.answers.failed
