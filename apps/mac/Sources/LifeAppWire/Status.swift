@@ -107,8 +107,13 @@ public struct Status: Decodable, Sendable {
     /// Decodes a `400 { "error": "..." }` body from `POST /status/settings`, falling back to a plain failure message.
     public static func decodeSettingsError(from data: Data) -> String {
         struct ErrorBody: Decodable { let error: String? }
-        guard let body = try? HelperRead.decode(ErrorBody.self, from: data),
-            let message = body.error?.trimmingCharacters(in: .whitespacesAndNewlines),
+        let body: ErrorBody
+        do {
+            body = try HelperRead.decode(ErrorBody.self, from: data)
+        } catch {
+            return settingsSaveFallbackError
+        }
+        guard let message = body.error?.trimmingCharacters(in: .whitespacesAndNewlines),
             !message.isEmpty
         else {
             return settingsSaveFallbackError

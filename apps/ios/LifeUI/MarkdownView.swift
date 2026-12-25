@@ -10,6 +10,7 @@ public struct MarkdownView: View {
     @Environment(\.draftDestinations) private var draftDestinations
     @State private var renderedRuns: [RenderedRun] = []
     @State private var renderedSource: String?
+    @State private var liveRenderedChunks: [LiveChunk] = []
     @State private var latestLiveText = ""
     @State private var throttledLiveText = ""
     @State private var lastLiveFlush: ContinuousClock.Instant?
@@ -134,22 +135,13 @@ public struct MarkdownView: View {
         }
     }
 
-    private func cachedRuns(for source: String, parseOnMiss: Bool = false) -> (
-        blocks: [ContextBlock], runs: [RenderedRun]
-    )? {
+    private func cachedRuns(for source: String) -> (blocks: [ContextBlock], runs: [RenderedRun])? {
         let key = source as NSString
         let style = RunStyle(
             catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone,
             draftDestinations: draftDestinations)
-        let blocks: [ContextBlock]
-        if let cachedBlocks = Self.blockCache.object(forKey: key) {
-            blocks = cachedBlocks.blocks
-        } else if parseOnMiss {
-            blocks = ContextMarkdown.blocks(source)
-            Self.blockCache.setObject(CachedBlocks(blocks), forKey: key)
-        } else {
-            return nil
-        }
+        guard let cachedBlocks = Self.blockCache.object(forKey: key) else { return nil }
+        let blocks = cachedBlocks.blocks
         if let cached = Self.runsCache.object(forKey: key), cached.style == style {
             return (blocks, cached.runs)
         }
@@ -191,21 +183,28 @@ public struct MarkdownView: View {
         let topGap: CGFloat
     }
 
-    private func liveChunks(for source: String) -> [LiveChunk] {
+    private func buildLiveChunks(for source: String) async -> [LiveChunk] {
         guard !source.isEmpty else { return [] }
         let (settled, active) = ContextMarkdown.splitStreamingBlocks(source)
         var chunks: [LiveChunk] = []
         var previousBlock: ContextBlock?
 
         for (index, chunk) in settled.enumerated() {
-            guard let resolved = cachedRuns(for: chunk, parseOnMiss: true), !resolved.blocks.isEmpty else { continue }
+            let key = chunk as NSString
+            if Self.blockCache.object(forKey: key) == nil {
+                let parsed = await Self.parse(chunk)
+                guard !Task.isCancelled else { return [] }
+                Self.blockCache.setObject(CachedBlocks(parsed), forKey: key)
+            }
+            guard let resolved = cachedRuns(for: chunk), !resolved.blocks.isEmpty else { continue }
             let topGap = previousBlock.map { gapBetween($0, and: resolved.blocks[0]) } ?? 0
             chunks.append(LiveChunk(id: "settled-\(index)", runs: resolved.runs, topGap: topGap))
             previousBlock = resolved.blocks.last
         }
 
         if !active.isEmpty {
-            let activeBlocks = ContextMarkdown.streamingBlocks(active)
+            let activeBlocks = await Self.parseStreaming(active)
+            guard !Task.isCancelled else { return [] }
             if !activeBlocks.isEmpty {
                 let topGap = previousBlock.map { gapBetween($0, and: activeBlocks[0]) } ?? 0
                 chunks.append(LiveChunk(id: "active-tail", runs: runs(activeBlocks), topGap: topGap))
@@ -242,11 +241,17 @@ public struct MarkdownView: View {
         // Cache hits resolve synchronously so recycled LazyVStack rows keep their final height on frame 1;
         // cache misses keep the previous visible runs while parsing off the main actor.
         let currentRuns = cachedRuns ?? renderedRuns
-        let showsLiveChunks = isLive || (currentRuns.isEmpty && !throttledLiveText.isEmpty)
+        let liveSource = throttledLiveText.isEmpty ? text : throttledLiveText
+        let showsLiveChunks = isLive || (currentRuns.isEmpty && !liveRenderedChunks.isEmpty)
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if showsLiveChunks {
-                let source = isLive ? (throttledLiveText.isEmpty ? text : throttledLiveText) : throttledLiveText
-                ForEach(liveChunks(for: source), id: \.id) { chunk in
+                if liveRenderedChunks.isEmpty, !liveSource.isEmpty {
+                    Text(verbatim: liveSource)
+                        .font(bodyStep)
+                        .foregroundStyle(tone)
+                        .lineSpacing(lineSpacing)
+                }
+                ForEach(liveRenderedChunks, id: \.id) { chunk in
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                         runStack(chunk.runs)
                     }
@@ -279,6 +284,12 @@ public struct MarkdownView: View {
             pendingLiveFlush?.cancel()
             pendingLiveFlush = nil
         }
+        .task(id: isLive ? liveSource : nil) {
+            guard isLive else { return }
+            let chunks = await buildLiveChunks(for: liveSource)
+            guard !Task.isCancelled else { return }
+            liveRenderedChunks = chunks
+        }
         .task(id: isLive ? nil : text) {
             guard !isLive else { return }
             let source = text
@@ -305,12 +316,17 @@ public struct MarkdownView: View {
             }
             renderedRuns = built
             renderedSource = source
+            liveRenderedChunks = []
             throttledLiveText = ""
         }
     }
 
     @concurrent nonisolated private static func parse(_ text: String) async -> [ContextBlock] {
         ContextMarkdown.blocks(text)
+    }
+
+    @concurrent nonisolated private static func parseStreaming(_ text: String) async -> [ContextBlock] {
+        ContextMarkdown.streamingBlocks(text)
     }
 
     private func spacing(from previous: ContextBlock, to block: ContextBlock) -> CGFloat {
