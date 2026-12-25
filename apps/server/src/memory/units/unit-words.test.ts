@@ -241,6 +241,23 @@ test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another u
   expect(heard("phone", true)).toBe("(over the phone) Allo");
   expect(heard("live", false)).toBe("(nearby, not talking with him) Allo");
   expect(heard("live", true)).toBe("Allo");
+  // An automatically recognized voice keeps `heardAs` and `voiceMatch` (owner-confirmed suppresses both).
+  const recLine = voiceLines(
+    [named("Nok")],
+    jobs,
+    () => "person:nok",
+    new Map([["job-1 speaker_1", { kind: "live", withOwner: false }]])
+  )[0];
+  expect(recLine?.voiceMatch).toBe(true);
+  expect(recLine?.text).toBe("(nearby, not talking with him) Allo");
+  const ownerLine = voiceLines(
+    [{ ...named("Nok"), basis: "owner" as const }],
+    jobs,
+    () => "person:nok",
+    new Map([["job-1 speaker_1", { kind: "live", withOwner: false }]])
+  )[0];
+  expect(ownerLine?.voiceMatch).toBeUndefined();
+  expect(ownerLine?.text).toBe("Allo");
 });
 
 /** The `before` a cut chats answer names. */

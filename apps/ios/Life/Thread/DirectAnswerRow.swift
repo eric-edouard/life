@@ -1,0 +1,85 @@
+import LifeNavigation
+import LifeReadState
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// An answer Life gave someone's Life by itself, as one quiet line of the thread: it opens in place to what was asked and
+/// what Life said.
+struct DirectAnswerRow: View {
+    let answer: DirectAnswer
+    let at: Date
+    @Environment(LifeSettingsActions.self) private var actions: LifeSettingsActions?
+    @Environment(ReadStore<ConnectedLives>.self) private var lives: ReadStore<ConnectedLives>?
+    @Environment(PartyBook.self) private var parties: PartyBook?
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var isOpen = false
+
+    private static let closedAngle = 90.0
+    private static let openAngle = 180.0
+
+    var body: some View {
+        let life = lives?.value?.peers.first { $0.name == answer.name }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            Button {
+                Motion.animate { isOpen.toggle() }
+            } label: {
+                HStack(spacing: Metrics.Spacing.m) {
+                    LifeFace(
+                        name: answer.name, person: life?.personRef.flatMap { parties?.byRef[$0] },
+                        size: Metrics.Settings.lifeLineFace)
+                    Text("Answered \(answer.name)’s Life").font(.lineStrong).multilineTextAlignment(.leading)
+                    Glyph(.fold, size: 14)
+                        .rotationEffect(.degrees(isOpen ? Self.openAngle : Self.closedAngle))
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Palette.muted)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isOpen ? UICopy.expanded : UICopy.collapsed)
+            if isOpen {
+                opened(life)
+                    .padding(.leading, Metrics.Settings.lifeLineFace + Metrics.Spacing.m)
+                    .padding(.bottom, Metrics.Spacing.s)
+                    .appears(Motion.fade)
+            }
+        }
+        .task { if lives?.value == nil { await actions?.refreshConnectedLives() } }
+    }
+
+    private func opened(_ life: ConnectedLife?) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            if let asked = answer.asked {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text("“\(asked)”").font(.threadSecondary).foregroundStyle(Palette.muted)
+                    Text("\(answer.name)’s Life, \(SaidWords.time(at))").font(.threadCaption)
+                        .foregroundStyle(Palette.muted)
+                }
+            }
+            Text(answer.replied).font(.threadSecondary).foregroundStyle(Palette.fg)
+            if let life, let door {
+                QuietChip("Shared too much?") { door.openSettings(.privacy(.connectedLife(life.id)), zoom: .system) }
+            }
+        }
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+#if DEBUG
+    #Preview("Answered directly") {
+        PrivacyPreview {
+            if let answer = DirectAnswer(
+                words: nil,
+                answer:
+                    "Answered Maya\u{27}s Life directly.\n\nAsked: When do you land on Sunday?\n\nReplied: At 18:40, terminal 2."
+            ) {
+                DirectAnswerRow(answer: answer, at: .now).padding(Metrics.gutter)
+            }
+        }
+    }
+#endif

@@ -42,6 +42,8 @@ const activityPage = ActivityPage.parse(read("activity"));
 const activityText = ActivityText.parse(read("activity-text"));
 const previews = ImportPreview.array().parse(read("import-previews"));
 
+const nullable = <T>(value: T): T | null => value;
+
 const sampleSettings = () => ({
   sections: [
     { id: "general", title: "General" },
@@ -103,7 +105,7 @@ const sampleSettings = () => ({
       rules: ["disable"],
       section: "ai",
       unit: { isBefore: true, word: "$" },
-      value: 25,
+      value: nullable(25),
     },
     {
       caption: "Send diagnostic logs.",
@@ -246,7 +248,15 @@ const setup = serveSetup(
           const payload = z
             .object({
               changes: z.array(
-                z.object({ key: z.string(), value: z.unknown() })
+                z.object({
+                  key: z.string(),
+                  value: z.union([
+                    z.string(),
+                    z.number(),
+                    z.boolean(),
+                    z.null(),
+                  ]),
+                })
               ),
               confirmed: z.boolean().optional(),
             })
@@ -259,7 +269,7 @@ const setup = serveSetup(
               (s) => s.key === change.key
             );
             if (row) {
-              row.value = change.value === null ? row.default : change.value;
+              row.value = change.value ?? row.default;
               row.isChanged =
                 JSON.stringify(row.value) !== JSON.stringify(row.default);
             }
@@ -811,12 +821,12 @@ for (const name of STATES) {
         await page.keyboard.press("Escape");
         expect(
           await page.evaluate(() => [
-            document.querySelector(".panel")?.checkVisibility(),
+            document.querySelector(".panel")?.hasAttribute("hidden"),
             document.activeElement instanceof HTMLElement
               ? document.activeElement.dataset.node
               : null,
           ])
-        ).toEqual([false, node.id]);
+        ).toEqual([true, node.id]);
       }
       expect(errors).toEqual([]);
       await page.close();
@@ -1584,4 +1594,160 @@ inBrowser(
     await page.close();
   },
   25_000
+);
+
+inBrowser(
+  "Overview UX polish: typography parity, dark switch knob, in-place SVG flow, copy fallback, and Settings focus/Escape",
+  async () => {
+    const overview = stateOf("everything");
+    host.overview = overview;
+    const page = await drawn(await windowOf());
+
+    // 1. Typography parity: body uses system sans, display headings use DM Sans.
+    const fonts = await page.evaluate(() => {
+      const h1 = document.querySelector("h1");
+      return {
+        body: getComputedStyle(document.body).fontFamily,
+        h1: h1 ? getComputedStyle(h1).fontFamily : "",
+      };
+    });
+    expect(fonts.body).not.toContain("DM Sans");
+    expect(fonts.h1).toContain("DM Sans");
+
+    // 2. Dark-mode switch knob uses --fg (cream), not --paper (dark).
+    await page.emulateMedia({ colorScheme: "dark" });
+    await nodeIn(page, "computer").click();
+    await page.locator(".panel .switch").first().waitFor();
+    const switchColors = await page.evaluate(() => {
+      const sw = document.querySelector(".panel .switch");
+      const probe = document.createElement("span");
+      probe.style.color = "var(--fg)";
+      document.body.append(probe);
+      const fg = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        fg,
+        knob: sw ? getComputedStyle(sw, "::after").backgroundColor : "",
+      };
+    });
+    expect(switchColors.knob).toBe(switchColors.fg);
+
+    // Panel slide-out completes cleanly after Escape.
+    await page.keyboard.press("Escape");
+    await page.locator(".panel").waitFor({ state: "hidden" });
+
+    // 3. SVG .flow element is updated in place on hover/blur (not recreated).
+    const firstId = overview.sources[0]?.id ?? "";
+    const sameFlowNode = await page.evaluate((id) => {
+      const flowBefore = document.querySelector(
+        `[data-flow="${CSS.escape(id)}"]`
+      );
+      const btn = document.querySelector<HTMLElement>(
+        `[data-node="${CSS.escape(id)}"]`
+      );
+      btn?.dispatchEvent(new MouseEvent("mouseenter"));
+      const flowDuring = document.querySelector(
+        `[data-flow="${CSS.escape(id)}"]`
+      );
+      const litOpacity =
+        flowDuring instanceof SVGElement ? Number(flowDuring.style.opacity) : 0;
+      btn?.dispatchEvent(new MouseEvent("mouseleave"));
+      const flowAfter = document.querySelector(
+        `[data-flow="${CSS.escape(id)}"]`
+      );
+      return {
+        litOpacity,
+        sameAfter: flowBefore === flowAfter && flowBefore !== null,
+        sameDuring: flowBefore === flowDuring && flowBefore !== null,
+      };
+    }, firstId);
+    expect(sameFlowNode).toEqual({
+      litOpacity: 0.9,
+      sameAfter: true,
+      sameDuring: true,
+    });
+
+    // 4. Copy chip handles clipboard failure gracefully with "Couldn’t copy".
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: () => Promise.reject(new Error("denied")),
+        },
+      });
+    });
+    await page.getByRole("button", { name: "Activity" }).click();
+    const at = activityPage.lines.findIndex((line) => line.opens.length > 0);
+    const item = page.locator(".log > li").nth(at);
+    await item.locator(".entry").click();
+    const copyBtn = item.getByRole("button", { name: "Copy" });
+    await copyBtn.waitFor();
+    await copyBtn.click();
+    await item.getByRole("button", { name: "Couldn’t copy" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".home:not([hidden])").waitFor();
+
+    // 5. Settings preserves focus across redraws and uses smart two-step Escape.
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.locator(".settings h1", { hasText: "Settings" }).waitFor();
+
+    // Info toggle preserves focus across detail.replaceChildren.
+    const infoBtn = page
+      .locator('[data-setting="updates.auto"] .setting-info-toggle')
+      .first();
+    await infoBtn.focus();
+    await infoBtn.click();
+    expect(
+      await page.evaluate(() => {
+        const el = document.activeElement;
+        const card = el?.closest("[data-setting]");
+        return (
+          card instanceof HTMLElement &&
+          card.dataset.setting === "updates.auto" &&
+          el instanceof HTMLElement &&
+          el.dataset.focus === "info"
+        );
+      })
+    ).toBe(true);
+
+    // Switch toggle preserves focus across async busy -> enabled redraw.
+    const autoSwitch = page.getByRole("switch", { name: "Automatic updates" });
+    await autoSwitch.focus();
+    await autoSwitch.click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-setting="updates.auto"] [role="switch"]')
+          ?.getAttribute("aria-checked") === "false"
+    );
+    expect(
+      await page.evaluate(() => {
+        const el = document.activeElement;
+        const card = el?.closest("[data-setting]");
+        return (
+          card instanceof HTMLElement &&
+          card.dataset.setting === "updates.auto" &&
+          el instanceof HTMLElement &&
+          el.dataset.focus === "control"
+        );
+      })
+    ).toBe(true);
+
+    // First Escape clears active search and keeps Settings open; second Escape closes Settings.
+    const search = page.getByRole("searchbox", { name: "Search settings" });
+    await search.fill("diagnostic");
+    await page.getByText("Diagnostic logs", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    expect(await search.inputValue()).toBe("");
+    expect(await page.locator(".settings").isVisible()).toBe(true);
+    await page.keyboard.press("Escape");
+    await page.locator(".home:not([hidden])").waitFor();
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe(
+      "Settings"
+    );
+
+    expect(errors).toEqual([]);
+    await page.close();
+  },
+  30_000
 );

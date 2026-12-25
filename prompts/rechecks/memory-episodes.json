@@ -1,34 +1,41 @@
 {
-  "codeSha256": "82f555d7bf87934b3a85d6b0a5ef703ac620c902596754fe5a1893a427e754d9",
+  "codeSha256": "ca90575c69aca31d9114ff6b567ae9eb8a66815ff0b8ca39f5e8bc025fa00611",
   "engine": "claude",
-  "file": "memory-episodes.v12.md",
+  "file": "memory-episodes.v13.md",
   "mode": "live",
   "model": "haiku",
   "outcomes": [
     {
       "id": "episodes-ai-order-is-not-a-to-do",
       "inputSha256": "7ba7d0d6384a03398252c000b42cd9f53ead3ff4ba9e2fa3d88abe522ff0e567",
-      "outputSha256": "ee836a8207ae0bd495f3ea7b8bc2268ecdf9f0fa2acf4cc307461a57893ac15c",
+      "outputSha256": "e4da1e214138351986c9325e0d81995609597d823473ea0d022ef47df8edc1f2",
       "passed": true,
-      "systemSha256": "1f737723c61468558a6d31d90c3e5683a418096ef44eeae41ad5489632ab5a5e"
+      "systemSha256": "397d692de550decd5534111700c7468b64495ed6f8884bfa736829104593344c"
     },
     {
       "id": "episodes-keep-source-boundaries",
       "inputSha256": "516263d332fa7a7f0a88fcb93b930b70d25a90f50adf8f4007a0134df1e33daa",
-      "outputSha256": "c8695959a8abea46416c7268c0ff6ded662d6355dffcac72c3affb09a00eadf9",
+      "outputSha256": "7417b038efbdca3d4754cb51f5650f205f7c67ad9f2d511070ebf7c562c778df",
       "passed": true,
-      "systemSha256": "1f737723c61468558a6d31d90c3e5683a418096ef44eeae41ad5489632ab5a5e"
+      "systemSha256": "397d692de550decd5534111700c7468b64495ed6f8884bfa736829104593344c"
     },
     {
       "id": "episodes-refuse-invented-people",
       "inputSha256": "d49e66d36bbf9bfb5019a4419fa48efec1e854ed295fd168a74b0518594794b1",
-      "outputSha256": "02e02b5f36315757813470c45ea9d235fc4a7d3672c275ffb096791812471d10",
+      "outputSha256": "d2b1a3edb6eed46bb0ff7c8da6a6e248218ede4236ed4c687943ab5d5d2e50f2",
       "passed": true,
-      "systemSha256": "1f737723c61468558a6d31d90c3e5683a418096ef44eeae41ad5489632ab5a5e"
+      "systemSha256": "397d692de550decd5534111700c7468b64495ed6f8884bfa736829104593344c"
+    },
+    {
+      "id": "episodes-ignore-overheard-voice-match",
+      "inputSha256": "d05d6c7510e4dea60490c1aa3d9da63127bf4cb816ca113a2892030361157dd8",
+      "outputSha256": "19d5e4c213e08bc8e864b8ac4c2c1c6303955c62d94ac311cb42d8d3fcd77c40",
+      "passed": true,
+      "systemSha256": "397d692de550decd5534111700c7468b64495ed6f8884bfa736829104593344c"
     }
   ],
   "outputs": "prompts/rechecks/memory-episodes.calls.json",
-  "outputsSha256": "622c737a5d47e86faecae8abc407381174ce0a77fde47e4e40375540ec613847",
-  "promptSha256": "ebc8bb80967520a6ffafef13811292ece96e1b4b2255c01204a729a3cc256e13",
-  "realCalls": 3
+  "outputsSha256": "b92f41fbdc69dbb01dadb8af6dfbf8454d964b63d4fadc5fc7dd1d0924495856",
+  "promptSha256": "5dc94836265aca49188a4064db849309e27e5a363a405fdb1aedeac557b3a945",
+  "realCalls": 4
 }

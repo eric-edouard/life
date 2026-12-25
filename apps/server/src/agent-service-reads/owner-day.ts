@@ -58,7 +58,11 @@ export function readOwnerDayCursor(db: Database): OwnerDay | undefined {
 
 /** Reads the stored `owner-day` cursor from the on-disk agent service store, or undefined if none exists. */
 export function readOwnerDayFromStore(): OwnerDay | undefined {
-  return readAgentServiceStore((db) => readOwnerDayCursor(db), undefined);
+  const result = readAgentServiceStore(
+    (db) => readOwnerDayCursor(db),
+    undefined
+  );
+  return result.state === "ok" ? result.value : undefined;
 }
 
 /** All event channels, including `owner_day` backed by `db` (or the on-disk store when omitted). */

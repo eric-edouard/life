@@ -1,7 +1,16 @@
 package com.ericedouard.life.toasts
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -10,9 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -25,18 +31,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -46,36 +54,79 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Every toast, under the top bar: a standing one in the room the page leaves it (`ToastRoom`), news under it over the
- * page, newest first. A touch beside one reaches the page. */
+/** Floating toast overlay under the top bar, newest first: never pushes page content down, and a touch beside a toast
+ * reaches the page. */
 @Composable
 fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier) {
+    val reducedMotion = isReducedMotion
+    val slidePx = with(LocalDensity.current) { TOAST_TRAVEL.roundToPx() }
+    val active = toasts.stack.drawn
+    val states = remember { mutableStateMapOf<Int, MutableTransitionState<Boolean>>() }
+    var entries by remember { mutableStateOf<List<ToastStack.Entry<Toast>>>(emptyList()) }
+
+    LaunchedEffect(active) {
+        val activeIds = active.mapTo(HashSet()) { it.id }
+        val updated = entries.map { old -> active.firstOrNull { it.id == old.id } ?: old }
+        val added = active.filter { a -> updated.none { it.id == a.id } }
+        entries = added + updated
+        for (entry in active) {
+            states.getOrPut(entry.id) { MutableTransitionState(false) }.targetState = true
+        }
+        for (entry in entries) {
+            if (entry.id !in activeIds) states[entry.id]?.targetState = false
+        }
+    }
+
+    val anyDeparting = entries.any { entry -> states[entry.id]?.let { !it.targetState } == true }
+    LaunchedEffect(entries, anyDeparting) {
+        if (!anyDeparting) return@LaunchedEffect
+        val finished = snapshotFlow {
+            entries.filter { entry -> states[entry.id]?.let { !it.targetState && it.isIdle } == true }.map { it.id }
+        }.first { it.isNotEmpty() }
+        entries = entries.filterNot { it.id in finished }
+        finished.forEach(states::remove)
+    }
+
+    val enter = if (reducedMotion) {
+        fadeIn(Motion.Standard)
+    } else {
+        slideInVertically(Motion.toastSpec<IntOffset>()) { -slidePx } +
+            scaleIn(Motion.Toast, initialScale = TOAST_SCALE, transformOrigin = TransformOrigin(0.5f, 0f)) +
+            fadeIn(Motion.Toast)
+    }
+    val exit = if (reducedMotion) {
+        fadeOut(Motion.Standard)
+    } else {
+        slideOutVertically(Motion.toastSpec<IntOffset>()) { -slidePx } +
+            scaleOut(Motion.Toast, targetScale = TOAST_SCALE, transformOrigin = TransformOrigin(0.5f, 0f)) +
+            fadeOut(Motion.Toast)
+    }
+
     Column(
         modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        toasts.stack.drawn.forEach { entry ->
+        entries.forEach { entry ->
             key(entry.id) {
-                Box(Modifier.onSizeChanged { toasts.drawn(entry.subject, it.height) }.padding(bottom = 8.dp)) { ToastView(entry, toasts) }
+                val visibleState = states[entry.id] ?: return@key
+                AnimatedVisibility(visibleState = visibleState, enter = enter, exit = exit) {
+                    Box(Modifier.padding(bottom = 8.dp)) { ToastView(entry, toasts, reducedMotion) }
+                }
             }
         }
     }
-}
-
-/** The room a page leaves under its top bar for the toasts that stand. */
-@Composable
-fun ToastRoom(toasts: Toasts) {
-    val height = with(LocalDensity.current) { toasts.room.toDp() }
-    // Filled: the page scrolls behind it.
-    Spacer(Modifier.fillMaxWidth().height(height).background(Brand.current.page))
 }
 
 /** Pure swipe-exit rule matching Swift `ToastSwipe` (`#5384`): upward clears transient toasts together; sideways clears one. */
@@ -92,7 +143,7 @@ internal object ToastSwipe {
 /** One toast: a tap opens its second line; a swipe up clears temporary toasts together, sideways puts one away; news goes by
  * itself, its time stopped while he holds it or reads its second line, and longer when his accessibility settings ask for more. */
 @Composable
-private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
+private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts, reducedMotion: Boolean) {
     val brand = Brand.inverse
     val toast = entry.content
     val haptics = LocalHapticFeedback.current
@@ -134,7 +185,7 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
                     when (ToastSwipe.exit(moved.x, moved.y, SWIPE.toPx(), entry.isTransient)) {
                         ToastSwipe.Exit.UP -> toasts.dismissAllTransient()
                         ToastSwipe.Exit.SIDEWAYS -> toasts.dismiss(entry.subject)
-                        null -> scope.launch { offset.animateTo(Offset.Zero) }
+                        null -> scope.launch { offset.animateTo(Offset.Zero, Motion.finiteSpec(Motion.toastSpec<Offset>(), reducedMotion)) }
                     }
                 }
             }
@@ -150,6 +201,7 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
             .widthIn(max = 560.dp)
             .clip(RoundedCornerShape(Brand.panel))
             .background(brand.page)
+            .animateContentSize(Motion.finiteSpec(Motion.toastSpec<IntSize>(), reducedMotion))
             .then(if (toast.more != null) Modifier.clickable { isOpen = !isOpen } else Modifier)
             .heightIn(min = 48.dp)
             .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -181,3 +233,5 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
 
 /** How far a toast is dragged to go. */
 private val SWIPE = 48.dp
+private val TOAST_TRAVEL = 16.dp
+private const val TOAST_SCALE = 0.94f

@@ -109,7 +109,16 @@ export function createMap(pick) {
       ...shown.sources.map((node) => ({ isSource: true, node })),
       ...shown.life.map((node) => ({ isSource: false, node })),
     ];
-    const paths = [];
+    /** @type {Map<string, SVGPathElement>} */
+    const existing = new Map();
+    for (const old of lines.querySelectorAll(".flow")) {
+      const flow = /** @type {SVGPathElement} */ (old);
+      if (flow.dataset.flow !== undefined) {
+        existing.set(flow.dataset.flow, flow);
+      }
+    }
+    const kept = new Set();
+    const added = [];
     for (const [index, { isSource, node }] of all.entries()) {
       const d = pathOf(node.id, isSource);
       const isCovered = selected !== undefined && isSource !== isSourceOpen;
@@ -120,18 +129,29 @@ export function createMap(pick) {
       const weight = 1.2 + Math.min(1.8, Math.log10(node.arrived + 1) * 0.6);
       const isStopped = node.health === "broken";
       const isOff = node.health === "off";
-      const path = /** @type {SVGPathElement} */ (
-        svg("path", {
-          class: "flow",
-          d,
-          "data-flow": node.id,
-          "data-health": node.health,
-          "stroke-width": isLit ? weight + 0.6 : weight,
-          // A stopped line ends short of this PC.
-          ...(isStopped && { pathLength: 1, "stroke-dasharray": "0.34 1" }),
-          ...(isOff && { "stroke-dasharray": "1 6" }),
-        })
-      );
+      let path = existing.get(node.id);
+      const isNew = path === undefined;
+      if (!path) {
+        path = /** @type {SVGPathElement} */ (
+          svg("path", { class: "flow", "data-flow": node.id })
+        );
+        added.push(path);
+      }
+      kept.add(node.id);
+      path.setAttribute("d", d);
+      path.dataset.health = node.health;
+      path.setAttribute("stroke-width", String(isLit ? weight + 0.6 : weight));
+      // A stopped line ends short of this PC.
+      if (isStopped) {
+        path.setAttribute("pathLength", "1");
+        path.setAttribute("stroke-dasharray", "0.34 1");
+      } else if (isOff) {
+        path.removeAttribute("pathLength");
+        path.setAttribute("stroke-dasharray", "1 6");
+      } else {
+        path.removeAttribute("pathLength");
+        path.removeAttribute("stroke-dasharray");
+      }
       path.style.opacity = String(
         isStopped || isLit
           ? 0.9
@@ -141,7 +161,7 @@ export function createMap(pick) {
               ? 0.22
               : 0.2
       );
-      if (!isOpened && !isStill()) {
+      if (isNew && !isOpened && !isStill()) {
         // Out of this PC, once.
         const length = isStopped ? 1 : path.getTotalLength();
         if (!isOff && !isStopped) {
@@ -168,12 +188,15 @@ export function createMap(pick) {
           });
         }
       }
-      paths.push(path);
     }
-    for (const old of lines.querySelectorAll(".flow")) {
-      old.remove();
+    for (const [id, old] of existing) {
+      if (!kept.has(id)) {
+        old.remove();
+      }
     }
-    lines.prepend(...paths);
+    if (added.length > 0) {
+      lines.prepend(...added);
+    }
     isOpened = true;
   }
 

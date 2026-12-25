@@ -22,19 +22,22 @@ fun PairingRoute(store: PairingStore, model: PairingModel, offer: (String, Boole
 
 /** Google's scanner, open again after a code that is not Life's. In-app scan auto-connects on first pairing (B227). */
 private fun scan(activity: Activity, model: PairingModel, offer: (String, Boolean) -> Boolean) {
-    if (isPlayServicesOff(activity)) {
-        model.problem = NO_SCANNER
-        return
-    }
-    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-    GmsBarcodeScanning.getClient(activity, options).startScan()
-        .addOnSuccessListener { code ->
-            if (offer(code.rawValue.orEmpty(), true)) return@addOnSuccessListener
+    scanQrCode(activity, found = { code ->
+        if (!offer(code, true)) {
             model.problem = "That isn’t a Life pairing code"
             Toast.makeText(activity, model.problem, Toast.LENGTH_SHORT).show()
             scan(activity, model, offer)
         }
-        .addOnFailureListener { model.problem = NO_SCANNER }
+    }, failed = { model.problem = NO_SCANNER })
+}
+
+/** Google's scanner, once, for any QR code of Life's. */
+internal fun scanQrCode(activity: Activity, found: (String) -> Unit, failed: () -> Unit) {
+    if (isPlayServicesOff(activity)) return failed()
+    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+    GmsBarcodeScanning.getClient(activity, options).startScan()
+        .addOnSuccessListener { found(it.rawValue.orEmpty()) }
+        .addOnFailureListener { failed() }
 }
 
 private const val NO_SCANNER = "The scanner did not open. Point your phone’s camera app at the code, or paste the pairing link."

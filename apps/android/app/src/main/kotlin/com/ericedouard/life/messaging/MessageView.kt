@@ -2,6 +2,7 @@ package com.ericedouard.life.messaging
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,17 +44,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -80,9 +79,11 @@ import com.ericedouard.life.R
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.chatColours
 import com.ericedouard.life.ui.hueOf
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.PlaybackStore
 
@@ -143,8 +144,10 @@ internal fun MessageView(
             val canDrag = message.deleted == null && !message.hidden
             val pull = remember(message.id) { Animatable(0f) }
             val latestOnSwipeReply by rememberUpdatedState(onSwipeReply)
-            val isArmed = isSwipeReplyTriggered(pull.value, armsAtPx, canReplyThis)
-            val badgeScale by animateFloatAsState(
+            val isArmed by remember(message.id, armsAtPx, canReplyThis) {
+                derivedStateOf { isSwipeReplyTriggered(pull.value, armsAtPx, canReplyThis) }
+            }
+            val badgeScale = animateFloatAsState(
                 targetValue = swipeReplyBadgeScale(isArmed),
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                 label = "swipeReplyScale",
@@ -191,7 +194,7 @@ internal fun MessageView(
                 }
             } else Modifier
             Box((if (message.hidden) Modifier.alpha(0.5f) else Modifier).then(swipeSemantics).then(swipeGesture)) {
-                if (canReplyThis && pull.value > 0f) {
+                if (canReplyThis) {
                     Icon(
                         painter = painterResource(R.drawable.ic_reply),
                         contentDescription = null,
@@ -199,8 +202,13 @@ internal fun MessageView(
                             .align(Alignment.CenterStart)
                             .padding(start = 6.dp)
                             .size(18.dp)
-                            .alpha(swipeReplyProgress(pull.value, armsAtPx))
-                            .scale(badgeScale),
+                            .graphicsLayer {
+                                val progress = swipeReplyProgress(pull.value, armsAtPx)
+                                alpha = progress
+                                val s = if (progress > 0f) badgeScale.value else 0f
+                                scaleX = s
+                                scaleY = s
+                            },
                         tint = Brand.current.muted,
                     )
                 }
@@ -210,7 +218,7 @@ internal fun MessageView(
                     hide != null -> Modifier.longPress { isMenuOpen = true }
                     else -> Modifier
                 }
-                Box(Modifier.offset { IntOffset(pull.value.roundToInt(), 0) }) {
+                Box(Modifier.graphicsLayer { translationX = pull.value }) {
                     MessageBody(row, delivery, time, isFlashed, jump, openVersions, media, chatKey, open, openFile, playback, loadVoiceWords, press)
                 }
                 if (onFocus == null && hide != null) DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
@@ -528,10 +536,31 @@ internal fun ChatLine(words: String, modifier: Modifier = Modifier, isProblem: B
 @Composable
 internal fun TypingBubble(names: List<String>, modifier: Modifier) {
     val brand = Brand.current
-    val beat by rememberInfiniteTransition().animateFloat(0f, 3f, infiniteRepeatable(tween(1_200), RepeatMode.Restart))
+    val reducedMotion = isReducedMotion
+    val bobPx = with(LocalDensity.current) { 3.dp.toPx() }
+    val phase = rememberInfiniteTransition(label = "typing").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(Motion.TYPING_CYCLE_MS, easing = LinearEasing), RepeatMode.Restart),
+        label = "typingPhase",
+    )
     Row(modifier.clearAndSetSemantics { contentDescription = "${listed(names)} typing" }) {
-        Row(Modifier.background(brand.card, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(5.dp)) {
-            repeat(3) { Box(Modifier.size(7.dp).alpha(if (beat.toInt() == it) 1f else 0.4f).background(brand.muted, CircleShape)) }
+        Row(
+            Modifier.background(brand.card, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+            Arrangement.spacedBy(5.dp),
+        ) {
+            repeat(3) { index ->
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .graphicsLayer {
+                            val wave = Motion.typingDotWave(phase.value, index)
+                            alpha = 0.35f + 0.65f * wave
+                            translationY = if (reducedMotion) 0f else -bobPx * wave
+                        }
+                        .background(brand.muted, CircleShape),
+                )
+            }
         }
     }
 }

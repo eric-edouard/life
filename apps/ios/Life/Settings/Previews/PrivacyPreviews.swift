@@ -47,6 +47,33 @@
                 """)
         }
 
+        /// Two connected Lives and what one of them asked.
+        var lives: ConnectedLives? {
+            let (maya, leo) = (Self.maya, String(repeating: "b", count: 64))
+            return switch self {
+            case .unknown: nil
+            case .empty, .one: Self.decoded(#"{"peers":[],"exchanges":[]}"#)
+            case .normal, .long, .twenty:
+                Self.decoded(
+                    """
+                    {"peers":[
+                      {"endpointId":"\(maya)","name":"Maya","trust":"direct","paused":false,
+                       "rule":"Never say who I am with.","pairedAt":"2026-12-01T10:00:00.000Z",
+                       "lastSeenAt":"2026-12-24T09:32:00.000Z"},
+                      {"endpointId":"\(leo)","name":"Leo","trust":"ask_first","paused":\(self == .long),
+                       "pairedAt":"2026-12-02T10:00:00.000Z"}],
+                     "exchanges":[
+                      {"kind":"ask","direction":"inbound","exchangeId":"1","peerId":"\(maya)","at":"2026-12-23T08:15:00.000Z",
+                       "text":"What time does the party start on Saturday?"},
+                      {"kind":"reply","direction":"outbound","exchangeId":"1","peerId":"\(maya)",
+                       "at":"2026-12-23T08:15:20.000Z","text":"At 19:00, and there is parking behind the house."},
+                      {"kind":"ask","direction":"outbound","exchangeId":"2","peerId":"\(maya)","at":"2026-12-24T09:52:00.000Z",
+                       "text":"When do you land on Sunday?"}]}
+                    """)
+            }
+        }
+        static let maya = String(repeating: "a", count: 64)
+
         private static func decoded<Value: Decodable>(_ json: String) -> Value? {
             madeUp { try JSONDecoder.wire.decode(Value.self, from: Data(json.utf8)) }
         }
@@ -138,6 +165,10 @@
             let store = LifeStore(tokens: NoTokens(), path: NetworkPath())
             if let settings = sample.settings { store.settings.apply(.succeeded(settings, .now)) }
             if let integrations = sample.integrations { store.integrations.apply(.succeeded(integrations, .now)) }
+            if let lives = sample.lives {
+                store.connectedLivesStore.apply(.succeeded(lives, .now))
+                store.connectedLivesStore.apply(.succeeded(lives, .now), key: PrivacySample.maya)
+            }
             _life = State(initialValue: store)
         }
 

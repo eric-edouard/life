@@ -194,9 +194,15 @@ export async function voiceText(
     if (!lines) {
       return b;
     }
-    const said = lines.map((l) =>
-      lineOf(l.at, l.speaker, l.speaker.slice(UNKNOWN.length), l.text)
-    );
+    const said = lines.map((l) => {
+      const speaker =
+        l.voiceMatch === true ? `${l.speaker} (voice match)` : l.speaker;
+      const unknownAs =
+        l.voiceMatch === true
+          ? `${l.speaker.slice(UNKNOWN.length)} (voice match)`
+          : l.speaker.slice(UNKNOWN.length);
+      return lineOf(l.at, speaker, unknownAs, l.text);
+    });
     const text = [b.unit.title, ...said, ...(b.unit.marked ? [MARKED] : [])];
     return { ...b, text: text.join("\n") };
   });
@@ -299,6 +305,7 @@ export function voiceLines(
       return [];
     }
     const isAsked = asked.has(voice) && kind?.kind === "live";
+    const ownerConfirmed = t.owner || t.basis === "owner";
     return [
       {
         at: t.at,
@@ -308,7 +315,13 @@ export function voiceLines(
           ? (resolve(t.name, undefined, inConversation) ??
             `${UNKNOWN}${t.name}`)
           : unnamed,
-        text: `${t.name || t.owner || isAsked ? "" : heardAs(kind)}${redact(turn.text)}`,
+        ...(t.name !== null &&
+        t.name !== "" &&
+        !t.owner &&
+        t.basis === "recognized"
+          ? { voiceMatch: true }
+          : {}),
+        text: `${ownerConfirmed || isAsked ? "" : heardAs(kind)}${redact(turn.text)}`,
         voice: turn.speakerId ?? "speaker",
       },
     ];

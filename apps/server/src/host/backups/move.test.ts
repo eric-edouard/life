@@ -168,10 +168,13 @@ function makeFakeResticExec(opts: {
   };
   const calls: string[][] = [];
 
+  const execRes = (r: { code: number; stderr: string; stdout: string }) =>
+    Promise.resolve({ ...r, killed: null, timedOut: false });
+
   const fakeExec: NonNullable<MoveDeps["exec"]> = (cmd, runOpts) => {
     calls.push(cmd);
     if (runOpts?.env?.RESTIC_PASSWORD !== validKey) {
-      return Promise.resolve({
+      return execRes({
         code: 1,
         stderr: "wrong password or no key found",
         stdout: "",
@@ -179,29 +182,29 @@ function makeFakeResticExec(opts: {
     }
     switch (cmd[1] ?? "") {
       case "cat":
-        return Promise.resolve({
+        return execRes({
           code: 0,
           stderr: "",
           stdout: '{"id":"repo"}',
         });
       case "backup":
-        return Promise.resolve({
+        return execRes({
           code: 0,
           stderr: "",
           stdout: `${JSON.stringify({ message_type: "summary", snapshot_id: "raw-voice-snap-1" })}\n`,
         });
       case "tag":
-        return Promise.resolve({
+        return execRes({
           code: 0,
           stderr: "",
           stdout: `${JSON.stringify({ new_snapshot_id: resolved.voiceSnapId })}\n`,
         });
       case "snapshots":
-        return Promise.resolve(handleFakeSnapshots(cmd, resolved));
+        return execRes(handleFakeSnapshots(cmd, resolved));
       case "restore":
-        return Promise.resolve(handleFakeRestore(cmd, resolved));
+        return execRes(handleFakeRestore(cmd, resolved));
       default:
-        return Promise.resolve({
+        return execRes({
           code: 1,
           stderr: `unexpected cmd: ${cmd.join(" ")}`,
           stdout: "",
@@ -935,7 +938,7 @@ describe("restoreFromMove", () => {
       expect(app.openAtLogin).toBe(false);
       expect(app.supervised).toEqual([]);
 
-      const night = await nightly();
+      const night = await nightly(1);
       expect(night).toEqual({ failed: 0 });
 
       const stoppedJobs: string[] = [];
@@ -1032,7 +1035,7 @@ describe("restoreFromMove", () => {
       if (String(from).endsWith("archive.sqlite-wal")) {
         throw new Error("simulated EACCES mid-parkVoice");
       }
-      cpSync(from, to, { recursive: true });
+      cpSync(String(from), String(to), { recursive: true });
       rmSync(from, { force: true, recursive: true });
     });
 

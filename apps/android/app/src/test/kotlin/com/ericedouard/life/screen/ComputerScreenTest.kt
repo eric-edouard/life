@@ -545,4 +545,17 @@ class ComputerScreenTest {
         assertEquals(ComputerScreenProblem.Next.Check, computerScreenProblem(failed(CallError.TimedOut))?.next)
         assertEquals(ComputerScreenProblem.Next.Again, computerScreenProblem(ActionState.Failed(ActionFailure.neverCame))?.next)
     }
+
+    @Test fun outcomeHoldLengthsTapGuardAndSingleCloseMatchSpec() {
+        assertEquals(2_000L, ComputerScreenOutcomeTiming.holdMillis(hasReason = false, isScreenReaderRunning = false))
+        assertEquals(2_800L, ComputerScreenOutcomeTiming.holdMillis(hasReason = true, isScreenReaderRunning = false))
+        assertEquals(4_000L, ComputerScreenOutcomeTiming.holdMillis(hasReason = false, isScreenReaderRunning = true))
+        assertEquals(4_000L, ComputerScreenOutcomeTiming.holdMillis(hasReason = true, isScreenReaderRunning = true))
+        assertFalse(ComputerScreenOutcomeTiming.allowsTap(919L))
+        assertTrue(ComputerScreenOutcomeTiming.allowsTap(920L))
+
+        val gate = ComputerScreenCloseGate()
+        assertTrue(gate.take())
+        assertFalse(gate.take())
+    }
 }

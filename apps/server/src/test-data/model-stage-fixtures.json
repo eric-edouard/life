@@ -4201,6 +4201,63 @@
             "equals": null
           }
         ]
+      },
+      {
+        "id": "episodes-ignore-overheard-voice-match",
+        "input": {
+          "day": "2027-03-02",
+          "earlier": [],
+          "involved": {
+            "people": [
+              {
+                "aliases": [],
+                "name": "Ben Moreau",
+                "ref": "person:ben",
+                "relation": "brother"
+              },
+              {
+                "aliases": [],
+                "name": "Claire Vidal",
+                "ref": "person:claire",
+                "relation": "ex-partner"
+              }
+            ],
+            "projects": []
+          },
+          "stays": [
+            {
+              "from": "2027-03-02 20:10",
+              "to": "2027-03-02 22:30",
+              "place": "Bistro du Port"
+            }
+          ],
+          "units": [
+            {
+              "id": "unit_00000000d001",
+              "source": "voice",
+              "start": "2027-03-02 20:15",
+              "end": "2027-03-02 22:15",
+              "title": "Conversation at 20:15 with Ben Moreau, Claire Vidal",
+              "people": ["person:me", "person:ben", "person:claire"],
+              "text": "Conversation at 20:15 with Ben Moreau, Claire Vidal\n20:15 me: Glad you made it to dinner, Ben. How was the train?\n20:16 ben (voice match): Smooth, just five minutes late. Let's order the duck.\n20:45 me: Wait, let me fix your Wi-Fi hotspot.\n20:45 ben (voice match): Thanks, my signal is dead in here.\n20:46 claire (voice match): (nearby, not talking with him) Their architect put strange shapes in the logo, honestly it was unbelievable.\n20:46 claire (voice match): (nearby, not talking with him) They are leaving now anyway, they barely know each other.\n20:48 ben (voice match): Nice, Wi-Fi is back. So are you flying out on Sunday?\n20:49 me: Yeah, Sunday morning at nine."
+            }
+          ],
+          "unknown": []
+        },
+        "checks": [
+          {
+            "path": "episodes.length",
+            "equals": 1
+          },
+          {
+            "path": "episodes.0.people.*.ref",
+            "includes": "person:ben"
+          },
+          {
+            "path": "episodes.0.people.*.ref",
+            "excludes": "person:claire"
+          }
+        ]
       }
     ]
   },

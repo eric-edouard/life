@@ -5,12 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
@@ -46,11 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -76,6 +65,8 @@ import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.lives.DirectAnswer
+import com.ericedouard.life.settings.livesScene
 import com.ericedouard.life.settings.OwnWordsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
@@ -85,12 +76,15 @@ import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
+import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.ShimmerText
 import com.ericedouard.life.ui.UnderWords
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.copier
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.shimmer
 import com.ericedouard.life.ui.sized
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.OwnerVoiceAddedLine
@@ -312,9 +306,9 @@ private fun Answer(
             if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
                 CompactingLine()
             } else {
-                BasicText(
-                    live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.muted),
+                ShimmerText(
+                    text = live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }
@@ -378,6 +372,8 @@ private fun SettledWords(
     timeline: ThreadTimeline?,
     timelineIndex: Int,
 ) {
+    val direct = remember(entry.words, entry.answer) { DirectAnswer.of(entry.words, entry.answer) }
+    if (direct != null) return DirectAnswerRow(livesScene(app), direct, entry.at)
     val context = LocalContext.current
     val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }
     val words = remember(parts) { AnswerPart.plainText(parts) }
@@ -484,30 +480,10 @@ internal fun showsCompactingLine(isWorking: Boolean, isCompacting: Boolean, live
 @Composable
 private fun CompactingLine() {
     val brand = Brand.current
-    val progress by rememberInfiniteTransition(label = "compactingShimmer").animateFloat(
-        initialValue = -0.3f,
-        targetValue = 1.3f,
-        animationSpec = infiniteRepeatable(tween(3_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "shimmerProgress",
-    )
     Row(
         Modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val w = size.width.coerceAtLeast(1f)
-                val center = progress * w
-                val halfBand = 0.25f * w
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(brand.muted, brand.ink, brand.muted),
-                        startX = center - halfBand,
-                        endX = center + halfBand,
-                    ),
-                    blendMode = BlendMode.SrcIn,
-                )
-            },
+            .shimmer(durationMillis = Motion.ASK_SHIMMER_DURATION_MS),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

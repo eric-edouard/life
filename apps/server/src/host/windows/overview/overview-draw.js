@@ -202,10 +202,22 @@ export const chip = (words, press) =>
 /** Copies `text`, and says so for a moment. @param {() => string} text */
 export function copyChip(text) {
   const button = chip("Copy", async () => {
-    await navigator.clipboard.writeText(text());
-    button.textContent = "Copied";
+    try {
+      await navigator.clipboard.writeText(text());
+      if (!button.isConnected) {
+        return;
+      }
+      button.textContent = "Copied";
+    } catch {
+      if (!button.isConnected) {
+        return;
+      }
+      button.textContent = "Couldn’t copy";
+    }
     setTimeout(() => {
-      button.textContent = "Copy";
+      if (button.isConnected) {
+        button.textContent = "Copy";
+      }
     }, 1600);
   });
   return button;

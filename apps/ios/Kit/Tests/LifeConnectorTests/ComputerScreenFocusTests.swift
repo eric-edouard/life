@@ -188,3 +188,26 @@ private func closed(_ withdrawn: String) throws -> RequestThreadItem {
     #expect(answered.computerScreenEnd == .elsewhere)
     #expect(answered.computerScreen(isOutOfReach: false) == nil)
 }
+
+// MARK: Confirmation timing & single close
+
+@Test func outcomeHoldLengthsAndTapGuardMatchSpec() {
+    #expect(
+        ComputerScreenOutcomeTiming.holdDuration(hasReason: false, isScreenReaderRunning: false)
+            == .milliseconds(2000))
+    #expect(
+        ComputerScreenOutcomeTiming.holdDuration(hasReason: true, isScreenReaderRunning: false)
+            == .milliseconds(2800))
+    #expect(
+        ComputerScreenOutcomeTiming.holdDuration(hasReason: false, isScreenReaderRunning: true)
+            == .milliseconds(4000))
+    #expect(
+        ComputerScreenOutcomeTiming.holdDuration(hasReason: true, isScreenReaderRunning: true)
+            == .milliseconds(4000))
+    #expect(ComputerScreenOutcomeTiming.allowsTap(elapsedMs: 919) == false)
+    #expect(ComputerScreenOutcomeTiming.allowsTap(elapsedMs: 920) == true)
+
+    var gate = ComputerScreenCloseGate()
+    #expect(gate.take() == true)
+    #expect(gate.take() == false)
+}

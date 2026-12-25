@@ -5,6 +5,10 @@ public enum PrivacyPart: Hashable, Sendable {
     case sources, otherSources, aboutYou, connectedApps, receipts, diagnostics, hidden
     /// What one recipient of his data gets, by its id.
     case sharedWith(String)
+    /// Whose Life can ask his; one of them, and what the two asked each other, by its id.
+    case connectedLives
+    case connectedLife(String)
+    case connectedLifeHistory(String)
 }
 
 /// One app or service Life can read, as Privacy draws it.

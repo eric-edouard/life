@@ -95,3 +95,41 @@ public struct ComputerScreenFocusTransform: Equatable, Sendable {
         if display == nil { display = screen.display }
     }
 }
+
+/// Shared choreography timings and tap-guard rules for the Computer Screen confirmation outcome.
+public enum ComputerScreenOutcomeTiming {
+    /// Time the live picture, scrims and controls fade out before the tick enters.
+    public static let leaveDelay: Duration = .milliseconds(200)
+    /// Taps before the stroke finishes (200 ms leave + 720 ms draw) are swallowed so stray CAPTCHA taps never skip.
+    public static let tapUnlockAfter: Duration = .milliseconds(920)
+    /// Delay from `isPresented` (200 ms) until taps unlock (720 ms).
+    public static let tapUnlockFromPresented: Duration = .milliseconds(720)
+    /// Plain confirmation hold from T=0.
+    public static let plainHold: Duration = .milliseconds(2000)
+    /// Confirmation with a reason line holds longer so it can be read.
+    public static let reasonHold: Duration = .milliseconds(2800)
+    /// Screen readers hold at least 4 s from T=0.
+    public static let screenReaderHold: Duration = .milliseconds(4000)
+
+    public static func holdDuration(hasReason: Bool, isScreenReaderRunning: Bool) -> Duration {
+        if isScreenReaderRunning { return screenReaderHold }
+        return hasReason ? reasonHold : plainHold
+    }
+
+    public static func allowsTap(elapsedMs: Int) -> Bool {
+        elapsedMs >= 920
+    }
+}
+
+/// Ensures tap-early and auto-dismiss together run `close` at most once.
+public struct ComputerScreenCloseGate: Sendable {
+    public private(set) var isClosed = false
+
+    public init() {}
+
+    public mutating func take() -> Bool {
+        guard !isClosed else { return false }
+        isClosed = true
+        return true
+    }
+}

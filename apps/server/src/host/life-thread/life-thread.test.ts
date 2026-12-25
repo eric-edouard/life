@@ -941,8 +941,11 @@ it("an undated request leaves the version alone: a later read with nothing new i
 
 it("a card carries its matters' icons for the row's face; a matter with none stays as it was", () => {
   const looks = new Map([
-    ["matter_leak", { icon: "water", status: "moving" as const }],
-    ["matter_vague", { status: "moving" as const }],
+    [
+      "matter_leak",
+      { icon: "water", status: "moving" as const, title: "Fix the leak" },
+    ],
+    ["matter_vague", { status: "moving" as const, title: "Flat" }],
   ]);
   const card = withMatterIcons(
     {

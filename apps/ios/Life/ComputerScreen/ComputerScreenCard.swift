@@ -67,33 +67,3 @@ struct ComputerScreenDone: View {
         .padding(.bottom, Metrics.Spacing.s)
     }
 }
-
-/// The card is over: said for a moment where the picture was, then the page goes by itself.
-struct ComputerScreenOutcome: View {
-    struct Words: Equatable {
-        let title: String
-        var line: String?
-    }
-    let words: Words
-
-    var body: some View {
-        VStack(spacing: Metrics.Spacing.m) {
-            Glyph(.tick, size: Metrics.disc).foregroundStyle(Palette.ok).accessibilityHidden(true)
-            Text(words.title).font(.header).foregroundStyle(Palette.fg)
-            if let line = words.line {
-                Text(line).font(.body15).foregroundStyle(Palette.muted).accessibleLineLimit(2)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, Metrics.gutter)
-        .frame(maxWidth: Metrics.cardReadingWidth)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
-        .onAppear {
-            AccessibilityNotification.Announcement(
-                [words.title, words.line].compactMap(\.self).joined(separator: ". ")
-            )
-            .post()
-        }
-    }
-}

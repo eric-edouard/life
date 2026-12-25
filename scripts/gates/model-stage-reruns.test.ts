@@ -33,7 +33,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/episodes/episodes.ts",
     key: "each unit's verdict by unit hash and prompt: a day is read again only when one of its units has none",
-    prompts: ["memory-episodes.v12"],
+    prompts: ["memory-episodes.v13"],
     rerun:
       "memory/episodes/episodes.test.ts::a day is read again when one of its units has no verdict by this prompt",
     stage: "episodes",

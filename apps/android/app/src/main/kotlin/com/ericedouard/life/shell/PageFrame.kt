@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -31,6 +32,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -43,7 +46,6 @@ import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.pendantInShort
 import com.ericedouard.life.settings.SettingsPage
-import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -66,35 +68,32 @@ fun PageFrame(
     val brand = Brand.current
     Scaffold(
         topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Row(
-                            if (about == null) Modifier else Modifier.clickable(onClickLabel = about.first, role = Role.Button, onClick = about.second),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            titleFace?.invoke()
-                            Column {
-                                Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (under == null) LocalTextStyle.current else heading(brand.ink))
-                                if (under != null) Text(under, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.muted))
-                            }
+            TopAppBar(
+                title = {
+                    Row(
+                        if (about == null) Modifier else Modifier.clickable(onClickLabel = about.first, role = Role.Button, onClick = about.second),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        titleFace?.invoke()
+                        Column {
+                            Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = if (under == null) LocalTextStyle.current else heading(brand.ink))
+                            if (under != null) Text(under, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.muted))
                         }
-                    },
-                    navigationIcon = {
-                        if (!isRoot) {
-                            IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
-                        }
-                    },
-                    actions = {
-                        actionsLeading?.invoke(this)
-                        if (isRoot) PhoneActions(app)
-                        actions?.invoke(this)
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
-                )
-                ToastRoom(app.toasts)
-            }
+                    }
+                },
+                navigationIcon = {
+                    if (!isRoot) {
+                        IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
+                    }
+                },
+                actions = {
+                    actionsLeading?.invoke(this)
+                    if (isRoot) PhoneActions(app)
+                    actions?.invoke(this)
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
+            )
         },
         bottomBar = {
             if (field != null) {
@@ -107,7 +106,33 @@ fun PageFrame(
             }
         },
         contentWindowInsets = WindowInsets.safeDrawing,
-    ) { padding -> Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) { content(padding) } }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) {
+            content(padding)
+            val topInset = padding.calculateTopPadding()
+            if (topInset > 0.dp) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topInset)
+                        .fillMaxWidth()
+                        .height(EDGE_SCRIM_HEIGHT)
+                        .background(Brush.verticalGradient(listOf(brand.page, Color.Transparent))),
+                )
+            }
+            val bottomInset = padding.calculateBottomPadding()
+            if (bottomInset > 0.dp) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = bottomInset)
+                        .fillMaxWidth()
+                        .height(EDGE_SCRIM_HEIGHT)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, brand.page))),
+                )
+            }
+        }
+    }
 }
 
 /** Search, the recorder, and Settings, one tap from every tab. The recorder's dot is said, not only drawn. */
@@ -139,3 +164,4 @@ fun ScrollingColumn(padding: PaddingValues, content: @Composable ColumnScope.() 
 }
 
 val READING_WIDTH = 640.dp
+private val EDGE_SCRIM_HEIGHT = 16.dp

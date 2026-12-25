@@ -528,7 +528,7 @@ const WRITERS: {
   },
   voice: {
     "different-people": (_c, _a, { voice }) =>
-      answerVoice(voice, async () => ({
+      answerVoice(voice, () => ({
         kind: "several",
         people: [],
         unknown: false,
@@ -547,15 +547,11 @@ const WRITERS: {
       );
     },
     media: (_c, a, { voice }) =>
-      answerVoice(voice, async () => ({ kind: "media" }), a.excludeVoices),
+      answerVoice(voice, () => ({ kind: "media" }), a.excludeVoices),
     "not-anyone-i-know": (_c, a, { voice }) =>
-      answerVoice(voice, async () => ({ kind: "stranger" }), a.excludeVoices),
+      answerVoice(voice, () => ({ kind: "stranger" }), a.excludeVoices),
     "not-relevant": (_c, a, { voice }) =>
-      answerVoice(
-        voice,
-        async () => ({ kind: "not_relevant" }),
-        a.excludeVoices
-      ),
+      answerVoice(voice, () => ({ kind: "not_relevant" }), a.excludeVoices),
     "this-is": (c, a, { voice }) =>
       answerVoice(voice, (v) => thisIs(v, c, a), a.excludeVoices),
   },

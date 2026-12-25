@@ -1,9 +1,21 @@
 package com.ericedouard.life.settings
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.Party
+import com.ericedouard.life.people.PartyFace
+import com.ericedouard.life.settings.lives.ConnectLifeSteps
+import com.ericedouard.life.settings.lives.ConnectedLifeHistoryRows
+import com.ericedouard.life.settings.lives.ConnectedLifeRows
+import com.ericedouard.life.settings.lives.ConnectedLivesRows
+import com.ericedouard.life.settings.lives.LifeInstructionsRows
+import com.ericedouard.life.settings.lives.LivesScene
 import com.ericedouard.life.signin.SavedLoginsPage
 import com.ericedouard.life.update.UpdatesPage
 import com.ericedouard.life.update.summary
@@ -55,6 +67,7 @@ import com.ericedouard.life.settings.ai.limitsSummary
 import com.ericedouard.life.settings.privacy.listed
 import com.ericedouard.life.settings.phone.permissionsSummary
 import com.ericedouard.life.settings.privacy.sourcesLine
+import java.util.Date
 
 /** Whether this app draws the page: until it does, no row and no search leads there. */
 val SettingsPath.isBuilt: Boolean
@@ -86,6 +99,23 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Privacy(PrivacyPage.AboutYou) ->
         SettingsFrame(app, PrivacyPage.AboutYou.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { AboutYouRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.Hidden) -> HiddenInLifeContent(app)
+    SettingsPath.Privacy(PrivacyPage.ConnectedLives) ->
+        SettingsFrame(app, PrivacyPage.ConnectedLives.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { ConnectedLivesRows(livesScene(app)) }
+    is SettingsPath.ConnectedLife -> {
+        val life = app.store.connectedLives.lives?.get(path.id)
+        SettingsFrame(app, life?.let { "${it.name}’s Life" } ?: PrivacyPage.ConnectedLives.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
+            ConnectedLifeRows(livesScene(app), path.id)
+        }
+    }
+    is SettingsPath.ConnectedLifeHistory ->
+        SettingsFrame(app, "History", ask = SettingsAsk.of(SettingsArea.Privacy)) { ConnectedLifeHistoryRows(livesScene(app), path.id) }
+    is SettingsPath.LifeInstructions ->
+        SettingsFrame(app, "Instructions", ask = SettingsAsk.of(SettingsArea.Privacy)) { LifeInstructionsRows(livesScene(app), path.id) }
+    is SettingsPath.ConnectLife -> SettingsFrame(app, PrivacyPage.ConnectedLives.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
+        val scene = livesScene(app)
+        val person = path.person?.let { ref -> scene.people.firstOrNull { it.ref == ref } ?: Party(ref, path.name.orEmpty(), Party.Kind.PERSON) }
+        ConnectLifeSteps(scene, person, path.hasCode)
+    }
     SettingsPath.Privacy(PrivacyPage.Diagnostics) ->
         SettingsFrame(app, PrivacyPage.Diagnostics.title, "What can Life’s developer see?", SettingsAsk.of(SettingsArea.Privacy)) { DiagnosticsRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.Receipts) -> ReadReceiptsContent(app)
@@ -147,11 +177,31 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
 }
 
+/** What the pages of connected Lives read and open, from the app. */
+@Composable
+internal fun livesScene(app: App): LivesScene {
+    val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+    val time = DateFormat.getTimeFormat(LocalContext.current)
+    return LivesScene(
+        model = app.store.connectedLives,
+        people = app.people.directory.orEmpty(),
+        loadPeople = { app.people.loadDirectory() },
+        called = app.store.settingsModel.view?.profile?.called?.ifEmpty { null },
+        isOutOfReach = isOutOfReach,
+        dictationHost = app.dictationHost,
+        face = { party, size -> PartyFace(app, party, size) },
+        clock = { time.format(Date.from(it)) },
+        open = { app.openSettings(SettingsOpening(listOf(it))) },
+        back = app.pages::back,
+    )
+}
+
 private val PrivacyPage.title
     get() = when (this) {
         PrivacyPage.Sources -> "Data sources"
         PrivacyPage.AboutYou -> "About you"
         PrivacyPage.Hidden -> "Hidden"
+        PrivacyPage.ConnectedLives -> "Connected Lives"
         PrivacyPage.ConnectedApps -> "Connected apps"
         PrivacyPage.Receipts -> "Read receipts and typing"
         PrivacyPage.Diagnostics -> "Usage and diagnostics"
@@ -204,6 +254,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 val line = when (it) {
                     PrivacyPage.Sources -> sourcesLine(view, model)
                     PrivacyPage.Hidden -> "People, chats, and matters"
+                    PrivacyPage.ConnectedLives -> "Whose Life can ask yours"
                     else -> null
                 }
                 SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
