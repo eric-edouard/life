@@ -1,9 +1,9 @@
 {
-  "codeSha256": "a8d90e77ecefd545724132ef6de81aa387c57882d51714d1f9b055f80e6471c4",
-  "engine": "openrouter",
+  "codeSha256": "2b727950a389609dd5acf4ff1b40c5f28f91899bd9e055b506dda754cc6a111a",
+  "engine": "claude",
   "file": "main-session-steer.v3.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "main-session-steer-independent",
@@ -42,8 +42,7 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-steer.calls.json",
-  "outputsSha256": "aeb98d782ff06cc29ead4025a608cfd6b967a2f2bd6deb262c90e7cc042feee1",
+  "outputsSha256": "054a6d5f7e8d9014bc90115e478eabcf8093fcea65a4f24e88c685cc95e2fb6f",
   "promptSha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232",
-  "realCalls": 5,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 5
 }

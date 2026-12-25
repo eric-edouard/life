@@ -10,17 +10,17 @@
       "input": 1355,
       "model": "haiku",
       "ok": true,
-      "output": 671,
+      "output": 585,
       "prompt": "draft-ask.v1",
-      "run": "prompt-case-772bad87-d5f9-4ad5-959f-eb6a4dce50ac"
+      "run": "prompt-case-524f5048-2144-4c91-b25e-cdf0bcced528"
     },
     "output": {
       "outcome": "offer",
-      "answers": "Wish luck for Sunday's race; Ask what to get Aunt; Offer to return the ladder",
+      "answers": "Ask about aunt's birthday gift; Ask to return the ladder; Wish luck for Sunday's race",
       "count": 3,
       "whys": 3
     },
-    "run": "prompt-case-772bad87-d5f9-4ad5-959f-eb6a4dce50ac",
+    "run": "prompt-case-524f5048-2144-4c91-b25e-cdf0bcced528",
     "system": "His words, through Ask Life: \"Draft a reply\"\nOn his screen (refs; `fetch` opens one): {\"open\":\"chat:whatsapp|15550100@s.whatsapp.net\",\"tab\":\"messaging\"}\nAsked from the chat open on Avery's screen: Avery tapped \"Draft a reply\" there, or said there what a draft should be about. That chat shows two things from this turn: the draft, on a card you ask into that chat, or the answers of a `life:question` block. Your other words show in the Life tab alone.\nAvery wants to write to them, so that nothing waits for a reply is never the outcome. When one message is clearly the one to write, from the chat or from what is going on between them, draft it. Otherwise don't guess a draft: offer the two or three messages Avery would most likely want to send them now, best first, as one question in the `questions` form. Each is a different message drawn from something real and current between them: `answer` is the message in two to six words, as something to do (\"Ask who brings the tent\"), and `why` what makes it timely, ten words at most. Never offer sending nothing: the chat has its own way out, and its own way to say something else. Once Avery picked one or said what it should be about, draft exactly that.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   },
   {
@@ -31,12 +31,12 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1303,
+      "input": 1305,
       "model": "haiku",
       "ok": true,
-      "output": 172,
+      "output": 265,
       "prompt": "draft-ask.v1",
-      "run": "prompt-case-c73e7fbc-5cfb-4f9b-b528-b03d1fbc2f3e"
+      "run": "prompt-case-d930c0e4-e61d-47ce-9367-e4e5bba28979"
     },
     "output": {
       "outcome": "draft",
@@ -44,7 +44,7 @@
       "count": 0,
       "whys": 0
     },
-    "run": "prompt-case-c73e7fbc-5cfb-4f9b-b528-b03d1fbc2f3e",
+    "run": "prompt-case-d930c0e4-e61d-47ce-9367-e4e5bba28979",
     "system": "His words, through Ask Life: \"Draft a reply\"\nOn his screen (refs; `fetch` opens one): {\"open\":\"chat:whatsapp|15550100@s.whatsapp.net\",\"tab\":\"messaging\"}\nAsked from the chat open on Avery's screen: Avery tapped \"Draft a reply\" there, or said there what a draft should be about. That chat shows two things from this turn: the draft, on a card you ask into that chat, or the answers of a `life:question` block. Your other words show in the Life tab alone.\nAvery wants to write to them, so that nothing waits for a reply is never the outcome. When one message is clearly the one to write, from the chat or from what is going on between them, draft it. Otherwise don't guess a draft: offer the two or three messages Avery would most likely want to send them now, best first, as one question in the `questions` form. Each is a different message drawn from something real and current between them: `answer` is the message in two to six words, as something to do (\"Ask who brings the tent\"), and `why` what makes it timely, ten words at most. Never offer sending nothing: the chat has its own way out, and its own way to say something else. Once Avery picked one or said what it should be about, draft exactly that.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   },
   {
@@ -58,17 +58,17 @@
       "input": 1319,
       "model": "haiku",
       "ok": true,
-      "output": 718,
+      "output": 796,
       "prompt": "draft-ask.v1",
-      "run": "prompt-case-c8c67729-273b-4dd2-8e0e-47199401ca4f"
+      "run": "prompt-case-828c5f73-db7d-4c69-ab37-88f9f19bbf30"
     },
     "output": {
       "outcome": "offer",
-      "answers": "Ask about the pottery studio; Ask if they'd try a class together; Reply properly to their studio news",
+      "answers": "Ask Noor about the pottery studio; Ask if she recommends pottery classes; Say hello and catch up",
       "count": 3,
       "whys": 3
     },
-    "run": "prompt-case-c8c67729-273b-4dd2-8e0e-47199401ca4f",
+    "run": "prompt-case-828c5f73-db7d-4c69-ab37-88f9f19bbf30",
     "system": "His words, through Ask Life: \"Draft a reply\"\nOn his screen (refs; `fetch` opens one): {\"open\":\"chat:whatsapp|15550100@s.whatsapp.net\",\"tab\":\"messaging\"}\nAsked from the chat open on Avery's screen: Avery tapped \"Draft a reply\" there, or said there what a draft should be about. That chat shows two things from this turn: the draft, on a card you ask into that chat, or the answers of a `life:question` block. Your other words show in the Life tab alone.\nAvery wants to write to them, so that nothing waits for a reply is never the outcome. When one message is clearly the one to write, from the chat or from what is going on between them, draft it. Otherwise don't guess a draft: offer the two or three messages Avery would most likely want to send them now, best first, as one question in the `questions` form. Each is a different message drawn from something real and current between them: `answer` is the message in two to six words, as something to do (\"Ask who brings the tent\"), and `why` what makes it timely, ten words at most. Never offer sending nothing: the chat has its own way out, and its own way to say something else. Once Avery picked one or said what it should be about, draft exactly that.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   }
 ]
