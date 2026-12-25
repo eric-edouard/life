@@ -83,6 +83,8 @@ private struct ServerEnums: Decodable {
         "Party.Kind": words(Party.Kind.self),
         "PersonNow.Detail.Kind": words(PersonNow.Detail.Kind.self),
         "PersonNow.Top.Row.Kind": words(PersonNow.Top.Row.Kind.self),
+        "PhoneSearchHit.Kind": words(PhoneSearchHit.Kind.self),
+        "PhoneSearchReply.Tier": words(PhoneSearchReply.Tier.self),
         "ProjectStatus": words(ProjectStatus.self),
         "RegisteredAgent.Role": words(RegisteredAgent.Role.self),
         "RegisteredAgent.RuntimeSwitch.Phase": words(RegisteredAgent.RuntimeSwitch.Phase.self),

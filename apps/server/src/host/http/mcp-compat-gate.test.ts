@@ -361,6 +361,10 @@ const V0_14_0_HOST_CONTRACT: Record<
     args: ["before", "chat", "limit", "q", "sources"],
     paged: false,
   },
+  search_phone: {
+    args: ["limit", "query", "tier"],
+    paged: false,
+  },
   submit_request_for_owner: {
     args: [
       "acknowledgeRecentMail",

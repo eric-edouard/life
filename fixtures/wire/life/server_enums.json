@@ -235,6 +235,8 @@
       "pushed",
       "silent"
     ],
+    "PhoneSearchHit.Kind": ["life_turn", "transcript"],
+    "PhoneSearchReply.Tier": ["deep", "fast"],
     "YesterdayNotifications.Notification.Result": ["held", "pushed", "silent"]
   },
   "sessionKinds": [

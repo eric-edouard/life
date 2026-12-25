@@ -11,10 +11,29 @@ struct CompactTabs: View {
 
     var body: some View {
         if isShown {
-            CompactTabBar(
-                selection: Bindable(door).selectedTab, unreadChats: messaging.list.unreadChats ?? 0
-            ) {
-                door.selectOrReselect(door.selectedTab)
+            ZStack {
+                CompactTabBar(
+                    selection: Bindable(door).selectedTab, unreadChats: messaging.list.unreadChats ?? 0
+                ) {
+                    door.selectOrReselect(door.selectedTab)
+                }
+                HStack {
+                    Spacer(minLength: Metrics.Spacing.zero)
+                    Button {
+                        Haptics.play(.selection)
+                        door.open(.search(SearchPresentation(origin: door.selectedTab)), zoom: .of("search.compact"))
+                    } label: {
+                        Glyph(.search, size: 18)
+                            .foregroundStyle(Palette.fg)
+                            .frame(width: Metrics.disc, height: Metrics.disc)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.bar.interactive(), in: .circle)
+                    .pageZoomSource("search.compact")
+                    .accessibilityLabel("Search Life")
+                    .padding(.trailing, Metrics.Spacing.l)
+                }
             }
             .padding(.bottom, Metrics.CompactTab.edge - homeIndicatorRoom)
             .appears(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.yields)))

@@ -33,8 +33,10 @@ struct MessagingTab: View {
                 .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                     let destination = OverlayPage(door: door, page: page)
-                    // A chat already reserves the tabs below its composer.
+                    // A chat already reserves the tabs below its composer; full-screen pages (Search, files) hide tabs.
                     if case .chatPage = page.what {
+                        destination
+                    } else if page.what.hidesTabs {
                         destination
                     } else {
                         destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }

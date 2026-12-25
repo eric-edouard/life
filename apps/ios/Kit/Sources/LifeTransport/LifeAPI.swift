@@ -35,6 +35,10 @@ public protocol LifeAPI: Sendable {
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
     /// What Life asked or told him yesterday: `read_settings` gives it with its notifications section alone.
     func readYesterdayNotifications() async throws -> YesterdayNotifications?
+    /// Structured tiered search for the owner's phone (`search_phone`: `fast` Life turns, `deep` pendant transcripts).
+    func searchPhone(query: String, tier: PhoneSearchReply.Tier, limit: Int?) async throws -> PhoneSearchReply
+    /// Searches his chat messages (`search_chat_messages`) with hidden chats/people/messages already filtered.
+    func searchChatMessages(q: String, limit: Int?) async throws -> ChatMessageSearchReply
     /// The setup steps he said he doesn't need: a setting no list shows, read by its key.
     func readSkippedSetupSteps() async throws -> SettingValue
     /// The AI accounts with each one's plan usage: `read_settings` gives the usage with its AI section alone.
@@ -225,6 +229,16 @@ extension LifeAPI {
         try await readAgentWork(ifNot: ifNot, includeHidden: false)
     }
 
+    public func searchPhone(query: String, tier: PhoneSearchReply.Tier, limit: Int? = nil) async throws
+        -> PhoneSearchReply
+    {
+        PhoneSearchReply(tier: tier, hits: [])
+    }
+
+    public func searchChatMessages(q: String, limit: Int? = nil) async throws -> ChatMessageSearchReply {
+        ChatMessageSearchReply()
+    }
+
     public func readChatList(
         archived: Bool, before: String?, filter: String?, ifNot: String?, merged: Bool, sources: [String]?
     ) async throws -> VersionedReadResponse<ChatList> {
@@ -337,6 +351,31 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func readYesterdayNotifications() async throws -> YesterdayNotifications? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "notifications"])).yesterday
+    }
+
+    private struct PhoneSearchRequest: Encodable {
+        let query: String
+        let tier: String
+        let limit: Int?
+    }
+
+    public func searchPhone(query: String, tier: PhoneSearchReply.Tier, limit: Int? = nil) async throws
+        -> PhoneSearchReply
+    {
+        try PhoneSearchReply.parsed(
+            try await client.call(
+                "search_phone",
+                PhoneSearchRequest(query: query, tier: tier.rawValue, limit: limit)))
+    }
+
+    private struct ChatSearchRequest: Encodable {
+        let q: String
+        let limit: Int?
+    }
+
+    public func searchChatMessages(q: String, limit: Int? = nil) async throws -> ChatMessageSearchReply {
+        try ChatMessageSearchReply.parsed(
+            try await client.call("search_chat_messages", ChatSearchRequest(q: q, limit: limit)))
     }
     public func readSkippedSetupSteps() async throws -> SettingValue {
         let read = try SettingsView.parsed(try await client.call("read_settings", ["key": "setupSkipped"]))
