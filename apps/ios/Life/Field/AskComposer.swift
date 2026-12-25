@@ -132,7 +132,14 @@ struct AskComposer<Plus: View>: View {
                     .opacity(hidesTextField || arrivingWords != nil ? 0.001 : 1)
                     .motion(Motion.standard, value: hidesTextField)
                     .accessibilityHidden(hidesTextField || arrivingWords != nil)
-                    .allowsHitTesting(!isDictationShown && !isPendantActive)
+                    // Never set `.allowsHitTesting(false)` on `TextField`: in UIKit, `isUserInteractionEnabled = false`
+                    // on a first-responder `UITextView` immediately resigns first responder and dismisses the keyboard.
+                    // Shield taps with a zero-layout-impact overlay while dictating/pendant instead.
+                    .overlay {
+                        if isDictationShown || isPendantActive {
+                            Color.clear.contentShape(.rect)
+                        }
+                    }
                     if let arrivingWords, !isPendantActive {
                         HeardWordsText(arrivingWords)
                             .allowsHitTesting(false)

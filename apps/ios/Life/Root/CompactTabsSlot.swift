@@ -29,12 +29,41 @@ struct CompactTabsSlot: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             if isKept {
-                // Full-height native iOS 26 `.soft` scroll-edge variable blur when bottom tabs are shown (never on Duo
-                // side rail): pure transparent progressive blur with zero milky gray Material overlay (owner, 26 Dec 2026).
+                let blurHeight = height + gap + homeIndicatorRoom + Metrics.Spacing.xxl * 2
                 ScrollEdgePocket(edge: .bottom)
-                    .frame(height: height + gap + homeIndicatorRoom + Metrics.Spacing.xxl + Metrics.Spacing.l)
-                    .padding(.bottom, -homeIndicatorRoom)
-                    .transition(.opacity)
+                // Heavy progressive blur overlay sitting above scroll content and below tabs & composer (only when
+                // bottom tabs are shown, never on Duo side rail). Pairs `.regularMaterial` blur with a `Palette.bg`
+                // fade that neutralizes iOS Material's milky gray tint so pure black stays deep black while scrolling
+                // text and bubbles soften cleanly behind the tabs (owner, 26 Dec 2026).
+                ZStack {
+                    Rectangle()
+                        .fill(.regularMaterial)
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.0),
+                                    .init(color: .black.opacity(0.92), location: 0.50),
+                                    .init(color: .black.opacity(0.35), location: 0.78),
+                                    .init(color: .clear, location: 1.0),
+                                ],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        )
+                    LinearGradient(
+                        stops: [
+                            .init(color: Palette.bg.opacity(0.82), location: 0.0),
+                            .init(color: Palette.bg.opacity(0.62), location: 0.45),
+                            .init(color: Palette.bg.opacity(0.22), location: 0.76),
+                            .init(color: Palette.bg.opacity(0.0), location: 1.0),
+                        ],
+                        startPoint: .bottom,
+                        endPoint: .top
+                    )
+                }
+                .frame(height: blurHeight)
+                .padding(.bottom, -homeIndicatorRoom)
+                .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity)
