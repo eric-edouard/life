@@ -44,10 +44,7 @@ class SystemRingAlarmScheduler(private val context: Context) : RingAlarmSchedule
             true
         } catch (e: SecurityException) {
             Log.w(TAG, "Exact alarm denied: ${e.message}")
-            // Return false when exact was requested so ReminderRinger never falsely reports this ring as held.
-            if (exact) false else runCatching {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), pending)
-            }.isSuccess
+            false
         }
     }
 

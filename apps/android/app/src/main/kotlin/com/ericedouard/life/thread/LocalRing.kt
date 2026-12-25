@@ -47,9 +47,6 @@ data class LocalRing(
 
     val isRepeating: Boolean get() = trigger is Trigger.EveryMinute || trigger is Trigger.Daily
 
-    /** Stable Android `PendingIntent` request code derived from `alarmId`. */
-    val requestCode: Int get() = alarmId.take(8).toLong(16).toInt()
-
     /** The instant this ring sounds in `zone` as of `now` (null only for malformed values). */
     fun fireAt(now: Instant, zone: ZoneId): Instant? = when (val t = trigger) {
         Trigger.EveryMinute -> now.plusSeconds(60)

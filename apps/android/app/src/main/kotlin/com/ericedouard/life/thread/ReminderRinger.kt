@@ -147,9 +147,6 @@ class ReminderRinger(
     private var lastAnswered = mutableMapOf<String, Result<ReminderAnswered>>()
     private var promptedExactAlarm = false
 
-    /** Honest copy for reminders due while the phone was locked before first unlock (credential-encrypted storage). */
-    val lockedBootNotice: String = LOCKED_BOOT_NOTICE
-
     /** Full sync with Life: flushes queued answers, fetches plan, schedules rings, and reports exact held rings. */
     suspend fun sync(
         pairing: RingPairing?,
@@ -188,12 +185,30 @@ class ReminderRinger(
      * Marks a locally fired ring told under `(id, revision, ring)` **before** sounding.
      * Returns false if `pairingId` does not match the ring's issuing pairing (unpaired phone rings nothing).
      */
-    fun onRingFired(ring: LocalRing, currentPairingId: String?): Boolean {
+    fun onRingFired(
+        ring: LocalRing,
+        currentPairingId: String?,
+        now: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Boolean {
         if (currentPairingId == null || currentPairingId != ring.pairingId) return false
         markTold(ring.pairingId, ring.toReminder())
         val current = store.held.toMutableMap()
-        current[ring.identifier]?.let { meta ->
-            current[ring.identifier] = meta.copy(isSounding = true)
+        val meta = current[ring.identifier]
+        if (meta != null) {
+            var nextAtMillis = meta.atMillis
+            if (ring.isRepeating) {
+                val nextFireAt = ring.fireAt(now, zone)
+                val exact = scheduler.canScheduleExact()
+                if (nextFireAt != null && scheduler.schedule(ring, nextFireAt, exact)) {
+                    nextAtMillis = nextFireAt.toEpochMilli()
+                    current[ring.identifier] = meta.copy(atMillis = nextAtMillis, exact = exact, isSounding = true)
+                } else {
+                    current[ring.identifier] = meta.copy(isSounding = true)
+                }
+            } else {
+                current[ring.identifier] = meta.copy(isSounding = true)
+            }
             store.held = current
         }
         return true
@@ -358,7 +373,7 @@ class ReminderRinger(
             }
 
             // Same non-repeating alarm already scheduled identically: keep it without resetting.
-            if (existing != null && existing.alarmId == ring.alarmId && existing.exact == exact) {
+            if (!ring.isRepeating && existing != null && existing.alarmId == ring.alarmId && existing.exact == exact) {
                 newHeld[ring.identifier] = existing
                 if (exact) heldForServer += HeldRing(planned, asAlarm = ring.isAlarm)
                 continue

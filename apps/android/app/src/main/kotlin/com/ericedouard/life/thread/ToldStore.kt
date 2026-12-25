@@ -50,7 +50,8 @@ class ToldStore(private val prefs: SharedPreferences, private val pairing: Pairi
     /** Marks a locally fired ring `(id, revision, ring)` told before it sounds so `Told.ringsOf` never duplicates it. */
     fun markRingTold(pairingId: String, ring: com.ericedouard.life.connector.Reminder): Unit = synchronized(prefs) {
         if (pairing.load()?.pairingId != pairingId) return
-        val before = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<Told>(it) }.getOrNull() } ?: Told()
+        val raw = prefs.getString(NAME, null) ?: return
+        val before = runCatching { Json.decodeFromString<Told>(raw) }.getOrNull() ?: return
         val now = before.withRingTold(ring)
         if (now != before) prefs.edit(commit = true) { putString(NAME, Json.encodeToString(now)) }
     }

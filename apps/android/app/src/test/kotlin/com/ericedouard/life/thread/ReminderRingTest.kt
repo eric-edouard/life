@@ -249,8 +249,10 @@ class ReminderRingTest {
         rig.api.nextRings = null
         val row = rig.scheduler.scheduled["reminder.rem_a.2026-11-19T08:00:00Z"]!!.first.toReminder()
         rig.ringer.answer(ReminderAnswer(ReminderAnswer.Word.DONE, row), paired, now = beforeThePlan, zone = paris)
-        // Simulate PairingStore wiping OF_PAIRING prefs before `left()` invokes `forget()`.
-        rig.store.clearPairingData()
+        // Wipe OF_PAIRING keys directly on prefs (matching PairingStore.write) before `left()` invokes `forget()`.
+        rig.prefs.edit().apply {
+            rig.prefs.all.keys.filter { name -> PairingStore.OF_PAIRING.any(name::startsWith) }.forEach(::remove)
+        }.commit()
         rig.ringer.forget()
         assertTrue(rig.scheduler.scheduled.isEmpty())
         assertEquals(1, rig.store.queue.size)
