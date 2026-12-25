@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 /**
  * A passage of spoken words with read-along highlighting and Play (`ReadAlong.swift`).
  * Reuses the app's single shared `PlaybackStore` (one sound at a time, quiet ranges guaranteed before sound starts)
- * and `SpeedPillButton` (remembered across clips via `playback.clipSpeed`).
+ * and `SpeedPillButton`.
  */
 @Composable
 fun ReadAlong(
@@ -76,7 +76,8 @@ fun ReadAlong(
     val hasAudio = source.audio is ReadAlongSource.Audio.Clip
     val isCurrent = hasAudio && playback.playingID == id
     val isPlaying = isCurrent && playback.isPlaying
-    val activeSpeed = if (isCurrent) playback.rate else playback.preferredSpeed
+    var speed by remember(id) { mutableStateOf(1f) }
+    val activeSpeed = if (isCurrent) playback.rate else speed
 
     var isFetching by remember(id) { mutableStateOf(false) }
     var showSpinner by remember(id) { mutableStateOf(false) }
@@ -101,6 +102,11 @@ fun ReadAlong(
         }
     }
 
+    fun chooseSpeed(next: Float) {
+        speed = next
+        if (playback.playingID == id) playback.chooseRate(next)
+    }
+
     fun begin(atSeconds: Double) {
         if (!hasAudio || isFetching) return
         val expectedPairing = pairingId()
@@ -120,8 +126,9 @@ fun ReadAlong(
         isFetching = true
         failed = false
         scope.launch {
-            val played = coordinator.playClip(source, atSeconds, attempt, expectedPairing) { isAlive }
+            val played = coordinator.playClip(source, atSeconds, attempt, expectedPairing, speed) { isAlive }
             if (!isAlive) return@launch
+            if (played && playback.playingID == id && playback.rate != speed) playback.chooseRate(speed)
             if (attempt == latestAttempt) isFetching = false
             if (!played && attempt == latestAttempt && coordinator.isCurrent(attempt, expectedPairing)) failed = true
         }
@@ -174,9 +181,7 @@ fun ReadAlong(
                         },
                     )
                     if (showsSpeed) {
-                        SpeedPillButton(speed = activeSpeed, ink = ink) { next ->
-                            playback.chooseRate(next)
-                        }
+                        SpeedPillButton(speed = activeSpeed, ink = ink, onChanged = ::chooseSpeed)
                     }
                 }
             }
@@ -230,9 +235,7 @@ fun ReadAlong(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showsSpeed && hasAudio) {
-                        SpeedPillButton(speed = activeSpeed, ink = ink) { next ->
-                            playback.chooseRate(next)
-                        }
+                        SpeedPillButton(speed = activeSpeed, ink = ink, onChanged = ::chooseSpeed)
                     }
                     if (anotherMoment != null) {
                         Box(

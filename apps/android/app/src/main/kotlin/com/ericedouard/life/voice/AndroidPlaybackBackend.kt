@@ -2,7 +2,6 @@ package com.ericedouard.life.voice
 
 import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -14,13 +13,6 @@ import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import java.io.File
-
-/** SharedPreferences-backed speed preference using the iPhone's `SpeedPill.key` (`playback.clipSpeed`). */
-class PrefsSpeedPreference(private val prefs: SharedPreferences) : SpeedPreference {
-    override var speed: Float
-        get() = SpeedPill.normalized(prefs.getFloat(SpeedPill.KEY, 1f))
-        set(value) { prefs.edit().putFloat(SpeedPill.KEY, SpeedPill.normalized(value)).apply() }
-}
 
 private fun mediaSpeechAttributes(): AudioAttributes = AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_MEDIA)

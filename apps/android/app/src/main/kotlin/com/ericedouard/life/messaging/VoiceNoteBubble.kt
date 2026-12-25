@@ -116,7 +116,7 @@ internal fun VoiceNoteBubble(
                 failed = true
                 return@launch
             }
-            val played = playback.playBytes(token, bytes, applyPreferredSpeed = true)
+            val played = playback.playBytes(token, bytes)
             if (isDisposed || !VoiceNotePlayCoordinator.shared.isOwner(attempt)) {
                 if (played && playback.playingID == token) playback.stop()
                 return@launch

@@ -22,10 +22,8 @@ import com.ericedouard.life.ui.small
 
 /**
  * How fast a voice clip or recorded conversation plays (1×, 1.5×, 2×), ported from `SpeedPill.swift`.
- * Remembered on the phone under `playback.clipSpeed`.
  */
 object SpeedPill {
-    const val KEY = "playback.clipSpeed"
     val SPEEDS = listOf(1f, 1.5f, 2f)
 
     fun normalized(speed: Float): Float = SPEEDS.firstOrNull { it == speed } ?: SPEEDS.first()

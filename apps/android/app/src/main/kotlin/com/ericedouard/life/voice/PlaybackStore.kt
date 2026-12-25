@@ -13,11 +13,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Persists the owner's remembered playback speed (`playback.clipSpeed`). */
-interface SpeedPreference {
-    var speed: Float
-}
-
 /** Platform audio playback backend swapped out in JVM tests. */
 interface AudioBackend {
     val positionSeconds: Double
@@ -67,7 +62,6 @@ class PlaybackStore(
     /** Identity of the **voice server** pairing (NOT the Life connector pairing); null when unpaired. */
     private val pairingId: () -> String?,
     private val scope: CoroutineScope,
-    private val speeds: SpeedPreference = MemorySpeedPreference(),
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val sleepMs: suspend (Long) -> Unit = { delay(it) },
     private val quietOutbox: QuietRangeOutbox = MemoryQuietRangeOutbox(),
@@ -99,9 +93,6 @@ class PlaybackStore(
     /** Active item's rate (reset to 1× on stop or switching recording). */
     var rate by mutableFloatStateOf(1f)
         private set
-
-    /** Remembered speed preference across clips (`playback.clipSpeed`). */
-    val preferredSpeed: Float get() = speeds.speed
 
     /** Whether the Pendant currently hears this phone's playback. */
     val isHeardByPendant: Boolean get() = quiet.openedAt != null
@@ -149,9 +140,8 @@ class PlaybackStore(
     suspend fun playBytes(
         id: String,
         bytes: ByteArray,
-        applyPreferredSpeed: Boolean = false,
         onEnd: (() -> Unit)? = null,
-    ): Boolean = begin(id = id, applyPreferredSpeed = applyPreferredSpeed, onEnd = onEnd) { activeRate, done ->
+    ): Boolean = begin(id = id, initialRate = 1f, onEnd = onEnd) { activeRate, done ->
         backend.loadBytes(bytes, activeRate, done)
     }
 
@@ -161,11 +151,11 @@ class PlaybackStore(
         file: File,
         startSeconds: Double = 0.0,
         lengthSeconds: Double? = null,
-        applyPreferredSpeed: Boolean = false,
+        initialRate: Float = 1f,
         onEnd: (() -> Unit)? = null,
     ): Boolean = begin(
         id = id,
-        applyPreferredSpeed = applyPreferredSpeed,
+        initialRate = initialRate,
         onEnd = onEnd,
         spanEnd = lengthSeconds?.let { startSeconds + maxOf(0.0, it) },
     ) { activeRate, done ->
@@ -179,7 +169,7 @@ class PlaybackStore(
 
     private suspend fun begin(
         id: String,
-        applyPreferredSpeed: Boolean,
+        initialRate: Float,
         onEnd: (() -> Unit)?,
         spanEnd: Double? = null,
         load: (Float, () -> Unit) -> Boolean,
@@ -190,7 +180,7 @@ class PlaybackStore(
         stop()
         val mine = ++generation
         pendingID = id
-        val targetRate = if (isSame) previousRate else if (applyPreferredSpeed) SpeedPill.normalized(speeds.speed) else 1f
+        val targetRate = if (isSame) previousRate else SpeedPill.normalized(initialRate)
         val outLoud = PlaybackQuiet.isOutLoud(currentOutputs())
         // Quiet write MUST be confirmed before a single sample leaves the speaker.
         if (outLoud) {
@@ -278,10 +268,9 @@ class PlaybackStore(
         backend.seekTo(clamped)
     }
 
-    /** Sets playback speed for the active recording and saves it as the preferred speed (`playback.clipSpeed`). */
+    /** Sets playback speed for the active recording. */
     fun chooseRate(newRate: Float) {
         val normalized = SpeedPill.normalized(newRate)
-        speeds.speed = normalized
         rate = normalized
         if (playingID != null) backend.setRate(normalized)
     }
@@ -552,8 +541,4 @@ class PlaybackStore(
     companion object {
         private const val POSITION_POLL_MS = 33L
     }
-}
-
-private class MemorySpeedPreference : SpeedPreference {
-    override var speed: Float = 1f
 }

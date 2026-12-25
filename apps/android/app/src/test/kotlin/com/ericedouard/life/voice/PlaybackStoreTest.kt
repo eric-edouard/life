@@ -168,7 +168,6 @@ class PlaybackStoreTest {
         }
     }
 
-    private class MemorySpeeds(override var speed: Float = 1f) : SpeedPreference
 
     private data class SavedQuiet(val id: String, val span: QuietSpan, val pairingId: String)
 
@@ -1106,7 +1105,6 @@ class PlaybackStoreTest {
     @Test fun speedHoldsAcrossPauseResumeSeekAndResetsOnStopOrNewRecording() = runBlocking {
         val backend = FakeBackend(mutableListOf())
         val clock = FakeClock()
-        val speeds = MemorySpeeds()
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val store = PlaybackStore(
             backend = backend,
@@ -1114,7 +1112,6 @@ class PlaybackStoreTest {
             quietWriter = { _, _, _, _ -> true },
             pairingId = { "voice-pair-1" },
             scope = scope,
-            speeds = speeds,
             nowMs = clock.nowMs,
             sleepMs = clock.sleepMs,
         )
@@ -1123,7 +1120,6 @@ class PlaybackStoreTest {
             assertEquals(1f, store.rate, 0.001f)
             store.chooseRate(1.5f)
             assertEquals(1.5f, store.rate, 0.001f)
-            assertEquals(1.5f, speeds.speed, 0.001f)
 
             store.pause()
             assertEquals(1.5f, store.rate, 0.001f)
@@ -1142,18 +1138,12 @@ class PlaybackStoreTest {
             assertTrue(store.playBytes("clip-1", byteArrayOf(1)))
             assertEquals(1.5f, store.rate, 0.001f)
 
-            // Different recording without applyPreferredSpeed resets to 1x; preference stays persisted.
+            // A different recording starts at 1×.
             assertTrue(store.playBytes("clip-2", byteArrayOf(2)))
             assertEquals(1f, store.rate, 0.001f)
-            assertEquals(1.5f, speeds.speed, 0.001f)
-
-            // Different recording with applyPreferredSpeed picks up remembered speed.
-            assertTrue(store.playBytes("clip-3", byteArrayOf(3), applyPreferredSpeed = true))
-            assertEquals(1.5f, store.rate, 0.001f)
 
             store.stop()
             assertEquals(1f, store.rate, 0.001f)
-            assertEquals(1.5f, speeds.speed, 0.001f)
         } finally {
             store.close()
             scope.cancel()

@@ -1,6 +1,5 @@
 package com.ericedouard.life.voice
 
-import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.blocks.recordOf
@@ -132,7 +131,6 @@ class RecordingsTest {
             override suspend fun clear() = delegate.clear()
             override suspend fun all() = delegate.all()
         }
-        val speeds = PrefsSpeedPreference(FakePreferences())
         class TestClock(var nowMs: Long = 1_790_000_000_000L)
         val clock = TestClock()
         val playback = PlaybackStore(
@@ -144,7 +142,6 @@ class RecordingsTest {
             },
             pairingId = { activePairing?.let { "${it.server}|${it.macLink?.mac.orEmpty()}|${it.token}" } },
             scope = scope,
-            speeds = speeds,
             nowMs = { clock.nowMs },
             sleepMs = { CompletableDeferred<Unit>().await() },
             quietOutbox = outbox,
@@ -396,7 +393,6 @@ class RecordingsTest {
                 fetches++
                 byteArrayOf(1, 2, 3, 4)
             }
-            rig.speeds.speed = 1.5f
             val coordinator = RecordingPlayCoordinator(rig.playback, clips) { rig.activePairing?.let(pairingIdOf) }
             val source = ReadAlongSource(
                 audio = ReadAlongSource.Audio.Clip(job, 10.0, 15.0),
@@ -408,7 +404,8 @@ class RecordingsTest {
             val played = coordinator.playClip(source, 0.0, attempt, pairingIdOf(pairingA))
             assertTrue(played)
             assertEquals(1, fetches)
-            assertEquals(1.5f, rig.playback.rate, 0.001f)
+            assertEquals(1f, rig.playback.rate, 0.001f)
+            rig.playback.chooseRate(1.5f)
             assertEquals(10.0, rig.backend.lastStartSeconds!!, 0.001)
             assertEquals(5.0, rig.backend.lastLengthSeconds!!, 0.001)
 
@@ -423,10 +420,17 @@ class RecordingsTest {
             assertTrue(coordinator.playClip(source, seekOffset, seekAttempt, pairingIdOf(pairingA)))
             assertEquals(1, fetches)
             assertEquals(11.3, rig.playback.position, 0.001)
+            assertEquals(1.5f, rig.playback.rate, 0.001f)
 
             // Direct seek beyond spanEnd clamps cleanly to 15.0.
             rig.playback.seek(99.0)
             assertEquals(15.0, rig.playback.position, 0.001)
+
+            // A fast voice note cannot change the next naming clip.
+            assertTrue(rig.playback.playBytes("note", byteArrayOf(1)))
+            rig.playback.chooseRate(2f)
+            assertTrue(coordinator.playClip(source, 0.0, coordinator.claim(), pairingIdOf(pairingA)))
+            assertEquals(1f, rig.backend.lastRate, 0.001f)
         } finally {
             rig.close()
             dir.deleteRecursively()

@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A cited recorded conversation's Play, its length and speed: its spans of its jobs' audio
 /// (`RecordedConversation.spans`) one after another, each job's file fetched as the one before ends (`ClipAudio`), at
-/// the speed he last picked (`SpeedPill`).
+/// the speed picked for this conversation (`SpeedPill`).
 internal struct ConversationPlayer: View {
     private static let secondsInAnHour: Double = 3_600
 
@@ -13,7 +13,7 @@ internal struct ConversationPlayer: View {
 
     @Environment(PlaybackStore.self) private var playback
     @Environment(SyncStore.self) private var sync
-    @AppStorage(SpeedPill.key) private var speed: Double = 1
+    @State private var speed: Double = 1
     @State private var isFetching = false
     @State private var failed = false
     @State private var fetch: Task<Void, Never>?
@@ -41,6 +41,7 @@ internal struct ConversationPlayer: View {
         .padding(.horizontal, Metrics.Spacing.s)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Palette.tint)
+        .onChange(of: id) { speed = 1 }
         .onDisappear {
             fetch?.cancel()
             if isCurrent { playback.stop() }

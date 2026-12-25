@@ -68,7 +68,6 @@ private struct VoiceNoteFoot: View {
     let durationMs: Int64
     let ink: Color
     @Environment(PlaybackStore.self) private var playback
-    @AppStorage(SpeedPill.key) private var speed: Double = 1
 
     private var isCurrent: Bool { playback.playingID == id }
 
@@ -84,10 +83,12 @@ private struct VoiceNoteFoot: View {
         HStack(spacing: Metrics.Spacing.s) {
             Text(clock).monospacedDigit().contentTransition(.numericText())
             // Its room is always kept: Play moves nothing.
-            SpeedPill(speed: $speed, ink: ink) { playback.setRate(Float($0)) }
-                .padding(.vertical, -Metrics.Spacing.row)
-                .opacity(isCurrent ? 1 : 0).disabled(!isCurrent).accessibilityHidden(!isCurrent)
-                .motion(Motion.standard, value: isCurrent)
+            SpeedPill(
+                speed: Binding(get: { Double(playback.rate) }, set: { playback.setRate(Float($0)) }), ink: ink
+            )
+            .padding(.vertical, -Metrics.Spacing.row)
+            .opacity(isCurrent ? 1 : 0).disabled(!isCurrent).accessibilityHidden(!isCurrent)
+            .motion(Motion.standard, value: isCurrent)
         }
         .font(.meta).foregroundStyle(ink.opacity(Metrics.Opacity.dim * 1.4))
     }
