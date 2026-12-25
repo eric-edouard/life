@@ -39,6 +39,7 @@ import com.ericedouard.life.connection.ConnectionRows
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.sleepHost
 import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -168,7 +169,12 @@ internal fun ComputerArea(app: App) {
     SettingsFrame(app, SettingsArea.Computer.title, state.line(app.isLifeReached), SettingsAsk.of(SettingsArea.Computer)) { view ->
         LaptopPicture(state)
         when (state.power) {
-            ComputerState.Power.Awake -> SleepNow(app)
+            ComputerState.Power.Awake -> {
+                Pill("See my computer", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
+                    app.pages.open(ComputerScreenPage)
+                }
+                SleepNow(app)
+            }
             ComputerState.Power.Asleep -> Said("Wake it at the computer.")
             ComputerState.Power.Unknown -> if (app.isLifeReached == false) Said("This phone can’t reach your computer.")
         }
