@@ -464,7 +464,7 @@ describe("option-role-matches-kit: payment preview and wire", () => {
 
   it("renders unregistered lowercase draft channels cleanly without crashing", () => {
     const ask = baseAsk({
-      options: [{ id: "send", label: "Send", sends: true }],
+      options: [{ id: "send", label: "Send", outgoing: true }],
     });
     const draft = {
       body: "Checking in.",
