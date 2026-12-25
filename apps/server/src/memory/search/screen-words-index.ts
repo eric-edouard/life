@@ -13,7 +13,7 @@ import { readUserVersion } from "../store/projection";
 // `memory-read-purity` stay intact. `pragma secure_delete = on` and table reset + `vacuum` on deletion changes
 // scrub cut and deleted terms from free pages and FTS segments in one pass.
 
-const INDEX_VERSION = 1;
+const SCREEN_WORDS_INDEX_VERSION = 1;
 export const SCREEN_WORDS_SEARCH = join(
   LIFE_STATE_DIR,
   "screen-words-search.sqlite"
@@ -23,7 +23,7 @@ export const SCREEN_WORDS_SEARCH = join(
 export const CJK_OR_THAI =
   /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
 
-const SCHEMA = `create table if not exists docs (id integer primary key, at text not null, app text not null);
+const SCREEN_WORDS_INDEX_SCHEMA = `create table if not exists docs (id integer primary key, at text not null, app text not null);
 create index if not exists docs_by_at on docs (at, id);
 create virtual table if not exists hits using fts5(title, words, appName, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
 create virtual table if not exists hits_cjk using fts5(title, words, appName, tokenize = 'trigram');
@@ -63,7 +63,7 @@ function resetTablesInTx(db: Database) {
   for (const table of ["docs", "hits", "hits_cjk", "meta"]) {
     db.run(`drop table if exists ${table}`);
   }
-  db.run(SCHEMA);
+  db.run(SCREEN_WORDS_INDEX_SCHEMA);
 }
 
 function openIndex(path: string) {
@@ -72,12 +72,12 @@ function openIndex(path: string) {
   db.run("pragma secure_delete = on");
   const needsVacuum = db
     .transaction(() => {
-      if (readUserVersion(db) !== INDEX_VERSION) {
+      if (readUserVersion(db) !== SCREEN_WORDS_INDEX_VERSION) {
         resetTablesInTx(db);
-        db.run(`pragma user_version = ${INDEX_VERSION}`);
+        db.run(`pragma user_version = ${SCREEN_WORDS_INDEX_VERSION}`);
         return true;
       }
-      db.run(SCHEMA);
+      db.run(SCREEN_WORDS_INDEX_SCHEMA);
       return false;
     })
     .immediate();
