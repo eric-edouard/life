@@ -24,6 +24,15 @@ struct DictationKeys: View {
     /// True when attachments are attached (including while uploading) so Send appears immediately and stays put.
     var hasAttachments = false
 
+    /// Single unified animation key for all trailing composer buttons.
+    private struct KeysMotionState: Equatable {
+        let showsTrailing: Bool
+        let showsClear: Bool
+        let hasStop: Bool
+        let showsSparkle: Bool
+        let isActiveDictation: Bool
+    }
+
     var body: some View {
         // Keep enough separation between Trash, Mic, and Send/Stop so tapping dictation never hits another action.
         let gap: CGFloat = Metrics.Spacing.s
@@ -67,11 +76,16 @@ struct DictationKeys: View {
                     .transition(.scale(scale: 0.78).combined(with: .opacity))
                 }
             }
-            .motion(Motion.keyboard, value: showsTrailing)
-            .motion(Motion.keyboard, value: showsClear)
-            .motion(Motion.keyboard, value: hasStop)
-            .motion(Motion.keyboard, value: showsSparkle)
-            .motion(Motion.keyboard, value: isActiveDictation)
+            .motion(
+                Motion.keyboard,
+                value: KeysMotionState(
+                    showsTrailing: showsTrailing,
+                    showsClear: showsClear,
+                    hasStop: hasStop,
+                    showsSparkle: showsSparkle,
+                    isActiveDictation: isActiveDictation
+                )
+            )
         } else {
             HStack(spacing: gap) {
                 DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: false)
