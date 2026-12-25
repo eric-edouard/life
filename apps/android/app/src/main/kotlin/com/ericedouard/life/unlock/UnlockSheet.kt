@@ -54,7 +54,6 @@ import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
-import com.ericedouard.life.settings.networks.SecureWindow
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.ComputerState
 import com.ericedouard.life.settings.phone.LaptopPicture
@@ -66,6 +65,7 @@ import com.ericedouard.life.signin.OutOfRecents
 import com.ericedouard.life.signin.PhoneBiometry
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.SecureWindow
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small

@@ -22,12 +22,12 @@ import {
   readRetiredDailyTodoLimit,
 } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
-import { convertDailyTodoLimit } from "../../memory/matters/convert-daily-todo-limit";
 import {
   convertedFileOf,
   convertInstructionsAtStart,
 } from "../../memory/matters/convert-instructions-v2";
 import { INSTRUCTIONS_FILE } from "../../memory/matters/instructions";
+import { convertDailyTodoLimit } from "../../memory/matters/matter-direct";
 import { readSettingWords } from "../health/owner-changes";
 import {
   writeConnectorOriginPolicy,

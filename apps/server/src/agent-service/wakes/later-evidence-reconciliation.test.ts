@@ -55,7 +55,7 @@ import * as checks from "../../memory/needs-owner/owner-request-model";
 import { askRevision } from "../../memory/needs-owner/owner-request-revision";
 import { screenChunk } from "../../memory/observer/matter-arrival";
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";

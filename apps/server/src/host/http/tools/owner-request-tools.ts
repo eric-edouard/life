@@ -3,12 +3,12 @@ import { z } from "zod";
 
 import { notDone, Refused } from "../../../core/refused";
 import { stopRevision } from "../../../memory/needs-owner/owner-request-revision";
-import { OWNER_REQUEST_RULES } from "../../../memory/owner-requests/owner-request-pages";
-import { OwnerAnswerFields } from "../../../memory/owner-requests/owner-request-version";
+import { OwnerAnswerFields } from "../../../memory/owner-requests/defer-owner-request";
 import {
   OwnerRequestSubmission,
   TYPED_ANSWER_REFUSAL,
 } from "../../../memory/owner-requests/request-submission";
+import { OWNER_REQUEST_RULES } from "../../../memory/owner-requests/requests-for-owner";
 import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";

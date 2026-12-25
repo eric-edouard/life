@@ -29,16 +29,19 @@ import {
   refuseIfDeletedSince,
 } from "../../memory/corrections/corrections";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
-import { hiddenIdsIn } from "../../memory/index/hidden-source-reads";
-import { readRawUnitsByIds } from "../../memory/index/memory-reads";
+import {
+  hiddenIdsIn,
+  readIndex,
+  readRawUnitsByIds,
+} from "../../memory/index/memory-reads";
 import { readDraftShown } from "../../memory/lookups/draft-shown";
 import { isOpenableRef } from "../../memory/lookups/find-refs";
 import {
   lifeVoice,
   standingInstructionsFor,
 } from "../../memory/matters/instructions";
+import { visibleMatterBookOf } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
-import { visibleMatterBookOf } from "../../memory/matters/matter-hidden-sources";
 import {
   readMergedInto,
   readOpenMatters,
@@ -59,7 +62,6 @@ import { readPeople } from "../../memory/people/read-people";
 import { lifeRefsOf } from "../../memory/refs/refs";
 import { meContext } from "../../memory/runs/model-context";
 import { begin, inputsOf, isDue, readsOf } from "../../memory/runs/run";
-import { readIndex } from "../../memory/store/read-index";
 import {
   dayNow,
   dayStart,

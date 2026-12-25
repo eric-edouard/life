@@ -441,4 +441,35 @@ class UnlockStoreTest {
             assertEquals("wire-pass", UnlockSeal.open(sentBytes, sk))
         }
     }
+
+    @Test fun wakingCaptionDoesNotPromptBiometricsBeforeComputerIsReady() = runBlocking {
+        assertEquals("Waking your computer…", UnlockStore.Phase.Looking.caption)
+        assertEquals("Checking it’s you…", UnlockStore.Phase.Confirming.caption)
+        assertTrue(UnlockStore.Phase.Confirming.isBusy)
+
+        var prompted = 0
+        val (store, passwords, scope) = harness(
+            biometricOutcome = {
+                prompted++
+                passed()
+            },
+        )
+        try {
+            assertEquals(UnlockStore.Save.Kept, passwords.keep("made-up", link, "Save").let { if (it) UnlockStore.Save.Kept else UnlockStore.Save.NotKept })
+            prompted = 0
+            val transport = FakeUnlockTransport(
+                start = { UnlockStartAnswer(status = "refused", why = "no-field") },
+            )
+            store.run(
+                api = transport,
+                isOutOfReach = false,
+                state = UnlockState.Ready(isUntried = true, isOpen = false),
+            )
+            assertEquals("Must not prompt biometrics when start is refused", 0, prompted)
+            assertEquals(UnlockStore.Phase.Idle, store.phase)
+            assertEquals(UnlockTrouble.NoField, store.trouble)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

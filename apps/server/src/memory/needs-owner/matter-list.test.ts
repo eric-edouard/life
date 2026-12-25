@@ -13,7 +13,7 @@ import * as icons from "../ledger/icon-picks";
 import * as payments from "../lookups/payment-evidence";
 import * as folds from "../matters/matter-folds";
 import { nextStepNow } from "../matters/matters";
-import { recordDelivered } from "../owner-requests/owner-request-delivery";
+import { recordDelivered } from "../owner-requests/record-delivered";
 import { projectOf } from "../pages/situation-parts";
 import { knownTestOf } from "../refs/ref-kinds";
 import { CORRECTIONS, OWNER_REQUESTS } from "../store/memory-paths";

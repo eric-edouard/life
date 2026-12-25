@@ -1,11 +1,7 @@
 import { clock, iso, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/jsonl";
-import { notDone } from "../../core/refused";
-import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import {
+import type {
   Delivered,
-  OWNER_REQUESTS,
-  OWNER_REQUESTS_VERSION,
+  SubmittedRequestForOwner,
 } from "./submitted-request-events";
 
 // The gate's verdict on an agent's card (`delivered` lines), read back by one rule, `deliveryOf`. A hold only ever delays
@@ -116,24 +112,4 @@ export function deliveredAtOf(d: Gated, now = clock()) {
   }
   const shown = d.shownAt ? Date.parse(d.shownAt) : Number.POSITIVE_INFINITY;
   return iso(Math.min(ungatedShowsAt(d), shown));
-}
-
-/** Appends the gate's verdict on card `id` (bundle E's writer): a hold names until when. */
-export function recordDelivered(
-  id: string,
-  verdict: Omit<Delivered, "at" | "id" | "kind" | "schemaVersion">,
-  now = clock()
-) {
-  if (verdict.verdict === "hold" && !verdict.until) {
-    throw notDone("a hold names until when.");
-  }
-  const line: Delivered = {
-    ...verdict,
-    at: now.toISOString(),
-    id,
-    kind: "delivered",
-    schemaVersion: OWNER_REQUESTS_VERSION,
-  };
-  appendJsonl(OWNER_REQUESTS, Delivered, [line]);
-  return line;
 }

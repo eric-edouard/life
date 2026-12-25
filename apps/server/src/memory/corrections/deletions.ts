@@ -221,12 +221,11 @@ export const deletedEventsOf = (
           },
         ];
   });
-/** The key a derived read is known by in a deletion's `shown`: an episode's words, a situation (a person's, a project's, a matter's), a communication style, a day's record; add-ons name their own (`personal/`). */
+/** The key a derived read is known by in a deletion's `shown`: an episode's words, a situation (a person's or a project's), a communication style, a day's record; add-ons name their own (`personal/`). */
 export const shownKeyOf = {
   communicationStyle: (page: string) => `communication-style:${page}`,
   dayRecord: (day: string) => `day-record:${day}`,
   episode: (id: string) => `episode:${id}`,
-  matterSituation: (matter: string) => `matter-situation:${matter}`,
   projectSituation: (project: string) => `project-situation:${project}`,
   situation: (ref: string) => `situation:${ref}`,
 };

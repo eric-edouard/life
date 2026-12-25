@@ -14,16 +14,16 @@ import {
   recordMatterControl,
   restoreMatter,
 } from "../../memory/matters/matter-controls";
+import {
+  itemsToReopenOf,
+  moveEndToUndoOf,
+} from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import { matterOfSteps, openStepsOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import { readMatterBook } from "../../memory/matters/matters";
-import {
-  itemsToReopenOf,
-  moveEndToUndoOf,
-} from "../../memory/matters/move-ended";
 import {
   answerRequestForOwner,
   LATER,

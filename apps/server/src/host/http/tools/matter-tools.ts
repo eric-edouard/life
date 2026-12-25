@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 import { Refused } from "../../../core/refused";
-import { readMatterById } from "../../../memory/matters/matter-index-reads";
 import {
   filterVisibleMatterStepsOf,
   resolveVisibleMatterSourcesOf,
-} from "../../../memory/matters/matter-visual-cache";
+} from "../../../memory/matters/matter-direct";
+import { readMatterById } from "../../../memory/matters/matter-index-reads";
 import { readThreadBook } from "../../../memory/matters/matters";
 import type { MatterRow } from "../../../memory/needs-owner/matter-list";
 import {

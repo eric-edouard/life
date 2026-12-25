@@ -49,7 +49,11 @@ fun SignInPart(
         if (picks > 0 && flow == null) OutOfRecents()
         // The site, before a tap signs him in to it: the form says it below, once open.
         if (flow == null && picks > 0) {
-            BasicText("Sign in to ${need.signInSite}", Modifier.semantics { heading() }, style = heading(Brand.current.ink))
+            val headingText = if (need.interactive == true) "Sign in to act on ${need.signInSite}" else "Sign in to ${need.signInSite}"
+            BasicText(headingText, Modifier.semantics { heading() }, style = heading(Brand.current.ink))
+        }
+        if (flow == null && need.interactive == true) {
+            BasicText("Signing in lets Life act on ${need.signInSite} for this task.", style = small(Brand.current.muted))
         }
         kept.forEach { login ->
             Pill(login.words, primary = isPick && flow == null && picks == 1, Modifier.fillMaxWidth()) {

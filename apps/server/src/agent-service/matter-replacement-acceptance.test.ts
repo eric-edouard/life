@@ -17,7 +17,7 @@ import { renderMatterDocument } from "../memory/matters/matter-document";
 import { isMatterAuthorizedForUnattendedWork } from "../memory/matters/matter-subject";
 import { appendMatterEvent } from "../memory/matters/matter-writer";
 import { answerSubmittedRequest } from "../memory/needs-owner/answer-submitted-request";
-import { recordDelivered } from "../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../memory/owner-requests/record-delivered";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 import { CORRECTIONS, MATTER_LOG } from "../memory/store/memory-paths";
 import { projectMatterLog } from "../test-data/test-matters";

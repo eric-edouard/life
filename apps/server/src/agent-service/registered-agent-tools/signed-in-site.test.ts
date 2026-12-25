@@ -28,7 +28,10 @@ import {
   withMatters,
 } from "../test-support/test-agent-service";
 import { outsideWorkToolsOf } from "./outside-work-tools";
-import { readSignedInSiteInTurn } from "./signed-in-site-read";
+import {
+  actOnSignedInSiteInTurn,
+  readSignedInSiteInTurn,
+} from "./signed-in-site-read";
 
 // A worker's use of the site he signed into (the Vault plan, PR C), the browser made up (real Chrome is `bun run
 // e2e:sign-in`'s): only inside a turn on the card's own assignment, open and at full power, on a card of that assignment
@@ -39,6 +42,7 @@ const PASSWORD = "synthetic-site-marker-5c1e";
 const SITE = "https://portal.example.com";
 const closed: string[] = [];
 const opened: string[] = [];
+const acted: unknown[] = [];
 let isOffSite = false;
 let gate: Promise<void> | undefined;
 
@@ -80,6 +84,19 @@ mock.module("../../host/site-sign-in/site-sign-in", () => ({
 
 class MadeUpOffSite extends Error {}
 mock.module("../../host/site-sign-in/signed-in-page", () => ({
+  actOnSite: (_p: unknown, act: unknown): Promise<unknown> => {
+    acted.push(act);
+    return isOffSite
+      ? Promise.reject(new MadeUpOffSite("left"))
+      : Promise.resolve({
+          elements: [{ label: "Confirm", ref: "e1", tag: "button" }],
+          links: [],
+          text: "Confirmed",
+          title: "Checkout",
+          truncated: false,
+          url: `${SITE}/checkout`,
+        });
+  },
   fetchOnSite: (): Promise<unknown> =>
     Promise.resolve({
       bytes: new TextEncoder().encode("%PDF made up"),
@@ -90,13 +107,20 @@ mock.module("../../host/site-sign-in/signed-in-page", () => ({
     new URL(url).protocol === "https:" &&
     new URL(url).origin === origin,
   OffSite: MadeUpOffSite,
-  openOnSite: async (_p: unknown, url: string): Promise<unknown> => {
+  openOnSite: async (
+    _p: unknown,
+    url: string,
+    includeElements = false
+  ): Promise<unknown> => {
     opened.push(url);
     await gate;
     if (url.endsWith("/broken")) {
       throw new Error("the page did not open (made up)");
     }
     return {
+      ...(includeElements
+        ? { elements: [{ label: "Pay", ref: "e1", tag: "button" }] }
+        : {}),
       links: [],
       text: "Invoice",
       title: "Bills",
@@ -104,10 +128,13 @@ mock.module("../../host/site-sign-in/signed-in-page", () => ({
       url,
     };
   },
-  readShown: (): Promise<unknown> =>
+  readShown: (_p: unknown, includeElements = false): Promise<unknown> =>
     isOffSite
       ? Promise.reject(new MadeUpOffSite("left"))
       : Promise.resolve({
+          ...(includeElements
+            ? { elements: [{ label: "Book", ref: "e1", tag: "button" }] }
+            : {}),
           links: [],
           text: "Signed in",
           title: "Home",
@@ -126,6 +153,8 @@ const VIEWS = [
   "seven",
   "eight",
   "nine",
+  "ten",
+  "eleven",
 ].map((k: string): unknown => matterView(`mat_site_${k}`, [`obs_site_${k}`]));
 
 interface Asked {
@@ -137,7 +166,8 @@ interface Asked {
 /** A worker's sign-in card on matter `mat_site_<kit>`, opened by `openedBy`. */
 const askedSignIn = async (
   kit: string,
-  openedBy: "agent_service" | "owner" = "owner"
+  openedBy: "agent_service" | "owner" = "owner",
+  interactive?: boolean
 ): Promise<Asked> => {
   const { agentService } = setup();
   const agent = register(agentService, {
@@ -160,7 +190,12 @@ const askedSignIn = async (
       context: "The bill is behind a made-up sign-in.",
       deadline: ahead(DAY),
       needs: [
-        { account: "rowan@example.com", kind: "signin", url: `${SITE}/login` },
+        {
+          account: "rowan@example.com",
+          ...(interactive !== undefined ? { interactive } : {}),
+          kind: "signin",
+          url: `${SITE}/login`,
+        },
       ],
       options: [
         { id: "sign-in", label: "Sign in", signsIn: true },
@@ -377,15 +412,90 @@ describe("the worker's use of his signed-in site", () => {
     expect(foreign).toContain("not one of this assignment's requests");
     expect(broken).toContain("did not open");
     expect(next).toMatchObject({ text: "Signed in" });
-    expect(both).toContain("not both");
+    expect(both).toContain("at most one");
   });
 
-  test("its read waits for his unread words, like his other acts", () => {
+  test("interactive sign-in cards return elements and allow act_on_signed_in_site; read-only cards refuse act at both layers", async () => {
+    const readOnly = await askedSignIn("ten", "owner");
+    await signIn(readOnly.id);
+    const readPage = await use(readOnly, turnOn(readOnly.worker));
+    expect(readPage).not.toHaveProperty("elements");
+
+    const refusedAtTool = await refusalOf(
+      withMatters(VIEWS, () =>
+        actOnSignedInSiteInTurn(
+          readOnly.agentService,
+          readOnly.worker,
+          turnOn(readOnly.worker),
+          { act: { kind: "click", ref: "e1" }, requestId: readOnly.id },
+          async (u: SiteRead): Promise<Record<string, unknown>> => ({
+            ...(await readSignedInSite(u)),
+          })
+        )
+      )
+    );
+    const refusedAtGateway = await refusalOf(
+      readSignedInSite({ act: { kind: "click", ref: "e1" }, ref: readOnly.id })
+    );
+    expect(refusedAtTool).toContain("read-only");
+    expect(refusedAtGateway).toContain("read-only");
+
+    const interactive = await askedSignIn("eleven", "owner", true);
+    await signIn(interactive.id);
+    const interactiveRead = await use(interactive, turnOn(interactive.worker));
+    expect(interactiveRead).toMatchObject({
+      elements: [{ label: "Book", ref: "e1", tag: "button" }],
+      text: "Signed in",
+    });
+
+    const actResult = await withMatters(VIEWS, () =>
+      actOnSignedInSiteInTurn(
+        interactive.agentService,
+        interactive.worker,
+        turnOn(interactive.worker),
+        { act: { kind: "click", ref: "e1" }, requestId: interactive.id },
+        async (u: SiteRead): Promise<Record<string, unknown>> => ({
+          ...(await readSignedInSite(u)),
+        })
+      )
+    );
+    expect(actResult).toMatchObject({
+      elements: [{ label: "Confirm", ref: "e1", tag: "button" }],
+      text: "Confirmed",
+    });
+    expect(acted.at(-1)).toStrictEqual({ kind: "click", ref: "e1" });
+
+    // Off-site navigation during act closes the browser.
+    const before = closed.length;
+    isOffSite = true;
+    try {
+      const off = await refusalOf(
+        readSignedInSite({
+          act: { kind: "press", key: "Enter" },
+          ref: interactive.id,
+        })
+      );
+      expect(off).toContain("left the card's site");
+      expect(closed).toHaveLength(before + 1);
+    } finally {
+      isOffSite = false;
+    }
+  });
+
+  test("its read and act tools wait for his unread words, like his other acts", () => {
     const { agentService } = setup();
-    const tool = outsideWorkToolsOf(agentService, "agt_test").find(
+    const tools = outsideWorkToolsOf(agentService, "agt_test");
+    const readTool = tools.find(
       (t: { name: string }): boolean => t.name === "read_signed_in_site"
     );
-    expect(tool?.allowedAgentRoles).toStrictEqual(["worker"]);
-    expect(tool?.turnRules?.isActOf?.({})).toBe(true);
+    const actTool = tools.find(
+      (t: { name: string }): boolean => t.name === "act_on_signed_in_site"
+    );
+    expect(readTool?.allowedAgentRoles).toStrictEqual(["worker"]);
+    expect(readTool?.access).toBe("read");
+    expect(readTool?.turnRules?.isActOf?.({})).toBe(true);
+    expect(actTool?.allowedAgentRoles).toStrictEqual(["worker"]);
+    expect(actTool?.access).toBe("write");
+    expect(actTool?.turnRules?.isActOf?.({})).toBe(true);
   });
 });

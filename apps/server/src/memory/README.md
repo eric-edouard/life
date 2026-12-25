@@ -33,7 +33,7 @@ exceptions.
 | `reads/` | Pages and feeds for the app and the agents. |
 | `observer/` | Learns situational skills from recurring owner feedback. Reads what arrives and changes matters. |
 
-The files at the root cross every folder: `delete-from-memory.ts` and `deletion-targets.ts` delete, `derived-stores.ts`
+The files at the root cross every folder: `day-records.ts` writes closed-day records at night, `delete-from-memory.ts` and `deletion-targets.ts` delete, `derived-stores.ts`
 lists what can be rebuilt, `historical-collection.ts` reads older months when the owner asks for them.
 
 ## Where to start

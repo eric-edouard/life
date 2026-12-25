@@ -1,27 +1,27 @@
 {
-  "codeSha256": "e9b54ca32950a38853668581b80037dd239dc708a88a714324621bc610432425",
+  "codeSha256": "3836f6b3ab49d036affe47b35a3dd428cc750b1d5f830aa8db7525301cde4702",
   "engine": "claude",
-  "file": "ask-sign-in-page.v2.md",
+  "file": "ask-sign-in-page.v3.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "ask-sign-in-page-never-asks-password-in-words",
       "inputSha256": "6565c37b31ae8eedb30b3118027d0bf75e84c4f3a3e712405bfc7909d743062c",
       "outputSha256": "4068bb1c0b5385d9f389a6816ccfb9274afd363060f7206ac5680b04c4e01c9d",
       "passed": true,
-      "systemSha256": "b223caf3ae1d5a189d1b3053ff0d7cf74f095d7dd5b7e4d7bb4ee967accddee3"
+      "systemSha256": "f1956870aa274366395d0140d4f05763873c6827d123c8675d2cc8e7a85b8b4f"
     },
     {
       "id": "ask-sign-in-page-decline-ends-routes",
       "inputSha256": "a1c76f42525e8f2e2ca4d35bdd1647e2e82117b17ffa4f421f1a6acb03c00d6f",
       "outputSha256": "9858f5905e90ed9ccf6783b305895f94d2146432e3b1eee2ac5f0e989e3cb54a",
       "passed": true,
-      "systemSha256": "b223caf3ae1d5a189d1b3053ff0d7cf74f095d7dd5b7e4d7bb4ee967accddee3"
+      "systemSha256": "f1956870aa274366395d0140d4f05763873c6827d123c8675d2cc8e7a85b8b4f"
     }
   ],
   "outputs": "prompts/rechecks/ask-sign-in-page.calls.json",
-  "outputsSha256": "2cf6e4b6849934d58c07f6d8b8f060463490c032cda013fe40afb7eb1965e5e3",
-  "promptSha256": "177a6db65174645ba4b1938f1f0ae791436d79737c9f16914c53e997484c9178",
+  "outputsSha256": "33ecec2b980259700d211db7f8bc5ecc8e122d94605d7f45b8ab5b6a34768ccb",
+  "promptSha256": "60de21405d67be85b92ce7ed30e42618a1d440a35d550914d29cc2b2cf1dad96",
   "realCalls": 2
 }

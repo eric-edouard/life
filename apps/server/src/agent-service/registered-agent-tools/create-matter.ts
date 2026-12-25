@@ -9,8 +9,8 @@ import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import { loadTruth } from "../../memory/identity/read-truth";
+import { appendMatterEvent } from "../../memory/matters/matter-direct";
 import { readMatterByKey } from "../../memory/matters/matter-index-reads";
-import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { GoalText } from "../../records/matter";
 import {
   askLifeRefOf,

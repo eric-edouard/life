@@ -2404,9 +2404,85 @@
       "count": 1
     }
   },
+  "apps/server/src/host/connector/mac-link.test.ts": {
+    "require-await": {
+      "count": 2
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/host/connector/mac-link.ts": {
+    "life/no-silent-catch": {
+      "count": 6
+    },
+    "no-console": {
+      "count": 1
+    },
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-condition": {
+      "count": 3
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    },
+    "typescript/strict-void-return": {
+      "count": 2
+    }
+  },
+  "apps/server/src/host/connector/oauth-lock.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
   "apps/server/src/host/connector/oauth-store.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 4
+    }
+  },
+  "apps/server/src/host/connector/oauth.test.ts": {
+    "require-await": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 3
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 5
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 28
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "apps/server/src/host/connector/oauth.ts": {
+    "typescript/no-base-to-string": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 13
     }
   },
   "apps/server/src/host/design/design-basics.ts": {
@@ -2567,43 +2643,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 1
-    }
-  },
-  "apps/server/src/host/connector/mac-link.test.ts": {
-    "require-await": {
-      "count": 2
-    },
-    "typescript/no-floating-promises": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 6
-    }
-  },
-  "apps/server/src/host/connector/mac-link.ts": {
-    "life/no-silent-catch": {
-      "count": 6
-    },
-    "no-console": {
-      "count": 1
-    },
-    "no-promise-executor-return": {
-      "count": 1
-    },
-    "typescript/no-floating-promises": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-condition": {
-      "count": 3
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    },
-    "typescript/strict-void-return": {
-      "count": 2
     }
   },
   "apps/server/src/host/http/mcp-descriptions.test.ts": {
@@ -2820,45 +2859,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 1
-    }
-  },
-  "apps/server/src/host/connector/oauth-lock.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "apps/server/src/host/connector/oauth.test.ts": {
-    "require-await": {
-      "count": 1
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 3
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 5
-    },
-    "typescript/no-unsafe-return": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 28
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
-  "apps/server/src/host/connector/oauth.ts": {
-    "typescript/no-base-to-string": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 13
     }
   },
   "apps/server/src/host/http/owner-request-events.test.ts": {
@@ -4763,6 +4763,19 @@
       "count": 3
     }
   },
+  "apps/server/src/memory/day-records.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/memory/day-records.ts": {
+    "typescript/no-unnecessary-condition": {
+      "count": 2
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 2
+    }
+  },
   "apps/server/src/memory/delete-from-memory.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 2
@@ -5838,7 +5851,7 @@
   },
   "apps/server/src/memory/owner-requests/owner-request-delivery.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-pages.ts": {
@@ -6510,19 +6523,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 14
-    }
-  },
-  "apps/server/src/memory/reads/day-records.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 6
-    }
-  },
-  "apps/server/src/memory/reads/day-records.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 2
     }
   },
   "apps/server/src/memory/reads/instructions-view.ts": {

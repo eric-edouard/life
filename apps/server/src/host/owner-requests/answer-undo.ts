@@ -9,17 +9,17 @@ import {
   liftLaterOf,
 } from "../../memory/needs-owner/answer-owner-request";
 import {
-  actUndoRefusalOf,
-  unsendDraft,
-  unsendLineOf,
-} from "../../memory/owner-requests/draft-unsend";
-import {
   isActRunningOf,
   rateSubmittedRequest,
   recordPartsDeleted,
   withdrawAnswer,
 } from "../../memory/owner-requests/owner-request-after-answer";
 import { hasOptionMarkWhere } from "../../memory/owner-requests/request-submission";
+import {
+  actUndoRefusalOf,
+  unsendDraft,
+  unsendLineOf,
+} from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   eventIdsOf,

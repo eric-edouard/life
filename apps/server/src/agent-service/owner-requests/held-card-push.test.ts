@@ -24,8 +24,8 @@ import {
   deliveryOf,
   FACE_ID_INLINE,
   isVisibleToOwner,
-  recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   OWNER_REQUESTS,

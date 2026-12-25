@@ -1,7 +1,6 @@
 import { Command } from "commander";
 
 import { notDone } from "../../core/refused";
-import { applyInstruction } from "../../memory/matters/apply-instruction";
 import { convertInstructionsToV2 } from "../../memory/matters/convert-instructions-v2";
 import type {
   Effect,
@@ -9,6 +8,7 @@ import type {
 } from "../../memory/matters/instructions";
 import { readInstructions } from "../../memory/matters/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
+import { applyInstruction } from "../../memory/matters/matter-direct";
 import { readInstructionsView } from "../../memory/reads/instructions-view";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { deletionThreadReads } from "../life-thread/life-thread";

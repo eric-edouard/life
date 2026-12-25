@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings.phone
 
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -109,6 +111,7 @@ import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.SkipSetupStep
@@ -205,6 +208,19 @@ internal fun ComputerArea(app: App) {
     val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
     val pairingId = remember(pairingStatus) { app.store.api()?.pairingId }
     var still by remember(pairingId) { mutableStateOf<ImageBitmap?>(null) }
+
+    // Rotating sideways on an unlocked computer opens full-screen Mac control immediately (#5576).
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var previousLandscape by remember { mutableStateOf(isLandscape) }
+    LaunchedEffect(isLandscape) {
+        val rotatedSideways = isLandscape && !previousLandscape
+        previousLandscape = isLandscape
+        val isTop = app.pages.top.page == SettingsPathPage(SettingsPath.Area(SettingsArea.Computer))
+        val isScreenOn = app.store.settingsModel.view?.setting(SettingsMap.SCREEN_ON_PHONE)?.value?.isOn == true
+        if (rotatedSideways && isTop && state.power == ComputerState.Power.Awake && state.isLocked == false && isScreenOn) {
+            app.pages.open(ComputerScreenPage)
+        }
+    }
 
     val canShowStill = state.power == ComputerState.Power.Awake && state.isLocked != true && app.isLifeReached == true
     LaunchedEffect(canShowStill, pairingId, lifecycleOwner) {
