@@ -230,16 +230,12 @@
     "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
   },
   {
-    "after": [
-      "\"/\\\\r?\\\\n/\"",
-      "200",
-      "{\"answer\":true,\"block\":true,\"block_loading\":true,\"compacting\":true,\"face_id\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
-    ],
+    "after": ["\"/\\\\r?\\\\n/\"", "200", "sha256:38f27a9cb774572a"],
     "before": [
       "{\"answer\":true,\"block\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "key": "const:LINES",
-    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: how many log lines an activity page holds. 24 Dec 2026 owner-approved V1 (plan/2026-12-24-life-improvements-v2.md, revisions 29–30; PR #5398): Ask Life streams a compacting line so the main session pill shows \"Compacting…\" during confirmed compaction."
+    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: how many log lines an activity page holds. 24 Dec 2026 owner-approved V1 (plan/2026-12-24-life-improvements-v2.md, revisions 29–30; PR #5398): Ask Life streams a compacting line so the main session pill shows \"Compacting…\" during confirmed compaction. 25 Dec 2026 (#5579): Ask Life streams a block_delta line for incremental rich visual HTML streaming."
   },
   {
     "after": [
@@ -3693,10 +3689,10 @@
     "ruling": "No owner ruling on this constant. The owner, 23 Dec 2026, asked to investigate Life's CPU and memory use and its telemetry; #5217 found the sample's momentary `pcpu` overstated the watcher, so it reads `ps`'s CPU time (`m:ss.ss`) and takes what was spent since the last sample."
   },
   {
-    "after": ["sha256:e083326374c41970"],
+    "after": ["sha256:c41c56157c93213b"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v24.md",
-    "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026."
+    "key": "prompt:prompts/agent-service-brief.v25.md",
+    "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026. Owner ruling 25 Dec 2026 (plan/2026-12-25-booking-autonomy-interactive-vault.md, #5567): workers offer booking/purchase on approval and use interactive Vault sign-in."
   },
   {
     "after": null,
