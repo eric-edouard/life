@@ -242,3 +242,49 @@ internal struct BridgeSignInTests {
         #expect(results["createPassword"] == "orig-create:true")
     }
 }
+
+@Suite("BridgeSignInMachine")
+internal struct BridgeSignInMachineTests {
+    @Test internal func machineTransitionsAndCleanRefusal() throws {
+        #expect(BridgeSignInMachine.cleanRefusal("Not done: Wrong code.") == "Wrong code.")
+        #expect(BridgeSignInMachine.cleanRefusal("Wrong code.") == "Wrong code.")
+
+        let displayStep: BridgeSignInStep = try JSONDecoder().decode(
+            BridgeSignInStep.self,
+            from: Data(#"{"loginId":"L1","stepId":"qr","type":"display_and_wait"}"#.utf8)
+        )
+        let appKeysStep: BridgeSignInStep = try JSONDecoder().decode(
+            BridgeSignInStep.self,
+            from: Data(#"{"loginId":"L1","stepId":"k","type":"app_keys"}"#.utf8)
+        )
+        let macConfig: BridgeSignInMachine.Config = .init(
+            network: "whatsapp", unsupportedSteps: [.unknown], needsUpdate: "update", unreadable: "unreadable"
+        )
+        let phoneConfig: BridgeSignInMachine.Config = .init(
+            network: "whatsapp", unsupportedSteps: [.appKeys, .unknown], needsUpdate: "update",
+            unreadable: "unreadable"
+        )
+        #expect(
+            BridgeSignInMachine.advance(reply: .step(displayStep), currentPhase: .starting, config: macConfig)
+                == .startWaiting(displayStep)
+        )
+        #expect(
+            BridgeSignInMachine.advance(reply: .waiting, currentPhase: .waiting(displayStep), config: macConfig)
+                == .continueWaiting(displayStep)
+        )
+        #expect(
+            BridgeSignInMachine.advance(reply: .waiting, currentPhase: .starting, config: macConfig)
+                == .rest(.failed("unreadable"))
+        )
+        #expect(
+            BridgeSignInMachine.advance(reply: .step(appKeysStep), currentPhase: .starting, config: phoneConfig)
+                == .rest(.failed("update"))
+        )
+
+        let emptyAnswers: Data = try JSONEncoder().encode(
+            BridgeSignInRequest.answering(displayStep, of: "whatsapp", with: [:])
+        )
+        let json = try #require(String(bytes: emptyAnswers, encoding: .utf8))
+        #expect(!json.contains("\"answers\""))
+    }
+}
