@@ -363,7 +363,7 @@ describe("peer-inbox & peer-tools", () => {
       expect(turnOf(svc.db, directTurnId)?.outcome).toBe("finished");
       expect(turnOf(svc.db, directTurnId)?.heard_at).not.toBeNull();
       // Pick 6a (`log: A`): direct answers appear individually in the owner's Life chat with structured metadata,
-      // and never leak into `told_now` (`life-first-message.v5`).
+      // and never leak into `told_now` (`life-first-message.v6`).
       const directEntry = svc.db
         .query<{ answer: string; id: number; kind: string | null }, [string]>(
           "select id, answer, kind from thread_entry where ask_key = ?"

@@ -28,7 +28,7 @@ import { lookingAt } from "./reminder-assignment";
 // What a turn that judges one of his reminders is told (docs/glossary.md, "judged reminder"): how to judge, its standing
 // instructions, and the reminder with what woke it, as data.
 
-export const REMINDER_PROMPT = "reminder-judge.v1";
+export const REMINDER_PROMPT = "reminder-judge.v2";
 
 /** The packet as text, from what was read for it. Pure: its live prompt cases send exactly these fields. */
 export const reminderPacketOf = (p: {

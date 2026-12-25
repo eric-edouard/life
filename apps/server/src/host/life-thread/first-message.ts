@@ -88,7 +88,7 @@ import { isGoneOf } from "./life-thread";
 // may choose one thing to tell him now ("tell now"), which the agent service's tick delivers
 // (`agent-service/main-session/tell-now.ts`).
 
-export const FIRST_MESSAGE_PROMPT = "life-first-message.v5";
+export const FIRST_MESSAGE_PROMPT = "life-first-message.v6";
 
 /** The most records one message may name (the owner, 22 Dec 2026: "the one to three things that matter now"). */
 const MOST_REFS = 3;
@@ -555,7 +555,7 @@ const readThread = (now: Date) => {
       ),
       told: [
         ...toldNowSince(db, since),
-        // Include today's recurring/follow-up worker posts (`insertLateReplyEntry`) so `life-first-message.v5` avoids double-briefing.
+        // Include today's recurring/follow-up worker posts (`insertLateReplyEntry`) so `life-first-message.v6` avoids double-briefing.
         ...workerUpdatesSince(db, today),
       ]
         .filter((e) => !isGoneOf(gone, e))

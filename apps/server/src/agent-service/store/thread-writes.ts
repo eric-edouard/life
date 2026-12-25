@@ -272,7 +272,7 @@ export interface PeerDirectMeta {
 
 /**
  * Inserts a Peer Link thread entry (`kind` `peer_direct` | `peer_reply` | `peer_send_failed`; never `told_now`, so
- * untrusted peer text never leaks into `life-first-message.v5`'s `told` input). Returns the entry's id.
+ * untrusted peer text never leaks into `life-first-message.v6`'s `told` input). Returns the entry's id.
  */
 export function insertPeerEntry(
   db: Database,
