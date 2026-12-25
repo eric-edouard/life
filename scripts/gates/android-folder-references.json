@@ -166,7 +166,8 @@
     "unlock",
     "update",
     "voice",
-    "wake"
+    "wake",
+    "watch"
   ],
   "screen": ["connector", "settings", "shell", "signin", "ui"],
   "sealedpage": ["blocks", "connector", "shell", "ui"],
@@ -241,5 +242,6 @@
     "toasts",
     "ui"
   ],
-  "wake": ["connector"]
+  "wake": ["connector"],
+  "watch": ["answers", "home", "pendant", "push", "settings", "thread"]
 }

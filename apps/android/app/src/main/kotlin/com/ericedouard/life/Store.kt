@@ -119,6 +119,8 @@ import com.ericedouard.life.pendant.attempt
 import com.ericedouard.life.unlock.UnlockStore
 import com.ericedouard.life.unlock.asUnlockTransport
 import com.ericedouard.life.update.HostUpdates
+import com.ericedouard.life.watch.DataLayerWatchTransport
+import com.ericedouard.life.watch.WatchRelay
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
 import com.ericedouard.life.voice.FileQuietRangeOutbox
@@ -206,6 +208,9 @@ class Store(private val context: Context) {
         clear()
         HomeWidget.refresh(context)
     }
+    val watchRelay: WatchRelay by lazy {
+        WatchRelay(prefs, DataLayerWatchTransport(context), scope, currentPairingId = { pairing.load()?.pairingId })
+    }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }.resetWith { dropOthers() }
     val dismissedAppearances = com.ericedouard.life.thread.DismissedAppearancesStore(File(context.filesDir, "dismissed-appearances")) {
         pairing.load()?.let { com.ericedouard.life.thread.DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId) }
@@ -231,6 +236,13 @@ class Store(private val context: Context) {
             combine(pendant.status, pendant.chosen, pendant.syncOn) { status, chosen, isSyncOn ->
                 PendantTileState.of(chosen != null, pendant.kind, status, isSyncOn)
             }.distinctUntilChanged().collect { PendantRecordingTile.requestUpdate(context) }
+        }
+        // Register eagerly so unpairing still pushes a `cleared = true` wipe even if `watchRelay` was never lazily touched.
+        registerReset { watchRelay.clear() }
+        scope.launch(Dispatchers.Default) {
+            combine(pendant.status, pendant.chosen, pendant.syncOn, settings.phone) { status, chosen, isSyncOn, phone ->
+                WatchRelay.recordingForContext(context, status, chosen != null, isSyncOn, phone)
+            }.distinctUntilChanged().collect { watchRelay.updateRecording(it) }
         }
     }
 

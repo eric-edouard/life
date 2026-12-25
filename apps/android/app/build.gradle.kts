@@ -69,6 +69,7 @@ android {
 
 dependencies {
     implementation(project(":api"))
+    implementation(project(":watch"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
@@ -94,6 +95,8 @@ dependencies {
     implementation(libs.work)
     // Dead proxy for sealed WebViews (`sealedpage/SealedProxy`).
     implementation(libs.webkit)
+    // Phone -> Wear OS Data Layer sync (`watch/WatchRelay`).
+    implementation(libs.play.services.wearable)
     // Draws a QR code, on the phone alone.
     implementation(libs.zxing.core)
     // On-device Hey Life wake-word detector (CPU only, telemetry disabled; binary audited for zero hosts).
