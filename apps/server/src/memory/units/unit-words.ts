@@ -305,7 +305,11 @@ export function voiceLines(
       return [];
     }
     const isAsked = asked.has(voice) && kind?.kind === "live";
-    const ownerConfirmed = t.owner || t.basis === "owner";
+    const ownerConfirmed =
+      t.basis === "owner" || (t.owner && t.basis !== "recognized");
+    const isRecognized =
+      t.basis === "recognized" &&
+      (t.owner || (t.name !== null && t.name !== ""));
     return [
       {
         at: t.at,
@@ -315,12 +319,7 @@ export function voiceLines(
           ? (resolve(t.name, undefined, inConversation) ??
             `${UNKNOWN}${t.name}`)
           : unnamed,
-        ...(t.name !== null &&
-        t.name !== "" &&
-        !t.owner &&
-        t.basis === "recognized"
-          ? { voiceMatch: true }
-          : {}),
+        ...(isRecognized ? { voiceMatch: true } : {}),
         text: `${ownerConfirmed || isAsked ? "" : heardAs(kind)}${redact(turn.text)}`,
         voice: turn.speakerId ?? "speaker",
       },

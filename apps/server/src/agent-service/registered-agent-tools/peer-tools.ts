@@ -63,7 +63,7 @@ export function peerToolsOf(
           trust: p.trust,
         })),
       }),
-      says: "List paired peer Lives, their trust mode (`ask_first` or `direct`), and any owner rule.",
+      says: 'List paired peer Lives, their trust mode ("ask_first" or "direct"), and any owner rule.',
     }),
     registeredAgentTool({
       access: "write",
@@ -88,17 +88,15 @@ export function peerToolsOf(
           remoteId: peer.endpointId,
         });
         if (!res.ok) {
-          return {
-            error: res.error,
-            exchangeId,
-            peer: peer.name,
-            status:
-              res.connectorOff === true
-                ? "connector_off"
-                : res.offline === true
-                  ? "offline"
-                  : "refused",
-          };
+          const status =
+            res.connectorOff === true
+              ? "connector_off"
+              : res.offline === true
+                ? "offline"
+                : "refused";
+          throw notDone(
+            `could not ask ${peer.name}'s Life (${status}): ${res.error}`
+          );
         }
         const activeMain =
           turn === undefined || turn === null
@@ -244,7 +242,7 @@ export function peerToolsOf(
         });
         return { cardId: submitted.id, exchangeId, mode: "ask_first" };
       },
-      says: "Answer the peer ask bound to this turn. On `ask_first` (or with `askOwner: true`), proposes the exact reply to the owner as a card.",
+      says: 'Answer the peer ask bound to this turn. On "ask_first" (or with `askOwner: true`), proposes the exact reply to the owner as a card.',
     }),
   ];
 }

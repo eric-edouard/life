@@ -6,3 +6,4 @@ import { WINDOWS_HOST } from "./host-platform-windows";
 export const hostPlatformFor = (windows: boolean) =>
   windows ? WINDOWS_HOST : MAC_HOST;
 export const hostPlatform = hostPlatformFor(isWindowsHost);
+export { isValidBcp47Tag } from "./screen-windows";
