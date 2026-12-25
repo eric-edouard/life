@@ -171,13 +171,14 @@ internal fun ChatListScreen(
                 }
                 items(rows, key = ChatRow::key, contentType = { CHAT }) { row ->
                     val isMuted = row.isMuted(now)
+                    val rowTime = remember(row.last.at, now, clock.zone) { clock.rowTime(row.last.at, now) }
                     val mark: (ChatMark) -> Unit = { app.store.scope.launch { app.chats.mark(row, it) } }
                     var isMenuOpen by remember { mutableStateOf(false) }
                     SwipeForMarks(row, canMark, line.animateItem(), mark) {
                         // Opaque: what the swipe does stands under it.
                         Box(Modifier.fillMaxWidth().background(Brand.current.page)) {
                             ChatRowView(
-                                row, clock.rowTime(row.last.at, now), isMuted, row.typingLine(app.chats.typingIn(row)), row.target?.let { app.chats.notSaved(it) }?.words,
+                                row, rowTime, isMuted, row.typingLine(app.chats.typingIn(row)), row.target?.let { app.chats.notSaved(it) }?.words,
                                 app.chats.pictures, openMenu = { isMenuOpen = true },
                             ) { row.target?.let { app.pages.open(ChatPage(it, row.name)) } }
                             ChatMarksMenu(

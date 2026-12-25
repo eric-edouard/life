@@ -199,15 +199,13 @@ private fun Pages(app: App) {
         }
     }
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.isScrollInProgress }
+        snapshotFlow { pagerState.targetPage }
             .distinctUntilChanged()
-            .collect { scrolling ->
-                if (!scrolling) {
-                    val tab = Tab.entries[pagerState.settledPage]
-                    if (app.pages.selected != tab) {
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        app.pages.tap(tab)
-                    }
+            .collect { page ->
+                val tab = Tab.entries[page]
+                if (app.pages.selected != tab) {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    app.pages.tap(tab)
                 }
             }
     }
@@ -224,8 +222,11 @@ private fun Pages(app: App) {
     ) { pageIndex ->
         val tab = Tab.entries[pageIndex]
         val tabEntries = entries.getValue(tab)
+        val isSelectedTab = tab == selected
         // Inactive tab renders only its top entry so its NavDisplay never intercepts system Back.
-        val shownEntries = if (tab == selected) tabEntries else listOf(tabEntries.last())
+        val shownEntries = remember(tabEntries, isSelectedTab) {
+            if (isSelectedTab) tabEntries else listOf(tabEntries.last())
+        }
         NavDisplay(
             entries = shownEntries,
             sceneStrategies = listOf(

@@ -178,10 +178,16 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     var scroll by rememberSaveable(stateSaver = SCROLL_SAVER) { mutableStateOf(ThreadScrollState()) }
     val gutter = design[DesignBasic.Gutter].dp
     val turnGap = design[DesignBasic.TurnGap].dp
-    val threadCards = lines.mapNotNull { (it as? Line.Card)?.card }
-    val openPeople = openPeopleRefs(threadCards)
-    val openVoices = openVoiceRefs(threadCards)
+    val threadCards = remember(lines) { lines.mapNotNull { (it as? Line.Card)?.card } }
+    val openPeople = remember(threadCards) { openPeopleRefs(threadCards) }
+    val openVoices = remember(threadCards) { openVoiceRefs(threadCards) }
     val hasPeopleRow = openPeople.size >= 2 || openVoices.isNotEmpty()
+    val timelineIndexByKey = remember(model.timeline.lines) {
+        HashMap<String, Int>(model.timeline.lines.size * 2).apply {
+            model.timeline.lines.forEachIndexed { index, item -> putIfAbsent(item.key, index) }
+        }
+    }
+    val isAtTop by remember(list) { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     val headerOffset = threadHeaderOffset(hasPeopleRow)
     // Header rows before `lines[0]`: day mark, plus optional `PeopleRow`.
     val last by rememberUpdatedState(threadBottomIndex(lines.size, hasPeopleRow))
@@ -306,6 +312,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     ) {
         val context = LocalContext.current
         val clock = hisClock()
+        val nowInstant = remember(lines.size, queuedRefs) { Instant.now() }
         val columnWidthDp = (READING_WIDTH - gutter * 2).value.toDouble()
         val availableHeightDp = if (room.intValue > 0) (room.intValue - bars).coerceAtLeast(240) / density.density.toDouble() else 640.0
         val requestSpace = remember(availableHeightDp, columnWidthDp, density.fontScale) {
@@ -375,7 +382,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                             val voiceClip = if (voiceBatcherTick >= 0 && isVoiceEligible && currentVoicePairing != null && turnRef != null) {
                                 voiceBatcher.candidate(currentVoicePairing, turnRef.jobId, turnRef.turnIndex)
                             } else null
-                            val timelineIndex = model.timeline.lines.indexOfFirst { it.key == line.key }
+                            val timelineIndex = timelineIndexByKey[line.key] ?: -1
                             Turn(
                                 line, app,
                                 isLatest = line.key == lastAsk,
@@ -408,7 +415,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                             if (planned != null && planned.header != ThreadRequestVolume.Header.Omitted) {
                                 ThreadRequestGroupHeader(planned.header)
                             }
-                            val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = Instant.now(), clock = clock)
+                            val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = nowInstant, clock = clock)
                             if (planned != null && planned.presentation != ThreadRequestPresentation.Row && card.card != null) {
                                 GroupedThreadRequestRow(
                                     app = app,
@@ -459,7 +466,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = Brand.current.muted, strokeWidth = 2.dp)
                 QuietNote("Reading what Life sent…")
             }
-        } else if (model.isLoadingEarlier && list.firstVisibleItemIndex == 0) {
+        } else if (model.isLoadingEarlier && isAtTop) {
             Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
         AnswerNews(model, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))

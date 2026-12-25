@@ -1,5 +1,6 @@
 package com.ericedouard.life.ui
 
+import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +57,12 @@ import kotlinx.coroutines.launch
 
 private const val LIVE_INTERVAL_NANOS = 33_000_000L
 private const val SETTLED_CACHE_LIMIT = 200
+private val settledMarkdownCache = LruCache<String, List<MarkdownBlock>>(256)
+
+private fun cachedMarkdownBlocks(words: String): List<MarkdownBlock> {
+    settledMarkdownCache.get(words)?.let { return it }
+    return Markdown.blocks(words).also { settledMarkdownCache.put(words, it) }
+}
 
 /** Coalesces rapid live-streaming Markdown updates to ~30 fps without starving continuous token streams. */
 private class LiveMarkdownThrottle(private val scope: CoroutineScope) {
@@ -99,7 +106,7 @@ private class LiveMarkdownThrottle(private val scope: CoroutineScope) {
 fun MarkdownWords(words: String, isAnswer: Boolean = false, isLive: Boolean = false) {
     val look = if (isAnswer) answerLook() else contextLook()
     if (!isLive) {
-        val blocks = remember(words) { Markdown.blocks(words) }
+        val blocks = remember(words) { cachedMarkdownBlocks(words) }
         SelectionContainer { Blocks(blocks, look, opensLinks = true) }
         return
     }

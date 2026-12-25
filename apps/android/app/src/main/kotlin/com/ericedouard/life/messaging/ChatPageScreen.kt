@@ -37,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -256,7 +257,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     LaunchedEffect(state, model) {
         snapshotFlow {
             state.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet()
-        }.collect { ids -> model.noteSeenMessages(ids) }
+        }.distinctUntilChanged().collect { ids -> model.noteSeenMessages(ids) }
     }
     LaunchedEffect(model, owner, window) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -334,7 +335,10 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
 
     val canAct = canRunChatAct(app.chats.list.newest?.sendsFromHere, app.thread.outOfReachSince != null)
     val nowInstant = remember(now) { now }
-    val newestMineId = newestOwnMessageId(model.messages)
+    val today = remember(now, clock.zone) { now.atZone(clock.zone).toLocalDate() }
+    val newestMineId = remember(model.messages) { newestOwnMessageId(model.messages) }
+    val isFarUp by remember(state) { derivedStateOf { state.firstVisibleItemIndex >= 4 } }
+    val isAtFootNow by remember(state) { derivedStateOf { state.isAtFoot } }
 
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
         chatInfoNetworks(chat, model.loadedAt, app.chats.list.newest?.networks.orEmpty(), app.chats.list.loadedAt).forEach { network ->
@@ -367,8 +371,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
                 itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { _, row ->
                     Column(line.animateItem()) {
-                        row.newDay?.let { ChatLine(pauseLine(it, now.atZone(clock.zone).toLocalDate(), clock.time(row.message.at))) }
-                        if (row.isPause) ChatLine(pauseLine(row.message.at.atZone(clock.zone).toLocalDate(), now.atZone(clock.zone).toLocalDate(), clock.time(row.message.at)))
+                        row.newDay?.let { ChatLine(pauseLine(it, today, clock.time(row.message.at))) }
+                        if (row.isPause) ChatLine(pauseLine(row.message.at.atZone(clock.zone).toLocalDate(), today, clock.time(row.message.at)))
                         if (row.isFirstUnread) UnreadDivider()
                         MessageView(
                             row, chat.isGroup, if (row.message.id == newestMineId) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
@@ -413,21 +417,22 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                     else if (model.isStart) ChatLine(chat.startLine(rows.last().message.at, clock), line.padding(vertical = 12.dp))
                 }
             }
-            val newCount = if (isAtNewest || model.hasLater) 0 else rows.indexOfFirst { it.message.id == leftAt }.coerceAtLeast(0)
-            val isFarUp = state.firstVisibleItemIndex >= 4
+            val newCount = remember(isAtNewest, model.hasLater, rows, leftAt) {
+                if (isAtNewest || model.hasLater) 0 else rows.indexOfFirst { it.message.id == leftAt }.coerceAtLeast(0)
+            }
             val pill = waitingPill(
                 newMessagesCount = newCount,
                 reactionKey = model.reactionOutOfSight?.key,
                 hasDraft = hasWaitingDraft,
                 showsSends = sends.outgoing.isNotEmpty() || sends.activeDrafts.isNotEmpty(),
-                isAtFoot = state.isAtFoot,
+                isAtFoot = isAtFootNow,
                 isAtNewest = isAtNewest,
                 isHeadedToFoot = draftReveal.isAnimatingReveal,
                 isFarUp = isFarUp,
             )
             var lastPill by remember { mutableStateOf<WaitingPill?>(null) }
             if (pill != null) lastPill = pill
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = pill != null,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 12.dp),
                 enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.88f),

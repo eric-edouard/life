@@ -120,9 +120,11 @@ fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier) {
     ) {
         entries.forEach { entry ->
             key(entry.id) {
-                val visibleState = states[entry.id] ?: return@key
-                AnimatedVisibility(visibleState = visibleState, enter = enter, exit = exit) {
-                    Box(Modifier.padding(bottom = 8.dp)) { ToastView(entry, toasts, reducedMotion) }
+                val visibleState = states[entry.id]
+                if (visibleState != null) {
+                    AnimatedVisibility(visibleState = visibleState, enter = enter, exit = exit) {
+                        Box(Modifier.padding(bottom = 8.dp)) { ToastView(entry, toasts, reducedMotion) }
+                    }
                 }
             }
         }
