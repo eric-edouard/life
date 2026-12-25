@@ -1,6 +1,7 @@
 package com.ericedouard.life.connector
 
 import com.ericedouard.life.answers.Party
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.WireInstant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -66,6 +67,8 @@ private suspend fun LifeAPI.correctMatter(id: String, vararg correction: Pair<St
     val sources: List<Source> = emptyList(),
     /** What Life does not know about it. */
     val unknowns: List<String> = emptyList(),
+    /** Optional bespoke visual briefing (A177), lossy-decoded; suppressed when closed (`Matter.activeVisual`). */
+    @Serializable(with = RequestForOwner.LossyVisualReader::class) val visual: RequestForOwner.CardVisual? = null,
 ) {
     @Serializable data class Goal(val text: String)
     @Serializable data class Project(val name: String)

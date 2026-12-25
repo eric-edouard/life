@@ -46,6 +46,9 @@ import com.ericedouard.life.push.PushWake
 import com.ericedouard.life.push.SystemStandIns
 import com.ericedouard.life.push.hasPlayServices
 import com.ericedouard.life.push.tellNews
+import com.ericedouard.life.sealedpage.AndroidProxyBackend
+import com.ericedouard.life.sealedpage.SealedProxy
+import com.ericedouard.life.sealedpage.VisualHeightStore
 import com.ericedouard.life.settings.PairedApps
 import com.ericedouard.life.settings.ChatFiltersModel
 import com.ericedouard.life.settings.AutomationModel
@@ -257,6 +260,12 @@ class Store(private val context: Context) {
 
     /** His sign-ins on cards, in memory alone. */
     val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) } }
+
+    /** Process-wide dead proxy coordinator for sealed visuals & previews, with C2 site sign-in handoff hook. */
+    val sealedProxy = SealedProxy(AndroidProxyBackend)
+
+    /** Persisted bounded LRU of visual resting heights (digests + integer dp heights only, zero HTML/PII). */
+    val visualHeights by lazy { VisualHeightStore(File(context.cacheDir, VisualHeightStore.FILE_NAME)) }
 
     /** His asks to Life not answered yet, on disk like his answers. */
     val askRecords = AnswerStore(prefs)

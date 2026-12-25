@@ -55,6 +55,8 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.sealedpage.ArtifactPreviewPage
+import com.ericedouard.life.sealedpage.ArtifactRef
 import com.ericedouard.life.settings.LookChanges
 import com.ericedouard.life.settings.NetworkSignIn
 import com.ericedouard.life.settings.PairPage
@@ -417,7 +419,7 @@ class App(application: Application) : AndroidViewModel(application) {
         discards.clear()
         fields.clear()
         tray.open()
-        evidence.words.clear()
+        evidence.forget()
         com.ericedouard.life.messaging.clearCopiedPhotos(getApplication<Application>().cacheDir)
         chats.forget()
         people.forget()
@@ -638,6 +640,7 @@ fun pageOf(ref: String): Page {
         kind == "message" && message != null -> ChatPage(message.chatTargetOrEmpty(), name = null, around = message.description)
         person != null -> PersonPage(person)
         Matters.hasPage(ref) -> MatterPage(ref)
+        ArtifactRef.parse(ref) != null -> ArtifactPreviewPage(ArtifactRef.parse(ref)!!)
         else -> EvidencePage(ref)
     }
 }

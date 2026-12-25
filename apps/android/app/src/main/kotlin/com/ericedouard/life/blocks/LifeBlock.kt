@@ -48,8 +48,14 @@ sealed interface LifeBlock {
     data class Pictures(val refs: List<String>) : LifeBlock
     data object Settings : LifeBlock
 
-    /** A page of its own; `fallback` says it in words. */
-    data class Visual(val html: String, val fallback: String, val title: String?, val refs: List<String>) : LifeBlock
+    /** A page of its own; `fallback` says it in words. Optional server SHA-256 `digest` checked before drawing. */
+    data class Visual(
+        val html: String,
+        val fallback: String,
+        val title: String?,
+        val refs: List<String>,
+        val digest: String? = null,
+    ) : LifeBlock
 
     companion object {
         private const val MAX_HTML_BYTES = 64_000
@@ -73,7 +79,8 @@ sealed interface LifeBlock {
                 "visual" -> {
                     val refs = if ("refs" in o) refs(o["refs"])?.takeIf { it.size <= MAX_REFS } ?: return null else emptyList()
                     val title = string("title")?.trim()?.also { if (it.length > MAX_TITLE) return null }
-                    Visual(string("html").within(MAX_HTML_BYTES) ?: return null, string("fallback").within(MAX_FALLBACK_BYTES) ?: return null, title, refs)
+                    val digest = string("digest")?.trim()?.ifEmpty { null }
+                    Visual(string("html").within(MAX_HTML_BYTES) ?: return null, string("fallback").within(MAX_FALLBACK_BYTES) ?: return null, title, refs, digest)
                 }
                 else -> null
             }

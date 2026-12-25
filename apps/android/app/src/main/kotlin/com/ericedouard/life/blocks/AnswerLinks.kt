@@ -22,6 +22,7 @@ import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.matters.MatterRow
 import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.pageOf
+import com.ericedouard.life.sealedpage.SealedVisualView
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
@@ -34,13 +35,16 @@ internal fun recordOf(link: String): String? {
     return LinkAction.decoded(link.substring("life:".length)).takeIf { pageOf(it) is EvidencePage }
 }
 
-/** Words of an answer. A record they link to opens right under them, and closes at a second tap (the iPhone's `LinkUnfold`);
- * every other link opens as anywhere, those inside the record too. */
+/** Shared in-place link unfolding for both Markdown answers and sealed visuals (`sealed-pages.md`). */
 @Composable
-internal fun AnswerWords(app: App, markdown: String) {
+private fun WithInPlaceLinks(
+    app: App,
+    stateKey: String,
+    content: @Composable (openHere: (String) -> Unit) -> Unit,
+) {
     val open = LocalOpenLink.current
-    var shown by rememberSaveable(markdown) { mutableStateOf<String?>(null) }
-    val openHere = remember<(String) -> Unit>(app, open, markdown) {
+    var shown by rememberSaveable(stateKey) { mutableStateOf<String?>(null) }
+    val openHere = remember<(String) -> Unit>(app, open, stateKey) {
         { link ->
             val record = recordOf(link)
             when {
@@ -52,9 +56,32 @@ internal fun AnswerWords(app: App, markdown: String) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CompositionLocalProvider(LocalOpenLink provides openHere) { MarkdownWords(markdown, isAnswer = true) }
+        content(openHere)
         shown?.let { record -> key(record) { Panel { Evidence(app, record) } } }
     }
+}
+
+/** Words of an answer. A record they link to opens right under them, and closes at a second tap (the iPhone's `LinkUnfold`);
+ * every other link opens as anywhere, those inside the record too. */
+@Composable
+internal fun AnswerWords(app: App, markdown: String) = WithInPlaceLinks(app, markdown) { openHere ->
+    CompositionLocalProvider(LocalOpenLink provides openHere) { MarkdownWords(markdown, isAnswer = true) }
+}
+
+/** Sealed visual block sharing `AnswerWords`' in-place record opening (`sealed-pages.md`, A094 & A177). */
+@Composable
+fun SealedVisualBlock(app: App, visual: LifeBlock.Visual) = WithInPlaceLinks(app, visual.html) { openHere ->
+    SealedVisualView(
+        visual = visual,
+        proxy = app.store.sealedProxy,
+        heights = app.store.visualHeights,
+        onOpenRef = { bareRef -> openHere("life:$bareRef") },
+        fallback = {
+            CompositionLocalProvider(LocalOpenLink provides openHere) {
+                MarkdownWords(visual.fallback, isAnswer = true)
+            }
+        },
+    )
 }
 
 /** Cards and matters Life lists, in its order, each once: a tap opens one, nothing is answered from here. A matter's name shows

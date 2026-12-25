@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
+import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -25,6 +26,7 @@ data class EvidencePage(val ref: String) : Page {
 /** What was read last shows at once, and is read again on each opening. */
 @Composable
 fun Evidence(app: App, ref: String) {
+    val visual = app.evidence.visuals[ref]
     val words = app.evidence.words[ref]
     var problem by remember(ref) { mutableStateOf<String?>(null) }
     var attempt by remember(ref) { mutableStateOf(0) }
@@ -37,6 +39,7 @@ fun Evidence(app: App, ref: String) {
         Pill("Try again", primary = false) { attempt++ }
     }
     when {
+        visual != null && problem == null -> SealedVisualBlock(app, visual)
         // Life repeats a ref it does not know: a link inside the ref is nobody's.
         words != null -> WrittenWords(words, hasLinks = LinkAction.isPlain(ref))
         problem == null -> QuietNote("Reading…")

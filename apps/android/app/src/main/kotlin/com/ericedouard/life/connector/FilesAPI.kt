@@ -19,6 +19,22 @@ data class ThreadFile(val id: String, val name: String, val type: String, val si
     companion object {
         /** An id is a name on this phone's disk too: nothing else is ever taken for one. */
         val ID = Regex("^file_[0-9a-f]{64}$")
+        private val MADE_PICTURE = Regex("^(?:life:)?file:(file_[0-9a-f]{64})(?:#.*)?$")
+        private val PICTURE_SIZE = Regex("#(\\d{1,6})x(\\d{1,6})$")
+
+        /** The file a `pictures` ref names when it is a picture an agent made (`A086`); null for any other ref. */
+        fun madePicture(ref: String): ThreadFile? {
+            val id = MADE_PICTURE.matchEntire(ref)?.groupValues?.get(1) ?: return null
+            return ThreadFile(id = id, name = "picture", type = "image/*")
+        }
+
+        /** The size Life wrote after a made picture's ref (`#1536x1024`), so its tile never moves while loading. */
+        fun pictureSize(ref: String): Pair<Int, Int>? {
+            val match = PICTURE_SIZE.find(ref) ?: return null
+            val width = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+            val height = match.groupValues[2].toIntOrNull()?.takeIf { it > 0 } ?: return null
+            return width to height
+        }
     }
 }
 

@@ -406,6 +406,7 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val fallback: String,
         val title: String? = null,
         val refs: List<String> = emptyList(),
+        val digest: String? = null,
     )
 
     object LossyVisualReader : KSerializer<CardVisual?> {
@@ -432,7 +433,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
                 }
                 parsed.takeIf { it.size == arr.size && it.size <= MAX_REFS } ?: return null
             } else emptyList()
-            return CardVisual(html, fallback, title, refs)
+            val digest = (o["digest"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+            return CardVisual(html, fallback, title, refs, digest)
         }
 
         override fun serialize(encoder: Encoder, value: CardVisual?) {
