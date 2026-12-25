@@ -86,6 +86,7 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "perf.heap": "host",
   "perf.span": "host",
   "photos.describe": "memory",
+  "plugins.skip": "host",
   "quota.read": "host",
   "requestForOwner.answered": "agents",
   "requestForOwner.asked": "agents",
