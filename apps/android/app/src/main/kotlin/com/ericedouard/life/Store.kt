@@ -841,10 +841,10 @@ class Store(private val context: Context) {
     }
 
     private fun ensureOpusDecoder(): MediaCodec {
-        opusDecoder?.let {
-            runCatching { it.flush() }.onSuccess { return it }
-            runCatching { it.stop() }
-            runCatching { it.release() }
+        opusDecoder?.let { existing ->
+            if (runCatching { existing.flush() }.isSuccess) return existing
+            runCatching { existing.stop() }
+            runCatching { existing.release() }
             opusDecoder = null
             opusDecoderSampleRate = 16_000
         }

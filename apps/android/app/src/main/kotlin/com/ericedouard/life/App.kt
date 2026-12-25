@@ -187,7 +187,7 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.open(page)
         hiddenPageViews.put(pages.top.id, token)?.let(hidden::endView)
     }
-    val thread = ThreadModel(
+    val thread: ThreadModel = ThreadModel(
         store::api,
         store.answers,
         viewModelScope,
