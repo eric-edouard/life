@@ -3410,7 +3410,9 @@ test.skipIf(!browser)(
         window.open = () => null;
       });
       await page.locator('[data-ai="openrouter"]').click();
-      await page.locator("#go", { hasText: "Continue with DeepSeek" }).click();
+      await page
+        .locator("#go", { hasText: "Continue with OpenRouter" })
+        .click();
       await until(() => ran.length === 2);
       expect(settings.engine).toBe("claude");
       credits.resolve();
@@ -3634,7 +3636,7 @@ test.skipIf(!browser)(
         await page.locator(`[data-ai="${choice}"]`).click();
         if (choice === "openrouter") {
           await page
-            .locator("#go", { hasText: "Continue with DeepSeek" })
+            .locator("#go", { hasText: "Continue with OpenRouter" })
             .click();
         }
         if (failsAt === "credits") {
@@ -3786,7 +3788,7 @@ test.skipIf(!browser)(
       // DeepSeek still says what it covers first, and Cancel starts nothing.
       await page.locator('[data-ai="openrouter"]').click();
       await page
-        .getByRole("button", { exact: true, name: "Continue with DeepSeek" })
+        .getByRole("button", { exact: true, name: "Continue with OpenRouter" })
         .waitFor();
       expect(await page.locator("#go").textContent()).toBe("Done");
       await page.locator("[data-ai-cancel-confirm]").click();
