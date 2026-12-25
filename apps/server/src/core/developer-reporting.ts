@@ -4,9 +4,9 @@ import { z } from "zod";
 
 import { clock, isMeasuredCopy } from "./clock";
 import { readJson } from "./files";
-import { Reporting } from "./settings-schema";
+import { Reporting } from "./reporting-consent";
 
-export { Consent, Reporting } from "./settings-schema";
+export { Consent, Reporting } from "./reporting-consent";
 
 // Only a public Life EU ingestion token belongs here. No project means no network.
 declare const LIFE_POSTHOG_PROJECT: string;

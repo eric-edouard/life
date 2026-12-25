@@ -11,21 +11,10 @@ import {
   SettingSelection,
 } from "./model-selection";
 import { Preferences } from "./preferences";
+import { Reporting } from "./reporting-consent";
 import { SourceName } from "./source-name";
 
 // Pure settings schemas and helpers shared by wire/ and core/settings.ts without pulling core-io.
-
-// The start stays local so delayed phone uploads cannot cross consent periods. On unless `false` (his Off): Life
-// writes the random ID and start where none is stored at its start (`mintReportingConsents`).
-export const Consent = z.tuple([z.uuidv4(), z.int().nonnegative()]);
-export const Reporting = z
-  .object({
-    analytics: z.union([Consent, z.literal(false)]).optional(),
-    diagnostics: z.union([Consent, z.literal(false)]).optional(),
-    // Setup's progress (`host/setup/setup-reporting.ts`): on until he says no (`false`); its ID is drawn at its first event.
-    setup: z.union([Consent, z.literal(false)]).optional(),
-  })
-  .strict();
 
 /** A currency's ISO code: THB, EUR. */
 export const Currency = z.string().regex(/^[A-Z]{3}$/, "an ISO code: THB, EUR");
