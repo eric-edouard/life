@@ -642,7 +642,7 @@ private struct ModalLevel: ViewModifier {
                 api: life.api,
                 presentation: presentation,
                 answerRequest: { request, onState in
-                    await life.answer(request, for: life.pairedLife, delivery: .sendNow, settled: onState)
+                    await life.answerOnComputerScreen(request, for: life.pairedLife, settled: onState)
                 },
                 refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
             ) { door.closeModal(from: level) }

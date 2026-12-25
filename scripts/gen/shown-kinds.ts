@@ -144,6 +144,7 @@ export const drawnAs: Record<string, RegExp> = {
   "option flag: verifiesOwner": /\.verifiesOwner\b/,
   "option flag: unlocksHost": /\.unlocksHost\b/,
   "option flag: showsComputer": /\.showsComputer\b/,
+  "option flag: computerFocus": /\bComputerScreenFocus\(/,
   "option flag: runs": /\$0\.runs\b|changed\?\.ran|AnswerOutcome\.of\(/,
   // His three marks, drawn by the rating row; the mapping from its marks is `RatingMark.of`.
   "rating mark: bad": /\bRatingMark\.of\b/,
