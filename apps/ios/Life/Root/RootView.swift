@@ -108,34 +108,39 @@ struct RootView: View {
                 OnboardingFlowView()
                     .transition(.opacity)
             } else {
-                TabView(selection: tabSelection) {
-                    // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
-                    // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
-                    // rests on the lens alone.
-                    Tab(value: AppTab.life) {
-                        lifeTab
-                            .toolbarVisibility(systemTabBar, for: .tabBar)
-                    } label: {
-                        Label(GlanceCopy.life, image: "tab.life")
+                Group {
+                    if isTabBarAtBottom {
+                        TabPager(isSwipeEnabled: swipesBetweenTabs, selection: tabSelection) {
+                            lifeTab
+                        } messaging: {
+                            MessagingTab()
+                        }
+                    } else {
+                        TabView(selection: tabSelection) {
+                            // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
+                            // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
+                            // rests on the lens alone.
+                            Tab(value: AppTab.life) {
+                                lifeTab
+                                    .toolbarVisibility(systemTabBar, for: .tabBar)
+                            } label: {
+                                Label(GlanceCopy.life, image: "tab.life")
+                            }
+                            .accessibilityIdentifier(AID.lifeTab)
+                            Tab(value: AppTab.messaging) {
+                                MessagingTab()
+                                    .toolbarVisibility(systemTabBar, for: .tabBar)
+                            } label: {
+                                let isOn: Bool = door.selectedTab == .messaging
+                                Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
+                            }
+                            .badge(messaging.list.unreadChats ?? 0)
+                            .accessibilityIdentifier(AID.messagingTab)
+                        }
                     }
-                    .accessibilityIdentifier(AID.lifeTab)
-                    Tab(value: AppTab.messaging) {
-                        MessagingTab()
-                            .toolbarVisibility(systemTabBar, for: .tabBar)
-                    } label: {
-                        let isOn: Bool = door.selectedTab == .messaging
-                        Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
-                    }
-                    .badge(messaging.list.unreadChats ?? 0)
-                    .accessibilityIdentifier(AID.messagingTab)
                 }
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
-                .gesture(
-                    TabSwipe(isOn: swipesBetweenTabs, selected: door.selectedTab) {
-                        door.selectOrReselect($0, animated: false)
-                    }
-                )
                 // One native bar lets iOS soften scrolling content behind the tabs, even without a composer.
                 // TabView keeps the bar's inset for itself, so each page still reserves its slot.
                 .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabs() }
