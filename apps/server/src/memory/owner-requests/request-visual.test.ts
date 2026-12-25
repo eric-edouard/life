@@ -103,7 +103,7 @@ describe("Ask.visual (Phase 2)", () => {
     const index = readAskPage("ask/owner_request");
     expect(index).toContain("ask/visual");
     const page = readAskPage("ask/visual");
-    expect(page).toContain("Restraint rule");
+    expect(page).toContain("It must earn its place");
     expect(page).toContain("Separation of powers");
   });
 });
