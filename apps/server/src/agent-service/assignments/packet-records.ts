@@ -11,6 +11,7 @@ import {
   lastTurns,
 } from "../../agent-service-reads/agent-service-read";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import type { StoredWaitSchedule } from "../../agent-service-reads/reminder-schedule";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
@@ -235,7 +236,12 @@ export const saidLineOf = (
     ? [`## His words starting this work\n${JSON.stringify(s.said)}`]
     : [];
 
-export function waitLinesOf(a: AgentRow, s: AssignmentRow, resuming = false) {
+export function waitLinesOf(
+  a: AgentRow,
+  s: AssignmentRow,
+  resuming = false,
+  schedule?: StoredWaitSchedule
+) {
   const held = agentWaitOf(a, s);
   if (!held || (resuming && held.isDefault)) return [];
   return [
@@ -243,6 +249,11 @@ export function waitLinesOf(a: AgentRow, s: AssignmentRow, resuming = false) {
       `## Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}`,
       `Reason: ${JSON.stringify(held.reason)}`,
       `Until: ${held.until}`,
+      ...(schedule
+        ? [
+            `Schedule: ${JSON.stringify(schedule.schedule)} (${schedule.zone ?? "where he is"})`,
+          ]
+        : []),
       `Wakes on: ${held.events.length > 0 ? JSON.stringify(held.events) : "nothing but the time"}`,
     ].join("\n"),
   ];

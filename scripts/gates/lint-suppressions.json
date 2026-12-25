@@ -958,14 +958,6 @@
       "count": 1
     }
   },
-  "apps/server/src/agent-service/registered-agent-tools/create-matter.ts": {
-    "typescript/prefer-nullish-coalescing": {
-      "count": 3
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 5
-    }
-  },
   "apps/server/src/agent-service/registered-agent-tools/main-session-questions.test.ts": {
     "typescript/no-floating-promises": {
       "count": 1

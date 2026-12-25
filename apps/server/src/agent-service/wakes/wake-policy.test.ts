@@ -166,6 +166,16 @@ const ANSWERS: Record<string, Answer> = {
     "at",
     "at",
   ],
+  "owner.day_started": [
+    "at once",
+    "event",
+    "event",
+    2,
+    false,
+    false,
+    "",
+    "received",
+  ],
   "peer.ask": ["at once", "event", "event", 2, false, false, "", "received"],
   "work.reported": ["at once", "event", "event", null, false, false, "", ""],
   "requestForOwner.answered": [

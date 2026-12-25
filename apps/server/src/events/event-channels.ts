@@ -33,6 +33,8 @@ import { matcherOf } from "./event-match";
 export const PAYMENT_BOOKED = "payment.booked";
 export const STAY_ARRIVED = "stay.arrived";
 export const CONVERSATION_RECORDED = "conversation.recorded";
+export const OWNER_DAY_STARTED = "owner.day_started";
+export const OWNER_DAY_CHANNEL_NAME = "owner_day";
 
 // Event channels: what a wait's `channels` may name besides a message app, each read by the agent service only for the waits
 // that name it (`pollChannels`), and what a filter matches: one shape for every event (`Matchable`), so one matcher
@@ -69,6 +71,7 @@ export interface EventChannel {
   /** The event it queues. */
   event:
     | typeof CONVERSATION_RECORDED
+    | typeof OWNER_DAY_STARTED
     | typeof PAYMENT_BOOKED
     | typeof STAY_ARRIVED;
   /** Whether its events say who was on them (`Matchable.people`): only then may a filter on it take `person`. */
@@ -413,6 +416,54 @@ export const voiceChannelOf = (
     },
   };
 };
+
+/**
+ * The owner's day channel (`owner.day_started`, owner ruling 25 Dec 2026): emits once per day when his day begins
+ * (app open or ask after a night's rest, read from the stored cursor without advancing it).
+ */
+export const ownerDayChannelOf = (
+  readDay: () => { began: string; seen: string } | undefined
+): EventChannel => ({
+  about:
+    "when his day begins (`owner.day_started`: first app open or ask after a rest, never at night)",
+  beat: 0,
+  block: () => null,
+  event: OWNER_DAY_STARTED,
+  hasPeople: false,
+  hasPoint: false,
+  isBusy: false,
+  name: OWNER_DAY_CHANNEL_NAME,
+  quantities: [],
+  read: () => {
+    const day = readDay();
+    if (!day) {
+      return Promise.resolve([]);
+    }
+    const at = iso(Date.parse(day.began));
+    const local = localDate(at);
+    const id = `${OWNER_DAY_CHANNEL_NAME}:${at}`;
+    return Promise.resolve([
+      {
+        at,
+        day: local,
+        eventId: id,
+        matchable: {
+          at,
+          channel: OWNER_DAY_CHANNEL_NAME,
+          isNamedOnly: true,
+          text: "day started",
+        },
+        payload: {
+          at,
+          day: local,
+          id,
+          source: OWNER_DAY_CHANNEL_NAME,
+          what: "day_started",
+        },
+      },
+    ]);
+  },
+});
 
 export const EVENT_CHANNELS = [
   paymentsChannelOf(payments),

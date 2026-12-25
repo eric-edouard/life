@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import type { AgentStatus } from "../core/agent-lifecycle";
 import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
+import { parseJsonWith } from "../core/json";
 import type { AgentSelection, SelectionOption } from "../core/model-selection";
 import { optionsOf, selectionKeyOf } from "../core/model-selection";
 import { off } from "../core/outputs";
@@ -26,6 +27,7 @@ import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
 } from "./owner-request-assignment-reads";
+import { StoredWaitSchedule, waitScheduleCursorOf } from "./reminder-schedule";
 
 export { builtInOf } from "./agent-choices";
 
@@ -391,6 +393,21 @@ export const readCursor = (db: Database, name: string): string | null =>
       "select value from cursor where name = ?"
     )
     .get(name)?.value ?? null;
+
+/** Assignment `assignmentId`'s standing recurring wait schedule, if any. */
+export const readWaitSchedule = (
+  db: Database,
+  assignmentId: string
+): StoredWaitSchedule | undefined => {
+  const raw = readCursor(db, waitScheduleCursorOf(assignmentId));
+  return raw === null
+    ? undefined
+    : parseJsonWith(
+        raw,
+        StoredWaitSchedule,
+        waitScheduleCursorOf(assignmentId)
+      );
+};
 
 /** How many turns event row alias `e` was handed (`turn_input`), as SQL. */
 export const handedCountOf = (e: string) =>

@@ -116,6 +116,40 @@ type EventSchedule = z.infer<typeof EventSchedule>;
 export const ReminderSchedule = z.union([EventSchedule, TimedSchedule]);
 export type ReminderSchedule = z.infer<typeof ReminderSchedule>;
 
+/** Recurring wall-time schedule for a worker's wait (`set_assignment_wake_conditions`): `TimedSchedule` without reminder-only `look`. */
+export const WaitSchedule = TimedSchedule.refine(
+  (s) => s.look === undefined,
+  "`look` is for reminders only"
+);
+export type WaitSchedule = z.infer<typeof WaitSchedule>;
+
+const isZone = (z: string) => {
+  try {
+    Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(z);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** An IANA time zone (e.g. `Asia/Bangkok`, `Europe/Paris`); omit to follow the owner's current zone. */
+export const WaitScheduleZone = z
+  .string()
+  .min(1)
+  .max(80)
+  .refine(isZone, "not a valid IANA time zone");
+
+/** Stored cursor value for an assignment's standing recurring wait schedule. */
+export const StoredWaitSchedule = z.strictObject({
+  schedule: WaitSchedule,
+  zone: WaitScheduleZone.optional(),
+});
+export type StoredWaitSchedule = z.infer<typeof StoredWaitSchedule>;
+
+/** Cursor key holding assignment `assignmentId`'s standing recurring wait schedule. */
+export const waitScheduleCursorOf = (assignmentId: string) =>
+  `schedule:${assignmentId}`;
+
 export const isOnEvent = (s: ReminderSchedule): s is EventSchedule => "on" in s;
 
 /** Whether a turn judges schedule `s` before it tells: an event, or a good moment. Any other rings by code alone. */

@@ -1,5 +1,6 @@
 import {
   CONVERSATION_RECORDED,
+  OWNER_DAY_STARTED,
   PAYMENT_BOOKED,
   STAY_ARRIVED,
 } from "../events/event-channels";
@@ -86,6 +87,7 @@ const WAKE_POLICY = {
   [ASSIGNMENT_RESUMED]: { ...FOLLOW_THROUGH, actedAt: "subject" },
   [MATTER_HANDED_BACK]: { ...FOLLOW_THROUGH, actedAt: "subject" },
   // At once, but no word of his.
+  [OWNER_DAY_STARTED]: { ...FOLLOW_THROUGH, cause: "event" },
   [PEER_ASK_EVENT]: { ...FOLLOW_THROUGH, cause: "event" },
   [WORK_REPORTED]: { ...FOLLOW_THROUGH, cause: "event" },
   [OWNER_REQUEST_ANSWERED]: { ...HIS_ANSWER, actedAt: "answer" },

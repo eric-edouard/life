@@ -24,7 +24,7 @@ import {
   WATCH,
   withStore,
 } from "../voice-server/voice-store";
-import { EVENT_CHANNELS } from "./event-channels";
+import { EVENT_CHANNELS, OWNER_DAY_CHANNEL_NAME } from "./event-channels";
 import type { Matchable } from "./event-match";
 import type { ListenedSource, MessagePayload } from "./events";
 import { isGroupOf, isWaitable, messagePayloadOf } from "./events";
@@ -46,7 +46,10 @@ export interface CallPayload extends MessagePayload {
   video: boolean;
 }
 
-const EVENT_CHANNEL_NAMES = new Set(EVENT_CHANNELS.map((c) => c.name));
+const EVENT_CHANNEL_NAMES = new Set([
+  ...EVENT_CHANNELS.map((c) => c.name),
+  OWNER_DAY_CHANNEL_NAME,
+]);
 
 /**
  * The calls wait filter `f` hears, as a filter, or null for none (his decision of 7 Dec 2026: watching someone hears

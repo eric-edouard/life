@@ -8,10 +8,13 @@ import {
   openAssignmentsOf,
   openTurn,
   readCursor,
+  readWaitSchedule,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { reportingWorkOf } from "../../agent-service-reads/handed-work-reads";
 import { matterMeaningSinceCursorOf } from "../../agent-service-reads/meaning-wait-reads";
+import { eventChannelsOf } from "../../agent-service-reads/owner-day";
+import { waitScheduleCursorOf } from "../../agent-service-reads/reminder-schedule";
 import {
   currentSubjectOf,
   hasCurrentWait,
@@ -24,7 +27,6 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { requestedWorkSince } from "../../core/settings";
-import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
 import {
   isWaitable,
@@ -57,6 +59,7 @@ import type { MatterWatch } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import type { OpenedBy, WaitFilter } from "../../records/registered-agent";
 import { MatterId } from "../../wire/matter-id";
+import type { ScheduleAction } from "../contracts/wake-rule";
 import { waitOf, withStandingOf } from "../contracts/wake-rule";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import { runtimeFor } from "../runtimes/runtime-for";
@@ -443,7 +446,7 @@ export const prepareWait = async (
   agentService: AgentService,
   filters: readonly WaitFilter[]
 ): Promise<string | undefined> => {
-  const channels = agentService.channels ?? EVENT_CHANNELS;
+  const channels = agentService.channels ?? eventChannelsOf(agentService.db);
   const lists = waitChannelsOf(agentService.sources, channels);
   const refusal = filters
     .map((f) => filterRefusalOf(f, lists, channels))
@@ -483,12 +486,26 @@ const priorWaitFiltersOf = (
   return standing.length > 0 ? [...standing, ...sqlFilters] : sqlFilters;
 };
 
+const applyScheduleAction = (
+  db: AgentService["db"],
+  assignmentId: string,
+  action: ScheduleAction
+): void => {
+  if (action === "clear") {
+    saveCursor(db, waitScheduleCursorOf(assignmentId), null);
+  } else if (typeof action === "object") {
+    saveCursor(
+      db,
+      waitScheduleCursorOf(assignmentId),
+      JSON.stringify(action.set)
+    );
+  }
+};
+
 const commitCanonicalMatterWatch = (params: {
   afterCommit?: (cur: AssignmentRow) => void;
   agentService: AgentService;
-  asked: ReturnType<typeof waitOf> & {
-    wait: NonNullable<ReturnType<typeof waitOf>["wait"]>;
-  };
+  asked: Extract<ReturnType<typeof waitOf>, { wait: unknown }>;
   at: Date;
   cur: AssignmentRow;
   merged: {
@@ -540,6 +557,7 @@ const commitCanonicalMatterWatch = (params: {
     : undefined;
   const arrived = runAgentServiceTransaction(agentService.db, () => {
     clearAssignmentWait(agentService.db, cur.id);
+    applyScheduleAction(agentService.db, cur.id, asked.scheduleAction);
     if (canonical !== undefined) {
       saveMeaningSince(
         agentService.db,
@@ -569,8 +587,12 @@ export async function setAssignmentWakeConditions(
   beforeCommit?: () => AssignmentRow,
   afterCommit?: (cur: AssignmentRow) => void
 ) {
-  const r = waitOf(input, at.getTime());
-  if (!r.wait) {
+  const r = waitOf(
+    input,
+    at.getTime(),
+    readWaitSchedule(agentService.db, s.id)
+  );
+  if (!("wait" in r)) {
     return r;
   }
   const asked = r.wait;
@@ -610,6 +632,7 @@ export async function setAssignmentWakeConditions(
   const arrived = runAgentServiceTransaction(agentService.db, () => {
     const active = beforeCommit ? beforeCommit() : cur;
     writeWait(agentService.db, active.id, merged.wait, false);
+    applyScheduleAction(agentService.db, active.id, r.scheduleAction);
     markTurnHeard(agentService.db, active, "waited");
     afterCommit?.(active);
     return awaitResults(agentService.db, active.id, asked.results ?? []);

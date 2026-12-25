@@ -1,3 +1,7 @@
+import {
+  OWNER_DAY_CURSOR,
+  ownerDayAt,
+} from "../../agent-service-reads/owner-day";
 import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR } from "../../core/clock";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
@@ -16,6 +20,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
   runAgentServiceTransaction,
+  saveCursor,
 } from "../store/agent-service-writes";
 import {
   insertCancelledWakeEntry,
@@ -40,8 +45,9 @@ import {
 /** His ask as a new thread entry, with its files in his order: its id. A tap's ask keeps its wake and when he tapped. */
 export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
   db.transaction(() => {
-    const askedAt = clock().toISOString();
-    return insertThreadEntryWithFiles(db, {
+    const now = clock();
+    const askedAt = now.toISOString();
+    const id = insertThreadEntryWithFiles(db, {
       askedAt,
       files: ask.files,
       isFromNotification: ask.fromNotification === true,
@@ -60,6 +66,11 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
       }),
       words: ask.words ?? "",
     });
+    const day = ownerDayAt(db, now);
+    if (day !== undefined) {
+      saveCursor(db, OWNER_DAY_CURSOR, JSON.stringify(day));
+    }
+    return id;
   })();
 
 /** How long after a wake its spoken ask may land, at most: the bound of every lookup by a wake's start. */

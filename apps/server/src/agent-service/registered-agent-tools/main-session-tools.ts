@@ -1,11 +1,12 @@
 import { z } from "zod";
 
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
+import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { SECOND } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import {
   CONVERSATION_RECORDED,
-  EVENT_CHANNELS,
+  OWNER_DAY_STARTED,
   PAYMENT_BOOKED,
 } from "../../events/event-channels";
 import {
@@ -39,13 +40,16 @@ import { registeredAgentTool } from "./registered-agent-tool";
 export function mainSessionToolsOf(
   agentService: AgentService
 ): RegisteredAgentTool<z.ZodObject>[] {
-  const channels = agentService.channels ?? EVENT_CHANNELS;
+  const channels = agentService.channels ?? eventChannelsOf(agentService.db);
   const isOn = (event: string) =>
     channels.some((c) => c.event === event && c.block() === null);
   const waits = [
     "a message or mail",
     ...(isOn(PAYMENT_BOOKED) ? ["a payment"] : []),
     "an arrival (`stay.arrived`)",
+    ...(isOn(OWNER_DAY_STARTED)
+      ? ["the owner's day starting (`owner_day`)"]
+      : []),
     ...(isOn(CONVERSATION_RECORDED)
       ? [
           "something said out loud in a recorded conversation (`conversation.recorded`: it wakes minutes after the conversation closes, and its words don't tell who said them)",

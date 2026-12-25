@@ -7,6 +7,7 @@ import {
   agentOf,
   intentionOf,
   queuedEvents,
+  readWaitSchedule,
 } from "../../agent-service-reads/agent-service-read";
 import type { AgentPower } from "../../core/agent-role";
 import { asDataOf } from "../../core/data-tag";
@@ -323,7 +324,7 @@ export async function readAgentTurnContext(
     ...(hasPinnedRules ? [] : [rulesOf(a, isOwn)]),
     `## Your first turn\n${firstTurnOf(s).trim()}`,
     `## Working document\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
-    ...waitLinesOf(a, s),
+    ...waitLinesOf(a, s, false, readWaitSchedule(db, s.id)),
     ...(power === "full" ? priorAsksOf(agentService, s) : []),
     ...draftChanges,
     `## Events waiting\n${eventsDataOf(queued)[0] ?? "(none)"}`,

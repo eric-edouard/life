@@ -86,6 +86,18 @@ export const setTurnCredentialPower = (
   }
 };
 
+/** Updates turn `turnId`'s bound `subjectId` on its live credential when a worker attaches to or drops its own Matter mid-turn. */
+export const setTurnCredentialSubject = (
+  db: Database,
+  turnId: number,
+  subjectId: string | null
+): void => {
+  const turn = grants.get(db)?.get(turnId);
+  if (turn) {
+    turn.grant = { ...turn.grant, subjectId };
+  }
+};
+
 /** Revokes turn `turnId`'s credential and every key delegated under it. */
 export function revokeTurnCredential(db: Database, turnId: number): void {
   grants.get(db)?.delete(turnId);

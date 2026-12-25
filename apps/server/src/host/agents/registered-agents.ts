@@ -17,12 +17,12 @@ import {
 import type { TurnTokens } from "../../agent-service-reads/agent-service-turn-reads";
 import { tokensSince } from "../../agent-service-reads/agent-service-turn-reads";
 import { liveMatterWorks } from "../../agent-service-reads/move-read";
+import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { clock } from "../../core/clock";
 import { DEFAULT_RADIUS_M } from "../../core/distance";
 import { holder } from "../../core/lock";
 import { callFilterOf } from "../../events/ended-calls";
 import type { EventChannel } from "../../events/event-channels";
-import { EVENT_CHANNELS } from "../../events/event-channels";
 import type { Party } from "../../memory/identity/party";
 import { readDirectoryChangesSince } from "../../memory/identity/read-truth";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
@@ -270,7 +270,7 @@ function withWakesOn(
       wakesOn:
         a.status === "waiting"
           ? wakesOnOf(filters, {
-              channels: EVENT_CHANNELS,
+              channels: eventChannelsOf(),
               hasNet: hasMatter(a.matterId),
               people,
               requestsForOwner: open.map((d) => ({
