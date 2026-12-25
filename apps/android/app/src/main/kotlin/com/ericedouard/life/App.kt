@@ -68,7 +68,7 @@ import com.ericedouard.life.sealedpage.ArtifactRef
 import com.ericedouard.life.settings.HiddenInLife
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenRevealController
-import com.ericedouard.life.settings.privacy.PrivacyPage
+import com.ericedouard.life.settings.PrivacyPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.shouldPublishHomeGlance
