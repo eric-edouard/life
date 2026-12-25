@@ -432,7 +432,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   origin and, for the browser's whole life, any page load of another origin (a form's `action`, a redirect, plain http,
   a frame, a popup), so a form that sends elsewhere fails and the card stays open. A WebSocket is outside that guard; only the site's own
   scripts open one, and those could as well forward his login from the site's own server. Then the
-  requests that browser makes on that site for the card's task: the asking worker's reads (`read_signed_in_site`, below).
+  requests that browser makes on that site for the card's task: the asking worker's reads (`read_signed_in_site`) and, when the sign-in card explicitly granted `interactive: true` (his ruling of 25 Dec 2026), bounded interactive actions (`act_on_signed_in_site`, below).
   Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
   closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; with no Chrome on the Mac (`canSignInNow`) no sign-in card is asked.
 - To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Privacy → People and services → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
@@ -1084,14 +1084,18 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - Asks to unlock his computer (`ask_owner_to_unlock_host`, `host/owner-requests/unlock-host-ask.ts`; his "go ahead,
   build it" and "remote unlock, yes" of 21 Dec 2026): a card whose Unlock runs his phone's own unlock behind Touch ID or Face ID,
   then answers. Refused as `unavailable` off macOS or with Unlock off. It is an ask, never an act.
-- A worker's use of a site he signed into (`read_signed_in_site`, `agent-service/registered-agent-tools/signed-in-site-read.ts`):
+- A worker's use of a site he signed into (`read_signed_in_site`, `act_on_signed_in_site`, `agent-service/registered-agent-tools/signed-in-site-read.ts`):
   only inside a Life turn on the card's own assignment, open and at full power, while his answer to that card is its
   sign-in. The agent tool server then calls `POST /sign-in/use` on `LOCAL_PORT` (the local key, like the status reads),
   where the gateway, which holds the browser, checks the card again (still his sign-in, not deleted) and closes the
-  browser when it isn't. Read-only: the worker gets the page's visible words, title, URL and its own site's links (never
+  browser when it isn't. By default (read-only), the worker gets the page's visible words, title, URL and its own site's links (never
   a field's value), opens a page of the card's exact https origin by a GET, or saves one file of it (10 MiB at most,
   refused when it ends on another origin) into `LIFE_STATE_DIR/sign-in-files/<card>/` (his user only; never exported;
-  deleted when the browser closes and at the gateway's start). Nothing types, clicks or submits; the worker never gets a
+  deleted when the browser closes and at the gateway's start). Only when the stored card's `signin` need explicitly
+  granted `interactive: true` (his ruling of 25 Dec 2026, surfaced on his phone's sign-in card), `act_on_signed_in_site`
+  (`access: "write"`) may click, type into visible non-password fields (with a pre-insert focus/origin/non-password check),
+  select options, or press Enter/Escape/Tab on that exact https origin; read-only cards refuse `act` at both the tool
+  server and the gateway. On every path, the worker never reads a field's value, touches a password input, or gets a
   cookie, the profile or the browser. A same-user process holding the local key could call the route itself, the same
   boundary as the Mac's other local routes; full workers keep their own Mac access (above). A site whose GET changes
   something is the site's, and its pages' own scripts run as they would for him.

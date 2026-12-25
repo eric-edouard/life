@@ -4,16 +4,18 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { notDone } from "../../core/refused";
+import type { SiteAct } from "../../host/site-sign-in/signed-in-page";
 import { callSignedInSite } from "../../host/site-sign-in/signed-in-site-call";
 import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { assignmentRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 
-// A worker's use of the site he signed into for its card (the Vault plan, PR C): only inside a live Life turn on the
-// card's own assignment, open and at full power now, and only while his answer to the card is its `signsIn` option. The
-// browser stays in the gateway (`readSignedInSite`), which checks the card again; the worker gets what the page shows or a
-// saved file, never a password, a code, a cookie or the browser.
+// A worker's use of the site he signed into for its card (the Vault plan): only inside a live Life turn on the card's
+// own assignment, open and at full power now, and only while his answer to the card is its `signsIn` option. Interactive
+// actions (`actOnSignedInSiteInTurn`) also require the stored card's `signin` need to declare `interactive: true`. The
+// browser stays in the gateway (`readSignedInSite`), which checks the card again; the worker gets what the page shows or
+// a saved file, never a password, a code, a cookie or the browser.
 
 /** The turn a call came in: its agent and assignment, none outside a Life turn. */
 type TurnOf = Pick<TurnRow, "agent_id" | "assignment_id"> | null | undefined;
@@ -23,6 +25,12 @@ interface SiteReadArgs {
   open?: string | undefined;
   requestId: string;
   save?: string | undefined;
+}
+
+/** One bounded interactive action on an interactive sign-in card's browser. */
+interface SiteActArgs {
+  act: SiteAct;
+  requestId: string;
 }
 
 /** Why turn `turn` on assignment `s` may not use a signed-in site, or undefined. */
@@ -50,19 +58,13 @@ const turnProblemOf = async (
     : "this work is read-only: a stranger's words started it.";
 };
 
-/** Uses the site he signed into for card `requestId` of assignment `s`, on turn `turn`. */
-const readSignedInSiteInTurn = async (
-  { db }: AgentService,
+/** Checks turn, assignment ownership, and signed-in answer; returns the stored card. */
+const signedInCardOf = async (
+  db: AgentService["db"],
   s: AssignmentRow,
   turn: TurnOf,
-  { open, requestId, save }: SiteReadArgs,
-  call: (
-    use: Parameters<typeof callSignedInSite>[0]
-  ) => Promise<Record<string, unknown>> = callSignedInSite
-): Promise<Record<string, unknown>> => {
-  if (open !== undefined && save !== undefined) {
-    throw notDone("open or save, not both.");
-  }
+  requestId: string
+) => {
   const problem = await turnProblemOf(db, s, turn);
   if (problem !== undefined) {
     throw notDone(problem);
@@ -77,8 +79,47 @@ const readSignedInSiteInTurn = async (
       `${requestId} is not answered with its sign-in: he has not signed in, or he declined or undid it.`
     );
   }
+  return card;
+};
+
+/** Uses the site he signed into for card `requestId` of assignment `s`, on turn `turn`. */
+const readSignedInSiteInTurn = async (
+  { db }: AgentService,
+  s: AssignmentRow,
+  turn: TurnOf,
+  { open, requestId, save }: SiteReadArgs,
+  call: (
+    use: Parameters<typeof callSignedInSite>[0]
+  ) => Promise<Record<string, unknown>> = callSignedInSite
+): Promise<Record<string, unknown>> => {
+  if (open !== undefined && save !== undefined) {
+    throw notDone("open or save, not both.");
+  }
+  await signedInCardOf(db, s, turn, requestId);
   return await call({ open, ref: requestId, save });
 };
 
-export type { SiteReadArgs };
-export { readSignedInSiteInTurn };
+/** Runs one bounded interactive action on the site he signed into for an `interactive: true` card. */
+const actOnSignedInSiteInTurn = async (
+  { db }: AgentService,
+  s: AssignmentRow,
+  turn: TurnOf,
+  { act, requestId }: SiteActArgs,
+  call: (
+    use: Parameters<typeof callSignedInSite>[0]
+  ) => Promise<Record<string, unknown>> = callSignedInSite
+): Promise<Record<string, unknown>> => {
+  const card = await signedInCardOf(db, s, turn, requestId);
+  const isInteractive =
+    card.needs?.some((n) => n.kind === "signin" && n.interactive === true) ===
+    true;
+  if (!isInteractive) {
+    throw notDone(
+      `${requestId} is a read-only sign-in card: acting requires an interactive sign-in card.`
+    );
+  }
+  return await call({ act, ref: requestId });
+};
+
+export type { SiteActArgs, SiteReadArgs };
+export { actOnSignedInSiteInTurn, readSignedInSiteInTurn };

@@ -290,9 +290,26 @@ test("POST /sign-in/use takes only the local key on loopback, a card id and one 
     ).status,
     (await post({ ref: "../../etc" })).status,
     (await post({ extra: true, ref })).status,
+    (
+      await post({
+        act: { kind: "click", ref: "e1" },
+        open: "https://portal.example.com/a",
+        ref,
+      })
+    ).status,
+    (await post({ act: { kind: "click", ref: "bad-ref" }, ref })).status,
+    (
+      await post({
+        act: { kind: "type", ref: "e1", text: "x".repeat(2001) },
+        ref,
+      })
+    ).status,
+    (await post({ act: { kind: "click", ref: "e1" }, ref })).status,
   ];
-  expect(statuses).toStrictEqual([401, 403, 403, 400, 400, 400]);
-  expect(seen).toHaveLength(1);
+  expect(statuses).toStrictEqual([
+    401, 403, 403, 400, 400, 400, 400, 400, 400, 200,
+  ]);
+  expect(seen).toHaveLength(2);
   const pub = await publicPortRoutes(undefined).request(
     new Request("http://127.0.0.1:46200/sign-in/use", {
       body: JSON.stringify({ ref }),

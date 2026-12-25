@@ -116,7 +116,14 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
                 signIns.startOver(ref)
             }
         }
-        BasicText("Your password goes only to $site, through your computer. Life keeps it only if you tap Save, on this phone.", style = small(brand.muted))
+        BasicText(
+            if (need.interactive == true) {
+                "Your password goes only to $site, through your computer. Signing in lets Life act on $site for this task. Life keeps your password only if you tap Save, on this phone."
+            } else {
+                "Your password goes only to $site, through your computer. Life keeps it only if you tap Save, on this phone."
+            },
+            style = small(brand.muted),
+        )
     }
 }
 
