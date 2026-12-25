@@ -33,7 +33,8 @@ const REFUSAL_HELPERS: Record<string, string> = {
 const SWIFT_COPY = /(?:^|\/)(?:UICopy|PhoneCopy)\.swift$/;
 const SWIFT_STATIC =
   /static (?:let|var) (\w+)(?::[^=]+)? = "((?:[^"\\]|\\.)*)"/g;
-const SETTING_FILES = /^apps\/server\/src\/core\/(?:settings|preferences)\.ts$/;
+const SETTING_FILES =
+  /^apps\/server\/src\/core\/(?:settings(?:-schema)?|preferences)\.ts$/;
 const CLI_FILE = "apps/server/src/host/cli.ts";
 const HOST = "apps/server/src/host/";
 const OPENAPI = "apps/voice-server/openapi.json";
