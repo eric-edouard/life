@@ -271,11 +271,22 @@ const READ_OR_LOOKUP_FILE = /\/memory\/(?:reads|lookups)\/[^/]+\.ts$/u;
 const RAW_FILE_READERS = new Set([
   "readFileSync",
   "readFile",
-  "readJsonl",
+  "rowsOf",
+  "readFolder",
+  "readFolderSince",
+  "readLogSince",
   "readAppended",
   "readAppendedList",
+  "readAppendedLatest",
+  "readAppendedMatching",
 ]);
-const RAW_LINE_READERS = new Set(["linesOf", "readLines"]);
+const RAW_LINE_READERS = new Set([
+  "linesOf",
+  "readLines",
+  "readLinesReverse",
+  "readLinePage",
+  "readLinesAt",
+]);
 const MEMORY_STORES = new Set(["UNITS", "EPISODES", "OBSERVATIONS"]);
 const MEMORY_STORE_PATH =
   /(?:^|\/)(?:units|episodes|observations)(?:\/|\.jsonl\b)/u;
@@ -305,8 +316,8 @@ const usesDeletionFilter = (nodes: SyntaxNode[]): boolean =>
 
 /**
  * Direct raw JSONL reads of units/, episodes/, or observations/ under memory/reads/ and memory/lookups/ must go
- * through deletion-aware readers (never raw readFileSync/readJsonl bypassing deletions, and any line read must apply
- * deletion filtering).
+ * through deletion-aware readers (never raw readFileSync/rowsOf/readFolder bypassing deletions, and any line read must
+ * apply deletion filtering).
  */
 const deletionBypassProblemsOf = (sources: Source[]): string[] =>
   sources
@@ -350,7 +361,7 @@ describe("memory-reads-deletion-filtering", (): void => {
     expect(deletionBypassProblemsOf(sources)).toStrictEqual([]);
   });
 
-  it("rejects raw readFileSync, readJsonl, and unfiltered line reads of units, episodes, or observations", (): void => {
+  it("rejects raw readFileSync, rowsOf, readFolder, and unfiltered line reads of units, episodes, or observations", (): void => {
     const bad: [string, string][] = [
       [
         "reads/raw-units.ts",
@@ -358,7 +369,11 @@ describe("memory-reads-deletion-filtering", (): void => {
       ],
       [
         "lookups/raw-episodes.ts",
-        "export const load = (day: string) => readJsonl(join(EPISODES, day), Episode);",
+        "export const load = (day: string) => readFolder(EPISODES, Episode, day);",
+      ],
+      [
+        "lookups/raw-rows.ts",
+        "export const load = (m: string) => rowsOf(join(OBSERVATIONS, m), Observation);",
       ],
       [
         "reads/raw-obs.ts",
@@ -366,7 +381,7 @@ describe("memory-reads-deletion-filtering", (): void => {
       ],
       [
         "reads/unfiltered-obs.ts",
-        "export const load = (m: string) => linesOf(join(OBSERVATIONS, m));",
+        "export const load = (m: string) => readLinesReverse(join(OBSERVATIONS, m));",
       ],
     ];
     for (const [file, text] of bad) {
