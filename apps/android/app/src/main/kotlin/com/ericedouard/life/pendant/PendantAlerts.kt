@@ -69,8 +69,14 @@ class PendantAlerts(
         get() = if (prefs.contains("pendantRecording")) prefs.getBoolean("pendantRecording", false) else null
         set(value) = prefs.edit(commit = true) { if (value != null) putBoolean("pendantRecording", value) else remove("pendantRecording") }
 
+    /** Whether the pendant stopped by itself and hasn't resumed or been paused by the owner since: kept across `syncOff()`
+     * so turning sync off and on never turns a self-stop into a quiet owner pause. */
+    private var stoppedByItself: Boolean
+        get() = prefs.getBoolean("pendantStoppedByItself", false)
+        set(value) = prefs.edit(commit = true) { putBoolean("pendantStoppedByItself", value) }
+
     /** Recording is off, and not because it stopped by itself: his choice. Nothing it could lose or miss is news, however long. */
-    private val isPaused get() = wasRecording == false && PendantAlert.RecordingStopped.name !in told
+    private val isPaused get() = wasRecording == false && !stoppedByItself && PendantAlert.RecordingStopped.name !in told
 
     /** Whether the pendant's recording is off, as it last said, however it went off. An Omi never says. */
     val saysPaused get() = wasRecording == false
@@ -79,6 +85,8 @@ class PendantAlerts(
     @Synchronized fun recording(state: RecordingState, isHis: Boolean, hasStopped: Boolean) {
         if (!mayTell()) return
         val isOn = when (state) { is RecordingState.Recording -> true; is RecordingState.Paused -> false; else -> null }
+        if (hasStopped) stoppedByItself = true
+        else if (isOn == true || isHis) stoppedByItself = false
         settle(PendantAlert.RecordingStopped, isActive = hasStopped, isOver = isOn == true)
         settle(PendantAlert.RecordingUnconfirmed, isActive = state is RecordingState.Failed, isOver = isOn != null)
         if (isOn == null || isOn == wasRecording) return
@@ -181,6 +189,7 @@ class PendantAlerts(
         }
         // Only a pause of his is kept: a stop by itself would look like one once `told` is empty.
         if (forgetRecording || PendantAlert.RecordingStopped.name in told) wasRecording = null
+        if (forgetRecording) stoppedByItself = false
         told = emptySet()
         contactAt = 0
         isMet = false

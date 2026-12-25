@@ -15,7 +15,16 @@ enum ComputerBackup: Hashable, CaseIterable {
         if step == .needed || step == .waiting {
             self = step == .needed ? .notSetUp : .waiting
         } else if let setting = view?.setting("backup"), !setting.isUnavailable {
-            self = !setting.value.isOn ? .off : step == .broken || view?.isStopped("backup") == true ? .broken : .on
+            let listed = view?.setupStep(at: "backup")?.state
+            if !setting.value.isOn {
+                self = .off
+            } else if step == .broken || listed == .broken || view?.isStopped("backup") == true {
+                self = .broken
+            } else if step == .done && listed == .done {
+                self = .on
+            } else {
+                self = .unknown
+            }
         } else {
             self = .unknown
         }

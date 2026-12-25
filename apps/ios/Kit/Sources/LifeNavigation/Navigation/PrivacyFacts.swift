@@ -78,6 +78,23 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
     public let gets: String
     /// Nil for a company this app doesn't know.
     public let product: KnownProduct?
+    /// It reads his older history and what he imports.
+    public let readsHistory: Bool
+    /// It draws the portraits on people's pages.
+    public let drawsPortraits: Bool
+
+    public init(
+        id: String, name: String, kind: Kind, gets: String, product: KnownProduct?,
+        readsHistory: Bool = false, drawsPortraits: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.gets = gets
+        self.product = product
+        self.readsHistory = readsHistory
+        self.drawsPortraits = drawsPortraits
+    }
 
     public var buildsMemory: Bool {
         switch kind {
@@ -113,6 +130,10 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
 
     public static let speechKeys = ["voice.transcriber", "voice.heyLifeTranscriber"]
     public static let reportKeys = ["reporting.diagnostics", "reporting.analytics", "reporting.setup"]
+    /// Who reads his older history and imports where he picked one; not picked, the memory's own AI.
+    public static let historyKey = "backfillEngine"
+    /// Who draws the portraits where he picked one: only Claude does. Not picked, only a memory on Claude draws them.
+    public static let portraitsKey = "portraitEngine"
 
     /// Everyone who receives something, and in words what Life couldn't read, so a gap is never drawn as nobody.
     public static func all(
@@ -144,6 +165,30 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
                     id: id, name: name, kind: .someAgents, gets: "Some agents’ work",
                     product: overview?.product(ofAccount: id, named: name) ?? KnownProduct(id: id)))
         }
+        if let historySetting = view.setting(historyKey), historySetting.isUnavailable {
+            unknown.append("AI for older history")
+        } else if let engine = view.setting(historyKey)?.value.text ?? overview?.memory.engine {
+            addHistory(engine, to: &recipients, in: view, overview: overview)
+        }
+        if let portraitSetting = view.setting(portraitsKey), portraitSetting.isUnavailable {
+            unknown.append("AI for portraits")
+        }
+        // With no Histories none is drawn; unread, they count as on.
+        let historiesOn = view.setting("personal.histories")?.value != .null
+        let portraitEngine = view.setting(portraitsKey).flatMap { $0.isUnavailable ? nil : $0.value.text }
+        if historiesOn, portraitEngine == "claude" || overview?.memory.engine == "claude" {
+            if let claude = recipients.firstIndex(where: { company(ofAccount: $0.id, in: overview) == .claude }) {
+                let existing = recipients[claude]
+                recipients[claude] = DataRecipient(
+                    id: existing.id, name: existing.name, kind: existing.kind, gets: existing.gets,
+                    product: existing.product, readsHistory: existing.readsHistory, drawsPortraits: true)
+            } else {
+                recipients.append(
+                    DataRecipient(
+                        id: "claude", name: "Claude", kind: .ai([]), gets: "People, for their portraits",
+                        product: .claude, drawsPortraits: true))
+            }
+        }
         let speech = speechShared(in: view)
         if speech.isEmpty {
             if speechKeys.contains(where: { view.setting($0)?.isUnavailable != false }) {
@@ -167,6 +212,46 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         }
         if reports.count < reportKeys.count { unknown.append("usage and diagnostics") }
         return (recipients, unknown)
+    }
+
+    /// What an AI never gets. Speech on its way to Microsoft passes through OpenRouter, so recordings are named only
+    /// where every choice of speech was read and keeps them home. Nil for one that runs agents: they can read anything.
+    public static func notShared(with recipient: DataRecipient, in view: SettingsView) -> String? {
+        if recipient.runsAgents { return nil }
+        let mayCarrySpeech =
+            recipient.product == .openRouter
+            && (!speechShared(in: view).isEmpty || speechKeys.contains { view.setting($0)?.isUnavailable != false })
+        return mayCarrySpeech
+            ? "The pictures in your photo library" : "Recordings, and the pictures in your photo library"
+    }
+
+    /// `engine` reads his older history: one more thing its company receives, or a recipient of its own.
+    private static func addHistory(
+        _ engine: String, to recipients: inout [DataRecipient], in view: SettingsView, overview: AIAccountsOverview?
+    ) {
+        let product = KnownProduct(id: engine)
+        let same = recipients.firstIndex {
+            $0.buildsMemory
+                ? overview?.memory.engine == engine
+                : product != nil && company(ofAccount: $0.id, in: overview) == product
+        }
+        if let same {
+            let existing = recipients[same]
+            let lowered = existing.gets.prefix(1).lowercased() + existing.gets.dropFirst()
+            let gets = existing.buildsMemory ? existing.gets : "Older messages, \(lowered)"
+            recipients[same] = DataRecipient(
+                id: existing.id, name: existing.name, kind: existing.kind, gets: gets,
+                product: existing.product, readsHistory: true, drawsPortraits: existing.drawsPortraits)
+        } else {
+            let name =
+                product.flatMap { names[$0] }
+                ?? view.setting(historyKey)?.choices?.first { $0.value.text == engine }?.label
+                ?? "Another AI"
+            recipients.append(
+                DataRecipient(
+                    id: engine, name: name, kind: .ai([]), gets: "Older messages and imports",
+                    product: product, readsHistory: true))
+        }
     }
 
     /// The speech that goes to Microsoft; none when it all stays on his devices, or Life couldn't say.

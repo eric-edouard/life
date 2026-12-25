@@ -438,3 +438,54 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
         #expect(await updates.refresh(paired) { _, _ in .status(try snapshot(phase)) } == 60, "\(phase)")
     }
 }
+
+/// #5052: retrying a failed Windows update survives reading the same failure again until a new recoveryOfferId arrives;
+/// skipping a failure hides both Retry and Skip while waiting for the computer to catch up.
+@MainActor @Test func retryKeepsAttemptAcrossSameFailureAndSkipHidesRecoveryButtons() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+
+    func failedStatus(recoveryOffer: String) throws -> HostUpdate {
+        try JSONDecoder().decode(
+            HostUpdate.self,
+            from: Data(
+                """
+                {"platform":"windows","phase":"failed","current":"1.0.0","target":"2.0.0","recoveryOfferId":"\(recoveryOffer)","capabilities":["retry","skip","check"]}
+                """.utf8))
+    }
+
+    // 1. Retry with receipt received: re-reading the same failure stays in progress; a new recoveryOfferId ends it.
+    let updates = HostUpdates(defaults: defaults)
+    let firstFailure = try failedStatus(recoveryOffer: UUID().uuidString.lowercased())
+    _ = await updates.refresh(paired) { _, _ in .status(firstFailure) }
+    #expect(updates.canRecover)
+    await updates.choose(.retry, status: firstFailure, for: paired) { _, _ in .received }
+    #expect(updates.isInProgress)
+
+    _ = await updates.refresh(paired) { _, _ in .status(firstFailure) }
+    #expect(updates.isInProgress, "same recoveryOfferId must not clear the retry attempt")
+
+    let secondFailure = try failedStatus(recoveryOffer: UUID().uuidString.lowercased())
+    _ = await updates.refresh(paired) { _, _ in .status(secondFailure) }
+    #expect(!updates.isInProgress, "new recoveryOfferId ends the attempt")
+
+    // 2. Retry with lost receipt (network error): re-reading the same failure still stays in progress.
+    await updates.choose(.retry, status: secondFailure, for: paired) { _, _ in throw URLError(.networkConnectionLost) }
+    #expect(updates.isInProgress)
+    _ = await updates.refresh(paired) { _, _ in .status(secondFailure) }
+    #expect(updates.isInProgress)
+
+    let thirdFailure = try failedStatus(recoveryOffer: UUID().uuidString.lowercased())
+    _ = await updates.refresh(paired) { _, _ in .status(thirdFailure) }
+    #expect(!updates.isInProgress)
+
+    // 3. Skip after a failure: sets later from recoveryOffer and hides both Retry and Skip.
+    await updates.choose(.skip, status: thirdFailure, for: paired) { _, _ in .received }
+    #expect(updates.isPuttingOff)
+    #expect(!updates.canRecover)
+    _ = await updates.refresh(paired) { _, _ in .status(thirdFailure) }
+    #expect(updates.isPuttingOff)
+    #expect(!updates.canRecover)
+}

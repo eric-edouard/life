@@ -462,23 +462,25 @@ struct UpdatesPage: View {
                             .disabled(isPhoneOffline)
                     }
                 } else if updates.needsRecoveryAttention, let status = updates.status {
-                    if status.supports("retry"), status.recoveryOffer != nil {
-                        ActionPill(title: "Try again") {
-                            let api = life.api
-                            let report = PhoneReport.FailureTracker.shared.record("updates", action: "retry")
-                            Task { try? await api.reportToDeveloper(report) }
-                            Task { await updates.choose(.retry, status: status, for: paired, exchange: exchange) }
-                        }
-                        .disabled(isPhoneOffline)
-                    } else {
-                        ActionPill(title: "Check again") { passiveRefresh() }
+                    if !updates.isPuttingOff {
+                        if updates.canRecover, status.supports("retry") {
+                            ActionPill(title: "Try again") {
+                                let api = life.api
+                                let report = PhoneReport.FailureTracker.shared.record("updates", action: "retry")
+                                Task { try? await api.reportToDeveloper(report) }
+                                Task { await updates.choose(.retry, status: status, for: paired, exchange: exchange) }
+                            }
                             .disabled(isPhoneOffline)
-                    }
-                    if status.supports("skip"), status.recoveryOffer != nil {
-                        ActionPill(title: "Skip this version", isFilled: false) {
-                            Task { await updates.choose(.skip, status: status, for: paired, exchange: exchange) }
+                        } else {
+                            ActionPill(title: "Check again") { passiveRefresh() }
+                                .disabled(isPhoneOffline)
                         }
-                        .disabled(isPhoneOffline)
+                        if updates.canRecover, status.supports("skip") {
+                            ActionPill(title: "Skip this version", isFilled: false) {
+                                Task { await updates.choose(.skip, status: status, for: paired, exchange: exchange) }
+                            }
+                            .disabled(isPhoneOffline)
+                        }
                     }
                 } else if updates.coordination == .phoneFirst || updates.coordination == .phoneOnly
                     || updates.isTwoDeviceStepTwo

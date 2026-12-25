@@ -62,10 +62,10 @@ final class CaptureStore {
     private(set) var phoneFreeBytes: Int64?
     @ObservationIgnored private var freeSpaceReadAt = Date.distantPast
     /// What the raw archive occupies and how far it reaches, refreshed with the free space.
-    private(set) var archive: StorageStats?
+    private(set) var archive: ArchiveSummary?
     /// The newest saved audio, by the Pendant's clock.
     var lastSavedCapture: Date? {
-        archive?.sessions.compactMap(\.newestDeviceTimeMillis).max().map {
+        archive?.newestDeviceTimeMillis.map {
             Date(timeIntervalSince1970: Double($0) / 1000)
         }
     }
@@ -755,10 +755,9 @@ final class CaptureStore {
         }
     }
 
-    /// ponytail: walks the archive directory and groups receipts; fine at sync cadence, cache it if it shows up.
     private func refreshArchive() async {
         guard let sourceStore else { return }
-        archive = try? await sourceStore.storageStats()
+        archive = try? await sourceStore.archiveSummary()
     }
 
     #if DEBUG

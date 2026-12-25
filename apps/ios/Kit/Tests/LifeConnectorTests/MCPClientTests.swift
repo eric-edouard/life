@@ -128,6 +128,13 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     await #expect(throws: MCPError.unreachable) { try await mcp.call("read_pending_owner_requests") }
 }
 
+/// #5017: a proxy's 502, 503, 504 or 530 means the computer did not answer, not that it answered with an error.
+@Test(arguments: [502, 503, 504, 530])
+func aProxyGatewayStatusIsUnreachable(status: Int) async throws {
+    let mcp = client(host: newHost()) { _ in Reply(status: status) }
+    await #expect(throws: MCPError.unreachable) { try await mcp.call("read_pending_owner_requests") }
+}
+
 @Test func a401IsRetriedOnceWithAFreshToken() async throws {
     let host = newHost()
     let seenBearers = Mutex<[String]>([])

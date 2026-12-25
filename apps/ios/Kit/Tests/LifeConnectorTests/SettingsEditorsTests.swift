@@ -37,11 +37,13 @@ import Testing
     #expect(hours.differs(.number(17)))
 }
 
-@Test func settingsGoalEditKeepsNumberAndText() throws {
-    let data = try JSONEncoder().encode(DirectoryEntryChange.editGoal(number: 2, text: "Learn to swim"))
+@Test func settingsGoalEditKeepsNumberTextAndGoalsShown() throws {
+    let goal = ProfileSummary.Goal(number: 2, text: "Read more", projects: [])
+    let data = try JSONEncoder().encode(DirectoryEntryChange.editGoal(goal, text: "Learn to swim"))
     let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     #expect(json["kind"] as? String == "goal" && json["action"] as? String == "edit")
     #expect(json["number"] as? Int == 2 && json["text"] as? String == "Learn to swim")
+    #expect(json["goalsShown"] as? [String] == ["Read more"])
 }
 
 @Test func settingsRemovingSpendingCapConfirms() throws {

@@ -52,7 +52,9 @@ import Wire
     let goal = ProfileSummary.Goal(number: 2, text: "Run", projects: [])
     let removed = try json(.removeGoal(goal))
     #expect(removed["action"] as? String == "remove" && removed["number"] as? Int == 2)
-    #expect(try json(.reorderGoals([2, 1], said: "Move"))["order"] as? [Int] == [2, 1])
+    #expect(removed["goalsShown"] as? [String] == ["Run"])
+    let reordered = try json(.reorderGoals([2, 1], goalsShown: ["Rest", "Run"], said: "Move"))
+    #expect(reordered["order"] as? [Int] == [2, 1] && reordered["goalsShown"] as? [String] == ["Rest", "Run"])
     #expect(try json(.called("Sam"))["called"] as? String == "Sam")
     #expect(try json(.mayKeep("Not health"))["kind"] as? String == "may_keep")
 }
