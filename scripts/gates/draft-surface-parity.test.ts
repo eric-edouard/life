@@ -81,9 +81,11 @@ test("request header uses progressive disclosure without duplicating See full ch
 
 test("DraftAnswerBar shares primary glass controls across surfaces and discloses secondary request actions only on card/matter", () => {
   const bar = readIOS("Life/Items/DraftAnswerBar.swift");
+  const pill = readIOS("Life/DesignSystem/DraftPill.swift");
 
   expect(bar).toContain("ForEach(state.controls, id: \\.self)");
-  expect(bar).toContain(
+  expect(bar).toContain(".buttonStyle(DraftPill(");
+  expect(pill).toContain(
     ".glassEffect(glass.interactive(isEnabled), in: .capsule)"
   );
   expect(bar).toContain(
