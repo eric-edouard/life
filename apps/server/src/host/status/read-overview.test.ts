@@ -100,6 +100,8 @@ const well: OverviewReads = {
       isOnBattery: false,
     }),
   screenAccess: () => Promise.resolve(true),
+  screenWindows: () => undefined,
+  unreadLanguage: () => undefined,
   spending: () => undefined,
   today: () =>
     Promise.resolve({

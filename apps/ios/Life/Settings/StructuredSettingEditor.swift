@@ -10,17 +10,13 @@ struct StructuredSettingEditor: View {
 
     var body: some View {
         SharedStructuredSettingEditor(editor: editor, value: $value)
-            .environment(
-                \.settingsTheme,
-                SettingsTheme(
-                    bg: Palette.bg,
-                    fg: Palette.fg,
-                    tile: Palette.tile,
-                    muted: Palette.muted,
-                    flag: Palette.flag,
-                    ok: Palette.ok,
-                    tint: Palette.wash,
-                    on: Palette.switchOn
-                ))
+            .environment(\.settingsTheme, .phone)
     }
+}
+
+extension SettingsTheme {
+    /// The settings views the phone shares with the Mac, in the phone's colours.
+    static let phone = SettingsTheme(
+        bg: Palette.bg, fg: Palette.fg, tile: Palette.tile, muted: Palette.muted, flag: Palette.flag, ok: Palette.ok,
+        tint: Palette.wash, on: Palette.switchOn)
 }

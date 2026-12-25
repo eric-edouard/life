@@ -352,10 +352,12 @@ struct ChatComposer: View {
 
     /// No longer replying; no longer editing, its words gone with it and his own back.
     private func cancelMessageTarget() {
-        if case .editMessage? = slot.target {
-            composers[target].clear()
-        } else {
-            composers[target].target = nil
+        Motion.animate(Motion.keyboard) {
+            if case .editMessage? = slot.target {
+                composers[target].clear()
+            } else {
+                composers[target].target = nil
+            }
         }
     }
 

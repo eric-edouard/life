@@ -106,6 +106,7 @@ const APPLE_CLIENT_TOOLS = [
   "read_people_and_organization_pictures",
   "read_people_and_organizations",
   "read_registered_agents",
+  "read_screen_words_today",
   "read_settings",
   "read_system_resource_samples",
   "read_voice_note_transcript",

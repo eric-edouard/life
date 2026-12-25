@@ -7,10 +7,12 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { chromeEnvOf, findChrome, verifyChrome } from "../../core/chrome";
-import { clock } from "../../core/clock";
+import { clock, SECOND } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { attachToPage, pipeOf } from "../platform/browser-pipe";
 import type { Listen, Send } from "../platform/browser-pipe";
-import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { hostPlatform } from "../platform/host-platform";
 import type { SignedInPage } from "./signed-in-page";
 
 // A card's site sign-in (the Vault plan, "Sign-in"; his rulings D1 and D2 of 17 Dec 2026): Chrome in a fresh profile of
@@ -89,6 +91,9 @@ interface Browser {
 }
 
 const KILL_MS = 3000;
+const PROFILE_CLEANUP_MS = 10 * SECOND;
+const PROFILE_CLEANUP_RETRY_MS = 250;
+const RETRYABLE_RM_CODES = new Set(["EBUSY", "EPERM", "ENOTEMPTY"]);
 const FIRST_ERROR_STATUS = 400;
 const SETTLE_MS = 8000;
 const POLL_MS = 400;
@@ -478,8 +483,65 @@ const spawnChrome = (
     {
       env: chromeEnvOf({ windows }),
       stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+      windowsHide: true,
     }
   );
+
+interface RemoveProfileOptions {
+  remove?: (path: string) => Promise<void>;
+  retryMs?: number;
+  timeoutMs?: number;
+  wait?: (ms: number) => Promise<void>;
+}
+
+const errorCodeOf = (error: unknown): string | undefined =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  typeof error.code === "string"
+    ? error.code
+    : undefined;
+
+/**
+ * Deletes a sign-in Chrome profile directory, retrying briefly on Windows file-lock errors
+ * (`EBUSY`/`EPERM`/`ENOTEMPTY`) after Chrome exits. Logs on exhaustion or non-retryable failure and always
+ * calls `onClosed`.
+ */
+const cleanupProfileAndNotify = async (
+  profile: string,
+  onClosed: () => void,
+  options: RemoveProfileOptions = {}
+): Promise<boolean> => {
+  const remove =
+    options.remove ??
+    ((path: string): Promise<void> =>
+      rm(path, { force: true, recursive: true }));
+  const retryMs = options.retryMs ?? PROFILE_CLEANUP_RETRY_MS;
+  const timeoutMs = options.timeoutMs ?? PROFILE_CLEANUP_MS;
+  const wait = options.wait ?? sleep;
+  const deadline = performance.now() + timeoutMs;
+  try {
+    for (;;) {
+      try {
+        await remove(profile);
+        return true;
+      } catch (error: unknown) {
+        const code = errorCodeOf(error);
+        const isRetryable = code !== undefined && RETRYABLE_RM_CODES.has(code);
+        if (!isRetryable || performance.now() >= deadline) {
+          log("run.error", {
+            ...errorOf(error),
+            step: "site-sign-in.profile",
+          });
+          return false;
+        }
+        await wait(retryMs);
+      }
+    }
+  } finally {
+    onClosed();
+  }
+};
 
 /**
  * Starts Chrome in a fresh profile on the pipe, with none of Life's environment, attaches to its one page and guards its
@@ -495,9 +557,6 @@ const launch = async (
     windows: boolean;
   }
 ): Promise<Browser> => {
-  if (!hostPlatformFor(options.windows).signsInToSites) {
-    throw new Error("Life can't sign in to websites on Windows yet");
-  }
   const chrome = options.chromePath ?? findChrome({ windows: options.windows });
   if (chrome === undefined || !(await isThere(chrome))) {
     throw new Error("Chrome is not installed on this computer");
@@ -511,13 +570,15 @@ const launch = async (
   const close = (): Promise<void> => {
     closing ??= (async (): Promise<void> => {
       isGone = true;
-      proc?.kill();
-      if (!(await hasExitedWithin(exited, KILL_MS))) {
-        proc?.kill("SIGKILL");
-        await hasExitedWithin(exited, KILL_MS);
+      try {
+        proc?.kill();
+        if (!(await hasExitedWithin(exited, KILL_MS))) {
+          proc?.kill("SIGKILL");
+          await hasExitedWithin(exited, KILL_MS);
+        }
+      } finally {
+        await cleanupProfileAndNotify(profile, onClosed);
       }
-      await rm(profile, { force: true, recursive: true });
-      onClosed();
     })();
     return closing;
   };
@@ -606,10 +667,11 @@ const signInOnSite = async ({
   password,
   sessionMs = SESSION_MS,
   url,
-  verify = (p: string): Promise<void> =>
-    verifyChrome(p, { windows: hostPlatform.windows }),
+  verify,
   windows = hostPlatform.windows,
 }: SiteSignIn): Promise<SiteSignInResult & { session?: SiteSession }> => {
+  const verifyBrowser =
+    verify ?? ((p: string): Promise<void> => verifyChrome(p, { windows }));
   if (new URL(url).protocol !== HTTPS) {
     throw new Error("a sign-in goes only to an https site");
   }
@@ -622,7 +684,7 @@ const signInOnSite = async ({
       clearTimeout(deadline);
       onClosed();
     },
-    { chromePath, verify, windows }
+    { chromePath, verify: verifyBrowser, windows }
   );
   deadline = setTimeout((): void => {
     b.close().catch((): undefined => undefined);
@@ -670,4 +732,4 @@ const signInOnSite = async ({
 };
 
 export type { SiteSession, SiteSignInResult };
-export { isCodeFieldNameOf, signInOnSite };
+export { cleanupProfileAndNotify, isCodeFieldNameOf, signInOnSite };

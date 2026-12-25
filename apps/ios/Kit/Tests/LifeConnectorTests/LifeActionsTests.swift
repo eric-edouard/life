@@ -65,6 +65,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readComputerLoad() async throws -> VersionedReadResponse<ComputerLoad> {
         throw CancellationError()
     }
+    func readScreenWordsToday() async throws -> VersionedReadResponse<ScreenToday> { throw CancellationError() }
+    func forgetScreen(from _: Date, to _: Date, said _: String) async throws { throw CancellationError() }
     func readHeyLifeReadiness() async throws -> HeyLifeReadiness {
         try HeyLifeReadiness.parsed(try await readinessRead())
     }

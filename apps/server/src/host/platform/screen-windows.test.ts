@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { clipboardTextOf } from "./host-platform-windows";
 import {
   CLIPBOARD_MAX_BYTES,
   clipboardPreviewOf,
@@ -102,6 +103,16 @@ test("clipboard read output parsing handles text, empty, image, oversized, and m
 test("clipboardPreviewOf collapses whitespace and truncates cleanly", () => {
   expect(clipboardPreviewOf("line 1\r\n  line 2\t")).toBe("line 1 line 2");
   expect(clipboardPreviewOf("x".repeat(60), 10)).toBe("xxxxxxxxxx…");
+});
+
+test("clipboardTextOf unwraps text reads and returns empty string for non-text or failures", () => {
+  expect(
+    clipboardTextOf({ kind: "text", preview: "hello", text: "hello\nworld" })
+  ).toBe("hello\nworld");
+  expect(clipboardTextOf({ kind: "empty" })).toBe("");
+  expect(clipboardTextOf({ kind: "image" })).toBe("");
+  expect(clipboardTextOf({ kind: "too-large" })).toBe("");
+  expect(clipboardTextOf("failed")).toBe("");
 });
 
 test("writeClipboardOnWindows rejects empty and oversized payloads before spawning", async () => {

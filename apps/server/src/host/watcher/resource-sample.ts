@@ -83,6 +83,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [new RegExp(`${AT}/identity/venv/bin/python3? `), () => "voice.identity"],
   [/^\.venv\/bin\/python -m synapse\.app\.homeserver /u, () => "homeserver"],
   // Windows (`resource-windows.ts`): the supervisor and its children are all `life.exe`.
+  [windows(`${exe("llama-server\\.exe")} .*--embedding`), () => "embedder"],
   [
     windows(`${exe("life\\.exe")} .*\\\\voice-server\\\\index\\.js\\b`),
     () => "voice.server",

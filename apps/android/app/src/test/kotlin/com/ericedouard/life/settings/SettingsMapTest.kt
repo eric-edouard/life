@@ -9,6 +9,7 @@ import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
 import com.ericedouard.life.settings.SettingsPath.More
 import com.ericedouard.life.settings.SettingsPath.Phone
 import com.ericedouard.life.settings.SettingsPath.Privacy
+import com.ericedouard.life.settings.SettingsPath.RememberedScreen
 import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
 import com.ericedouard.life.settings.SettingsPath.Updates
@@ -102,10 +103,9 @@ class SettingsMapTest {
         assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfFound("updateChecks", view))
         assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfLink("computer/updates", view))
         assertEquals(Place(listOf(computer)), SettingsMap.place("host.screenOnPhone", view))
-        assertEquals(
-            Place(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources)), "screen.excludedApps"),
-            SettingsMap.place("screen.excludedApps", view),
-        )
+        assertEquals(Place(listOf(computer, RememberedScreen)), SettingsMap.place("screen.excludedApps", view))
+        assertEquals(SettingsOpening(listOf(computer, RememberedScreen)), SettingsMap.openingOfFound("screen.excludedApps", view))
+        assertEquals(SettingsOpening(listOf(computer, RememberedScreen)), SettingsMap.openingOfLink("computer/screen", view))
         assertEquals(listOf("openAtLogin", "brandNew"), SettingsMap.groups(SettingsArea.Computer, view).keys())
         assertEquals("computer_screen", SettingsMap.setupStep("host.screenOnPhone"))
         assertNull(SettingsMap.setupStep("openAtLogin"))

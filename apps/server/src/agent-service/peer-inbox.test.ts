@@ -333,6 +333,21 @@ describe("peer-inbox & peer-tools", () => {
       expect(sent[1]?.frame.text).not.toContain("4111 1111 1111 1111");
       expect(turnOf(svc.db, directTurnId)?.outcome).toBe("finished");
       expect(turnOf(svc.db, directTurnId)?.heard_at).not.toBeNull();
+      // Pick 6a (`log: A`): direct answers appear individually in the owner's Life chat.
+      const directEntry = svc.db
+        .query<{ answer: string }, [string]>(
+          "select answer from thread_entry where ask_key = ?"
+        )
+        .get("peer_direct:pex_leo_1");
+      expect(directEntry?.answer).toContain("Answered Leo's Life directly.");
+      expect(directEntry?.answer).toContain("Free after 7pm!");
+      // Pick 6c (`acts: A`): approval card carries Send answer, Don't share, and Later.
+      const cardOptions = submittedCards[0]?.card.options;
+      expect(
+        Array.isArray(cardOptions)
+          ? cardOptions.map((o: { id: string }) => o.id)
+          : []
+      ).toEqual(["send", "decline", "later"]);
 
       await expect(
         replyTool.run(

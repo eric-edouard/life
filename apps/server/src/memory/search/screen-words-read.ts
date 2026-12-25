@@ -1,7 +1,10 @@
 import { clock, MIN } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import type { ScreenWordRow } from "../../sources/screen/screen-words";
-import { readScreenWordRows } from "../../sources/screen/screen-words";
+import {
+  leftOutAs,
+  readScreenWordRows,
+} from "../../sources/screen/screen-words";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { blankCuts, cutsOn, isGone } from "../corrections/deletions";
@@ -11,7 +14,7 @@ import {
 } from "../corrections/hidden-sources";
 import type { ScreenWordsSpan } from "../refs/refs";
 import { parseScreenWordsRef, screenWordsRefOf } from "../refs/refs";
-import { dayNow, dayRanges, localTime } from "../time/zone-store";
+import { dayNow, dayRanges, dayStart, localTime } from "../time/zone-store";
 import type { DayRange } from "../time/zone-time";
 import { asData } from "../units/unit-lines";
 import { CJK_OR_THAI, searchScreenWordsIndex } from "./screen-words-index";
@@ -241,30 +244,67 @@ export interface ScreenWordsDayMark {
   title: string;
 }
 
+/** One app of today's screen words, or one he leaves out. `excludedAs`: his own entry that leaves it out; null, it is read. */
+export interface ScreenWordsDayApp {
+  app: string;
+  excludedAs: string | null;
+  name: string;
+}
+
 /**
- * Today's local-day screen-words summary (`count` and newest-first `marks`), with deletions and hidden-source applied.
+ * Today's screen words as Settings draws them, with deletions and the hidden source applied: a mark for each window he
+ * used, newest first (reading on in the same window is still that window), and the apps, most used first. `from`: when
+ * his day began. `excluded`: `screen.excludedApps`.
  */
-export function readScreenWordsDaySummary(now = clock()): {
-  count: number;
-  marks: ScreenWordsDayMark[];
-} {
-  if (isSourceHidden("screen")) {
-    return { count: 0, marks: [] };
-  }
+export function readScreenWordsDaySummary(
+  excluded: readonly string[],
+  now = clock()
+) {
   const today = dayNow(now);
   const marks: ScreenWordsDayMark[] = [];
-  for (const { from, to } of dayRanges(today, today).toReversed()) {
-    readRowsLeft({ from, to }, (row) => {
-      marks.push({
-        app: row.app,
-        appName: row.appName || row.app,
-        at: row.at,
-        title: row.title,
+  if (!isSourceHidden("screen")) {
+    for (const { from, to } of dayRanges(today, today).toReversed()) {
+      readRowsLeft({ from, to }, (row) => {
+        const newer = marks.at(-1);
+        if (newer?.app !== row.app || newer.title !== row.title) {
+          marks.push({
+            app: row.app,
+            appName: row.appName || row.app,
+            at: row.at,
+            title: row.title,
+          });
+        }
+        return undefined;
       });
-      return undefined;
-    });
+    }
   }
-  return { count: marks.length, marks };
+  const apps: ScreenWordsDayApp[] = [
+    ...Map.groupBy(marks, (m) => m.app).values(),
+  ]
+    .toSorted((a, b) => b.length - a.length)
+    .flatMap(([m]) =>
+      m
+        ? [
+            {
+              app: m.app,
+              excludedAs: leftOutAs(m, excluded) ?? null,
+              name: m.appName,
+            },
+          ]
+        : []
+    );
+  const shown = new Set(apps.map((a) => a.excludedAs));
+  return {
+    apps: [
+      ...apps,
+      ...excluded
+        .filter((entry) => !shown.has(entry))
+        .map((entry) => ({ app: entry, excludedAs: entry, name: entry })),
+    ],
+    count: marks.length,
+    from: dayStart(today).toISOString(),
+    marks,
+  };
 }
 
 /**

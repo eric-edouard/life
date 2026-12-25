@@ -401,3 +401,46 @@ test("overview-windows-controls: calls and the screen's words are offered on bot
     expect(ids).toContain("calls");
   }
 });
+
+test("overview-screen-words: its line says what it read today, or the one thing it needs", () => {
+  const said = (own: Partial<ControlsRead>) => {
+    const control = computerControlsOf(
+      read({
+        settings: { ...BEFORE, screen: { remembersWords: true } },
+        ...own,
+      })
+    ).find((c) => c.id === "screen-words");
+    return [control?.detail, control?.fix?.words];
+  };
+  expect(said({ screenWindows: 1240 })).toEqual([
+    "1,240 windows today",
+    undefined,
+  ]);
+  expect(said({ screenWindows: 0 })).toEqual(["Nothing yet today", undefined]);
+  expect(said({ isScreenAllowed: false, screenWindows: 3 })).toEqual([
+    "Needs Screen Recording",
+    "Allow",
+  ]);
+  expect(said({ unreadLanguage: "French" })).toEqual([
+    "Needs text reading for French",
+    "Fix",
+  ]);
+  expect(said({ settings: { ...BEFORE, screen: undefined } })).toEqual([
+    "Find anything you saw on it",
+    undefined,
+  ]);
+});
+
+test("overview-screen-apps: an app is left out and read again by his own entry, the others kept", async () => {
+  setSettings({ screen: { excludedApps: ["Diary"], remembersWords: true } });
+  await chooseOnOverview("screen-app:Mail", "excluded", false);
+  expect(readSettings().screen?.excludedApps).toEqual(["Diary", "Mail"]);
+  await chooseOnOverview("screen-app:Diary", "read", false);
+  expect(readSettings().screen).toEqual({
+    excludedApps: ["Mail"],
+    remembersWords: true,
+  });
+  await expect(
+    chooseOnOverview("screen-app: ", "excluded", false)
+  ).rejects.toThrow("can’t be changed");
+});

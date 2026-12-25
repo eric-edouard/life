@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The scene over "Let your computer reach you": his computer is stuck on a check, his phone shows it, one tap solves it
+/// The picture of "Use this computer from your phone": his computer is stuck on a check, his phone shows it, one tap solves it
 /// and Life carries on. One 9 s loop, drawn at the design's own times; under Reduce Motion it stands still, solved.
 /// Windows' twin is `.reach` in `setup.css`.
 struct ReachScene: View {
@@ -25,7 +25,6 @@ struct ReachScene: View {
     }
     /// The drawing's own geometry, as the design draws it.
     private enum Look {
-        static let height: CGFloat = 216
         static let macLeft: CGFloat = 0.08, macWidth: CGFloat = 0.54, phoneRight: CGFloat = 0.09
         static let macTop: CGFloat = 30, macHeight: CGFloat = 156, light: CGFloat = 7, lights: CGFloat = 5
         static let phoneTop: CGFloat = 22, phone = CGSize(width: 96, height: 176), phoneRadius: CGFloat = 20
@@ -41,8 +40,7 @@ struct ReachScene: View {
             let t = (clock.date.timeIntervalSince(opened) + Beats.lead) / Beats.loop
             scene(still ? Beats.solved : t - t.rounded(.down))
         }
-        .frame(height: Look.height)
-        .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.block))
+        .scenePlate()
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isImage)
         .accessibilityLabel(

@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.settings.SettingsPath.Ai
 import com.ericedouard.life.settings.SettingsPath.Area
 import com.ericedouard.life.settings.SettingsPath.ComputerSleep
+import com.ericedouard.life.settings.SettingsPath.RememberedScreen
 import com.ericedouard.life.settings.SettingsPath.Developer
 import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
 import com.ericedouard.life.settings.SettingsPath.More
@@ -86,6 +87,10 @@ object SettingsMap {
     const val KEEP_AWAKE = "agentService.keepAwake"
     /** The two settings of Computer sleep. */
     val sleep = listOf(NEVER_SLEEP, KEEP_AWAKE)
+    const val REMEMBERS_SCREEN = "screen.remembersWords"
+    const val EXCLUDED_APPS = "screen.excludedApps"
+    /** The two settings of Remember the screen. */
+    val rememberedScreen = listOf(REMEMBERS_SCREEN, EXCLUDED_APPS)
     const val UPDATE_CHECKS = "updateChecks"
     const val UPDATE_AGENT_PROGRAMS = "agentService.autoUpdateProviders"
     /** The two settings of Updates. */
@@ -147,6 +152,8 @@ object SettingsMap {
         mapOf(
             NEVER_SLEEP to listOf(computer, ComputerSleep),
             KEEP_AWAKE to listOf(computer, ComputerSleep),
+            REMEMBERS_SCREEN to listOf(computer, RememberedScreen),
+            EXCLUDED_APPS to listOf(computer, RememberedScreen),
             "connector" to connection,
             "connector.origin" to connection,
             SCREEN_ON_PHONE to listOf(computer),
@@ -163,12 +170,11 @@ object SettingsMap {
     /** The step at the computer a switch does nothing without. Never sleep, backup, speech to text and unlock say theirs
      * on their own page or sheet. */
     fun setupStep(key: String): String? =
-        "computer_screen".takeIf { key in listOf(SCREEN_ON_PHONE, "screen.remembersWords", "voice.listensToCalls") }
+        "computer_screen".takeIf { key in listOf(SCREEN_ON_PHONE, REMEMBERS_SCREEN, "voice.listensToCalls") }
 
     private val privacy: Map<PrivacyPage, List<Group>> = mapOf(
         PrivacyPage.Sources to listOf(
             Group("", one("backfillFrom", "describePhotos.from", "deviceNames")),
-            Group("Computer screen", one("screen.remembersWords", "screen.excludedApps")),
         ),
         PrivacyPage.AboutYou to listOf(
             Group(
@@ -333,13 +339,14 @@ object SettingsMap {
         val setting = view.setting(key) ?: return null
         val path = place(key, view)?.path ?: return null
         val isOnPageAlone = isInPlace(key) || key == TRANSCRIBER ||
-            path.last() == ComputerSleep || path.last() == Updates || path.last() == Phone(PhonePage.Connection)
+            path.last() == ComputerSleep || path.last() == RememberedScreen || path.last() == Updates || path.last() == Phone(PhonePage.Connection)
         return if (isOnPageAlone) SettingsOpening(path) else openingOf(setting)
     }
 
     /** What a link to `settings/<raw>` opens (a page of the phone, an area, a section or a setting's key), its pages under
      * it so back leads up; null when Life has none of that name, for Settings' home. */
     fun openingOfLink(raw: String, view: SettingsView): SettingsOpening? {
+        if (raw == "computer/screen") return SettingsOpening(listOf(Area(SettingsArea.Computer), RememberedScreen))
         if (raw == "computer/updates") return SettingsOpening(listOf(Area(SettingsArea.Computer), Updates))
         if (raw == "privacy/hidden") return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden)))
         PhonePage.entries.firstOrNull { it.id == raw }?.let { return SettingsOpening(listOf(Phone(it))) }

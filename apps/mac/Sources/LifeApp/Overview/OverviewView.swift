@@ -129,11 +129,21 @@ struct OverviewView: View {
                                 choose: { model.chooseExport(for: source) },
                                 drop: { model.drop($0, for: source) },
                                 start: { model.startImport(for: source) }, close: close)
+                        } else if let screen = model.screen,
+                            let control = node.controls.first(where: { $0.id == OverviewScreenToday.control })
+                        {
+                            OverviewScreenToday(
+                                store: screen, control: control, chosen: model.chosen[node.id],
+                                problem: model.problem(on: node), act: { press($0, on: node) },
+                                choose: { model.choose($0, on: node) },
+                                back: { withAnimation(Brand.Motion.fast) { model.closeScreen() } }, close: close)
                         } else {
                             OverviewDetail(
                                 node: node, busy: model.busy[node.id], chosen: model.chosen[node.id],
                                 problem: model.problem(on: node), note: model.note(on: node),
-                                act: { press($0, on: node) }, choose: { model.choose($0, on: node) }, close: close)
+                                act: { press($0, on: node) }, choose: { model.choose($0, on: node) },
+                                openScreen: { withAnimation(Brand.Motion.fast) { model.openScreen() } },
+                                close: close)
                         }
                     }
                     .frame(width: 352)

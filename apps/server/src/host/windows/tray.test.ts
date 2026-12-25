@@ -17,10 +17,15 @@ import type { SourcesRead } from "../status/source-nodes";
 import { sourceNodesOf } from "../status/source-nodes";
 import { diagnosticsRecordOf } from "./diagnostics";
 import { overviewActions } from "./overview/overview-actions";
-import { dispatchTrayLine, handleWindowsHandoffClick } from "./supervise";
+import {
+  dispatchTrayLine,
+  handleWindowsHandoffClick,
+  trayStepOf,
+} from "./supervise";
 import type { TrayUpdateAction } from "./tray";
 import {
   clickOf,
+  embedderTrayRowOf,
   failureClickOf,
   handoffAckOf,
   handoffClickOf,
@@ -335,6 +340,82 @@ test("a row Life's window can't fix opens nothing, nor does one that works", () 
   expect(script).toContain("elseif (Prop $row 'opensLife')");
 });
 
+test("messaging rows that need sign-in open Messaging sign-in directly, while signed-in ones do not", () => {
+  const rows = trayRowsOf([
+    whatsapp("waiting_on_user", {
+      name: "WhatsApp",
+      needsSignIn: true,
+      why: "Signed out",
+    }),
+    needing("network:telegram", "broken", {
+      group: "messaging",
+      name: "Telegram",
+      needsSignIn: true,
+      source: "telegram",
+      why: "Session expired",
+    }),
+    needing("network:signal", "working", {
+      bridgeLinked: true,
+      group: "messaging",
+      name: "Signal",
+      source: "signal",
+    }),
+    needing("network:instagram", "broken", {
+      group: "messaging",
+      name: "Instagram",
+      needsSignIn: true,
+      source: "instagram",
+      storeAbsent: true,
+    }),
+  ]);
+
+  expect(rows).toEqual([
+    {
+      dot: "broken",
+      line: "Signed out",
+      signIn: true,
+      text: "WhatsApp",
+    },
+    {
+      dot: "broken",
+      line: "Session expired",
+      signIn: true,
+      text: "Telegram",
+    },
+    {
+      dot: "broken",
+      opensLife: true,
+      text: "Instagram",
+    },
+    {
+      dot: "ok",
+      text: "Signal",
+    },
+  ]);
+
+  expect(clickOf('{"click":"messaging-sign-in"}')).toBe("messaging-sign-in");
+  expect(trayStepOf("messaging-sign-in")).toBe("messaging");
+
+  const clicks: string[] = [];
+  dispatchTrayLine('{"click":"messaging-sign-in"}', {
+    onClick: (c) => {
+      clicks.push(c);
+    },
+    onFailureClick: () => undefined,
+    onHandoffAck: () => undefined,
+    onHandoffClick: () => undefined,
+    onHandoffDismiss: () => undefined,
+    onRecordingsPick: () => undefined,
+    onUpdateAction: () => undefined,
+  });
+  expect(clicks).toEqual(["messaging-sign-in"]);
+
+  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  expect(script).toContain("elseif (Prop $row 'signIn')");
+  expect(script).toContain("Click 'messaging-sign-in'");
+  expect(script).toContain('ToolStripMenuItem("      Sign back in")');
+});
+
 test("the icon carries the flag's dot while anything is broken, even one that is off", () => {
   const working = [integration({ name: "Google", state: "working" })];
   expect(trayMenuOf(working).broken).toBe(false);
@@ -464,8 +545,63 @@ test("Imports and Voice sit before AI accounts, the words both menus share in th
     script.indexOf('("AI accounts"')
   );
   expect(script.match(/\.Enabled = -not \$running/gu)).toHaveLength(2);
-  // Windows never downloads the search model, so its tray shows no download of it.
+  // Embedder download progress is rendered via standard connecting rows from `tray.ts`, never hardcoded in `tray.ps1`.
   expect(script).not.toContain("semantic search");
+});
+
+test("Windows tray shows semantic search download progress only while downloading, without marking the icon broken", () => {
+  const totalBytes = 333_590_944;
+  expect(
+    embedderTrayRowOf({ downloadedBytes: 0, state: "pending", totalBytes })
+  ).toBeUndefined();
+  expect(
+    embedderTrayRowOf({ downloadedBytes: 0, state: "disabled", totalBytes })
+  ).toBeUndefined();
+  expect(
+    embedderTrayRowOf({
+      downloadedBytes: totalBytes,
+      state: "ready",
+      totalBytes,
+    })
+  ).toBeUndefined();
+
+  const downloading = {
+    downloadedBytes: 140_509_184,
+    state: "downloading" as const,
+    totalBytes,
+  };
+  expect(embedderTrayRowOf(downloading)).toEqual({
+    dot: "connecting",
+    line: "134 of 318 MB · keyword search works now",
+    text: "Downloading semantic search (42%)",
+  });
+  expect(
+    embedderTrayRowOf({
+      downloadedBytes: totalBytes + 5_000_000,
+      state: "downloading",
+      totalBytes,
+    })
+  ).toEqual({
+    dot: "connecting",
+    line: "318 of 318 MB · keyword search works now",
+    text: "Downloading semantic search (100%)",
+  });
+
+  const menu = trayMenuOf(
+    [integration({ name: "Google", state: "working" })],
+    [],
+    undefined,
+    downloading
+  );
+  expect(menu.broken).toBe(false);
+  expect(menu.rows).toEqual([
+    { dot: "ok", text: "Google" },
+    {
+      dot: "connecting",
+      line: "134 of 318 MB · keyword search works now",
+      text: "Downloading semantic search (42%)",
+    },
+  ]);
 });
 
 test("S6 Windows tray: handed-off steps sit first with flag dot and broken badge, and ack/click lines parse cleanly", () => {

@@ -15,6 +15,7 @@ struct OverviewDetail: View {
     let note: String?
     let act: (OverviewState.Press) -> Void
     let choose: (OverviewState.Control.Choice) -> Void
+    let openScreen: () -> Void
     let close: () -> Void
 
     var body: some View {
@@ -90,7 +91,9 @@ struct OverviewDetail: View {
             if !node.controls.isEmpty {
                 VStack(spacing: Brand.Spacing.l) {
                     ForEach(node.controls) { control in
-                        OverviewControl(control: control, chosen: chosen, act: act, choose: choose)
+                        OverviewControl(
+                            control: control, chosen: chosen, act: act, choose: choose,
+                            open: control.id == OverviewScreenToday.control ? openScreen : nil)
                     }
                 }
                 .disabled(busy != nil)

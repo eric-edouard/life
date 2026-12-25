@@ -23,6 +23,8 @@ import drawJs from "./overview-draw.js" with { type: "file" };
 import mapJs from "./overview-map.js" with { type: "file" };
 import pageHtml from "./overview-page.html" with { type: "file" };
 import panelJs from "./overview-panel.js" with { type: "file" };
+import screenJs from "./overview-screen.js" with { type: "file" };
+import settingsJs from "./overview-settings.js" with { type: "file" };
 import overviewJs from "./overview.js" with { type: "file" };
 
 import overviewCss from "./overview.css" with { type: "file" };
@@ -44,6 +46,8 @@ const FILES: Record<string, { file: string; type: string }> = {
   "/overview-draw.js": { file: drawJs, type: JS },
   "/overview-map.js": { file: mapJs, type: JS },
   "/overview-panel.js": { file: panelJs, type: JS },
+  "/overview-screen.js": { file: screenJs, type: JS },
+  "/overview-settings.js": { file: settingsJs, type: JS },
   "/marks/networks/github.svg": { file: githubMark, type: "image/svg+xml" },
   "/marks/networks/gmail.svg": { file: gmailMark, type: "image/svg+xml" },
   "/marks/networks/imessage.svg": { file: imessageMark, type: "image/svg+xml" },
@@ -84,24 +88,30 @@ export function overviewFileOf(pathname: string): Response | null {
     : null;
 }
 
-/** How long the gateway may take to answer one read. */
+/** How long the gateway may take to answer one read or settings write. */
 const READ_MS = 20 * SECOND;
-const readGateway = (path: string) =>
-  fetch(`http://127.0.0.1:${LOCAL_PORT}${path}`, {
-    headers: { authorization: `Bearer ${localKey()}` },
+const readGateway = (path: string, init?: RequestInit) => {
+  const headers = new Headers(init?.headers);
+  headers.set("authorization", `Bearer ${localKey()}`);
+  return fetch(`http://127.0.0.1:${LOCAL_PORT}${path}`, {
+    ...init,
+    headers,
     signal: AbortSignal.timeout(READ_MS),
   });
+};
 
 /** What the window needs of this PC beyond setup's page: the supervisor gives `retry`, a test the rest. */
 export interface OverviewPageHost {
   isKeyUnsaved?: () => boolean;
   open?: typeof openInBrowser;
-  /** One of the gateway's local reads. */
-  read?: (path: string) => Promise<Response>;
+  /** One of the gateway's local status reads or settings writes. */
+  read?: (path: string, init?: RequestInit) => Promise<Response>;
   retry?: (part: string) => Promise<boolean>;
   uploads?: { dir?: string; most?: number; waitsMs?: number };
 }
 
+/** Between the last minute and a day back, as `life computer-screen forget` takes it. */
+const ForgetBody = z.strictObject({ minutes: z.number().min(1).max(1440) });
 const StartBody = z.strictObject({ id: z.string().min(1) });
 /** An assistant's name as the import command takes it, never a flag; the command refuses one it doesn't know. */
 const SOURCE_NAME = /^[a-z]+$/;
@@ -148,6 +158,7 @@ export function overviewRoutes({
     "/status/overview",
     "/status/overview/activity",
     "/status/overview/words",
+    "/status/settings",
   ]) {
     app.get(path, async (c) => {
       try {
@@ -162,11 +173,49 @@ export function overviewRoutes({
       }
     });
   }
+  app.post("/status/settings", async (c) => {
+    if (!isOwnPage(c.req.raw)) {
+      return text("not our page", 403);
+    }
+    try {
+      const answer = await read("/status/settings", {
+        body: await c.req.text(),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      });
+      if (answer.ok) {
+        onMutate?.();
+      }
+      return new Response(await answer.text(), {
+        headers: { ...HEADERS, "content-type": "application/json" },
+        status: answer.status,
+      });
+    } catch {
+      return text("It may still be starting.", 503);
+    }
+  });
   app
     // His backup's key was made and he hasn't said he saved it: the window gives way to setup's page, which shows it.
     .get("/overview/key-unsaved", (c) =>
       c.json({ isKeyUnsaved: isKeyUnsaved() })
     )
+    // Today's windows by title and time, one level under "Remember the screen": never a word Life read.
+    .get("/overview/screen", async (c) => {
+      const lines: string[] = [];
+      const { code } = await run(
+        ["computer-screen", "today"],
+        undefined,
+        (line) => {
+          lines.push(line);
+        },
+        c.req.raw.signal
+      );
+      return code === 0
+        ? new Response(lines.join("\n"), {
+            headers: { ...HEADERS, "content-type": "application/json" },
+          })
+        : text("Life couldn’t read this.", 503);
+    })
     .use("/overview/*", async (c, next) =>
       isOwnPage(c.req.raw) ? await next() : text("not our page", 403)
     )
@@ -182,6 +231,19 @@ export function overviewRoutes({
             )
           )
         : text("not an action", 400);
+    })
+    // His own press on Forget, for the time he chose.
+    .post("/overview/screen/forget", async (c) => {
+      const body = ForgetBody.safeParse(await readBody(c.req.raw));
+      if (!body.success) {
+        return text("not a time", 400);
+      }
+      const { code } = await run(
+        ["computer-screen", "forget", String(body.data.minutes)],
+        undefined,
+        () => undefined
+      );
+      return c.json({ isForgotten: code === 0 });
     })
     .post("/overview/export", async (c) => {
       const source = c.req.query("source") ?? "";

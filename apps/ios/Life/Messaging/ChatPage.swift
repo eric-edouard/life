@@ -67,8 +67,14 @@ struct ChatPage: View {
     @State private var isFarUp = false
     /// Keeps what he reads where it is as an earlier page goes in over it, and holds non-rendered scroll tracking.
     @State private var place = ScrollPlace()
+    /// Number of newest messages currently mounted in the eager `VStack` window, keeping chat open and zoom-back
+    /// fast while expanding smoothly as the user scrolls up (like `ThreadView`).
+    @State private var drawnCount = Self.initialWindow
     /// One-shot reveal for send-request arrival, cancelled immediately on manual scroll.
     @State private var draftReveal: ChatDraftReveal
+
+    private static let initialWindow = 24
+    private static let windowStep = 24
 
     private struct LayoutMetrics: Equatable {
         let bottomInset: CGFloat
@@ -117,6 +123,7 @@ struct ChatPage: View {
             }
             .background { UIViewRefAnchor { [place] in place.pageView = $0 } }
             .task {
+                page.isMessageVisible = { [place] in place.isVisible($0) }
                 // Back from another tab, or from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
                 didOpen = true
@@ -186,7 +193,9 @@ struct ChatPage: View {
     }
 
     private func messages(of chat: ChatPageChat) -> some View {
-        let days = page.days
+        let totalShown = page.shown.count
+        let days = visibleDays
+        let hasUndrawnAbove = drawnCount < totalShown
         let dividers = page.unreadDividers
         let pauses = page.pauses
         let side = Metrics.Spacing.l
@@ -201,11 +210,11 @@ struct ChatPage: View {
         return ScrollView {
             // The side room is each row's own: around them all, a scroll to the foot lines the rows up with the screen's
             // edge.
-            // Real heights, never a lazy stack's guesses: those left an empty band at the foot and moved what he reads.
-            // shortcut: every message held is drawn; draw a window of them (as `ThreadView`) if very long scrolls slow.
+            // Real heights (never a lazy stack's guesses) in a bottom-anchored window so opening and zooming back only
+            // lay out the first screen plus buffer, expanding smoothly as he scrolls up.
             VStack(spacing: Metrics.Spacing.zero) {
-                if page.hasEarlier { reading(page.isReadingEarlier) }
-                if page.holdsStart, let first = days.first?.items.first {
+                if page.hasEarlier || hasUndrawnAbove { reading(page.isReadingEarlier) }
+                if page.holdsStart, !hasUndrawnAbove, let first = days.first?.items.first {
                     CallLine(text: chat.startLine(since: first.message.at, calendar: calendar))
                         .padding(.vertical, Metrics.Spacing.l).padding(.horizontal, side)
                 }
@@ -286,7 +295,10 @@ struct ChatPage: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(page.isAtNewest ? .bottom : .top, for: .sizeChanges)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        // Keep soft edge at the bottom (composer/tabs), hide the top edge effect so interactive zoom-dismiss never
+        // flashes/glitches a top black gradient when cancelled (the owner, 25 Dec 2026).
+        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .scrollEdgeEffectHidden(true, for: .top)
         // Someone reacted to a message of his he is looking at.
         .haptic(.impact(weight: .light), trigger: page.reactionsInSight)
         // At the newest the foot sits right over the field. Above the newest, keyboard, media, and incoming layout
@@ -315,6 +327,7 @@ struct ChatPage: View {
         .id(page.replacements)
         .onChange(of: page.replacements) {
             position = ScrollPosition(idType: MessageRef.self)
+            drawnCount = Self.initialWindow
             place.hasScrolled = false
             place.frames = [:]
             place.clearAnchors()
@@ -343,6 +356,7 @@ struct ChatPage: View {
             UnreadDivider().padding(.horizontal, side).appears(line, reduced: .identity)
         }
         let hasAnimatedMedia = item.message.sticker != nil || item.message.files.contains { $0.kind == .gif }
+        let tracksVisibility = item.id == last || item.id == page.reactionOutOfSight?.message
         UnchangedMessageRow(
             item: item,
             chat: chat,
@@ -370,10 +384,13 @@ struct ChatPage: View {
                 holds: !page.isAtNewest && !isHeadedToFoot && focus == nil && place.phase != .animating,
                 validIDs: shownIDs)
         }
-        // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
-        .onScrollVisibilityChange(threshold: 0.5) { isShown in
-            page.noteShown(item.id, isShown)
-        }
+        // Read on open & reaction-out-of-sight: only attach a per-frame scroll-visibility observer to the newest row
+        // (and any row with an unseen reaction), avoiding O(N) visibility updates on every scroll frame.
+        .modifier(
+            ConditionalScrollVisibility(isActive: tracksVisibility) { isShown in
+                page.noteShown(item.id, isShown)
+            }
+        )
         .modifier(ConditionalPlaysInSight(isActive: hasAnimatedMedia))
         // Outermost, or the row would only fade in.
         .appears(arrives ? Self.arrival : .identity, reduced: .identity)
@@ -406,7 +423,7 @@ struct ChatPage: View {
         }
     }
 
-    private var shownIDs: Set<MessageRef> { Set(page.shown.map(\.message.id)) }
+    private var shownIDs: Set<MessageRef> { page.shownIDs }
 
     /// The foot came into view or left it. Non-user layout shifts never hijack a manual reading position back to bottom.
     private func footMoved(isInView: Bool) {
@@ -441,17 +458,56 @@ struct ChatPage: View {
         showsTyping = page.isAtNewest
     }
 
+    /// The newest `drawnCount` messages sliced out of `page.days`, preserving day headers and exact item order.
+    private var visibleDays: [ChatDisplayDay] {
+        let allDays = page.days
+        let total = page.shown.count
+        guard total > drawnCount else { return allDays }
+        var remaining = drawnCount
+        var slice: [ChatDisplayDay] = []
+        for day in allDays.reversed() {
+            if remaining <= 0 { break }
+            if day.items.count <= remaining {
+                slice.append(day)
+                remaining -= day.items.count
+            } else {
+                let tail = Array(day.items.suffix(remaining))
+                slice.append(ChatDisplayDay(day: day.day, items: tail))
+                remaining = 0
+            }
+        }
+        return slice.reversed()
+    }
+
+    private var visibleItemIDs: [MessageRef] {
+        Array(page.shown.suffix(drawnCount).map(\.message.id))
+    }
+
     /// The page before the oldest held, by the thread's rule: only near the top, once he scrolled, never under his finger
     /// and never while an earlier prepend is still waiting for its layout shift.
     private func readEarlierIfDue() {
-        guard place.isNearTop, place.hasScrolled, place.phase != .interacting, !place.isWaitingForPrependLayout,
-            page.hasEarlier, !page.isReadingEarlier
+        guard place.isNearTop, place.hasScrolled, place.phase != .interacting, !place.isWaitingForPrependLayout
         else { return }
+        if drawnCount < page.shown.count {
+            let next = min(page.shown.count, drawnCount + Self.windowStep)
+            Task {
+                await place.keep {
+                    drawnCount = next
+                } order: {
+                    visibleItemIDs
+                }
+            }
+            return
+        }
+        guard page.hasEarlier, !page.isReadingEarlier else { return }
         Task {
             await place.keep {
+                let beforeCount = page.shown.count
                 await page.readEarlier()
+                let added = max(0, page.shown.count - beforeCount)
+                if added > 0 { drawnCount += min(added, Self.windowStep) }
             } order: {
-                page.shown.map(\.message.id)
+                visibleItemIDs
             }
         }
     }
@@ -563,6 +619,10 @@ struct ChatPage: View {
     /// To `message`, centred, once its page has drawn (a scroll asked before the list exists lands nowhere), then a
     /// wash on it once the scroll has settled, held 1.5 s and faded (a cross-fade, so the same under Reduce Motion).
     private func land(on message: MessageRef) async {
+        if let index = page.shown.firstIndex(where: { $0.message.id == message }) {
+            let needed = page.shown.count - index + 6
+            if needed > drawnCount { drawnCount = needed }
+        }
         try? await Task.sleep(for: .milliseconds(80))
         isHeadedToFoot = false
         place.clearAnchors()
@@ -589,9 +649,9 @@ struct ChatPage: View {
     /// The pictures the page shows: the chat's own or its people's, and each group sender's.
     private var pictureIDs: [String] {
         guard let chat else { return [] }
-        let senders = page.messages.compactMap { $0.sender?.picture?.oneID }
         let shown = chat.face.pictureID.map { [$0] } ?? []
-        return Set(shown + (chat.isGroup ? senders : [])).sorted()
+        if !chat.isGroup { return shown }
+        return Set(shown + page.groupSenderPictureIDs).sorted()
     }
 
     typealias Item = ChatDisplayItem
@@ -623,6 +683,20 @@ private struct ConditionalPlaysInSight: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if isActive {
             content.modifier(PlaysInSight())
+        } else {
+            content
+        }
+    }
+}
+
+/// Attaches `.onScrollVisibilityChange` only to rows that actually need read-on-open or unseen-reaction tracking.
+private struct ConditionalScrollVisibility: ViewModifier {
+    let isActive: Bool
+    let action: (Bool) -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isActive {
+            content.onScrollVisibilityChange(threshold: 0.5, action)
         } else {
             content
         }

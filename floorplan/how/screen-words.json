@@ -10,7 +10,7 @@
       "id": "turn-on",
       "label": "Owner's permission",
       "runs": "owner",
-      "summary": "The owner turns on “Remembers your screen”. On a Mac, macOS must also allow Screen Recording for Life.",
+      "summary": "The owner turns on “Remember the screen”. On a Mac, macOS must also allow Screen Recording for Life.",
       "details": "Until then no helper program runs, and Life looks at nothing. The setting is in the privacy settings.\n\nThe setup on the computer offers it too, together with the screen on the iPhone and the memory of calls. “Turn it on” there covers all three, but calls and screen words start only once macOS allows Screen Recording. Windows asks for nothing here. “Not now” leaves all three off.\n\nThe helper never asks macOS for the permission. If it is missing, or if a Windows PC has no text recognition for its language, the helper says so and ends, and Life's status shows the reason. Life tries again after 30 seconds.",
       "code": [
         "apps/server/src/host/processes/remember-screen.ts",
@@ -179,7 +179,7 @@
     { "from": "reader", "to": "provider", "label": "matching lines only" }
   ],
   "walk": [
-    { "step": "turn-on", "note": "Mia turns on “Remembers your screen” and allows Screen Recording for Life in macOS." },
+    { "step": "turn-on", "note": "Mia turns on “Remember the screen” and allows Screen Recording for Life in macOS." },
     { "step": "look", "note": "On Tuesday Mia compares hotels in a browser. The helper finds the browser window in front." },
     { "step": "left-out", "note": "The browser is not on the list, so it may be read. The password manager that Mia opened a minute earlier was skipped." },
     { "step": "settled", "note": "Mia scrolls, and Life waits. When the page has been still for two looks, it is due." },

@@ -92,3 +92,35 @@ test("only Windows supervises the voice server when it can run", () => {
     ["voice", "run", "server"],
   ]);
 });
+
+test("only Windows supervises the local embedder when ready", () => {
+  expect(
+    supervisedOf({
+      agentService: false,
+      canRunEmbedder: true,
+      canRunVoiceServer: false,
+      windows: false,
+    })
+  ).toEqual([["archive"], ["gateway"], ["watch"], ["chat-sync"]]);
+  expect(
+    supervisedOf({
+      agentService: false,
+      canRunEmbedder: false,
+      canRunVoiceServer: false,
+      windows: true,
+    })
+  ).toEqual([["archive"], ["gateway"], ["watch"]]);
+  expect(
+    supervisedOf({
+      agentService: false,
+      canRunEmbedder: true,
+      canRunVoiceServer: false,
+      windows: true,
+    })
+  ).toEqual([
+    ["archive"],
+    ["gateway"],
+    ["watch"],
+    ["voice", "run", "embedder"],
+  ]);
+});

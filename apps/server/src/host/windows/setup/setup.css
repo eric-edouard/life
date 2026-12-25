@@ -908,7 +908,8 @@ h2.q {
   user-select: all;
 }
 
-/* "Let your computer reach you": the approved page (23 Dec 2026): the scene, its title and words, three rows with a dot */
+/* "Let your computer reach you", one use at a time (25 Dec 2026): a picture, its title and words, and what is missing.
+ * First "Use this computer from your phone": a check on the computer, solved by a tap on the phone */
 .reach {
   /* a sheet on the tile: the dark theme's paper is the tile's own colour, near enough to vanish on it */
   --reach-paper: light-dark(
@@ -1187,54 +1188,258 @@ h2.reach-title {
   color: var(--fg);
 }
 
-.reach-rows {
-  gap: 0;
-  padding: 4px 16px;
-  margin: 6px 0 0;
-  list-style: none;
-}
-
-.reach-rows li {
-  display: flex;
-  gap: 14px;
+/* what Windows keeps from this use, and its way back */
+.screen-asked {
+  flex-direction: row;
   align-items: center;
-  padding: 12px 0;
+  justify-content: space-between;
 }
 
-.reach-rows .tx {
-  flex: 1;
-  min-width: 0;
-}
-
-.reach-rows b,
-.reach-rows small {
+.screen-asked b,
+.screen-asked small {
   display: block;
-  font-size: var(--text-body);
+}
+
+.screen-asked b {
   font-weight: 600;
 }
 
-.reach-rows small {
+.screen-asked small {
   font-size: var(--text-line);
-  font-weight: 450;
   color: var(--muted);
 }
 
-.reach-rows .dot {
-  display: grid;
+.screen-note {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-size: var(--text-line);
+  color: var(--muted);
+}
+
+/* the pictures of finding something and of a call: each plays once, then stands at its end */
+.scene {
+  --sheet: light-dark(
+    var(--paper),
+    color-mix(in srgb, var(--fg) 5%, var(--tile))
+  );
+
+  display: flex;
   flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
+  gap: 24px;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: 20px;
+  overflow: hidden;
+  background: var(--tile);
+  border-radius: var(--block-radius);
+}
+
+.scene p {
+  margin: 0;
+}
+
+.scene small {
+  display: block;
   font-size: 12px;
-  font-weight: 700;
-  color: var(--ok);
+  color: var(--muted);
+}
+
+.found .sheet {
+  flex: 0 1 280px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--sheet);
+  border-radius: var(--control-radius);
+}
+
+.found .lights {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.found .lights i {
+  width: 7px;
+  height: 7px;
   background: var(--tint);
   border-radius: 50%;
 }
 
-.reach-rows .chip {
+.found .pic {
+  display: block;
+  width: 100%;
+  height: 118px;
+  border-radius: 8px;
+  animation: scene-gone 1s 1.3s forwards;
+}
+
+.found .sky {
+  fill: color-mix(in srgb, var(--face-sky) 50%, var(--sheet));
+}
+
+.found .hills {
+  fill: var(--face-sage);
+}
+
+.found .lake {
+  fill: var(--face-sky);
+}
+
+.found .wall {
+  fill: var(--face-sand);
+}
+
+.found .roof {
+  fill: var(--face-rose);
+}
+
+.found .door {
+  fill: var(--paper);
+}
+
+.found .read {
+  display: table;
+  padding: 1px 5px;
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.35;
+  background: linear-gradient(var(--glass), var(--glass)) no-repeat 0 0 / 0 100%;
+  border-radius: 5px;
+  animation: scene-read 0.5s 1s forwards;
+}
+
+.found .read:has(b) {
+  font-size: 17px;
+  animation-delay: 0.7s;
+}
+
+.scene .blank {
+  display: block;
+  width: 190px;
+  max-width: 80%;
+  height: 10px;
+  margin-top: 10px;
+  background: var(--tint);
+  border-radius: 5px;
+}
+
+.found .talk {
+  display: flex;
+  flex: 0 1 250px;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.found .me {
+  align-self: flex-end;
+  padding: 10px 14px;
+  background: var(--tint);
+  border-radius: 16px;
+  animation: scene-rise 0.4s 1.9s backwards;
+}
+
+.found .life {
+  animation: scene-rise 0.4s 2.7s backwards;
+}
+
+.talked {
+  flex-direction: column;
+  gap: 22px;
+  align-items: flex-start;
+  padding-inline: 18%;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.talked > div {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  animation: scene-rise 0.4s 0.4s backwards;
+}
+
+.talked > div + div {
+  animation-delay: 1.2s;
+}
+
+.talked .face {
+  display: grid;
   flex: none;
-  align-self: center;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--face-amber);
+  border-radius: 50%;
+}
+
+.talked > div:last-child .face {
+  background: var(--face-sky);
+}
+
+.talked > div.off .face {
+  color: var(--muted);
+  background: var(--tint);
+}
+
+/* standing still, each picture is at its end */
+@media (prefers-reduced-motion: reduce) {
+  .found .read {
+    background-size: 100% 100%;
+  }
+
+  .found .pic {
+    opacity: 0.14;
+  }
+}
+
+@media (min-width: 481px) {
+  .reach {
+    zoom: 1.3;
+  }
+}
+
+@media (max-width: 480px) {
+  .scene {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .found .sheet,
+  .found .talk {
+    flex: none;
+  }
+
+  .talked {
+    padding-inline: 20px;
+  }
+}
+
+@keyframes scene-read {
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@keyframes scene-gone {
+  to {
+    opacity: 0.14;
+  }
+}
+
+@keyframes scene-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 /* meaning: it worked, it needs him, a guess of Life's */

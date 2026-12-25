@@ -1,6 +1,9 @@
 import AppKit
 import Foundation
 import LifeAppWire
+import LifeSettingsCore
+import LifeWire
+import SwiftUI
 import Testing
 @testable import LifeApp
 
@@ -45,6 +48,17 @@ internal struct OverviewPictures {
                 fake.model.showsActivity = true
                 fake.model.readMoreActivity()
             },
+            Pose(name: "screen-today", fixture: "everything", selected: "computer") { fake in
+                fake.replies["computer-screen today"] = (0, try FakeOverview.screenToday(now: .now), "")
+                fake.model.openScreen()
+                await FakeOverview.eventually("today is read") { fake.model.screen?.today != nil }
+            },
+            Pose(name: "screen-forget", fixture: "all-good", selected: "computer") { fake in
+                fake.replies["computer-screen today"] = (0, try FakeOverview.screenToday(now: .now), "")
+                fake.model.openScreen()
+                await FakeOverview.eventually("today is read") { fake.model.screen?.today != nil }
+                fake.model.screen?.choose(.hour)
+            },
             Pose(name: "import", fixture: "all-good", selected: "claude") { try press("claude", in: $0) },
             Pose(name: "import-found", fixture: "all-good", selected: "chatgpt") { fake in
                 let file = URL(filePath: "/made-up/chatgpt-export.zip")
@@ -73,13 +87,18 @@ internal struct OverviewPictures {
         fake.model.selected = pose.selected
         try await pose.act?(fake)
         for (theme, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
-            let drawn = DrawnOverview(fake.model, appearance: appearance)
-            await drawn.settle()
+            // Its size is the view's own: a window with no screen to stand on shrinks what has none to one point.
+            let view = NSHostingView(
+                rootView: OverviewView(model: fake.model).frame(width: 1100, height: 818))
+            let window = NSWindow.life(NSSize(width: 1100, height: 818))
+            window.appearance = NSAppearance(named: appearance)
+            window.contentView = view
+            window.orderBack(nil)
+            await RenderedSetupHarness.pump(view)
             try await Task.sleep(for: .milliseconds(700))
-            await drawn.settle()
-            try RenderedSetupHarness.savePNG(
-                of: drawn.view, to: folder.appending(path: "\(theme)-\(pose.name).png"))
-            drawn.close()
+            await RenderedSetupHarness.pump(view)
+            try RenderedSetupHarness.savePNG(of: view, to: folder.appending(path: "\(theme)-\(pose.name).png"))
+            window.orderOut(nil)
         }
     }
 }

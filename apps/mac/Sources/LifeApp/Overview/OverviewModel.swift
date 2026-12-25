@@ -120,12 +120,15 @@ final class OverviewModel {
     private(set) var asking: Asking?
     /// Why his last press did not work, on its node.
     private(set) var pressProblem: (node: String, words: String)?
+    /// Today on this Mac's screen, while he is one level under "Remember the screen".
+    private(set) var screen: ScreenTodayStore?
     /// The source whose import panel is open.
     var importing: String? { imports.open }
     var selected: String? {
         didSet {
             guard selected != oldValue else { return }
             imports.open = nil
+            screen = nil
             pressProblem = nil
             asking = nil
             if let oldValue { imports.ends[oldValue] = nil }
@@ -218,6 +221,7 @@ final class OverviewModel {
         polling = Task { [weak self, sleep = host.sleep] in
             while !Task.isCancelled {
                 await self?.read()
+                await self?.screen?.read()
                 if self?.showsActivity == true { await self?.readNewActivity() }
                 do { try await sleep(Self.readEvery) } catch { return }
             }
@@ -491,6 +495,40 @@ final class OverviewModel {
         await setup.restartBridge(bridge)
         return setup.saveWhy
     }
+
+    // MARK: - Today on the screen
+
+    /// One level under a control that has more to show.
+    func openScreen() {
+        let store = ScreenTodayStore(
+            way: .init(
+                read: { [host] in
+                    let ran = await host.run(["computer-screen", "today"])
+                    guard ran.code == 0 else { return nil }
+                    do { return try ScreenToday.parsed(ran.out) } catch {
+                        HelperRead.log(error)
+                        return nil
+                    }
+                },
+                forget: { [host] from, to in
+                    // The helper counts back from when it starts, a moment after his tap.
+                    let minutes = min(1_440, max(1, (to.timeIntervalSince(from) + 3) / 60))
+                    let words = minutes.formatted(
+                        .number.precision(.fractionLength(0...2)).grouping(.never)
+                            .locale(Locale(identifier: "en_US_POSIX")))
+                    return await host.run(["computer-screen", "forget", words]).code == 0
+                },
+                exclude: { [weak self, host] name, isExcluded in
+                    let ran = await host.run(
+                        ["settings", "choose", "screen-app:\(name)", isExcluded ? "excluded" : "read"])
+                    await self?.read()
+                    return Self.whyRefused(ran, otherwise: "Life couldn’t save this. Try again.")
+                }))
+        screen = store
+        Task { await store.read() }
+    }
+
+    func closeScreen() { screen = nil }
 
     // MARK: - Imports
 

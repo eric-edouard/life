@@ -59,6 +59,11 @@ public final class Supervisor {
     public private(set) var handoffs: [ComputerHandoff] = []
     public private(set) var helperFailure: HelperReadFailure?
     public private(set) var integrationsFailure: HelperReadFailure?
+    /// True when the supervisor's status heartbeat has gone silent for > 3 minutes (`SupervisorHeartbeat.frozenThreshold`).
+    public private(set) var isFrozen = false
+    private var heartbeat = SupervisorHeartbeat()
+    private var watchdogTimer: Timer?
+    private static let heartbeatCheckInterval: TimeInterval = 30
     private var commands: [String: Command] = [:]
     private var nightly: Process?
     private var nightlyFailure: HelperReadFailure?
@@ -153,7 +158,7 @@ public final class Supervisor {
     }
 
     public var isBroken: Bool {
-        !failures.isEmpty || !handoffs.isEmpty || loginItemNeedsApproval || unlockDaemonNeedsApproval
+        isFrozen || !failures.isEmpty || !handoffs.isEmpty || loginItemNeedsApproval || unlockDaemonNeedsApproval
             || integrations.contains { $0.state == .broken }
     }
 
@@ -252,6 +257,7 @@ public final class Supervisor {
             switch result {
             case .success(let loaded):
                 helperFailure = nil
+                recordHeartbeat()
                 let previous = info
                 let first = previous == nil
                 info = loaded
@@ -325,7 +331,7 @@ public final class Supervisor {
         let result = await readIntegrations(info)
         guard !isStopped, !isAsleep, generation == current, integrationRead == read else { return }
         switch result {
-        case .success(let loaded): integrations = loaded; integrationsFailure = nil
+        case .success(let loaded): integrations = loaded; integrationsFailure = nil; recordHeartbeat()
         case .failure(let failure): integrationsFailure = failure
         }
         if info.started {
@@ -462,7 +468,30 @@ public final class Supervisor {
         report(HelperRead.failure(code: code), for: operation)
     }
 
-    public func start() async { isStopped = false; await refresh() }
+    public func start() async {
+        isStopped = false
+        recordHeartbeat()
+        startWatchdog()
+        await refresh()
+    }
+
+    /// Re-evaluates whether the supervisor's status heartbeat has gone silent past `SupervisorHeartbeat.frozenThreshold`.
+    public func checkHeartbeat() {
+        isFrozen = heartbeat.isFrozen(at: now())
+    }
+
+    private func recordHeartbeat() {
+        heartbeat.record(at: now())
+        isFrozen = false
+    }
+
+    private func startWatchdog() {
+        watchdogTimer?.invalidate()
+        watchdogTimer = Timer.scheduledTimer(withTimeInterval: Self.heartbeatCheckInterval, repeats: true) {
+            [weak self] _ in
+            Task { @MainActor in self?.checkHeartbeat() }
+        }
+    }
 
     @discardableResult private func startHelpers(previous: Info?) -> Bool {
         guard let info else { return false }
@@ -537,6 +566,9 @@ public final class Supervisor {
         voiceRefresh?.cancel(); voiceRefresh = nil; voiceRefreshNumber += 1
         readRetrySeconds = 1
         timer?.invalidate(); timer = nil
+        watchdogTimer?.invalidate(); watchdogTimer = nil
+        heartbeat.reset()
+        isFrozen = false
         endServices()
         nightly?.terminationHandler = nil
         if nightly?.isRunning == true { nightly?.terminate() }
@@ -564,10 +596,18 @@ public final class Supervisor {
         recovery?.cancel(); recovery = nil
         handoffsWatcher?.cancel(); handoffsWatcher = nil
         timer?.invalidate(); timer = nil
+        watchdogTimer?.invalidate(); watchdogTimer = nil
+        heartbeat.pause()
+        isFrozen = false
         for name in Array(commands.keys) { commands[name]?.retry?.cancel(); commands[name]?.retry = nil }
     }
 
-    public func didWake() async { isAsleep = false; await refresh() }
+    public func didWake() async {
+        isAsleep = false
+        recordHeartbeat()
+        startWatchdog()
+        await refresh()
+    }
 
     /// An explicit tap retries only that failure; automatic refresh keeps the command's backoff.
     public func retry(_ id: String) async {

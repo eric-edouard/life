@@ -6,8 +6,12 @@ import android.net.Uri
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -30,6 +34,7 @@ import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.cardToAnswer
+import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.messaging.ChatMarksChange
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.changeHiddenInLife
@@ -68,6 +73,7 @@ import com.ericedouard.life.messaging.ChatSendDoor
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.messaging.MessageRef
 import com.ericedouard.life.messaging.OwnerComposedMessage
+import com.ericedouard.life.messaging.target
 import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingModel
@@ -84,6 +90,11 @@ import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
+import com.ericedouard.life.search.SearchComposerBar
+import com.ericedouard.life.search.SearchScreen
+import com.ericedouard.life.search.SearchStore
+import com.ericedouard.life.search.searchChatMessages
+import com.ericedouard.life.search.searchPhone
 import com.ericedouard.life.dictation.ComposerOwner
 import com.ericedouard.life.settings.AgentWorkPage
 import com.ericedouard.life.settings.HiddenInLife
@@ -108,16 +119,19 @@ import com.ericedouard.life.share.canTakeShares
 import com.ericedouard.life.shell.LifeRef
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.shell.Page
+import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
 import com.ericedouard.life.signin.offerOn
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.DismissedThreadAppearances
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.NotificationsStep
+import com.ericedouard.life.thread.QuestionReplyTarget
 import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
@@ -362,6 +376,11 @@ class App(application: Application) : AndroidViewModel(application) {
         wantsField = true
     }
 
+    /** Opens Global Search biased to the tab he is currently on. */
+    fun openSearch() {
+        pages.open(SearchPage(pages.selected))
+    }
+
     /** "Ask Life" on the app's icon: his thread, its field under the keyboard. Unpaired or in setup, only the app. */
     fun ask() {
         setup.makeWay()
@@ -403,7 +422,20 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** His next words answer this answer of Life's; the words already in the field stay. */
     fun reply(entry: ThreadEntry) {
+        thread.answeringQuestion = null
         thread.replyingTo = entry
+        wantsField = true
+    }
+
+    /** "Something else": his next words in the field answer question `question` of `entry`'s answer. */
+    fun answerInOwnWords(entry: ThreadEntry, question: Int) {
+        thread.replyingTo = null
+        val quote = thread.questionText(question, entry)
+            ?.let { AnswerPart.plainText(listOf(AnswerPart.Words(it))) }
+            ?.trim()
+            ?.ifEmpty { null }
+            ?: "Life’s question"
+        thread.answeringQuestion = QuestionReplyTarget(entry = entry, question = question, quote = quote)
         wantsField = true
     }
 
@@ -1150,5 +1182,81 @@ fun pageOf(ref: String): Page {
         Matters.hasPage(ref) -> MatterPage(ref)
         ArtifactRef.parse(ref) != null -> ArtifactPreviewPage(ArtifactRef.parse(ref)!!)
         else -> EvidencePage(ref)
+    }
+}
+
+/** Global search page pushed over the tab it was opened from (ported from iOS `OutsideThread.search`). */
+data class SearchPage(val origin: Tab) : Page {
+    override val hidesTabs get() = true
+
+    @Composable override fun Content(app: App) {
+        var query by rememberSaveable { mutableStateOf("") }
+        val scope = rememberCoroutineScope()
+        val leaveForLife = {
+            if (origin == Tab.Messaging && app.pages.top.page is SearchPage) app.pages.back()
+            app.pages.closeAll(Tab.Life)
+        }
+        val store = remember(origin) {
+            SearchStore(
+                scope = scope,
+                searchMessages = { q, limit -> app.store.api()?.searchChatMessages(q, limit) },
+                searchPhone = { q, tier, limit -> app.store.api()?.searchPhone(q, tier, limit) },
+                onAskLife = { words ->
+                    leaveForLife()
+                    app.thread.ask(words, AskedFrom(tab = "life"))
+                },
+            )
+        }
+        val isOutOfReach = app.thread.outOfReachSince != null
+        val askLife: (String) -> Unit = { words -> store.askLife(words, isOutOfReach) }
+
+        PageFrame(
+            app = app,
+            title = "Search",
+            field = {
+                SearchComposerBar(
+                    origin = origin,
+                    query = query,
+                    onQueryChange = { query = it },
+                    isOutOfReach = isOutOfReach,
+                    onAskLife = askLife,
+                )
+            },
+        ) { padding ->
+            SearchScreen(
+                origin = origin,
+                query = query,
+                store = store,
+                people = app.people.directory.orEmpty(),
+                chats = app.chats.list.rows,
+                pictureOf = app.chats.pictures::get,
+                wantPictures = app.chats.pictures::want,
+                settingsView = app.store.settingsModel.view,
+                threadEntries = app.thread.entries,
+                isOutOfReach = isOutOfReach,
+                clock = hisClock(),
+                padding = padding,
+                onLoadPeopleIfNeeded = { if (app.people.directory == null) app.people.loadDirectory() },
+                onOpenPerson = { app.pages.open(PersonPage(it.ref)) },
+                onOpenChat = { row -> row.target?.let { app.pages.open(ChatPage(it, row.name)) } },
+                onOpenMessage = { hit ->
+                    ChatRef.parse(hit.chat.ref)?.let { ref ->
+                        app.pages.open(ChatPage(ChatTarget(chat = ref.description), hit.chat.name, around = hit.message.id))
+                    }
+                },
+                onOpenTurn = { turn ->
+                    leaveForLife()
+                    if (turn.entry != null) {
+                        app.entryToShow = EntryToShow(turn.entry, app.thread.pagesRead)
+                        app.refresh()
+                    } else if (turn.localId != null) {
+                        app.thread.go(Jump.Target.Row(turn.localId))
+                    }
+                },
+                onOpenTranscript = { hit -> hit.conversationId?.let { app.pages.open(EvidencePage(it)) } },
+                onOpenSetting = { item -> item.openingIn(app.store.settingsModel.view)?.let(app::openSettings) },
+                onAskLife = askLife,
+            )
+        }
     }
 }

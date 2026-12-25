@@ -27,6 +27,7 @@ import { identityEnvOf } from "../platform/speech-install";
 import type { VoiceInputs, VoicePaths } from "./voice";
 import {
   embedderArgsOf,
+  embedderBinaryPath,
   fromHelperOnly,
   isVoiceAnswering,
   jobArgsOf,
@@ -41,6 +42,7 @@ import {
   startVoiceChildren,
   VOICE_LAUNCHES,
   voiceLineOf,
+  voiceRun,
   voiceStart,
   voiceStatus,
 } from "./voice";
@@ -108,7 +110,7 @@ it("the server gets hashes, never tokens, never ElevenLabs keys, and listens on 
   expect(Object.values(env).some((v) => v.includes("token"))).toBe(false);
 });
 
-it("on Windows voice is the server alone until speech is installed, and never the embedder", (): void => {
+it("on Windows voice launches the server and the local llama-server.exe embedder when its model is ready", (): void => {
   const win = (o: Partial<VoiceInputs> = {}) =>
     inputs({
       openRouterKey: "sk-or-win",
@@ -118,9 +120,18 @@ it("on Windows voice is the server alone until speech is installed, and never th
     });
   const server = VOICE_LAUNCHES.server(win());
   const mac = VOICE_LAUNCHES.server(inputs({ capable: true }));
+  const winEmbedder = VOICE_LAUNCHES.embedder(
+    win({ embedderModelPath: "C:\\models\\embed.gguf" })
+  );
+  const macEmbedder = VOICE_LAUNCHES.embedder(
+    inputs({ embedderModelPath: "/models/embed.gguf" })
+  );
   expect([
     VOICE_LAUNCHES.identity(win()),
     VOICE_LAUNCHES.embedder(win()),
+    typeof winEmbedder === "object" && winEmbedder.binary,
+    typeof winEmbedder === "object" && winEmbedder.args,
+    typeof macEmbedder === "object" && macEmbedder.binary,
     typeof VOICE_LAUNCHES.server(
       inputs({ openRouterKey: "sk-or-win", windows: true })
     ),
@@ -142,6 +153,9 @@ it("on Windows voice is the server alone until speech is installed, and never th
   ]).toStrictEqual([
     undefined,
     undefined,
+    join(at.helpers, "llama", "llama-server.exe"),
+    embedderArgsOf("C:\\models\\embed.gguf", true),
+    join(at.helpers, "llama", "llama-server"),
     "string",
     "string",
     join(at.helpers, "life.exe"),
@@ -211,6 +225,56 @@ it("the embedder listens where Life embeds, with inputs no longer than core/embe
   expect(args).toContain(new URL(EMBEDDER_URL).port);
   // EMBEDDED_BYTES is this, less room for BOS and EOS.
   expect(args.join(" ")).toContain("--ubatch-size 2048");
+  expect(embedderBinaryPath("/helpers", false)).toBe(
+    join("/helpers", "llama", "llama-server")
+  );
+  expect(embedderBinaryPath("/helpers", true)).toBe(
+    join("/helpers", "llama", "llama-server.exe")
+  );
+  expect(embedderArgsOf("/m.gguf", false)).toContain("--n-gpu-layers");
+  expect(embedderArgsOf("/m.gguf", true)).not.toContain("--n-gpu-layers");
+});
+
+it("voiceRun refuses embedder cleanly when no model or binary is installed", async (): Promise<void> => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-embedder-refuse-"));
+  const at = {
+    helpers: join(dir, "helpers"),
+    resources: join(dir, "resources"),
+    serverEnv: join(dir, "server.env"),
+    support: join(dir, "support"),
+  };
+  try {
+    expect(await voiceRun("embedder", at)).toStrictEqual({
+      reason: "off",
+      state: "refused",
+    });
+    const withModel = {
+      at,
+      backups: false,
+      build: "1",
+      capable: true,
+      embedderModelPath: join(dir, "model.gguf"),
+      extra: {},
+      publicUrl: "http://127.0.0.1:1/voice",
+      recognizes: true,
+      secrets: {},
+      speakers: true,
+      windows: true,
+    };
+    expect(
+      await voiceRun("embedder", at, () => Promise.resolve(withModel))
+    ).toStrictEqual({
+      reason: "embedder binary not installed",
+      state: "refused",
+    });
+    expect(
+      await readVoiceFingerprint("embedder", at, () =>
+        Promise.resolve(withModel)
+      )
+    ).toBeString();
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
 
 it("minting fills only the missing secrets, keeps every key voice doesn't own, and writes an owner-only file once", (): void => {

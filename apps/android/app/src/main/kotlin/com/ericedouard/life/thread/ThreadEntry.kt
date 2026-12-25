@@ -11,6 +11,13 @@ import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.voice.VoiceTurn
 import kotlinx.serialization.Serializable
 
+/** Question of an answer his next composer words answer ("Something else" handoff). */
+data class QuestionReplyTarget(
+    val entry: ThreadEntry,
+    val question: Int,
+    val quote: String,
+)
+
 /** One exchange as the thread shows it: Life's record of one, or an ask of this phone until the record holds it. */
 @Immutable
 @Serializable
@@ -57,6 +64,8 @@ data class ThreadEntry(
     val lifeReaction: String? = null,
     /** The owner's reaction to Life's answer (row A078). */
     val ownerReaction: String? = null,
+    /** Entry number whose `life:question` block this ask answers, if any. */
+    val answersQuestionsOf: Int? = null,
 ) {
     /** `Sending` from its tap to its end, a cut one included; `Waiting`: it never reached Life and goes once Life is back. */
     enum class Phase { Sending, Waiting, Answered, Failed, Stopped }
@@ -95,6 +104,7 @@ data class ThreadEntry(
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
             action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
             memoryReceipt = w.memoryReceipt, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
+            answersQuestionsOf = AskKey.parseQuestion(w.askKey)?.entry,
         )
     }
 }
@@ -107,6 +117,15 @@ class LiveAnswer {
 
     val stage: Stage get() = connection ?: progress
     val isCutOff: Boolean get() = connection != null
+    val hasStreamedContent: Boolean get() = runs.isNotEmpty() || loadingBlock != null
+    val line: String
+        get() = when (stage) {
+            Stage.Sending -> "Sending…"
+            Stage.Received -> "Life has it"
+            Stage.Queued -> "Waiting for your last ask"
+            Stage.Reconnecting -> "Reconnecting…"
+            Stage.Thinking -> step?.let { if (it.what.isEmpty()) it.verb else "${it.verb} ${it.what}" } ?: "Thinking…"
+        }
     var step by mutableStateOf<MainSessionLine.Step?>(null)
         private set
     /** Life's reaction streamed before the answer finishes (row A079). */

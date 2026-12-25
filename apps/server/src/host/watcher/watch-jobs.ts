@@ -275,7 +275,10 @@ async function syncEmbedderModelOnce(deps: {
     (() => readEmbedderModelStatus().state === "downloading");
   const isEmbedderLoaded =
     deps.isEmbedderLoaded ??
-    (() => hostPlatform.launchd.isLoaded("voice-embedder"));
+    (() =>
+      hostPlatform.keepsVoice === "supervisor"
+        ? Promise.resolve(true)
+        : hostPlatform.launchd.isLoaded("voice-embedder"));
   const verify =
     deps.verify ??
     (() =>

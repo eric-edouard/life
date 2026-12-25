@@ -36,6 +36,7 @@ data class SettingsFind(
             page("Practice “Hey Life”", SettingsArea.Pendant, SettingsPath.OwnerVoice, "Instant feedback", "Voice setup"),
             page("Pair with your computer", SettingsArea.Computer, SettingsPath.Phone(PhonePage.Pair), "Pairing code"),
             page("Computer sleep", SettingsArea.Computer, SettingsPath.ComputerSleep, "Sleep", "Stay awake"),
+            page("Remember the screen", SettingsArea.Computer, SettingsPath.RememberedScreen, "Computer screen", "Screen history", "Forget", "Exclude an app"),
             page("Computer setup", SettingsArea.Computer, SettingsPath.ComputerSetup, "Steps on the computer", "macOS permissions"),
             page("Messaging networks", SettingsArea.Phone, SettingsPath.MessagingNetworks, "Sign in", "Reconnect", "Draft notifications"),
             page("Chat filters", SettingsArea.Phone, SettingsPath.ChatFilters, "Keep out of my list"),

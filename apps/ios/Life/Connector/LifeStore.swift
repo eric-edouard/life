@@ -69,6 +69,7 @@ final class LifeStore {
     let settingsStore: ReadStore<SettingsView>
     /// His computer's load, while its page is in front.
     let computerLoadStore: ReadStore<ComputerLoad>
+    let screenTodayStore: ReadStore<ScreenToday>
     var settings: ReadState<SettingsView> {
         get { settingsStore[""] }
         set { settingsStore.replace(newValue) }
@@ -102,7 +103,10 @@ final class LifeStore {
     var isActingOnAIAccount = false
     /// Temporary in-memory reveal of hidden items (Settings → Privacy → Hidden). Resets on background; never persists.
     var showsHiddenInLife = false {
-        didSet { Thumbnails.suppressesCaching = isSuppressingHiddenDiskCache }
+        didSet {
+            Thumbnails.suppressesCaching = isSuppressingHiddenDiskCache
+            if showsHiddenInLife { watch?.clearContent(now: now()) }
+        }
     }
     /// Tracks hidden items opened outside temporary reveal so disk caching stays off and background purge always runs.
     @ObservationIgnored var hiddenContent = HiddenContentSession() {
@@ -112,6 +116,8 @@ final class LifeStore {
     @ObservationIgnored var hiddenResetEpoch = 0
     /// What the Home Screen widget draws.
     @ObservationIgnored let homeGlance = HomeGlancePublisher()
+    /// What the Apple Watch shows and answers; wired by `AppDelegate`.
+    @ObservationIgnored var watch: WatchRelay?
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
@@ -222,6 +228,7 @@ final class LifeStore {
         integrationsStore = ReadStore(generation: parties.generation)
         settingsStore = ReadStore(generation: parties.generation)
         computerLoadStore = ReadStore(generation: parties.generation)
+        screenTodayStore = ReadStore(generation: parties.generation)
         instructionsStore = ReadStore(generation: parties.generation)
         agentsStore = ReadStore(generation: parties.generation)
         agentWorkStore = ReadStore(generation: parties.generation)
@@ -674,6 +681,13 @@ final class LifeStore {
         await read(computerLoadStore) { [api] _ in try await api.readComputerLoad() }
     }
 
+    /// Today on his computer's screen, read again; nil when Life didn't answer.
+    @discardableResult
+    func rereadScreenToday() async -> ScreenToday? {
+        let outcome = await read(screenTodayStore) { [api] _ in try await api.readScreenWordsToday() }
+        return outcome == .succeeded ? screenTodayStore.value : nil
+    }
+
     private static let settingsKey = "read_settings"
 
     func refreshSettings() async { _ = await rereadSettings() }
@@ -919,6 +933,7 @@ final class LifeStore {
         SettingsRepairs.startOver(in: .standard)
         hostUpdates.reset()
         homeGlance.clear()
+        watch?.clear(now: now())
         cache.clear()
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
@@ -937,6 +952,7 @@ final class LifeStore {
         integrationsStore.startOver()
         settingsStore.startOver()
         computerLoadStore.startOver()
+        screenTodayStore.startOver()
         instructionsStore.startOver()
         agentsStore.startOver()
         agentWorkStore.startOver()

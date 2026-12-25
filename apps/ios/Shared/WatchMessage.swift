@@ -6,10 +6,29 @@ import Glance
 nonisolated enum WatchMessage {
     /// iPhone to Watch: the JSON of the latest `RecordingGlance`.
     static let glance = "glance"
+    /// iPhone to Watch: the JSON of the latest `WatchSnapshot` (cards, event, work, or unpair wipe).
+    static let snapshot = "snapshot"
     /// Watch to iPhone: resume (`true`) or pause (`false`). Only while the iPhone is in reach, never queued: a pause
     /// that lands hours later would be wrong.
     static let setRecording = "setRecording"
+    /// Watch to iPhone: live `WatchCardAnswer` JSON for a non-sensitive card (never queued).
+    static let answerCard = "answerCard"
+    /// iPhone to Watch: live `WatchActionReply` JSON for `answerCard`.
+    static let actionReply = "actionReply"
     static let error = "error"
+}
+
+nonisolated extension WatchSnapshot {
+    /// On the Watch: the last snapshot the iPhone sent (including `cleared` wipes for monotonic ordering).
+    static func stored() -> WatchSnapshot? {
+        AppGroup.defaults.data(forKey: AppGroup.Key.watchSnapshot).flatMap { data in
+            try? JSONDecoder.json().decode(WatchSnapshot.self, from: data)
+        }
+    }
+
+    func store() {
+        AppGroup.defaults.set(try? JSONEncoder().encode(self), forKey: AppGroup.Key.watchSnapshot)
+    }
 }
 
 nonisolated extension RecordingGlance {

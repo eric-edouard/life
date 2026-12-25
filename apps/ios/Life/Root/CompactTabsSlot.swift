@@ -27,13 +27,29 @@ struct CompactTabsSlot: View {
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             if isKept {
                 ScrollEdgePocket(edge: .bottom)
+                // Straight vertical background gradient within the view when bottom tabs are shown (never on Duo side
+                // rail), rising smoothly behind the tabs and composer so scrolling text stays clean (owner, 25 Dec 2026).
+                LinearGradient(
+                    stops: [
+                        .init(color: Palette.bg.opacity(0.98), location: 0.0),
+                        .init(color: Palette.bg.opacity(0.88), location: 0.42),
+                        .init(color: Palette.bg.opacity(0.45), location: 0.72),
+                        .init(color: Palette.bg.opacity(0.0), location: 1.0),
+                    ],
+                    startPoint: .bottom,
+                    endPoint: .top
+                )
+                .frame(height: height + gap + homeIndicatorRoom + Metrics.Spacing.xxl + Metrics.Spacing.l)
+                .padding(.bottom, -homeIndicatorRoom)
+                .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: isKept ? height + gap : 0)
+        .frame(height: isKept ? height + gap : 0, alignment: .bottom)
+        .zIndex(-1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .motion(Motion.keyboard, value: isKept)

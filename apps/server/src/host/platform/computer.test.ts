@@ -19,8 +19,10 @@ import {
   macComputerOf,
 } from "./computer-facts";
 import {
+  readHostComputerOnWindows,
   readWindowsDisplayName,
   trustedDisplayNameOf,
+  windowsHostComputerOf,
 } from "./computer-windows";
 
 test("setup-languages-again: saved languages read as setup's own pills, one without a pill as Other", () => {
@@ -79,6 +81,33 @@ test("hostComputerOf detects Mac mini and whether a display is attached", (): vo
   expect(hostComputerOf({ machine_name: "Mac mini" })).toEqual({
     shape: "mini",
   });
+});
+
+test("Windows host computer shape maps no-battery to desktop (mini) and battery or unknown to laptop", async (): Promise<void> => {
+  expect(windowsHostComputerOf(128)).toEqual({ shape: "mini" });
+  expect(windowsHostComputerOf(1)).toEqual({ shape: "laptop" });
+  expect(windowsHostComputerOf(9)).toEqual({ shape: "laptop" });
+  expect(windowsHostComputerOf(255)).toEqual({ shape: "laptop" });
+  expect(windowsHostComputerOf(null)).toEqual({ shape: "laptop" });
+  expect(windowsHostComputerOf(undefined)).toEqual({ shape: "laptop" });
+
+  expect(
+    await readHostComputerOnWindows(() => ({ getBatteryFlag: () => 128 }))
+  ).toEqual({ shape: "mini" });
+  expect(
+    await readHostComputerOnWindows(() => ({ getBatteryFlag: () => 8 }))
+  ).toEqual({ shape: "laptop" });
+  expect(
+    await readHostComputerOnWindows(() => ({ getBatteryFlag: () => null }))
+  ).toEqual({ shape: "laptop" });
+  expect(
+    await readHostComputerOnWindows(() => {
+      throw new Error("no kernel32.dll");
+    })
+  ).toEqual({ shape: "laptop" });
+  expect(["laptop", "mini"]).toContain(
+    (await readHostComputerOnWindows()).shape
+  );
 });
 
 test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTests read this fixture)", (): void => {

@@ -4,19 +4,25 @@ import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -26,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.R
 import com.ericedouard.life.answers.ChatLine
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftDelivery
@@ -41,6 +48,7 @@ import com.ericedouard.life.answers.recipientName
 import com.ericedouard.life.answers.textRuns
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
+import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.heading
@@ -244,6 +252,86 @@ internal fun DraftFileChip(name: String, size: Long?) {
 
 @Composable
 private fun Translation(words: String) = BasicText("Translation, not sent: $words", style = small(Brand.current.muted))
+
+/** Faded opacity matching iOS `EarlierDraftRow` (`Metrics.Opacity.earlier`). */
+internal const val EARLIER_DRAFT_ALPHA = 0.45f
+
+/** Tracks the previous draft words across in-place revisions and `replaces`-chained card replacements. */
+internal data class EarlierDraftState(
+    val lastRef: String? = null,
+    val lastWords: List<String>? = null,
+    val earlierWords: String? = null,
+)
+
+/**
+ * Pure reducer matching iOS `CardFullScreenView` `.onChange(of: draft?.bubbleWords)`:
+ * when Life revises a draft on the same card or on a card that `replaces` the previous one,
+ * the superseded bubbles stay captured as paragraph-separated text above the replacement.
+ */
+internal fun EarlierDraftState.advance(
+    currentRef: String,
+    replacesRef: String?,
+    currentWords: List<String>?,
+): EarlierDraftState {
+    val sameLineage = lastRef == null || currentRef == lastRef || replacesRef == lastRef
+    if (!sameLineage) {
+        return EarlierDraftState(lastRef = currentRef, lastWords = currentWords, earlierWords = null)
+    }
+    val old = lastWords
+    val nextEarlier = if (!old.isNullOrEmpty() && currentWords != null && old != currentWords) {
+        old.joinToString("\n\n")
+    } else {
+        earlierWords
+    }
+    return EarlierDraftState(
+        lastRef = currentRef,
+        lastWords = currentWords ?: old,
+        earlierWords = nextEarlier,
+    )
+}
+
+/**
+ * A version he redrafted past: a faded row above the one that replaced it, its face (or bubble mark),
+ * its words, and why (mirrors iOS `EarlierDraftRow.swift`).
+ */
+@Composable
+fun EarlierDraftRow(
+    words: String,
+    why: String = "Earlier draft",
+    faceName: String? = null,
+    isOrganization: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val brand = Brand.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .alpha(EARLIER_DRAFT_ALPHA)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (!faceName.isNullOrBlank()) {
+            Face(name = faceName, isOrganization = isOrganization, picture = null, size = 32.dp)
+        } else {
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(brand.tint),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chat),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = brand.muted,
+                )
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(words, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
+            BasicText(why, style = small(brand.muted))
+        }
+    }
+}
 
 private fun Draft.firstWords(mention: Color): AnnotatedString = buildAnnotatedString {
     for (run in textRuns) {

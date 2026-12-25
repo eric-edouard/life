@@ -58,6 +58,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_hey_life_readiness",
     "read_hey_life_request_end",
     "read_system_resource_samples",
+    "read_screen_words_today",
     "read_matters",
     "read_matter",
     "read_pending_owner_requests",
@@ -83,6 +84,8 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "reconnect_messaging_network",
     "read_events_since_cursor",
     "mint_pairing_code",
+    "read_connected_lives",
+    "manage_connected_life",
     "sleep_host",
     "change_ai_account",
     "submit_request_for_owner",
@@ -111,6 +114,17 @@ test("tools/list gives the connector's tools in their families' order, then the 
  */
 const PHONE_KEYS: Record<string, string[]> = {
   act_in_chat: ["chat", "act", "message", "key", "confirmed", "typing"],
+  manage_connected_life: [
+    "action",
+    "confirmed",
+    "name",
+    "peer",
+    "personRef",
+    "rule",
+    "token",
+    "trust",
+  ],
+  read_connected_lives: ["limit", "peer", "personRef"],
   answer_request_for_owner: [
     "ref",
     "options",

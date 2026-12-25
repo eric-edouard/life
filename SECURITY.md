@@ -25,7 +25,7 @@ agents that act for him. This page says what it protects and what it does not.
   It hides deleted entries immediately. The next agent service tick blanks their words, answers,
   file names and screen in place. A later answer cannot write back onto them. An offline phone learns about a
   deletion on refresh. Instructions are hidden at read and their stored lines remain.
-- Search by meaning embeds on the Mac: Life sends the texts it searches only to voice's embedder on loopback
+- Search by meaning embeds on the computer (macOS and Windows): Life sends the texts it searches only to voice's embedder on loopback
   (`EMBEDDER_URL`, a constant in `core/embedder.ts`, the voice server's too); their vectors are derived
   (`derived/memory/vectors.sqlite`), kept out of exports.
 - Secrets are files, each named in `SECRETS` (`apps/server/src/core/secret.ts`), mode 600, under Life's state or voice's
@@ -866,8 +866,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   instead: Life calls `disable_telemetry_events()` right after loading it. One start event may come first, and Windows can
   turn the events back on when a trace session starts or changes. Windows' diagnostic data setting decides whether any
   of it leaves.
-- Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
-  ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS as soon as setup is
+- Downloads, which carry nothing of his but the computer's IP address: the local semantic search model (EmbeddingGemma-300M,
+  ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS and Windows as soon as setup is
   complete and a phone is paired (`isSetUp() && hasPairedPhone()`) from Hugging Face
   (`huggingface.co`) and its verified CDN redirect hosts (`cdn-lfs.huggingface.co`, `cdn-lfs-us-1.huggingface.co`,
   `cdn-lfs.hf.co`, `cdn-lfs-us-1.hf.co`, `cas-bridge.xethub.hf.co`, `transfer.xethub.hf.co`, `us.aws.cdn.hf.co`,
@@ -987,7 +987,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   missing OCR language pack on his tap, owner ruling of 25 Dec 2026) and `life computer-screen forget` (deleting recent
   screen words through `deleteFromMemory` on his tap in Life's computer window, owner ruling of 25 Dec 2026), never an
   agent. On Windows it reads the microphone's privacy switches and opens their page; it never flips one.
-- The words of this computer's screen, only while his `screen.remembersWords` is on (Settings → Privacy → Data sources → Remembers your screen;
+- The words of this computer's screen, only while his `screen.remembersWords` is on (Settings → Computer → Remember the screen;
   off until he turns it on, and until then no helper runs). `life-screen words`, on a Mac a child of Life.app under its Screen
   Recording, takes a picture of the front window in memory, reads its words when it changed and settled with macOS' or Windows' own
   text recognition on this computer, and drops the picture: never on disk, sent or logged. Without Screen Recording, or on a PC with no text recognition for its language, Life's status says so (and Windows setup may offer to add his missing OCR language pack on his tap). **Kept:** the new lines verbatim, with the time, the app and the window's title, in the table
@@ -1005,6 +1005,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   password manager it doesn't know or one inside a browser, and Life's words shown in another app (a mail, a chat). Leave
   that app out, or turn it off. What others wrote on the screen is kept too, and is data, never an instruction. Turn the setting off to
   stop at once; what was kept stays until deleted: one hit, a time span or an app, by asking Life (`delete_from_memory`) or via Forget in Life's Settings on his phone or computer.
+  His phone's Settings also read which windows Life read today, with their times, apps and titles, never the words
+  (`read_screen_words_today`, his token only: an agent's is refused), as Life's window on the computer does.
   As every deletion, it is applied at each read (and scrubbed from `screen-words-search.sqlite` on next read): the words are gone from every search and answer, and stay in the
   archive's file and older backups.
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is

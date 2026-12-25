@@ -1,15 +1,10 @@
 // The Windows setup page's state (`S`) and everything read off it alone: the steps, which are skipped, the sources,
 // the AI's picks and the command a pick runs. Its lists are the setup catalog's (`SETUP_CATALOG`). No drawing and no request here: `setup.js` does both.
 
+import pageNow from "../page-clock.js";
 import { isAddressAnswerOff } from "./setup-address.js";
 import SETUP_CATALOG from "./setup-catalog.js";
-import {
-  cleanPhone,
-  E164,
-  invalidPhone,
-  isBackupSet,
-  pageNow,
-} from "./setup-steps.js";
+import { cleanPhone, E164, invalidPhone, isBackupSet } from "./setup-steps.js";
 
 /** The Mac's pages Windows has none of, each with why: any other page of the catalog must be here too. */
 export const MAC_ONLY = new Map([
@@ -128,10 +123,15 @@ export const S = {
   qrFailed: false,
   reportWanted: null,
   returnStep: "",
-  // "Let your computer reach you": what Windows allows, and the parts asked on this visit, in order, and whether he turned it on in it.
+  // "Let your computer reach you": what Windows allows, the language it can't read yet and where adding it stands, the
+  // uses the page walks through and where it is, then the parts asked for that one on this visit.
   screenAccess: null,
+  screenAdding: "",
   screenAsked: [],
-  screenTurnedOn: false,
+  screenAt: 0,
+  screenSaveFailed: false,
+  screenUnread: "",
+  screenUses: ["find", "calls", "phone"],
   rowWhy: {},
   saveWhy: "",
   settings: {},

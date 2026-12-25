@@ -283,19 +283,44 @@ test("screen-words-day-summary: counts today's marks and respects deletions and 
   keep(8, ["First window"]);
   keep(9, ["Second window"], "mail");
   const today = at(12);
-  expect(readScreenWordsDaySummary(today).count).toBe(2);
+  expect(readScreenWordsDaySummary([], today).count).toBe(2);
   await deleted({ refs: ["screen-words:1"] });
-  const afterDelete = readScreenWordsDaySummary(today);
+  const afterDelete = readScreenWordsDaySummary([], today);
   expect(afterDelete.count).toBe(1);
   expect(afterDelete.marks[0]?.appName).toBe("Mail");
 
   const { memory } = settings();
   setSettings({ memory: { hiddenSources: ["screen"] } });
   try {
-    expect(readScreenWordsDaySummary(today)).toEqual({ count: 0, marks: [] });
+    expect(readScreenWordsDaySummary([], today)).toMatchObject({
+      apps: [],
+      count: 0,
+      marks: [],
+    });
   } finally {
     setSettings({ memory: memory ?? null });
   }
+});
+
+test("screen-words-day-summary: reading on in one window is one mark at its latest, and an app is told with his entry that leaves it out", () => {
+  keep(8, ["First lines"]);
+  keep(9, ["Lines further down"]);
+  keep(10, ["Another window"], "mail");
+  const { apps, count, from, marks } = readScreenWordsDaySummary(
+    ["mail", "Diary"],
+    at(12)
+  );
+  expect(count).toBe(2);
+  expect(marks.map((m) => m.at)).toEqual([
+    at(10).toISOString(),
+    at(9).toISOString(),
+  ]);
+  expect(Date.parse(from)).toBeLessThan(at(8).getTime());
+  expect(apps).toEqual([
+    { app: "com.example.mail", excludedAs: "mail", name: "Mail" },
+    { app: "com.example.reader", excludedAs: null, name: "Reader" },
+    { app: "Diary", excludedAs: "Diary", name: "Diary" },
+  ]);
 });
 
 test("screen-words-hidden: hiding Screen Time's source hides these too, and showing it again brings them back", () => {

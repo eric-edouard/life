@@ -36,7 +36,7 @@ import type {
 } from "../platform/host-platform-contract";
 import { neverSleepOf } from "../platform/never-sleep";
 import { changeSetting } from "../settings/settings-gate";
-import { momentOf, onThisComputer } from "./overview-words";
+import { countWordsOf, momentOf, onThisComputer } from "./overview-words";
 
 // The settings on the panels of Life's window (`plan/2026-12-23-overview-controls.md`): the phone controls how Life treats
 // the owner, the computer what Life reads and runs on. One table makes both what a panel shows and what a press saves, so
@@ -73,7 +73,11 @@ export interface ControlsRead {
   isScreenAllowed?: boolean;
   /** With whose hold keeps it awake, where that was read. */
   power?: PowerNow & { isHeldByLife?: boolean };
+  /** The windows Life read on the screen today. */
+  screenWindows?: number;
   settings: Settings;
+  /** The language this PC can't read the screen in, named in English. */
+  unreadLanguage?: string;
 }
 
 const page = (id: string): OverviewAction => ({ kind: "page", page: id });
@@ -183,8 +187,6 @@ export function sourceControlOf(
 }
 
 // ── this computer ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const NO_SCREEN = "Life isn’t allowed to see your screen yet.";
 
 function switchOf({
   asks,
@@ -297,12 +299,18 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
 }
 
 export function computerControlsOf(r: ControlsRead): Control[] {
-  const { host, isScreenAllowed, settings: now } = r;
+  const {
+    host,
+    isScreenAllowed,
+    screenWindows,
+    settings: now,
+    unreadLanguage,
+  } = r;
   /** What is on but shown nothing until macOS allows the screen. */
   const seen = (isOn: boolean, detail: string) =>
     isOn && isScreenAllowed === false
       ? {
-          detail: NO_SCREEN,
+          detail: "Needs Screen Recording",
           fix: {
             does: {
               kind: "permission",
@@ -358,7 +366,19 @@ export function computerControlsOf(r: ControlsRead): Control[] {
       isOn: readsScreen,
       key: "screen.remembersWords",
       label: "Remember the screen",
-      ...seen(readsScreen, "The words you see, never pictures."),
+      ...(readsScreen && unreadLanguage !== undefined
+        ? {
+            detail: `Needs text reading for ${unreadLanguage}`,
+            fix: { does: page("computer_screen"), words: "Fix" },
+          }
+        : seen(
+            readsScreen,
+            readsScreen && screenWindows !== undefined
+              ? screenWindows === 0
+                ? "Nothing yet today"
+                : `${countWordsOf(screenWindows, "window")} today`
+              : "Find anything you saw on it"
+          )),
     }),
     switchOf({
       id: "login",
@@ -374,6 +394,30 @@ export function computerControlsOf(r: ControlsRead): Control[] {
     }),
   ];
 }
+
+/** One app on the page of today's screen, read or left out. `entry`: what `screen.excludedApps` holds, or would. */
+const screenAppControlOf = (now: Settings, entry: string): Control =>
+  plain({
+    choices: [
+      {
+        act: save("screen.excludedApps", withName(entry, false)),
+        confirm: null,
+        id: "read",
+        label: "Read",
+      },
+      {
+        act: save("screen.excludedApps", withName(entry, true)),
+        confirm: null,
+        id: "excluded",
+        label: "Excluded",
+      },
+    ],
+    id: `screen-app:${entry}`,
+    label: entry,
+    look: "pills",
+    now:
+      now.screen?.excludedApps?.includes(entry) === true ? "excluded" : "read",
+  });
 
 // ── AI usage ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -602,6 +646,9 @@ async function readControl(id: string): Promise<Control | undefined> {
     return (
       source && sourceControlOf(r, { id: source.name, name: source.label })
     );
+  }
+  if (kind === "screen-app" && rest.trim() !== "") {
+    return screenAppControlOf(r.settings, rest.trim());
   }
   const all = {
     app: () => appControlsOf({ apps: readConnectedApps() }),

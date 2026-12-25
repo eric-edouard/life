@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
         let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
         UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
-        if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.turnedScreenOn) }
+        if !isReturning { UserDefaults.standard.removeObject(forKey: Setup.keptScreenUse) }
         supervisor.onFirstInfo = { [weak self] info in self?.correctGuess(info) }
         if origin == .person {
             if isReturning {
@@ -264,10 +264,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 private struct LifeMenuBarLabel: View {
     let broken: Bool
+    let frozen: Bool
     @ObservedObject var updates: MacUpdates
 
     var body: some View {
-        MenuBarIcon(broken: broken, hasUpdate: updates.hasUpdate)
+        MenuBarIcon(broken: broken, hasUpdate: updates.hasUpdate, frozen: frozen)
     }
 }
 
@@ -304,9 +305,9 @@ struct LifeApp: App {
                 quit: delegate.quitting.quit)
         } label: {
             if let updates = delegate.updates {
-                LifeMenuBarLabel(broken: supervisor.isBroken, updates: updates)
+                LifeMenuBarLabel(broken: supervisor.isBroken, frozen: supervisor.isFrozen, updates: updates)
             } else {
-                MenuBarIcon(broken: supervisor.isBroken)
+                MenuBarIcon(broken: supervisor.isBroken, frozen: supervisor.isFrozen)
             }
         }
         .menuBarExtraStyle(.window)

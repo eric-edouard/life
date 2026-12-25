@@ -24,6 +24,7 @@ import {
   REQUIRED_BUNDLED_GIT_FILES,
   stageLocalSpeech,
   stageWhatsApp,
+  stageWindowsLlama,
   vpkArgs,
 } from "./windows";
 
@@ -106,6 +107,61 @@ test("restic's rename fails loudly when the zip gave none or several exes", asyn
   await writeFile(join(dir, "restic_1_windows_amd64.exe"), "");
   await writeFile(join(dir, "restic_2_windows_amd64.exe"), "");
   await expect(renameRestic(dir)).rejects.toThrow("expected one restic_*.exe");
+});
+
+test("stageWindowsLlama keeps llama-server.exe, its runtime DLLs and OpenMP license, drops unrelated tools, and fails when llama-server.exe is missing", async () => {
+  const app = await mkdtemp(join(tmpdir(), "life-win-llama-"));
+  try {
+    await stageWindowsLlama(app, async (_pin, dest) => {
+      await mkdir(dest, { recursive: true });
+      for (const file of [
+        "llama-server.exe",
+        "llama-server-impl.dll",
+        "llama-common.dll",
+        "llama.dll",
+        "mtmd.dll",
+        "ggml.dll",
+        "ggml-base.dll",
+        "ggml-cpu-x64.dll",
+        "ggml-cpu-zen4.dll",
+        "libomp.dll",
+        "LICENSE-LLVM-OpenMP",
+        "llama-cli.exe",
+        "llama-connect.exe",
+      ]) {
+        await writeFile(join(dest, file), file);
+      }
+    });
+    expect((await readdir(join(app, "llama"))).sort()).toEqual([
+      "ggml-base.dll",
+      "ggml-cpu-x64.dll",
+      "ggml-cpu-zen4.dll",
+      "ggml.dll",
+      "libomp.dll",
+      "llama-common.dll",
+      "llama-server-impl.dll",
+      "llama-server.exe",
+      "llama.dll",
+      "mtmd.dll",
+    ]);
+    expect(existsSync(join(app, "licenses", "LICENSE-LLVM-OpenMP"))).toBe(true);
+    expect(existsSync(join(app, ".llama-staging"))).toBe(false);
+
+    const broken = await mkdtemp(join(tmpdir(), "life-win-llama-broken-"));
+    try {
+      await expect(
+        stageWindowsLlama(broken, async (_pin, dest) => {
+          await mkdir(dest, { recursive: true });
+          await writeFile(join(dest, "ggml.dll"), "ggml");
+        })
+      ).rejects.toThrow("missing llama-server.exe");
+      expect(existsSync(join(broken, ".llama-staging"))).toBe(false);
+    } finally {
+      await rm(broken, { force: true, recursive: true });
+    }
+  } finally {
+    await rm(app, { force: true, recursive: true });
+  }
 });
 
 test("resticBinaryPath matches packaging layout on Windows and macOS", () => {

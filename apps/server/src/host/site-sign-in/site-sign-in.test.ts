@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isMac, WINDOWS } from "../../core/platform";
-import { isCodeFieldNameOf, signInOnSite } from "./site-sign-in";
+import {
+  cleanupProfileAndNotify,
+  isCodeFieldNameOf,
+  signInOnSite,
+} from "./site-sign-in";
 
 /** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
 const REFUSED = isMac
@@ -36,14 +40,22 @@ describe("a site sign-in's destination and browser guard", () => {
     ).rejects.toThrow("a sign-in goes only to an https site");
   });
 
-  test("refuses at launch on Windows while pipe inheritance is unverified", async () => {
+  test("respects passed windows option in default verify instead of hostPlatform.windows", async () => {
+    const dir = makeTemp();
+    const fake = join(dir, "chrome.exe");
+    writeFileSync(fake, "not-a-signed-binary");
+    chmodSync(fake, 0o755);
+
+    // Passing the opposite platform forces the other verifier (PowerShell on macOS/Linux, codesign on Windows),
+    // which is absent here and rejects with "couldn't finish checking" rather than the host platform's verifier.
     await expect(
       signInOnSite({
+        chromePath: fake,
         password: "synthetic-Pa55",
         url: "https://example.com/login",
-        windows: true,
+        windows: !WINDOWS,
       })
-    ).rejects.toThrow("Life can't sign in to websites on Windows yet");
+    ).rejects.toThrow("couldn't finish checking that Chrome comes from Google");
   });
 
   test("rejects an unsigned substitute binary before spawning Chrome", async () => {
@@ -105,4 +117,82 @@ test("only a one-use code's own field names read as one", () => {
   ];
   expect(codes.filter((n) => !isCodeFieldNameOf(n))).toEqual([]);
   expect(others.filter(isCodeFieldNameOf)).toEqual([]);
+});
+
+describe("sign-in profile cleanup retry on Windows locks", () => {
+  const codedError = (code: string, message: string): NodeJS.ErrnoException =>
+    Object.assign(new Error(message), { code });
+
+  test("retries on EBUSY and EPERM, succeeds once unlocked, and calls onClosed once", async () => {
+    const errors = [
+      codedError("EBUSY", "resource busy"),
+      codedError("EPERM", "operation not permitted"),
+    ];
+    let attempts = 0;
+    let closed = 0;
+    const removed = await cleanupProfileAndNotify(
+      "/tmp/fake-profile",
+      () => {
+        closed += 1;
+      },
+      {
+        remove: () => {
+          attempts += 1;
+          const next = errors.shift();
+          return next ? Promise.reject(next) : Promise.resolve();
+        },
+        retryMs: 1,
+        timeoutMs: 500,
+        wait: () => Promise.resolve(),
+      }
+    );
+    expect(removed).toBe(true);
+    expect(attempts).toBe(3);
+    expect(closed).toBe(1);
+  });
+
+  test("stops at timeout when EBUSY persists and still calls onClosed once", async () => {
+    let attempts = 0;
+    let closed = 0;
+    const removed = await cleanupProfileAndNotify(
+      "/tmp/fake-profile",
+      () => {
+        closed += 1;
+      },
+      {
+        remove: () => {
+          attempts += 1;
+          return Promise.reject(codedError("EBUSY", "still locked"));
+        },
+        retryMs: 5,
+        timeoutMs: 15,
+      }
+    );
+    expect(removed).toBe(false);
+    expect(attempts).toBeGreaterThanOrEqual(2);
+    expect(closed).toBe(1);
+  });
+
+  test("does not retry non-lock errors and still calls onClosed once", async () => {
+    let attempts = 0;
+    let closed = 0;
+    const removed = await cleanupProfileAndNotify(
+      "/tmp/fake-profile",
+      () => {
+        closed += 1;
+      },
+      {
+        remove: () => {
+          attempts += 1;
+          return Promise.reject(codedError("EACCES", "permission denied"));
+        },
+        retryMs: 1,
+        timeoutMs: 500,
+        wait: () => Promise.resolve(),
+      }
+    );
+    expect(removed).toBe(false);
+    expect(attempts).toBe(1);
+    expect(closed).toBe(1);
+  });
 });

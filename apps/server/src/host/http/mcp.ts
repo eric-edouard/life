@@ -26,6 +26,7 @@ import { MESSAGING_TOOLS } from "./tools/messaging-tools";
 import { MONEY_TOOLS } from "./tools/money-tools";
 import { OWNER_REQUEST_AND_CONVERSATION_TOOLS } from "./tools/owner-request-tools";
 import { PAIRING_TOOLS } from "./tools/pairing-tools";
+import { PEER_CONNECTOR_TOOLS } from "./tools/peer-connector-tools";
 import { SETTING_TOOLS } from "./tools/setting-tools";
 import { connectorWriteOf } from "./tools/shared-write";
 import { SHARED_WRITES } from "./tools/shared-writes";
@@ -58,6 +59,7 @@ export const CONNECTOR_TOOLS = [
   ...MESSAGING_TOOLS,
   ...EVENT_TOOLS,
   ...PAIRING_TOOLS,
+  ...PEER_CONNECTOR_TOOLS,
   ...HOST_TOOLS,
   ...AI_ACCOUNT_TOOLS,
   ...SHARED_WRITES.map(connectorWriteOf),

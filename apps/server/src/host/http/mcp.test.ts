@@ -46,6 +46,7 @@ const HIS_ONLY = [
   "read_hey_life_readiness",
   "read_hey_life_request_end",
   "read_system_resource_samples",
+  "read_screen_words_today",
   "read_model_spending",
   "read_life_conversation",
 ];
@@ -156,6 +157,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
         "answer_request_for_owner",
         "change_registered_agent",
         "delete_from_memory",
+        "manage_connected_life",
         "mint_pairing_code",
         "reconnect_messaging_network",
         "revoke_paired_app",

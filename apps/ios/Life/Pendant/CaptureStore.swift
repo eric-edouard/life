@@ -91,6 +91,7 @@ final class CaptureStore {
     @ObservationIgnored let omiUpdate = OmiFirmwareUpdater.live()
     @ObservationIgnored private let health = HealthReporter()
     @ObservationIgnored private let snapshots: SnapshotPublisher
+    var watchRelay: WatchRelay { snapshots.watch }
     /// Whether this store may use the radio at all: a preview or a test says no.
     @ObservationIgnored private let isLive: Bool
     @ObservationIgnored private let root: URL

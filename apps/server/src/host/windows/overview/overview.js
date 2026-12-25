@@ -1,7 +1,15 @@
+import pageNow from "../page-clock.js";
 import { createActivity } from "./overview-activity.js";
 import { chip, h } from "./overview-draw.js";
 import { createMap } from "./overview-map.js";
-import { askFirst, detailOf, importOf } from "./overview-panel.js";
+import { askFirst, controlOf, detailOf, importOf } from "./overview-panel.js";
+import {
+  askApp,
+  SCREEN_CONTROL,
+  screenOf,
+  startOf,
+} from "./overview-screen.js";
+import { createSettings } from "./overview-settings.js";
 
 // Life's window on Windows: reads the host's answer every five seconds while it can be seen, draws it, and passes a
 // button's action back as the host named it. It decides no word, state or button of a node (`wire/overview.ts`).
@@ -59,7 +67,15 @@ const activity = createActivity({
   },
   read: call,
 });
+const settingsView = createSettings({
+  back: () => {
+    showSettings(false);
+    openSettings.focus();
+  },
+  call,
+});
 const openActivity = chip("Activity", () => showActivity(""));
+const openSettings = chip("Settings", () => showSettings(true));
 const home = h(
   "section",
   { class: "home" },
@@ -67,12 +83,13 @@ const home = h(
     "header",
     {},
     h("div", {}, headline, detail),
-    h("div", { class: "buttons" }, first, openActivity)
+    h("div", { class: "buttons" }, first, openActivity, openSettings)
   ),
   map.el
 );
-page.append(home, activity.el, notice);
+page.append(home, activity.el, settingsView.el, notice);
 activity.el.hidden = true;
+settingsView.el.hidden = true;
 
 /** @type {Overview | undefined} */
 let overview;
@@ -80,6 +97,8 @@ let overview;
 let selected;
 /** The source whose export panel stands in place of its node's. @type {string | undefined} */
 let importing;
+/** Today on this PC's screen, while he is one level under "Remember the screen". @type {import("./overview-screen.js").ScreenState | undefined} */
+let screen;
 /** @type {Map<string, Work & { stop?: AbortController }>} */
 const works = new Map();
 /** @type {Map<string, ImportStage>} */
@@ -130,7 +149,8 @@ function draw() {
     typeof document.startViewTransition === "function" &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
-    document.startViewTransition(drawNow);
+    // A newer draw cuts this fade short; its page is drawn all the same.
+    document.startViewTransition(drawNow).ready.catch(() => undefined);
     return;
   }
   drawNow();
@@ -139,8 +159,9 @@ function draw() {
 function drawNow() {
   const said = noticeNow();
   const isActivity = activity.el.hidden === false;
+  const isSettings = settingsView.el.hidden === false;
   notice.hidden = said === undefined;
-  home.hidden = said !== undefined || isActivity;
+  home.hidden = said !== undefined || isActivity || isSettings;
   if (JSON.stringify(said) !== noticeSeen) {
     noticeSeen = JSON.stringify(said);
     notice.replaceChildren(
@@ -216,7 +237,8 @@ function drawPanel() {
   }
   const { stop: _, ...work } = works.get(node.id) ?? {};
   const stage = importing === undefined ? undefined : stageOf(node.id);
-  const seen = JSON.stringify([node, work, stage]);
+  const under = screen && node.controls.find((c) => c.id === SCREEN_CONTROL);
+  const seen = JSON.stringify([node, work, stage, under && screen]);
   if (seen === panelSeen) {
     return;
   }
@@ -226,6 +248,14 @@ function drawPanel() {
   );
   const hadFocus = panel.contains(document.activeElement);
   const scroll = panel.scrollTop;
+  const given = {
+    act: (/** @type {OverviewAction} */ does) => {
+      void press(node.id, does);
+    },
+    choose: (/** @type {import("./overview-panel.js").Choice} */ choice) => {
+      void choose(node.id, choice);
+    },
+  };
   panel.replaceChildren(
     ...(stage
       ? importOf({
@@ -240,17 +270,48 @@ function drawPanel() {
             void startImport(node.id);
           },
         })
-      : detailOf({
-          act: (does) => {
-            void press(node.id, does);
-          },
-          choose: (choice) => {
-            void choose(node.id, choice);
-          },
-          close,
-          node,
-          work,
-        })
+      : under && screen
+        ? screenOf({
+            back: () => {
+              screen = undefined;
+              draw();
+              /** @type {HTMLElement | null} */ (
+                panel.querySelector(".deeper")
+              )?.focus({ preventScroll: true });
+            },
+            choose: chooseSpan,
+            close,
+            control: under,
+            forget: () => {
+              void forget();
+            },
+            other: () => {
+              void askApp().then((name) => {
+                panelSeen = "";
+                draw();
+                return name === undefined
+                  ? undefined
+                  : exclude(name, true, name);
+              });
+            },
+            showAll: () => changeScreen({ isLong: true }),
+            state: screen,
+            status: h(
+              "ul",
+              { class: "controls" },
+              controlOf(under, work, { ...given, isUnderItsName: true }),
+              work.problem !== undefined &&
+                h("li", { class: "bad", role: "alert" }, work.problem)
+            ),
+            toggle: (app) => {
+              void exclude(
+                app.excludedAs ?? app.name,
+                app.excludedAs === null,
+                app.app
+              );
+            },
+          })
+        : detailOf({ ...given, close, node, openScreen, work })
     ).filter((x) => x !== false && x !== null)
   );
   panel.scrollTop = scroll;
@@ -271,6 +332,7 @@ function leave() {
   }
   selected = undefined;
   importing = undefined;
+  screen = undefined;
 }
 
 /** @param {string} id */
@@ -308,8 +370,20 @@ function pick(id) {
 function showActivity(layer) {
   activity.el.hidden = layer === undefined;
   if (layer !== undefined) {
+    settingsView.el.hidden = true;
     leave();
     activity.show(layer);
+  }
+  draw();
+}
+
+/** @param {boolean} isOpen */
+function showSettings(isOpen) {
+  settingsView.el.hidden = !isOpen;
+  if (isOpen) {
+    activity.el.hidden = true;
+    leave();
+    settingsView.show();
   }
   draw();
 }
@@ -409,6 +483,110 @@ async function press(id, does = nodeOf(id)?.action?.does, isConfirmed = false) {
   endWork(id, said);
   draw();
   void read();
+}
+
+/** @param {Partial<import("./overview-screen.js").ScreenState>} change */
+function changeScreen(change) {
+  if (screen) {
+    screen = { ...screen, ...change };
+    draw();
+  }
+}
+
+function openScreen() {
+  screen = { forgetting: "idle", isAway: false, readAt: pageNow() };
+  draw();
+  panel.scrollTop = 0;
+  /** @type {HTMLElement | null} */ (panel.querySelector(".close"))?.focus({
+    preventScroll: true,
+  });
+  void readScreen();
+}
+
+let screenTurn = 0;
+async function readScreen() {
+  screenTurn += 1;
+  const mine = screenTurn;
+  /** @type {import("./overview-screen.js").ScreenToday | undefined} */
+  let today;
+  try {
+    const answer = await call("/overview/screen");
+    if (answer.ok) {
+      today = /** @type {import("./overview-screen.js").ScreenToday} */ (
+        await answer.json()
+      );
+    }
+  } catch {
+    // Said below.
+  }
+  // What he is about to forget stays as he sees it until Life has said how it went.
+  if (mine !== screenTurn || screen?.forgetting === "running") {
+    return;
+  }
+  // A read that changed nothing draws nothing: only a new window moves the strip.
+  const isSame =
+    screen?.today !== undefined &&
+    JSON.stringify(today) === JSON.stringify(screen.today);
+  changeScreen({
+    isAway: today === undefined,
+    ...(today && !isSame && { readAt: pageNow(), today }),
+  });
+}
+
+/** A time, or the same one again to put the marks back. @param {import("./overview-screen.js").Span} span */
+function chooseSpan(span) {
+  if (!screen?.today) {
+    return;
+  }
+  const isSame = screen.span === span && screen.forgetting !== "done";
+  changeScreen({
+    forgetting: "idle",
+    isLong: false,
+    span: isSame ? undefined : span,
+    start: isSame ? undefined : startOf(screen.today, span, pageNow()),
+  });
+}
+
+async function forget() {
+  const start = screen?.start;
+  if (start === undefined || screen?.forgetting === "running") {
+    return;
+  }
+  changeScreen({ forgetting: "running" });
+  let isForgotten = false;
+  try {
+    // The command counts back from when it starts, a moment after his press.
+    const minutes = (pageNow() - start + 3000) / 60_000;
+    ({ isForgotten } = /** @type {{ isForgotten: boolean }} */ (
+      await post("/overview/screen/forget", {
+        minutes: Math.min(1440, Math.max(1, minutes)),
+      })
+    ));
+  } catch {
+    // Nothing said whether they are gone.
+  }
+  changeScreen({ forgetting: isForgotten ? "done" : "unsure" });
+  await readScreen();
+}
+
+/** Excludes an app by its name, or reads again the one `name` left out. @param {string} name @param {boolean} isExcluded @param {string} saving */
+async function exclude(name, isExcluded, saving) {
+  changeScreen({ problem: undefined, saving });
+  /** @type {{ why?: string }} */
+  let said;
+  try {
+    said = /** @type {{ why?: string }} */ (
+      await post("/overview/press", {
+        choice: isExcluded ? "excluded" : "read",
+        control: `screen-app:${name}`,
+        kind: "choose",
+      })
+    );
+  } catch {
+    said = { why: FAILED };
+  }
+  await readScreen();
+  changeScreen({ problem: said.why, saving: undefined });
 }
 
 /** @param {string} id @returns {ImportStage} */
@@ -559,6 +737,9 @@ function follow() {
     if (reading === 0) {
       void read();
     }
+    if (screen) {
+      void readScreen();
+    }
     if (activity.el.hidden === false) {
       void activity.refresh();
     }
@@ -571,9 +752,15 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || document.querySelector("dialog[open]")) {
     return;
   }
-  if (activity.el.hidden === false) {
+  if (settingsView.el.hidden === false) {
+    showSettings(false);
+    openSettings.focus();
+  } else if (activity.el.hidden === false) {
     showActivity(undefined);
     openActivity.focus();
+  } else if (screen) {
+    screen = undefined;
+    draw();
   } else if (selected !== undefined) {
     close();
   }

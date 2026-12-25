@@ -24,13 +24,21 @@ import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccessBootstrap } from "../platform/mac-access";
 import { wantsCallSound } from "../processes/call-sound";
 import {
+  isEmbedderModelDisabled,
+  readEmbedderModelStatus,
+} from "../processes/embedder-model";
+import {
   GATEWAY_COMMAND,
   NIGHTLY_COMMAND,
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,
   supervisedOf,
 } from "../processes/supervised";
-import { canRunVoiceServerOf, voicePathsHere } from "../processes/voice";
+import {
+  canRunVoiceServerOf,
+  embedderBinaryPath,
+  voicePathsHere,
+} from "../processes/voice";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { isSetUp } from "../setup/init";
 import { transcriptionStepStatus } from "../setup/mac-steps";
@@ -63,6 +71,24 @@ export const readSupervisedVoice = () => {
     };
   } catch {
     return { canRunVoiceServer: false };
+  }
+};
+
+/** Whether this host can supervise the local embedder now: enabled, verified model on disk, and `llama-server` binary present. */
+export const readSupervisedEmbedder = (): boolean => {
+  try {
+    const semanticModel = settings().search?.semanticModel;
+    return (
+      hostPlatform.runsEmbedder &&
+      !isEmbedderModelDisabled(undefined, undefined, semanticModel) &&
+      readEmbedderModelStatus(undefined, undefined, semanticModel).state ===
+        "ready" &&
+      existsSync(
+        embedderBinaryPath(voicePathsHere().helpers, hostPlatform.windows)
+      )
+    );
+  } catch {
+    return false;
   }
 };
 
@@ -124,6 +150,7 @@ export function appAnswer() {
       : supervisedOf({
           agentService,
           callSound: wantsCallSound(),
+          canRunEmbedder: readSupervisedEmbedder(),
           hasHomeserver: existsSync(HOMESERVER_YAML),
           ...readSupervisedVoice(),
           windows: hostPlatform.windows,

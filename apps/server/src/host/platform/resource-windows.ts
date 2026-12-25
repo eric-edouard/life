@@ -35,7 +35,7 @@ export interface ProcessKernel {
 }
 
 /** The programs Life runs as its own: the only ones whose command line says which group they are. */
-const NAMED = /^(?:life|bun|python|pythonw|node|bridge)\.exe$/iu;
+const NAMED = /^(?:life|bun|python|pythonw|node|bridge|llama-server)\.exe$/iu;
 
 /**
  * Life's processes: the supervisor (this process's parent, when it runs the same program; else this process) and all
