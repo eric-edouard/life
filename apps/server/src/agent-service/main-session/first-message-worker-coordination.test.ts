@@ -156,7 +156,8 @@ describe("first-message & owner_day / unsolicited worker coordination", () => {
 
       const updates = workerUpdatesSince(db, "2026-12-25T00:00:00.000Z");
       expect(updates).toHaveLength(1);
-      expect(updates[0]?.id).toBe(workerReplyId);
+      expect(workerReplyId).not.toBeNull();
+      expect(updates[0]?.id).toBe(workerReplyId ?? undefined);
       expect(updates[0]?.said).toContain("Morning brief");
     } finally {
       db.close();
@@ -168,7 +169,7 @@ describe("first-message & owner_day / unsolicited worker coordination", () => {
     const db = openTempStore();
     const notifySpy = spyOn(pushMod, "notifyPhone").mockResolvedValue(true);
     const momentSpy = spyOn(ownerStateMod, "ownerMomentNow").mockResolvedValue({
-      badUntil: "2026-12-25T10:00:00.000Z",
+      badUntil: Date.parse("2026-12-25T10:00:00.000Z"),
       line: "in a meeting until 10:00",
     });
     try {
