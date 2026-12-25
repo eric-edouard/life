@@ -664,6 +664,10 @@ export async function voiceRun(
     };
   }
   const env = passedWith(launch.env);
+  if (child === "server") {
+    // Windows supervises `voice run server` directly without `voiceStart()`, so ensure the archive and audio folders exist.
+    mkdirSync(join(inputs.at.support, "audio"), { recursive: true });
+  }
   if (child === "identity") {
     if (!hostPlatformFor(inputs.windows).speech) {
       await installSpeechOnMac({
