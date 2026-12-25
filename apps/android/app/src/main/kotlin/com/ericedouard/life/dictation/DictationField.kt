@@ -162,10 +162,15 @@ fun DictationStatusBar(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val state by dictation.state.collectAsState()
     val brand = Brand.current
     var startedAt by remember(state.phase == Dictation.Phase.Listening) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var elapsedSec by remember(state.phase == Dictation.Phase.Listening) { mutableLongStateOf(0L) }
+
+    LaunchedEffect(state.problem) {
+        if (state.problem != null) haptics.performHapticFeedback(HapticFeedbackType.Reject)
+    }
 
     LaunchedEffect(state.phase) {
         if (state.phase != Dictation.Phase.Listening) return@LaunchedEffect

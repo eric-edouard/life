@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -172,6 +173,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
 
     val design = LocalDesign.current
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val list = rememberLazyListState()
     var scroll by rememberSaveable(stateSaver = SCROLL_SAVER) { mutableStateOf(ThreadScrollState()) }
     val gutter = design[DesignBasic.Gutter].dp
@@ -199,8 +201,16 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     // The keyboard, a new row, another text size: all of them draw this again.
     SideEffect(keepBottom)
 
-    val hand = remember(list) {
+    val hand = remember(list, focus, keyboard) {
         object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    focus.clearFocus()
+                    keyboard?.hide()
+                }
+                return Offset.Zero
+            }
+
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 scroll = scroll.seen(list.isAtBottom).let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
                 return Offset.Zero
@@ -346,6 +356,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 val below = lines.getOrNull(index + 1)
                 Column(
                     Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth()
+                        .animateItem()
                         // His words just sent reach the top of the screen: their turn is never shorter than it.
                         .then(if (line.key == pinned) Modifier.atLeast { room.intValue - bars } else Modifier),
                 ) {
