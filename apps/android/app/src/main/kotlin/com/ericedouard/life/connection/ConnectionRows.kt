@@ -16,7 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.maclink.MacLink
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairLines
 import com.ericedouard.life.pairing.PairingStore
@@ -134,7 +134,7 @@ suspend fun checkConnection(
     half: Half,
     api: () -> LifeAPI?,
     voicePairing: () -> Pairing?,
-    macLink: AppMacLink,
+    macLink: MacLink,
     isOnline: () -> Boolean,
 ): ConnectionCheck? = when (half) {
     Half.Life -> api()?.let { ConnectionCheck.ofLife(it, isOnline, System::currentTimeMillis) }

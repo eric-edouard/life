@@ -126,7 +126,7 @@ internal class HeyLifeAudioController(
         ).also { wakeDetectorOrNull = it }
     }
 
-    fun onPendantLinkChanged(isUp: Boolean) {
+    suspend fun onPendantLinkChanged(isUp: Boolean) {
         if (wakeDetectorOrNull != null || isUp) {
             wakeDetector.setConnected(isUp)
         }
@@ -241,7 +241,7 @@ internal class HeyLifeAudioController(
         )
     }
 
-    private fun isRangeQuiet(startMs: Long, endMs: Long, pairingId: String?): Boolean {
+    private suspend fun isRangeQuiet(startMs: Long, endMs: Long, pairingId: String?): Boolean {
         val outboxEntries = runCatching { quietOutbox().all() }.getOrDefault(emptyList()).map {
             QuietInterval(it.pairingId, it.startMs, it.endMs)
         }
