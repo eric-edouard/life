@@ -83,6 +83,7 @@ export const shownKindOf = (list: string, kind: string) => `${list}: ${kind}`;
 export const drawnAs: Record<string, RegExp> = {
   "answer block: contact": /\bContactBlock\(/,
   "answer block: items": /\bCardList\(/,
+  "answer block: links": /\bLinkCard\(/,
   "answer block: place": /\bPlaceBlock\(/,
   "answer block: question": /\bQuestionBlock\(/,
   "answer block: settings": /\bSettingsAnswerBlock\(/,

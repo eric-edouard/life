@@ -72,6 +72,8 @@ object LinkHost {
         Kind(listOf("testflight.apple.com", "apps.apple.com"), "App Store", 0xFF0D84FF, 0xFFFFFFFF, "A"),
         Kind(listOf("ride.bolt.eu", "bolt.eu"), "Bolt", 0xFF34D186, 0xFFFFFFFF, "B"),
         Kind(listOf("grab.com"), "Grab", 0xFF00B14F, 0xFFFFFFFF, "G"),
+        Kind(listOf("github.com"), "GitHub", 0xFF24292F, 0xFFFFFFFF, "GH"),
+        Kind(listOf("t3.codes"), "T3 Code", 0xFF111214, 0xFFFFF8EA, "T3"),
     )
 
     fun matches(rawUrl: String, entry: String): Boolean {

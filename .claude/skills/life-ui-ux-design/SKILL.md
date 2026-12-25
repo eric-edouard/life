@@ -53,7 +53,7 @@ Use Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillStyle`) and
 - **A matter (25 Dec):** its page sits one level above a request: its name, one large sentence for where it stands, a drawing only when seeing beats reading, **Needs you** (its open requests, the first one open), **Also open** (pieces, the day large on the left, never tappable), one History row. No status, badge, project or agent progress; every act is in •••. Every request of a matter ends with one quiet row to it.
 - **Cards:** question or verb-first title, what/why/consequence, one full-width primary action, equal secondary pills, ≤3-word sentence-case button labels, never agent, model or system names. A quoted message has a quiet left bar and a muted source row beneath (channel mark, who, channel, day, open mark). Rhythm: 8 pt within a control group, 12 pt from draft to right-aligned chips, 24 pt between sections.
 - **Copy:** direct, zero-fluff; never an em dash (`—`) or en dash (`–`) on screen; break lines on purpose in centered titles/captions; Life on Mac has a window and a Dock icon, and an L in the menu bar. Show 2–3 useful follow-ups only under latest answer; no rotating empty-field suggestions.
-- Semantic blocks only: `contact`, `items`, `pictures`, `place`, `question`, `settings`, `visual`.
+- Semantic blocks only: `contact`, `items`, `links`, `pictures`, `place`, `question`, `settings`, `visual`.
 
 ## Before you call it done
 

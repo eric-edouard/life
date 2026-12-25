@@ -9,7 +9,7 @@ import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
-const CATALOG = 6;
+const CATALOG = 7;
 
 /** A phone number's allowed characters; dialable when it holds 7 to 15 digits. */
 const PHONE_NUMBER = /^\+?[\d\s().-]+$/;
@@ -121,6 +121,41 @@ const contactShapeOf = (body: unknown): unknown => {
   return body;
 };
 
+const isWebUrl = (raw: string): boolean => {
+  try {
+    const parsed = new URL(raw);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      parsed.hostname.length > 0
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** One web link card: safe http(s) URL, optional title, standout keyFact, and short line. */
+const LinkItem = z
+  .object({
+    keyFact: z.string().trim().min(1).max(80).optional(),
+    line: z.string().trim().min(1).max(200).optional(),
+    title: z.string().trim().min(1).max(120).optional(),
+    url: z.string().trim().min(1).max(2000).refine(isWebUrl, {
+      message: "a link `url` must be an http or https URL",
+    }),
+  })
+  .strict();
+
+/** Single link object `{url, ...}` normalizes to `{links: [...]}` so one or several share one shape. */
+const linksShapeOf = (body: unknown): unknown => {
+  if (!isRecord(body) || body.links !== undefined) {
+    return body;
+  }
+  if (body.url !== undefined) {
+    return { links: [body] };
+  }
+  return body;
+};
+
 /**
  * The two spellings of a question that say exactly one thing, read into the shape the phone draws before the checks: a
  * plain question with its `name`, `question` or `several` beside `answers` is one of `questions`, and a bare string among
@@ -188,6 +223,25 @@ export const BLOCKS = {
     guide:
       "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_pending_owner_requests` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref), a matter, or `life:voices` (folds all waiting voices into one tappable row that opens the voice naming flow directly; never list voice refs one by one); an ask his Later holds, a closed card, a unit or a message is never drawn. Or the reminders he asks for, each `life:` and its id, a second block past 8. Each row shows its title, question and date: never list them again in words",
     since: 1,
+  },
+  /** One or several web links drawn as tappable LinkCards (threads, reports, PRs, bookings, pages). */
+  links: {
+    body: z.preprocess(
+      linksShapeOf,
+      z
+        .object({
+          links: z.array(LinkItem).min(1).max(8),
+        })
+        .strict()
+    ),
+    example: {
+      line: "Review summary and deployment notes",
+      title: "Release check",
+      url: "https://github.com/example/repo/pull/42",
+    },
+    guide:
+      "one or several web links to surface as tappable cards (agent threads, published reports, PRs, bookings, pages) instead of bare URLs: `{url, title?, keyFact?, line?}` or `{links: [...]}` (1 to 8), `url` an `http`/`https` URL; optional `title`, `keyFact` (one standout fact like a time or price), `line` (one short line)",
+    since: 7,
   },
   /** Photos Life holds, as file refs. */
   pictures: {
