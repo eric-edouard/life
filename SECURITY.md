@@ -526,9 +526,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
   disk exception, app, server or host failure, along with the closed platform (`ios`, `android`, `macos` or `windows`),
-  numeric phone build when present, and numeric HTTP status (`100`–`599`) for server/app errors. Known host errors distinguish setup,
+  numeric phone build when present, numeric HTTP status (`100`–`599`) for server/app errors, closed voice server stage
+  (`voiceStage`, e.g. `transcribe_job`, `identity`, `http_route`) and bucketed repeat count (`repeatBucket`: `1`, `2-5`,
+  `6-20`, `21+`, emitted only when crossing a boundary). Known host errors distinguish setup,
   account checks, voice service, voice feed, spoken requests, pendant presses, archive, memory, bridges, chat sync,
-  translations, watcher, Windows host, web address, computer screen and person pictures. Post-setup UI failure states
+  translations, watcher, Windows host, web address, computer screen, person pictures, backup, backfill, Mac link,
+  gateway, search worker, voice naming, voice speech, import, restore, delete, to-dos, calendar, matters, unlock, admin,
+  sign-in, draft sends, email and agent cycles. Post-setup UI failure states
   and repeated "Try again" taps also report under Share error reports (`ui_failure`: closed surface enum, `shown` or
   `retry`, attempt count `1`–`20`, optional previous surface enum, platform, and numeric phone build; from phones via
   `POST /reporting/phone`, from Mac via `life settings report-failure`, and from Windows overview via loopback `POST /ui-failure`

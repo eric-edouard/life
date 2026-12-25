@@ -41,6 +41,26 @@ describe("developer reporting", (): void => {
       ["person-pictures.contacts", "person_pictures_failed"],
       ["host-update.report", "host_update_failed"],
       ["setup-reporting", "host_setup_failed"],
+      ["backup", "backup_failed"],
+      ["backup.start", "backup_failed"],
+      ["backfill.week_skipped", "backfill_failed"],
+      ["mac-link.watch", "mac_link_failed"],
+      ["gateway.promote", "gateway_failed"],
+      ["search.worker", "search_worker_failed"],
+      ["voice-naming.calendar", "voice_naming_failed"],
+      ["voice.speech", "voice_speech_failed"],
+      ["import.progress", "import_failed"],
+      ["move.restore.voice-start", "restore_failed"],
+      ["delete.index", "delete_failed"],
+      ["todo.matter-steps", "todo_failed"],
+      ["appointmentsCalendar.read", "calendar_failed"],
+      ["matter.sweep", "matter_failed"],
+      ["unlock.start", "unlock_failed"],
+      ["admin.run", "admin_failed"],
+      ["sign-in-browser.left", "sign_in_failed"],
+      ["draft.send-files", "draft_send_failed"],
+      ["email.sent", "email_failed"],
+      ["rule-matches", "agent_cycle_failed"],
       ["watch.hear private", "run_error"],
       [{ private: true }, "run_error"],
     ] as const) {
@@ -281,16 +301,20 @@ describe("developer reporting", (): void => {
     expect(
       captureOf(usage, legacyStep, start)?.properties.platform
     ).toBeUndefined();
-    // Diagnostic context preserves phone platform, build and httpStatus without leaking raw strings.
+    // Diagnostic context preserves phone platform, build, httpStatus, voiceStage and repeatBucket without leaking raw strings.
     const withContext = captureOf(errors, "server_error", start, {
       platform: "android",
       phoneBuild: "10000001",
       httpStatus: 503,
+      voiceStage: "identity",
+      repeatBucket: "6-20",
     });
     expect(withContext?.properties).toMatchObject({
       platform: "android",
       phoneBuild: "10000001",
       httpStatus: 503,
+      voiceStage: "identity",
+      repeatBucket: "6-20",
     });
     // Hostile payloads are rejected.
     for (const bad of [

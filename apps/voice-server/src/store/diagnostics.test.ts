@@ -613,6 +613,7 @@ describe("developer reporting", (): void => {
           {
             httpStatus: 503,
             platform: process.platform === "win32" ? "windows" : "macos",
+            voiceStage: "http_route",
           },
         ],
         [
@@ -623,6 +624,60 @@ describe("developer reporting", (): void => {
             httpStatus: 502,
             phoneBuild: "10000001",
             platform: "android",
+          },
+        ],
+      ]);
+      send.mockClear();
+      // Repeating within the same bucket does not re-emit; crossing into 2-5 emits once.
+      const bgErr = {
+        ...serverErr,
+        id: crypto.randomUUID(),
+        error: {
+          count: 1,
+          httpStatus: 500,
+          message: "secret identity error",
+          method: "background",
+          route: "voice-identity embed",
+          type: "Error",
+        },
+      };
+      expect((await post("/diagnostics", bgErr)).ok).toBe(true);
+      expect(
+        (
+          await post("/diagnostics", {
+            ...bgErr,
+            error: { ...bgErr.error, count: 2 },
+          })
+        ).ok
+      ).toBe(true);
+      expect(
+        (
+          await post("/diagnostics", {
+            ...bgErr,
+            error: { ...bgErr.error, count: 3 },
+          })
+        ).ok
+      ).toBe(true);
+      expect(send.mock.calls).toStrictEqual([
+        [
+          Bun.env.LIFE_STATE_DIR,
+          "server_error",
+          Date.parse(bgErr.begin),
+          {
+            httpStatus: 500,
+            platform: process.platform === "win32" ? "windows" : "macos",
+            voiceStage: "identity",
+          },
+        ],
+        [
+          Bun.env.LIFE_STATE_DIR,
+          "server_error",
+          Date.parse(bgErr.begin),
+          {
+            httpStatus: 500,
+            platform: process.platform === "win32" ? "windows" : "macos",
+            repeatBucket: "2-5",
+            voiceStage: "identity",
           },
         ],
       ]);
