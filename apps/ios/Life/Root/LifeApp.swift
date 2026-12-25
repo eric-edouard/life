@@ -475,6 +475,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 verifiedWords: {
                     await words.verifiedWords(ask: $0, through: $1, within: $2, onSkip: $3, verify: $4)
                 },
+                speculativeVerifiedWords: {
+                    await words.speculativeVerifiedWords(ask: $0, through: $1, within: $2, onSkip: $3, verify: $4)
+                },
                 verdict: { await Self.voiceCheck(sync, $0, from: $1, to: $2, isContinuation: $3) },
                 heardLevel: { thread.heardLevel($0, at: $1) },
                 heardWords: {
