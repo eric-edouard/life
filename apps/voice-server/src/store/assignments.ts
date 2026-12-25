@@ -387,7 +387,7 @@ export function readNamedVoiceSamples(db: Db, pointsPerPersonModel: number) {
         basis: assignments.source,
         id: voiceSamples.id,
         ordinal:
-          sql<number>`row_number() over (${partition} order by coalesce(${turns.startAt}, ${voiceSamples.createdAt}), ${voiceSamples.id})`.as(
+          sql<number>`row_number() over (${partition} order by ${turns.startAt}, ${voiceSamples.id})`.as(
             "ordinal"
           ),
         personId: assignments.personId,
@@ -395,7 +395,7 @@ export function readNamedVoiceSamples(db: Db, pointsPerPersonModel: number) {
       })
       .from(voiceSamples)
       .innerJoin(assignments, coveredByRow)
-      .leftJoin(
+      .innerJoin(
         turns,
         and(
           eq(turns.jobId, voiceSamples.jobId),

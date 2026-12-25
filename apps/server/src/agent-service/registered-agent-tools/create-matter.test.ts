@@ -8,11 +8,9 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { ASK_TOLD } from "../../events/events";
 import { ask } from "../../host/acts/asks";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
-import {
-  projectMatterLog,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
 import { turnsIn } from "../main-session/main-session-turn-state";
@@ -116,7 +114,7 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
   ).toMatchObject({ state: "opened" });
 
   // Stored in the matter log with owner's verbatim goal, no truth/projects/ written, no new agent registered.
-  const stored = projectMatterLog().matters.find((m) => m.id === id);
+  const stored = readMatterById(id);
   expect(stored?.goal).toBe(words);
   expect(stored?.origin).toBe("ask");
   expect(stored?.title).toBe("Notary near station");
@@ -189,7 +187,7 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
     id,
     state: "already_open",
   });
-  const stored = projectMatterLog().matters.find((m) => m.id === id);
+  const stored = readMatterById(id);
   expect(stored?.goal).toBe(words);
   expect(stored?.origin).toBe("agent");
   expect(readdirSync(projectsDir).toSorted()).toEqual(projectsBefore);

@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { MatterEvent, matterKeyOf } from "../../records/matter-event";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
-  projectMatterLog,
+  eventsOfSeed,
+  matterNowFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
@@ -17,6 +18,8 @@ import {
   isEventDeleted,
   isOpenMatter,
   projectMatterEvents,
+  readMatterLog,
+  recordInstantsNow,
   uncarriedOpenMattersOf,
 } from "./matter-events";
 import { appendMatterEvent, appendMatterEvents } from "./matter-writer";
@@ -512,7 +515,11 @@ test("his controls on a seeded matter are his events; reopening a missing matter
   seedMatterEvents([seedDeposit], file);
   const opts = { file };
   const logged = () =>
-    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0];
+    projectMatterEvents(
+      readMatterLog(opts.file),
+      recordInstantsNow(),
+      NO_DELETIONS
+    ).matters[0];
 
   recordMatterControl(
     ID,
@@ -520,6 +527,17 @@ test("his controls on a seeded matter are his events; reopening a missing matter
     { file, now: new Date("2026-12-02T09:00:00Z") }
   );
   expect(logged()).toMatchObject({ control: "owner", lifecycle: "open" });
+  // Parity check: matterNowFixture matches projectMatterEvents(eventsOfSeed(seed)).
+  const fixture = matterNowFixture(seedDeposit);
+  const folded = projectMatterEvents(
+    eventsOfSeed(seedDeposit),
+    recordInstantsNow(),
+    NO_DELETIONS
+  ).matters[0];
+  expect({
+    ...fixture,
+    steps: fixture.steps.map(({ id: _, ...s }) => s),
+  }).toEqual({ ...folded, steps: folded?.steps.map(({ id: _, ...s }) => s) });
   recordMatterControl(
     ID,
     { kind: "handled" },

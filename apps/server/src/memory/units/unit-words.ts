@@ -270,7 +270,8 @@ const HEARD: Record<string, string> = {
   phone: "(over the phone) ",
 };
 /** Whether a voice talks with him, as the voice server heard it (true for one it never classified). */
-export const isTalkingWithOwner = (v?: VoiceKind) => !v || v.withOwner;
+export const isTalkingWithOwner = (v?: VoiceKind) =>
+  !v || v.withOwner !== false;
 const heardAs = (v: VoiceKind | undefined) =>
   v
     ? (HEARD[v.kind] ??

@@ -35,7 +35,6 @@ import { action } from "../../test-data/record-fixtures";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
   matterNowFixture,
-  projectMatterLog,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import * as backend from "../../todo-list/backend";
@@ -143,10 +142,7 @@ const asksOf = (page: Awaited<ReturnType<typeof readLifeConversation>>) =>
 test("undo-reopens-matter-log: his Undo of Mark step done opens the matter in the matter log too, as his word", async () => {
   ledger({ completed: true });
   await tap();
-  const logged = () =>
-    projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG).matters.find(
-      (m) => m.id === M
-    );
+  const logged = () => readMatterById(M, NO_DELETIONS, MATTER_LOG);
   expect(logged()).toMatchObject({
     closed: { ending: "done", proof: "owner" },
     lifecycle: "closed",
@@ -173,11 +169,9 @@ test("move-ended-right-after-close: a failure before the close leaves the matter
   } finally {
     write.mockRestore();
   }
-  expect(
-    projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG).matters.find(
-      (m) => m.id === M
-    )
-  ).toMatchObject({ lifecycle: "open" });
+  expect(readMatterById(M, NO_DELETIONS, MATTER_LOG)).toMatchObject({
+    lifecycle: "open",
+  });
   expect(readCorrections()).toEqual([]);
 });
 
@@ -186,8 +180,8 @@ test("move-ended-right-after-close: a failure before the close leaves the matter
 test("step-ending-written-same-minute: his tick ends the item's step in the log at once; after his close, nothing; his Undo stays offered", async () => {
   ledger({ completed: true });
   todo.endStepsOfTodoLines(readLedger().slice(-1));
-  const logged = projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG).matters;
-  expect(logged.find((m) => m.id === M)).toMatchObject({
+  const logged = readMatterById(M, NO_DELETIONS, MATTER_LOG);
+  expect(logged).toMatchObject({
     lifecycle: "open",
     steps: expect.arrayContaining([
       expect.objectContaining({ endedBy: "code", ending: "done" }),
@@ -518,9 +512,9 @@ test("step-ending-written-same-minute: his outdated on an open matter's observat
     matterId: M,
   });
   expect(
-    projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG)
-      .matters.find((m) => m.id === M)
-      ?.steps.find((s) => s.refs[0]?.ref === OBS)
+    readMatterById(M, NO_DELETIONS, MATTER_LOG)?.steps.find(
+      (s) => s.refs[0]?.ref === OBS
+    )
   ).toMatchObject({ endedBy: "owner", ending: "dropped" });
 });
 

@@ -4,12 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { MatterFollowedFor } from "../../records/matter-event";
-import {
-  projectMatterLog,
-  seedMatterEvents,
-} from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { closeJunkedMatters } from "./close-junked-matters";
+import {
+  projectMatterEvents,
+  readMatterLog,
+  recordInstantsNow,
+} from "./matter-events";
 import { readMatterById } from "./matter-index-reads";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
@@ -156,7 +158,11 @@ describe("protected matters", () => {
     const closed = (reason: MatterFollowedFor | undefined) => {
       const { file } = logWith(reason);
       return closeJunkedMatters(
-        projectMatterLog(NO_DELETIONS, undefined, file).matters,
+        projectMatterEvents(
+          readMatterLog(file),
+          recordInstantsNow(),
+          NO_DELETIONS
+        ).matters,
         (ids) => new Set(ids),
         { at: LATER, d: NO_DELETIONS, file }
       );

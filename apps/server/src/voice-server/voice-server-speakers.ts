@@ -29,7 +29,7 @@ export const ConversationAnswer = z.object({
                 jobId: z.string(),
                 kind: z.enum(["live", "phone", "media", "announcement"]),
                 speakerLabel: z.string(),
-                withOwner: z.boolean(),
+                withOwner: z.boolean().nullable(),
               })
             )
             .optional(),
@@ -40,7 +40,7 @@ export const ConversationAnswer = z.object({
 });
 export interface VoiceKind {
   kind: string;
-  withOwner: boolean;
+  withOwner: boolean | null;
 }
 
 /**

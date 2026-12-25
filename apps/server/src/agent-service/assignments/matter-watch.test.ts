@@ -2,9 +2,9 @@ import { expect, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { clock, DAY } from "../../core/clock";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-import { projectMatterLog } from "../../test-data/test-matters";
 import { on, setup } from "../test-support/test-agent-service";
 import {
   clearWatchOf,
@@ -15,8 +15,7 @@ import {
 
 // #2662: a matter watch clears when its worker's wait has no message or payment trigger, and when its assignment ends.
 
-const watchOf = (id: string) =>
-  projectMatterLog().matters.find((m) => m.id === id)?.watch;
+const watchOf = (id: string) => readMatterById(id)?.watch;
 const linesOf = (id: string) =>
   readFileSync(MATTER_LOG, "utf8")
     .split("\n")

@@ -14,13 +14,16 @@ import { writeJson } from "../core/files";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { renderMatterDocument } from "../memory/matters/matter-document";
+import {
+  readMatterById,
+  readUnmergedMatters,
+} from "../memory/matters/matter-index-reads";
 import { isMatterAuthorizedForUnattendedWork } from "../memory/matters/matter-subject";
 import { appendMatterEvent } from "../memory/matters/matter-writer";
 import { answerSubmittedRequest } from "../memory/needs-owner/answer-submitted-request";
 import { recordDelivered } from "../memory/owner-requests/record-delivered";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 import { CORRECTIONS, MATTER_LOG } from "../memory/store/memory-paths";
-import { projectMatterLog } from "../test-data/test-matters";
 import { tick } from "./agent-service-cycle";
 import {
   clearEndedAssignmentWork,
@@ -437,7 +440,7 @@ describe("matter and agent replacement acceptance", () => {
     const id = "matter_00000000ac01";
     seedMatterWithBodyAndNote(log, id);
 
-    const [full] = projectMatterLog(undefined, undefined, log).matters;
+    const [full] = readUnmergedMatters(undefined, log);
     if (full === undefined) {
       throw new Error("expected projected matter");
     }
@@ -451,9 +454,8 @@ describe("matter and agent replacement acceptance", () => {
       ...NO_DELETIONS,
       refs: new Set(["msg:whatsapp|deleted-fact"]),
     };
-    const afterDelete = projectMatterLog(deletions, undefined, log);
-    const matter = afterDelete.matters.find((x) => x.id === id);
-    if (matter === undefined) {
+    const matter = readMatterById(id, deletions, log);
+    if (!matter) {
       throw new Error("expected matter after deletion");
     }
     expect(matter.body).toBeUndefined();

@@ -8,10 +8,10 @@ import { setSettings } from "../../core/settings";
 import * as lifeThread from "../../host/life-thread/life-thread";
 import { readCorrections } from "../../memory/corrections/corrections";
 import * as findRefs from "../../memory/lookups/find-refs";
+import { readUnmergedMatters } from "../../memory/matters/matter-index-reads";
 import * as matters from "../../memory/matters/matters";
 import * as openByIdModule from "../../memory/reads/open-by-id";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-import { projectMatterLog } from "../../test-data/test-matters";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
@@ -265,7 +265,7 @@ describe("owner evidence", () => {
       ).toContain("already_open");
       t.fake.hear(r, { kind: "words", text: "Tracking." });
     });
-    expect(projectMatterLog().matters).toContainEqual(
+    expect(readUnmergedMatters()).toContainEqual(
       expect.objectContaining({ title: name, goal })
     );
     expect(await Bun.file(MATTER_LOG).text()).toContain('"said":"Yes"');
@@ -278,7 +278,7 @@ describe("owner evidence", () => {
       ).toContain("opened");
       t.fake.hear(r, { kind: "words", text: "Okay." });
     });
-    expect(projectMatterLog().matters).toContainEqual(
+    expect(readUnmergedMatters()).toContainEqual(
       expect.objectContaining({
         title: "Arrange delivery",
         goal: "Arrange delivery",

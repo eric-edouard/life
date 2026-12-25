@@ -10,7 +10,6 @@ import type { MatterSeed } from "../../test-data/test-matters";
 import {
   gateMatterFixture,
   matterNowFixture,
-  projectMatterLog,
 } from "../../test-data/test-matters";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { readCorrections } from "../corrections/corrections";
@@ -19,6 +18,7 @@ import { readPeople } from "../people/read-people";
 import { threadPlanOf } from "../reads/matter-thread";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
+import { readMatterById } from "./matter-index-reads";
 import type { MatterRecords, MatterStepNow } from "./matter-steps";
 import {
   isOpenAndNotDormant,
@@ -547,7 +547,7 @@ test("owner-pin-lines-ignored: retired direction and importance corrections pars
     projects: [],
     title: "Watch repair",
   });
-  const now = projectMatterLog().matters.find((m) => m.id === id);
+  const now = readMatterById(id);
   expect(now?.goal).toBe("Life's goal");
   const book = liveMatterBook(
     { ...baseRecords(), observations: [obs] },

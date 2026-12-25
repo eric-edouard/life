@@ -8490,14 +8490,6 @@
       "count": 2
     }
   },
-  "apps/server/src/test-data/test-matters.ts": {
-    "typescript/prefer-nullish-coalescing": {
-      "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 13
-    }
-  },
   "apps/server/src/todo-list/answers.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 6
@@ -8956,15 +8948,6 @@
     },
     "typescript/no-unnecessary-condition": {
       "count": 1
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 2
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 3
     },
     "typescript/strict-void-return": {
       "count": 1

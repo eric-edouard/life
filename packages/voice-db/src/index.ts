@@ -138,6 +138,81 @@ function compressPlainTranscripts(
   tell({ count, state: "done" });
 }
 
+const SPEAKER_KINDS_KEY = "speakerKinds";
+
+// Earlier intelligence runs stored unnamed speaker kinds under a separate key instead of
+// `result.speakerIdentities`. Convert them once behind a backup so runtime reads only `speakerIdentities`.
+function migrateSpeakerKinds({ $client }: ReturnType<typeof connect>) {
+  const hasKey = `json_type(result, '$.${SPEAKER_KINDS_KEY}') is not null`;
+  const count =
+    $client
+      .query<{ n: number }, []>(
+        `select count(*) as n from intelligence_runs where ${hasKey}`
+      )
+      .get()?.n ?? 0;
+  if (count === 0) {
+    return;
+  }
+  if ($client.filename !== ":memory:") {
+    backUpDb($client.filename, "archive.before-speaker-kinds.");
+  }
+  const read = $client.query<{ result: string; rowid: number }, [number]>(
+    `select rowid, result from intelligence_runs where rowid > ? and ${hasKey} order by rowid limit ${CONVERT_BATCH}`
+  );
+  const update = $client.query(
+    "update intelligence_runs set result = ? where rowid = ?"
+  );
+  $client
+    .transaction(() => {
+      let rows = read.all(0);
+      while (rows.length > 0) {
+        for (const { result, rowid } of rows) {
+          const raw: unknown = JSON.parse(result);
+          if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+            continue;
+          }
+          const parsed: Record<string, unknown> = { ...raw };
+          const rawField = parsed[SPEAKER_KINDS_KEY];
+          const rawKinds: unknown[] = Array.isArray(rawField)
+            ? Array.from<unknown>(rawField)
+            : [];
+          const kinds = rawKinds.flatMap((k) => {
+            if (typeof k !== "object" || k === null) {
+              return [];
+            }
+            const jobId: unknown = Reflect.get(k, "jobId");
+            const kind: unknown = Reflect.get(k, "kind");
+            const speakerLabel: unknown = Reflect.get(k, "speakerLabel");
+            return typeof jobId === "string" &&
+              typeof kind === "string" &&
+              typeof speakerLabel === "string"
+              ? [{ jobId, kind, speakerLabel }]
+              : [];
+          });
+          const existing: unknown[] = Array.isArray(parsed.speakerIdentities)
+            ? Array.from<unknown>(parsed.speakerIdentities)
+            : [];
+          const converted = kinds.map((k) => ({
+            evidenceTurnIds: [],
+            jobId: k.jobId,
+            kind: k.kind,
+            name: null,
+            personId: null,
+            speakerLabel: k.speakerLabel,
+            withOwner: null,
+          }));
+          if (converted.length > 0) {
+            parsed.speakerIdentities = [...converted, ...existing];
+          }
+          Reflect.deleteProperty(parsed, SPEAKER_KINDS_KEY);
+          update.run(JSON.stringify(parsed), rowid);
+        }
+        rows = read.all(rows.at(-1)?.rowid ?? 0);
+      }
+    })
+    .immediate();
+}
+
 // An old transcript that can't be compressed (no room for the snapshot) stops nothing: all wait as they were for the
 // next start, and `tell` hears why.
 export const migrateDb = (
@@ -145,6 +220,7 @@ export const migrateDb = (
   tell: (step: PlainTranscripts) => void = () => undefined
 ) => {
   migrate(db, { migrationsFolder: MIGRATIONS });
+  migrateSpeakerKinds(db);
   try {
     compressPlainTranscripts(db, tell);
   } catch (error: unknown) {

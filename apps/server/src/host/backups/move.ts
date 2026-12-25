@@ -23,8 +23,6 @@ import {
   resolveResticBinary,
   runResticBackupAndTag,
 } from "./backup";
-
-export { resolveResticBinary };
 import type { ActiveHostLease, LeasePlatform, ParkedState } from "./move-lease";
 import {
   clearParkedState,
@@ -38,6 +36,8 @@ import {
   writeParkedState,
 } from "./move-lease";
 import type { Install, restore } from "./restore";
+
+export { resolveResticBinary } from "./backup";
 
 // Cross-platform (macOS + Windows) backup-backed migration ("Move Life"):
 // discoverMoveSources, moveStatus, prepareMove, resumeMove, restoreFromMove.
@@ -258,7 +258,7 @@ export function locateExportRoot(dir: string, kind: "life" | "voice"): string {
             ? parsed?.format === 1 &&
               existsSync(join(current, "data")) &&
               existsSync(join(current, "state"))
-            : parsed?.app === "lifelog" &&
+            : parsed?.format === 1 &&
               existsSync(join(current, "archive.sqlite"));
         if (valid) {
           matches.push({ depth, root: current });

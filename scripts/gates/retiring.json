@@ -142,7 +142,7 @@
     ],
     "due": "2026-12-31",
     "issue": 2881,
-    "max": 1,
+    "max": 0,
     "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
   },
   {
@@ -491,7 +491,7 @@
     ],
     "due": "2026-12-31",
     "issue": 2881,
-    "max": 1,
+    "max": 0,
     "until": "Wave 5 (#2881): preserve the pre-v6 reader until the approved final archive migration maps its stored naming runs"
   },
   {
@@ -523,7 +523,7 @@
     ],
     "due": "2026-12-31",
     "issue": 2881,
-    "max": 1,
+    "max": 0,
     "until": "2026-12-11 owner-pinned compatibility: samples without a recorded turn retain their createdAt ordering fallback until an approved archive upgrade"
   },
   {
@@ -535,7 +535,7 @@
     ],
     "due": "2026-12-31",
     "issue": 2881,
-    "max": 5,
+    "max": 0,
     "until": "2026-12-11 owner-pinned compatibility: stored Ogg vendor and export manifests and historical binary readers keep their persisted vocabulary until an approved compatibility retirement"
   },
   {

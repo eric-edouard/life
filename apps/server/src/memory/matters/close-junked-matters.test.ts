@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { RawRef } from "../../records/matter-event";
-import { projectMatterLog } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { closeJunkedMatters } from "./close-junked-matters";
+import { readUnmergedMatters } from "./matter-index-reads";
 import { appendMatterEvent } from "./matter-writer";
 
 // junked-mail-closes-matter (#2531): a matter raised by a mail Mail later moved to junk closes by code, `why` junked; one
@@ -76,8 +76,7 @@ function logWith(rests: Record<string, RawRef[]>) {
 
 const junk = (ids: string[]) =>
   new Set(ids.filter((id) => id === "mail:redeliver@parcel.test"));
-const matters = (file: string) =>
-  projectMatterLog(NO_DELETIONS, undefined, file).matters;
+const matters = (file: string) => readUnmergedMatters(NO_DELETIONS, file);
 
 it("junked-mail-closes-matter: a matter resting only on mail moved to junk closes, why junked", () => {
   const mixed = "matter_00000000a006";

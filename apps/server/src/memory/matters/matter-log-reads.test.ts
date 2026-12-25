@@ -7,7 +7,6 @@ import { appendJsonl } from "../../core/jsonl";
 import { LedgerEntry } from "../../records/ledger-entry";
 import type { RawRef } from "../../records/matter-event";
 import { action } from "../../test-data/record-fixtures";
-import { projectMatterLog } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { copyMatchOf } from "../delete-from-memory";
 import { LEDGER } from "../store/memory-paths";
@@ -21,7 +20,12 @@ import {
   restoreMatter,
 } from "./matter-controls";
 import { readGateMatters } from "./matter-delivery";
-import { matterEventsReachedOf, readMatterLog } from "./matter-events";
+import {
+  matterEventsReachedOf,
+  projectMatterEvents,
+  readMatterLog,
+  recordInstantsNow,
+} from "./matter-events";
 import { readMatterById, readUnmergedMatters } from "./matter-index-reads";
 import type { MatterRecords } from "./matter-steps";
 import type { FreshRead } from "./matter-support";
@@ -484,10 +488,15 @@ it("matter-log-deletion-drops-one-event: a deleted record takes only the events 
   );
   appendMatterEvent(logStep("2026-12-05T10:00:00Z", AFTER, "Thank Ana"), opts);
   const gone = (refs: string[]) => ({ ...NO_DELETIONS, refs: new Set(refs) });
-  const [kept] = projectMatterLog(gone([PAID]), instantOf, opts.file).matters;
+  const [kept] = projectMatterEvents(
+    readMatterLog(opts.file),
+    instantOf,
+    gone([PAID])
+  ).matters;
   expect(kept?.steps.map((s) => s.text)).toEqual(["Thank Ana"]);
   expect(
-    projectMatterLog(gone([RAISED]), instantOf, opts.file).matters
+    projectMatterEvents(readMatterLog(opts.file), instantOf, gone([RAISED]))
+      .matters
   ).toEqual([]);
 });
 
@@ -516,7 +525,11 @@ it("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an endin
     opts
   );
   const stepOf = () =>
-    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0];
+    projectMatterEvents(
+      readMatterLog(opts.file),
+      recordInstantsNow(),
+      NO_DELETIONS
+    ).matters[0]?.steps[0];
   const indexed = () =>
     readMatterById(ID, NO_DELETIONS, opts.file, index)?.steps[0];
   const stepId = stepOf()?.id as string;
@@ -620,8 +633,11 @@ it("undo-revision-counts-retick: after Mark step done, Undo and a re-tick, first
   const later = tap("2026-12-02T13:00:00Z");
   expect(restoreMatter(ID, later, [Item], file)).toBeDefined();
   expect(
-    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0]
-      ?.ending
+    projectMatterEvents(
+      readMatterLog(opts.file),
+      recordInstantsNow(),
+      NO_DELETIONS
+    ).matters[0]?.steps[0]?.ending
   ).toBeUndefined();
 });
 
@@ -632,7 +648,11 @@ it("matter-log-senders (#2532): each message a written event cites takes its sen
   try {
     const { opts } = openedLog();
     appendMatterEvent(logStep("2026-12-01T10:00:00Z", RAISED), opts);
-    const [now] = projectMatterLog(NO_DELETIONS, instantOf, opts.file).matters;
+    const [now] = projectMatterEvents(
+      readMatterLog(opts.file),
+      instantOf,
+      NO_DELETIONS
+    ).matters;
     expect(now?.primary.by).toBe("unknown:Ana");
     expect(now?.steps[0]?.refs[0]?.by).toBe("unknown:Ana");
   } finally {
