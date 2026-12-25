@@ -182,11 +182,15 @@ sealed interface AnswerPart {
             flush()
         }
 
-        /** Its words as he reads them, a visual's in place of it: what Copy takes and a notification says. */
+        /** Its words as he reads them, a visual's or contact's in place of it: what Copy takes and a notification says. */
         fun plainText(parts: List<AnswerPart>): String = parts.mapNotNull { part ->
             when (part) {
                 is Words -> Markdown.plainText(part.markdown)
-                is Block -> (part.block as? LifeBlock.Visual)?.let { Markdown.plainText(it.fallback) }
+                is Block -> when (val block = part.block) {
+                    is LifeBlock.Visual -> Markdown.plainText(block.fallback)
+                    is LifeBlock.Contact -> block.contacts.joinToString("\n") { "${it.name}: ${it.number}" }
+                    else -> null
+                }
             }
         }.filter { it.isNotEmpty() }.joinToString("\n\n")
 

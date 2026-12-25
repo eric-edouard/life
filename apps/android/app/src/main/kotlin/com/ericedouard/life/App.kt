@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.answers.ActionState
@@ -230,10 +231,13 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Words he typed on a notification of the thread, once: sent as if typed there. Without its pairing they wait in the field, never lost. */
     private fun replied(reply: Reply) {
+        // Drop a stale pairing's notification reply without placing its words into the new pairing's field.
+        val isIts = store.pairing.load()?.pairingId == reply.pairingId
+        store.replyStore.clear()
+        if (!isIts) return
         setup.makeWay()
         pages.closeAll(Tab.Life)
-        val isIts = store.pairing.load()?.pairingId == reply.pairingId
-        if (!isIts || thread.ask(reply.words, reply.context) == null) write(reply.words)
+        if (thread.ask(reply.words, reply.context, key = reply.key) == null) write(reply.words)
     }
 
     /** The words of `field` are Life's or on disk as an ask: gone from it at once, there too, so no crash brings them back. */
@@ -316,8 +320,13 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
+    private val faceBitmap: (com.ericedouard.life.answers.Party) -> android.graphics.Bitmap? = { party ->
+        party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() }
+    }
+
     init {
         store.showInFront = showInFront
+        store.faceBitmap = faceBitmap
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
@@ -394,6 +403,7 @@ class App(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         // Another one may have taken its place.
         if (store.showInFront === showInFront) store.showInFront = null
+        if (store.faceBitmap === faceBitmap) store.faceBitmap = null
     }
 
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
