@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { GogRunner } from "../../core/gog";
 import { fakeGog, got, ME, T0 } from "../../test-data/gmail-fake";
 import { readGmail } from "./gmail-archive";
-import { gmailCopier } from "./gmail-copy";
+import { gmailCopier, readSkippedGmail } from "./gmail-copy";
 
 const EPOCH = new Date(0);
 const MS_PER_S = 1000;
@@ -174,6 +174,49 @@ describe("gmail-rescued-from-spam", () => {
       );
       at((DAY_MS + NEXT_PASS_S * MS_PER_S) / MS_PER_S);
       expect(await copy()).toBe(1);
+    } finally {
+      setSystemTime();
+      await rm(archive, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("gmail-junked-mail-skipped", () => {
+  it("records archived Gmail message ids later moved to Spam or Trash and clears them when rescued", async (): Promise<void> => {
+    const archive = await mkdtemp(join(tmpdir(), "gmail-copy-junked-"));
+    try {
+      const g = fakeGog();
+      g.live.set(ME, ["spam-1", "keep-1"]);
+      g.messages.set("spam-1", got("spam-1", { threadId: "th-spam" }));
+      g.messages.set("keep-1", got("keep-1", { threadId: "th-keep" }));
+      const copy = gmailCopier({
+        accounts: (): string[] => ONE_ACCOUNT,
+        archive,
+        run: g.run,
+      });
+      at(0);
+      expect(await copy()).toBe(2);
+      const spamId = "gmail:th-spam/spam-1.mid@mail.example.com";
+      const keepId = "gmail:th-keep/keep-1.mid@mail.example.com";
+      expect(readSkippedGmail([spamId, keepId], { archive })).toEqual(
+        new Set()
+      );
+
+      // Next day: spam-1 was moved to Spam/Trash in Gmail.
+      g.junk.set(ME, ["spam-1"]);
+      at((DAY_MS + NEXT_PASS_S * MS_PER_S) / MS_PER_S);
+      await copy();
+      expect(readSkippedGmail([spamId, keepId], { archive })).toEqual(
+        new Set([spamId])
+      );
+
+      // Following day: rescued out of Spam/Trash.
+      g.junk.set(ME, []);
+      at((2 * DAY_MS + 2 * NEXT_PASS_S * MS_PER_S) / MS_PER_S);
+      await copy();
+      expect(readSkippedGmail([spamId, keepId], { archive })).toEqual(
+        new Set()
+      );
     } finally {
       setSystemTime();
       await rm(archive, { force: true, recursive: true });

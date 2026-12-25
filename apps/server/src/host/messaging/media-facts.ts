@@ -54,8 +54,9 @@ async function probe(
   timeout: number
 ): Promise<MediaFacts> {
   if (mime.startsWith("image/")) {
-    const { height, width } = await new Bun.Image(path).metadata();
-    return { height, width };
+    const { format, height, width } = await new Bun.Image(path).metadata();
+    // Bun reads HEIC dimensions before applying `irot` rotation (same as `readKeptPictureSize`).
+    return format === "heic" ? {} : { height, width };
   }
   // With no output named, ffmpeg reports the input and exits 1: its report is the answer.
   const said = await exec([ffmpeg, "-hide_banner", "-i", path], {

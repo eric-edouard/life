@@ -364,7 +364,7 @@ export const readNamingQueueNow = async (
   return z.array(NamingQueueItem).parse(
     await call(`/naming-queue${query}`, {
       ...(o.stale === true ? { headers: { "X-Naming-Stale": "1" } } : {}),
-      timeoutS: 30,
+      timeoutS: 90,
     })
   );
 };

@@ -1,16 +1,27 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { clock } from "./clock";
 import { linesOf } from "./file-lines";
 import { LIFE_PROCESSES } from "./life-processes";
 import { heapMarkOf, isTrimDue, LOG_DIR, log, logFileOf } from "./log";
-import { errorOf, fromModel } from "./log-line";
+import { errorOf, fromModel, setLogProcess } from "./log-line";
 
 const lastLine = () =>
   JSON.parse(
     linesOf(join(LOG_DIR, logFileOf(clock().toISOString()))).at(-1) ?? "{}"
   );
+
+const lastLogRecord = () =>
+  z
+    .record(z.string(), z.unknown())
+    .parse(
+      JSON.parse(
+        linesOf(join(LOG_DIR, logFileOf(clock().toISOString()))).at(-1) ?? "{}"
+      )
+    );
 
 test("a line is LogTape's: time, level, category and template first, then its fields; content fields dropped at any depth", () => {
   log("agent-service.runtime", {
@@ -112,4 +123,29 @@ test("bloated RSS triggers a trim even after incremental GC dropped heapUsed, wi
   expect(isTrimDue(60, 60, 500, 500)).toBe(false);
   expect(isTrimDue(60, 60, 599, 500)).toBe(false);
   expect(isTrimDue(60, 60, 600, 500)).toBe(true);
+});
+
+test("log lines carry pid and optional safe process attribution without leaking free-text arguments", () => {
+  try {
+    setLogProcess("watch");
+    log("source.read", { ok: false, source: "contacts" });
+    const withProc = lastLogRecord();
+    expect(Object.keys(withProc).slice(0, 4)).toEqual([
+      "time",
+      "level",
+      "category",
+      "msg",
+    ]);
+    expect(withProc.pid).toBe(process.pid);
+    expect(withProc.proc).toBe("watch");
+
+    // Unsafe / free-text tokens are dropped instead of written to the log.
+    setLogProcess("ask my secret question");
+    log("source.read", { ok: true, source: "contacts" });
+    const withoutProc = lastLogRecord();
+    expect(withoutProc.pid).toBe(process.pid);
+    expect(withoutProc.proc).toBeUndefined();
+  } finally {
+    setLogProcess(undefined);
+  }
 });

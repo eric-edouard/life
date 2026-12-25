@@ -48,6 +48,7 @@ export function got(id: string, over: Answer = {}) {
 export function fakeGog() {
   const calls: string[][] = [];
   const live = new Map<string, string[]>();
+  const junk = new Map<string, string[]>();
   /** A live search's pages by token, for a test whose gap takes more than one page. */
   const livePages = new Map<string, { ids: string[]; next?: string }>();
   const pages = new Map<string, { ids: string[]; next?: string }>();
@@ -72,12 +73,15 @@ export function fakeGog() {
       );
     }
     const page = (args.find((a) => a.startsWith("--page=")) ?? "").slice(7);
-    const asked = LIVE_SEARCH.test(args[2] ?? "")
-      ? (livePages.get(`${account}|${page}`) ?? {
-          ids: live.get(account) ?? [],
-          next: undefined,
-        })
-      : (pages.get(`${account}|${page}`) ?? { ids: [], next: undefined });
+    const query = args[2] ?? "";
+    const asked = query.includes("(in:spam OR in:trash)")
+      ? { ids: junk.get(account) ?? [], next: undefined }
+      : LIVE_SEARCH.test(query)
+        ? (livePages.get(`${account}|${page}`) ?? {
+            ids: live.get(account) ?? [],
+            next: undefined,
+          })
+        : (pages.get(`${account}|${page}`) ?? { ids: [], next: undefined });
     return Promise.resolve({
       ...ok,
       stdout: JSON.stringify({
@@ -91,6 +95,7 @@ export function fakeGog() {
     dangling,
     failing,
     gets: () => calls.filter((c) => c[2] === "get"),
+    junk,
     live,
     livePages,
     messages,

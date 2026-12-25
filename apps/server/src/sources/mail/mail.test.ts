@@ -296,7 +296,7 @@ it("readMail reads every account, dedupes, skips junk and drafts, and knows the 
       id: "mail:11",
       marked: true,
       recipients: ["me@other.test"],
-      sender: "me@mine.test",
+      sender: "me",
       source: "mail",
       text: "Re: Devis",
     },

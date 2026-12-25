@@ -61,6 +61,7 @@ export async function buildResources(resources: string) {
         { timeout: 300_000 }
       )
     ),
+    cp(join(ROOT, "docs", "brand.md"), join(resources, "docs", "brand.md")),
     cp(join(ROOT, "prompts"), join(resources, "prompts"), { recursive: true }),
     cp(join(ROOT, "assets"), join(resources, "assets"), { recursive: true }),
   ]);

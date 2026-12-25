@@ -658,6 +658,11 @@ export interface GmailArchive {
   has: (account: string, id: string) => boolean;
   /** Whether `account` finished a first pass before checkpoints existed: a cursor, or a non-export row. */
   hasCompletedPrior: (account: string) => boolean;
+  /** Archived message ids (`gmail:<chat>/<id>`) stored for `account` matching any of Gmail's `eventIds`. */
+  messageIdsForEvents: (
+    account: string,
+    eventIds: readonly string[]
+  ) => string[];
   newestAt: (account: string) => string | undefined;
   readCursor: (account: string) => { done: number; page: string | null } | null;
   /** One message and its files in one immediate transaction: whether it was new. */
@@ -708,6 +713,22 @@ export async function withGmailArchive<T>(
           "select 1 as x from messages where account = ? and eventId not like 'export:%' limit 1",
           account
         ),
+      messageIdsForEvents: (account, eventIds) => {
+        if (eventIds.length === 0) {
+          return [];
+        }
+        const wanted = JSON.stringify([
+          ...eventIds,
+          ...eventIds.map((id) => `export:${id}`),
+        ]);
+        return db
+          .query<{ chat: string; id: string }, [string, string]>(
+            `select distinct chat, id from messages
+              where account = ?1 and eventId in (select value from json_each(?2))`
+          )
+          .all(account, wanted)
+          .map((r) => `gmail:${r.chat}/${r.id}`);
+      },
       newestAt: (account) =>
         db
           .query<{ at: string | null }, [string]>(

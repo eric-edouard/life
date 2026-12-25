@@ -4,8 +4,15 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { BRAND } from "@life/server/src/host/http/server";
+
 import { testWorkspace } from "../shared/test-workspace";
-import { BUNDLES, COMPILE_FLAGS, writeEntitlements } from "./helper";
+import {
+  buildResources,
+  BUNDLES,
+  COMPILE_FLAGS,
+  writeEntitlements,
+} from "./helper";
 
 describe("release inputs", () => {
   it("release-clean-output-and-review: signing inputs on clean and repeated builds", async () => {
@@ -95,3 +102,12 @@ it("the search worker's compiled and source paths both exist", () => {
     );
   }
 });
+
+// Regression case: #1851 — every public brand route served from LIFE_CODE_DIR must ship in the packaged resources.
+it("buildResources ships every public brand file served by the gateway", async () => {
+  using dir = testWorkspace();
+  const out = join(dir.path, "resources");
+  await buildResources(out);
+  const missing = BRAND.filter((file) => !existsSync(join(out, file)));
+  expect(missing).toEqual([]);
+}, 60_000);

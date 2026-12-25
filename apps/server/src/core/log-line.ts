@@ -167,6 +167,14 @@ const configure = () => {
   isConfigured = true;
 };
 
+const SAFE_PROC = /^[a-z0-9][a-z0-9-]{0,39}$/i;
+let logProcess: string | undefined;
+
+/** Records the current process/CLI command token for log attribution; never accepts free-text arguments. */
+export const setLogProcess = (name: string | undefined) => {
+  logProcess = name !== undefined && SAFE_PROC.test(name) ? name : undefined;
+};
+
 /**
  * A writer of `app`'s lines (Life's `log`, Voice's `record`): one instant per line, `time`, which `write` also gets to
  * pick its file. `kind` and `time` are the writer's: a caller's own `kind` field is kept as `fieldKind`, its `time` is overwritten.
@@ -189,6 +197,8 @@ export const logWriter = (
       ...(fieldKind === undefined ? {} : { fieldKind }),
       ...(fieldLevel === undefined ? {} : { fieldLevel }),
       kind,
+      pid: process.pid,
+      ...(logProcess === undefined ? {} : { proc: logProcess }),
       time: clock().toISOString(),
     };
     const level = logLevelOf(e);
