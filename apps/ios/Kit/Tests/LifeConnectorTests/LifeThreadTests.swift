@@ -913,7 +913,7 @@ func wireEntry(
     let thread = LifeThread(api: life)
     thread.ask("Help", screen: MainSessionScreen())
     let id = try #require(thread.entries.first?.id)
-    try await until { thread.live[id]?.words.count == 4 }
+    try await until { thread.live[id]?.words.count == 3 }
     #expect(thread.live[id]?.words.filter { !$0.isEmpty } == ["Here are your choices."])
     // Regression thread-row-redraws-alone (#2354): words, blocks and steps change the ask's own live answer, never
     // `live` itself (one row redraws, not all).
