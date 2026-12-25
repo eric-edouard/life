@@ -118,28 +118,30 @@ public enum BridgeSignInMachine {
     }
 
     /// Hooks supplied by the Mac or iPhone store to drive one `run` exchange.
+    @preconcurrency @MainActor
     public struct Hooks {
         /// Returns false once the caller has stopped, been cancelled, or been superseded by a newer run.
-        public let isActive: () -> Bool
+        public let isActive: @MainActor () -> Bool
         /// Current shared sign-in phase of the caller.
-        public let currentPhase: () -> BridgeSignInPhase?
+        public let currentPhase: @MainActor () -> BridgeSignInPhase?
         /// Called once a reply arrives while still active.
-        public let onReply: () -> Void
+        public let onReply: @MainActor () -> Void
         /// Applies a new shared phase to the caller.
-        public let onPhase: (BridgeSignInPhase) async -> Void
+        public let onPhase: @MainActor (BridgeSignInPhase) async -> Void
         /// Returns true to retry the same request after a transient error.
-        public let shouldRetry: (any Error, BridgeSignInPhase?) -> Bool
+        public let shouldRetry: @MainActor (any Error, BridgeSignInPhase?) -> Bool
         /// Applies a terminal error to the caller.
-        public let onError: (any Error) async -> Void
+        public let onError: @MainActor (any Error) async -> Void
 
         /// Creates run hooks for a sign-in driver.
+        @preconcurrency
         public init(
-            isActive: @escaping () -> Bool,
-            currentPhase: @escaping () -> BridgeSignInPhase?,
-            onReply: @escaping () -> Void = { /* no reply hook */  },
-            onPhase: @escaping (BridgeSignInPhase) async -> Void,
-            shouldRetry: @escaping (any Error, BridgeSignInPhase?) -> Bool = { _, _ in false },
-            onError: @escaping (any Error) async -> Void
+            isActive: @escaping @MainActor () -> Bool,
+            currentPhase: @escaping @MainActor () -> BridgeSignInPhase?,
+            onReply: @escaping @MainActor () -> Void = { /* no reply hook */  },
+            onPhase: @escaping @MainActor (BridgeSignInPhase) async -> Void,
+            shouldRetry: @escaping @MainActor (any Error, BridgeSignInPhase?) -> Bool = { _, _ in false },
+            onError: @escaping @MainActor (any Error) async -> Void
         ) {
             self.isActive = isActive
             self.currentPhase = currentPhase
