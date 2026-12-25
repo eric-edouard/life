@@ -18,6 +18,13 @@ const LatestTurns = z
     passages: z
       .array(
         z.object({
+          durationSeconds: z
+            .int()
+            .nonnegative()
+            .optional()
+            .describe(
+              "Whole seconds from the passage's first turn to its last"
+            ),
           jobId: z
             .uuid()
             .describe(
@@ -27,6 +34,12 @@ const LatestTurns = z
           turns: z.array(
             z.object({
               speaker: z.object({
+                isMedia: z
+                  .boolean()
+                  .optional()
+                  .describe(
+                    "True when the voice is marked as TV, radio, video or an announcement; never true for a named or guessed person"
+                  ),
                 isOwner: z.boolean(),
                 match: z
                   .number()

@@ -487,3 +487,38 @@ test("addons-on-catches-up-from-cursor: off for two nights while the chats grow,
     expect(monthsOf(back)).toHaveLength(2);
   });
 });
+
+test("histories prunes stored months whose chats no longer belong to the person (#4938)", async () => {
+  await withHistoriesOn(async () => {
+    const people = await twoPeople();
+    const world = periodWorld(false, true);
+    world.set([...twoChats]);
+    const first = await readHistoryWork(
+      people,
+      span,
+      () => Promise.resolve([]),
+      world.deps
+    );
+    if (first) {
+      writeBuiltFrom(first);
+    }
+    first?.commit([], []);
+
+    // Reassign chat "+1" from Ana to Bo (e.g. account changed hands / corrected): Ana now has zero messages in 2026-08 and 2026-09.
+    const reassigned = {
+      ...people,
+      resolve: (s: string) =>
+        s === "+1" || s === "+2" ? "person:test-bo" : people.resolve(s),
+    };
+    rmSync(world.deps.path, { force: true });
+    const after = await readHistoryWork(
+      reassigned,
+      span,
+      () => Promise.resolve([]),
+      world.deps
+    );
+    const anaWork = after?.work.find((w) => w.ref === "person:test-ana");
+    expect(anaWork?.dropMonths).toEqual(["2026-08", "2026-09"]);
+    expect(anaWork?.months).toEqual([]);
+  });
+});

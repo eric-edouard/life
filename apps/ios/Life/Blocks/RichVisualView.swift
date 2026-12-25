@@ -382,8 +382,9 @@ struct RichVisualView: View {
                 RichVisualHeightStore.shared.recordWidth(width)
                 if RichVisualHeightStore.widthBucket(for: width) != previousBucket {
                     // Reconcile measuredHeight to the new posture's exact bucket (never pin the old posture's height).
-                    measuredHeight = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
-                    lifecycle.dropHeldHeight()
+                    let cached = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
+                    measuredHeight = cached
+                    lifecycle.dropHeldHeight(hasCachedHeight: cached != nil)
                 }
             }
         }

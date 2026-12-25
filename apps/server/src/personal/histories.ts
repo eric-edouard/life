@@ -270,8 +270,9 @@ export function readHistory(ref: string): History {
   );
 }
 
-/** One person's months still to read, and whether the night's cap left some of them for a later night. */
+/** One person's months still to read, stale months to drop, and whether the night's cap left some of them for a later night. */
 interface PersonWork {
+  dropMonths: string[];
   isWhole: boolean;
   months: MonthCalls[];
   name: string;
@@ -280,6 +281,7 @@ interface PersonWork {
 
 /** What the histories stored with their last run: what it was built over, the months its cap or a failure left, and whose story is still owed. */
 const HistoryState = z.object({
+  dropped: z.record(z.string(), z.array(z.string())).optional(),
   stamp: z.string(),
   stories: z.array(z.string()),
   waiting: z.array(z.object({ month: z.string(), ref: z.string() })),
@@ -368,12 +370,16 @@ export async function readHistoryWork(
     };
     const found =
       isUnchanged && was
-        ? { stories: new Set(was.stories), waiting: was.waiting }
+        ? {
+            dropped: new Map(Object.entries(was.dropped ?? {})),
+            stories: new Set(was.stories),
+            waiting: was.waiting,
+          }
         : await readMovedMonths(ctx, paged, { closed, from });
     if (!found) {
       return null;
     }
-    const { stories, waiting } = found;
+    const { dropped, stories, waiting } = found;
     const sizeOf = new Map(
       waiting.map((w) => [
         `${w.ref}|${w.month}`,
@@ -393,16 +399,17 @@ export async function readHistoryWork(
     const left = waiting.filter((p) => !took.has(p));
     const behind = new Set(left.map((p) => p.ref));
     const mine = Map.groupBy(taken, (p) => p.ref);
-    const work: PersonWork[] = [...new Set([...mine.keys(), ...stories])].map(
-      (ref) => ({
-        isWhole: !behind.has(ref),
-        months: (mine.get(ref) ?? [])
-          .flatMap((p) => built.get(`${p.ref}|${p.month}`) ?? [])
-          .toSorted((a, b) => a.month.localeCompare(b.month)),
-        name: people.nameOf(ref),
-        ref,
-      })
-    );
+    const work: PersonWork[] = [
+      ...new Set([...mine.keys(), ...dropped.keys(), ...stories]),
+    ].map((ref) => ({
+      dropMonths: dropped.get(ref) ?? [],
+      isWhole: !behind.has(ref),
+      months: (mine.get(ref) ?? [])
+        .flatMap((p) => built.get(`${p.ref}|${p.month}`) ?? [])
+        .toSorted((a, b) => a.month.localeCompare(b.month)),
+      name: people.nameOf(ref),
+      ref,
+    }));
     const calls = shown.flatMap(
       (p) => built.get(`${p.ref}|${p.month}`)?.calls ?? []
     );
@@ -509,9 +516,26 @@ async function readMovedMonths(
       return [];
     }
   });
+  const dropped = new Map<string, string[]>();
   const waiting = readable.flatMap(({ ref, stored }) => {
+    const rows = readMonthRows(ctx.db, ref);
+    const active = new Set(
+      rows
+        .filter(
+          (r) => r.inputs !== "" && r.month >= o.from && r.month < o.closed
+        )
+        .map((r) => r.month)
+    );
+    const stale = stored.months
+      .filter(
+        (m) => m.month >= o.from && m.month < o.closed && !active.has(m.month)
+      )
+      .map((m) => m.month);
+    if (stale.length > 0) {
+      dropped.set(ref, stale);
+    }
     const done = new Map(stored.months.map((m) => [m.month, m.inputs]));
-    return readMonthRows(ctx.db, ref)
+    return rows
       .filter(
         (r) =>
           r.inputs !== "" &&
@@ -521,7 +545,7 @@ async function readMovedMonths(
       )
       .map((r) => ({ month: r.month, ref }));
   });
-  return { stories: new Set(readable.map((r) => r.ref)), waiting };
+  return { dropped, stories: new Set(readable.map((r) => r.ref)), waiting };
 }
 
 const readMonthRows = (db: Database, ref: string) =>
@@ -746,6 +770,19 @@ export async function histories(pending: NonNullable<HistoryWork>) {
   const unread: { month: string; ref: string }[] = [];
   const owed: string[] = [];
   await inBatches(pending.work, step, async (t, dir) => {
+    if (t.dropMonths.length > 0) {
+      const drop = new Set(t.dropMonths);
+      const current = readHistory(t.ref);
+      const kept = current.months.filter((m) => !drop.has(m.month));
+      if (kept.length !== current.months.length) {
+        refuseIfDeletedSince(pending.readAt);
+        await write(t.ref, {
+          ...current,
+          months: kept,
+          story: kept.length > 0 ? current.story : null,
+        });
+      }
+    }
     let isRead = true;
     for (const m of t.months) {
       const done = await step.attempt(

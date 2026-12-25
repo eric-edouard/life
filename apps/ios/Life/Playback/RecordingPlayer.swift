@@ -15,6 +15,7 @@ internal struct RecordingPlayer: View {
     }
 
     internal let recording: RecordingRef
+    internal var onLoadedTurn: ((Bool) -> Void)?
 
     @Environment(SyncStore.self) private var sync
     @State private var loaded = Loaded.loading
@@ -29,7 +30,15 @@ internal struct RecordingPlayer: View {
                 ConversationPlayer(conversation: id, spans: spans).padding(.bottom, Metrics.Spacing.m)
             }
         }
-        .task(id: recording) { loaded = await Self.load(recording, from: sync.client) }
+        .task(id: recording) {
+            let result = await Self.load(recording, from: sync.client)
+            loaded = result
+            if case .turn = result {
+                onLoadedTurn?(true)
+            } else {
+                onLoadedTurn?(false)
+            }
+        }
     }
 
     private static func load(_ recording: RecordingRef, from client: ServerClient?) async -> Loaded {

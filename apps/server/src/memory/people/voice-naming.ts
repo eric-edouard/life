@@ -13,6 +13,7 @@ import {
 } from "../../voice-server/voice-server-speakers";
 import { openStore } from "../../voice-server/voice-store";
 import { parseTurnRef } from "../../voice-server/voice-turns";
+import { nameKey } from "../identity/unit-names";
 import type { Step } from "../runs/run";
 import { begin, chunks, readsOf } from "../runs/run";
 import { READ_REPLIES } from "../store/memory-paths";
@@ -216,8 +217,52 @@ export function namingOf(
     pictured: [...(c.pictured.get(part.day) ?? [])],
     scheduled: [...(c.scheduled.get(part.day)?.keys() ?? [])],
   };
-  const speakersOf = (signs: Parameters<typeof possibleSpeakersOf>[0]) =>
-    possibleSpeakersOf(signs, part.at, began, ended, c.people.isOrganization);
+  const speakersOf = (signs: Parameters<typeof possibleSpeakersOf>[0]) => {
+    const canon = (list: string[]) => list.map((r) => c.people.canon(r));
+    const offered = possibleSpeakersOf(
+      {
+        ...signs,
+        answered: canon(signs.answered),
+        calendar: canon(signs.calendar),
+        expected: canon(signs.expected),
+        facts: canon(signs.facts),
+        heard: signs.heard.map((h) => ({ ...h, ref: c.people.canon(h.ref) })),
+        likely: signs.likely ? canon(signs.likely) : undefined,
+        onCall: canon(signs.onCall),
+        pictured: canon(signs.pictured),
+        scheduled: canon(signs.scheduled),
+      },
+      part.at,
+      began,
+      ended,
+      c.people.isOrganization
+    );
+    const wholeNameKey = (ref: string) => {
+      const name = c.people.nameOf(ref).trim();
+      return name.split(/\s+/).length > 1 ? nameKey(name) : "";
+    };
+    const nonGuessWholeNames = new Set(
+      offered
+        .filter((ref) => !c.people.isGuess(ref))
+        .map(wholeNameKey)
+        .filter(Boolean)
+    );
+    const seenGuessWholeNames = new Set<string>();
+    return offered.filter((ref) => {
+      if (!c.people.isGuess(ref)) {
+        return true;
+      }
+      const key = wholeNameKey(ref);
+      if (!key) {
+        return true;
+      }
+      if (nonGuessWholeNames.has(key) || seenGuessWholeNames.has(key)) {
+        return false;
+      }
+      seenGuessWholeNames.add(key);
+      return true;
+    });
+  };
   const lifeCould = new Set(speakersOf(baseSigns));
   const unnamed = part.voices.map((v, n) => {
     const key = voiceKey(jobAt(n), v.label);

@@ -105,11 +105,30 @@ import Testing
         #expect(state.hasPainted)
         #expect(!state.failed)
 
-        // First termination after successful initial paint reloads with a new generation (restarting the watchdog).
+        // First termination after successful initial paint reloads with a new generation (restarting the watchdog)
+        // and clears `hasMeasuredHeight` so navigation finish alone never reveals before a height arrives (#4647).
         state.handleTermination()
         #expect(!state.failed)
         #expect(!state.hasPainted)
+        #expect(!state.hasMeasuredHeight)
         #expect(state.reloadGeneration == 1)
+
+        // Navigation finishing before height after termination must not reveal yet.
+        var reloadCheck = state
+        reloadCheck.markFinishedNavigation()
+        #expect(!reloadCheck.hasPainted)
+        reloadCheck.holdHeight(280)
+        #expect(reloadCheck.hasPainted)
+
+        // Width-bucket change with no cached height clears `hasMeasuredHeight`; Dynamic Type drop preserves it.
+        var bucketCheck = RichVisualLifecycle()
+        bucketCheck.holdHeight(240)
+        bucketCheck.dropHeldHeight()
+        #expect(bucketCheck.hasMeasuredHeight)
+        bucketCheck.dropHeldHeight(hasCachedHeight: false)
+        #expect(!bucketCheck.hasMeasuredHeight)
+        bucketCheck.dropHeldHeight(hasCachedHeight: true)
+        #expect(bucketCheck.hasMeasuredHeight)
 
         // A stale timeout from generation 0 says nothing about generation 1.
         state.handleTimeout(for: 0)

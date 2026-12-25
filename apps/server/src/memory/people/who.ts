@@ -5,7 +5,10 @@ import { CONTACT_PREFIX } from "../../records/contact-person";
 import type { Correction } from "../../records/correction";
 import { isSameBirthday } from "../../records/fields";
 import type { InferredPerson } from "../../records/inferred-person";
-import { INFERRED_PREFIX } from "../../records/inferred-person";
+import {
+  INFERRED_PREFIX,
+  INFERRED_USE_AT,
+} from "../../records/inferred-person";
 import type { Observation } from "../../records/observation";
 import type { DirectoryParty } from "../../records/people-file";
 import { firstNameOf } from "../../records/people-file";
@@ -73,11 +76,28 @@ export function foldsOf(
   const into = new Map<string, string>();
   for (const r of inferred) {
     const self = `person:${r.id}`;
-    const to = r.namesAndHandles
-      .map((x) => read(x))
-      .find((x) => x && x !== self);
-    if (to) {
-      into.set(self, to);
+    const targets = [
+      ...new Set(
+        r.namesAndHandles
+          .map((x) => read(x))
+          .filter((x): x is string => Boolean(x))
+      ),
+    ];
+    const others = targets.filter((x) => x !== self);
+    if (others.length > 0) {
+      const winner = bestOf(others);
+      into.set(self, winner);
+      if (r.confidence >= INFERRED_USE_AT && others.length > 1) {
+        for (const target of others) {
+          if (
+            target !== winner &&
+            target.startsWith(`person:${INFERRED_PREFIX}`) &&
+            !into.has(target)
+          ) {
+            into.set(target, winner);
+          }
+        }
+      }
     }
   }
   // A card whose whole name and whose handles say more than one person, to settle once the folds are known.

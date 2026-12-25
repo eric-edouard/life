@@ -105,6 +105,17 @@ class ConversationPlaybackController(
 
     val isCurrent: Boolean get() = playback.playingID == playbackID
     val isPlaying: Boolean get() = isCurrent && playback.isPlaying
+    val totalSeconds: Double get() = spans.sumOf { maxOf(0.0, it.end - it.start) }
+
+    val elapsedSeconds: Double
+        get() {
+            if (!isCurrent || currentSpanIndex !in spans.indices) return 0.0
+            val prefix = spans.take(currentSpanIndex).sumOf { maxOf(0.0, it.end - it.start) }
+            val span = spans[currentSpanIndex]
+            val spanLength = maxOf(0.0, span.end - span.start)
+            val inSpan = (playback.position - span.start).coerceIn(0.0, spanLength)
+            return (prefix + inSpan).coerceAtMost(totalSeconds)
+        }
 
     fun toggle() {
         when {
@@ -114,9 +125,28 @@ class ConversationPlaybackController(
         }
     }
 
-    fun playFrom(index: Int) {
+    fun seekTo(targetSeconds: Double) {
+        val clamped = targetSeconds.coerceIn(0.0, totalSeconds)
+        var offset = 0.0
+        for ((index, span) in spans.withIndex()) {
+            val spanLength = maxOf(0.0, span.end - span.start)
+            if (clamped <= offset + spanLength || index == spans.lastIndex) {
+                val inSpan = (clamped - offset).coerceIn(0.0, spanLength)
+                if (isCurrent && currentSpanIndex == index) {
+                    playback.seek(span.start + inSpan)
+                } else {
+                    playFrom(index, inSpan)
+                }
+                return
+            }
+            offset += spanLength
+        }
+    }
+
+    fun playFrom(index: Int, offsetSeconds: Double = 0.0) {
         if (index !in spans.indices || isFetching) return
         val span = spans[index]
+        val clampedOffset = offsetSeconds.coerceIn(0.0, maxOf(0.0, span.end - span.start))
         val holder = playback.playingID
         val expectedPairing = pairingId() ?: run {
             failed = true
@@ -138,11 +168,11 @@ class ConversationPlaybackController(
                     failed = true
                     return@launch
                 }
-                val length = maxOf(0.0, span.end - span.start)
+                val length = maxOf(0.0, span.end - span.start - clampedOffset)
                 val played = playback.playFile(
                     id = playbackID,
                     file = file,
-                    startSeconds = span.start,
+                    startSeconds = span.start + clampedOffset,
                     lengthSeconds = length,
                     initialRate = speed,
                     onEnd = {

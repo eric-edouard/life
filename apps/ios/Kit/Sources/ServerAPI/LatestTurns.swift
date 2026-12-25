@@ -38,6 +38,8 @@ public struct LatestTurns: Sendable, Equatable, Decodable {
         public var isOwner: Bool
         /// Likeness to that person's voice, 0 to 1, when sound decided.
         public var match: Double?
+        /// True when the voice is marked as TV, radio, video or an announcement; never true for a named/guessed person.
+        public var isMedia: Bool
 
         public var displayName: String? {
             switch state {
@@ -47,11 +49,24 @@ public struct LatestTurns: Sendable, Equatable, Decodable {
             }
         }
 
+        private enum CodingKeys: String, CodingKey { case state, voice, name, isOwner, match, isMedia }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            state = try c.decode(VoiceState.self, forKey: .state)
+            voice = try c.decode(String.self, forKey: .voice)
+            name = try c.decodeIfPresent(String.self, forKey: .name)
+            isOwner = try c.decode(Bool.self, forKey: .isOwner)
+            match = try c.decodeIfPresent(Double.self, forKey: .match)
+            isMedia = try c.decodeIfPresent(Bool.self, forKey: .isMedia) ?? false
+        }
+
         public init(
-            _ state: VoiceState, voice: String, name: String? = nil, isOwner: Bool = false, match: Double? = nil
+            _ state: VoiceState, voice: String, name: String? = nil, isOwner: Bool = false, match: Double? = nil,
+            isMedia: Bool = false
         ) {
             (self.state, self.voice, self.name) = (state, voice, name)
-            (self.isOwner, self.match) = (isOwner, match)
+            (self.isOwner, self.match, self.isMedia) = (isOwner, match, isMedia)
         }
     }
 
@@ -71,13 +86,31 @@ public struct LatestTurns: Sendable, Equatable, Decodable {
     public struct Passage: Sendable, Equatable, Decodable, Identifiable {
         public var jobId: String
         public var startAt: Date
+        public var durationSeconds: Int?
         public var voices: Listening
         public var turns: [Turn]
 
         public var id: String { jobId }
 
-        public init(jobId: String, startAt: Date, voices: Listening, turns: [Turn]) {
-            (self.jobId, self.startAt, self.voices, self.turns) = (jobId, startAt, voices, turns)
+        public init(
+            jobId: String, startAt: Date, durationSeconds: Int? = nil, voices: Listening, turns: [Turn]
+        ) {
+            (self.jobId, self.startAt, self.durationSeconds, self.voices, self.turns) = (
+                jobId, startAt, durationSeconds, voices, turns
+            )
+        }
+
+        /// True when every visible line in the passage is marked as media/TV and none is a named/guessed person (#3485).
+        public var isMediaStretch: Bool {
+            let visible = lines
+            return !visible.isEmpty && visible.allSatisfy { $0.speaker.isMedia && $0.speaker.displayName == nil }
+        }
+
+        /// One-line folded summary for a media stretch ("Sounds like TV, 5 min" or "Sounds like TV").
+        public var mediaFoldLabel: String {
+            guard let seconds = durationSeconds, seconds >= 60 else { return "Sounds like TV" }
+            let minutes = max(1, Int((Double(seconds) / 60.0).rounded()))
+            return "Sounds like TV, \(minutes) min"
         }
 
         /// The turns as they read: what one voice says in a row is one turn, under its first one's id.

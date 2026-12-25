@@ -5,12 +5,15 @@
 import { clock, DAY } from "@life/server/src/core/clock";
 import { ASK_JOIN_GAP_MS } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
+import { z } from "zod";
 
 import type { QueueCache } from "../naming/index";
 import { RECOGNITION } from "../speakers/index";
 import type { Assignment } from "../store/index";
 import {
+  conversationIdsOf,
   heldSpeech,
+  latestRun,
   listenedAtOf,
   newestTurns,
   quietForTurns,
@@ -175,12 +178,26 @@ export const voiceStates = [
 ] as const;
 const startOf = (p: { turns: { turn: TurnRow }[] }) =>
   p.turns[0]?.turn.startAt.getTime() ?? 0;
+const endOf = (p: { turns: { turn: TurnRow }[] }) =>
+  Math.max(startOf(p), ...p.turns.map(({ turn }) => turn.endAt.getTime()));
 
 const secondsOf = (turns: TurnRow[], of: TurnRow) =>
   turns
     .filter((t) => t.jobId === of.jobId && t.speakerLabel === of.speakerLabel)
     .reduce((sum, t) => sum + (t.endAt.getTime() - t.startAt.getTime()), 0) /
   1000;
+
+const MediaRunResult = z.object({
+  speakerIdentities: z
+    .array(
+      z.object({
+        jobId: z.string(),
+        kind: z.string(),
+        speakerLabel: z.string(),
+      })
+    )
+    .optional(),
+});
 
 export function latestPassages(
   db: Db,
@@ -244,6 +261,26 @@ export function latestPassages(
       ),
     ]).map((p) => [p.id, p])
   );
+  const mediaVoices = new Set<string>();
+  const conversationIds = conversationIdsOf(
+    db,
+    passages.flatMap((p) => p.jobIds)
+  );
+  for (const cid of conversationIds) {
+    const run = latestRun(db, cid);
+    if (run?.state !== "valid" || run.result === null) {
+      continue;
+    }
+    const parsed = MediaRunResult.safeParse(run.result);
+    if (!parsed.success) {
+      continue;
+    }
+    for (const entry of parsed.data.speakerIdentities ?? []) {
+      if (entry.kind === "media" || entry.kind === "announcement") {
+        mediaVoices.add(voiceId(entry.jobId, entry.speakerLabel));
+      }
+    }
+  }
   // First that applies. His own answer always wins, so a voice he left unnamed is never guessed.
   const speaker = (
     all: TurnRow[],
@@ -261,9 +298,25 @@ export function latestPassages(
         row?.source === "owner"
           ? { match: null, state: "named" as const }
           : { match: row?.score ?? null, state: "recognized" as const };
-      return { isOwner: named.isOwner, name: named.name, voice, ...how };
+      return {
+        isMedia: false,
+        isOwner: named.isOwner,
+        name: named.name,
+        voice,
+        ...how,
+      };
     }
-    const nobody = { isOwner: false, match: null, name: null, voice };
+    const isMediaVoice =
+      row?.status === "media" ||
+      (isOpen(row, turn.speakerLabel) &&
+        mediaVoices.has(voiceId(turn.jobId, turn.speakerLabel)));
+    const nobody = {
+      isMedia: isMediaVoice,
+      isOwner: false,
+      match: null,
+      name: null,
+      voice,
+    };
     if (!isOpen(row, turn.speakerLabel)) {
       return { ...nobody, state: "unmatched" as const };
     }
@@ -274,6 +327,7 @@ export function latestPassages(
     const guess = people.get(like?.personId ?? "");
     if (like && guess) {
       return {
+        isMedia: false,
         isOwner: guess.isOwner,
         match: like.score,
         name: guess.name,
@@ -288,6 +342,7 @@ export function latestPassages(
     };
   };
   return passages.map((p) => ({
+    durationSeconds: Math.max(0, Math.round((endOf(p) - startOf(p)) / 1000)),
     jobId: p.jobId,
     startAt: new Date(startOf(p)).toISOString(),
     turns: p.turns.map(({ row, text, turn }) => ({

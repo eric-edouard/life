@@ -14,12 +14,50 @@ struct FetchedLinkBody: View {
     /// Explicit opt-in for isolated WebKit execution on `visual:` refs; non-chat/fallback consumers stay `false`.
     var allowsVisual = false
     @Environment(\.openURL) private var openURL
+    @State private var hasTurnPlayer = false
+    @State private var showAllTurns = false
+
+    private static let previewTurnLimit = 12
 
     var body: some View {
         if let recording = ref.flatMap(RecordingRef.init), !read.isMissing {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                RecordingPlayer(recording: recording)
-                words
+                RecordingPlayer(recording: recording) { hasTurnPlayer = $0 }
+                if !hasTurnPlayer {
+                    recordingWords
+                }
+            }
+        } else {
+            words
+        }
+    }
+
+    /// Clean per-turn transcript for a cited recording when `fetch` returns model-formatted text (#3481).
+    @ViewBuilder private var recordingWords: some View {
+        if case .text(let raw) = read {
+            let turns = RecordingTranscriptFormat.turns(from: raw)
+            if !turns.isEmpty {
+                let shown = showAllTurns ? turns : Array(turns.prefix(Self.previewTurnLimit))
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    ForEach(Array(shown.enumerated()), id: \.offset) { _, turn in
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                            let meta = [turn.time, turn.speaker].compactMap { $0 }.joined(separator: " · ")
+                            if !meta.isEmpty {
+                                Text(verbatim: meta)
+                                    .font(.meta)
+                                    .foregroundStyle(Palette.muted)
+                            }
+                            Text(verbatim: turn.text)
+                                .font(paragraph)
+                                .foregroundStyle(Palette.fg)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if !showAllTurns, turns.count > Self.previewTurnLimit {
+                        Button("Show all \(turns.count) lines") { showAllTurns = true }
+                            .buttonStyle(.pill(.quiet))
+                    }
+                }
             }
         } else {
             words

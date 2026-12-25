@@ -57,6 +57,70 @@ public enum SettingValue: Codable, Hashable, Sendable {
         parts[part] = value
         return .record(parts)
     }
+
+    /// Applies only the fields changed between `base` and `draft` onto `self` (the fresh value read from Life),
+    /// leaving untouched fields as `self` holds them so concurrent changes made elsewhere are preserved (#4800).
+    public func applyingEdits(from base: SettingValue, to draft: SettingValue) -> SettingValue {
+        if draft == base { return self }
+        if case (.record(let baseParts), .record(let draftParts)) = (base, draft) {
+            var merged = if case .record(let freshParts) = self { freshParts } else { [String: SettingValue]() }
+            for key in Set(baseParts.keys).union(draftParts.keys) {
+                let b = baseParts[key]
+                let d = draftParts[key]
+                if b == d { continue }
+                if let d {
+                    if let b {
+                        merged[key] = (merged[key] ?? .null).applyingEdits(from: b, to: d)
+                    } else {
+                        merged[key] = d
+                    }
+                } else {
+                    merged.removeValue(forKey: key)
+                }
+            }
+            return .record(merged)
+        }
+        return draft
+    }
+}
+
+/// Tracks a structured settings form's last server baseline (`base`) and live user edits (`draft`),
+/// so Save applies only edited fields on a fresh read and in-flight typing is never wiped when a save lands (#4800).
+public struct SettingFormDraft: Equatable, Sendable {
+    public private(set) var base: SettingValue
+    public var draft: SettingValue
+
+    public init(server: SettingValue = .null, empty: SettingValue = .null) {
+        let normalized = server == .null ? empty : server
+        self.base = normalized
+        self.draft = normalized
+    }
+
+    /// Reconciles an incoming server value with any unsubmitted user edits in `draft`:
+    /// untouched fields adopt `server`, while fields the user edited (including text typed while a save is in flight)
+    /// are preserved.
+    public mutating func receiveServer(_ server: SettingValue, empty: SettingValue = .null) {
+        let normalized = server == .null ? empty : server
+        draft = normalized.applyingEdits(from: base, to: draft)
+        base = normalized
+    }
+
+    /// Snapshots `(base, draft)` when Save is tapped and returns the fresh-read transform to pass to `changeSetting`.
+    public func saveTransform(empty: SettingValue = .null) -> (SettingValue) -> SettingValue {
+        let snapshotBase = base
+        let snapshotDraft = draft
+        return { fresh in
+            let normalizedFresh = fresh == .null ? empty : fresh
+            return normalizedFresh.applyingEdits(from: snapshotBase, to: snapshotDraft)
+        }
+    }
+
+    /// Resets both baseline and draft (used after an explicit Reset to default).
+    public mutating func reset(to server: SettingValue, empty: SettingValue = .null) {
+        let normalized = server == .null ? empty : server
+        base = normalized
+        draft = normalized
+    }
 }
 
 /// How the screen draws a setting (`controlOf` on Life's side): decided there from its definition, so a new setting
