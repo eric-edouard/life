@@ -236,9 +236,14 @@ data class AccountShare(
 
         /** The account to offer once the agents' is used up: one they can run on, known to have room; his backup first, then the
          * one with most left. */
-        fun offer(shares: List<AccountShare>, overview: AiOverview, choices: List<Setting.Choice>): AccountShare? {
+        fun offer(
+            shares: List<AccountShare>,
+            overview: AiOverview,
+            choices: List<Setting.Choice>,
+            spending: ModelSpending? = null,
+        ): AccountShare? {
             if (shares.none { it.isUsedUp && Job.Agents in it.jobs }) return null
-            return all(overview, null, choices)
+            return all(overview, spending, choices)
                 .filter { share -> (share.left ?: 0.0) > 0.01 && share.id != MEMORY && share.id != overview.agents.instanceId && choices.any { it.agent?.instanceId == share.id } }
                 .maxByOrNull { if (overview.backup?.startsWith(it.name) == true) 2.0 else it.left!! }
         }
