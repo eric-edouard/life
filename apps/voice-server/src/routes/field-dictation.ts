@@ -91,16 +91,17 @@ const DictationWords = z
 const HEY_LIFE_VERIFIED_DESCRIPTION =
   "A \"Hey Life\" ask's words verified as his, for his phone to send by itself at his speech end: the pendant's Ogg " +
   "Opus from `from` (the wake, with any opening tail) to `to`, held like the preview (a stretch to leave out, Hey " +
-  "Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI; every turn " +
-  "holding words in the submitted audio (including any preamble) is embedded on the Mac (quiet ranges checked " +
-  "again first) and judged by the spoken path's owner rule. `text` returns only from the single anchored Life wake by " +
-  "name onward when words follow it, from turns that are clean samples of his voice: after the greeting a turn clearly " +
-  "someone else's is left out, and an unsure or too short one gives none; else `text` is null " +
-  "with `why`, and the pendant's ask stays his ask. Nothing is kept: the server logs a reason, counts and times, never " +
-  "words. Device token only.";
+  "Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI. Under " +
+  '`heyLifeCheck` = `wake` (the default), `text` starts at the first "Hey Life" whose voice is confirmed his ' +
+  "(clean >=1.5 s stretch of its turn, or a later turn of the same speaker label), cuts clearly non-owner speakers " +
+  "after it, and sets `isPartlyUnconfirmed: true` when any kept word is not in a turn confirmed his. Under " +
+  "`everything` (and for continuations), every kept word must be in a clean >=1.5 s turn confirmed his, and an " +
+  "unsure or too short post-wake turn gives none; else `text` is null with `why`, and the pendant's ask stays his " +
+  "ask. Nothing is kept: the server logs a reason, counts and times, never words. Device token only.";
 
 const HeyLifeVerifiedWords = z
   .object({
+    isPartlyUnconfirmed: z.literal(true).optional(),
     text: z.string().nullable(),
     why: z.enum(NOT_VERIFIED).optional(),
   })
@@ -201,18 +202,22 @@ export function dictationRoutes({
   db,
   worker,
 }: Pick<Services, "config" | "db" | "worker">) {
-  const heyLifePreviewQuery = z
-    .object({
-      continuation: z.literal("1").optional(),
-      from: OffsetInstant,
-      to: OffsetInstant,
-    })
-    .refine(
-      (q) =>
-        Date.parse(q.from) <= Date.parse(q.to) &&
-        Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS,
-      { message: "from must be before to, at most 10 minutes" }
-    );
+  const heyLifePreviewQueryBase = z.object({
+    continuation: z.literal("1").optional(),
+    from: OffsetInstant,
+    to: OffsetInstant,
+  });
+  const spanValid = (q: { from: string; to: string }) =>
+    Date.parse(q.from) <= Date.parse(q.to) &&
+    Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS;
+  const spanMsg = { message: "from must be before to, at most 10 minutes" };
+  const heyLifePreviewQuery = heyLifePreviewQueryBase.refine(
+    spanValid,
+    spanMsg
+  );
+  const heyLifeVerifiedQuery = heyLifePreviewQueryBase
+    .extend({ partlyUnconfirmed: z.literal("1").optional() })
+    .refine(spanValid, spanMsg);
   const composer = composerDictation({ config, db, worker });
   const held = heldRecordings();
   const routes = router();
@@ -274,7 +279,7 @@ export function dictationRoutes({
       method: "post",
       middleware: [shortOggLimit] as const,
       path: "/dictation/hey-life/verified",
-      request: { body: ShortOggBody, query: heyLifePreviewQuery },
+      request: { body: ShortOggBody, query: heyLifeVerifiedQuery },
       responses: {
         200: json(HeyLifeVerifiedWords, "His words, or null and why not"),
         ...shortOggRefusals,
@@ -286,7 +291,8 @@ export function dictationRoutes({
       },
     }),
     async (c) => {
-      const { continuation, from, to } = c.req.valid("query");
+      const { continuation, from, partlyUnconfirmed, to } =
+        c.req.valid("query");
       const span: [number, number] = [Date.parse(from), Date.parse(to)];
       const bytes = new Uint8Array(await c.req.arrayBuffer());
       const seconds = shortOggSecondsOf(bytes);
@@ -306,7 +312,23 @@ export function dictationRoutes({
         { continuation: continuation === "1" }
       );
       if ("text" in said) {
-        return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
+        if (said.isPartlyUnconfirmed && partlyUnconfirmed !== "1") {
+          return c.json(
+            { text: null, why: "unsure_voice" as const },
+            HTTP_OK,
+            NOT_KEPT
+          );
+        }
+        return c.json(
+          {
+            ...(said.isPartlyUnconfirmed && {
+              isPartlyUnconfirmed: true as const,
+            }),
+            text: said.text,
+          },
+          HTTP_OK,
+          NOT_KEPT
+        );
       }
       if ("why" in said) {
         return c.json({ text: null, why: said.why }, HTTP_OK, NOT_KEPT);

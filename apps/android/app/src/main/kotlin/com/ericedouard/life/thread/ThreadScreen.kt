@@ -30,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -87,6 +89,9 @@ import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
+import com.ericedouard.life.voice.OwnerVoiceRecovery
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -191,6 +196,43 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val pinned = scroll.pinned(lines.last().key, isAdding = model.isWorking)
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
+    val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+    val voiceScope = rememberCoroutineScope()
+    var voiceBatcherTick by remember { mutableIntStateOf(0) }
+    val voiceBatcher = remember(activeVoicePairingId) {
+        OwnerVoiceCandidateBatcher(scope = voiceScope, onChanged = { voiceBatcherTick += 1 })
+    }
+    DisposableEffect(voiceBatcher) {
+        onDispose { voiceBatcher.clear() }
+    }
+    var confirmedVoiceTurns by remember(activeVoicePairingId) { mutableStateOf(emptySet<String>()) }
+    val refusedTurns = remember(lines, activeVoicePairingId) {
+        if (activeVoicePairingId == null) emptyList()
+        else lines.filterIsInstance<Line.Turn>().mapNotNull { turn ->
+            val e = turn.entry
+            val ref = e.spokenTurn ?: return@mapNotNull null
+            if (OwnerVoiceRecovery.canConfirmSpokenRefusal(
+                    isFailed = e.phase == ThreadEntry.Phase.Failed,
+                    hasAnswer = !e.answer.isNullOrBlank(),
+                    jobId = ref.jobId,
+                    turnIndex = ref.turnIndex,
+                    isHostSupported = true,
+                )
+            ) ref else null
+        }
+    }
+    LaunchedEffect(activeVoicePairingId, refusedTurns) {
+        val pairing = activeVoicePairingId ?: return@LaunchedEffect
+        val api = app.store.ownerVoiceFor(pairing) ?: return@LaunchedEffect
+        if (refusedTurns.isNotEmpty()) {
+            voiceBatcher.resolve(pairing, refusedTurns) { turns ->
+                if (app.store.currentVoicePairingId() != pairing) throw CancellationException("Voice pairing changed")
+                val reply = api.exactCandidates(turns)
+                if (app.store.currentVoicePairingId() != pairing) throw CancellationException("Voice pairing changed")
+                reply
+            }
+        }
+    }
     Box(
         Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
             // A tap beside the rows puts the keyboard away.
@@ -224,7 +266,38 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                         .then(if (line.key == pinned) Modifier.atLeast { room.intValue - bars } else Modifier),
                 ) {
                     when (line) {
-                        is Line.Turn -> Turn(line, app, isLatest = line.key == lastAsk, isNewest = line.key == newest, drawn = keepBottom)
+                        is Line.Turn -> {
+                            val turnRef = line.entry.spokenTurn
+                            val turnKey = turnRef?.let { "${it.jobId.lowercase()}#${it.turnIndex}" }
+                            val currentVoicePairing = activeVoicePairingId?.takeIf { app.store.currentVoicePairingId() == it }
+                            val isVoiceEligible = turnRef != null && OwnerVoiceRecovery.canConfirmSpokenRefusal(
+                                isFailed = line.entry.phase == ThreadEntry.Phase.Failed,
+                                hasAnswer = !line.entry.answer.isNullOrBlank(),
+                                jobId = turnRef.jobId,
+                                turnIndex = turnRef.turnIndex,
+                                isHostSupported = currentVoicePairing != null,
+                            )
+                            val voiceClip = if (voiceBatcherTick >= 0 && isVoiceEligible && currentVoicePairing != null && turnRef != null) {
+                                voiceBatcher.candidate(currentVoicePairing, turnRef.jobId, turnRef.turnIndex)
+                            } else null
+                            Turn(
+                                line, app,
+                                isLatest = line.key == lastAsk,
+                                isNewest = line.key == newest,
+                                voiceClip = voiceClip,
+                                voicePairingId = currentVoicePairing,
+                                isVoiceConfirmed = currentVoicePairing != null && turnKey != null && turnKey in confirmedVoiceTurns,
+                                onVoiceConfirmFinished = { outcome ->
+                                    if (turnRef != null && currentVoicePairing != null && app.store.currentVoicePairingId() == currentVoicePairing) {
+                                        voiceBatcher.invalidate(currentVoicePairing, turnRef.jobId, turnRef.turnIndex)
+                                        if (outcome == OwnerVoiceRecovery.ConfirmState.Added && turnKey != null) {
+                                            confirmedVoiceTurns = confirmedVoiceTurns + turnKey
+                                        }
+                                    }
+                                },
+                                drawn = keepBottom,
+                            )
+                        }
                         is Line.Card -> {
                             val card = line.card
                             CardRow(

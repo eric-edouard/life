@@ -135,6 +135,7 @@ object SettingsMap {
             ),
         ),
         SettingsArea.Computer to listOf(Group("", one("voice.listensToCalls", UNLOCK_FROM_PHONE, "openAtLogin"))),
+        SettingsArea.Privacy to listOf(Group("", one("voice.heyLifeCheck"))),
     )
 
     /** Computer's settings that sit on a page or a sheet of its own, with the pages under it. */

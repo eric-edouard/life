@@ -150,6 +150,9 @@ public enum SettingsMap {
                 title: "",
                 entries: [unlockFromPhone, screenOnPhone, "voice.listensToCalls", "openAtLogin"].map(Entry.one))
         ],
+        .privacy: [
+            Group(title: "", entries: [.one("voice.heyLifeCheck")])
+        ],
     ]
 
     /// Computer's settings that sit on a page or a sheet of its own, with the pages under it.

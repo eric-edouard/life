@@ -193,6 +193,7 @@
     "ai": false,
     "engine": "claude",
     "heyLife": false,
+    "heyLifeCheck": "wake",
     "heyLifeTranscriber": "local",
     "openAppAfterMinutes": 15,
     "transcriber": "local",

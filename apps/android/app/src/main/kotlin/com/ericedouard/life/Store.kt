@@ -80,6 +80,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -97,10 +99,16 @@ class Store(private val context: Context) {
     private val notices = SystemThreadNotices(context, standIns) { pairing.load()?.pairingId }
     private val computerNotice = SystemComputerNotice(context)
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
+    private val _voicePairingId = MutableStateFlow<String?>(null)
+    /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
+    val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
+
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
+        syncVoicePairingId()
         UploadWorker.start(context, now = true, hasPaired = true)
         settlePushToken()
     }, moved = {
+        syncVoicePairingId()
         fixes.clear()
         playbackOrNull?.forget()
     }, left = ::left)
@@ -178,6 +186,17 @@ class Store(private val context: Context) {
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
 
+    /** Voice API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
+    fun ownerVoiceFor(expectedPairingId: String): OwnerVoiceAPI? =
+        pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+
+    /** Live identity of the **voice server** pairing (distinct from Life's connector pairing); null when unpaired. */
+    internal fun currentVoicePairingId(): String? = pairing.pairing?.let(::voicePairingId)
+
+    private fun syncVoicePairingId() {
+        _voicePairingId.value = currentVoicePairingId()
+    }
+
     @Volatile private var playbackOrNull: PlaybackStore? = null
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
@@ -199,8 +218,7 @@ class Store(private val context: Context) {
         ).also { playbackOrNull = it }
     }
 
-    internal fun voicePairingId(voice: com.ericedouard.life.Pairing): String =
-        "${voice.server}|${voice.macLink?.mac.orEmpty()}|${voice.token}"
+    internal fun voicePairingId(voice: com.ericedouard.life.Pairing): String = voicePairingKey(voice)
 
     val pushToken by lazy {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -213,7 +231,13 @@ class Store(private val context: Context) {
     }
     // After `pushToken`: it runs at once.
     init {
-        scope.launch { pairing.status.collect { settlePushToken() } }
+        syncVoicePairingId()
+        scope.launch {
+            pairing.status.collect {
+                syncVoicePairingId()
+                settlePushToken()
+            }
+        }
     }
 
     /** The app's, while it runs (`PushWake.showInFront`). */
@@ -269,3 +293,7 @@ class Store(private val context: Context) {
         }
     }
 }
+
+/** Stable identity of a voice-server pairing (distinct from Life's connector pairing; changes on server, mac, or token). */
+internal fun voicePairingKey(voice: com.ericedouard.life.Pairing): String =
+    "${voice.server}|${voice.macLink?.mac.orEmpty()}|${voice.token}"

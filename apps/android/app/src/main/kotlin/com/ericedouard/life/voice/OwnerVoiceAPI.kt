@@ -57,12 +57,39 @@ private const val ENOUGH = 3
 
 /** A clip where one person speaks, for him to say whether it is him. */
 @Serializable data class VoiceClip(
-    val jobId: String, val turnIndex: Int, val start: Double, val end: Double, val words: List<Word> = emptyList(),
+    val jobId: String,
+    val turnIndex: Int,
+    val start: Double,
+    val end: Double,
+    val day: String? = null,
+    val words: List<Word> = emptyList(),
 ) {
-    @Serializable data class Word(val text: String)
+    @Serializable data class Word(val text: String, val start: Double? = null, val end: Double? = null)
 
-    val id get() = "$jobId#$turnIndex"
+    val id get() = "${jobId.lowercase()}#$turnIndex"
     val said: String get() = words.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+    val isPlayableWithWords: Boolean get() = end > start && said.isNotEmpty() && OwnerVoiceRecovery.canConfirmTurn(jobId, turnIndex)
+}
+
+/** Exact-mode response for `POST /owner-voice/candidates` with `{ turns, exact: true }` (max 50 turns). */
+@Serializable
+data class OwnerVoiceExactCandidates(
+    val candidates: List<VoiceClip> = emptyList(),
+    val unavailable: List<VoiceTurn> = emptyList(),
+) {
+    val isEmpty: Boolean get() = candidates.isEmpty() && unavailable.isEmpty()
+
+    companion object {
+        const val MAX_BATCH_SIZE = 50
+
+        fun decode(text: String): OwnerVoiceExactCandidates {
+            val raw = LifeAPI.json.decodeFromString<OwnerVoiceExactCandidates>(text)
+            return OwnerVoiceExactCandidates(
+                candidates = raw.candidates.filter { it.isPlayableWithWords },
+                unavailable = raw.unavailable,
+            )
+        }
+    }
 }
 
 /** The voice server's routes about his voice, over the pairing's own way to the computer. */
@@ -77,6 +104,21 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
     suspend fun candidates(turns: List<VoiceTurn>): List<VoiceClip> {
         val body = buildJsonObject { put("turns", LifeAPI.json.encodeToJsonElement(turns.take(MAX_TURNS))) }
         return ask<Candidates>(url("candidates"), body).candidates.filter { it.end > it.start && it.said.isNotEmpty() }
+    }
+
+    /** Evaluates up to 50 explicit turns via `POST /owner-voice/candidates` with `exact: true` (row C68). */
+    suspend fun exactCandidates(turns: List<VoiceTurn>): OwnerVoiceExactCandidates {
+        val slice = turns.take(OwnerVoiceExactCandidates.MAX_BATCH_SIZE)
+        val body = buildJsonObject {
+            put("turns", LifeAPI.json.encodeToJsonElement(slice))
+            put("exact", true)
+        }
+        val text = send(url("candidates"), body)
+        return try {
+            OwnerVoiceExactCandidates.decode(text)
+        } catch (_: IllegalArgumentException) {
+            throw LifeError.Failed(UNREADABLE)
+        }
     }
 
     /** The clip's sound, as a WAV file. */
@@ -121,7 +163,7 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
             runInterruptible {
                 http.newCall(request).execute().use {
                     if (it.code == 401) throw LifeError.UnknownPhone
-                    if (!it.isSuccessful) throw LifeError.Failed("Your computer answered ${it.code}.")
+                    if (!it.isSuccessful) throw LifeError.Failed("Your computer answered ${it.code}.", status = it.code)
                     it.body.string()
                 }
             }

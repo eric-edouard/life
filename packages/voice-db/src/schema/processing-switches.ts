@@ -13,6 +13,9 @@ export const transcriberChoices = ["local", "hybrid", "mai"] as const;
 // How a Hey Life wake clip is transcribed, the owner's `heyLifeTranscriber` switch: `local`, or `mai`
 // (the clip alone to MAI, with the host's own grant).
 export const heyLifeTranscriberChoices = ["local", "mai"] as const;
+// Whose voice counts on a live Hey Life send (`voice.heyLifeCheck`): `wake` (default: once his voice said "Hey Life",
+// other clear voices are cut and unsure words wait for his Send on messages) or `everything` (every word must be his).
+export const heyLifeCheckChoices = ["wake", "everything"] as const;
 export const macEngines = ["claude", "codex"] as const;
 export type MacEngine = (typeof macEngines)[number];
 
@@ -27,6 +30,9 @@ export const processingSwitches = sqliteTable("processing_switches", {
     .default("mac"),
   engine: text("engine", { enum: macEngines }).notNull().default("claude"),
   heyLife: boolean("hey_life").notNull().default(false),
+  heyLifeCheck: text("hey_life_check", { enum: heyLifeCheckChoices })
+    .notNull()
+    .default("wake"),
   heyLifeTranscriber: text("hey_life_transcriber", {
     enum: heyLifeTranscriberChoices,
   })

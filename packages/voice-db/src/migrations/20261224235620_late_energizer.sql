@@ -1,0 +1,1 @@
+ALTER TABLE `processing_switches` ADD `hey_life_check` text DEFAULT 'wake' NOT NULL;
