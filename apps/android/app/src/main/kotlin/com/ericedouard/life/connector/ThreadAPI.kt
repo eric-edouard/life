@@ -23,15 +23,21 @@ import kotlinx.serialization.json.put
 
 /** A page of his thread as Life wrote it, for a phone that keeps it: the newest, or the one before `before`,
  * or the single exchange matched by a push's opaque `pushId`. */
-suspend fun LifeAPI.readLifeConversationText(before: HistoryCursor? = null, pushId: String? = null): String =
+suspend fun LifeAPI.readLifeConversationText(
+    before: HistoryCursor? = null,
+    pushId: String? = null,
+    includeHidden: Boolean = false,
+): String =
     call("read_life_conversation", buildJsonObject {
         before?.let { put("before", it.before) }
         before?.beforeId?.let { put("beforeId", it) }
         pushId?.let { put("pushId", it) }
+        if (includeHidden) put("includeHidden", true)
     })
 
 /** The newest page of his thread. */
-suspend fun LifeAPI.readLifeConversation(): ThreadPage = LifeAPI.parseThread(readLifeConversationText())
+suspend fun LifeAPI.readLifeConversation(includeHidden: Boolean = false): ThreadPage =
+    LifeAPI.parseThread(readLifeConversationText(includeHidden = includeHidden))
 
 /** The exchange a thread push's opaque `pushId` names (including `#5207` `told_now` entries). */
 suspend fun LifeAPI.readLifeConversation(pushId: String): ThreadPage =
@@ -115,6 +121,8 @@ data class WireEntry(
     val wakeStart: WireInstant? = null,
     /** The reminder this entry rings. */
     val reminder: Reminder? = null,
+    /** Reminder rows named by this answer (set, waiting, skipped, done). */
+    val reminders: List<Reminder> = emptyList(),
     /** Durable receipt of confirmed writes on this entry (`MemoryReceipt`, row A080). */
     val memoryReceipt: MemoryReceipt? = null,
     /** Both sides' reactions on this exchange (`by`: `"owner"` or `"life"`, rows A078 & A079). */
@@ -146,13 +154,29 @@ data class WireEntry(
     val title: String,
     /** When it rings again after his Later. */
     val again: WireInstant? = null,
+    /** When he answered Done or Later (sent back with Undo so a newer answer is never undone). */
+    val answeredAt: WireInstant? = null,
+    /** The time the ring was for. */
+    val due: WireInstant? = null,
+    /** True when the ring fired late. */
+    val late: Boolean? = null,
+    /** One useful fact shown under the title. */
+    val line: String? = null,
+    /** Next scheduled fire time for a waiting/set reminder. */
+    val next: WireInstant? = null,
+    /** `#5247`: why Life skipped ringing this reminder on proof it was already done. */
+    val skipped: String? = null,
+    /** True when the newest change or answer can be undone. */
+    val undo: Boolean? = null,
     /** Unanswered past this, it no longer matters and leaves the thread. */
     val until: WireInstant? = null,
+    /** Human-readable repeat schedule (e.g. `"Weekdays at {10:00}"`). */
+    val `when`: String? = null,
 ) {
     /** `OVER`: stopped, or its time was changed: this ring takes no answer. */
     @Serializable(with = State.Reader::class)
     enum class State(override val wire: String) : WireWord {
-        WAITING("waiting"), DONE("done"), LATER("later"), OVER("over"), UNKNOWN("unknown");
+        WAITING("waiting"), DONE("done"), LATER("later"), STOPPED("stopped"), SET("set"), OVER("over"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<State>("Reminder.State", entries, UNKNOWN)
     }

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.ChatRow
+import com.ericedouard.life.settings.ChatRowHiddenAction
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
@@ -83,6 +84,8 @@ private enum class Submenu { Mute, Notify }
 internal fun ChatMarksMenu(
     row: ChatRow, isMuted: Boolean, isOn: Boolean, receipts: String?, isOpen: Boolean, close: () -> Unit,
     openLink: ((String) -> Unit)? = null,
+    hiddenAction: ChatRowHiddenAction? = null,
+    onToggleHidden: ((ChatRowHiddenAction) -> Unit)? = null,
     mark: (ChatMark) -> Unit,
 ) {
     var submenu by remember(isOpen) { mutableStateOf<Submenu?>(null) }
@@ -102,6 +105,12 @@ internal fun ChatMarksMenu(
                 if (isMuted) Choice("Unmute", isOn) { tap(ChatMark.Mute(null)) } else Choice("Mute…", isOn) { submenu = Submenu.Mute }
                 Choice(if (row.marks.archived) "Unarchive" else "Archive", isOn) { tap(row.archiveOrBack) }
                 Choice("Notifications…", isOn) { submenu = Submenu.Notify }
+                if (hiddenAction != null && onToggleHidden != null) {
+                    Choice(if (hiddenAction.isHidden) "Show in Life" else "Hide in Life", isOn) {
+                        close()
+                        onToggleHidden(hiddenAction)
+                    }
+                }
                 val open = row.open
                 val safeUrl = open?.openableUrl
                 if (open != null && safeUrl != null && openLink != null) {

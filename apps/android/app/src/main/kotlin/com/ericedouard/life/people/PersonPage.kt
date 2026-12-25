@@ -49,6 +49,8 @@ import com.ericedouard.life.connector.PortraitOpening
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterRow
 import com.ericedouard.life.messaging.ChatInfo
+import com.ericedouard.life.settings.HiddenInLifeTarget
+import com.ericedouard.life.settings.HiddenInLifeToggleRow
 import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
@@ -91,6 +93,15 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                 }
                 if (app.people.hasNoPage(ref)) return@ScrollingColumn Evidence(app, ref)
                 if (name != null) Head(app, read?.party, name)
+                val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+                if (ref != "person:me" && name != null) {
+                    HiddenInLifeToggleRow(
+                        app = app,
+                        target = HiddenInLifeTarget.Person(ref, name),
+                        isHidden = app.hiddenInLife?.personRefs?.contains(ref) == true,
+                        isEnabled = !isOutOfReach,
+                    )
+                }
                 problem?.let {
                     QuietNote(it)
                     Pill("Try again", primary = false) { attempt++ }

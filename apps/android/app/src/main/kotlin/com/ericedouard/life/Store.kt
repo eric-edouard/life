@@ -103,6 +103,7 @@ import com.ericedouard.life.voice.AndroidAudioRouteMonitor
 import com.ericedouard.life.voice.ClipAudio
 import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.MediaPlayerBackend
+import com.ericedouard.life.voice.NamedVoices
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import com.ericedouard.life.voice.PlaybackStore
 import com.ericedouard.life.voice.PrefsSpeedPreference
@@ -151,6 +152,7 @@ class Store(private val context: Context) {
         fixes.clear()
         playbackOrNull?.forget()
         clearClipCache()
+        namedVoices.clear()
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -195,7 +197,9 @@ class Store(private val context: Context) {
     val automation by lazy { AutomationModel(settingsModel, scope) }
     val networks by lazy { NetworksModel(::api, scope) }
     val chatFilters by lazy { ChatFiltersModel(::api, scope) }
-    val agents by lazy { AgentsModel(::api, scope) }
+    @Volatile var showsHiddenInLife: () -> Boolean = { false }
+    @Volatile var hiddenEpoch: () -> Long = { 0L }
+    val agents by lazy { AgentsModel(::api, scope, showsHiddenInLife = { showsHiddenInLife() }, hiddenEpoch = { hiddenEpoch() }) }
     val spending by lazy { SpendingModel(::api) }
     val agentSwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.AGENT_AI) }
     val aiAccounts by lazy { AiAccountActs(::api, settingsModel, scope) }
@@ -222,20 +226,45 @@ class Store(private val context: Context) {
             permission = ringScheduler,
             store = reminderRingerStore,
             markTold = { pairingId, reminder -> told.markRingTold(pairingId, reminder) },
+            onInexactFallbackOnce = { refreshExactAlarmState() },
+            onPromptExactAlarm = { refreshExactAlarmState() },
         )
     }
 
+    private val _exactAlarmsAllowed by lazy { MutableStateFlow(ringScheduler.canScheduleExact()) }
+    /** Reactive `SCHEDULE_EXACT_ALARM` state refreshed on resume, environment broadcasts, and sync fallbacks. */
+    val exactAlarmsAllowed: StateFlow<Boolean> get() = _exactAlarmsAllowed.asStateFlow()
+
+    fun refreshExactAlarmState(): Boolean =
+        ringScheduler.canScheduleExact().also { _exactAlarmsAllowed.value = it }
+
     /** Posts a locally sounded reminder notification after `onRingFired` already marked it told. */
-    fun postLocalRing(ring: LocalRing) {
+    fun postLocalRing(ring: LocalRing, note: String? = null) {
+        val body = listOfNotNull(ring.body.ifBlank { null }, note).joinToString("\n")
         notices.post(
             Told.News(
                 tag = Told.tagOf(ring.reminderId),
-                text = ring.body,
+                text = body,
                 title = ring.title,
                 reminder = ring.toReminder(),
+                isAlarm = ring.isAlarm,
             ),
             alerts = true,
         )
+    }
+
+    /** After first unlock (`ACTION_USER_UNLOCKED`), sounds any kept ring whose fire time passed while locked. */
+    fun postLockedBootRingsIfDue(pairingId: String, now: java.time.Instant = java.time.Instant.now(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) {
+        val creds = pairing.load()?.takeIf { it.pairingId == pairingId } ?: return
+        val ringPairing = com.ericedouard.life.thread.RingPairing(creds.pairingId, creds.endpoint.origin, creds.endpoint.clientId)
+        for (planned in reminderRingerStore.plan) {
+            val local = LocalRing.of(planned, ringPairing, now, zone) ?: continue
+            val oneShot = local.oneShotInstant(zone) ?: continue
+            if (reminderRingerStore.held[local.identifier]?.isSounding == true) continue
+            if (!oneShot.isAfter(now) && reminderRinger.onRingFired(local, pairingId, now, zone)) {
+                postLocalRing(local, note = ReminderRinger.LOCKED_BOOT_NOTICE)
+            }
+        }
     }
 
     /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
@@ -259,6 +288,7 @@ class Store(private val context: Context) {
         settings.forgetReminders()
         playbackOrNull?.forget()
         clearClipCache()
+        namedVoices.clear()
     }
 
     /** Mac link ID of the currently paired computer; null when unpaired or paired without a Mac link. */
@@ -305,14 +335,17 @@ class Store(private val context: Context) {
         ).also { clipAudioOrNull = it }
     }
 
-    private fun clearClipCache() {
+    internal fun clearClipCache() {
         clipAudioOrNull?.clear() ?: runCatching { File(context.cacheDir, CLIPS_DIR).deleteRecursively() }
     }
 
-    /** One shared clip-download & rapid-tap coordinator for `ReadAlong` and `MatterEvidenceRow`. */
+    /** One shared clip-download & rapid-tap coordinator for `ReadAlong`, `VoicesList`, and `MatterEvidenceRow`. */
     val recordingPlay by lazy {
         RecordingPlayCoordinator(playback, clipAudio, ::currentVoicePairingId)
     }
+
+    /** Voices answered during this session ("Named just now"), cleared automatically on re-pairing or sign-out. */
+    val namedVoices = NamedVoices()
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }

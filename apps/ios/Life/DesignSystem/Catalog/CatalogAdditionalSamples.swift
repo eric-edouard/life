@@ -187,6 +187,18 @@ extension CatalogView {
                     message: "End-to-end encrypted.\nYour data stays on your computer."
                 )
             },
+            Sample("ComposerErrorCard") {
+                ComposerErrorCard {
+                    Text("Microphone unavailable").font(.threadCaption).foregroundStyle(Palette.fg)
+                }
+            },
+            Sample("DraftPill") {
+                HStack(spacing: Metrics.Spacing.xs) {
+                    Button("Stop") { /* preview */  }.buttonStyle(DraftPill())
+                    Button("Send") { /* preview */  }.buttonStyle(DraftPill(filled: .of("whatsapp")))
+                }
+            },
+            Sample("SpeedPill") { SpeedPillSample() },
             Sample("PageShell") { PageShellSample() },
             Sample("ChatLinkRow") {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -345,5 +357,13 @@ private struct PageShellSample: View {
             Text("Focus page content")
         }
         .frame(height: Metrics.CatalogFrame.page)
+    }
+}
+
+private struct SpeedPillSample: View {
+    @State private var speed: Double = 1
+
+    var body: some View {
+        SpeedPill(speed: $speed)
     }
 }

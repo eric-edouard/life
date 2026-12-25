@@ -6,9 +6,9 @@ import SwiftUI
 /// picked.
 internal struct SpeedPill: View {
     /// The phone's remembered speed for clips and recordings (`@AppStorage`).
-    internal static let key = "playback.clipSpeed"
-    private static let faster = 1.5
-    private static let fastest = 2.0
+    internal static let key: String = "playback.clipSpeed"
+    private static let faster: Double = 1.5
+    private static let fastest: Double = 2.0
     internal static let speeds: [Double] = [1, faster, fastest]
 
     @Binding internal var speed: Double
@@ -18,7 +18,7 @@ internal struct SpeedPill: View {
 
     internal var body: some View {
         Button {
-            let next = Self.speeds.first { $0 > speed } ?? Self.speeds[0]
+            let next: Double = Self.speeds.first { $0 > speed } ?? Self.speeds[0]
             speed = next
             changed(next)
         } label: {
