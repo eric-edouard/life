@@ -35,6 +35,8 @@ struct ComputerState: Equatable {
 /// His computer: how it is, waking and sleeping it, then sleep, backup, updates and the rest.
 struct ComputerPage: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.isTopLayer) private var isTopLayer
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(LifeThread.self) private var thread
@@ -78,6 +80,15 @@ struct ComputerPage: View {
         .task { await followLoad() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, life.unlock.trouble == .noBiometry { life.unlock.dismiss() }
+        }
+        .onChange(of: verticalSizeClass) { _, sizeClass in
+            // Rotating sideways on an unlocked computer opens full-screen Mac control immediately.
+            if sizeClass == .compact, isTopLayer, door.isUncovered(.area(.computer)),
+                state.power == .awake, state.isLocked == false,
+                settings.value?.setting(SettingsMap.screenOnPhone)?.value.isOn == true
+            {
+                door.open(.computerScreen, zoom: .system)
+            }
         }
         // Something only the computer can allow or take away: the sheet shows it.
         .onChange(of: life.unlock.gate) { _, gate in
@@ -260,7 +271,7 @@ struct ComputerControls: View {
         case .idle:
             flights += 1
             (isKeyAway, flight) = (false, 0)
-        case .looking, .unlocked: break
+        case .looking, .confirming, .unlocked: break
         }
     }
 
