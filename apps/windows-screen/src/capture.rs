@@ -136,6 +136,37 @@ impl Capture {
     pub fn picture(&self) -> Result<ID3D11Texture2D> {
         self.fitter.fit(&self.device, &self.newest)
     }
+
+    /// Copies the newest captured BGRA frame to CPU memory as tightly packed rows (`width * height * 4` bytes).
+    pub fn bgra(&self) -> Result<(u32, u32, Vec<u8>)> {
+        unsafe {
+            let mut desc = D3D11_TEXTURE2D_DESC::default();
+            self.newest.GetDesc(&mut desc);
+            let (width, height) = (desc.Width, desc.Height);
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.BindFlags = 0;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+            let mut copy = None;
+            self.device.CreateTexture2D(&desc, None, Some(&mut copy))?;
+            let copy = copy.ok_or_else(|| Error::from(E_FAIL))?;
+            self.context.CopyResource(&copy, &self.newest);
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            self.context.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+            let row_bytes = width as usize * 4;
+            let pitch = mapped.RowPitch as usize;
+            if pitch < row_bytes {
+                self.context.Unmap(&copy, 0);
+                return Err(Error::from(E_FAIL));
+            }
+            let src = std::slice::from_raw_parts(mapped.pData.cast::<u8>(), pitch * height as usize);
+            let mut pixels = vec![0u8; row_bytes * height as usize];
+            for (dst, src_row) in pixels.chunks_exact_mut(row_bytes).zip(src.chunks_exact(pitch)) {
+                dst.copy_from_slice(&src_row[..row_bytes]);
+            }
+            self.context.Unmap(&copy, 0);
+            Ok((width, height, pixels))
+        }
+    }
 }
 
 impl Drop for Capture {

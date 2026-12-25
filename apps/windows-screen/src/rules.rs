@@ -73,6 +73,38 @@ pub fn reach_frame(is_out_of_reach: bool) -> Vec<u8> {
     json(6, &serde_json::json!({ "isOutOfReach": is_out_of_reach }))
 }
 
+/// `still`'s one answer, when there is a picture: a small JPEG.
+pub fn still_frame(jpeg: &[u8]) -> Vec<u8> {
+    frame(7, &[jpeg])
+}
+
+/// Longest side in pixels for `still`, matching the Mac helper (`Still.longest`).
+pub const STILL_LONGEST: u32 = 640;
+
+/// CLI subcommands of `life-screen`.
+#[derive(Debug, PartialEq)]
+pub enum Command {
+    Stream,
+    Still,
+    Release,
+    Lock,
+    OcrStatus,
+    Words(Vec<String>),
+}
+
+/// Parses `std::env::args().skip(1)` into a subcommand.
+pub fn parse_command<S: AsRef<str>>(args: &[S]) -> Option<Command> {
+    match args.first()?.as_ref() {
+        "stream" if args.len() == 1 => Some(Command::Stream),
+        "still" if args.len() == 1 => Some(Command::Still),
+        "release" if args.len() == 1 => Some(Command::Release),
+        "lock" if args.len() == 1 => Some(Command::Lock),
+        "ocr-status" if args.len() == 1 => Some(Command::OcrStatus),
+        "words" => Some(Command::Words(args[1..].iter().map(|s| s.as_ref().to_string()).collect())),
+        _ => None,
+    }
+}
+
 fn base64(bytes: &[u8]) -> String {
     const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut text = String::new();
@@ -85,12 +117,16 @@ fn base64(bytes: &[u8]) -> String {
     text
 }
 
-/// A display's pixels fitted in the pictures' longest side, both even as HEVC takes them.
-pub fn fitted(width: u32, height: u32) -> (u32, u32) {
-    const LONGEST: f64 = 1920.0;
-    let scale = (LONGEST / f64::from(width.max(height).max(1))).min(1.0);
+/// A display's pixels fitted in `longest` on its longer side, both even as video encoders take them.
+pub fn fitted_to(width: u32, height: u32, longest: u32) -> (u32, u32) {
+    let scale = (f64::from(longest) / f64::from(width.max(height).max(1))).min(1.0);
     let even = |side: u32| ((f64::from(side) * scale) as u32 / 2 * 2).max(2);
     (even(width), even(height))
+}
+
+/// A display's pixels fitted in the pictures' longest side, both even as HEVC takes them.
+pub fn fitted(width: u32, height: u32) -> (u32, u32) {
+    fitted_to(width, height, 1920)
 }
 
 // MARK: Pictures
@@ -542,6 +578,29 @@ mod tests {
         assert_eq!(fitted(1080, 1920), (1080, 1920));
         assert_eq!(fitted(1367, 769), (1366, 768));
         assert_eq!(fitted(0, 0), (2, 2));
+        assert_eq!(fitted_to(1920, 1080, STILL_LONGEST), (640, 360));
+        assert_eq!(fitted_to(400, 300, STILL_LONGEST), (400, 300));
+    }
+
+    #[test]
+    fn still_frame_carries_kind_7_and_jpeg_payload() {
+        let jpeg = [0xff, 0xd8, 0x01, 0x02, 0xff, 0xd9];
+        assert_eq!(still_frame(&jpeg), [0, 0, 0, 7, 7, 0xff, 0xd8, 0x01, 0x02, 0xff, 0xd9]);
+        assert_eq!(still_frame(&[]), [0, 0, 0, 1, 7]);
+    }
+
+    #[test]
+    fn cli_subcommands_are_parsed() {
+        assert_eq!(parse_command(&["stream"]), Some(Command::Stream));
+        assert_eq!(parse_command(&["still"]), Some(Command::Still));
+        assert_eq!(parse_command(&["release"]), Some(Command::Release));
+        assert_eq!(parse_command(&["lock"]), Some(Command::Lock));
+        assert_eq!(parse_command(&["ocr-status"]), Some(Command::OcrStatus));
+        assert_eq!(parse_command(&["words", "Bitwarden"]), Some(Command::Words(vec!["Bitwarden".into()])));
+        assert_eq!(parse_command(&["words"]), Some(Command::Words(vec![])));
+        assert_eq!(parse_command(&["still", "--extra"]), None);
+        assert_eq!(parse_command(&["unknown"]), None);
+        assert_eq!(parse_command::<&str>(&[]), None);
     }
 
     #[test]
