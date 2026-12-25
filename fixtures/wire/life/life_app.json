@@ -22,6 +22,7 @@
   "gatewayCommand": ["gateway"],
   "gatewayFingerprint": "11da94e23ce5f7794de5ef91eceaf71de30523e1ffb0a698b63f5092063e047e",
   "importRunning": false,
+  "moveParked": false,
   "nightlyCommand": ["memory", "nightly"],
   "nightlyEveryMinutes": 30,
   "openAtLogin": true,
@@ -217,6 +218,7 @@
       "computer_screen",
       "langs",
       "messaging",
+      "move",
       "pair",
       "power",
       "sources",
@@ -224,7 +226,7 @@
     ],
     "teachVoice": {
       "confirm": {
-        "heard": "Heard just now by your pendant",
+        "heard": "Heard just now",
         "lead": "Play it, then tell Life.",
         "no": "Not me",
         "play": "Play",
@@ -234,14 +236,14 @@
       "known": {
         "answer": "Done",
         "label": "Your voice",
-        "lead": "Say “Hey Life” to your pendant and ask anything.",
+        "lead": "Life now recognizes your voice in recordings.",
         "title": "Life knows your voice",
         "value": "Saved on this {computer}"
       },
       "listen": {
         "again": "Listening again…",
-        "hint": "Read this aloud, near your pendant, on your own",
-        "lead": "So “Hey Life” answers you and nobody else.",
+        "hint": "Read this aloud, on your own",
+        "lead": "So Life recognizes when you’re the one speaking.",
         "skip": "Skip for now",
         "title": "Teach Life your voice",
         "wait": "It can take a minute to reach this {computer}.",
@@ -292,12 +294,12 @@
         "not_set_up": {
           "button": "Set up voice",
           "isListening": false,
-          "lead": "Choose how Life transcribes your pendant, then teach it your voice.",
+          "lead": "Choose how Life transcribes recordings, then teach it your voice.",
           "title": "Set up voice transcription first"
         },
         "nothing": {
           "isListening": true,
-          "lead": "Check that your pendant is on, not paused, and connected to your phone, then read the sentence again.",
+          "lead": "Check that your pendant or microphone is on and connected, then read the sentence again.",
           "title": "Nothing has arrived yet"
         },
         "off": {
@@ -312,7 +314,7 @@
         },
         "quiet": {
           "isListening": true,
-          "lead": "If you paused your pendant, resume it. Then read the sentence again.",
+          "lead": "If recording is paused, resume it. Then read the sentence again.",
           "title": "Life wasn’t listening then"
         },
         "someone_else": {
@@ -335,6 +337,8 @@
       "sentence": "Today I’m teaching Life my voice, so it knows when I’m the one asking. It can ignore the radio, the neighbours and everyone else in the room."
     }
   },
+  "showExportRecordings": false,
+  "showTeachVoice": false,
   "started": true,
   "status": {
     "key": "local-key",

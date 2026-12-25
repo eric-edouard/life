@@ -673,6 +673,16 @@ export function createOverview(
     const phones = jobs?.phones;
     const remote = origin && web && remoteOf(origin.at, web, now);
     const ai = integrations?.find((i) => i.id === "ai");
+    const pendantIntegration = integrations?.find((i) => i.id === "pendant");
+    const isPendantPaired =
+      saved.phone?.noPendant === true
+        ? false
+        : pendantIntegration !== undefined
+          ? pendantIntegration.requirements.some(
+              (req) =>
+                req.kind === "device" && req.what === "pendant" && req.done
+            )
+          : undefined;
     const agentAI =
       accounts?.agents.hasNoAccount === true
         ? undefined
@@ -689,7 +699,9 @@ export function createOverview(
         }),
         ...(imports && { imports }),
         ...(integrations && { integrations }),
+        ...(isPendantPaired !== undefined && { isPendantPaired }),
         isVoiceRead: jobs?.isVoiceRead === true,
+        listensToCalls: saved.voice?.listensToCalls === true,
         host,
         now,
         ...(today?.screen && {

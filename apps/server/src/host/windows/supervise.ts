@@ -54,7 +54,7 @@ import { isSetUp } from "../setup/init";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
-import { appAnswer } from "../status/app-answer";
+import { appAnswer, hasExportableRecordings } from "../status/app-answer";
 import { clearParkedUpdate } from "../updates/parked-update";
 import {
   hostMigrationsLockOf,
@@ -701,7 +701,11 @@ export async function superviseCommand(): Promise<number> {
         diagnostics.integrations(await integrationsNow()),
         readComputerHandoffs(),
         undefined,
-        readEmbedderModelStatus()
+        readEmbedderModelStatus(),
+        {
+          listensToCalls: settings().voice?.listensToCalls === true,
+          showExportRecordings: hasExportableRecordings(),
+        }
       ),
     start: (name, args, fingerprint) => {
       const child = startChild(
@@ -766,7 +770,12 @@ export async function superviseCommand(): Promise<number> {
   reached("tray_started");
   // The last menu told: re-told every minute even when the minute failed, as the tray reads three silent minutes as a
   // frozen supervisor. Any current update offer is merged on every write so menu refreshes never clear it.
-  let lastMenu: TrayMenu = { broken: false, rows: [] };
+  let lastMenu: TrayMenu = {
+    broken: false,
+    rows: [],
+    showExportRecordings: false,
+    showTeachVoice: false,
+  };
   const trayWriter = trayWriterOf(
     (line) => tray.stdin.write(line),
     (error) => {
@@ -786,7 +795,12 @@ export async function superviseCommand(): Promise<number> {
   });
   let readUpdate: () => TrayUpdate | undefined = () => undefined;
   const tell = (menu: TrayMenu) => {
-    const base: TrayMenu = { broken: menu.broken, rows: menu.rows };
+    const base: TrayMenu = {
+      broken: menu.broken,
+      rows: menu.rows,
+      showExportRecordings: menu.showExportRecordings,
+      showTeachVoice: menu.showTeachVoice,
+    };
     lastMenu = base;
     const update = readUpdate();
     const message: TrayMenu = {

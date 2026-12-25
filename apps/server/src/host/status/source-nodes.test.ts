@@ -476,3 +476,45 @@ test("on Windows: a PC, and no button it can't do", () => {
   expect(nodes.map((n) => n.action)).toEqual([null, null]);
   expect(JSON.stringify(nodes)).not.toMatch(/\bMac\b/);
 });
+
+test("overview map shows Pendant when paired, Calls when unpaired with listensToCalls, and no node when neither", () => {
+  const voiceInt = integration("voice", "working", { id: "pendant" });
+  const speechInt = integration("voice", "working", { id: "voice" });
+  const listed = new Set(["voice"]);
+
+  const [paired] = sourceNodesOf(
+    read({
+      integrations: [voiceInt, speechInt],
+      isPendantPaired: true,
+      listensToCalls: false,
+    }),
+    listed
+  );
+  expect([paired?.name, paired?.about]).toEqual([
+    "Pendant",
+    "What your pendant records, turned into text.",
+  ]);
+
+  const [calls] = sourceNodesOf(
+    read({
+      integrations: [voiceInt, speechInt],
+      isPendantPaired: false,
+      listensToCalls: true,
+    }),
+    listed
+  );
+  expect([calls?.name, calls?.about]).toEqual([
+    "Calls",
+    "Your computer calls, turned into text.",
+  ]);
+
+  const none = sourceNodesOf(
+    read({
+      integrations: [voiceInt, speechInt],
+      isPendantPaired: false,
+      listensToCalls: false,
+    }),
+    listed
+  );
+  expect(none).toEqual([]);
+});

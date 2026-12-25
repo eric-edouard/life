@@ -13,6 +13,8 @@ test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read thi
       ...answer,
       fullDiskAccess: true,
       setup: setupCatalogOf(),
+      showExportRecordings: false,
+      showTeachVoice: false,
       status: { ...answer.status, key: "local-key" },
       transcriptionStatus: "done",
     },

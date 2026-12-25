@@ -5,6 +5,8 @@ import { isOn } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
+import { readStore, storeFiles } from "../../voice-server/voice-store";
+import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { isBackupKeyUnsaved } from "../backups/backup";
 import { isMoveParked } from "../backups/move-lease";
@@ -36,6 +38,7 @@ import {
 } from "../processes/supervised";
 import {
   canRunVoiceServerOf,
+  canTranscribeOf,
   embedderBinaryPath,
   voicePathsHere,
 } from "../processes/voice";
@@ -51,15 +54,17 @@ export const readSupervisedVoice = () => {
   try {
     const { voice } = settings();
     const capable = hostPlatform.isCapableHere();
-    const canRunVoiceServer = canRunVoiceServerOf({
+    const inputs = {
       at: voicePathsHere(),
       capable,
       openRouterKey: readOpenRouterKey(),
       transcriber: voice?.transcriber,
-    });
+    };
+    const canRunVoiceServer = canRunVoiceServerOf(inputs);
+    const canTranscribe = canTranscribeOf(inputs);
     return {
       canRunVoiceServer,
-      speechMode: canRunVoiceServer
+      speechMode: canTranscribe
         ? speechModeOf({
             capable,
             recognizes: hostPlatform.canRecognizeHere(),
@@ -114,10 +119,30 @@ const ownerInfo = () => {
  * (`SETUP_CATALOG`), and where an assistant adds Life (`connectorAddress`, the phone's own rule, `connectorAddressOf`:
  * the connector's `<origin>/mcp`, null while it is off or only this Mac reaches it), shown on `Pair an app…`.
  */
+/** Whether any recordings exist locally to export. */
+export const hasExportableRecordings = (): boolean => {
+  try {
+    if (!existsSync(storeFiles().file)) {
+      return false;
+    }
+    const store = readStore();
+    try {
+      return conversationsHeldIn(store).count > 0;
+    } finally {
+      store.close();
+    }
+  } catch {
+    return false;
+  }
+};
+
 export function appAnswer() {
   const current = settings();
   const agentService = isOn("agentService");
   const moveParked = isMoveParked();
+  const phonePaired = hasPairedPhone();
+  const isPendantPossible = phonePaired && current.phone?.noPendant !== true;
+  const listensToCalls = current.voice?.listensToCalls === true;
   return {
     aiOverview: readAIAccountsOverview({
       words: hostPlatform.words,
@@ -139,10 +164,12 @@ export function appAnswer() {
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
     openAtLogin: moveParked ? false : current.openAtLogin !== false,
     owner: ownerInfo(),
-    phonePaired: hasPairedPhone(),
+    phonePaired,
     restartAfterSeconds: RESTART_AFTER_SECONDS,
     settingsFingerprint: digest("sha256", JSON.stringify(current), 64),
     setup: setupCatalogOf(),
+    showExportRecordings: hasExportableRecordings(),
+    showTeachVoice: isPendantPossible || listensToCalls,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: moveParked

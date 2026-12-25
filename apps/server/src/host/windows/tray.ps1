@@ -172,19 +172,21 @@ function SendRecordings($picked) {
 }
 
 # The Mac's Imports and Voice menus. Recordings under way: neither starts again until they end.
-function AddRecordings($running) {
+function AddRecordings($running, $showExport = $false) {
   $imports = New-Object System.Windows.Forms.ToolStripMenuItem("Imports")
   $import = New-Object System.Windows.Forms.ToolStripMenuItem("Voice recordings" + [char]0x2026)
   $import.Enabled = -not $running
   $import.add_Click({ [LifeFolder]::Pick("import") })
   [void]$imports.DropDownItems.Add($import)
   [void]$menu.Items.Add($imports)
-  $voice = New-Object System.Windows.Forms.ToolStripMenuItem("Voice")
-  $export = New-Object System.Windows.Forms.ToolStripMenuItem("Export recordings" + [char]0x2026)
-  $export.Enabled = -not $running
-  $export.add_Click({ [LifeFolder]::Pick("export") })
-  [void]$voice.DropDownItems.Add($export)
-  [void]$menu.Items.Add($voice)
+  if ($showExport) {
+    $voice = New-Object System.Windows.Forms.ToolStripMenuItem("Voice")
+    $export = New-Object System.Windows.Forms.ToolStripMenuItem("Export recordings" + [char]0x2026)
+    $export.Enabled = -not $running
+    $export.add_Click({ [LifeFolder]::Pick("export") })
+    [void]$voice.DropDownItems.Add($export)
+    [void]$menu.Items.Add($voice)
+  }
 }
 
 # "Try again" or "Dismiss" under one of Life's own failures.
@@ -596,7 +598,7 @@ function Show($line) {
   $open = New-Object System.Windows.Forms.ToolStripMenuItem("Open Life")
   $open.add_Click({ Click "open-life" })
   [void]$menu.Items.Add($open)
-  AddRecordings ([bool](Prop $state 'recordingsRunning'))
+  AddRecordings ([bool](Prop $state 'recordingsRunning')) ([bool](Prop $state 'showExportRecordings'))
   $agents = New-Object System.Windows.Forms.ToolStripMenuItem("AI accounts" + [char]0x2026)
   $agents.add_Click({ Click "agent-accounts" })
   [void]$menu.Items.Add($agents)
@@ -606,9 +608,11 @@ function Show($line) {
   $pair = New-Object System.Windows.Forms.ToolStripMenuItem("Pair an app" + [char]0x2026)
   $pair.add_Click({ Click "pair-an-app" })
   [void]$menu.Items.Add($pair)
-  $voice = New-Object System.Windows.Forms.ToolStripMenuItem("Teach Life your voice" + [char]0x2026)
-  $voice.add_Click({ Click "teach-your-voice" })
-  [void]$menu.Items.Add($voice)
+  if ([bool](Prop $state 'showTeachVoice')) {
+    $voice = New-Object System.Windows.Forms.ToolStripMenuItem("Teach Life your voice" + [char]0x2026)
+    $voice.add_Click({ Click "teach-your-voice" })
+    [void]$menu.Items.Add($voice)
+  }
   AddDiagnostics
   if ($update -and (Prop $update 'version')) {
     $updateItem = New-Object System.Windows.Forms.ToolStripMenuItem("Update Life to " + [string]$update.version + [char]0x2026)

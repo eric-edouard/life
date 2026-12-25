@@ -430,6 +430,8 @@ test("the icon carries the flag's dot while anything is broken, even one that is
       { dot: "broken", line: "Not answering", opensLife: true, text: "Voice" },
       { dot: "ok", text: "Google" },
     ],
+    showExportRecordings: false,
+    showTeachVoice: false,
   });
   // A waiting row needs him but breaks nothing: the Mac's icon counts a broken one alone.
   expect(
@@ -628,6 +630,8 @@ test("S6 Windows tray: handed-off steps sit first with flag dot and broken badge
       },
       { dot: "ok", text: "Google" },
     ],
+    showExportRecordings: false,
+    showTeachVoice: false,
   });
   expect(handoffAckOf('{"ack":["setup:backup"]}')).toEqual(["setup:backup"]);
   expect(handoffAckOf('{"ack":[]}')).toBeUndefined();
@@ -767,12 +771,67 @@ test("Windows tray update offer serializes cleanly and updateActionOf validates 
     broken: false,
     diagnostics: NO_DIAGNOSTICS,
     rows: [{ dot: "ok", text: "Google" }],
+    showExportRecordings: false,
+    showTeachVoice: false,
     update: {
       notes: "Faster startup\nSafer prompts",
       prompt: 1,
       state: "available",
       version: "0.2.0",
     },
+  });
+
+  // Pendant row only shows when paired; Voice service row only shows when broken as "Voice service stopped".
+  const voiceWorking: Integration = {
+    ...integration({ name: "Voice", state: "working" }),
+    group: "voice",
+    id: "voice",
+  };
+  const voiceBroken: Integration = {
+    ...voiceWorking,
+    state: "broken",
+    why: "Not answering",
+  };
+  const pendantUnpaired: Integration = {
+    ...integration({ name: "Recordings", state: "connecting" }),
+    group: "voice",
+    id: "pendant",
+    requirements: [{ done: false, kind: "device", what: "pendant" }],
+  };
+  const pendantPaired: Integration = {
+    ...pendantUnpaired,
+    requirements: [{ done: true, kind: "device", what: "pendant" }],
+    state: "working",
+  };
+  expect(trayMenuOf([voiceWorking, pendantUnpaired])).toEqual({
+    broken: false,
+    rows: [],
+    showExportRecordings: false,
+    showTeachVoice: false,
+  });
+  expect(
+    trayMenuOf([voiceBroken, pendantUnpaired], [], undefined, undefined, {
+      listensToCalls: true,
+      showExportRecordings: true,
+    })
+  ).toEqual({
+    broken: true,
+    rows: [
+      {
+        dot: "broken",
+        line: "Not answering",
+        opensLife: true,
+        text: "Voice service stopped",
+      },
+    ],
+    showExportRecordings: true,
+    showTeachVoice: true,
+  });
+  expect(trayMenuOf([voiceWorking, pendantPaired])).toEqual({
+    broken: false,
+    rows: [{ dot: "ok", text: "Recordings" }],
+    showExportRecordings: false,
+    showTeachVoice: true,
   });
 
   expect(

@@ -70,6 +70,10 @@ export interface SourcesRead {
   speech?: { conversations: number; ms: number };
   /** Whether Life's last read of the voice server worked: then one health check it missed is a busy computer. */
   isVoiceRead?: boolean;
+  /** Whether a pendant is currently paired (`Paired` in the 3-state model). */
+  isPendantPaired?: boolean;
+  /** Whether computer calls are being listened to (`voice.listensToCalls`). */
+  listensToCalls?: boolean;
   /** The sources whose count failed: whether Life holds anything of them is not known. */
   uncounted?: readonly string[];
   transcriber: "hybrid" | "local" | "mai";
@@ -642,11 +646,29 @@ export function sourceNodesOf(
 ): OverviewNode[] {
   const speech = r.integrations?.find((i) => i.id === "voice");
   return MAP_SOURCES.flatMap((s) => {
+    if (
+      s.kind === "voice" &&
+      r.isPendantPaired === false &&
+      r.listensToCalls !== true
+    ) {
+      return [];
+    }
     const i = integrationOf(r, s.id);
     if (!i && (r.integrations !== undefined || !listed.has(s.id))) {
       return [];
     }
-    const { about, group, icon, id, name } = s;
+    const isCallsOnly = s.kind === "voice" && r.isPendantPaired === false;
+    const about = isCallsOnly
+      ? "Your computer calls, turned into text."
+      : s.kind === "voice"
+        ? "What your pendant records, turned into text."
+        : s.about;
+    const name = isCallsOnly
+      ? "Calls"
+      : s.kind === "voice"
+        ? "Pendant"
+        : s.name;
+    const { group, icon, id } = s;
     const base = { about, group, icon, id, name, privacy: privacyOf(r, s) };
     if (!i) {
       return [overviewNodeOf({ ...base, ...unknownOf(name) })];
