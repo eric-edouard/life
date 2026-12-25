@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,7 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.answers.ActionState
@@ -79,8 +84,12 @@ import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.signin.SignInPart
 import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.MarkdownWords
+import com.ericedouard.life.ui.ChoiceCheckbox
+import com.ericedouard.life.ui.ConfirmPill
 import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
+import com.ericedouard.life.ui.MarkdownWords
+import com.ericedouard.life.ui.PICK_ONE_OR_MORE
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
@@ -434,23 +443,28 @@ fun RequestCard(
             LaunchedEffect(ticked) { hasMultiSelectTicks = ticked.isNotEmpty() }
             val plainNos = offered.filter { it.plainNo }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state?.isRunning != true) BasicText(PICK_ONE_OR_MORE, style = small(brand.muted))
                 rows.forEach { option ->
                     val isOn = option.id in ticked
                     val effect = card.effect(option, now, clock)
-                    Column(
+                    Row(
                         Modifier.fillMaxWidth()
-                            .background(if (isOn) brand.ink.copy(alpha = 0.08f) else brand.page, RoundedCornerShape(12.dp))
-                            .clickable(enabled = state?.isRunning != true) {
+                            .clip(RoundedCornerShape(Brand.block))
+                            .background(if (isOn) brand.tint else brand.card)
+                            .clickable(enabled = state?.isRunning != true, role = Role.Checkbox) {
                                 ticked = if (isOn) ticked - option.id else ticked + option.id
                             }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                            .semantics { selected = isOn }
+                            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            BasicText(option.label, style = body(brand.ink))
-                            BasicText(if (isOn) "✓" else "", style = body(brand.ok))
+                        ChoiceCheckbox(isOn = isOn, modifier = Modifier.padding(top = 1.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            BasicText(option.label, style = heading(brand.ink))
+                            effect?.let { BasicText(it, style = small(brand.muted)) }
                         }
-                        effect?.let { BasicText(it, style = small(brand.muted)) }
                     }
                 }
             }
@@ -458,11 +472,12 @@ fun RequestCard(
             val doneEnabled = ticked.isNotEmpty() && state?.isRunning != true &&
                 card.unavailableProofReason(ticked, failedReviewFileIDs) == null &&
                 card.options.none { it.id in ticked && card.isProofBlocked(it, failedReviewFileIDs, activeLoadedReviewIDs) }
-            OptionButton(
-                label = if (isDoneBusy) runningLabel(isSend = false) else "Done",
-                isPrimary = true,
+            ConfirmPill(
+                count = ticked.size,
+                enabled = doneEnabled,
                 isBusy = isDoneBusy,
-                modifier = Modifier.fillMaxWidth().alpha(if (doneEnabled || isDoneBusy) 1f else 0.4f),
+                busyLabel = runningLabel(isSend = false),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 if (doneEnabled) card.answer(ticked)?.let {
                     tappedId = MULTI_SELECT_DONE_ID

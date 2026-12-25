@@ -108,7 +108,7 @@ struct QuestionsBlock: View {
                 }
             } else {
                 if question.isSeveral {
-                    Text("Pick one or more").font(.meta).foregroundStyle(Palette.muted)
+                    Text(ChoiceCheckbox.pickHint).font(.meta).foregroundStyle(Palette.muted)
                 }
                 ForEach(question.answers, id: \.answer) { answer in row(answer, of: asked) }
                 lastRow(asked)
@@ -149,7 +149,7 @@ struct QuestionsBlock: View {
         Group {
             if question.isSeveral {
                 multiLayout {
-                    AnswerMark(isOn: isOn)
+                    ChoiceCheckbox(isOn: isOn)
                     answerWords(answer, of: question)
                 }
             } else {
@@ -236,7 +236,7 @@ struct QuestionsBlock: View {
             } label: {
                 HStack(spacing: Metrics.Spacing.xs) {
                     Glyph(.tick, size: Self.confirmTickSize)
-                    Text(picked.count == 1 ? "Confirm" : "Confirm (\(picked.count))")
+                    Text(ChoiceCheckbox.confirmLabel(count: picked.count))
                 }
             }
             .buttonStyle(PillStyle(kind: .done, size: .compact, isCompactWidth: true))
@@ -360,25 +360,5 @@ struct QuestionsBlock: View {
             if current != nil { turn.keepInView(place.frame) }
         }
         focused = current.map { Spot(question: $0) }
-    }
-}
-
-/// A multi-select checkbox square, filled with a tick.
-private struct AnswerMark: View {
-    let isOn: Bool
-    @ScaledMetric private var side = Metrics.Question.mark
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: side * Metrics.Question.squareCorner, style: .continuous)
-        ZStack {
-            if isOn {
-                shape.fill(Palette.fg)
-                Glyph(.tick, size: side * Metrics.Question.tick).foregroundStyle(Palette.on)
-            } else {
-                shape.strokeBorder(Palette.faint, lineWidth: Metrics.Question.ring)
-            }
-        }
-        .frame(width: side, height: side)
-        .accessibilityHidden(true)
     }
 }

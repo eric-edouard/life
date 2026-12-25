@@ -156,6 +156,30 @@ struct CatalogView: View {
                     }
                 }
             },
+            Sample("ChoiceCheckbox") {
+                section("Multi-select checkbox and confirm pills (Level 1 + Level 2)") {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        ChoiceCheckbox(isOn: false)
+                        ChoiceCheckbox(isOn: true)
+                    }
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Button {
+                        } label: {
+                            HStack(spacing: Metrics.Spacing.xs) {
+                                Glyph(.tick, size: 15)
+                                Text(ChoiceCheckbox.confirmLabel(count: 1))
+                            }
+                        }.buttonStyle(.pill(.done, size: .compact, isCompactWidth: true))
+                        Button {
+                        } label: {
+                            HStack(spacing: Metrics.Spacing.xs) {
+                                Glyph(.tick, size: 15)
+                                Text(ChoiceCheckbox.confirmLabel(count: 2))
+                            }
+                        }.buttonStyle(.pill(.done, size: .compact, isCompactWidth: true))
+                    }
+                }
+            },
             Sample("QuietChip", route: ("blocks", 1)) {
                 section("Chips") {
                     HStack {

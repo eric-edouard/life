@@ -3,6 +3,7 @@ package com.ericedouard.life.blocks
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.blocks.AnswerPart.Block
 import com.ericedouard.life.blocks.AnswerPart.Words
+import com.ericedouard.life.ui.confirmChoiceLabel
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -139,5 +140,12 @@ class AnswerPartTest {
         assertEquals("Two ways.\n\nCoffee 90", AnswerPart.plainText(AnswerPart.of(text)))
         assertEquals("", AnswerPart.plainText(AnswerPart.of(block("question", """{"answers":["Yes","No"]}"""))))
         assertEquals("settling alone draws nothing", emptyList<Any>(), AnswerPart.of(block("question", """{"settles":[{"entry":4,"how":"You told Sam"}]}""")))
+    }
+
+    @Test fun confirmChoiceLabelCountsMultiplePicks() {
+        assertEquals("Confirm", confirmChoiceLabel(0))
+        assertEquals("Confirm", confirmChoiceLabel(1))
+        assertEquals("Confirm (2)", confirmChoiceLabel(2))
+        assertEquals("Confirm (4)", confirmChoiceLabel(4))
     }
 }

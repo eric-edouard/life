@@ -346,6 +346,7 @@ const APPLE_PRIMITIVES = new Set([
   "Caps",
   "CheckLine",
   "CheckLines",
+  "ChoiceCheckbox",
   "Components",
   "ComposerErrorCard",
   "CountBadge",
