@@ -80,7 +80,7 @@ test("no zoom source sits in a glass container or on or in a toolbar item", () =
   const source = /\.(?:pageZoomSource|matchedTransitionSource)\(/;
   const inBar = /\bToolbarItem\b(?:\([^{}]*\))?\s*\{/g;
   const onItem = (text: string) =>
-    /\bToolbarItem\(/.test(text) && /\.matchedTransitionSource\(/.test(text);
+    /\bToolbarItem\(/.test(text) && text.includes(".matchedTransitionSource(");
   const isInside = (text: string) =>
     [...blocksOf(text, holders), ...blocksOf(text, inBar)].some((block) =>
       source.test(block)
