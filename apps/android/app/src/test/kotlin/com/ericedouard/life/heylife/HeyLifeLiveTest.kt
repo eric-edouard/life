@@ -564,6 +564,7 @@ class HeyLifeLiveTest {
             assertTrue(first.cancelAsk())
             assertEquals(0, delivered.size)
             assertEquals(listOf(1_000L, 4_000L), stored.map { it.wakeStartMs })
+            assertFalse(first.flushPendingCancelsNow())
 
             // Simulate app restart / reconnect with a new coordinator reading the persisted queue.
             online = true
@@ -579,7 +580,7 @@ class HeyLifeLiveTest {
                 nowMs = { 9_000L },
                 livePollMs = 60_000L,
             )
-            restarted.flushPendingCancelsNow()
+            assertTrue(restarted.flushPendingCancelsNow())
             assertEquals(listOf(1_000L, 4_000L), delivered.map { it.first })
             assertTrue(stored.isEmpty())
 

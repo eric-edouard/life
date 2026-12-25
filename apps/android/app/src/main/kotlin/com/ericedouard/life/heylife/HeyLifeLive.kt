@@ -308,12 +308,12 @@ class HeyLifeLiveCoordinator(
         }
     }
 
-    /** Suspends until persisted wake cancellations for the active pairing have flushed (or hit an unreachable host). */
-    suspend fun flushPendingCancelsNow() {
-        withContext(scope.coroutineContext) {
-            flushPendingCancels()
-            flushCancelsJob?.join()
-        }
+    /** Suspends until persisted wake cancellations for the active pairing flush. Returns true only when none remain. */
+    suspend fun flushPendingCancelsNow(): Boolean = withContext(scope.coroutineContext) {
+        flushPendingCancels()
+        flushCancelsJob?.join()
+        val activePairing = pairingId() ?: return@withContext true
+        pendingCancels.none { it.pairingId == activePairing }
     }
 
     private fun ensureCancelsLoaded() {

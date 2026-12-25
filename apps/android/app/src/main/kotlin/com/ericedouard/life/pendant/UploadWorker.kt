@@ -27,8 +27,6 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val turn = turn(store.pendant.isSyncOn, isPaired = pairing != null, isUnread = Half.Voice in store.pairing.status.value.unread)
         if (turn != Turn.Send || pairing == null) return if (turn == Turn.Later) Result.retry() else Result.success()
         val clock = LimitlessClock(store.pendant)
-        // Deliver any persisted wake cancellations before uploading queued pendant audio so batch transcription skips them.
-        store.flushPendingHeyLifeCancels()
         store.pendant.change { it.copy(isUploading = true) }
         val upload = try {
             attempt {
@@ -37,6 +35,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                     clock, store.pendant.presses,
                     quietOutbox = store.quietOutbox,
                     quietPairingId = store.voicePairingId(pairing),
+                    flushWakeCancels = store::flushPendingHeyLifeCancels,
                     rebandFrom = store.pendant::rebandFrom,
                 ).upload()
             }

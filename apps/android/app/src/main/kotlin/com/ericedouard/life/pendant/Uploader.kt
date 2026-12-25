@@ -46,6 +46,8 @@ class Uploader(
     private val quietPairingId: String? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
+    /** Flushes persisted Hey Life wake cancellations BEFORE each pendant audio file uploads; false defers upload. */
+    private val flushWakeCancels: suspend () -> Boolean = { true },
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). Kept last for trailing lambdas. */
     private val rebandFrom: (Long) -> Long,
 ) {
@@ -75,6 +77,10 @@ class Uploader(
                 if (quietOutbox.hasAnyReservation(quietPairingId)) {
                     throw IOException("Quiet range still pending; audio upload deferred")
                 }
+            }
+            // Before ANY audio page uploads (including each file in a backlog): flush persisted wake cancellations first.
+            if (!flushWakeCancels()) {
+                throw IOException("Pending wake cancellations still waiting; audio upload deferred")
             }
             // Before each file: one he made while a backlog goes doesn't wait for its end.
             for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break

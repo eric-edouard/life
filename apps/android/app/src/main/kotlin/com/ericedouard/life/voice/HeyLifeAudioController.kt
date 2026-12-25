@@ -161,10 +161,10 @@ internal class HeyLifeAudioController(
         scope.launch(Dispatchers.Main.immediate) { coord.onThreadEntries(entries, activePairingId) }
     }
 
-    /** Flushes any persisted wake cancellations to completion before queued pendant audio uploads. */
-    suspend fun flushPendingCancelsNow() {
-        val coord = heyLifeOrNull ?: if (hasPendingCancelsFile()) heyLife else return
-        coord.flushPendingCancelsNow()
+    /** Flushes any persisted wake cancellations to completion before queued pendant audio uploads. True when none remain. */
+    suspend fun flushPendingCancelsNow(): Boolean {
+        val coord = heyLifeOrNull ?: if (hasPendingCancelsFile()) heyLife else return true
+        return coord.flushPendingCancelsNow()
     }
 
     private fun hasPendingCancelsFile(): Boolean =
