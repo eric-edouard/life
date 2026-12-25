@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.AdminCommand
 import com.ericedouard.life.answers.BankApp
 import com.ericedouard.life.answers.Call
 import com.ericedouard.life.answers.Need
@@ -224,7 +225,9 @@ internal fun CardNeedsSection(
             val call = need.call
             val code = need.code
             val steps = need.steps
+            val adminCommand = need.adminCommand
             when {
+                adminCommand != null -> CommandBox(adminCommand)
                 need.kind == Need.Kind.AMOUNT && amt != null -> {
                     val plain = if (amt % 1.0 == 0.0) amt.toLong().toString()
                     else String.format(java.util.Locale.ROOT, "%.2f", amt)
@@ -359,6 +362,34 @@ private fun EventBox(rows: List<NeedRow>) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CommandBox(command: AdminCommand) {
+    val brand = Brand.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Brand.panel))
+            .background(brand.page)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SelectionContainer {
+            BasicText(
+                command.commandLine,
+                Modifier.semantics { contentDescription = "Command: ${command.commandLine}" },
+                style = body(brand.ink).copy(fontFamily = Brand.mono),
+            )
+        }
+        BasicText("On ${command.computer}", style = small(brand.muted))
+        command.uses.forEach { path ->
+            BasicText("Also uses $path. Other programs can change it.", style = small(brand.muted))
+        }
+        command.affects?.let { affects ->
+            BasicText("The agent says it affects: $affects", style = small(brand.muted))
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AdminCommand
 import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.DraftAnswers
@@ -71,7 +72,7 @@ fun RequestForOwner.multiSelectRows(
     loadedReviewFileIDs: Set<String>? = null,
 ): List<Option> =
     if (!multiSelect) emptyList() else optionsInOrder.filter { option ->
-        !option.plainNo && option.takes == null && !option.signsIn && !option.unlocksHost &&
+        !option.plainNo && option.takes == null && !option.signsIn && !option.runsAdmin && !option.unlocksHost &&
             !option.showsComputer && !option.adds &&
             !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
             !(isOutOfReach && SendTap.isOutwardAction(option, this))
@@ -161,7 +162,7 @@ private fun RequestForOwner.isOneTapHere(
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
     (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME) &&
-        !option.signsIn && !option.unlocksHost && !option.showsComputer && !option.adds &&
+        !option.signsIn && !option.runsAdmin && !option.unlocksHost && !option.showsComputer && !option.adds &&
         !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) &&
         (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, loadedReviewFileIDs))
@@ -176,6 +177,10 @@ fun RequestForOwner.oneTapOptions(
 /** The sign-in this phone makes: its option and what it needs. The card's form answers it, never a tap. */
 val RequestForOwner.signInHere: Pair<Option, Need>?
     get() = options.firstOrNull { it.signsIn }?.let { option -> needs.firstOrNull { it.signInSite != null }?.let { option to it } }
+
+/** The admin command this phone approves (`POST /admin/run`): its option and command box. Never answered by a plain tap. */
+val RequestForOwner.adminHere: Pair<Option, AdminCommand>?
+    get() = options.firstOrNull { it.runsAdmin }?.let { option -> needs.firstNotNullOfOrNull { it.adminCommand }?.let { option to it } }
 
 /** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves none,
  * so no other answer takes its place. */

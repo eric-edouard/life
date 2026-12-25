@@ -46,6 +46,7 @@ object SendTap {
     fun outOfReachReason(option: Option, card: RequestForOwner): String? = when {
         option.outgoing -> "Sending needs your computer."
         option.signsIn -> "Signing in needs your computer."
+        option.runsAdmin -> "Running it needs your computer."
         option.showsComputer -> "Seeing it needs your computer."
         option.unlocksHost -> "Unlocking needs your computer."
         option.verifiesOwner -> "Confirming needs your computer."

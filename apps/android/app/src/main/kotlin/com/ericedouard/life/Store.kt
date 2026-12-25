@@ -78,7 +78,11 @@ import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
 import com.ericedouard.life.settings.SpendingModel
 import com.ericedouard.life.share.SharedInbox
+import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.signin.KeystoreLoginKey
+import com.ericedouard.life.signin.KeystoreMacPasswordKey
+import com.ericedouard.life.signin.MacPassword
+import com.ericedouard.life.signin.PhoneBiometry
 import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
@@ -244,6 +248,8 @@ class Store(private val context: Context) {
         reply.value = null
         scope.launch { reminderRinger.forget() }
         signIns.forget()
+        adminRuns.forget()
+        macPassword.sweep(keeping = pairedMacLink())
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
@@ -254,6 +260,9 @@ class Store(private val context: Context) {
         playbackOrNull?.forget()
         clearClipCache()
     }
+
+    /** Mac link ID of the currently paired computer; null when unpaired or paired without a Mac link. */
+    fun pairedMacLink(): String? = pairing.load()?.endpoint?.macLink?.mac
 
     /** Life's connector under the pairing held now; null when not paired. */
     fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
@@ -335,16 +344,6 @@ class Store(private val context: Context) {
     fun settlePushToken() {
         scope.launch(Dispatchers.IO) { if (pushToken.isDue()) PushTokenWorker.start(context) }
     }
-    // After `pushToken`: it runs at once.
-    init {
-        syncVoicePairingId()
-        scope.launch {
-            pairing.status.collect {
-                syncVoicePairingId()
-                settlePushToken()
-            }
-        }
-    }
 
     /** The app's, while it runs (`PushWake.showInFront`). */
     @Volatile var showInFront: (suspend () -> Boolean)? = null
@@ -413,6 +412,41 @@ class Store(private val context: Context) {
 
     /** His sign-ins on cards, in memory alone. */
     val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins) { SignInWorker.start(context) } }
+
+    /** Shared computer password store behind `BIOMETRIC_STRONG`, keyed by Mac link ID (C5 Admin & C3 Unlock). */
+    val macPassword by lazy {
+        MacPassword(
+            prefs = prefs,
+            key = KeystoreMacPasswordKey(),
+            hasBiometry = { PhoneBiometry.current(context).available },
+            authenticate = { reason -> ownerPrompt.check(reason) },
+            authenticateBiometric = { reason, cipher -> ownerPrompt.checkBiometric(reason, cipher) },
+        )
+    }
+
+    // After `pushToken`, `ownerPrompt` and `macPassword`: it runs at once.
+    init {
+        syncVoicePairingId()
+        if (Half.Life !in pairing.status.value.unread) macPassword.sweep(keeping = pairedMacLink())
+        scope.launch {
+            pairing.status.collect { status ->
+                syncVoicePairingId()
+                if (Half.Life !in status.unread) macPassword.sweep(keeping = pairedMacLink())
+                settlePushToken()
+            }
+        }
+    }
+
+    /** Tap-only approvals for admin command cards (`POST /admin/run`), in memory alone. */
+    val adminRuns by lazy {
+        AdminRuns(
+            life = { LifeAPI(client, it) },
+            pairing = { pairing.load()?.let { cred -> cred.pairingId to cred.endpoint.macLink?.mac } },
+            scope = scope,
+            passwords = macPassword,
+            stayAwake = { SignInWorker.start(context) },
+        )
+    }
 
     /** Process-wide dead proxy coordinator for sealed visuals & previews, with C2 site sign-in handoff hook. */
     val sealedProxy = SealedProxy(AndroidProxyBackend)

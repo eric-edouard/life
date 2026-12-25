@@ -155,6 +155,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val looks: Boolean = false,
         /** The card's own sign-in form answers it once the site shows him signed in, never his tap alone. */
         val signsIn: Boolean = false,
+        /** The card's own admin approval (`POST /admin/run`) answers it once macOS checks his password, never his tap alone. */
+        val runsAdmin: Boolean = false,
         /** This phone checks it is him before the answer goes with `ownerVerified`. */
         val verifiesOwner: Boolean = false,
         /** This phone unlocks his computer before the answer goes with `ownerVerified`. */

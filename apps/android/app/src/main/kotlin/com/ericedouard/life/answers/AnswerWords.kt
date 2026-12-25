@@ -109,10 +109,28 @@ data class AnswerOutcome(val state: State, val line: String) {
         /** The live answer's outcome while there is one, else the closed card's. */
         fun shown(live: AnswerOutcome?, ask: RequestThreadItem): AnswerOutcome? = live ?: of(ask.closed, ask.asked)
 
-        /** A closed card's outcome as Life's read keeps it. It is never still looking, so only a step seen done carries over. */
-        fun of(closed: RequestThreadItem.Closed?, asked: RequestForOwner?): AnswerOutcome? =
-            if (closed?.withdrawn != null) null
-            else of(closed?.added, asked?.doneSeen?.takeIf { it.state == DoneSeen.State.SEEN }, asked?.needs.orEmpty())
+        /** A closed card's outcome as Life's read keeps it. It is never still looking, so only a step seen done or an admin run carries over. */
+        fun of(closed: RequestThreadItem.Closed?, asked: RequestForOwner?): AnswerOutcome? {
+            if (closed?.withdrawn != null) return null
+            runOutcome(closed, asked)?.let { return it }
+            return of(closed?.added, asked?.doneSeen?.takeIf { it.state == DoneSeen.State.SEEN }, asked?.needs.orEmpty())
+        }
+
+        private fun runOutcome(closed: RequestThreadItem.Closed?, asked: RequestForOwner?): AnswerOutcome? {
+            val picked = closed?.answer?.options.orEmpty()
+            if (closed?.options?.any { it.runsAdmin && it.id in picked } != true) return null
+            val computer = asked?.needs?.firstNotNullOfOrNull { it.adminCommand }?.computer ?: "your computer"
+            val ran = closed.ran ?: return AnswerOutcome(State.LOOKING, "Running on $computer")
+            return when (ran.result) {
+                RequestThreadItem.Closed.Ran.Result.DONE -> AnswerOutcome(State.SETTLED, "Done on $computer")
+                RequestThreadItem.Closed.Ran.Result.FAILED -> trouble("It ended with an error", ran.lastLine?.wordsOrNull())
+                RequestThreadItem.Closed.Ran.Result.NOTHING -> trouble("Nothing ran", ran.error?.wordsOrNull())
+                RequestThreadItem.Closed.Ran.Result.UNKNOWN -> trouble("No result yet", "It may still be running, or Life stopped")
+            }
+        }
+
+        private fun trouble(title: String, detail: String?): AnswerOutcome =
+            AnswerOutcome(State.WAITING_ON_SOMEONE, listOfNotNull(title, detail).joinToString(": "))
 
         private fun of(added: AnswerResult.Outcome?, doneSeen: DoneSeen?, needs: List<Need>): AnswerOutcome? {
             if (added != null && added.error == null && added.eventId != null) {
