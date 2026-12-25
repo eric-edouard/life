@@ -22,6 +22,17 @@ const tokenColours = [
     /--(?!face-)([a-z]+(?:-[a-z]+)*):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gu
   ),
 ];
+const faceColours = [
+  ...tokens.matchAll(
+    /--(face-[a-z]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gu
+  ),
+];
+const faceLight = Object.fromEntries(
+  faceColours.map((m) => [tokenKebabToCamel(m[1] ?? ""), m[2]])
+);
+const faceDark = Object.fromEntries(
+  faceColours.map((m) => [tokenKebabToCamel(m[1] ?? ""), m[3]])
+);
 const light = Object.fromEntries(
   tokenColours.map((m) => [tokenKebabToCamel(m[1] ?? ""), m[2]])
 );
@@ -52,6 +63,11 @@ test("the email's colours are tokens.css's", (): void => {
 const copied = [
   "ai",
   "bg",
+  "faceAmber",
+  "faceRose",
+  "faceSage",
+  "faceSand",
+  "faceSky",
   "faint",
   "fg",
   "flag",
@@ -70,9 +86,11 @@ test("the app's colours are tokens.css's, light and dark", async (): Promise<voi
     ),
   ];
   expect(pairs.map((m) => m[1]).toSorted()).toStrictEqual(copied);
+  const appLight = { ...light, ...faceLight };
+  const appDark = { ...dark, ...faceDark };
   for (const [, name = "", l = "", d = ""] of pairs) {
-    const wantLight = tokenHexOf(light, name);
-    const wantDark = dark[name] ?? wantLight;
+    const wantLight = tokenHexOf(appLight, name);
+    const wantDark = appDark[name] ?? wantLight;
     expect([name, hex(l), hex(d)]).toStrictEqual([name, wantLight, wantDark]);
   }
 });
