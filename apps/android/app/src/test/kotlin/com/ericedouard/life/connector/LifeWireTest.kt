@@ -23,6 +23,9 @@ import com.ericedouard.life.cards.closedLine
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.oneTapOptions
 import com.ericedouard.life.cards.primaryOption
+import com.ericedouard.life.thread.AskCode
+import com.ericedouard.life.thread.AskResult
+import com.ericedouard.life.thread.MainSessionLine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import org.junit.Assert.assertEquals
@@ -31,6 +34,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.Instant
+import com.ericedouard.life.thread.Handed
+import com.ericedouard.life.thread.parseThread
 
 /** Life's real answers (`fixtures/wire/life/`, the iPhone's too): a drift in the wire fails here. */
 class LifeWireTest {
@@ -199,10 +204,22 @@ class LifeWireTest {
     }
 
     @Test fun anOptionThisPhoneCannotCarryOutIsNotOneTap() {
-        for (mark in listOf("signsIn", "verifiesOwner\":true,\"unlocksHost", "unlocksHost", "showsComputer", "adds")) {
+        for (mark in listOf("signsIn", "showsComputer", "adds")) {
             val card = card("""[{"id":"go","label":"Go","$mark":true,"takes":null},{"id":"no","label":"No","takes":null}]""")
             assertEquals(mark, listOf("no"), card.oneTapOptions.map { it.id })
         }
+    }
+
+    /** Unlock on an agent card (A141) is one-tap in reach and hidden out of reach with a clear reason. */
+    @Test fun anUnlockOptionIsOfferedOnlyInReach() {
+        val card = card(
+            """[{"id":"unlock","label":"Unlock","verifiesOwner":true,"unlocksHost":true},{"id":"decline","label":"Not now"}]""",
+            """"recommended":"unlock"""",
+        )
+        assertEquals("unlock", card.primaryOption?.id)
+        assertEquals(listOf("unlock", "decline"), card.offered(null, null, emptyMap(), isOutOfReach = false).map { it.id })
+        assertEquals(listOf("decline"), card.offered(null, null, emptyMap(), isOutOfReach = true).map { it.id })
+        assertEquals("Unlocking needs your computer.", card.oneTapOptions.firstNotNullOf { SendTap.outOfReachReason(it, card) })
     }
 
     /** "It's me" is his to give here, at the full width; out of reach it goes, and the card says why. */

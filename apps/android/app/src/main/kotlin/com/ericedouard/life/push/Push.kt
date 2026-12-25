@@ -12,6 +12,7 @@ enum class PushKind(val wire: String, val title: String = "", val body: String =
     APPOINTMENT("calendar.added", "Life", "Added to your calendar"),
     EXACT_ALERT("exactAlert.matched", "Life alert", "Open Life to see what matched."),
     COMPUTER_UPDATE("hostUpdate.available", "Life update ready", "Tap to see what’s new and update your computer."),
+    NOTIFICATIONS_TEST("notifications.test", "Notifications work", "This is how Life reaches you."),
     PENDANT_WAITS("voice.waiting", "Open Life", "Your Pendant has audio waiting to sync."),
 
     /** Cards answered or withdrawn elsewhere: their notifications go, nothing is shown. */

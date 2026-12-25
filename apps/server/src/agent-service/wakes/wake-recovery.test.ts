@@ -19,6 +19,11 @@ import {
   register,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import {
+  BEGIN_WITHIN_MS,
+  DEFAULT_SETTLE_MS,
+  nextWakeOf,
+} from "../contracts/wake-rule";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
@@ -31,7 +36,6 @@ import {
   started,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "./wake-due";
-import { BEGIN_WITHIN_MS, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
 /** Whether the hold rule holds matter `id`, whose newest step is at `at` (the start of time by default). */
 const holds = (agentService: AgentService, id: string, at = "") =>

@@ -14,7 +14,7 @@ import com.ericedouard.life.answers.card
 import com.ericedouard.life.answers.clock24
 import com.ericedouard.life.answers.t0
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.thread.ThreadPage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -168,5 +168,31 @@ class CardTapsTest {
         assertTrue(call.requests.isEmpty())
         assertEquals("Done Done", said(proofCard, tap("option:decline")))
         assertEquals(1, call.requests.size)
+    }
+
+    @Test fun `a RemoteInput reply keeps the same idempotency key across a retry`() {
+        val flaky = ScriptedCall({ throw CallError.Unreachable }, { """{"ref":"dec_1","kind":"agent question"}""" })
+        runBlocking {
+            val taps = taps(flaky) { page(open) }
+            taps.answer(tap("reply"), typed = "See you Friday")
+        }
+        assertEquals(2, flaky.keys.size)
+        assertEquals(1, flaky.keys.distinct().size)
+    }
+
+    @Test fun `a FIX action on a notification never calls Life`() {
+        val fix = RequestThreadItem(
+            "dec_fix",
+            state = State.NEEDS_YOU,
+            card = card(
+                """[{"id":"fix","label":"Fix"}]""",
+                more = """"isWaitingOnOwner":true""",
+                group = "fix",
+                ref = "dec_fix",
+                version = "v1",
+            ),
+        )
+        assertEquals("Not done Open Life to answer it.", said(fix, CardTap("mac", "dec_fix", "v1", "fix")))
+        assertTrue(call.requests.isEmpty())
     }
 }

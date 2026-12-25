@@ -40,6 +40,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.unlock.UnlockPage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -47,11 +48,22 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.agents.AISelection
+import com.ericedouard.life.settings.agents.AgentMenu
+import com.ericedouard.life.settings.ai.stepped
+import com.ericedouard.life.settings.ai.typedNumber
 
 /** One setting whole: its control, why a change was not kept, its default with the way back, and what it does. `isNamed`
  * when its page doesn't already carry its name; `hasAbout`: what it is and does under it. */
 @Composable
-fun SettingEditorOf(app: App, view: SettingsView, setting: Setting, isNamed: Boolean, hasAbout: Boolean = !isNamed) {
+fun SettingEditorOf(
+    app: App,
+    view: SettingsView,
+    setting: Setting,
+    isNamed: Boolean,
+    hasAbout: Boolean = !isNamed,
+    onPick: ((JsonElement) -> Unit)? = null,
+) {
     val model = app.store.settingsModel
     val shown = model.shown(setting)
     val isSwitch = setting.control.kind == SettingControl.Kind.Switch
@@ -66,8 +78,12 @@ fun SettingEditorOf(app: App, view: SettingsView, setting: Setting, isNamed: Boo
             TryAgain(app, "Check again")
         }
         !setting.isKnown(shown) -> Said(if (setting.isVoiceUnavailable) Setting.VOICE_UNAVAILABLE else Setting.CANT_TELL)
-        setting.key == SettingsMap.UNLOCK_FROM_PHONE && !shown.isOn -> Said("Android can’t unlock your computer yet.")
-        else -> Control(app, setting, shown)
+        setting.key == SettingsMap.UNLOCK_FROM_PHONE -> Pill(
+            if (shown.isOn) "Manage Unlock" else "Set up Unlock",
+            primary = !shown.isOn,
+            Modifier.inset.padding(vertical = 4.dp),
+        ) { app.pages.open(UnlockPage) }
+        else -> Control(app, setting, shown, onPick)
     }
     setting.notYet?.let { Said(it) }
     Standing(app, view, setting)
@@ -76,10 +92,10 @@ fun SettingEditorOf(app: App, view: SettingsView, setting: Setting, isNamed: Boo
 }
 
 @Composable
-private fun Control(app: App, setting: Setting, shown: JsonElement) {
+private fun Control(app: App, setting: Setting, shown: JsonElement, onPick: ((JsonElement) -> Unit)? = null) {
     val model = app.store.settingsModel
     when {
-        setting.menuChoices != null || setting.control.kind == SettingControl.Kind.Pills -> Choices(model, setting, shown)
+        setting.menuChoices != null || setting.control.kind == SettingControl.Kind.Pills -> Choices(model, setting, shown, onPick)
         else -> when (setting.control.kind) {
             SettingControl.Kind.Switch -> SwitchRow(setting.label, isOn = shown.isOn) { model.change(setting, JsonPrimitive(it)) }
             SettingControl.Kind.Stepper -> Stepper(model, setting, shown)
@@ -128,12 +144,12 @@ internal fun About(info: Setting.Info) {
 
 /** One of Life's named choices. A value it no longer offers is said, not guessed. */
 @Composable
-private fun Choices(model: SettingsModel, setting: Setting, shown: JsonElement) {
+private fun Choices(model: SettingsModel, setting: Setting, shown: JsonElement, onPick: ((JsonElement) -> Unit)? = null) {
     val choices = setting.choices.orEmpty()
     if (choices.any { it.agent != null }) return AgentChoices(model, setting, choices, shown)
     if (choices.none { it.value == shown }) Now(setting, shown)
     Column(Modifier.selectableGroup()) {
-        choices.forEach { ChoiceRow(it.label, it.value == shown) { model.change(setting, it.value) } }
+        choices.forEach { ChoiceRow(it.label, it.value == shown) { onPick?.invoke(it.value) ?: model.change(setting, it.value) } }
     }
 }
 

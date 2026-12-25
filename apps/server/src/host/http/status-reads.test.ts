@@ -87,6 +87,8 @@ test("host-update-local-gate: before an update's write boundary only its progres
   expect(await ask("/status/migration")).toBe(200);
   for (const [path, method] of [
     ["/status/integrations", "GET"],
+    ["/status/settings", "GET"],
+    ["/status/settings", "POST"],
     ["/status/embedder", "POST"],
     ["/network/sign-in", "POST"],
     ["/web-address", "POST"],
@@ -896,5 +898,174 @@ test("owner-situation includes nonempty recent sleep and updates text even when 
     for (const suffix of ["", "-wal", "-shm"]) {
       rmSync(`${copyPathOf(WATCH)}${suffix}`, { force: true });
     }
+  }
+});
+
+test("GET and POST /status/settings serve SettingsView, enforce tap confirmation, validate inputs, and require local admission", async () => {
+  const prevPreferences = settings().preferences;
+  const prevReporting = settings().reporting;
+  const key = localKey();
+  const auth = { authorization: `Bearer ${key}` };
+  const jsonAuth = { ...auth, "content-type": "application/json" };
+  const postRaw = (
+    body: string,
+    headers: Record<string, string> = jsonAuth,
+    host?: string
+  ) =>
+    req("/status/settings", {
+      body,
+      headers,
+      host,
+      method: "POST",
+    });
+  const post = (
+    body: unknown,
+    headers: Record<string, string> = jsonAuth,
+    host?: string
+  ) => postRaw(JSON.stringify(body), headers, host);
+
+  try {
+    // 1. GET /status/settings requires local key, loopback Host, no Origin, and is absent on the public port.
+    expect((await req("/status/settings")).status).toBe(401);
+    expect(
+      (
+        await req("/status/settings", {
+          headers: { ...auth, origin: "https://evil.example" },
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await req("/status/settings", {
+          headers: auth,
+          host: `evil.example:${LOCAL_PORT}`,
+        })
+      ).status
+    ).toBe(403);
+    const pubGet = await publicPortRoutes(undefined).request(
+      new Request("http://127.0.0.1:46200/status/settings", { headers: auth })
+    );
+    expect(pubGet.status).toBe(404);
+
+    // 2. GET /status/settings returns SettingsView with sections, settings, and info.
+    const viewRes = await req("/status/settings", { headers: auth });
+    expect(viewRes.status).toBe(200);
+    const view = (await viewRes.json()) as {
+      sections: { id: string; title: string }[];
+      settings: {
+        info?: { default: string; effect: string; title: string; what: string };
+        key: string;
+      }[];
+    };
+    expect(view.sections.length).toBeGreaterThan(0);
+    expect(view.settings.length).toBeGreaterThan(0);
+    const interruptRow = view.settings.find(
+      (s) => s.key === "preferences.minInterruptImpact"
+    );
+    expect(interruptRow?.info?.title).toBe("Interrupt level");
+    expect(interruptRow?.info?.what.length).toBeGreaterThan(0);
+
+    // 3. Valid non-guarded setting change succeeds (200 { ok: true, results }) and persists.
+    const nonGuarded = await post({
+      changes: [{ key: "preferences.minInterruptImpact", value: "high" }],
+    });
+    expect(nonGuarded.status).toBe(200);
+    expect(await nonGuarded.json()).toStrictEqual({
+      ok: true,
+      results: [
+        {
+          default: "medium",
+          key: "preferences.minInterruptImpact",
+          value: "high",
+        },
+      ],
+    });
+    expect(settings().preferences?.minInterruptImpact).toBe("high");
+
+    // 4. Guarded setting without confirmed: true is refused with the real settings-gate.ts message.
+    setSettings({ reporting: { ...prevReporting, diagnostics: false } });
+    const unconfirmed = await post({
+      changes: [{ key: "reporting.diagnostics", value: true }],
+    });
+    expect(unconfirmed.status).toBe(400);
+    const unconfirmedBody = (await unconfirmed.json()) as { error: string };
+    expect(unconfirmedBody.error).toContain("reporting.diagnostics");
+    expect(unconfirmedBody.error).toContain('needs his "Are you sure?"');
+    expect(settings().reporting?.diagnostics).toBe(false);
+
+    // 5. Guarded setting with confirmed: true succeeds (200) and persists.
+    const confirmed = await post({
+      changes: [{ key: "reporting.diagnostics", value: true }],
+      confirmed: true,
+    });
+    expect(confirmed.status).toBe(200);
+    expect(await confirmed.json()).toStrictEqual({
+      ok: true,
+      results: [
+        {
+          default: true,
+          key: "reporting.diagnostics",
+          value: true,
+        },
+      ],
+    });
+    expect(Array.isArray(settings().reporting?.diagnostics)).toBe(true);
+
+    // 6. Validation & refusal cases.
+    // Missing local key -> 401
+    expect(
+      (
+        await post(
+          {
+            changes: [{ key: "preferences.minInterruptImpact", value: "low" }],
+          },
+          { "content-type": "application/json" }
+        )
+      ).status
+    ).toBe(401);
+    // Omitted value -> 400 (cannot silently reset a setting to default)
+    const omittedValue = await post({
+      changes: [{ key: "preferences.minInterruptImpact" }],
+    });
+    expect(omittedValue.status).toBe(400);
+    expect(settings().preferences?.minInterruptImpact).toBe("high");
+    // Empty changes -> 400
+    expect((await post({ changes: [] })).status).toBe(400);
+    // >20 changes -> 400
+    expect(
+      (
+        await post({
+          changes: Array.from({ length: 21 }, () => ({
+            key: "preferences.minInterruptImpact",
+            value: "high",
+          })),
+        })
+      ).status
+    ).toBe(400);
+    // Malformed JSON -> 400
+    expect((await postRaw("{not valid json")).status).toBe(400);
+    // Unknown top-level key -> 400
+    expect(
+      (
+        await post({
+          changes: [{ key: "preferences.minInterruptImpact", value: "high" }],
+          extra: true,
+        })
+      ).status
+    ).toBe(400);
+    // Unknown setting key -> 400 with real refusal message
+    const unknownKey = await post({
+      changes: [{ key: "definitely.not.a.real.setting", value: true }],
+    });
+    expect(unknownKey.status).toBe(400);
+    const unknownKeyBody = (await unknownKey.json()) as { error: string };
+    expect(unknownKeyBody.error).toContain(
+      "Not done: no setting `definitely.not.a.real.setting`"
+    );
+  } finally {
+    setSettings({
+      preferences: prevPreferences ?? null,
+      reporting: prevReporting ?? null,
+    });
   }
 });

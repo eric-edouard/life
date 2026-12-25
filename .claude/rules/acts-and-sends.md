@@ -5,8 +5,22 @@ paths:
   - "apps/server/src/sources/**"
   - "apps/server/src/voice-server/**"
   - "apps/server/src/phone-push/**"
-  - "apps/server/src/host/**"
   - "apps/server/src/todo-list/**"
+  - "apps/server/src/host/acts/**"
+  - "apps/server/src/host/owner-requests/**"
+  - "apps/server/src/host/open-requests/**"
+  - "apps/server/src/host/site-sign-in/**"
+  - "apps/server/src/host/messaging/**"
+  - "apps/server/src/host/bridges/**"
+  - "apps/server/src/host/http/**"
+  - "apps/server/src/host/artifacts/**"
+  - "apps/server/src/host/connector/**"
+  - "apps/server/src/host/outputs/**"
+  - "apps/server/src/host/commands/chat-marks-command.ts"
+  - "apps/server/src/host/commands/chat-sync-command.ts"
+  - "apps/server/src/host/commands/computer-*.ts"
+  - "apps/server/src/host/commands/grants-command.ts"
+  - "apps/server/src/host/commands/imessage-automation-command.ts"
 ---
 
 # What Life writes and sends, and the connector
@@ -82,10 +96,10 @@ Models return JSON that zod validates; every quote is checked against its source
 - Whose voice is his: setup's "That's me" on a clip he played (`confirmOwnerVoice`, `life voice owner-confirm`, one of
   `OWNER_WRITES`: never an agent, which could save another person's voice as his) or his iPhone app. Finding and
   playing clips save nothing.
-- Unlocking his Mac (his yes of 23 Dec 2026; `plan/2026-12-23-unlock-options.md`): `POST /unlock/start` starts
+- Unlocking his Mac (his yes of 23 Dec 2026; `plan/2026-12-23-unlock-options.md`, `plan/2026-12-25-unlock-daemon.md`): `POST /unlock/start` starts
   `life-unlock`, which checks the lock screen and answers with a key made for this try; Touch ID or Face ID on the phone opens the
   kept password, which goes sealed to that key in `POST /unlock/finish`; the helper types it, submits once and says how it
-  ended. One try at a time, never retried by code. Both routes take his paired phone app over the Mac link only
+  ended. When `host.unlockFromPhone` is on, Life.app registers its embedded root `SMAppService.daemon` (`com.ericedouard.life.unlock.daemon`, `life-unlock --daemon`) to post `reveal` and `return` past Lock Screen Secure Event Input; the daemon never receives passwords and authenticates peer signature, active non-root console user and locked screen on every connection. One try at a time, never retried by code. Both routes take his paired phone app over the Mac link only
   (`isHisPhone`, `isOverMacLink`): an agent, the main session, a connected app and the web address are refused, and no
   tool, command or setting unlocks. Nothing of the password is stored or logged on the Mac; `host.unlockFromPhone` off
   only makes `start` refuse. `ask_owner_to_unlock_host` is a card that runs the same steps on his phone.

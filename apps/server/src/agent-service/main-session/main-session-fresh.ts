@@ -21,7 +21,7 @@ import {
   confirmedChangesOf,
   presentThreadFailure,
 } from "../../wire/main-session-wire";
-import type { Runtime } from "../runtimes/contract";
+import type { Runtime } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { usageContextOf } from "./main-turn-end";
 

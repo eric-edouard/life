@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import type { Tier } from "@life/server/src/models/model-call";
-import { TIERS } from "@life/server/src/models/model-call";
+import type { Tier } from "@life/server/src/models/contract/model-call";
+import { TIERS } from "@life/server/src/models/contract/model-call";
 import { z } from "zod";
 
 import context from "../../apps/server/src/test-data/agent-prompt-context.json" with { type: "json" };
@@ -86,7 +86,7 @@ const readAgentStageSystem = async (
 ): Promise<string | undefined> => {
   if (stage === "send-guard-t3-refusal") {
     const { sendRefusalOf } =
-      await import("@life/server/src/agent-service/runtimes/send-guard");
+      await import("@life/server/src/agent-service/runtimes/tool-guard");
     const { readOwnerName } =
       await import("@life/server/src/models/prompt-parts");
     return (

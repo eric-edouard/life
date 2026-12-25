@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.readNewestVersion
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Panel

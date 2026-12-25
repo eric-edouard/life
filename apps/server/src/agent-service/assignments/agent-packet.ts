@@ -34,8 +34,8 @@ import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages"
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS } from "../../wire/answer-blocks";
+import { eventsDataOf } from "../contracts/wake-rule";
 import type { AgentService } from "../store/agent-service-writes";
-import { eventsDataOf } from "../wakes/wake-rule";
 import { chatContextLinesOf } from "./chat-context";
 import { firstTurnOf } from "./first-turns";
 import { forwardedWordsOf, priorAsksOf } from "./forwarded-ask";

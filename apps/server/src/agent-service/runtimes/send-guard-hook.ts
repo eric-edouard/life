@@ -8,7 +8,7 @@ import {
   rootSessionOf,
   turnRecipientsOf,
 } from "../../core/agent-acts";
-import type { GuardedCall } from "./send-guard";
+import type { GuardedCall } from "./tool-guard";
 import {
   AGENT_TOOL_PREFIX,
   CONNECTOR_TOOL,
@@ -82,8 +82,8 @@ try {
   ) {
     process.env.LIFE_CODE_DIR = codeRoot;
   }
+  const { agentActOf } = await import("./action-classifier");
   const {
-    agentActOf,
     delegationRefusalOf,
     mainHelperRefusalOf,
     providerAskRefusalOf,
@@ -91,7 +91,7 @@ try {
     readsRefusalOf,
     SEND_FACTS_ENV,
     sendRefusalOf,
-  } = await import("./send-guard");
+  } = await import("./tool-guard");
   const raw = T3ToolCall.parse(JSON.parse(await Bun.stdin.text()));
   const call = guardedCallOf(raw);
   if (raw.event === "postToolUse") {

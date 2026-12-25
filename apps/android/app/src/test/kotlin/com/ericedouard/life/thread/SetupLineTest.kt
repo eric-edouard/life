@@ -4,7 +4,6 @@ import com.ericedouard.life.answers.Need
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
-import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.SettingsPath

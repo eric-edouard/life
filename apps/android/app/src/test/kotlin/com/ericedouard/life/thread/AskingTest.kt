@@ -1,9 +1,7 @@
 package com.ericedouard.life.thread
 
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.FailureAction
 import com.ericedouard.life.connector.FakeLife.Companion.answer
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import com.ericedouard.life.thread.ThreadKit.Companion.asked
 import com.ericedouard.life.thread.ThreadKit.Companion.at

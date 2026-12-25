@@ -1,11 +1,8 @@
 package com.ericedouard.life.messaging
 
 import androidx.compose.ui.graphics.ImageBitmap
-import com.ericedouard.life.connector.CHAT_FILE_TOKEN
-import com.ericedouard.life.connector.ChatFileForm
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatOpen
-import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.files.CHAT_FILE_TOKEN
+import com.ericedouard.life.files.ChatFileForm
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
@@ -14,9 +11,8 @@ import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.LifeTokens
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.readChatFile
-import com.ericedouard.life.connector.readChatFileBytes
-import com.ericedouard.life.connector.readChatPage
+import com.ericedouard.life.files.readChatFile
+import com.ericedouard.life.files.readChatFileBytes
 import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.lang.reflect.Proxy

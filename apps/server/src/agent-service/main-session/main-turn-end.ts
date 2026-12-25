@@ -21,10 +21,10 @@ import {
   RUN_FAILURE,
   errorAnswerOf,
 } from "../../wire/main-session-wire";
-import type { Run, RunEnd, Runtime } from "../runtimes/contract";
+import type { Run, RunEnd, Runtime } from "../contracts/contract";
+import { BEGIN_WITHIN_MS } from "../contracts/wake-rule";
 import { runProviderDiagnosticOf } from "../runtimes/run-provider-diagnostic";
 import type { AgentService } from "../store/agent-service-writes";
-import { BEGIN_WITHIN_MS } from "../wakes/wake-rule";
 import type { hearAnswer } from "./main-session-lines";
 import type { TurnState } from "./main-session-turn-state";
 import { blankDeletedThreadEntries } from "./thread-deletions";

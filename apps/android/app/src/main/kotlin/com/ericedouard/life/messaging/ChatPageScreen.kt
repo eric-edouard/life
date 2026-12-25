@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -53,14 +55,10 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.AskRequest
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.MessageVersion
-import com.ericedouard.life.connector.askLife
-import com.ericedouard.life.connector.readMessageVersions
+import com.ericedouard.life.thread.askLife
+import com.ericedouard.life.files.ChatFileItem
 import com.ericedouard.life.files.ChatFilePage
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.toasts.Toast
@@ -73,6 +71,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -130,6 +129,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         DraftReply.writing(activeEntry, target, newestMsg, activeEntry?.let { entry -> app.thread.live[entry.id] }, app.thread.isOffline)
     }
     val hasWaitingDraft = DraftReply.hasWaitingDraft(openDrafts, sends)
+    var draftReveal by remember(activeTarget) { mutableStateOf(PageDraftReveal(isPending = true)) }
     val showsFoot = sends.outgoing.isNotEmpty() || openDrafts.isNotEmpty() || sends.activeDrafts.isNotEmpty() || writing != null
     /** What stands under the newest message. */
     val underRows by rememberUpdatedState((if (typing.isEmpty() && !model.isLaterMissing) 0 else 1) + (if (showsFoot) 1 else 0))
@@ -148,9 +148,21 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         }
     }
 
+    LaunchedEffect(state.interactionSource) {
+        state.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                draftReveal = draftReveal.noteUserScroll()
+            }
+        }
+    }
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.collect { isMoving ->
-            if (isMoving || state.layoutInfo.totalItemsCount == 0) return@collect
+            if (state.layoutInfo.totalItemsCount == 0) return@collect
+            if (isMoving) {
+                if (!draftReveal.isAnimatingReveal && !state.isAtFoot) draftReveal = draftReveal.noteUserScroll()
+                return@collect
+            }
+            draftReveal = draftReveal.noteScrollIdle()
             val isThere = state.isAtFoot && !model.hasLater
             if (isAtNewest && !isThere) leftAt = shown.firstOrNull()?.message?.id
             isAtNewest = isThere
@@ -180,12 +192,27 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     // What comes at the foot pushes nothing by itself: the list holds the row it had.
     LaunchedEffect(rows.first().message.id, typing.isEmpty(), sends.launched, showsFoot) { if (isAtNewest && jumpTo == null) state.scrollToItem(0) }
+    LaunchedEffect(hasWaitingDraft, state.layoutInfo.totalItemsCount > 0) {
+        if (hasWaitingDraft && draftReveal.isPending && jumpTo == null && !isAtNewest && state.layoutInfo.totalItemsCount > 0 && !state.isScrollInProgress) {
+            draftReveal = draftReveal.notePillJump()
+            isAtNewest = true
+            scope.launch {
+                try {
+                    state.animateScrollToItem(0)
+                } finally {
+                    draftReveal = draftReveal.noteScrollIdle()
+                }
+            }
+        }
+    }
     LaunchedEffect(state) {
         snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) to state.layoutInfo.totalItemsCount }
+            .distinctUntilChanged()
             .collect { (last, count) -> if (count > 0 && last >= count - ROWS_AHEAD) scope.launch { model.readEarlier() } }
     }
     LaunchedEffect(state) {
         snapshotFlow { state.firstVisibleItemIndex to state.layoutInfo.totalItemsCount }
+            .distinctUntilChanged()
             .collect { (first) -> if (first <= ROWS_AHEAD && model.hasLater) scope.launch { model.readLater() } }
     }
     val owner = LocalLifecycleOwner.current
@@ -312,14 +339,22 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             openFile = { file, preview ->
                                 val token = file.token ?: return@MessageView
                                 val appLink = chat.openFor(row.message.chat)
+                                val openLabel = appLink?.label?.takeIf { appLink.openableUrl != null }
+                                val openUrl = appLink?.openableUrl
+                                val photos = if (file.kind == "photo") {
+                                    chatPhotoItems(rows, chat::openFor, token, preview)
+                                } else emptyList()
+                                val initialIndex = photos.indexOfFirst { it.token == token }.coerceAtLeast(0)
                                 app.pages.open(
                                     ChatFilePage(
                                         token = token,
                                         name = file.name?.ifBlank { null } ?: wordOf(file.kind),
                                         mime = file.mime,
                                         preview = preview,
-                                        openLabel = appLink?.label?.takeIf { appLink.openableUrl != null },
-                                        openUrl = appLink?.openableUrl,
+                                        openLabel = openLabel,
+                                        openUrl = openUrl,
+                                        items = if (photos.size > 1) photos else emptyList(),
+                                        initialIndex = if (photos.size > 1) initialIndex else 0,
                                     ),
                                 )
                             },
@@ -348,7 +383,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 showsSends = sends.outgoing.isNotEmpty() || sends.activeDrafts.isNotEmpty(),
                 isAtFoot = state.isAtFoot,
                 isAtNewest = isAtNewest,
-                isHeadedToFoot = false,
+                isHeadedToFoot = draftReveal.isAnimatingReveal,
                 isFarUp = isFarUp,
             )
             if (pill != null) {
@@ -358,8 +393,15 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                         model.noteSeenMessages(setOf(reactionTarget))
                         jumpTo = reactionTarget
                     } else {
+                        if (pill is WaitingPill.Draft) draftReveal = draftReveal.notePillJump()
                         isAtNewest = true
-                        scope.launch { state.animateScrollToItem(0) }
+                        scope.launch {
+                            try {
+                                state.animateScrollToItem(0)
+                            } finally {
+                                draftReveal = draftReveal.noteScrollIdle()
+                            }
+                        }
                     }
                 }
                 val pillModifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 12.dp)
@@ -468,6 +510,40 @@ internal fun reactionFailureToast(end: ChatAnswerEnd): String? = when (end) {
     ChatAnswerEnd.OutOfReach -> "Reaction needs your computer."
     is ChatAnswerEnd.NotAsked -> end.reason
     is ChatAnswerEnd.Answered -> end.whyNotSent
+}
+
+/**
+ * Visible photo attachments across the loaded chat window in chronological order (`#5409`).
+ * Excludes hidden/deleted messages and missing files, deduplicating by token.
+ */
+internal fun chatPhotoItems(
+    rowsNewestFirst: List<MessageRow>,
+    openFor: (String) -> ChatOpen?,
+    tappedToken: String,
+    tappedPreview: ImageBitmap?,
+): List<ChatFileItem> {
+    val seen = mutableSetOf<String>()
+    val items = mutableListOf<ChatFileItem>()
+    for (row in rowsNewestFirst.asReversed()) {
+        val message = row.message
+        if (message.hidden || message.deleted != null) continue
+        val appLink = openFor(message.chat)
+        val openLabel = appLink?.label?.takeIf { appLink.openableUrl != null }
+        val openUrl = appLink?.openableUrl
+        for (file in message.files) {
+            val token = file.token ?: continue
+            if (file.kind != "photo" || !file.present || !seen.add(token)) continue
+            items += ChatFileItem(
+                token = token,
+                name = file.name?.ifBlank { null } ?: wordOf(file.kind),
+                mime = file.mime,
+                preview = if (token == tappedToken) tappedPreview else null,
+                openLabel = openLabel,
+                openUrl = openUrl,
+            )
+        }
+    }
+    return items
 }
 
 @Composable

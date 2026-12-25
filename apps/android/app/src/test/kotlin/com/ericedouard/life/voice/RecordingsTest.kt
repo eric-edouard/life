@@ -6,7 +6,7 @@ import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.blocks.recordOf
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.matters.Matter
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.pageOf
 import com.sun.net.httpserver.HttpServer
@@ -133,13 +133,12 @@ class RecordingsTest {
             override suspend fun all() = delegate.all()
         }
         val speeds = PrefsSpeedPreference(FakePreferences())
-        val clock = object {
-            var nowMs = 1_790_000_000_000L
-        }
+        class TestClock(var nowMs: Long = 1_790_000_000_000L)
+        val clock = TestClock()
         val playback = PlaybackStore(
             backend = backend,
             routes = routes,
-            quietWriter = { _, _, _ ->
+            quietWriter = { _, _, _, _ ->
                 events += "quietPost"
                 true
             },
@@ -645,7 +644,7 @@ class RecordingsTest {
         val playback = PlaybackStore(
             backend = backend,
             routes = FakeRoutes(listOf(OutputPort(OutputPort.Kind.HEADPHONES))),
-            quietWriter = { _, _, _ -> true },
+            quietWriter = { _, _, _, _ -> true },
             pairingId = { pairingIdOf(pairingA) },
             scope = scope,
             sleepMs = { ms -> if (ms == 33L) tickGate.await() else CompletableDeferred<Unit>().await() },

@@ -1,5 +1,7 @@
 package com.ericedouard.life.people
 
+import android.graphics.ImageDecoder
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -28,6 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -39,7 +47,10 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.PersonNow
+import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.files.FileIntake
+import com.ericedouard.life.files.FilePage
+import com.ericedouard.life.messaging.ChatTile
 import com.ericedouard.life.messaging.NetworkMark
 import com.ericedouard.life.messaging.rowTime
 import com.ericedouard.life.shell.LinkAction
@@ -51,6 +62,10 @@ import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.time.Instant
 
 /** The ways to reach them, a round button per app in Life's order, with when it was last used; several accounts are its menu.
@@ -132,27 +147,105 @@ private fun NetworkDisc(network: String, size: Dp) {
     }
 }
 
-/** The faces an answer shows (a `pictures` block), each opening their page. One Life has no page for is left out. */
+/** Made pictures (`life:file:file_…`, A086) drawn large at their true tile size, plus faces opening their page. */
 @Composable
 fun PicturesBlock(app: App, refs: List<String>) {
+    val made = remember(refs) {
+        refs.mapNotNull { ref -> ThreadFile.madePicture(ref)?.let { ref to it } }.distinctBy { it.second.id }
+    }
     val people = remember(refs) { refs.mapNotNull(People::pageOf).distinct().take(FACES) }
-    var problem by remember(people) { mutableStateOf<String?>(null) }
-    var attempt by remember(people) { mutableIntStateOf(0) }
-    LaunchedEffect(people, attempt) {
-        var failed: String? = null
-        people.filter { app.people[it] == null }.forEach { failed = app.people.read(it) ?: failed }
-        problem = failed
-    }
-    problem?.let {
-        QuietNote("Not every face could be read. $it")
-        Pill("Try again", primary = false) { attempt++ }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        people.mapNotNull { app.people[it]?.party }.forEach { party ->
-            RoundButton(party.name, note = null, says = party.name, onClick = { app.pages.open(PersonPage(party.ref, party.name)) }) {
-                PartyFace(app, party, 64.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((ref, file) in made) {
+            MadePictureTile(app, ref, file)
+        }
+        if (people.isNotEmpty()) {
+            var problem by remember(people) { mutableStateOf<String?>(null) }
+            var attempt by remember(people) { mutableIntStateOf(0) }
+            LaunchedEffect(people, attempt) {
+                var failed: String? = null
+                people.filter { app.people[it] == null }.forEach { failed = app.people.read(it) ?: failed }
+                problem = failed
+            }
+            problem?.let {
+                QuietNote("Not every face could be read. $it")
+                Pill("Try again", primary = false) { attempt++ }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                people.mapNotNull { app.people[it]?.party }.forEach { party ->
+                    RoundButton(party.name, note = null, says = party.name, onClick = { app.pages.open(PersonPage(party.ref, party.name)) }) {
+                        PartyFace(app, party, 64.dp)
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun MadePictureTile(app: App, ref: String, file: ThreadFile) {
+    val brand = Brand.current
+    val size = remember(ref) { ThreadFile.pictureSize(ref) }
+    val tile = remember(size) { ChatTile.size(size?.first, size?.second, side = MADE_PICTURE_SIDE) }
+    val ratio = tile.width.toFloat() / tile.height.toFloat()
+    val isOutOfReach = app.thread.outOfReachSince != null
+    var image by remember(file.id) { mutableStateOf<ImageBitmap?>(null) }
+    var isGone by remember(file.id) { mutableStateOf(false) }
+    var showSpinner by remember(file.id) { mutableStateOf(false) }
+
+    LaunchedEffect(file.id, isOutOfReach) {
+        if (image != null) return@LaunchedEffect
+        isGone = false
+        val kept = app.tray.onPhone(file)
+        val decoded = kept?.let { decodeMadePicture(it) }
+        if (decoded != null) image = decoded else isGone = true
+    }
+    LaunchedEffect(file.id, image, isGone) {
+        if (image != null || isGone) {
+            showSpinner = false
+            return@LaunchedEffect
+        }
+        delay(300L)
+        if (image == null && !isGone) showSpinner = true
+    }
+
+    val spoken = when {
+        isGone -> "Life couldn’t open this picture."
+        image == null -> "Picture, loading"
+        else -> "Picture"
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .widthIn(max = tile.width.dp)
+            .aspectRatio(ratio)
+            .clip(RoundedCornerShape(Brand.block))
+            .background(brand.tint)
+            .then(
+                if (image != null) Modifier.clickable(role = Role.Image, onClickLabel = "Open picture") { app.pages.open(FilePage(file)) }
+                else Modifier,
+            )
+            .semantics { contentDescription = spoken },
+        Alignment.Center,
+    ) {
+        when {
+            image != null -> Image(image!!, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            isGone -> Column(Modifier.padding(12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                Icon(painterResource(R.drawable.ic_photo), contentDescription = null, Modifier.size(24.dp), tint = brand.muted)
+                BasicText("Life couldn’t open this picture.", style = small(brand.muted).copy(textAlign = TextAlign.Center))
+            }
+            showSpinner -> CircularProgressIndicator(Modifier.size(24.dp), color = brand.ink, strokeWidth = 2.5.dp)
+        }
+    }
+}
+
+private suspend fun decodeMadePicture(file: java.io.File): ImageBitmap? = withContext(Dispatchers.IO) {
+    try {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+            val (w, h) = FileIntake.within(info.size.width, info.size.height, MADE_PICTURE_MAX_PX)
+            decoder.setTargetSize(w, h)
+        }.asImageBitmap()
+    } catch (_: IOException) {
+        null
     }
 }
 
@@ -184,3 +277,5 @@ fun NetworkIdentityRow(app: App, identity: RequestForOwner.NetworkIdentity) {
 
 /** An answer shows a few faces: a block naming more reads no more than these. */
 private const val FACES = 20
+private const val MADE_PICTURE_SIDE = 340
+private const val MADE_PICTURE_MAX_PX = 2048

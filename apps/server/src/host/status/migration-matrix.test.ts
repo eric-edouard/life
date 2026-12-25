@@ -23,16 +23,16 @@ import {
 import { realTime } from "../../core/clock";
 import { LIFE_CODE_DIR, selfCommandOf } from "../../core/paths";
 import { readSettings } from "../../core/settings";
+import { createIssuer, SCOPE } from "../connector/oauth";
 import { readOAuthState } from "../connector/oauth-store";
 import { bootGateway } from "../gateway";
 import {
   writeConnectorOriginPolicy,
   writeUpdateChecksPolicy,
 } from "../health/update-checks-policy";
-import { admittedPort, SCOPE } from "../http/auth";
+import { admittedPort } from "../http/auth";
 import type { Verify } from "../http/auth";
 import { hostUpdateRoutes } from "../http/host-update-routes";
-import { createIssuer } from "../http/oauth";
 import { readMigrationProgress } from "../updates/recovery-handshake";
 import { runStartupAdmission } from "../updates/startup-admission";
 import type { FeedAsset } from "../windows/feed-asset";

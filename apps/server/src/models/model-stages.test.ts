@@ -10,9 +10,9 @@ import {
 import { readPromptFiles } from "../../../../scripts/gen/prompts-doc";
 import { Engine } from "../core/engine";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
+import type { CallReads } from "./contract/model-call";
 import { describeAt } from "./describer";
 import { askOnce, llmFor, PROVIDERS } from "./llm";
-import type { CallReads } from "./model-call";
 import { askCodexWith } from "./providers/codex/codex";
 
 // These replays exercise actual provider adapters, never attest to prompt quality or replace stage-writer tests.

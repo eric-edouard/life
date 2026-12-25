@@ -5,7 +5,6 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.personNow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,7 +48,7 @@ class PeopleTest {
     @Test fun aPageStaysWhenItCannotBeReadAgainAndGoesWithItsPairing() = FakeLife().use { life ->
         val store = FakeLife.Memory(life.pair())
         val client = MCPClient(store)
-        val people = People { store.held?.let { LifeAPI(client, it.pairingId) } }
+        val people = People(api = { store.held?.let { LifeAPI(client, it.pairingId) } })
         runBlocking {
             life.answer = { fixture("read_people_and_organizations_now") }
             assertNull(people.read("person:test-ana"))

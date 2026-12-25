@@ -1,9 +1,14 @@
 ---
 paths:
   - "apps/server/src/agent-service/**"
-  - "apps/server/src/host/**"
-  - "apps/server/src/events/**"
   - "apps/server/src/agent-service-reads/**"
+  - "apps/server/src/events/**"
+  - "apps/server/src/host/agents/**"
+  - "apps/server/src/host/watcher/**"
+  - "apps/server/src/host/matters/**"
+  - "apps/server/src/host/life-thread/**"
+  - "apps/server/src/host/commands/agent-service-command.ts"
+  - "apps/server/src/host/commands/watch-command.ts"
   - "apps/server/src/memory/intake/arrival-*.ts"
   - "apps/server/src/memory/observer/matter-arrival*.ts"
 ---

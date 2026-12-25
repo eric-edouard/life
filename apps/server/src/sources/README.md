@@ -16,7 +16,7 @@ What every source stands on:
 | `contacts/` | The names in the owner's address books. |
 | `calendar/` | The owner's Google Calendar. |
 | `matrix/` | The local message server the bridges run on. |
-| `instagram/` | Instagram's own export, read for `bridges/`. |
+| `instagram/` | Instagram's own export, wired by the source registry. |
 | `tests/` | Tests that cross families. |
 
 The families, each with one door, the file that holds its descriptor:

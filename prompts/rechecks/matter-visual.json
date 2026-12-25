@@ -1,7 +1,7 @@
 {
-  "codeSha256": "0f9a64a3ef91a44b5df4e062638664762e6fa287cc9dbdc7a78802ea6bad6255",
+  "codeSha256": "54fe558e97991b573f6fc133187225614028c65fdaa2047774f3498f7a273fd9",
   "engine": "openrouter",
-  "file": "matter-visual.v1.md",
+  "file": "matter-visual.v2.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
@@ -10,19 +10,33 @@
       "inputSha256": "7251d240b85e4c77e0d8e7d9604915b5e3bceaaf9faf29bfdc9f8fbdc91119bc",
       "outputSha256": "429685ccf363fc22a8293757a99119c2c9329fab6420785e77c3d967238d8319",
       "passed": true,
-      "systemSha256": "bee57bdd5a8bfcfaafae5d6e1d247e1d699ded4e1e0ed6174b69a7fab87341ed"
+      "systemSha256": "46f481b5a8b6564ff00a7e67b79c188b456fddc9b3270fd74905befee4f18189"
     },
     {
       "id": "matter-visual-festival-deadlines",
       "inputSha256": "8b8cd5a859ec2a8b671790c1c668cef2b677128108773e6fd9e09456975ec04c",
-      "outputSha256": "2ace04a546c2318416a53b5657ee84b85f96aa047703d789d88147273e483510",
+      "outputSha256": "453104ec518779dff35a646fb53a38dc229fd99b72707d012d02d50141c9ef01",
       "passed": true,
-      "systemSha256": "bee57bdd5a8bfcfaafae5d6e1d247e1d699ded4e1e0ed6174b69a7fab87341ed"
+      "systemSha256": "46f481b5a8b6564ff00a7e67b79c188b456fddc9b3270fd74905befee4f18189"
+    },
+    {
+      "id": "matter-visual-many-facts-null",
+      "inputSha256": "69452843fe9d6fa207b61eb0f6541b71117ce49c834a20b4838d0dc9ad2df6b2",
+      "outputSha256": "429685ccf363fc22a8293757a99119c2c9329fab6420785e77c3d967238d8319",
+      "passed": true,
+      "systemSha256": "46f481b5a8b6564ff00a7e67b79c188b456fddc9b3270fd74905befee4f18189"
+    },
+    {
+      "id": "matter-visual-invoices-add-up",
+      "inputSha256": "c92c7e9e6375aa37198f6434a43640c2e562d07f0b3957c6eb9d207cfab4df40",
+      "outputSha256": "e19c3f979ce370af99e46ef572029bb7519b3230878c79916afd72eb0e04859b",
+      "passed": true,
+      "systemSha256": "46f481b5a8b6564ff00a7e67b79c188b456fddc9b3270fd74905befee4f18189"
     }
   ],
   "outputs": "prompts/rechecks/matter-visual.calls.json",
-  "outputsSha256": "122017ae628257a621baf440b7168acae464f5abb3c091f96e3b9cf1601a54e5",
-  "promptSha256": "f9cfddebab405722750b505ebd2838dd6d11179b4fcb0b45176d8065259f087f",
-  "realCalls": 2,
+  "outputsSha256": "99cd403b88c7aa48625a1112ea7b35a0b907ad8e0f992aa20a779cc265dd8509",
+  "promptSha256": "7c96818bd6076fb4e3cb742074d7422b0b9a9d1fe3dad90582f401ecf23cc6ca",
+  "realCalls": 4,
   "routes": ["openrouter:DeepInfra"]
 }

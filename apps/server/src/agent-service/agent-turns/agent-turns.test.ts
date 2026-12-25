@@ -28,6 +28,11 @@ import {
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import {
+  BEGIN_WITHIN_MS,
+  MAX_HANDED,
+  nextWakeOf,
+} from "../contracts/wake-rule";
+import {
   activeTurnCredentialOf,
   verifyTurnCredential,
 } from "../runtimes/session-tool-credentials";
@@ -43,7 +48,6 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../wakes/wake-rule";
 import {
   endLostTurns,
   endTurnsCutByRestart,

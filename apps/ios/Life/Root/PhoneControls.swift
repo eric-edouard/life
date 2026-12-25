@@ -50,7 +50,6 @@ struct PendantButton: View {
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(CaptureStore.self) private var capture
-    @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
 
     private var isListening: Bool { thread.heyLifeBeforeEntry != nil }

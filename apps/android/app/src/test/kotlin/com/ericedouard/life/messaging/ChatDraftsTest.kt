@@ -10,8 +10,6 @@ import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatPageDraft
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred

@@ -7,7 +7,7 @@ import SwiftUI
 /// each with when Life saw it, the last marked as it reads now. Read once each time it opens (`read_message_versions`).
 struct MessageVersionsSheet: View {
     let message: MessageRef
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(MessagingStore.self) private var messaging
     @Environment(\.dismiss) private var dismiss
     private var answer: Result<MessageVersions, MCPError>? {
@@ -34,7 +34,7 @@ struct MessageVersionsSheet: View {
         .toolbar { CloseItem { dismiss() } }
         .sheetStack()
         // Again when Life comes back in reach, so a read refused out of reach never stays on its error.
-        .task(id: life.isOutOfReach) { if (try? answer?.get()) == nil { await read() } }
+        .task(id: reachability.isOutOfReach) { if (try? answer?.get()) == nil { await read() } }
     }
 
     @ViewBuilder private var content: some View {
@@ -58,7 +58,7 @@ struct MessageVersionsSheet: View {
             VStack(spacing: Metrics.Spacing.s) {
                 ChatListEmpty(title: "Couldn’t show past versions", message: error.reason, mark: .alert)
                 // Out of reach the mark above says it; the read goes again when Life answers.
-                if !life.isOutOfReach {
+                if !reachability.isOutOfReach {
                     Button(PhoneCopy.tryAgain) { Task { await read() } }
                         .buttonStyle(.pill(.quiet, size: .compact)).fixedSize()
                 }

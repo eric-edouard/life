@@ -940,7 +940,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   not a backup), named for the one computer it is paired with: the same item "Run once" on an admin command uses, so
   either one can use what the other kept, and Turn off forgets it for both. For one unlock it goes to the Mac over the Mac link only,
   sealed (HPKE) to a key that `life-unlock`, a short-lived helper inside Life.app under its Accessibility permission, made
-  in memory for that try: Life's server passes on bytes it can't open. The helper types it into the lock screen's own
+  in memory for that try: Life's server passes on bytes it can't open. On a Touch ID Mac, macOS hides the password field
+  behind Secure Event Input; when `host.unlockFromPhone` is on, Life.app registers an embedded root `SMAppService.daemon`
+  (`com.ericedouard.life.unlock.daemon`, running `Contents/Helpers/life-unlock --daemon`, grouped under Life in Login
+  Items) that accepts only two fixed actions (`reveal` and `return`, never text or passwords) over `/var/run/life-unlock/unlock.sock`
+  from a validly signed `life-unlock` process owned by the active non-root console user, and only while that user's
+  console screen is locked. The helper types the password into the lock screen's own
   field, submits once and exits, within 30 seconds. Nothing on the Mac stores the password, a key or a hash: only the
   switch, one `owner-changes.jsonl` line per try and a log line in fixed words. Only his paired phone app (the `phone`
   claim) over the link (`isOverMacLink`) reaches its two routes: no agent, main session, connected app, tool, command or

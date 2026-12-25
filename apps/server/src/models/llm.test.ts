@@ -17,6 +17,8 @@ import { FLASH_MODEL } from "../core/model-selection";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
 import { type Settings, settings, setSettings } from "../core/settings";
+import type { CallReads } from "./contract/model-call";
+import { extractJson, TIERS } from "./contract/model-call";
 import {
   askOnce,
   callCharsOf,
@@ -31,8 +33,6 @@ import {
   readEngineCheck,
   readPortraitEngine,
 } from "./llm";
-import type { CallReads } from "./model-call";
-import { extractJson, TIERS } from "./model-call";
 import { piRouteOf } from "./providers/api-engines";
 import { routesOf } from "./providers/api-routes";
 import { claudeProgram, claudeTokens } from "./providers/claude";

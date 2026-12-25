@@ -199,7 +199,7 @@ export default {
         "apps/server/src/core/log.ts",
         "apps/server/src/agent-service/agent-service.ts",
         "apps/server/src/agent-service/runtimes/send-guard-hook.ts",
-        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/connector/mac-link.ts",
         "apps/server/src/host/http/server.ts",
         "apps/server/src/host/http/tools/messaging-tools.ts",
         "apps/server/src/host/http/web-address.ts",

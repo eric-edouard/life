@@ -16,8 +16,8 @@ import type {
   ProviderCheck,
   Quota,
   Tier,
-} from "../../model-call";
-import { AI_VALUE, failureOf, leftMs } from "../../model-call";
+} from "../../contract/model-call";
+import { AI_VALUE, failureOf, leftMs } from "../../contract/model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "../cli-engines";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import {
@@ -516,12 +516,14 @@ export const codexCheckOf = (ready: CodexReadiness): Partial<ProviderCheck> =>
 
 // ponytail: Sol's 272k context is a guess, read it if codex runs Life.
 export const codex: Provider = {
+  accountLabel: "ChatGPT",
   ask: askCodex,
   check: async () => codexCheckOf(await readCodexReadiness()),
   basis: "estimatedListPriceCost",
   callsAtOnce: CLI_CALLS_AT_ONCE,
   contextTokens: 272_000,
   effort: CODEX_EFFORT,
+  hasSubscriptionTier: true,
   host: "chatgpt.com",
   integration: {
     privacy:
@@ -541,6 +543,7 @@ export const codex: Provider = {
       : { deep: model, fast: model, instant: model, judge: model, main: model };
   },
   quota: codexQuota,
+  setupInstanceId: "codex",
 };
 
 export { askCodexWith, codexQuotaWith, readCodexReadiness };

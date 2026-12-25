@@ -1,5 +1,8 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.settings.phone.ComputerSleep
+import com.ericedouard.life.settings.privacy.listed
+
 /** One line of All settings and of a search: a setting, or a page no setting leads to. */
 data class SettingsFind(
     val title: String,
@@ -37,9 +40,10 @@ data class SettingsFind(
             page("Messaging networks", SettingsArea.Phone, SettingsPath.MessagingNetworks, "Sign in", "Reconnect", "Draft notifications"),
             page("Chat filters", SettingsArea.Phone, SettingsPath.ChatFilters, "Keep out of my list"),
             page("Updates", SettingsArea.Computer, SettingsPath.Updates, "Computer updates", "Phone updates", "Version"),
-            page("Saved logins", SettingsArea.Privacy, SettingsPath.Vault, "Vault", "1Password", "Logins", "Passwords"),
+            page("Saved logins", SettingsArea.Security, SettingsPath.Vault, "Vault", "1Password", "Logins", "Passwords"),
             page("About you", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.AboutYou), "Profile", "Goals", "Languages", "You"),
-            page("Connected apps", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Paired apps", "Connect an app", "Pairing code"),
+            page("Connected apps", SettingsArea.Security, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Paired apps", "Connect an app", "Pairing code"),
+            page("Security", SettingsArea.Security, SettingsPath.Area(SettingsArea.Security), "Hey Life", "Voice", "Face ID", "Unlock", "Logins"),
             page("Data sharing", SettingsArea.Privacy, SettingsPath.Area(SettingsArea.Privacy), "Who sees what?", "Other services"),
             SettingsFind("Developer", "For building and testing Life", path = SettingsPath.Developer, also = listOf("Developer tools")),
         )
@@ -101,6 +105,7 @@ data class SettingsAsk(
                     listOf("Everything together at 09:00", "Always notify me about my family", "Only notify me if it’s urgent")
                 SettingsArea.Automation -> listOf("Add to-dos without asking", "Only start what I ask for")
                 SettingsArea.Privacy -> listOf("Stop sharing diagnostics", "Hide my photos")
+                SettingsArea.Security -> listOf("Only accept my voice for Hey Life", "Show connected apps")
                 SettingsArea.AiUsage -> listOf("Never spend more than $10", "Build my memory with Claude")
             },
         )

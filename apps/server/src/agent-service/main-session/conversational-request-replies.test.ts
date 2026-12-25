@@ -54,7 +54,7 @@ import {
   registeredAgentToolServer,
 } from "../registered-agent-tools/agent-tool-mcp";
 import { agentToolCapabilitiesOf } from "../registered-agent-tools/registered-agent-tool";
-import { sendRefusalOf } from "../runtimes/send-guard";
+import { sendRefusalOf } from "../runtimes/tool-guard";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,

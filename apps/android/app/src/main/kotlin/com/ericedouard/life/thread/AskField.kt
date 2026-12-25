@@ -22,6 +22,7 @@ import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -39,7 +40,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.dictation.ComposerOwner
+import com.ericedouard.life.dictation.Dictation
+import com.ericedouard.life.dictation.DictationMicKey
+import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.consumeDictationLanded
 import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
@@ -51,7 +56,14 @@ import com.ericedouard.life.ui.small
  * says what it speaks about, `matter` is the one Life reads them about; `sent` runs once they left the field. Its words are kept while he looks elsewhere; sent
  * while Life answers, they steer it. Each key has a place of its own, so a second tap never lands on another one. */
 @Composable
-fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", matter: String? = null, sent: () -> Unit = {}) {
+fun AskField(
+    app: App,
+    from: AskedFrom,
+    prompt: String = "Ask Life anything",
+    matter: String? = null,
+    isSendBlocked: Boolean = false,
+    sent: () -> Unit = {},
+) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val thread = app.thread
@@ -63,6 +75,35 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", ma
     val replying = thread.replyingTo.takeIf { isThreads }
     val offered = if (isThreads && replying == null) Composer.offered(thread.offeredSuggestion, words) else null
     val shownPrompt = if (isLargeText) "Ask Life…" else prompt
+    val owner = when {
+        matter != null -> ComposerOwner.Matter(matter, resolved = !isSendBlocked)
+        from.open != null && listOf("person:", "project:", "area:").any(from.open::startsWith) ->
+            ComposerOwner.Profile(from.open, resolved = !isSendBlocked)
+        from.open != null -> ComposerOwner.Ask(from.open, ref = from.open.takeIf { !isSendBlocked })
+        else -> ComposerOwner.Thread
+    }
+    val dictation = app.dictationHost.dictation
+    val dictationState by dictation.state.collectAsState()
+    val isDictating = dictationState.phase == Dictation.Phase.Starting || dictationState.phase == Dictation.Phase.Listening
+    val isWritingDictation = dictationState.phase == Dictation.Phase.Writing
+
+    LaunchedEffect(owner, subject) {
+        app.dictationHost.focus(owner, recoveryTarget = subject.ifEmpty { "thread" }, destination = subject.ifEmpty { "thread" })
+    }
+
+    fun sendNow() {
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (thread.ask(draft.text.toString(), from, matter, files = attached.mapNotNull { it.sent }) != null) {
+            app.tray.asked(subject)
+            app.sent(draft)
+            sent()
+        }
+    }
+
+    LaunchedEffect(dictationState.landed?.id) {
+        val landed = dictationState.landed ?: return@LaunchedEffect
+        consumeDictationLanded(dictation, landed, draft, onAutoSend = ::sendNow)
+    }
 
     val focus = remember { FocusRequester() }
     val interaction = remember { MutableInteractionSource() }
@@ -90,6 +131,7 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", ma
         }
         Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel))) {
             if (replying != null) ReplyBar(replying) { thread.replyingTo = null }
+            DictationStatusBar(dictation)
             AttachmentTray(app.tray, subject)
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
                 AttachKey(app, subject)
@@ -101,16 +143,21 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", ma
                         cursorBrush = SolidColor(brand.ink), interactionSource = interaction,
                     )
                 }
+                DictationMicKey(dictation)
                 if (thread.canStop) FieldKey(R.drawable.ic_stop, "Stop") {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     thread.stop()
                 }
-                FieldKey(R.drawable.ic_send, "Send", isOn = (words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }) {
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    if (thread.ask(draft.text.toString(), from, matter, files = attached.mapNotNull { it.sent }) != null) {
-                        app.tray.asked(subject)
-                        app.sent(draft)
-                        sent()
+                FieldKey(
+                    R.drawable.ic_send,
+                    "Send",
+                    isOn = !isSendBlocked && !isWritingDictation && (isDictating || ((words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null })),
+                ) {
+                    if (isDictating) {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        dictation.send(subject.ifEmpty { "thread" })
+                    } else {
+                        sendNow()
                     }
                 }
             }

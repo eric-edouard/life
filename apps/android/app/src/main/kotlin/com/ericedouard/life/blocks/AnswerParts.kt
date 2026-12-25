@@ -69,7 +69,7 @@ fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?, 
             is LifeBlock.Place -> PlaceBlock(block, app.toasts::say)
             is LifeBlock.Question -> QuestionBlock(block, answer)
             is LifeBlock.WhichPerson -> WhichPersonBlock(block, say)
-            is LifeBlock.Visual -> AnswerWords(app, block.fallback)
+            is LifeBlock.Visual -> SealedVisualBlock(app, block)
             is LifeBlock.Items -> ItemsBlock(app, block.refs)
             is LifeBlock.Pictures -> PicturesBlock(app, block.refs)
             is LifeBlock.Settings -> SettingsAnswerBlock(app, block, say)

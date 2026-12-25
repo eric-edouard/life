@@ -6,7 +6,7 @@ A model gets words and gives words back. It has no tools here and does nothing b
 
 | Part                  | What it does                                                                 |
 | --------------------- | ---------------------------------------------------------------------------- |
-| `model-call.ts`       | What every call shares: what goes in, what comes back, what it cost.         |
+| `contract/`           | What every call shares (`contract/model-call.ts`): what goes in, what comes back, what it cost. |
 | `prompt-parts.ts`     | Puts a prompt together from its written parts.                               |
 | `providers/`          | One file or folder per provider. Nothing outside this folder reaches in.       |
 | `runtime-auth.ts`     | What the rest of Life may know of the providers: who is signed in, to what.  |

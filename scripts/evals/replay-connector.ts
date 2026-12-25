@@ -4,8 +4,9 @@ import { isReplayedCopy } from "@life/server/src/core/clock";
 // replay"). It takes only the run's tokens (`LIFE_REPLAY_TOKENS`: `{token: agent}`), each call carrying its agent's
 // claim, so `tool()` keeps every write as that agent's intent. Prints its port on its first line.
 import { same } from "@life/server/src/core/secret";
+import { SCOPE } from "@life/server/src/host/connector/oauth";
 import type { Verify } from "@life/server/src/host/http/auth";
-import { admittedPort, SCOPE } from "@life/server/src/host/http/auth";
+import { admittedPort } from "@life/server/src/host/http/auth";
 import { createMcp } from "@life/server/src/host/http/mcp";
 
 /** The run's tokens as a connector check: a known token is its agent's, any other is refused. Pure. */

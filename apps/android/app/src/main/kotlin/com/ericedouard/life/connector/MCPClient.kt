@@ -3,9 +3,13 @@ package com.ericedouard.life.connector
 import com.ericedouard.life.BuildConfig
 import com.ericedouard.life.MacLinkAddress
 import com.ericedouard.life.maclink.HeldAnswer
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -156,15 +160,16 @@ class MCPClient(
      * token repeats it, and a refusal ends nothing, as the next call finds out why. `seconds`: how long it may take.
      * `isSecret`: it leaves this phone over the Mac link alone, encrypted to his computer. */
     suspend fun exchange(
-        pairingId: String, path: String, body: String? = null, seconds: Long = READ_TIMEOUT_SECONDS, isSecret: Boolean = false,
+        pairingId: String,
+        path: String,
+        body: String? = null,
+        seconds: Long = READ_TIMEOUT_SECONDS,
+        isSecret: Boolean = false,
+        refusal: String = NOT_ENCRYPTED,
     ): Reply = withContext(Dispatchers.IO) {
         failingAsLifeError {
-            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
-            val url = "${pairing.origin}$path".toHttpUrl()
-            if (isSecret && pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) throw LifeError.Failed(NOT_ENCRYPTED, hasGone = false)
-            val request = Request.Builder().url(url).header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
-                .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()
-            val client = http(pairing.macLink).newBuilder().callTimeout(seconds, TimeUnit.SECONDS).readTimeout(seconds, TimeUnit.SECONDS).build()
+            val (link, request) = plain(pairingId, path, body, refusal = refusal.takeIf { isSecret })
+            val client = link.newBuilder().callTimeout(seconds, TimeUnit.SECONDS).readTimeout(seconds, TimeUnit.SECONDS).build()
             val send = {
                 client.newCall(request).execute().use { answer ->
                     val source = answer.body.source()
@@ -175,6 +180,76 @@ class MCPClient(
             // His answer goes on when its screen closes, so it is never cut half sent.
             if (body != null) send() else runInterruptible { send() }
         }
+    }
+
+    /**
+     * A streaming or binary answer of Life's over the Mac link alone (`refusal`: shown when not paired by Mac link).
+     * Ends when its caller cancels (cancelling the underlying OkHttp call) or after `idleSeconds` of silence.
+     * Retries once after a 401 with a refreshed bearer token before invoking `read`.
+     */
+    suspend fun <T> watch(
+        pairingId: String,
+        path: String,
+        idleSeconds: Long,
+        refusal: String,
+        read: (Response) -> T,
+    ): T = withContext(Dispatchers.IO) {
+        failingAsLifeError {
+            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            val url = "${pairing.origin}$path".toHttpUrl()
+            if (pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) {
+                throw LifeError.Failed(refusal, hasGone = false)
+            }
+            val client = http(pairing.macLink).newBuilder()
+                .callTimeout(0, TimeUnit.SECONDS)
+                .readTimeout(idleSeconds, TimeUnit.SECONDS)
+                .build()
+            var bearer = bearer(pairingId, rejected = null)
+            for (attempt in 0..1) {
+                val request = Request.Builder().url(url)
+                    .header("authorization", "Bearer $bearer")
+                    .tag(HeldAnswer::class.java, HeldAnswer)
+                    .build()
+                val call = client.newCall(request)
+                val answer = coroutineScope {
+                    val ending = launch(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            call.cancel()
+                        }
+                    }
+                    try {
+                        call.execute().use { response ->
+                            if (response.code == 401) null else Answered(read(response))
+                        }
+                    } catch (e: IOException) {
+                        currentCoroutineContext().ensureActive()
+                        throw LifeError.of(e)
+                    } catch (e: LifeError) {
+                        currentCoroutineContext().ensureActive()
+                        throw e
+                    } finally {
+                        ending.cancel()
+                    }
+                }
+                if (answer != null) return@failingAsLifeError answer.value
+                if (attempt == 0) bearer = bearer(pairingId, rejected = bearer)
+            }
+            throw LifeError.NotPaired
+        }
+    }
+
+    /** Builds a bearer-authenticated request; when `refusal != null`, requires the Mac link (or debug loopback). */
+    private suspend fun plain(pairingId: String, path: String, body: String?, refusal: String?): Pair<OkHttpClient, Request> {
+        val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+        val url = "${pairing.origin}$path".toHttpUrl()
+        if (refusal != null && pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) {
+            throw LifeError.Failed(refusal, hasGone = false)
+        }
+        val request = Request.Builder().url(url).header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
+            .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()
+        return http(pairing.macLink) to request
     }
 
     /**

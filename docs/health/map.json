@@ -637,7 +637,7 @@
         "apps/server/src/agent-service/wakes/**",
         "apps/server/src/agent-service-reads/**",
         "apps/server/src/events/**",
-        "apps/server/src/agent-service/wakes/wake-rule.ts",
+        "apps/server/src/agent-service/contracts/wake-rule.ts",
         ".claude/rules/agent-service.md",
         "apps/server/src/core/session-exchanges*.ts",
         "apps/server/src/core/jsonl.ts",
@@ -1588,7 +1588,7 @@
             "apps/server/src/host/night/backfill*.ts",
             "apps/server/src/host/night/nightly.ts",
             "apps/server/src/models/llm.ts",
-            "apps/server/src/models/model-call.ts",
+            "apps/server/src/models/contract/model-call.ts",
             "apps/server/src/host/health/spending.ts",
             "apps/server/src/host/commands/memory-command.ts"
           ]

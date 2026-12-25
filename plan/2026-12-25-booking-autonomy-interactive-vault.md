@@ -1,4 +1,4 @@
-# Booking Autonomy & Interactive Vault Sign-In [IMPLEMENTING]
+# Booking Autonomy & Interactive Vault Sign-In [DONE]
 
 Created: 2026-12-25
 Updated: 2026-12-25
@@ -100,4 +100,4 @@ Fix two coupled gaps exposed by the Berlin Airbnb card (`dec_f90145ec2880`):
 - [x] Plan review · D01
 - [x] Interactive Vault session, tool & phone consent UI · D02
 - [x] Prompt & `web-automation` skill unhobbling + docs/rules/evals · D03
-- [ ] Focused tests, gates & independent PR review · D04
+- [x] Focused tests, gates & independent PR review · D04

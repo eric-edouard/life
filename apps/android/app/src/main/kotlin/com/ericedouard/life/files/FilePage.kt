@@ -7,14 +7,20 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -34,6 +40,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -45,10 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.ChatFileForm
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.readChatFile
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
@@ -71,9 +75,34 @@ data class FilePage(val file: ThreadFile) : Page {
     }
 }
 
-/** One file of a chat message, full page: its tile thumbnail shows at once while `form=full` downloads into a temporary
- * folder deleted when this page closes. A photo pinches or double-taps to zoom; any other file (video, animated GIF,
- * PDF, document) opens in the phone's own viewer. */
+/** Pure paging state shared by paged chat attachments and media galleries (`AttachmentViewer.swift`, `#5409`). */
+data class AttachmentPager(
+    val count: Int,
+    val initialIndex: Int = 0,
+) {
+    val safeCount: Int = count.coerceAtLeast(0)
+    val currentIndex: Int = clamp(initialIndex, safeCount)
+    val isPaged: Boolean get() = safeCount > 1
+    val positionLabel: String? get() = if (isPaged) "${currentIndex + 1} of $safeCount" else null
+
+    companion object {
+        fun clamp(value: Int, count: Int): Int = if (count <= 0) 0 else value.coerceIn(0, count - 1)
+    }
+}
+
+/** One downloadable chat attachment shown inside [ChatFilePage] (single or paged). */
+data class ChatFileItem(
+    val token: String,
+    val name: String,
+    val mime: String,
+    val preview: ImageBitmap? = null,
+    val openLabel: String? = null,
+    val openUrl: String? = null,
+)
+
+/** One or more files of a chat message, full page: its tile thumbnail shows at once while `form=full` downloads into a
+ * temporary folder deleted when this page closes. Photos page horizontally across sibling visible photos (`#5409`);
+ * other files open in the phone's own viewer. */
 data class ChatFilePage(
     val token: String,
     val name: String,
@@ -81,9 +110,32 @@ data class ChatFilePage(
     val preview: ImageBitmap? = null,
     val openLabel: String? = null,
     val openUrl: String? = null,
+    val items: List<ChatFileItem> = emptyList(),
+    val initialIndex: Int = 0,
 ) : Page {
-    @Composable override fun Content(app: App) = PageFrame(app, name) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { ShownChatFile(app, this@ChatFilePage) }
+    @Composable override fun Content(app: App) {
+        val effectiveItems = remember(token, name, mime, preview, openLabel, openUrl, items) {
+            items.ifEmpty { listOf(ChatFileItem(token, name, mime, preview, openLabel, openUrl)) }
+        }
+        if (effectiveItems.size <= 1) {
+            val single = effectiveItems.first()
+            PageFrame(app, single.name) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { ShownChatFile(app, single) }
+            }
+            return
+        }
+        val start = AttachmentPager.clamp(initialIndex, effectiveItems.size)
+        val pagerState = rememberPagerState(initialPage = start) { effectiveItems.size }
+        val title = AttachmentPager(effectiveItems.size, pagerState.currentPage).positionLabel
+            ?: effectiveItems[pagerState.currentPage].name
+        PageFrame(app, title) { padding ->
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize().padding(padding),
+            ) { pageIndex ->
+                Box(Modifier.fillMaxSize(), Alignment.Center) { ShownChatFile(app, effectiveItems[pageIndex]) }
+            }
+        }
     }
 }
 
@@ -119,7 +171,7 @@ private fun Shown(app: App, file: ThreadFile) {
 }
 
 @Composable
-private fun ShownChatFile(app: App, page: ChatFilePage) {
+private fun ShownChatFile(app: App, page: ChatFileItem) {
     val context = LocalContext.current
     val openLink = LocalOpenLink.current
     val openId = remember(page.token) { "chat-${UUID.randomUUID()}" }
@@ -176,11 +228,12 @@ private fun ShownChatFile(app: App, page: ChatFilePage) {
     }
 }
 
-/** Fitted to the page; pinched up to five times, or tapped twice for two and a half, there and back. */
+/** Fitted to the page; pinched up to five times, or tapped twice for two and a half, there and back.
+ * At 1x scale, single-finger horizontal drags pass through unconsumed so a surrounding `HorizontalPager` can swipe. */
 @Composable
-private fun ZoomedPhoto(picture: ImageBitmap, name: String) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+internal fun ZoomedPhoto(picture: ImageBitmap, name: String) {
+    var scale by remember(picture) { mutableFloatStateOf(1f) }
+    var offset by remember(picture) { mutableStateOf(Offset.Zero) }
     fun zoom(to: Float, around: Offset, pan: Offset, size: IntSize) {
         val next = to.coerceIn(1f, 5f)
         // What is under his fingers stays under them, from the middle of the page.
@@ -192,9 +245,33 @@ private fun ZoomedPhoto(picture: ImageBitmap, name: String) {
     }
     fun toggle(around: Offset, size: IntSize) = zoom(if (scale > 1f) 1f else 2.5f, around, Offset.Zero, size)
     Image(
-        picture, contentDescription = name,
-        Modifier.fillMaxSize().clipToBounds()
-            .pointerInput(Unit) { detectTransformGestures { around, pan, by, _ -> zoom(scale * by, around, pan, size) } }
+        bitmap = picture,
+        contentDescription = name,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize().clipToBounds()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+                        val pointerCount = event.changes.count { it.pressed }
+                        if (pointerCount > 1 || scale > 1f) {
+                            val rawCentroid = event.calculateCentroid(useCurrent = false)
+                            val centroid = if (rawCentroid == Offset.Unspecified) {
+                                Offset(size.width / 2f, size.height / 2f)
+                            } else {
+                                rawCentroid
+                            }
+                            if (zoomChange != 1f || panChange != Offset.Zero) {
+                                zoom(scale * zoomChange, centroid, panChange, size)
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { toggle(it, size) }) }
             .semantics { onClick(if (scale > 1f) "Zoom out" else "Zoom in") { scale = if (scale > 1f) 1f else 2.5f; offset = Offset.Zero; true } }
             .graphicsLayer {
@@ -208,7 +285,7 @@ private fun ZoomedPhoto(picture: ImageBitmap, name: String) {
 
 /** Opened by his tap alone, in the app he has for it, on a leave for this one file that ends as the page closes. */
 @Composable
-private fun OtherFile(
+internal fun OtherFile(
     app: App, id: String, name: String, type: String, copy: File, openLabel: String? = null, openUrl: String? = null,
 ) {
     val brand = Brand.current
@@ -261,14 +338,21 @@ internal const val OPENED = "opened"
 /** A name another app gave, as a name on disk: never a path. */
 internal fun diskName(name: String): String = name.replace(Regex("[/\\\\\u0000]"), "_").takeLast(100).trimStart('.').ifBlank { "File" }
 
-/** The photo ready to draw: at most 4096 pixels on its long side, so a 48 MP one costs tens of MB, not hundreds. */
-private suspend fun whole(file: File): ImageBitmap? = withContext(Dispatchers.IO) {
-    try {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
-            val (width, height) = FileIntake.within(info.size.width, info.size.height, 4096)
-            decoder.setTargetSize(width, height)
-        }.asImageBitmap()
-    } catch (_: IOException) {
-        null
+/** The photo ready to draw: at most `maxEdge` pixels on its long side, so a 48 MP one costs tens of MB, not hundreds. */
+internal suspend fun whole(file: File, maxEdge: Int = 4096): ImageBitmap? =
+    decodeWhole(maxEdge) { ImageDecoder.createSource(file) }
+
+internal suspend fun whole(bytes: ByteArray, maxEdge: Int = 4096): ImageBitmap? =
+    decodeWhole(maxEdge) { ImageDecoder.createSource(bytes) }
+
+private suspend fun decodeWhole(maxEdge: Int, source: () -> ImageDecoder.Source): ImageBitmap? =
+    withContext(Dispatchers.IO) {
+        try {
+            ImageDecoder.decodeBitmap(source()) { decoder, info, _ ->
+                val (width, height) = FileIntake.within(info.size.width, info.size.height, maxEdge)
+                decoder.setTargetSize(width, height)
+            }.asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
     }
-}

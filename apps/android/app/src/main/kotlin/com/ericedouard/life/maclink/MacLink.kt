@@ -23,11 +23,11 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 import com.ericedouard.life.MacLinkAddress
 import com.ericedouard.life.PairLink
-import com.ericedouard.life.connector.LifeOAuth
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /** The computer closed this phone's connection as one it never paired, before it read anything: nothing ran. Its own
  * error, never a 401, which would spend a refresh and could end the pairing. */
@@ -76,8 +76,8 @@ class MacLink(
 
     /** The HTTP client of a pairing: over the link to `address` and nowhere else, or directly when it has none. */
     fun client(address: MacLinkAddress?): OkHttpClient =
-        if (address == null) LifeOAuth.defaultHttp
-        else clients.getOrPut(address) { LifeOAuth.defaultHttp.newBuilder().addInterceptor(MacLinkInterceptor(this, address)).build() }
+        if (address == null) defaultHttp
+        else clients.getOrPut(address) { defaultHttp.newBuilder().addInterceptor(MacLinkInterceptor(this, address)).build() }
 
     /** Proves the QR's code and its secret to the computer (`life/pair/1`), naming this phone's id: it takes this
      * phone's requests from then on. False when it refused the code. A pairing on another relay is proved from an endpoint of its own, so a
@@ -234,6 +234,14 @@ class MacLink(
     companion object {
         private val ALPN = "life/1".toByteArray()
         private val PAIR_ALPN = "life/pair/1".toByteArray()
+
+        /** Redirects never followed: the approval's `code` is read from its location, not opened. */
+        val defaultHttp: OkHttpClient = OkHttpClient.Builder()
+            .followRedirects(false).followSslRedirects(false)
+            // A request whose bytes went out may have run: OkHttp never sends it again by itself.
+            .retryOnConnectionFailure(false)
+            .callTimeout(10L, TimeUnit.SECONDS)
+            .build()
 
         /** The computer starts its link up to 5 s after the first pairing makes its key (`KEY_EVERY`, mac-link.ts). */
         private const val DIAL_MILLIS = 10_000L

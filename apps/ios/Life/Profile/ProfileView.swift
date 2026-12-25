@@ -32,11 +32,16 @@ struct ProfileView: View {
     @Environment(ThreadRequests.self) private var cards
     @Environment(PartyBook.self) private var parties
     @Environment(ReadStore<PersonNow>.self) private var person
+    @Environment(ReadStore<ReachPage>.self) private var personReach
 
     /// Whether this opening showed the situation as text: it then stays text, so a top written meanwhile never moves what
     /// he reads. A top no longer valid goes at once.
     @State private var opensOnText = false
     @State private var portraits = PortraitOpening()
+    /// Whether this opening waited for `/reach` or `<ref>/now`: late sections stagger in with `arrives(after:)`, while
+    /// cached opens draw crisp on frame 0.
+    @State private var didWaitForReach = false
+    @State private var didWaitForLate = false
 
     private var read: PersonNow? { person[ref].value }
     private var hasNoTop: Bool { read.map { $0.top == nil } ?? false }
@@ -47,62 +52,97 @@ struct ProfileView: View {
 
     /// Who it is, as far as the phone knows before the read.
     private var party: Party? { read?.row.party ?? parties.byRef[ref] }
+    private var displayName: String { party?.name ?? name ?? "" }
+    private var shownReach: [PersonNow.Reach] { read?.reach ?? personReach[ref].value?.reach ?? [] }
+    private var hasReachRow: Bool { !shownReach.isEmpty || !(read?.members.isEmpty ?? true) }
 
-    private var isLoading: Bool { person[ref].isAwaitingFirstValue && !life.isOutOfReach }
+    private var isLoadingLate: Bool { person[ref].isAwaitingFirstValue && !life.isOutOfReach }
     private var isHiddenInLife: Bool { settingsRead.value?.hiddenInLife?.personRefs.contains(ref) == true }
+    private func lateOrder(_ step: Int) -> Int? { didWaitForLate ? step : nil }
 
     var body: some View {
+        let top = opensOnText ? nil : read?.top
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if isLoading || party != nil || name != nil { head }
-            if let read {
-                let top = opensOnText ? nil : read.top
-                VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.leadRoom) {
-                    ReachRow(reach: read.reach, members: read.members, name: read.row.party.name)
-                    if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: cards.ask)) }
+            if isLoadingLate || party != nil || name != nil { head }
+            VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.leadRoom) {
+                if hasReachRow {
+                    ReachRow(reach: shownReach, members: read?.members ?? [], name: displayName)
+                        .arrives(after: didWaitForReach ? 1 : nil)
+                }
+                if let read {
+                    if !read.asks.isEmpty {
+                        CardList(rows: CardRow.rows(of: read.asks, ask: cards.ask))
+                            .arrives(after: lateOrder(1))
+                    }
                     if let top {
                         VStack(alignment: .leading, spacing: Self.sectionRoom) {
-                            WhereThingsStand(top: top)
-                            RecentDays(top: top)
-                            portrait(read)
-                            matters(read.openShown(isAll: false, all: nil))
+                            WhereThingsStand(top: top).arrives(after: lateOrder(1))
+                            RecentDays(top: top).arrives(after: lateOrder(2))
+                            portrait(read).arrives(after: lateOrder(3))
+                            matters(read.openShown(isAll: false, all: nil)).arrives(after: lateOrder(4))
                         }
                     } else {
-                        matters(read.openShown(isAll: false, all: nil))
-                        SituationView(parts: read.situation)
-                        portrait(read).padding(.top, Self.sectionRoom - Metrics.Spacing.l)
+                        matters(read.openShown(isAll: false, all: nil)).arrives(after: lateOrder(1))
+                        SituationView(parts: read.situation).arrives(after: lateOrder(2))
+                        portrait(read)
+                            .padding(.top, Self.sectionRoom - Metrics.Spacing.l)
+                            .arrives(after: lateOrder(3))
                     }
+                } else if case .failed(let message) = person[ref].phase {
+                    PageLoadNotice.failed(message) { refreshProfile() }
+                } else if isLoadingLate {
+                    Spinner(size: .small)
+                        .foregroundStyle(Palette.muted)
+                        .fadesIn(after: PageLoading.wait)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Metrics.Spacing.l)
+                        .accessibilityLabel("Loading details")
+                } else {
+                    PageLoadNotice.unreachable { refreshProfile() }
                 }
-                .arrivesAfterLoading(1)
-                VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.sectionRoom) {
-                    details([read.row.party.lineBelow].compactMap(\.self) + read.detailsBelow.map(\.text))
-                    if read.row.party.ref != "person:me" {
-                        HowLifeHandles(
-                            title: "How Life handles this", subject: read.instructionSubject, name: read.row.party.name)
-                        SettingsRowButton(
-                            title: isHiddenInLife ? "Show in Life" : PhoneCopy.hideInLife,
-                            detail: isHiddenInLife
-                                ? "Hidden from lists, search, widgets, and alerts"
-                                : "Keep out of lists, search, widgets, and alerts"
-                        ) {
-                            toggleHiddenInLife(ref: read.row.party.ref, name: read.row.party.name)
-                        }
-                        .disabled(life.isOutOfReach)
-                    }
-                }
-                .padding(.top, top == nil ? Metrics.Spacing.zero : Self.sectionRoom - Metrics.Spacing.l)
-                .arrivesAfterLoading(2)
-            } else if case .failed(let message) = person[ref].phase {
-                PageLoadNotice.failed(message) { refreshProfile() }
-            } else if !isLoading {
-                PageLoadNotice.unreachable { refreshProfile() }
             }
-            // Last, and only once what stands above it is there, so it never moves.
-            if let chat, !isLoading {
+            VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.sectionRoom) {
+                if let read {
+                    details([read.row.party.lineBelow].compactMap(\.self) + read.detailsBelow.map(\.text))
+                        .arrives(after: lateOrder(top == nil ? 4 : 5))
+                }
+                if (read?.row.party.ref ?? ref) != "person:me" {
+                    HowLifeHandles(
+                        title: "How Life handles this",
+                        subject: read?.instructionSubject ?? .person(ref),
+                        name: displayName)
+                    SettingsRowButton(
+                        title: isHiddenInLife ? "Show in Life" : PhoneCopy.hideInLife,
+                        detail: isHiddenInLife
+                            ? "Hidden from lists, search, widgets, and alerts"
+                            : "Keep out of lists, search, widgets, and alerts"
+                    ) {
+                        toggleHiddenInLife(ref: read?.row.party.ref ?? ref, name: displayName)
+                    }
+                    .disabled(life.isOutOfReach)
+                }
+            }
+            .padding(.top, top == nil ? Metrics.Spacing.zero : Self.sectionRoom - Metrics.Spacing.l)
+            if let chat {
                 SettingsRowButton(
                     title: "Chat settings", detail: "Notifications, mute, archive, hidden messages",
                     zooming: { door.open(.chatInfo(chat), zoom: .from($0)) }
                 )
-                .arrivesAfterLoading(2)
+            }
+        }
+        .motion(Motion.follows, value: read != nil)
+        .motion(Motion.follows, value: hasReachRow)
+        .onAppear {
+            life.seedCachedPersonIfNeeded(ref)
+            if isLoadingLate {
+                didWaitForLate = true
+                if !hasReachRow { didWaitForReach = true }
+            }
+        }
+        .onChange(of: isLoadingLate) { _, loading in
+            if loading {
+                didWaitForLate = true
+                if !hasReachRow { didWaitForReach = true }
             }
         }
         .onChange(of: hasNoTop, initial: true) { if hasNoTop { opensOnText = true } }
@@ -110,7 +150,7 @@ struct ProfileView: View {
         .onChange(of: read.map(\.portrait), initial: true) { _, served in
             if let served { portraits.take(served) }
         }
-        .task { await refresh() }
+        .task(id: ref) { await refresh() }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
             if !isOutOfReach, read == nil { refreshProfile() }
         }
@@ -148,9 +188,16 @@ struct ProfileView: View {
     }
 
     private func refresh() async {
+        life.seedCachedPersonIfNeeded(ref)
         let named = origin.flatMap(URL.init(string:)).map { PairingTarget(origin: $0, clientID: client) }
         guard let target = named ?? life.pairedTarget else { return }
-        await life.refreshPerson(ref, for: target)
+        if person[ref].value == nil {
+            async let reach: Void = life.refreshPersonReach(ref, for: target)
+            async let now: Void = life.refreshPerson(ref, for: target)
+            _ = await (reach, now)
+        } else {
+            await life.refreshPerson(ref, for: target)
+        }
     }
 
     /// Their active matters, each opening its full-screen Matter view.

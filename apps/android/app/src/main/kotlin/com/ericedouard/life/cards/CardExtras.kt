@@ -39,9 +39,11 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardWalk
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RatingMark
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.laterEffect
@@ -50,6 +52,10 @@ import com.ericedouard.life.answers.peopleToPick
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.people.NetworkIdentityRow
+import com.ericedouard.life.screen.ComputerScreenPage
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -144,9 +150,9 @@ fun rowLongPressLaterEffect(
     return card.laterEffect(now, clock)
 }
 
-/** Open identity-check (`isAboutWho`) card refs eligible for `PeopleWalkPage` (row A128). */
+/** Open non-voice identity-check (`isAboutWho`) card refs eligible for `PeopleWalkPage` (row A128). */
 fun openPeopleRefs(cards: List<RequestThreadItem>): List<String> =
-    cards.filter { it.isAnswerable && it.card?.isAboutWho == true }.map { it.ref }
+    cards.filter { it.isAnswerable && it.card?.isAboutWho == true && it.card.group != RequestForOwnerGroup.VOICE }.map { it.ref }
 
 /** Searchable who-is-it picker (`PersonPickList.swift`, row A121): Suggested, Everyone (max 60), or new person name. */
 @Composable
@@ -416,6 +422,15 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         onLoadPeople = { app.people.loadDirectory() },
                         contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                         visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                        api = app.store::api,
+                        onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
+                        adminRuns = app.store.adminRuns,
+                        onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
+                        onSignInNetwork = { net ->
+                            app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
+                        },
+                        draftEdits = app.draftEdits,
+                        onCommitEdit = { app.commitDraftEdit() },
                     )
                 } else {
                     QuietNote("All done here.")

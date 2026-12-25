@@ -12,6 +12,8 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import com.ericedouard.life.update.hostUpdate
+import com.ericedouard.life.signin.signIn
 
 /** A made-up Life on the loopback, answering as `oauth.ts` and `/mcp` do. Tests swap `mcp` and `token` to misbehave. */
 class FakeLife : AutoCloseable {
@@ -41,6 +43,8 @@ class FakeLife : AutoCloseable {
     /** Each file received, in order; `files` replaces the whole exchange with `/files`. */
     val uploads: MutableList<String> = Collections.synchronizedList(mutableListOf())
     @Volatile var files: ((HttpExchange) -> Unit)? = null
+    @Volatile var artifacts: ((HttpExchange) -> Unit)? = null
+    @Volatile var computerScreen: ((HttpExchange) -> Unit)? = null
 
     class Memory(var held: LifeCredentials? = null) : TokenStore {
         override fun load() = held
@@ -105,7 +109,17 @@ class FakeLife : AutoCloseable {
             files?.let { custom -> return@createContext custom(it) }
             it.answer(200, "the bytes", "image/jpeg")
         }
-        for (path in listOf("/sign-in", "/vault")) server.createContext(path) {
+        server.createContext("/artifacts") {
+            if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
+            artifacts?.let { custom -> return@createContext custom(it) }
+            it.answer(404)
+        }
+        server.createContext("/computer-screen") {
+            if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
+            computerScreen?.let { custom -> return@createContext custom(it) }
+            it.answer(404)
+        }
+        for (path in listOf("/sign-in", "/vault", "/admin", "/unlock")) server.createContext(path) {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
             val (code, text) = signIn(it.requestURI.path, it.requestBody.readBytes().decodeToString())
             it.answer(code, text)

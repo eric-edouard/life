@@ -2,47 +2,28 @@ import Foundation
 import LifeWire
 
 // One local messaging network sign-in, as `POST /network/sign-in` on `LOCAL_PORT` takes and answers it
-// (`apps/server/src/host/bridges/network-sign-in.ts`): the request and the reply, around LifeWire's
-// `BridgeSignInStep`.
+// (`apps/server/src/host/bridges/network-sign-in.ts`): shares LifeWire's `BridgeSignInRequest` and `BridgeSignInReply`.
 
+/// Errors surfaced by `POST /network/sign-in` on the Mac helper.
 public enum NetworkSignInError: Error {
     case refused(String)
     case unreachable
 }
 
-public struct SignInRequest: Encodable, Sendable, Equatable {
-    public var network: String
-    public var flow: String?
-    public var loginId: String?
-    public var stepId: String?
-    public var type: String?
-    public var answers: [String: String]?
+/// Local Mac sign-in request wire type, shared with iPhone reconnect via `LifeWire`.
+public typealias SignInRequest = BridgeSignInRequest
+/// Local Mac sign-in reply wire type, shared with iPhone reconnect via `LifeWire`.
+public typealias SignInReply = BridgeSignInReply
 
-    public static func start(_ network: String, flow: String? = nil) -> Self {
-        Self(network: network, flow: flow)
-    }
-
-    public static func answering(
-        _ step: BridgeSignInStep, of network: String, flow: String? = nil, with answers: [String: String]?
-    ) -> Self {
-        Self(
-            network: network, flow: flow, loginId: step.loginId, stepId: step.stepId, type: step.type.rawValue,
-            answers: answers)
-    }
+private struct SignInWireReply: Decodable {
+    let status: String
+    let step: BridgeSignInStep?
 }
 
-public enum SignInReply: Equatable, Sendable {
-    case step(BridgeSignInStep)
-    case waiting
-    case done
-
-    private struct Wire: Decodable {
-        let status: String
-        let step: BridgeSignInStep?
-    }
-
+extension BridgeSignInReply {
+    /// Parses a JSON response body from `POST /network/sign-in`.
     public static func parsed(_ data: Data) throws -> Self {
-        let wire = try JSONDecoder().decode(Wire.self, from: data)
+        let wire: SignInWireReply = try JSONDecoder().decode(SignInWireReply.self, from: data)
         switch (wire.status, wire.step) {
         case ("step", let step?): return .step(step)
         case ("waiting", _): return .waiting

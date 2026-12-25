@@ -10,12 +10,6 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.OnePasswordMatch
-import com.ericedouard.life.connector.connectOnePassword
-import com.ericedouard.life.connector.disconnectOnePassword
-import com.ericedouard.life.connector.readOnePassword
-import com.ericedouard.life.connector.signIn
-import com.ericedouard.life.connector.signInMatches
 import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
 import java.util.Collections

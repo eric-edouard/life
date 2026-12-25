@@ -37,9 +37,9 @@ import {
   OWNER_DATA_DIR,
 } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
+import * as macLink from "../../host/connector/mac-link";
 import { adminRoutes } from "../../host/http/admin-routes";
 import type { Admitted } from "../../host/http/auth";
-import * as macLink from "../../host/http/mac-link";
 import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import { undoAnswer } from "../../host/owner-requests/answer-undo";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";

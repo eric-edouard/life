@@ -18,7 +18,7 @@ struct AskHeader: View {
     /// How his admin command went wrong, in the same block as a done step.
     var trouble: AnswerOutcome?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ThreadRequests.self) private var cards
     @State private var zoomScope = UUID()
 
@@ -33,8 +33,8 @@ struct AskHeader: View {
                         .matter(
                             MatterPresentation(
                                 matterId: matterId, title: matterName,
-                                origin: life.pairedOrigin?.absoluteString,
-                                client: life.pairedClientID,
+                                origin: reachability.pairedOrigin?.absoluteString,
+                                client: reachability.pairedClientID,
                                 pairing: cards.pairing)),
                         zoom: .from(zoomID(zoomScope)))
                 }

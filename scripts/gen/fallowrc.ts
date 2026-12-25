@@ -13,7 +13,7 @@ const words = (text: string): string[] => (text ? text.split(WHITESPACE) : []);
 const AGENT_SERVICE_BASE = [
   ...MEMORY_ZONES,
   ...words(
-    "core-pure core-clock core-io models voice-server phone-push sources todo-list payments personal records events agent-service-reads runtime-contract agent-service-store-writes wake-rule"
+    "core-pure core-clock core-io models voice-server phone-push sources todo-list payments personal records events agent-service-reads agent-service-contracts agent-service-store-writes"
   ),
 ];
 const AGENT_SERVICE_WITH_RUNTIMES: string[] = [
@@ -50,15 +50,16 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
   ],
   ["core-pure", words("apps/server/src/core/**"), words("core-clock")],
   [
-    "records",
-    words("apps/server/src/records/**"),
-    words("core-pure core-clock core-io wire"),
+    "records-tests",
+    words("apps/server/src/records/**/*.test.ts"),
+    words("core-pure core-clock core-io records wire"),
   ],
   [
-    "wire",
-    words("apps/server/src/wire/**"),
-    words("core-pure core-clock core-io"),
+    "records",
+    words("apps/server/src/records/**"),
+    words("core-pure core-clock wire"),
   ],
+  ["wire", words("apps/server/src/wire/**"), words("core-pure core-clock")],
   ["push-relay", words("apps/push-relay/**"), words("")],
   // The voice server's one door into models/ (the owner's decision of 22 Dec 2026).
   [
@@ -155,9 +156,14 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
     ],
   ],
   [
-    "runtime-contract",
-    words("apps/server/src/agent-service/runtimes/contract.ts"),
-    words("core-pure core-clock core-io"),
+    "agent-service-contracts",
+    words("apps/server/src/agent-service/contracts/**"),
+    [
+      ...MEMORY_ZONES,
+      ...words(
+        "core-pure core-clock core-io records events agent-service-reads wire"
+      ),
+    ],
   ],
   [
     "agent-service-store-writes",
@@ -165,17 +171,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
     [
       ...MEMORY_ZONES,
       ...words(
-        "core-pure core-clock core-io records events agent-service-reads runtime-contract wire"
-      ),
-    ],
-  ],
-  [
-    "wake-rule",
-    words("apps/server/src/agent-service/wakes/wake-rule.ts"),
-    [
-      ...MEMORY_ZONES,
-      ...words(
-        "core-pure core-clock core-io records events agent-service-reads agent-service-store-writes wire"
+        "core-pure core-clock core-io records events agent-service-reads agent-service-contracts wire"
       ),
     ],
   ],
@@ -256,7 +252,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
       "apps/voice-server/**/*.test.ts packages/voice-db/**/*.test.ts apps/voice-server/**/fixtures/** apps/voice-server/src/test-support/**"
     ),
     words(
-      "core-pure core-clock core-io push-relay voice-server voice-backup voice-cut voice-db voice-entry voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-wiring voice-workers"
+      "core-pure core-clock core-io push-relay voice-server voice-backup voice-cut voice-db voice-entry voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-wake voice-wiring voice-workers"
     ),
   ],
   [
@@ -283,7 +279,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
     "voice-wiring",
     words("apps/voice-server/src/services.ts"),
     words(
-      "push-relay voice-backup voice-db voice-intelligence voice-mac voice-naming voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-workers"
+      "push-relay voice-backup voice-db voice-intelligence voice-mac voice-naming voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-wake voice-workers"
     ),
   ],
   [
@@ -361,17 +357,24 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
     ),
   ],
   [
+    "voice-wake",
+    words("apps/voice-server/src/wake/**"),
+    words(
+      "core-clock core-io voice-db voice-shared voice-store voice-transcribe"
+    ),
+  ],
+  [
     "voice-reads",
     words("apps/voice-server/src/reads/**"),
     words(
-      "core-pure core-clock core-io voice-backup voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-shared voice-speakers voice-store voice-transcribe"
+      "core-pure core-clock core-io voice-backup voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-shared voice-speakers voice-store voice-transcribe voice-wake"
     ),
   ],
   [
     "voice-routes",
     words("apps/voice-server/src/routes/**"),
     words(
-      "core-pure core-clock core-io push-relay voice-backup voice-cut voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-voices voice-wiring"
+      "core-pure core-clock core-io push-relay voice-backup voice-cut voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-voices voice-wake voice-wiring"
     ),
   ],
   ["voice-voices", words("apps/voice-server/src/voices/**"), words("")],

@@ -1,8 +1,9 @@
 package com.ericedouard.life.settings
 
 import kotlinx.serialization.Serializable
+import com.ericedouard.life.settings.phone.ComputerSleep
 
-/** One of Settings' seven areas, each with its page. */
+/** One of Settings' eight areas, each with its page (`#5504`). */
 @Serializable enum class SettingsArea(
     val id: String,
     val title: String,
@@ -15,6 +16,7 @@ import kotlinx.serialization.Serializable
     Interruptions("interruptions", "Interruptions", "Alerts and wording"),
     Automation("automation", "Automation", "Agents and apps"),
     Privacy("privacy", "Privacy", "People and services"),
+    Security("security", "Security", "Access and logins"),
     AiUsage("ai-usage", "AI usage", "Accounts and models"),
 }
 
@@ -24,7 +26,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable enum class AiPage { Memory, Agents, SpendingLimit, Limits, Models }
 
-@Serializable enum class PrivacyPage { Sources, AboutYou, ConnectedApps, Receipts, Diagnostics }
+@Serializable enum class PrivacyPage { Sources, AboutYou, Hidden, ConnectedApps, Receipts, Diagnostics }
 
 /** A page Settings pushes. */
 @Serializable sealed interface SettingsPath {
@@ -44,7 +46,13 @@ import kotlinx.serialization.Serializable
     @Serializable data class ReconnectNetwork(val network: String, val name: String) : SettingsPath
     /** Every setting, A to Z. */
     @Serializable data object All : SettingsPath
+    @Serializable data object AiScopes : SettingsPath
     @Serializable data object Developer : SettingsPath
+    @Serializable data object Preferences : SettingsPath
+    /** One structured response preference (`personality`, `format`, `#5416`). */
+    @Serializable data class Preference(val key: String) : SettingsPath
+    /** One learned skill from scoped feedback (`#5462`). */
+    @Serializable data class LearnedSkill(val id: String) : SettingsPath
     @Serializable data object Agents : SettingsPath
     @Serializable data object ChatFilters : SettingsPath
     @Serializable data object ComputerSetup : SettingsPath

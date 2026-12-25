@@ -124,8 +124,9 @@ interface Worker {
   audio: AudioStore;
   completed: OnCompleted;
   config: TranscriptionConfig;
-  // The block covering the wake heard locally, before its MAI send: the transcript its local words alone draw.
-  wakeHeard: (job: Job, predicted: ParsedTranscript) => void;
+  // A block heard locally, before its MAI send (a wake's, or any hybrid block with routed turns): the transcript
+  // its local words alone draw, so speaker embedding overlaps the MAI network wait.
+  wakeHeard: (job: Job, predicted: ParsedTranscript, isWake: boolean) => void;
   db: Db;
   // The marked wakes whose job has not completed, oldest first.
   marks: () => HeldWake[];
@@ -230,7 +231,8 @@ async function send(
   job: Job,
   transcriber: "mai" | "speech",
   onAudioRead?: () => void,
-  isWake = false
+  isWake = false,
+  onSpeechDone?: () => void
 ) {
   let bytes: Uint8Array | null;
   try {
@@ -261,7 +263,7 @@ async function send(
   }
   if (transcriber === "speech") {
     onAudioRead?.();
-    await hear(w, job, bytes, isWake);
+    await hear(w, job, bytes, isWake, onSpeechDone);
     return;
   }
   await toMai(w, job, bytes, onAudioRead);
@@ -336,17 +338,28 @@ const RETRY_POKE_MARGIN_MS = 50;
 // A block through the speech service: its words, and MAI's only for identified nonlocal turns >= 1 s
 // in `hybrid` mode, cut from the block's own audio and sent once synchronously. Never promotes to
 // whole cloud and never falls back to cloud when the speech service fails.
-async function hear(w: Worker, job: Job, bytes: Uint8Array, isWake: boolean) {
+async function hear(
+  w: Worker,
+  job: Job,
+  bytes: Uint8Array,
+  isWake: boolean,
+  onSpeechDone?: () => void
+) {
   const { config, db } = w;
   const started = performance.now();
+  const mode = effectiveTranscriber(config);
   // The block covering his greeting (`isWake`, fixed at launch) is his ask: it goes at the service's interactive
   // priority, ahead of background blocks (which yield between steps) and behind dictation (which it yields to).
+  // In local mode VoxLingua107 isn't needed for routing, so skip it to save CPU and RAM.
   const said = await transcribeBlock(
     config,
     bytes,
     undefined,
-    isWake ? "interactive" : "ordinary"
+    isWake ? "interactive" : "ordinary",
+    { languages: mode !== "local" }
   );
+  // Local speech is done: release the speech slot before waiting on MAI so the next queued block can start locally.
+  onSpeechDone?.();
   if ("error" in said) {
     const outcome = onSpeechError(db, job, said, wakeRetryOf(w, job, isWake));
     if (outcome === "failed") {
@@ -366,11 +379,13 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array, isWake: boolean) {
     back(db, job, "the transcriber changed");
     return;
   }
-  // His ask's voices need only turns, which the local words already draw: they are heard beside MAI, not after it.
-  if (isWake) {
+  // Voices need only turns, which the local words already draw: start embedding beside MAI (for wakes and any
+  // hybrid block sending turns to MAI) instead of waiting for the cloud round-trip to finish.
+  if (isWake || route.routed.length > 0) {
     w.wakeHeard(
       job,
-      parseTranscript(transcriptOf(said.heard, [], null)).transcript
+      parseTranscript(transcriptOf(said.heard, [], null)).transcript,
+      isWake
     );
   }
   // The marked job's wake clip goes with them only on his Hey Life choice `mai`, granted (`wakeClipDisallowed`).
@@ -461,8 +476,17 @@ async function drainPool(
   const pendingMaiAudio = new Set<string>();
   let speechInFlight = 0;
   // The speech service takes one block at a time, plus one more for the block covering a greeting (`hear`'s
-  // interactive priority): the same loaded models, so no second copy of them.
+  // interactive priority): the same loaded models, so no second copy of them. Released as soon as local speech
+  // answers so a hybrid job waiting on MAI doesn't block the next local transcription.
   let wakeInFlight = false;
+  let slotReleased = false;
+  let onSlotReleased = () => undefined as void;
+  const slotFreed = () =>
+    slotReleased
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          onSlotReleased = resolve;
+        });
 
   const track = (task: Promise<void>) => {
     const tracked = task.finally(() => {
@@ -498,6 +522,19 @@ async function drainPool(
     inFlightIds.add(job.id);
     w.sending(job);
     const isWake = transcriber === "speech" && wakeOf(w, job) !== undefined;
+    let releasedSpeech = false;
+    const releaseSpeech = () => {
+      if (releasedSpeech || transcriber !== "speech") {
+        return;
+      }
+      releasedSpeech = true;
+      speechInFlight -= 1;
+      if (isWake) {
+        wakeInFlight = false;
+      }
+      slotReleased = true;
+      onSlotReleased();
+    };
     if (transcriber === "speech") {
       speechInFlight += 1;
       wakeInFlight ||= isWake;
@@ -512,22 +549,19 @@ async function drainPool(
         () => {
           pendingMaiAudio.delete(job.id);
         },
-        isWake
+        isWake,
+        releaseSpeech
       )
         .catch((error: unknown) => reportError(w.db, "send", error))
         .finally(() => {
           inFlightIds.delete(job.id);
           pendingMaiAudio.delete(job.id);
-          if (transcriber === "speech") {
-            speechInFlight -= 1;
-          }
-          if (isWake) {
-            wakeInFlight = false;
-          }
+          releaseSpeech();
         })
     );
   };
   while (sendable() || inFlight.size > 0) {
+    slotReleased = false;
     // A greeting or its proof may have arrived while the last slot was occupied.
     const pending = pendingCut();
     if (pending) {
@@ -547,7 +581,7 @@ async function drainPool(
     if (inFlight.size === 0) {
       break;
     }
-    await Promise.race([...inFlight, cutRequested()]);
+    await Promise.race([...inFlight, cutRequested(), slotFreed()]);
   }
 }
 
@@ -576,9 +610,12 @@ export function jobWorker(
   let held: HeldWake[] = [];
   // Set once by services.ts, like `onCompleted`: the Hey Life Live Activity's transcribing push.
   let onWakeSending: (mark: WakeMark) => void = () => undefined;
-  // Set once by services.ts: the wake job's local words, before MAI hears it (its voices start now).
-  let onWakeHeard: (job: Job, predicted: ParsedTranscript) => void = () =>
-    undefined;
+  // Set once by services.ts: a job's local words, before MAI hears it (its voices start now).
+  let onWakeHeard: (
+    job: Job,
+    predicted: ParsedTranscript,
+    isWake: boolean
+  ) => void = () => undefined;
   // Set once by services.ts; nothing follows in tests that build a worker alone.
   let onCompleted: (job: Job, isWake: boolean) => Promise<void> = () =>
     Promise.resolve();
@@ -612,7 +649,7 @@ export function jobWorker(
     },
     config,
     db,
-    wakeHeard: (job, predicted) => onWakeHeard(job, predicted),
+    wakeHeard: (job, predicted, isWake) => onWakeHeard(job, predicted, isWake),
     marks: () =>
       switches().heyLife ? held.filter((m) => m.jobId === undefined) : [],
     paidSend: paidSendOf(config, slots),

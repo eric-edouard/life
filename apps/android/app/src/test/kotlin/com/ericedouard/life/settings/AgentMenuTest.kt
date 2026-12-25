@@ -8,6 +8,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.agents.AISelection
+import com.ericedouard.life.settings.agents.AgentMenu
 
 /** Provider, model, effort, by the cases of the iPhone's `AgentMenuTests` and `AIUsageTests`. */
 class AgentMenuTest {

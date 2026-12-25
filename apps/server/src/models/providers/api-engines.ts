@@ -6,8 +6,8 @@ import { OPENROUTER_DEEPSEEK } from "../../core/prices";
 import type { OpenRouterSpeed, Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import type { IntegrationTerms } from "../../wire/integration";
-import type { Provider, ProviderCheck, Tier } from "../model-call";
-import { AI_VALUE } from "../model-call";
+import type { Provider, ProviderCheck, Tier } from "../contract/model-call";
+import { AI_VALUE } from "../contract/model-call";
 import type { Router } from "./api-routes";
 import {
   askRoutes,
@@ -88,6 +88,7 @@ function apiEngine(
     contextTokens,
     host: new URL(ROUTERS[engine].url).host,
     integration,
+    isPrepaid: true,
     keys: routers.map((r) => ({
       name: ROUTERS[r].key,
       opens: ROUTERS[r].opens,
@@ -120,6 +121,7 @@ export const openrouter: Provider = {
     value: AI_VALUE,
   }),
   check: async () => await readCredits(),
+  defaultMemoryStatus: "DeepSeek Flash 1214",
   pricedAs: OPENROUTER_DEEPSEEK,
 };
 

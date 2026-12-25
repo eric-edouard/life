@@ -114,7 +114,7 @@ struct ComputerStepButton: View {
     let title: String
     let isWaiting: Bool
     var kind = PillStyle.Kind.filled
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 
@@ -125,7 +125,7 @@ struct ComputerStepButton: View {
         }
         .buttonStyle(.pill(isWaiting ? .quiet : kind))
         .pageZoomSource(buttonID)
-        .disabled(life.isOutOfReach)
+        .disabled(reachability.isOutOfReach)
         .accessibilityIdentifier(AID.macStep(step))
     }
 }

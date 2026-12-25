@@ -267,7 +267,7 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     "apps/server/src/agent-service/assignments/reminder-packet.ts",
   ],
   "send-guard-t3-refusal": [
-    "apps/server/src/agent-service/runtimes/send-guard.ts",
+    "apps/server/src/agent-service/runtimes/tool-guard.ts",
   ],
   "setup-interview": [
     "apps/server/src/agent-service/main-session/main-session-prompt.ts",

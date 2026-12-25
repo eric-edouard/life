@@ -84,6 +84,14 @@ class PushToken(
         return computer()?.let { kept?.at == digest(it) } == true
     }
 
+    /** Whether this pairing's push token has already been delivered to the paired computer. */
+    fun isSentToCurrent(): Boolean {
+        if (pairing.status.value.unread.isNotEmpty()) return false
+        val target = computer() ?: return false
+        val held = kept ?: return false
+        return held.at == digest(target) && held.sentAt > 0
+    }
+
     /** Google gave this phone another token. */
     fun changed() {
         kept?.let { kept = it.copy(sentAt = 0) }

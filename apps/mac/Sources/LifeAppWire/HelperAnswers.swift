@@ -30,6 +30,8 @@ public struct Info: Decodable, Sendable {
     public let status: Status
     /// Whether Life opens at login (the `openAtLogin` setting), applied whenever it changes.
     public let openAtLogin: Bool
+    /// Whether Unlock from iPhone (`host.unlockFromPhone`) is on, controlling the embedded root daemon.
+    public let unlockFromPhone: Bool?
     /// Opaque settings revision; a change refreshes voice launch configuration without exposing values.
     public let settingsFingerprint: String?
     /// Changes restart only the gateway, preserving the configured issuer across pauses.

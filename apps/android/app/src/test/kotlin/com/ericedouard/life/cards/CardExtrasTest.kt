@@ -13,7 +13,7 @@ import com.ericedouard.life.answers.answer
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.decodePeopleList
+import com.ericedouard.life.people.decodePeopleList
 import com.ericedouard.life.people.People
 import com.ericedouard.life.thread.threadBottomIndex
 import com.ericedouard.life.thread.threadHeaderOffset
@@ -83,7 +83,7 @@ class CardExtrasTest {
             life.answer = { raw }
             val creds = FakeLife.Memory(life.pair())
             val client = MCPClient(creds)
-            val people = People { creds.held?.let { LifeAPI(client, it.pairingId) } }
+            val people = People(api = { creds.held?.let { LifeAPI(client, it.pairingId) } })
             assertNull(people.loadDirectory())
             assertEquals(2, people.directory?.size)
 

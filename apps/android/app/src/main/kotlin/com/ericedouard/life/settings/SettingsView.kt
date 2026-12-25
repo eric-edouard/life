@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.LifeAPI
+import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -8,6 +9,10 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
+import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.privacy.Profile
+import com.ericedouard.life.settings.privacy.listed
 
 /**
  * Life's answer to `read_settings`: the sections in its order, every setting, and what the home and the rows read beside
@@ -38,6 +43,10 @@ data class SettingsView(
     val setupSteps: List<ListedSetupStep>? = null,
     /** Null: Life couldn't say, or this app couldn't read it. */
     val profile: Profile? = null,
+    /** Reversible Hide in Life summary (`Settings > Privacy > Hidden`, #5468); null from older hosts or narrowed reads. */
+    val hiddenInLife: HiddenInLife? = null,
+    /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
+    val readAt: Instant? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 
@@ -126,11 +135,12 @@ data class SettingsView(
                 ?.mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<ListedSetupStep>(it) } }
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
+            val hiddenInLife = part("hiddenInLife")?.let { reading { LifeAPI.json.decodeFromJsonElement<HiddenInLife>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile,
+                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
             )
         }
 

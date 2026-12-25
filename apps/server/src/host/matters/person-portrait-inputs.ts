@@ -96,9 +96,9 @@ export async function writePersonPortraits({
 }
 
 /** The portrait his phone may show of `ref` now; undefined when there is none, it is hidden, or it can't be told. */
-export async function readPersonPortraitNow(ref: string) {
+export async function readPersonPortraitNow(ref: string, loaded?: People) {
   try {
-    const people = await readPeople();
+    const people = loaded ?? (await readPeople());
     return readPortraitEngine() === "claude" && isDrawn(ref, people)
       ? readPersonPortrait(ref, standingOf(ref, people))
       : undefined;

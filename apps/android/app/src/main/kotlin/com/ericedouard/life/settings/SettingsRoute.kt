@@ -39,9 +39,28 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
+import com.ericedouard.life.unlock.UnlockPage
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.update.UpdateRow
 import kotlinx.coroutines.awaitCancellation
+import com.ericedouard.life.settings.ai.AccountShare
+import com.ericedouard.life.settings.agents.AgentsModel
+import com.ericedouard.life.settings.privacy.BACKUP
+import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.settings.phone.NotificationWordingPage
+import com.ericedouard.life.settings.phone.computerState
+import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.settings.ai.shares
+
+/** A card displayed on Settings home. */
+internal data class SettingsHomeCard(val title: String, val subtitle: String, val path: SettingsPath)
+
+/** The Preferences card on Settings home (`SettingsHome.swift`). */
+internal val SETTINGS_HOME_PREFERENCES_CARD = SettingsHomeCard(
+    title = "Preferences",
+    subtitle = "Personality and replies",
+    path = SettingsPath.Preferences,
+)
 
 /** Settings' first page: what needs him, one card in place of the title, or whether all is well; then the areas. */
 data object SettingsPage : SettingsPlace {
@@ -115,8 +134,10 @@ private fun Home(app: App) {
                 val line = when (area) {
                     SettingsArea.Pendant -> pendant.words
                     SettingsArea.Computer -> app.computerState.line(app.isLifeReached)
+                    SettingsArea.Automation -> automationHomeLine(view?.automation?.title, app.store.agents.work)
                     SettingsArea.AiUsage -> view?.let { AccountShare.line(app.shares(it)) ?: it.homeLine(area, model::shown) }
                     SettingsArea.Privacy -> view?.let { it.privacySummary(app.store.agents.view, isPushed, model::shown) ?: it.homeLine(area, model::shown) }
+                    SettingsArea.Security -> view?.let { "Logins and connected apps" }
                     else -> view?.homeLine(area, model::shown)
                 }
                 val isMarked = marked == area
@@ -137,6 +158,12 @@ private fun Home(app: App) {
                     } else null,
                 )
             }
+            SettingsRow(
+                app,
+                SETTINGS_HOME_PREFERENCES_CARD.path,
+                SETTINGS_HOME_PREFERENCES_CARD.title,
+                SETTINGS_HOME_PREFERENCES_CARD.subtitle,
+            )
             SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
         }
     }
@@ -148,6 +175,7 @@ internal suspend fun readHome(model: SettingsModel, updates: HostUpdates, agents
     model.refreshIntegrations()
     updates.refresh()
     agents?.refresh()
+    agents?.refreshWork()
 }
 
 /**
@@ -196,7 +224,13 @@ fun App.openSettings(opening: SettingsOpening) {
     }
     when (val sheet = opening.sheet) {
         is SettingsSheet.Detail -> pages.open(SettingDetailPage(sheet.title, sheet.keys))
-        is SettingsSheet.Own -> pages.open(if (sheet.key == BACKUP) BackupPage else SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key)))
+        is SettingsSheet.Own -> pages.open(
+            when (sheet.key) {
+                BACKUP -> BackupPage
+                SettingsMap.UNLOCK_FROM_PHONE -> UnlockPage
+                else -> SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key))
+            },
+        )
         null -> {}
     }
 }

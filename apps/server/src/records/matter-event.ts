@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { digest } from "../core/hash";
+import { digest } from "../core/digest";
 import type { SourceName } from "../core/source-name";
 import { MatterId } from "../wire/matter-id";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";

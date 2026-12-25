@@ -51,6 +51,7 @@ import {
   markToldOfEvents,
   syncReminderWait,
 } from "../assignments/reminder-assignment";
+import { WAIT_TO } from "../contracts/wake-rule";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   markTurnHeard,
@@ -62,7 +63,6 @@ import {
   ringReminder,
   eventsOfLook,
 } from "../store/reminder-writes";
-import { WAIT_TO } from "../wakes/wake-rule";
 import {
   againAfter,
   finishRing,

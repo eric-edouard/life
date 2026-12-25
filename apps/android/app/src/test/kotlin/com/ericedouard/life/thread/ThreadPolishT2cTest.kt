@@ -8,11 +8,10 @@ import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.blocks.LinkHost
 import com.ericedouard.life.blocks.SettingsBlockItem
-import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.answers.answerRequestForOwner
 import com.ericedouard.life.settings.PhonePage
 import java.io.File
 import java.time.Instant

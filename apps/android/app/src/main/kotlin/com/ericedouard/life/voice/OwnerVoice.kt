@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.readMissedWakes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -13,6 +12,10 @@ import kotlinx.coroutines.launch
 class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () -> LifeAPI?, private val scope: CoroutineScope) {
     /** Null until his computer said, and again when it couldn't. */
     var status by mutableStateOf<OwnerVoiceStatus?>(null)
+        private set
+
+    /** Local "Hey Life" wake-word seed progress; null until read. */
+    var wakeSeeds by mutableStateOf<WakeSeeds?>(null)
         private set
 
     /** Null until they are read. */
@@ -41,6 +44,24 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
             null
         }
         if (mine == pairing) status = read
+    }
+
+    suspend fun readWakeSeeds() {
+        val mine = pairing
+        val read = try {
+            server()?.readWakeSeeds()
+        } catch (_: LifeError) {
+            null
+        }
+        if (mine == pairing) wakeSeeds = read
+    }
+
+    fun updateStatus(next: OwnerVoiceStatus) {
+        status = next
+    }
+
+    fun updateWakeSeeds(next: WakeSeeds) {
+        wakeSeeds = next
     }
 
     suspend fun readClips() {
@@ -91,6 +112,7 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
     fun forget() {
         pairing++
         status = null
+        wakeSeeds = null
         clips = null
         problem = null
         confirming = null

@@ -14,6 +14,29 @@ public final class NetworkSignIn {
         case done
         case cancelled
         case failed(String)
+
+        init(_ phase: BridgeSignInPhase) {
+            switch phase {
+            case .starting: self = .starting
+            case .step(let step): self = .step(step)
+            case .sending(let step): self = .sending(step)
+            case .waiting(let step): self = .waiting(step)
+            case .done: self = .done
+            case .failed(let reason): self = .failed(reason)
+            }
+        }
+
+        var bridgePhase: BridgeSignInPhase? {
+            switch self {
+            case .starting: .starting
+            case .step(let step): .step(step)
+            case .sending(let step): .sending(step)
+            case .waiting(let step): .waiting(step)
+            case .done: .done
+            case .failed(let reason): .failed(reason)
+            case .cancelled: nil
+            }
+        }
     }
 
     public struct StageProgress: Equatable, Sendable {
@@ -117,49 +140,42 @@ public final class NetworkSignIn {
                 end?(.ok)
             }
         }
-        var request = first
-        while !isStopped, !Task.isCancelled, ownGeneration == runGeneration {
-            let reply: SignInReply
-            do {
-                reply = try await call(request) { [weak self] reported in
-                    Task { @MainActor [weak self] in
-                        guard let self, !self.isStopped, self.runGeneration == ownGeneration else { return }
-                        self.stage = reported
-                    }
-                }
-                guard !isStopped, !Task.isCancelled, ownGeneration == runGeneration else { return }
-                isDownloadingServer = false
-                stage = nil
-            } catch {
-                guard !isStopped, !Task.isCancelled, ownGeneration == runGeneration, !(error is CancellationError)
-                else { return }
-                isDownloadingServer = false
-                stage = nil
-                phase = ending(error)
-                return
-            }
-            guard !isStopped, !Task.isCancelled, ownGeneration == runGeneration else { return }
-            switch reply {
-            case .done:
-                phase = .done
-                return
-            case .step(let step) where step.type == .displayAndWait:
-                phase = .waiting(step)
-                request = .answering(step, of: network, with: nil)
-            case .step(let step) where step.type == .unknown:
-                phase = .failed(words.needsUpdate)
-                return
-            case .step(let step):
-                phase = .step(step)
-                return
-            case .waiting:
-                guard case .waiting(let step) = phase else {
-                    phase = .failed(words.unreadable)
-                    return
-                }
-                request = .answering(step, of: network, with: nil)
+        let perform: StreamingCall = self.call
+        let onStage: Status.SignInStageHandler = { [weak self] reported in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isStopped, self.runGeneration == ownGeneration else { return }
+                self.stage = reported
             }
         }
+        await BridgeSignInMachine.run(
+            initial: first,
+            config: .init(
+                network: network,
+                unsupportedSteps: [.unknown],
+                needsUpdate: words.needsUpdate,
+                unreadable: words.unreadable
+            ),
+            hooks: .init(
+                isActive: { !self.isStopped && !Task.isCancelled && ownGeneration == self.runGeneration },
+                currentPhase: { self.phase.bridgePhase },
+                onReply: {
+                    self.isDownloadingServer = false
+                    self.stage = nil
+                },
+                onPhase: { next in
+                    self.phase = Phase(next)
+                },
+                onError: { error in
+                    guard !(error is CancellationError) else { return }
+                    self.isDownloadingServer = false
+                    self.stage = nil
+                    self.phase = self.ending(error)
+                }
+            ),
+            send: { request in
+                try await perform(request, onStage)
+            }
+        )
     }
 
     /// Live human-readable stage label and deterministic progress for the current server-reported setup stage.
@@ -182,7 +198,7 @@ public final class NetworkSignIn {
     func ending(_ error: any Error) -> Phase {
         switch error {
         case NetworkSignInError.refused(let why):
-            return .failed(why.hasPrefix("Not done: ") ? String(why.dropFirst("Not done: ".count)) : why)
+            return .failed(BridgeSignInMachine.cleanRefusal(why))
         case NetworkSignInError.unreachable:
             return .failed(MessagingWords.on(words.notAnswering))
         default:

@@ -17,6 +17,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.ai.AccountShare
+import com.ericedouard.life.settings.phone.ComputerSetupSummary
+import com.ericedouard.life.settings.phone.ComputerState
+import com.ericedouard.life.settings.phone.ComputerSystem
+import com.ericedouard.life.settings.phone.FinishStage
+import com.ericedouard.life.settings.agents.RegisteredAgents
+import com.ericedouard.life.settings.phone.resolveStepSheetStage
 
 class SettingsDepthTest {
     @Test fun alertThingMapsToTheRightArea() {

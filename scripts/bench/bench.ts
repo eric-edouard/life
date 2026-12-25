@@ -33,8 +33,8 @@ import type { tally } from "@life/server/src/memory/runs/tally";
 import { locked } from "@life/server/src/memory/store/memory-lock";
 import { gather } from "@life/server/src/memory/units/gather";
 import { publishUnits } from "@life/server/src/memory/units/unit-writer";
+import { add, NONE } from "@life/server/src/models/contract/model-call";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
-import { add, NONE } from "@life/server/src/models/model-call";
 import { newestTurn } from "@life/server/src/voice-server/voice-store";
 
 import type { timelineScore } from "../evals/timeline";

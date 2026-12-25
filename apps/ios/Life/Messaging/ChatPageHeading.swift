@@ -9,7 +9,6 @@ struct ChatPageHeading: ViewModifier {
     let target: ChatPageTarget
     /// The name its row showed, for a chat no list holds.
     var name: String?
-    @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()

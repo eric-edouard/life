@@ -47,15 +47,21 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.cards.RequestMediaPagerPage
+import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.settings.AreYouSure
+import com.ericedouard.life.settings.HiddenInLifeTarget
+import com.ericedouard.life.settings.HiddenInLifeToggleRow
+import com.ericedouard.life.settings.HowLifeHandles
+import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -85,10 +91,22 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
     @Composable override fun Content(app: App) {
         val matter = app.matters[id]
         val name = matter?.name ?: name
-        PageFrame(app, "Matter", field = { AskField(app, AskedFrom(open = id, title = name?.take(500)), prompt = "Tell Life about this…", matter = id) }) { padding ->
+        var problem by remember(id) { mutableStateOf<String?>(null) }
+        var attempt by remember(id) { mutableIntStateOf(0) }
+        PageFrame(
+            app,
+            "Matter",
+            field = {
+                AskField(
+                    app,
+                    AskedFrom(open = id, title = name?.take(500)),
+                    prompt = "Tell Life about this…",
+                    matter = id,
+                    isSendBlocked = matter == null && problem == null,
+                )
+            },
+        ) { padding ->
             ScrollingColumn(padding) {
-                var problem by remember(id) { mutableStateOf<String?>(null) }
-                var attempt by remember(id) { mutableIntStateOf(0) }
                 val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
                 // While the answer to his tap is lost, each time Life answers the thread may be the time it can say.
                 val lostSince = if (app.matters.isUnsettled(id)) app.thread.pagesRead else 0
@@ -97,6 +115,14 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
                 val now = Instant.now()
                 val hasDraft = matter?.requestsForOwner.orEmpty().any { app.thread.page?.card(it.ref)?.draft != null }
                 Head(matter, name, hasDraft, clock, now)
+                if (name != null) {
+                    HiddenInLifeToggleRow(
+                        app = app,
+                        target = HiddenInLifeTarget.Matter(id, name),
+                        isHidden = app.hiddenInLife?.matterIDs?.contains(id) == true,
+                        isEnabled = !isOutOfReach,
+                    )
+                }
                 problem?.let {
                     QuietNote(it)
                     Pill("Try again", primary = false) { attempt++ }
@@ -143,12 +169,28 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     card, app.store.answers, cardNow = { app.thread.page.cardToAnswer(request.ref) }, check = { app.check(request.ref) },
                     discard = { option -> card.card?.let { app.discard(option, it) } },
                     signIns = app.store.signIns, refresh = app::refresh,
+                    api = app.store::api,
+                    onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
+                    adminRuns = app.store.adminRuns,
+                    onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
+                    visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                    draftEdits = app.draftEdits,
+                    onCommitEdit = { app.commitDraftEdit() },
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
     }
-    matter.goal?.text?.trim()?.ifEmpty { null }?.let {
-        Section("The goal") { SelectionContainer { BasicText(it, style = body(brand.ink)) } }
+    val visual = matter.activeVisual
+    if (visual == null) {
+        matter.goal?.text?.trim()?.ifEmpty { null }?.let {
+            Section("The goal") { SelectionContainer { BasicText(it, style = body(brand.ink)) } }
+        }
+    } else {
+        SealedVisualBlock(app, visual)
+        val featured = matter.featuredSources
+        if (featured.isNotEmpty()) Section("Sources") {
+            featured.forEach { Source(app, it, it.about(clock, now)) { app.openRef(it.ref) } }
+        }
     }
     matter.watch?.let { watch ->
         Section("Waiting for") {
@@ -164,7 +206,7 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         }
     }
     matter.worker?.let { Section(if (it.branch == null) "Agent progress" else "Coding progress") { Worker(matter, it) } }
-    if (matter.situation.isNotEmpty()) Section("Overview") {
+    if (visual == null && matter.situation.isNotEmpty()) Section("Overview") {
         AnswerParts(app, remember(matter.situation) { AnswerPart.of(matter.situation.joinToString("\n\n") { it.markdown }) }, say = null)
     }
     val asks = matter.newAsks(app.thread.entries)
@@ -172,11 +214,32 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         matter.said.forEach { Told(it.words, listOfNotNull("Redraft".takeIf { _ -> it.kind == "redraft" }, clock.nearMoment(it.at, now)).joinToString(" · ")) }
         asks.forEach { Told(it.words.ifEmpty { it.files.joinToString { file -> file.name } }, it.standing(app.thread::waitsFor)) }
     }
-    if (matter.steps.isNotEmpty()) Section("Steps") { matter.steps.forEach { Step(it) } }
-    if (matter.sources.isNotEmpty()) Section("Evidence") {
-        matter.sources.forEach { Source(app, it, it.about(clock, now)) { app.openRef(it.ref) } }
+    if (visual != null) {
+        val remaining = matter.remainingSources
+        if (matter.steps.isNotEmpty() || remaining.isNotEmpty()) {
+            var detailsOpen by rememberSaveable(matter.id) { mutableStateOf(false) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pill(if (detailsOpen) "Hide details" else "Details", primary = false) { detailsOpen = !detailsOpen }
+                if (detailsOpen) {
+                    if (matter.steps.isNotEmpty()) Section("Steps") { matter.steps.forEach { Step(it) } }
+                    if (remaining.isNotEmpty()) Section("Evidence") { remaining.forEach { Source(app, it, it.about(clock, now)) { app.openRef(it.ref) } } }
+                }
+            }
+        }
+    } else {
+        if (matter.steps.isNotEmpty()) Section("Steps") { matter.steps.forEach { Step(it) } }
+        if (matter.sources.isNotEmpty()) Section("Evidence") {
+            matter.sources.forEach { Source(app, it, it.about(clock, now)) { app.openRef(it.ref) } }
+        }
+        if (matter.unknowns.isNotEmpty()) Section("Open questions") { matter.unknowns.forEach { BasicText("• $it", style = body(brand.muted)) } }
     }
-    if (matter.unknowns.isNotEmpty()) Section("Open questions") { matter.unknowns.forEach { BasicText("• $it", style = body(brand.muted)) } }
+    HowLifeHandles(
+        app = app,
+        title = "How Life handles this",
+        own = setOf("matter:${matter.id}"),
+        reaching = emptySet(),
+        scope = "matter:${matter.id}",
+    )
 }
 
 @Composable

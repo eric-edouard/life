@@ -12,13 +12,10 @@ import com.ericedouard.life.answers.OwnerProof
 import com.ericedouard.life.answers.SaysItIsHim
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.voicePairingKey
-import com.ericedouard.life.connector.AskResult
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.MainSessionLine
-import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceExactCandidates
 import com.ericedouard.life.voice.OwnerVoiceRecovery
@@ -257,7 +254,7 @@ class SpokenAndInlineFaceIDTest {
 
         val empty = OwnerVoiceExactCandidates.decode("""{"candidates":[]}""")
         assertTrue(empty.isEmpty)
-        assertTrue(empty.unavailable.isEmpty)
+        assertTrue(empty.unavailable.isEmpty())
     }
 
     /** C68 — Batcher chunks to 50, max 1 in flight, isolates pairings, caches positives/unavailable, retries omitted, invalidates, bounds LRU. */

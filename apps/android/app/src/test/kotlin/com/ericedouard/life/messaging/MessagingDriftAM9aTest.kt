@@ -1,16 +1,9 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.wireJson
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatPicture
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.NetworkReach
-import com.ericedouard.life.connector.PageChat
 import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking

@@ -11,6 +11,9 @@ import java.util.UUID
 /** The app's two tabs: his thread with Life, and his chats. */
 enum class Tab { Life, Messaging }
 
+/** Result of tapping a tab bar item (`TabbedPages.selectOrReselect`, #5366). */
+enum class TabReselectAction { None, PoppedOverlays, ScrollToLatest }
+
 /** A page opened over a tab's root. A feature adds one by writing its class, drawn by `Content`, in its own file. */
 interface Page {
     /** The tab it always opens on; null: the tab it is opened from, and Life for a link. */
@@ -86,8 +89,18 @@ class TabbedPages {
         if (wasOpen) open(kept)
     }
 
-    /** His tap on a tab: the one he is on closes its pages, another comes forward as he left it. */
-    fun tap(tab: Tab) = if (tab == selected) closeAll(tab) else selected = tab
+    /** His tap on a tab: switches tabs, pops overlays when not at root, or asks Life's root thread to jump to latest (#5366). */
+    fun tap(tab: Tab): TabReselectAction {
+        if (tab != selected) {
+            selected = tab
+            return TabReselectAction.None
+        }
+        if (stack(tab).size > 1) {
+            closeAll(tab)
+            return TabReselectAction.PoppedOverlays
+        }
+        return if (tab == Tab.Life) TabReselectAction.ScrollToLatest else TabReselectAction.None
+    }
 
     /** Back: the page on top, then the Life tab; from Life's root the system leaves the app. */
     fun back() {

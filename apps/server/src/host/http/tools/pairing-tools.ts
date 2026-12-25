@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
 import { clearVoiceLiveActivityTokens } from "../../../phone-push/voice-server-push";
+import { mintPairingCode } from "../../connector/oauth";
 import {
   hasPairedPhone,
   isPairedPhoneClient,
@@ -11,7 +12,6 @@ import type { Caller } from "../../connector/tool-call";
 import { recordOwnerChange } from "../../health/owner-changes";
 import type { ConnectorTool, LifeServer } from "../mcp-tool";
 import { connectorTool } from "../mcp-tool";
-import { mintPairingCode } from "../oauth";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // Pairing writes: revoking a paired app (`revokePairedApp`, his token or the main session on his typed words; his yes

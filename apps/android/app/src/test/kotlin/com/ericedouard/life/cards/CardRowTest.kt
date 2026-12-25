@@ -6,7 +6,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.parseThread
+import com.ericedouard.life.thread.parseThread
 import com.ericedouard.life.thread.ThreadTimeline
 import com.ericedouard.life.thread.setupLineOf
 import org.junit.Assert.assertEquals

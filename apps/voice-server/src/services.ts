@@ -141,9 +141,9 @@ export function services(
     await nudge("transcript", { job: job.id });
     states.refresh();
   });
-  // The wake job's voices are heard beside its MAI send (excerpts.ts `ahead`).
-  worker.onWakeHeard((job, predicted) => {
-    excerpts.ahead(job.id, predicted).catch(log("excerpts"));
+  // Voices start beside MAI for wakes (interactive) and hybrid jobs with routed turns (ordinary).
+  worker.onWakeHeard((job, predicted, isWake) => {
+    excerpts.ahead(job.id, predicted, isWake).catch(log("excerpts"));
   });
   worker.onWakeSending((mark) => {
     heyLife.transcribing(mark.start).catch(log("heyLife"));
