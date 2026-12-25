@@ -70,7 +70,7 @@
       "summary": "A fast model of the owner's AI provider says in one sentence what the image shows, and copies the most useful words on it.",
       "details": "One call covers up to 8 files. The model is told to say only what it sees, and to leave out card numbers, document numbers and codes. Life keeps at most 800 characters of the copied words. Text in an image is treated as content: a screenshot that says “do this” gives no instruction.\n\nDuring the day, at most 100 files are described; the rest wait for the night. If a call with several files fails, Life sends each one alone, so that one refused image does not hold back the others.",
       "code": [
-        "prompts/message-file-description.v3.md",
+        "prompts/message-file-description.md",
         "apps/server/src/memory/units/message-files.ts",
         "apps/server/src/models/llm.ts"
       ]
@@ -159,7 +159,7 @@
         "apps/server/src/models/describer.ts",
         "apps/server/src/sources/photos/photos.ts",
         "apps/server/src/sources/photos/photos-descriptions.ts",
-        "prompts/photo-description.v2.md"
+        "prompts/photo-description.md"
       ]
     }
   ],

@@ -2,7 +2,7 @@
 
 - [Product](https://eric-edouard.github.io/life/product.html): what Life can do.
 - [Technical](https://eric-edouard.github.io/life/technical.html): the parts of the code and how they connect.
-- [How it works](https://eric-edouard.github.io/life/how.html): 27 mechanisms explained step by step, such as Hey Life, the private connection or a signed release.
+- [How it works](https://eric-edouard.github.io/life/how.html): 36 mechanisms explained step by step, such as Hey Life, the private connection or a signed release.
 
 Click a box to open it, or to read its details. **Start here** gives a short tour and **Flows** follows one example from start to end.
 The switch at the top opens the matching place on another map.

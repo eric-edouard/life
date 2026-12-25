@@ -31,7 +31,6 @@
     "apps/android/**/test/**",
     "apps/android/**/androidTest/**",
     "apps/ios/LifeSettingsUI/Tests/**",
-    "apps/whatsapp-link/*_test.go",
     "artifacts/**",
     "scripts/**",
     "tools/**",
@@ -145,8 +144,7 @@
         "apps/server/src/sources/whatsapp/**",
         "apps/server/src/sources/bridges/**",
         "apps/server/src/sources/instagram/**",
-        "apps/server/src/sources/phone/**",
-        "apps/whatsapp-link/**"
+        "apps/server/src/sources/phone/**"
       ]
     },
     {

@@ -116,14 +116,6 @@
       "name": "Windows speech models",
       "description": "Installs and checks the local transcription and speaker recognition models on Windows."
     },
-    "apps/server/src/host/platform/whatsapp-link-health.ts": {
-      "name": "WhatsApp link status",
-      "description": "Records the owner's WhatsApp link choice and passes on link failures."
-    },
-    "apps/server/src/host/platform/whatsapp-live.ts": {
-      "name": "Live WhatsApp linking",
-      "description": "Runs the linked-device helper that syncs WhatsApp messages and holds its pairing QR code."
-    },
     "apps/server/src/host/platform/microphone-windows.ts": {
       "name": "Windows microphone permission",
       "description": "Reads Windows' microphone privacy switches and opens their settings page without changing them."
