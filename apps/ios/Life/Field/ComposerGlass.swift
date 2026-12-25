@@ -24,6 +24,17 @@ extension View {
             .padding(.leading, hasLeadingKey ? Metrics.Spacing.s : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.s)
     }
+
+    /// Standard outer bar insets for every bottom `ComposerGlass` (`RootView.askField`, `SearchPage`),
+    /// so transitioning between Ask Life and Search keeps the glass pill in the exact same frame on iPhone and Duo.
+    func composerBarInsets(sideBar: HorizontalEdge?, isKeyboardUp: Bool) -> some View {
+        frame(maxWidth: .infinity)
+            .padding(.leading, Metrics.Spacing.l)
+            .padding(.trailing, sideBar == .trailing ? Metrics.Spacing.xs : Metrics.Spacing.l)
+            .padding(.top, Metrics.Spacing.s)
+            // The Duo rail ends one spacing step below the safe area. Keep the usual gap above the keyboard.
+            .padding(.bottom, sideBar != nil && !isKeyboardUp ? -Metrics.Spacing.s : Metrics.Spacing.s)
+    }
 }
 
 extension ColorScheme {

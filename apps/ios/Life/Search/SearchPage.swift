@@ -6,9 +6,11 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Global search (`OutsideThread.search`): the system's own search field over the app's own rows. What this phone holds
-/// shows as he types; his messages, Life's answers and what was said aloud follow from his computer. A result opens over
-/// the search, which is as he left it when he comes back; Life's answers open where they stand in the Life chat.
+/// Global search (`OutsideThread.search`): reuses `ComposerGlass` + `DictationField` at the bottom in the exact same
+/// frame as `AskField`, so transitioning from Ask Life to Search keeps Liquid Glass intact with zero glitch. What this
+/// phone holds shows as he types; his messages, Life's answers and what was said aloud follow from his computer. A
+/// result opens over the search, which is as he left it when he comes back; Life's answers open where they stand in
+/// the Life chat.
 struct SearchPage: View {
     let presentation: SearchPresentation
 
@@ -19,11 +21,12 @@ struct SearchPage: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.isTopLayer) private var isTopLayer
+    @Environment(\.systemRailEdge) private var sideBar
 
     @State private var query = ""
-    @State private var isSearching = true
     @State private var store = SearchStore()
     @State private var zoomScope = UUID()
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -57,12 +60,12 @@ struct SearchPage: View {
         // The field's ✕ is the one way out it shows; the swipe back stays.
         .navigationBarBackButtonHidden()
         .background { SwipesBackWithoutBar() }
-        .searchable(text: $query, isPresented: $isSearching, prompt: "Search Life")
-        // The header stays, so the rows don't jump as the keyboard comes.
-        .searchPresentationToolbarBehavior(.avoidHidingContent)
-        .onChange(of: isSearching) { _, isSearching in
-            // The field's own ✕ leaves the search, as it does everywhere on the phone.
-            if !isSearching, isTopLayer { door.closeSearch() }
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            searchComposer
+                .padding(.top, Metrics.Spacing.l)
+        }
+        .onAppear {
+            if isTopLayer { isFocused = true }
         }
         .onChange(of: query) { search() }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
@@ -70,6 +73,46 @@ struct SearchPage: View {
         }
         .task(id: found.pictureIDs) { await parties.pictures.want(found.pictureIDs) }
         .accessibilityIdentifier(AID.searchPage)
+    }
+
+    private var searchComposer: some View {
+        HStack(spacing: Metrics.Spacing.s) {
+            ComposerGlass {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Glyph(.search, size: 18)
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                    DictationField(
+                        prompt: presentation.origin == .messaging ? "Search chats and Life" : "Search Life",
+                        text: $query,
+                        axis: .horizontal,
+                        focused: $isFocused
+                    )
+                    .accessibilityAddTraits(.isSearchField)
+                    .submitLabel(.search)
+                    .onSubmit {
+                        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !words.isEmpty, !life.isOutOfReach else { return }
+                        leaveForLife()
+                        thread.ask(words, screen: MainSessionScreen(tab: "life"), input: .typed)
+                    }
+                }
+                .composerGlassRow(hasLeadingKey: true)
+            }
+            Button {
+                isFocused = false
+                door.closeSearch()
+            } label: {
+                Glyph(.close, size: 17)
+                    .foregroundStyle(Palette.fg)
+                    .frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .barGlass(in: .circle)
+            .accessibilityLabel("close")
+        }
+        .composerBarInsets(sideBar: sideBar, isKeyboardUp: door.keyboardRoom > 0)
     }
 
     private func search(isRetry: Bool = false) {
