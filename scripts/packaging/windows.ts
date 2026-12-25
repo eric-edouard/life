@@ -306,7 +306,7 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
 
 // Ship the exact source and licenses beside the GPL-linked helper. Build
 // from that tree so a missing dependency breaks packaging immediately.
-export async function stageWhatsApp(app: string) {
+export async function stageWhatsApp(app: string, run: typeof execOk = execOk) {
   const cwd = join(ROOT, "apps", "whatsapp-link");
   const source = join(app, "whatsapp-link-source");
   const env = {
@@ -328,14 +328,16 @@ export async function stageWhatsApp(app: string) {
     await copyFile(join(cwd, name), join(source, name));
   }
   await copyFile(join(ROOT, "LICENSE"), join(source, "LICENSE"));
-  const goRoot = (await execOk(["go", "env", "GOROOT"], { cwd, env })).trim();
+  const goRoot = (
+    await run(["go", "env", "GOROOT"], { cwd, env, timeout: 600_000 })
+  ).trim();
   await copyFile(join(goRoot, "LICENSE"), join(source, "LICENSE-Go"));
-  await execOk(["go", "mod", "vendor", "-o", join(source, "vendor")], {
+  await run(["go", "mod", "vendor", "-o", join(source, "vendor")], {
     cwd,
     env,
     timeout: 600_000,
   });
-  await execOk(
+  await run(
     [
       "go",
       "build",
@@ -348,7 +350,7 @@ export async function stageWhatsApp(app: string) {
     ],
     { cwd: source, env, timeout: 600_000 }
   );
-  await execOk(
+  await run(
     [TAR, "-czf", "whatsapp-link-source.tar.gz", "whatsapp-link-source"],
     { cwd: app, timeout: 300_000 }
   );
