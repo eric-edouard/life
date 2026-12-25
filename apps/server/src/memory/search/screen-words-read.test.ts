@@ -7,6 +7,7 @@ import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { keepScreenWords } from "../../sources/screen/screen-words";
 import { deleteFromMemory } from "../delete-from-memory";
 import { CORRECTIONS } from "../store/memory-paths";
+import { SCREEN_WORDS_SEARCH } from "./screen-words-index";
 import { openScreenWords, screenWordsFound } from "./screen-words-read";
 
 // The one read door of screen words, on made-up screens in the test's own archive.
@@ -29,6 +30,7 @@ afterEach(() => {
   rmSync(CORRECTIONS, { force: true });
   for (const end of ["", "-wal", "-shm"]) {
     rmSync(`${archiveDb("screen")}${end}`, { force: true });
+    rmSync(`${SCREEN_WORDS_SEARCH}${end}`, { force: true });
   }
 });
 
@@ -164,22 +166,70 @@ test("screen-words-title-alone: deleting a hit that is only a window's title tak
   ).toBe(true);
 });
 
-test("screen-words-typed: a sentence typed in steps shows a hit for each step, so deleting every hit shown leaves nothing", async () => {
+test("screen-words-typed: contiguous updates in one app/window collapse into one app-scoped span ref, and deleting it leaves nothing", async () => {
   const typed = "The Marbeck lease ends in June and starts again";
   for (let n = 0; n < 6; n += 1) {
     keep(8 + n / 60, [typed.slice(0, 17 + 6 * n)]);
   }
+  // Another app in the exact same time window stays untouched when the span ref is deleted.
+  keep(8 + 2 / 60, ["Marbeck note in mail"], "mail");
   const shown = () =>
     [
-      ...screenWordsFound("marbeck lease", {}).matchAll(
-        /^- (screen-words:\d+) /gm
-      ),
+      ...screenWordsFound("marbeck", {}).matchAll(/^- (screen-words:\S+) /gm),
     ].map((m) => m[1] ?? "");
   const refs = shown();
-  expect(refs).toEqual([6, 5, 4, 3, 2, 1].map((n) => `screen-words:${n}`));
-  const preview = await deleted({ refs });
-  expect(preview.refs.map((r) => r.id).sort()).toEqual(refs.toSorted());
-  expect(shown()).toEqual([]);
+  expect(refs).toHaveLength(2);
+  const readerSpan = refs.find((r) => r.endsWith("/com.example.reader"));
+  expect(readerSpan).toBeDefined();
+  expect(refs.find((r) => r === "screen-words:7")).toBe("screen-words:7");
+
+  const preview = await deleted({ refs: [readerSpan ?? ""] });
+  expect(preview.refs[0]?.line).toContain("6 kept from the screen");
+  // Reader's 6 updates are gone; Mail's row in the same window survives.
+  expect(shown()).toEqual(["screen-words:7"]);
+});
+
+test("screen-words-multilingual: accented Latin, Thai, and CJK text match via FTS5 and 1-2 char fallback", () => {
+  keep(7, ["Réservation hôtel résumé confirmé"]);
+  keep(8, ["แผนการเดินทางเชียงใหม่วันศุกร์"]);
+  keep(9, ["東京タワーのチケット予約完了"]);
+  keep(10, ["猫 is cute"]);
+  expect(screenWordsFound("hôtel résumé", {})).toContain(
+    "Réservation hôtel résumé"
+  );
+  expect(screenWordsFound("hotel resume", {})).toContain(
+    "Réservation hôtel résumé"
+  );
+  expect(screenWordsFound("เชียงใหม่", {})).toContain("แผนการเดินทางเชียงใหม่วันศุกร์");
+  expect(screenWordsFound("東京タワー", {})).toContain(
+    "東京タワーのチケット予約完了"
+  );
+  // 1-char CJK fallback scan
+  expect(screenWordsFound("猫", {})).toContain("猫 is cute");
+  expect(screenWordsFound("กรุงเทพ", {})).toBe("");
+});
+
+test("screen-words-backward-clock: a backward clock step does not cause duplicate-id crashes on subsequent syncs", () => {
+  keep(10, ["First row at ten"]);
+  keep(9, ["Second row after clock step back"]);
+  expect(screenWordsFound("clock step", {})).toContain(
+    "Second row after clock step back"
+  );
+  keep(11, ["Third row at eleven"]);
+  expect(screenWordsFound("eleven", {})).toContain("Third row at eleven");
+});
+
+test("screen-words-rebuild: shrinking or replacing the archive triggers a clean rebuild without stale FTS rows", () => {
+  keep(8, ["Alpha harbour invoice"]);
+  keep(9, ["Beta harbour invoice"]);
+  expect(screenWordsFound("alpha", {})).toContain("Alpha harbour invoice");
+  // Wipe archive (simulating restore/reset) without deleting SCREEN_WORDS_SEARCH.
+  for (const end of ["", "-wal", "-shm"]) {
+    rmSync(`${archiveDb("screen")}${end}`, { force: true });
+  }
+  keep(10, ["Gamma fresh page"]);
+  expect(screenWordsFound("alpha", {})).toBe("");
+  expect(screenWordsFound("gamma", {})).toContain("Gamma fresh page");
 });
 
 test("screen-words-cut: a phrase cut from one hit is blank everywhere, its other words stay", async () => {

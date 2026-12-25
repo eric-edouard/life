@@ -16,7 +16,8 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTask
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    GetCurrentThread, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
 };
 use windows::Win32::UI::Accessibility::{
     CUIAutomation8, IUIAutomation2, TreeScope_Descendants, UIA_DocumentControlTypeId, UIA_IsPasswordPropertyId,
@@ -45,6 +46,10 @@ const ANSWERS_WITHIN_MS: u32 = 1000;
 const SMALL_SCALE: u32 = 6;
 
 pub fn run(left_out: &[String]) {
+    // Keep background screen reading below normal priority so OCR never causes UI jank.
+    unsafe {
+        _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
     // Its input is its life: Life gone, or remembering turned off, and it leaves mid-reading.
     spawn(|| {
         _ = std::io::copy(&mut stdin().lock(), &mut sink());

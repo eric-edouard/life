@@ -138,6 +138,7 @@ from [exports](../apps/server/src/host/backups/export.ts). For other state, see 
 | `state/memory/skill-selections.json` | Derived | the observer's next passes, selecting in-scope skills for each matter again |
 | `state/memory/vectors.sqlite` | Derived | the watcher's embed timer, every searched text again (local model, `embedNew`) |
 | `state/message-translations.sqlite` | State |  |
+| `state/screen-words-search.sqlite` | Derived | the next screen-words search, indexing incrementally from archive/screen.sqlite |
 | `state/watch/apple-health.sqlite` | State |  |
 | `state/watch/voice.sqlite` | State |  |
 
