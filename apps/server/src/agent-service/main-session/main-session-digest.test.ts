@@ -544,11 +544,11 @@ it("a run on a backup instance leaves no record from its start, so a restart in 
   t.agentService.runtimes = {
     claude: {
       ...runtime,
-      talk: (agent, ...rest) => {
+      talk: (...args: Parameters<typeof runtime.talk>) => {
         if (isBackup) {
-          agent.recordBackup?.({ instanceId: "backup", model: "default" });
+          args[0].recordBackup?.({ instanceId: "backup", model: "default" });
         }
-        return runtime.talk(agent, ...rest);
+        return runtime.talk(...args);
       },
     },
   };

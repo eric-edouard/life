@@ -96,5 +96,5 @@ A failed or late read is left out and logged; the next ask carries it. No stored
 ## Milestones
 
 - [x] Plan reviewed · R1 (reshape on seven points, all adopted; the PR review covers them)
-- [ ] Built, reviewed, landed · B1
-- [ ] Measured live · L1
+- [x] Built, reviewed, landed (#5328) · B1
+- [ ] Measured live · L1 (25 Dec: 27 of 53 asks carried a block, none from an archived, muted or filtered chat, no act started by a message; 17 were whole because app restarts forgot what was told, fixed in #5690, to be measured again)

@@ -95,5 +95,5 @@ what was told across a restart of Life (it costs one whole page).
 
 - [x] Plan reviewed · R1 (reshape on six points, all adopted; the PR reviews cover them)
 - [x] Unused tools gone, short status read · P1
-- [ ] Owner's page keeps its lines, told as changes · P2
+- [x] Dropped (#5296 closed): owner's page keeps its lines, told as changes · P2
 - [ ] Measured live · L1
