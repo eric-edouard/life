@@ -199,6 +199,18 @@ test("a voice Life is sure is TV or a stranger asks that first, never names anyo
     "not-relevant",
   ]);
 
+  // Multiple underlying voices (or clips) offer "different-people" so mixed clusters can be split safely.
+  const [multiVoice] = voiceConfirmationsOf(people, [
+    {
+      ...itemOf(undefined),
+      voices: [
+        { conversationId: "c1", jobId: "job-1", speakerLabel: "A" },
+        { conversationId: "c2", jobId: "job-2", speakerLabel: "B" },
+      ],
+    } as unknown as GuessedQueueItem,
+  ]);
+  expect(multiVoice ? ids(multiVoice.check) : []).toContain("different-people");
+
   // A strong sound match to someone he knows says otherwise: no TV first, a plain "Who is this?".
   const heardAsDana = {
     ...itemOf({ confidence: "sure", kind: "media" }),

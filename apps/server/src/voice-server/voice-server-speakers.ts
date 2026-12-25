@@ -440,6 +440,7 @@ export async function answerNamingQueue(
     | { kind: "confirm"; name: string }
     | { kind: "assign"; personId: string }
     | { kind: "stranger" | "media" | "not_relevant" }
+    | { kind: "several"; people: string[]; unknown: boolean }
 ) {
   const done = await writeVoiceServer({
     body: { answer, voices },

@@ -3,7 +3,10 @@ import type {
   ClipBefore,
   NamingQueueItem,
 } from "../../voice-server/voice-server-speakers";
-import { namingQueueGuessesOf } from "../../voice-server/voice-server-speakers";
+import {
+  namingQueueGuessesOf,
+  voiceKey,
+} from "../../voice-server/voice-server-speakers";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
@@ -157,6 +160,10 @@ export const shownClipsOf = (
           until: c.until,
           words: c.words,
         };
+        const clipJobId = c.jobId ?? c.audio?.jobId;
+        if (clipJobId && c.speakerLabel) {
+          clip.voiceKey = voiceKey(clipJobId, c.speakerLabel);
+        }
         if (before !== undefined) {
           clip.before = before;
         }
@@ -278,9 +285,13 @@ export const voiceConfirmationsOf = (
       const soundsLike = likely.length
         ? undefined
         : soundsLikeOf(people, item, who);
-      // "Yes" only when a suggestion is in use; what it sounds like first when Life hears TV or a stranger, so the phone fills that answer.
+      // "Yes" only when a suggestion is in use; "Different people" only when the card spans multiple clips or recordings;
+      // what it sounds like first when Life hears TV or a stranger, so the phone fills that answer.
+      const hasMultipleClips = clips.length > 1 || item.voices.length > 1;
       const offered = LIFE_OWNER_REQUESTS.voice.options.filter(
-        (o) => who || o.id !== "is-them"
+        (o) =>
+          (who || o.id !== "is-them") &&
+          (hasMultipleClips || o.id !== "different-people")
       );
       const answerFirst = soundsLike ? SOUNDS_LIKE_ANSWER[soundsLike] : null;
       const check: Omit<

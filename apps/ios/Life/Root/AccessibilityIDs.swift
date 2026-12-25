@@ -154,6 +154,8 @@ enum AID {
     static let peopleRow = "people.row"
     static func voicesAnswer(_ id: String) -> String { "voices.answer.\(id)" }
     static let voicesNameSomeone = "voices.nameSomeone"
+    static let voicesTakeOut = "voices.takeOut"
+    static let voicesPutBack = "voices.putBack"
     static func personPick(_ ref: String) -> String { "person.pick.\(ref)" }
     static func askRate(_ ref: String, _ mark: String) -> String { "ask.rate.\(ref).\(mark)" }
 

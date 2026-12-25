@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Two people in one voice · Life</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,200..800;1,9..40,200..800&display=swap" rel="stylesheet">
+<style>
+/* Inlined from assets/brand/tokens.css */
+:root {
+  --bg: light-dark(#f3f4f5, #000000);
+  --fg: light-dark(#0d0e11, #fff8ea);
+  --card: light-dark(#e8e9eb, #0b0c0e);
+  --tile: light-dark(#e8e9eb, #111214);
+  --sheet: light-dark(#f3f4f5, #000000);
+  --raised: light-dark(#f3f4f5, #1a1c20);
+  --paper: light-dark(#fbfbfa, #131416);
+  --muted: light-dark(#57544f, #8a867e);
+  --faint: light-dark(#6c6964, #85817a);
+  --line: light-dark(#d8d9dc, #1f2024);
+  --frame: light-dark(#aeb1b7, #44474e);
+  --flag: light-dark(#b3412b, #f0896f);
+  --ai: light-dark(#33468f, #9aa8ec);
+  --ok: light-dark(#2c7a4b, #78b88a);
+  --warn: light-dark(#b45f06, #f5a742);
+  --critical: light-dark(#c4261a, #ff5f4a);
+  --on: light-dark(#f3f4f5, #000000);
+  --switch-on: light-dark(#3b3935, #56534e);
+  --sans:
+    "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI",
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --tint: color-mix(in srgb, var(--fg) 10%, transparent);
+  --glass: color-mix(in srgb, var(--fg) 14%, transparent);
+  --wash: color-mix(in srgb, var(--fg) 5%, transparent);
+  --face-rose: light-dark(#a3345e, #ee8fb1);
+  --face-amber: light-dark(#8f5510, #f2ad5b);
+  --face-sand: light-dark(#7a5a24, #e3c48f);
+  --face-sage: light-dark(#3f6b35, #a7cf96);
+  --face-teal: light-dark(#126e66, #6cd0c4);
+  --face-sky: light-dark(#1f5f8b, #86c5f0);
+  --face-orchid: light-dark(#6a3ba6, #c59bf0);
+  --face-silver: light-dark(#555963, #c4c7cf);
+  --control-radius: 12px;
+  --block-radius: 18px;
+  --panel-radius: 22px;
+  --mark-scale: 0.78;
+  --text-thread-body: 17px;
+  --text-thread-headline: 48px;
+  --thread-speaker-gap: 28px;
+  --text-greeting: 48px;
+  --text-idea: 44px;
+  --text-question: 34px;
+  --text-widget-title: 24px;
+  --text-widget-title-large: 28px;
+  --text-widget-headline: 36px;
+  --text-widget-minutes: 56px;
+  --text-widget-minutes-large: 84px;
+  --text-onboarding-title: 30px;
+  --text-profile: 26px;
+  --text-header: 19px;
+  --text-title: 16px;
+  --text-body: 15px;
+  --text-line: 13.5px;
+  --text-heading: 13px;
+  --text-meta: 11.5px;
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root{
+  --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+  --bar:light-dark(rgba(255,255,255,.62),rgba(255,248,234,.13));
+  --bar-lit:light-dark(rgba(255,255,255,.9),rgba(255,248,234,.2));
+  --rise:cubic-bezier(.22,1.12,.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);font:450 15px/1.45 var(--ui);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+svg{display:block;flex:none}
+
+/* Page */
+.page{max-width:1240px;margin:0 auto;padding:44px 28px 72px}
+.top{display:flex;gap:24px;align-items:flex-start;justify-content:space-between}
+.top h1{font:600 40px/1.06 var(--sans);letter-spacing:-.025em;text-wrap:balance;max-width:15em}
+.top p{color:var(--muted);margin-top:10px;max-width:58ch}
+.seg{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--wash);overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{min-height:38px;padding:0 15px;border-radius:999px;color:var(--muted);font-weight:600;font-size:13.5px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--fg);color:var(--on)}
+.tools{display:flex;margin:26px 0 34px;gap:12px}
+.pick{display:none}
+.stage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 30px;justify-items:center}
+.option{width:100%;max-width:372px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;grid-row:span 3;gap:18px}
+.option header h2{font:600 24px/1.15 var(--sans);letter-spacing:-.015em}
+.option header p{color:var(--muted);margin-top:6px}
+
+/* What Life learns: the proof under each phone */
+.learn,.strip{grid-template-columns:minmax(0,1fr)}
+.learn{display:grid;gap:14px;align-content:start}
+.learn-row{display:flex;align-items:flex-start;gap:12px}
+.learn-row>span{width:84px;flex:none;color:var(--muted);font-size:13.5px;line-height:28px}
+.learn-row ol{display:flex;gap:6px;list-style:none;flex:1;min-width:0}
+.learn-row li{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-size:11.5px;color:var(--muted)}
+.learn-row li b{min-height:17px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.learn-row li.bad b{color:var(--flag)}.learn-row li.good b{color:var(--ok)}
+.verdict{font-size:13.5px;min-height:40px;color:var(--muted)}.verdict.bad{color:var(--flag)}
+.facts{display:grid;gap:8px;font-size:13.5px}
+.facts div{display:flex;gap:12px}.facts dt{width:84px;flex:none;color:var(--muted)}
+.again{min-height:44px;padding:0 18px;border-radius:999px;background:var(--wash);font-weight:600;font-size:13.5px;justify-self:start}
+
+/* Phone */
+.phone{position:relative;width:100%;height:760px;border-radius:48px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;isolation:isolate}
+/* The studio's way to show where the screen ends, on a page of the same black. Not part of the app. */
+.bezel{padding:7px;border-radius:55px;background:light-dark(#d5d6d9,#1c1d20)}
+.status{height:46px;flex:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 30px 4px;font-weight:600;font-size:14px}
+.nav{height:56px;flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 16px;position:relative;z-index:3}
+.nav .count{font-weight:600;font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.glass{height:44px;min-width:44px;border-radius:999px;background:var(--bar);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);box-shadow:inset 0 .5px 0 var(--bar-lit);display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:13.5px}
+.nav .skip{justify-self:end;padding:0 16px}
+.nav .back{justify-self:start}
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:10px 20px 100px;scrollbar-width:none;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar{display:none}
+.pane{display:flex;flex-direction:column;gap:22px}
+.enter{animation:enter .38s var(--rise) both}
+@keyframes enter{from{opacity:0;transform:translateX(24px)}}
+.leave{animation:leave .16s ease-in both}
+@keyframes leave{to{opacity:0;transform:translateX(-24px)}}
+.fade{animation:fade .24s ease both}@keyframes fade{from{opacity:0}}
+.title{font:600 26px/1.16 var(--sans);letter-spacing:-.018em;overflow-wrap:break-word;text-wrap:balance}
+.sub{color:var(--muted);font-size:13.5px;margin-top:6px}
+.why{color:var(--ai);font-size:13.5px;margin-top:4px}
+
+.moment{background:var(--tint);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;touch-action:pan-y;cursor:grab;overflow:hidden;user-select:none;-webkit-user-select:none}
+.moment.dragging{cursor:grabbing}
+.words{display:flex;gap:13px;align-items:flex-start}
+.play{width:44px;height:44px;border-radius:50%;background:var(--glass);display:grid;place-items:center;flex:none;transition:background .16s,color .16s,transform .16s}
+.play:active{transform:scale(.94)}.play.on{background:var(--fg);color:var(--on)}
+.said{font-size:17px;line-height:1.42;padding-top:9px;transition:opacity .2s;min-height:81px}
+.said span{transition:color .12s}.said.playing span{color:var(--muted)}.said.playing span.lit{color:var(--fg)}
+.out .said,.out .play{opacity:.4}
+.slide-r{animation:sr .35s var(--rise)}.slide-l{animation:sl .35s var(--rise)}
+@keyframes sr{from{opacity:0;transform:translateX(24px)}}@keyframes sl{from{opacity:0;transform:translateX(-24px)}}
+.pager{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:-4px 0 -8px}
+.dots{display:flex;align-items:center;margin-left:-5px}
+.dot{height:44px;min-width:16px;padding:0 5px;display:grid;place-items:center}
+.dot i{display:block;width:6px;height:6px;border-radius:9px;background:var(--fg);opacity:.32;transition:width .3s var(--rise),opacity .2s}
+.dot.at i{width:18px;opacity:1}.dot.gone i{width:4px;height:4px;opacity:.32}.dot.gone.at i{width:18px}
+.dot .face{transition:opacity .2s;opacity:.55}.dot.at .face{opacity:1}
+.step{display:flex;align-items:center;font-weight:600;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;margin-right:-8px}
+.arrow{width:44px;height:44px;display:grid;place-items:center;margin-left:-4px}
+.arrow i{width:28px;height:28px;border-radius:50%;background:var(--glass);display:grid;place-items:center;color:var(--fg)}
+.arrow:disabled{opacity:.3;cursor:default}.arrow.next svg{transform:rotate(180deg)}
+.apart{display:flex;align-items:center;gap:10px;margin-left:57px;min-height:44px;font-size:13.5px;color:var(--muted)}
+.apart button{color:var(--fg);background:var(--glass);min-height:44px;padding:0 16px;border-radius:999px;font-weight:600}
+
+.label{color:var(--muted);font-size:13.5px;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 16px 0 9px;border-radius:999px;background:var(--tint);display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px;max-width:100%;transition:transform .2s var(--rise),opacity .2s,background .2s}
+.chip.plain{padding:0 16px;background:var(--glass)}
+.chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.chosen{background:var(--glass);transform:scale(1.03)}.chip:active,.pill:active{transform:scale(.97)}
+.dim{opacity:.5}
+.face{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:650 12px/1 var(--ui);color:var(--on);background:var(--c);flex:none}
+.face.none{background:var(--tint);color:var(--muted)}
+.face.done{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.answers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pill{min-height:44px;padding:8px 14px;border-radius:999px;background:var(--tint);font-weight:600;font-size:14px;line-height:1.15;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .2s var(--rise),opacity .2s}
+.pill.wide{grid-column:1/-1}
+.pill.main{grid-column:1/-1;min-height:52px;background:var(--fg);color:var(--on);font-size:15.5px}
+.pill.main.longname{font-size:13.5px}
+.pill .ok{color:var(--ok)}.pill.main .ok{color:inherit}
+.spin{width:16px;height:16px;border-radius:50%;background:conic-gradient(from 0turn,transparent 15%,currentColor);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 2px));animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
+.error{color:var(--flag);font-size:13.5px}
+.center{min-height:480px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px}
+.center .spin{width:26px;height:26px;color:var(--muted);animation:turn .8s linear infinite,fade .2s .3s both}
+.settled{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+
+.list{display:grid;gap:8px}
+.named{width:100%;text-align:left;display:flex;align-items:center;gap:12px;background:var(--tint);border-radius:18px;padding:12px 14px;min-height:68px}
+.named .t{min-width:0;flex:1}.named b,.named small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.named b{font-weight:600;font-size:16px}.named small{color:var(--muted);font-size:13.5px;margin-top:2px}
+
+.field{position:absolute;left:12px;right:12px;bottom:18px;height:52px;z-index:4;padding:0 6px 0 19px;justify-content:flex-start;gap:6px;font-weight:450}
+.field input{flex:1;min-width:0;height:44px;outline:0;font-size:16px}.field input::placeholder,.search input::placeholder{color:var(--muted);opacity:1}
+.well{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--tint)}
+.fog{position:absolute;inset:auto 0 0;height:104px;z-index:3;pointer-events:none;background:linear-gradient(transparent,var(--bg) 72%)}
+
+.scrim{position:absolute;inset:0;z-index:8;background:rgba(0,0,0,.45);animation:fade .2s}
+.sheet{position:absolute;inset:150px 0 0;z-index:9;background:var(--raised);border-radius:22px 22px 0 0;padding:20px;display:flex;flex-direction:column;gap:14px;animation:up .4s var(--rise)}
+@keyframes up{from{transform:translateY(100%)}}
+.sheet .head{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:19px}
+.search{display:flex;align-items:center;gap:10px;background:var(--tint);border-radius:999px;padding:0 16px;min-height:48px;color:var(--muted)}
+.search input{flex:1;min-width:0;height:44px;outline:0;color:var(--fg);font-size:16px}
+.people{overflow:auto;display:grid;align-content:start}
+.people button{display:flex;align-items:center;gap:12px;min-height:56px;text-align:left;font-weight:600;font-size:16px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+@media (max-width:1040px){
+  .page{padding:26px 16px 56px}.top h1{font-size:30px}
+  .tools{margin:20px 0 14px}
+  .pick{display:flex;margin-bottom:22px}.pick .seg{width:100%}.pick button{flex:1;padding:0 8px}
+  .stage{display:block}.option{display:none;margin:0 auto}.option.shown{display:grid}
+}
+@media (max-width:480px){.bezel{padding:0;background:none}.phone{background:var(--bg)}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:.01ms!important}
+  .enter,.leave,.slide-r,.slide-l,.sheet{animation:fade .2s both}
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="top">
+    <div>
+      <h1>Two people in one voice</h1>
+      <p id="brief"></p>
+    </div>
+    <button class="glass" id="theme" style="padding:0 18px;flex:none"></button>
+  </div>
+  <div class="tools"><div class="seg" id="scenes" role="group" aria-label="What the card holds"></div></div>
+  <div class="pick"><div class="seg" id="picks" role="group" aria-label="Which option to try"></div></div>
+  <div class="stage" id="stage"></div>
+</main>
+
+<script>
+const svg=(d,s=16,w=2.1)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I={back:s=>svg('<path d="m15 18-6-6 6-6"/>',s),x:s=>svg('<path d="M18 6 6 18M6 6l12 12"/>',s),plus:s=>svg('<path d="M12 5v14M5 12h14"/>',s),tick:s=>svg('<path d="M20 6 9 17l-5-5"/>',s,2.4),find:s=>svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',s),mic:s=>svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',s),up:s=>svg('<path d="M12 19V5M5 12l7-7 7 7"/>',s,2.2),
+play:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.6-7.2a.8.8 0 0 0 0-1.4L8.200 4.100A.8.8 0 0 0 7 4.8z"/></svg>',pause:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.200" height="14" rx="1.300"/><rect x="13.800" y="5" width="4.200" height="14" rx="1.300"/></svg>'};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* Everyone and everywhere here is made up. */
+const LONG='Maximiliane Oberhauser';
+const HUE={Nina:'rose',Paul:'teal',Clara:'orchid',Sam:'amber',Leo:'sky',Ines:'sand',[LONG]:'sage'};
+const EVERYONE=['Nina','Paul','Clara','Sam','Leo','Ines',LONG];
+const ME='You', STRANGER='A stranger', UNSURE='Not sure';
+const isNobody=n=>[STRANGER,UNSURE,'TV or video','No name'].includes(n);
+const face=n=>n===ME?`<span class="face" style="--c:var(--fg)">Y</span>`:isNobody(n)||!n?`<span class="face none">?</span>`:`<span class="face" style="--c:var(--face-${HUE[n]||'silver'})">${esc(n[0].toUpperCase())}</span>`;
+
+const nina={guess:'Nina',place:'Cedar Roasters',talks:3,when:'Today at 16:24',why:'Someone says “thanks, Nina” here.',likely:['Paul','Sam'],clips:[
+  ['Paul','I can drop the new grinder off on Thursday, before you open.'],
+  ['Nina','We sold out of the dark roast by ten, so I ordered two more bags.'],
+  ['Nina','Could you open up on Saturday? I’m at the market until noon.']]};
+const walk={guess:null,place:'Walk by the river',talks:2,when:'Wed at 18:05',likely:['Clara','Sam'],clips:[
+  ['Clara','The path floods every spring, so take the upper one.'],
+  ['Sam','I’ll bring the thermos if you bring something sweet.'],
+  ['Clara','We used to come here with the dogs every Sunday.']]};
+const later=[
+  {guess:'Leo',place:'Bike repair',talks:1,when:'Tue at 11:40',why:'Someone calls out “Leo” here.',likely:['Sam'],clips:[['Leo','Your back wheel is true again, but the chain is on its last month.']]},
+  {guess:null,place:'Dinner at Ines’s',talks:1,when:'Mon at 20:15',likely:['Ines','Leo'],clips:[['Ines','Save some room, there is a pear tart in the oven.'],['Ines','I’ll send you the recipe tomorrow.']]}];
+const long={guess:LONG,place:'Planning the summer courtyard concert',talks:12,when:'Yesterday at 09:10',why:'Someone introduces Maximiliane Oberhauser at the start.',likely:['Paul','Clara'],clips:[
+  [LONG,'If we move the stage under the plane tree, the people in the back still see everything, the neighbours get less noise, and we can keep the side gate open for anyone who arrives late or needs to leave early.'],
+  ['Paul','The power runs out at the wall, so I’d need another forty metres of cable.'],
+  [LONG,'Then let’s ask the bakery if we can borrow theirs.'],
+  ['Clara','I can print the posters on Friday.'],
+  [LONG,'Friday is perfect, the bakery opens at six.']]};
+const SCENES={guess:['Life has a guess',nina],who:['No guess',walk],long:['Long',long],loading:['Loading',nina],failed:['Won’t save',nina],empty:['All done',nina]};
+const OPTIONS=[
+  {t:'1. Set it aside',d:'“Different people” is one more answer. One tap, and the next voice comes.',taps:'1',cost:'The right moments lose their name too.'},
+  {t:'2. Name each moment',d:'“Different people” keeps the card and asks who speaks in each moment.',taps:'One per moment, plus two',cost:'The most work. Best when nobody should be lost.'},
+  {t:'3. Take one out',d:'Swipe to the wrong one and tap “Different voice”. Then answer as usual.',taps:'One per wrong moment, plus the answer',cost:'One more button on cards with several moments.'}];
+
+let scene='guess', shown=2;
+const phones=OPTIONS.map((_,i)=>({i}));
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+function reset(p){
+  stop(p);
+  Object.assign(p,{run:(p.run||0)+1,deck:[SCENES[scene][1],...later].map(v=>({...v})),at:0,total:3,clip:0,dir:0,mode:'ask',names:{},out:new Set(),busy:null,done:null,error:null,sheet:false,query:'',shouldFail:scene==='failed',learned:SCENES[scene][1].clips.map(()=>null)});
+  if(scene==='empty')p.at=3;
+  draw(p,'fade');
+}
+const voice=p=>p.deck[p.at];
+const kept=p=>voice(p).clips.map((_,i)=>i).filter(i=>!p.out.has(i));
+const first=n=>n===ME?'you':n;
+
+/* Drawing */
+function moment(p){
+  const v=voice(p),n=v.clips.length,c=v.clips[p.clip],each=p.mode==='each',out=p.out.has(p.clip);
+  const dots=v.clips.map((_,i)=>{const nm=each&&p.names[i];return `<button class="dot ${i===p.clip?'at':''} ${p.out.has(i)?'gone':''}" data-go="${i}" aria-label="Moment ${i+1} of ${n}${nm?', '+esc(nm):p.out.has(i)?', left out':''}">${nm?face(nm):'<i></i>'}</button>`}).join('');
+  const apart=p.i!==2||n<2?'':out?`<div class="apart fade"><span>Left out</span><button data-act="putback">Put back</button></div>`:kept(p).length>1?`<div class="apart"><button data-act="takeout">Different voice</button></div>`:`<div class="apart"></div>`;
+  return `<div class="moment ${out?'out':''}" data-drag><div class="words ${p.dir>0?'slide-r':p.dir<0?'slide-l':''}"><button class="play" data-act="play" aria-label="Play this moment">${I.play}</button><p class="said">${c[1].split(' ').map(w=>`<span>${esc(w)}</span>`).join(' ')}</p></div>${apart}${n>1?`<div class="pager"><div class="dots">${dots}</div><div class="step">${p.clip+1} / ${n}<button class="arrow" data-go="${p.clip-1}" ${p.clip?'':'disabled'} aria-label="Previous moment"><i>${I.back(13)}</i></button><button class="arrow next" data-go="${p.clip+1}" ${p.clip<n-1?'':'disabled'} aria-label="Next moment"><i>${I.back(13)}</i></button></div></div>`:''}</div>`;
+}
+function pill(p,id,label,cls=''){
+  const mine=p.busy===id||p.done===id,other=(p.busy||p.done)&&!mine;
+  return `<button class="pill ${cls} ${other?'dim':''}" data-answer="${id}" ${p.busy?'aria-busy="true"':''}>${p.busy===id?'<span class="spin"></span>':p.done===id?`<span class="ok">${I.tick(15)}</span>`:''}<span>${esc(label)}</span></button>`;
+}
+function chips(p,people,extra=''){
+  const sel=p.done||p.busy;
+  return `<div class="chips">${people.map(n=>{const id='name:'+n,mine=sel===id;return `<button class="chip ${mine?'chosen':sel?'dim':''}" data-answer="${esc(id)}">${mine&&p.done?`<span class="face done">${I.tick(14)}</span>`:mine?'<span class="face none"><span class="spin"></span></span>':face(n)}<span>${esc(n===ME?'It’s me':n)}</span></button>`}).join('')}${extra}<button class="chip plain ${sel?'dim':''}" data-act="sheet">${I.plus(15)}<span>Name someone</span></button></div>`;
+}
+function askPane(p){
+  const v=voice(p),left=kept(p).length,some=p.out.size>0,multi=v.clips.length>1;
+  const q=v.guess?(!some?`Is this ${v.guess}?`:left===1?`Is the other one ${v.guess}?`:`Are the other ${left} ${v.guess}?`):some&&left>1?`Who are the other ${left}?`:some?'Who is the other one?':'Who is this?';
+  const yes=!some||left===1?`Yes, it’s ${v.guess}`:`Yes, ${left===2?'both':'all'} ${v.guess}`;
+  const quiet=[...(v.guess?[['else','Someone else']]:[]),['stranger','A stranger'],['tv','TV or video'],...(multi&&p.i<2?[['different','Different people']]:[]),['never','Don’t ask again']];
+  return `<div><h3 class="title">${esc(q)}</h3><p class="sub">${esc([v.place,v.talks?`${v.talks} conversation${v.talks>1?'s':''}`:'',v.when].filter(Boolean).join(' · '))}</p>${v.why?`<p class="why">${esc(v.why)}</p>`:''}</div>${moment(p)}
+  ${v.guess?'':`<div><p class="label">Likely people</p>${chips(p,[ME,...v.likely])}</div>`}
+  <div class="answers">${v.guess?pill(p,'yes',yes,'main'+(v.guess.length>18?' longname':'')):''}${quiet.map((o,i)=>pill(p,o[0],o[1],quiet.length%2&&i===quiet.length-1?'wide':'')).join('')}</div>${p.error?`<p class="error" role="alert">${esc(p.error)}</p>`:''}`;
+}
+function eachPane(p){
+  const v=voice(p),people=[...new Set([v.guess,...v.likely,...Object.values(p.names).filter(n=>!isNobody(n)&&n!==ME)].filter(Boolean)),ME];
+  const cur=p.names[p.clip];
+  return `<div><h3 class="title">Who says this?</h3><p class="sub">Moment ${p.clip+1} of ${v.clips.length}. Name each one.</p></div>${moment(p)}
+  <div>${chips(p,people,`<button class="chip ${p.done?'dim':''}" data-answer="name:${UNSURE}">${face(null)}<span>${UNSURE}</span></button>`)}</div>
+  <div class="answers"><button class="pill wide" data-act="oneperson">Same person</button></div>${cur&&!p.done?`<p class="sub" style="margin-top:-10px">Now ${esc(first(cur))}. Tap another name to change it.</p>`:''}`;
+}
+function reviewPane(p){
+  const v=voice(p),who=[...new Set(Object.values(p.names).filter(n=>n!==UNSURE))].map(n=>n===ME?'You':n);
+  const t=!who.length?'Nobody named':who.length===1?`Only ${who[0]==='You'?'you':who[0]}`:who.slice(0,-1).join(', ')+' and '+who.at(-1).replace(/^You$/,'you');
+  return `<div><h3 class="title">${esc(t)}</h3><p class="sub">Tap a moment to change it.</p></div><div class="list">${v.clips.map((c,i)=>`<button class="named" data-edit="${i}">${face(p.names[i])}<span class="t"><b>${esc(p.names[i])}</b><small>${esc(c[1])}</small></span></button>`).join('')}</div><div class="answers">${pill(p,'save',who.length?'Save names':'Save','main')}</div>${p.error?`<p class="error" role="alert">${esc(p.error)}</p>`:''}`;
+}
+function sheet(p){
+  const q=p.query.trim(),v=voice(p),l=[...new Set([...v.likely,...EVERYONE])].filter(n=>n.toLowerCase().includes(q.toLowerCase())&&!(p.mode==='ask'&&n===v.guess));
+  const isNew=q&&!EVERYONE.some(n=>n.toLowerCase()===q.toLowerCase());
+  return `${l.map(n=>`<button data-person="${esc(n)}">${face(n)}<span>${esc(n)}</span></button>`).join('')}${isNew?`<button data-person="${esc(q)}"><span class="face none">${I.plus(14)}</span><span>Add ${esc(q)}</span></button>`:''}`;
+}
+function draw(p,motion=''){
+  const el=p.el,v=voice(p),end=!v||p.at>=p.deck.length,loading=scene==='loading';
+  let body;
+  if(loading)body='<div class="center" role="status"><span class="spin"></span><span class="vh">Loading voices</span></div>';
+  else if(end)body=`<div class="center"><div class="settled">${I.tick(22)}</div><div><h3 class="title">All voices named</h3><p class="sub">Nothing left waiting right now.</p></div><button class="pill" data-act="restart" style="padding:0 22px">Back to chat</button></div>`;
+  else body=p.mode==='ask'?askPane(p):p.mode==='each'?eachPane(p):reviewPane(p);
+  const y=motion?0:(el.querySelector('.scroll')?.scrollTop||0);
+  el.innerHTML=`<div class="status"><span>16:41</span><span>100%</span></div><div class="nav"><button class="glass back" data-act="back" aria-label="Back">${I.back(18)}</button><span class="count">${loading||end?'':`${p.at+1} of ${p.deck.length}`}</span>${loading||end?'<span></span>':`<button class="glass skip" data-act="skip">Skip</button>`}</div><div class="scroll"><div class="pane ${motion}">${body}</div></div><div class="fog"></div><form class="glass field"><input aria-label="Ask Life" placeholder="${loading||end?'Ask Life about voices':'Ask Life about this…'}" autocomplete="off"><button class="well" type="submit" aria-label="Talk">${I.mic(17)}</button></form>${p.sheet?`<div class="scrim" data-act="close"></div><section class="sheet" role="dialog" aria-label="Who is this?"><div class="head"><span>${p.mode==='each'?'Who says this?':'Who is this?'}</span><button class="well" data-act="close" aria-label="Close">${I.x(15)}</button></div><label class="search">${I.find(15)}<input data-query value="${esc(p.query)}" placeholder="Type a name…" aria-label="Type a name" autocomplete="off"></label><div class="people">${sheet(p)}</div></section>`:''}`;
+  el.querySelector('.scroll').scrollTop=y;
+  p.dir=0; learn(p);
+}
+function learn(p){
+  const v=SCENES[scene][1],now=p.at===0&&p.mode!=='ask'?v.clips.map((_,i)=>p.names[i]||null):p.learned;
+  const cell=(n,truth)=>{const bad=n&&truth&&!isNobody(n)&&n!==truth&&n!=='Asked next',good=n&&n===truth;return `<li class="${bad?'bad':good?'good':''}">${n==='Asked next'||!n?'<span class="face none">'+(n?'…':'')+'</span>':face(n)}<b title="${esc(n||'')}">${esc(n||'')}</b></li>`};
+  const hasBad=now.some((n,i)=>n&&!isNobody(n)&&n!=='Asked next'&&n!==v.clips[i][0]),all=now.every(Boolean),wrong=now.findIndex((n,i)=>n&&!isNobody(n)&&n!=='Asked next'&&n!==v.clips[i][0]);
+  let line='Answer the card to see what Life keeps.';
+  if(p.at===0&&p.mode!=='ask'&&!p.done&&now.some(Boolean))line='Nothing is kept until Save.';
+  else if(hasBad)line=`${v.clips[wrong][0]}’s words now teach Life ${now[wrong]===ME?'your':now[wrong]+'’s'} voice. This is today’s problem.`;
+  else if(now.includes('Asked next'))line='The right moments are named. The one taken out is the next card.';
+  else if(all)line=now.every(isNobody)?'No voice learns anything wrong. No one is named either.':'Each named voice learns only from its own words.';
+  const hide=scene==='loading'||scene==='empty';
+  p.learnEl.innerHTML=hide?'':`<div class="learn-row"><span>Speaking</span><ol>${v.clips.map(c=>`<li>${face(c[0])}<b title="${esc(c[0])}">${esc(c[0])}</b></li>`).join('')}</ol></div><div class="learn-row"><span>Life keeps</span><ol>${now.map((n,i)=>cell(n,v.clips[i][0])).join('')}</ol></div><p class="verdict ${hasBad?'bad':''}">${esc(line)}</p>`;
+}
+
+/* Acting */
+function stop(p){clearInterval(p.timer);p.timer=null;const b=p.el?.querySelector('.play.on');if(b){b.classList.remove('on');b.innerHTML=I.play;b.setAttribute('aria-label','Play this moment')}p.el?.querySelector('.said')?.classList.remove('playing')}
+function play(p){
+  if(p.timer)return stop(p);
+  const b=p.el.querySelector('.play'),s=p.el.querySelector('.said'),w=[...s.children];let i=0;
+  w.forEach(x=>x.classList.remove('lit'));s.classList.add('playing');b.classList.add('on');b.innerHTML=I.pause;b.setAttribute('aria-label','Pause');
+  p.timer=setInterval(()=>{if(i<w.length)w[i++].classList.add('lit');else stop(p)},210);
+}
+function go(p,i){const n=voice(p).clips.length;i=Math.max(0,Math.min(n-1,i));if(i===p.clip)return;stop(p);p.dir=i>p.clip?1:-1;p.clip=i;draw(p)}
+async function stageTo(p,change){
+  const run=p.run,pane=p.el.querySelector('.pane');stop(p);pane.classList.remove('enter','fade');pane.classList.add('leave');
+  await wait(160);if(run!==p.run)return;change();draw(p,'enter');
+}
+function next(p){return stageTo(p,()=>{p.at++;Object.assign(p,{clip:0,mode:'ask',names:{},out:new Set(),busy:null,done:null,error:null})})}
+/* What an answer leaves on the first voice, for the strip under the phone. */
+function keep(p,value){
+  const v=voice(p);
+  if(v.from!=null){p.learned[v.from]=value;return}
+  if(p.at)return;
+  p.learned=v.clips.map((_,i)=>p.out.has(i)?'Asked next':typeof value==='function'?value(i):value);
+}
+async function answer(p,id,value,label){
+  if(p.busy||p.done)return;
+  const run=p.run;stop(p);p.error=null;p.busy=id;draw(p);
+  await wait(650);if(run!==p.run)return;p.busy=null;
+  if(p.shouldFail){p.shouldFail=false;p.error='Your computer didn’t answer. Nothing was saved. Tap again to retry.';draw(p);p.el.querySelector('.error').scrollIntoView({block:'nearest'});return}
+  p.done=id;const v=voice(p),taken=[...p.out];keep(p,value);
+  if(taken.length)p.deck.splice(p.at+1,0,...taken.map(i=>({guess:null,place:v.place,talks:0,when:v.when,why:`Left out of ${v.guess?v.guess+'’s voice':'the last voice'}`,likely:v.likely,clips:[v.clips[i]],from:p.at===0?i:undefined})));
+  draw(p);await wait(620);if(run!==p.run)return;next(p);
+}
+async function nameMoment(p,n){
+  if(p.done)return;const run=p.run,had=p.editing;p.names[p.clip]=n;p.done='name:'+n;stop(p);draw(p);
+  await wait(480);if(run!==p.run)return;p.done=null;p.editing=false;
+  const c=voice(p).clips,todo=c.map((_,i)=>(p.clip+1+i)%c.length).find(i=>!p.names[i]);
+  if(todo==null)return stageTo(p,()=>{p.mode='review'});
+  p.dir=todo>p.clip?1:-1;p.clip=todo;draw(p);
+}
+function named(p,n){if(p.mode==='each')nameMoment(p,n);else answer(p,'name:'+n,n)}
+function tapped(p,t){
+  const d=t.dataset;
+  if(d.go!=null)return p.busy||p.done?null:go(p,+d.go);
+  if(d.edit!=null)return p.busy||p.done?null:stageTo(p,()=>{p.mode='each';p.clip=+d.edit;p.error=null});
+  if(d.person!=null){p.sheet=false;p.query='';draw(p);return p.mode==='ask'&&voice(p).guess?answer(p,'else',d.person):named(p,d.person)}
+  if(d.answer){
+    const v=voice(p),a=d.answer;if(p.busy||p.done)return;
+    if(a.startsWith('name:'))return named(p,a.slice(5));
+    if(a==='else')return openSheet(p);
+    if(a==='different'&&p.i===1)return stageTo(p,()=>{p.mode='each';p.clip=0;p.names={}});
+    if(a==='save')return answer(p,a,i=>p.names[i]);
+    return answer(p,a,{yes:v.guess,stranger:STRANGER,tv:'TV or video',different:'No name',never:'No name'}[a]);
+  }
+  switch(d.act){
+    case'play':return play(p);
+    case'sheet':return p.busy||p.done?null:openSheet(p);
+    case'close':p.sheet=false;p.query='';return draw(p);
+    case'skip':return p.busy||p.done?null:next(p);
+    case'back':if(p.mode==='ask')return reset(p);return stageTo(p,()=>{p.mode=p.mode==='review'?'each':'ask';p.clip=0;p.error=null});
+    case'oneperson':return p.done?null:stageTo(p,()=>{p.mode='ask';p.names={};p.clip=0});
+    case'restart':return reset(p);
+    case'putback':if(p.busy||p.done)return;p.out.delete(p.clip);stop(p);return draw(p);
+    case'takeout':return takeOut(p);
+  }
+}
+async function takeOut(p){
+  if(p.busy||p.done)return;const run=p.run,was=p.clip;stop(p);p.out.add(was);p.error=null;draw(p);
+  await wait(900);if(run!==p.run||p.clip!==was||!p.out.has(was)||p.busy||p.done||p.sheet)return;
+  const k=kept(p);go(p,k.find(i=>i>was)??k[0]);
+}
+function openSheet(p){stop(p);p.sheet=true;draw(p);p.el.querySelector('[data-query]').focus({preventScroll:true})}
+
+function wire(p){
+  const el=p.el;let start=null,moved=false;
+  el.addEventListener('click',e=>{if(moved){moved=false;return}const t=e.target.closest('button,[data-act]');if(t&&!t.closest('form'))tapped(p,t)});
+  el.addEventListener('input',e=>{
+    if(e.target.matches('[data-query]')){p.query=e.target.value;el.querySelector('.people').innerHTML=sheet(p)}
+    else{const b=el.querySelector('.field .well');b.innerHTML=e.target.value.trim()?I.up(18):I.mic(17);b.setAttribute('aria-label',e.target.value.trim()?'Send':'Talk')}
+  });
+  el.addEventListener('keydown',e=>{if(e.key==='Escape'&&p.sheet){p.sheet=false;draw(p)}if(e.key==='Enter'&&e.target.matches('[data-query]')){e.preventDefault();el.querySelector('.people [data-person]')?.click()}});
+  /* A name typed in the field names what is on the card, as today. */
+  el.addEventListener('submit',e=>{e.preventDefault();const n=e.target.querySelector('input').value.trim();if(!n||!voice(p)||scene==='loading'||p.mode==='review'||p.busy||p.done)return;const hit=EVERYONE.find(x=>x.toLowerCase()===n.toLowerCase())||n;p.mode==='ask'&&voice(p).guess?answer(p,'else',hit):named(p,hit)});
+  el.addEventListener('pointerdown',e=>{moved=false;const m=e.target.closest('[data-drag]');if(m&&voice(p).clips.length>1&&!p.busy&&!p.done)start={x:e.clientX,m,id:e.pointerId}});
+  addEventListener('pointermove',e=>{
+    if(!start||e.pointerId!==start.id)return;const dx=e.clientX-start.x;if(Math.abs(dx)<8&&!moved)return;
+    moved=true;start.m.classList.add('dragging');const edge=(p.clip===0&&dx>0)||(p.clip===voice(p).clips.length-1&&dx<0),w=start.m.querySelector('.words');
+    if(!matchMedia('(prefers-reduced-motion:reduce)').matches){w.style.animation='none';w.style.transform=`translateX(${dx*(edge?.22:.65)}px)`}
+  });
+  const up=e=>{if(!start||e.pointerId!==start.id)return;const dx=e.clientX-start.x,m=start.m;start=null;m.classList.remove('dragging');if(!moved)return;setTimeout(()=>moved=false);
+    const to=p.clip+(dx<0?1:-1);if(e.type==='pointerup'&&Math.abs(dx)>44&&to>=0&&to<voice(p).clips.length)return go(p,to);
+    const w=m.querySelector('.words');w.style.transition='transform .4s var(--rise)';w.style.transform=''};
+  addEventListener('pointerup',up);addEventListener('pointercancel',up);
+}
+
+/* Page */
+const $=s=>document.querySelector(s);
+$('#stage').innerHTML=OPTIONS.map((o,i)=>`<section class="option" data-option="${i}" aria-label="${esc(o.t)}"><header><h2>${esc(o.t)}</h2><p>${esc(o.d)}</p></header><div class="bezel"><div class="phone"></div></div><div class="learn"><div class="strip" style="display:grid;gap:12px"></div><dl class="facts"><div><dt>Taps</dt><dd>${esc(o.taps)}</dd></div><div><dt>Cost</dt><dd>${esc(o.cost)}</dd></div></dl><button class="again">Start over</button></div></section>`).join('');
+phones.forEach(p=>{const s=document.querySelector(`[data-option="${p.i}"]`);p.el=s.querySelector('.phone');p.learnEl=s.querySelector('.strip');s.querySelector('.again').onclick=()=>reset(p);wire(p)});
+$('#picks').innerHTML=OPTIONS.map((o,i)=>`<button data-pick="${i}">Option ${i+1}</button>`).join('');
+$('#scenes').innerHTML=Object.entries(SCENES).map(([k,s])=>`<button data-scene="${k}">${s[0]}</button>`).join('');
+const BRIEF={guess:'Life asks if this is Nina. The first moment is Paul. Swipe, tap, and see what each option leaves Life with.',who:'Life has no guess. The second moment is Sam, the others are Clara.',long:'Five moments, three people, a long name and a long quote.',loading:'The voices are on their way.',failed:'The first save fails on purpose. What was tapped or named stays.',empty:'Nothing is left to name.'};
+function page(){
+  document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===scene));
+  document.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.pick===shown));
+  document.querySelectorAll('.option').forEach((s,i)=>s.classList.toggle('shown',i===shown));
+  $('#brief').textContent=BRIEF[scene];
+  $('#theme').textContent=document.documentElement.dataset.theme==='dark'?'Light':'Dark';
+}
+$('#scenes').onclick=e=>{const k=e.target.dataset.scene;if(k){scene=k;page();phones.forEach(reset)}};
+$('#picks').onclick=e=>{const k=e.target.dataset.pick;if(k){shown=+k;page()}};
+$('#theme').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';page()};
+const h=new URLSearchParams(location.hash.slice(1));if(SCENES[h.get('scene')])scene=h.get('scene');if(h.get('theme')==='light')document.documentElement.dataset.theme='light';if(+h.get('option'))shown=Math.min(3,+h.get('option'))-1;
+page();phones.forEach(reset);
+</script>
+</body>
+</html>

@@ -161,10 +161,12 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public var conversation: String?
         /// What was said immediately before this clip, when the wire provides it.
         public let before: Before?
+        /// Recording + speaker label key (`<jobId>:<speakerLabel>`) for excluding outlier clips on a mixed voice card.
+        public let voiceKey: String?
 
         public init(
             at: Date?, timeZone: String?, until: Date?, text: String, audio: Audio?, words: [[Int64]]?,
-            conversation: String?, before: Before? = nil
+            conversation: String?, before: Before? = nil, voiceKey: String? = nil
         ) {
             self.at = at
             self.timeZone = timeZone
@@ -174,7 +176,11 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             self.words = words
             self.conversation = conversation
             self.before = before
+            self.voiceKey = voiceKey
         }
+
+        /// Whether one of `voices` (their keys) says it.
+        public func isOf(_ voices: [String]) -> Bool { voiceKey.map(voices.contains) ?? false }
 
         /// The clip cut to about `limit` UTF-16 characters of whole words, playing only to the last kept word's end; it
         /// stays whole without word timings or when it already fits.
@@ -185,7 +191,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
                     text.prefix(limit).lastIndex(of: " ").map { String(text[..<$0]) } ?? String(text.prefix(limit))
                 return Self(
                     at: at, timeZone: timeZone, until: until, text: cut, audio: audio, words: nil,
-                    conversation: conversation, before: before)
+                    conversation: conversation, before: before, voiceKey: voiceKey)
             }
             let kept = max(1, ranges.prefix { $0.location + $0.length <= limit }.count)
             let end = ranges[kept - 1].location + ranges[kept - 1].length
@@ -194,7 +200,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             }
             return Self(
                 at: at, timeZone: timeZone, until: until, text: (text as NSString).substring(to: end), audio: shorter,
-                words: words.prefix(kept).map(\.self), conversation: conversation, before: before)
+                words: words.prefix(kept).map(\.self), conversation: conversation, before: before, voiceKey: voiceKey)
         }
     }
 
@@ -947,6 +953,7 @@ extension RequestForOwner {
         public static let thisIs = "this-is"
         public static let stranger = "not-anyone-i-know"
         public static let media = "media"
+        public static let differentPeople = "different-people"
         public static let notRelevant = "not-relevant"
     }
 
@@ -974,11 +981,46 @@ extension RequestForOwner {
         return first
     }
 
+    /// The voices of `taken` that are out: none once no clip would be left, so an answer always has a voice to go to.
+    public func voicesLeftOut(_ taken: [String]) -> [String] {
+        clips.contains { !$0.isOf(taken) } ? taken : []
+    }
+
+    /// Whether he can take `clip`'s voice out as someone else's: Life can tell it from a voice that stays. Clips of one
+    /// recording's speaker are one voice, named or left out together.
+    public func canTakeOut(_ clip: Clip, leftOut taken: [String]) -> Bool {
+        guard let key = clip.voiceKey, !taken.contains(key) else { return false }
+        return !voicesLeftOut(taken + [key]).isEmpty
+    }
+
+    /// The card's question, asked of the clips he kept once some are left out ("Are the other 2 Nina?").
+    public func voiceQuestion(keptCount: Int, totalCount: Int) -> String {
+        guard keptCount > 0, keptCount < totalCount else { return question.isEmpty ? "Who is this?" : question }
+        let isOne = keptCount == 1
+        let others = isOne ? "Is the other one" : "Are the other \(keptCount)"
+        switch voiceGuessedOption?.id {
+        case VoiceOptionID.isThem:
+            guard let guess = suggestedParty else { break }
+            return "\(others) \(guess.isOwner ? "you" : guess.name)?"
+        case VoiceOptionID.media:
+            return "\(others) TV or video?"
+        case VoiceOptionID.stranger:
+            return isOne ? "\(others) a stranger?" : "\(others) from a stranger?"
+        default:
+            break
+        }
+        return isOne ? "Who is the other one?" : "Who are the other \(keptCount)?"
+    }
+
     /// Button copy for a voice option keyed strictly by wire option ID, never label text (SHARED-RULES §10).
-    public func voiceDisplayLabel(for option: Option, isPrimary: Bool) -> String {
+    /// `keptCount`: how many clips its Yes is for once some are left out; nil, the whole card.
+    public func voiceDisplayLabel(for option: Option, isPrimary: Bool, keptCount: Int? = nil) -> String {
         switch option.id {
         case VoiceOptionID.isThem:
             if let guess = suggestedParty {
+                if let keptCount, keptCount > 1 {
+                    return "Yes, \(keptCount == 2 ? "both" : "all") \(guess.isOwner ? "me" : guess.name)"
+                }
                 return guess.isOwner ? "Yes, it’s me" : "Yes, it’s \(guess.name)"
             }
             return option.label
@@ -988,6 +1030,8 @@ extension RequestForOwner {
             return isPrimary ? "Yes, a stranger" : "A stranger"
         case VoiceOptionID.media:
             return isPrimary ? "Yes, TV or video" : "TV or video"
+        case VoiceOptionID.differentPeople:
+            return "Different people"
         case VoiceOptionID.notRelevant:
             return "Don’t ask again"
         default:

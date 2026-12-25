@@ -8,6 +8,8 @@ export const RECOGNITION = {
   // Average cosine to the voices of an unnamed group (or to one unnamed voice) to join it.
   // 0.6 kept one person's 15 voices together and nobody else on Oct 10–11.
   candidateThreshold: 0.6,
+  // Tighter bar for merging unnamed voices across recordings into one naming card: prefer a safe split over a mixed cluster.
+  clusterThreshold: 0.68,
   closedSetTurn: 0.4, // several people, none but the owner's picks
   // Likeness at which a card's sound alone names its person (sounds-like.ts `isLikelyOf`, `GET /naming-queue`'s
   // `isLikely`): the replay's 0.65 above, with `margin`.
