@@ -689,6 +689,7 @@ export function serveSetup(
         "/network/sign-in",
         "/overview/press",
         "/overview/import",
+        "/status/settings",
         "/whatsapp/account",
       ],
       bodyLimit({
