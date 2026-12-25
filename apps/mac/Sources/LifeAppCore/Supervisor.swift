@@ -119,6 +119,7 @@ public final class Supervisor {
     private var occupied: Set<Operation> = []
     public var onUpdateChecks: ((Bool) -> Void)?
     public var onFirstInfo: ((Info) -> Void)?
+    public var onFailureRetry: ((String) -> Void)?
 
     public var failures: [Failure] {
         var rows: [Failure] = []
@@ -632,6 +633,7 @@ public final class Supervisor {
 
     /// An explicit tap retries only that failure; automatic refresh keeps the command's backoff.
     public func retry(_ id: String) async {
+        onFailureRetry?(id)
         if Operation(rawValue: id) == .voiceRefresh {
             await perform(.voiceRefresh, command: refreshVoice)
             return

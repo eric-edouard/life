@@ -224,6 +224,40 @@ export function pruneDeviceReports(db: Db, now = clock()) {
   db.delete(heartbeats).where(lt(heartbeats.receivedAt, cutoff)).run();
 }
 
+const PHONE_BUILD = /^(?:[0-9]{8}\.[0-9]{4}|[0-9]{1,10})$/u;
+
+function diagnosticContextOf(d: DiagnosticUpload) {
+  const platform =
+    d.kind === "server_error"
+      ? process.platform === "win32"
+        ? ("windows" as const)
+        : ("macos" as const)
+      : /^(?:iOS|iPadOS)\b/i.test(d.build.os)
+        ? ("ios" as const)
+        : /^Android\b/i.test(d.build.os)
+          ? ("android" as const)
+          : undefined;
+  const phoneBuild =
+    d.kind !== "server_error" && PHONE_BUILD.test(d.build.appBuild)
+      ? d.build.appBuild
+      : undefined;
+  const status = d.error?.httpStatus;
+  const httpStatus =
+    typeof status === "number" &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+      ? status
+      : undefined;
+  return platform || phoneBuild || httpStatus !== undefined
+    ? {
+        ...(platform ? { platform } : {}),
+        ...(phoneBuild ? { phoneBuild } : {}),
+        ...(httpStatus !== undefined ? { httpStatus } : {}),
+      }
+    : undefined;
+}
+
 // Returns whether it was stored; a retried upload with the same id changes nothing, except an
 // app or server error, whose repeats within the hour come again with a higher count and replace it.
 export function storeDiagnostic(db: Db, d: DiagnosticUpload): boolean {
@@ -249,7 +283,17 @@ export function storeDiagnostic(db: Db, d: DiagnosticUpload): boolean {
       .run();
   }
   if (inserted && d.kind !== "metrics") {
-    reportToDeveloper(Bun.env.LIFE_STATE_DIR, d.kind, Date.parse(d.begin));
+    const context = diagnosticContextOf(d);
+    if (context) {
+      reportToDeveloper(
+        Bun.env.LIFE_STATE_DIR,
+        d.kind,
+        Date.parse(d.begin),
+        context
+      );
+    } else {
+      reportToDeveloper(Bun.env.LIFE_STATE_DIR, d.kind, Date.parse(d.begin));
+    }
   }
   pruneDeviceReports(db);
   return inserted !== undefined || isRepeat;

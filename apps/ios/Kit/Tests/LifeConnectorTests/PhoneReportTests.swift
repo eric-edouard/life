@@ -10,17 +10,19 @@ import Testing
     let text = { (report: PhoneReport) in try #require(String(bytes: try encoder.encode(report), encoding: .utf8)) }
     #expect(
         try text(.step("shown", "pendant", seconds: 41.6))
-            == #"{"event":"onboarding_step_shown","seconds":42,"step":"pendant"}"#)
+            == #"{"event":"onboarding_step_shown","platform":"ios","seconds":42,"step":"pendant"}"#)
     #expect(
         try text(.pendant("pendant_pairing_state", kind: "omi", seconds: 3, state: "scanning"))
-            == #"{"event":"pendant_pairing_state","kind":"omi","seconds":3,"state":"scanning"}"#)
+            == #"{"event":"pendant_pairing_state","kind":"omi","platform":"ios","seconds":3,"state":"scanning"}"#)
     #expect(
         try text(.pendant("pendant_pairing_failed", kind: "limitless", seconds: -2, reason: "nothing_answered"))
-            == #"{"event":"pendant_pairing_failed","kind":"limitless","reason":"nothing_answered","seconds":0}"#)
+            == #"{"event":"pendant_pairing_failed","kind":"limitless","platform":"ios","reason":"nothing_answered","seconds":0}"#
+    )
     #expect(PhoneReport.step("done", "health", seconds: .infinity).seconds == 0)
     #expect(
         try text(#require(.pendantFirmware(kind: "limitless", revision: "1.1.20", seconds: 9)))
-            == #"{"event":"pendant_firmware_read","firmware":"1.1.20","kind":"limitless","seconds":9}"#)
+            == #"{"event":"pendant_firmware_read","firmware":"1.1.20","kind":"limitless","platform":"ios","seconds":9}"#
+    )
 }
 
 /// A firmware version leaves as numbers alone, never the text a pendant sent around it.
@@ -64,7 +66,7 @@ import Testing
     encoder.outputFormatting = .sortedKeys
     #expect(
         try #require(String(bytes: encoder.encode(recovery), encoding: .utf8))
-            == #"{"audioClock":"unknown","event":"pendant_sync_state","phoneBuild":"20261220.2115","seconds":9,"state":"no_queue","words":"recent"}"#
+            == #"{"audioClock":"unknown","event":"pendant_sync_state","phoneBuild":"20261220.2115","platform":"ios","seconds":9,"state":"no_queue","words":"recent"}"#
     )
     var voice = PhoneReport.Screen(now: now, build: "private version")
     let retryReport = voice.voice("retry", practice: false, now: now)
@@ -75,4 +77,22 @@ import Testing
     #expect(voice.voice("retry", practice: true)?.step == "hey_life")
     #expect(voice.voice("cancelled", practice: false)?.state == "cancelled")
     #expect(voice.voice("ready", practice: false)?.state == "ready")
+}
+
+@Test @MainActor func uiFailureTracksRetriesAcrossShownWithoutResetting() throws {
+    let tracker = PhoneReport.FailureTracker(build: "20261225.0900")
+    let shown1 = tracker.record("updates", action: "shown")
+    #expect(shown1.event == "ui_failure")
+    #expect(shown1.attempt == 1)
+    #expect(shown1.platform == "ios")
+    #expect(shown1.prevSurface == nil)
+    #expect(tracker.record("updates", action: "retry").attempt == 1)
+    // Re-showing the failure banner must not reset the retry counter.
+    #expect(tracker.record("updates", action: "shown").attempt == 1)
+    #expect(tracker.record("updates", action: "retry").attempt == 2)
+    let next = tracker.record("backup", action: "retry")
+    #expect(next.prevSurface == "updates")
+    #expect(next.attempt == 1)
+    tracker.clear("updates")
+    #expect(tracker.record("updates", action: "retry").attempt == 1)
 }

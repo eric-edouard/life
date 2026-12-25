@@ -286,7 +286,30 @@ class ChecksReportsAndCrashesTest {
         assertEquals(0, PhoneReport.wholeSeconds(Double.NaN))
 
         assertEquals("20261225.0230", PhoneReport.sanitizeBuild("20261225.0230"))
+        assertEquals("10000001", PhoneReport.sanitizeBuild("10000001"))
         assertNull(PhoneReport.sanitizeBuild("1.0.0-debug"))
+
+        val voice = PhoneReport.voiceSetupState("voice", "retry", 3.0, "10000001")!!
+        assertEquals("voice_setup_state", voice.event)
+        assertEquals("android", voice.platform)
+        assertNull(PhoneReport.voiceSetupState("bad", "retry", 1.0))
+
+        val sync = PhoneReport.pendantSyncState("no_queue", "old", "ahead", 5.0, "10000001")!!
+        assertEquals("pendant_sync_state", sync.event)
+        assertEquals("android", sync.platform)
+        assertNull(PhoneReport.pendantSyncState("bad", "old", "ahead", 1.0))
+
+        val tracker = com.ericedouard.life.settings.phone.UiFailureTracker("10000001")
+        assertEquals(1, tracker.record("updates", "shown")!!.attempt)
+        assertEquals(1, tracker.record("updates", "retry")!!.attempt)
+        assertEquals(1, tracker.record("updates", "shown")!!.attempt)
+        assertEquals(2, tracker.record("updates", "retry")!!.attempt)
+        val switched = tracker.record("backup", "retry")!!
+        assertEquals("updates", switched.prevSurface)
+        assertEquals(1, switched.attempt)
+        tracker.clear("updates")
+        assertEquals(1, tracker.record("updates", "retry")!!.attempt)
+        assertNull(PhoneReport.uiFailure("private_screen", "retry", 1))
 
         val fw = PhoneReport.pendantFirmware("omi", "Omi FW v3.0.24-beta+xyz", 4.0)!!
         assertEquals("3.0.24", fw.firmware)

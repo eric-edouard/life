@@ -464,6 +464,9 @@ struct UpdatesPage: View {
                 } else if updates.needsRecoveryAttention, let status = updates.status {
                     if status.supports("retry"), status.recoveryOffer != nil {
                         ActionPill(title: "Try again") {
+                            let api = life.api
+                            let report = PhoneReport.FailureTracker.shared.record("updates", action: "retry")
+                            Task { try? await api.reportToDeveloper(report) }
                             Task { await updates.choose(.retry, status: status, for: paired, exchange: exchange) }
                         }
                         .disabled(isPhoneOffline)

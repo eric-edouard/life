@@ -992,3 +992,81 @@ test("setup serves overview-settings.js as JavaScript with strict CSP and guards
     ).status
   ).toBe(403);
 });
+
+test("POST /ui-failure enforces key, own origin, body limit and closed payload schema", async () => {
+  const validBody = JSON.stringify({
+    event: "ui_failure",
+    surface: "host_start",
+    action: "retry",
+    attempt: 2,
+  });
+  expect(
+    (
+      await fetch(at("/ui-failure"), {
+        body: validBody,
+        headers: {
+          "content-type": "application/json",
+          origin: at("/").origin,
+        },
+        method: "POST",
+      })
+    ).status
+  ).toBe(401);
+  expect(
+    (
+      await fetch(at("/ui-failure"), {
+        body: validBody,
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          origin: "https://example.com",
+        },
+        method: "POST",
+      })
+    ).status
+  ).toBe(403);
+  expect(
+    (
+      await fetch(at("/ui-failure"), {
+        body: JSON.stringify({
+          event: "ui_failure",
+          surface: "private_name",
+          action: "retry",
+          attempt: 1,
+        }),
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          origin: at("/").origin,
+        },
+        method: "POST",
+      })
+    ).status
+  ).toBe(400);
+  expect(
+    (
+      await fetch(at("/ui-failure"), {
+        body: "x".repeat(1024 * 1024 + 16),
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          origin: at("/").origin,
+        },
+        method: "POST",
+      })
+    ).status
+  ).toBe(413);
+  expect(
+    (
+      await fetch(at("/ui-failure"), {
+        body: validBody,
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          origin: at("/").origin,
+        },
+        method: "POST",
+      })
+    ).status
+  ).toBe(204);
+});
