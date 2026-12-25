@@ -58,7 +58,7 @@ private struct NotificationWordingContent: View {
             } choices: {
                 EmptyView()
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
             .onChange(of: edit?.kind.id) { show(in: page) }
             .onChange(of: height) { show(in: page) }
             // The room over the keyboard is known only once it is up.

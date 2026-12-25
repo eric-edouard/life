@@ -60,7 +60,7 @@ struct SearchPage: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
             .opacity(words.isEmpty ? 0 : 1)
             .allowsHitTesting(!words.isEmpty)
 

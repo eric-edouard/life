@@ -878,7 +878,7 @@ struct VoiceNamePickerSheet: View {
                 )
                 .padding(.bottom, Metrics.Spacing.l)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
         }
         .padding(.horizontal, Metrics.gutter)
         .padding(.top, Metrics.Spacing.l)

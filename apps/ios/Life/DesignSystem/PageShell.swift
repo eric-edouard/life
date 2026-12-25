@@ -240,7 +240,7 @@ struct PageShell: View {
         .scrollBounceBehavior(isSplit ? .basedOnSize : .always, axes: .vertical)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .scrollPosition($singlePosition)
         .scrollsToBottomWithKeyboard($singlePosition, isEnabled: !isSplit, editedFoot: singleFoot)
         .onScrollPhaseChange { _, phase in
@@ -527,7 +527,7 @@ private struct PagePaneScroll: View {
         .scrollBounceBehavior(isSplit ? .always : .basedOnSize, axes: .vertical)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .scrollPosition($position)
         .scrollsToBottomWithKeyboard($position, isEnabled: followsKeyboard, editedFoot: editedFoot?.wrappedValue)
         .onScrollPhaseChange { _, phase in

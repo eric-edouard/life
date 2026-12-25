@@ -160,7 +160,7 @@ struct SettingsPageScaffold<Content: View>: View {
         }
         .defaultScrollAnchor(panel == .matches ? .top : .bottom)
         .id(panel == .matches)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .background(Palette.bg)
     }

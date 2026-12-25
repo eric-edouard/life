@@ -38,7 +38,7 @@ struct UnlockSheet: View {
                 .padding(.bottom, Metrics.Spacing.l)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .motion(Motion.standard, value: picked)
         .sheetBars { SheetHeader(close: close) }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {

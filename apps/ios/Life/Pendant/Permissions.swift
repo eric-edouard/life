@@ -71,7 +71,7 @@ final class PermissionsStore {
             appleHealth = .off
         }
         hasReadHealth = true
-        await reportPermissions(includeHealth: true)
+        reportPermissions(includeHealth: true)
     }
 
     private func refreshAllButHealth() async {
@@ -103,7 +103,7 @@ final class PermissionsStore {
             default: .notAsked
             }
         hasRead = true
-        await reportPermissions(includeHealth: false)
+        reportPermissions(includeHealth: false)
     }
 
     @MainActor

@@ -189,8 +189,11 @@ struct ThreadView: View {
                 let questions = asked(in: turn).map(thread.questions) ?? []
                 let replyDirectlyBelow = hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline)
                 let suppressesWorking = suppressesWorkingLine(for: turn, at: index, in: timeline)
+                let hasResponse =
+                    turn.response.map { hasVisibleResponse($0, suppressesWorkingLine: suppressesWorking) } ?? false
                 UnchangedTurn(
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: turn.id == sentBubbleID,
+                    hasResponse: hasResponse,
                     isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
                     canStop: isAcceptedVoice && thread.canStop(entryID: turn.entry.id),
                     stopState: isAcceptedVoice ? thread.stopState(for: turn.entry.id) : nil,
@@ -200,7 +203,7 @@ struct ThreadView: View {
                 ) {
                     turnView(
                         turn, at: index, in: timeline, isLatest: isLatest, isLatestAsk: isLatestAsk,
-                        suppressesWorkingLine: suppressesWorking)
+                        suppressesWorkingLine: suppressesWorking, hasResponse: hasResponse)
                 }
                 .equatable()
                 .environment(\.draftDestinations, turn.draftDestinations)
@@ -228,7 +231,7 @@ struct ThreadView: View {
     /// questions can be answered on any turn (`blockActions(of:isLatest:)`).
     private func turnView(
         _ turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline, isLatest: Bool, isLatestAsk: Bool,
-        suppressesWorkingLine: Bool
+        suppressesWorkingLine: Bool, hasResponse: Bool
     ) -> some View {
         let entry = turn.entry
         let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
@@ -246,7 +249,11 @@ struct ThreadView: View {
                     stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
                         ? { Task { await thread.stop(entry.id) } } : nil
                 ) { thread.askAgain(entry.id, screen: cards.threadScreen(onTop: door?.askPages ?? [])) }
-                .modifier(SentBubbleArrival(isNew: turn.id == sentBubbleID))
+                .modifier(
+                    SentBubbleArrival(isNew: turn.id == sentBubbleID) {
+                        if sentBubbleID == turn.id { sentBubbleID = nil }
+                    }
+                )
             }
             if !turn.rings.isEmpty {
                 RingsTogether(rings: turn.rings, thread: thread)
@@ -254,9 +261,7 @@ struct ThreadView: View {
                 LateReplyView(late: entry, origin: origin, actions: actions) {
                     thread.scroll.go(.entry(origin.id))
                 }
-            } else if let response = turn.response,
-                hasVisibleResponse(response, suppressesWorkingLine: suppressesWorkingLine)
-            {
+            } else if let response = turn.response, hasResponse {
                 // A late report on another task must not hide Continue on his last ask.
                 EntryView(
                     entry: response,
@@ -642,7 +647,7 @@ struct ThreadView: View {
         .pageLoading(timeline.lines.isEmpty && cards.read.isAwaitingFirstValue && !life.isOutOfReach)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
@@ -878,20 +883,22 @@ struct ThreadView: View {
 }
 
 /// Only attaches `.onGeometryChange` when a pinned turn with questions actually needs shared-height tracking,
-/// avoiding per-turn height observer churn during normal scrolling.
+/// avoiding per-turn height observer churn during normal scrolling — while keeping `content`'s structural identity
+/// invariant (in `.background`) so toggling `isActive` never tears down stateful turn subviews (`SentBubbleArrival`,
+/// live streaming `EntryView`, `WKWebView`).
 private struct MeasureSharedHeight: ViewModifier {
     let isActive: Bool
     let onMeasure: (CGFloat) -> Void
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if isActive {
-            content.onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                onMeasure($0)
+    func body(content: Content) -> some View {
+        content.background {
+            if isActive {
+                Color.clear.onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    onMeasure($0)
+                }
             }
-        } else {
-            content
         }
     }
 }
@@ -899,6 +906,7 @@ private struct MeasureSharedHeight: ViewModifier {
 /// Launches a freshly sent owner bubble straight up from the composer (`BubbleTravel`).
 private struct SentBubbleArrival: ViewModifier {
     let isNew: Bool
+    let onLanded: () -> Void
     @State private var isLanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -919,6 +927,7 @@ private struct SentBubbleArrival: ViewModifier {
         guard isNew, !isLanded else { return }
         Motion.animate(reduceMotion ? Motion.standard : Motion.turn) {
             isLanded = true
+            onLanded()
         }
     }
 }
@@ -930,6 +939,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let isLatest: Bool
     let isLatestAsk: Bool
     let isNew: Bool
+    let hasResponse: Bool
     let isVoiceConfirmed: Bool
     let canStop: Bool
     let stopState: LifeThread.StopState?
@@ -945,6 +955,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
+            && a.hasResponse == b.hasResponse
             && a.isVoiceConfirmed == b.isVoiceConfirmed && a.canStop == b.canStop && a.stopState == b.stopState
             && a.questions == b.questions && a.hasReplyDirectlyBelow == b.hasReplyDirectlyBelow
             && a.suppressesWorkingLine == b.suppressesWorkingLine && a.gap == b.gap && a.today == b.today
