@@ -121,6 +121,10 @@ import com.ericedouard.life.voice.QuietRangesAPI
 import com.ericedouard.life.voice.RecordingPlayCoordinator
 import com.ericedouard.life.voice.RecordingsAPI
 import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
+import com.ericedouard.life.wake.HeyLifeDetector
+import com.ericedouard.life.wake.WakeModelAPI
+import com.ericedouard.life.wake.WakeModelCache
+import com.ericedouard.life.wake.WakeModelDownload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -167,6 +171,7 @@ class Store(private val context: Context) {
         clearClipCache()
         runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
+        clearWakeDetector()
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -316,6 +321,17 @@ class Store(private val context: Context) {
         clearClipCache()
         runCatching { File(context.cacheDir, VOICE_SAMPLE_DIR).deleteRecursively() }
         namedVoices.clear()
+        clearWakeDetector()
+    }
+
+    internal fun clearWakeDetector() {
+        val detector = wakeDetectorOrNull
+        if (detector != null) {
+            detector.fenceForPairingChange()
+            scope.launch(Dispatchers.IO) { detector.wipePendingForPairingChange() }
+        } else {
+            WakeModelCache(File(context.noBackupFilesDir, "wake-model")).clear()
+        }
     }
 
     /** Mac link ID of the currently paired computer; null when unpaired or paired without a Mac link. */
@@ -376,6 +392,20 @@ class Store(private val context: Context) {
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
+
+    @Volatile private var wakeDetectorOrNull: HeyLifeDetector? = null
+
+    /** On-device Hey Life wake-word detector (CPU-only ONNX Runtime, model from `GET /wake-model`, no backup). */
+    val wakeDetector: HeyLifeDetector by lazy {
+        HeyLifeDetector(
+            cache = WakeModelCache(File(context.noBackupFilesDir, "wake-model")),
+            download = { etag ->
+                val active = pairing.pairing ?: return@HeyLifeDetector WakeModelDownload.NotFound
+                WakeModelAPI(active, macLink.client(active.macLink)).download(etag)
+            },
+            isQuiet = { _, _ -> playbackOrNull?.isHeardByPendant == true },
+        ).also { wakeDetectorOrNull = it }
+    }
 
     /** Crash-safe dictation PCM recovery journal (`no_backup.xml` excluded), wiped on unpair. */
     val dictationRecovery by lazy { DictationRecoveryStore(File(context.filesDir, "dictation-recovery")) }
