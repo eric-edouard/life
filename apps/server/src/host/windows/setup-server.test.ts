@@ -104,6 +104,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "gatewayCommand",
     "gatewayFingerprint",
     "importRunning",
+    "moveParked",
     "nightlyCommand",
     "nightlyEveryMinutes",
     "openAtLogin",

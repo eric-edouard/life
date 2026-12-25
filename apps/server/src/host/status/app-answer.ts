@@ -7,6 +7,7 @@ import { settings } from "../../core/settings";
 import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { isBackupKeyUnsaved } from "../backups/backup";
+import { isMoveParked } from "../backups/move-lease";
 import { HOMESERVER_YAML } from "../bridges/bridges";
 import {
   connectorAddressOf,
@@ -90,6 +91,7 @@ const ownerInfo = () => {
 export function appAnswer() {
   const current = settings();
   const agentService = isOn("agentService");
+  const moveParked = isMoveParked();
   return {
     aiOverview: readAIAccountsOverview({
       words: hostPlatform.words,
@@ -106,9 +108,10 @@ export function appAnswer() {
       64
     ),
     importRunning: runningImport() !== null,
+    moveParked,
     nightlyCommand: [...NIGHTLY_COMMAND],
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
-    openAtLogin: current.openAtLogin !== false,
+    openAtLogin: moveParked ? false : current.openAtLogin !== false,
     owner: ownerInfo(),
     phonePaired: hasPairedPhone(),
     restartAfterSeconds: RESTART_AFTER_SECONDS,
@@ -116,13 +119,15 @@ export function appAnswer() {
     setup: setupCatalogOf(),
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
-    supervised: supervisedOf({
-      agentService,
-      callSound: wantsCallSound(),
-      hasHomeserver: existsSync(HOMESERVER_YAML),
-      ...readSupervisedVoice(),
-      windows: hostPlatform.windows,
-    }),
+    supervised: moveParked
+      ? []
+      : supervisedOf({
+          agentService,
+          callSound: wantsCallSound(),
+          hasHomeserver: existsSync(HOMESERVER_YAML),
+          ...readSupervisedVoice(),
+          windows: hostPlatform.windows,
+        }),
     transcriptionStatus: transcriptionStepStatus(current),
     unlockFromPhone: current.host?.unlockFromPhone === true,
     updateChecks: isUpdateChecksAllowed(),

@@ -14,6 +14,7 @@ import { processingSince } from "../../memory/store/memory-lock";
 import { INDEX } from "../../memory/store/memory-paths";
 import { keptStores, listening } from "../../memory/units/sources";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
+import { isMoveParked } from "../backups/move-lease";
 import { readBackup } from "../health/backup-status";
 import { DECLARED_JOBS, readJobStatuses } from "../health/job-status";
 import { safe } from "../health/safe-read";
@@ -110,6 +111,7 @@ export async function lifeStatus(now = clock()) {
     indexBuiltAt: dbTime(INDEX),
     jobs: readJobStatuses(now.getTime()),
     lookbackDays: STATUS_DAYS,
+    moveParked: isMoveParked(),
     nightly: {
       ...lastOf(list, "memory.nightly"),
       maxAttempts: MAX_ATTEMPTS,

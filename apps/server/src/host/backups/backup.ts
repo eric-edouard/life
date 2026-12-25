@@ -478,6 +478,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
     return {
       at: clock().toISOString(),
       error: status.error,
+      ...(completeSummary && { snapshotId: completeSummary.snapshot_id }),
       state: missed.length > 0 ? "failed" : "ok",
     };
   });
@@ -485,7 +486,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
 
 type BackupResult =
   | { state: "off" }
-  | { state: "ok" | "failed"; at: string; error?: string };
+  | { state: "ok" | "failed"; at: string; error?: string; snapshotId?: string };
 
 async function verifySnapshot(
   snapshot: string,

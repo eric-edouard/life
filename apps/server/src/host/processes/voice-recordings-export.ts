@@ -45,6 +45,25 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
       };
 }
 
+/** Runs `voice-server export|import <folder>` directly without starting voice afterwards (used by rollback-safe move). */
+export async function runVoiceRecordings(
+  verb: "export" | "import",
+  folder: string,
+  at = voicePathsHere()
+) {
+  mkdirSync(join(at.support, "audio"), { recursive: true });
+  const launch = voiceServerLaunchOf(
+    at,
+    hostPlatform.windows,
+    [verb, folder],
+    recordingsEnvOf(at.support)
+  );
+  return await exec([launch.binary, ...launch.args], {
+    env: passedWith(launch.env),
+    timeout: 3_600_000,
+  });
+}
+
 /**
  * `voice-server export|import <folder>` with only the recordings' paths, as one plain line. An import stops the server
  * first (the server refuses an install that holds recordings) and starts voice again after; on Windows the server is the
@@ -55,20 +74,10 @@ export async function exportRecordings(
   folder: string,
   at = voicePathsHere()
 ) {
-  mkdirSync(join(at.support, "audio"), { recursive: true });
   if (verb === "import") {
     await stopVoiceServer();
   }
-  const launch = voiceServerLaunchOf(
-    at,
-    hostPlatform.windows,
-    [verb, folder],
-    recordingsEnvOf(at.support)
-  );
-  const r = await exec([launch.binary, ...launch.args], {
-    env: passedWith(launch.env),
-    timeout: 3_600_000,
-  });
+  const r = await runVoiceRecordings(verb, folder, at);
   if (verb === "import") {
     await voiceStart(at);
   }
