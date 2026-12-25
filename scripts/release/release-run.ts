@@ -288,6 +288,14 @@ const approveTagRun = async (
             `Approved ${count} ${RELEASE_ENVIRONMENT} job(s) of ${run.url ?? run.id}.`
           );
         }
+        if (run.status === "completed") {
+          notifyReady(io, "completed");
+          return {
+            approved,
+            conclusion: run.conclusion ?? "unknown",
+            runId: run.id,
+          };
+        }
         if (
           !notifiedPrepare &&
           io.onReady !== undefined &&
@@ -296,14 +304,6 @@ const approveTagRun = async (
         ) {
           notifiedPrepare = true;
           notifyReady(io, "prepare");
-        }
-        if (run.status === "completed") {
-          notifyReady(io, "completed");
-          return {
-            approved,
-            conclusion: run.conclusion ?? "unknown",
-            runId: run.id,
-          };
         }
       }
     } catch (error: unknown) {
@@ -322,11 +322,14 @@ const approveTagRun = async (
 };
 
 const kickStepDetached = (scriptPath: string): void => {
-  const child = Bun.spawn(["/bin/zsh", scriptPath, "step"], {
-    stderr: "ignore",
-    stdin: "ignore",
-    stdout: "ignore",
-  });
+  const child = Bun.spawn(
+    ["/bin/zsh", "-c", 'trap "" HUP; exec /bin/zsh "$1" step', "_", scriptPath],
+    {
+      stderr: "ignore",
+      stdin: "ignore",
+      stdout: "ignore",
+    }
+  );
   child.unref();
 };
 

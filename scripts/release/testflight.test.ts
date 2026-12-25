@@ -72,9 +72,12 @@ case "$1 $2" in
         *) shift ;;
       esac
     done
-    mkdir -p "$archive_path/dSYMs/Life.dSYM" "$archive_path/Products/Applications/Life.app"
+    mkdir -p "$archive_path/dSYMs/Life.dSYM" "$archive_path/Products/Applications/Life.app/PlugIns/LifeWidgets.appex" "$archive_path/Products/Applications/Life.app/Watch/LifeWatch.app"
     ver="\${ASC_ARCHIVE_VERSION:-$marketing}"
+    widget_ver="\${ASC_WIDGET_VERSION:-$marketing}"
     printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$ver" > "$archive_path/Products/Applications/Life.app/Info.plist"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$widget_ver" > "$archive_path/Products/Applications/Life.app/PlugIns/LifeWidgets.appex/Info.plist"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$marketing" > "$archive_path/Products/Applications/Life.app/Watch/LifeWatch.app/Info.plist"
     ;;
   'xcode export')
     echo export >> "$HOME/events"
@@ -396,12 +399,22 @@ describe("private TestFlight symbols and receipt safety", () => {
   });
 
   it("aborts before export and upload when archived CFBundleShortVersionString mismatches MARKETING_VERSION", async () => {
-    const run = await simulate({
+    const appMismatch = await simulate({
       extraEnv: { ASC_ARCHIVE_VERSION: "0.0.99" },
       mode: "complete",
     });
-    expect(run.code).not.toBe(0);
-    expect(run.stderr).toContain('has CFBundleShortVersionString "0.0.99"');
-    expect(run.events).toEqual(["archive"]);
+    expect(appMismatch.code).not.toBe(0);
+    expect(appMismatch.stderr).toContain(
+      'has CFBundleShortVersionString "0.0.99"'
+    );
+    expect(appMismatch.events).toEqual(["archive"]);
+
+    const extMismatch = await simulate({
+      extraEnv: { ASC_WIDGET_VERSION: "0.0.99" },
+      mode: "complete",
+    });
+    expect(extMismatch.code).not.toBe(0);
+    expect(extMismatch.stderr).toContain("LifeWidgets.appex/Info.plist");
+    expect(extMismatch.events).toEqual(["archive"]);
   });
 });
