@@ -190,6 +190,27 @@ private func placedPackets(_ spans: [CaptureSpan]) -> Int { spans.flatMap(\.runs
     #expect(spans.map(\.breaks) == [[], [.timeGap]])
 }
 
+@Test func aNewFlashLifeStartsAtItsOwnStampAfterABurstOrAnOlderStepBack() {
+    let band: UInt64 = 1_000_000
+    func omi(_ index: UInt64, at seconds: Int64) -> AudioPage {
+        AudioPage(
+            index: index, session: 0, deviceMillis: base + seconds * 1000,
+            runs: [PacketRun(offsetMillis: 0, count: 5)], clockStepMillis: 1000)
+    }
+
+    // 27 records (2.7 s) land under one second; a new flash life stamped 1 s later must start at 1 s, not 2.7 s.
+    let burst = (0..<27).map { omi(UInt64($0), at: 0) } + [omi(band, at: 1)]
+    let afterBurst = CaptureTimeline.spans(pages: burst, clock: ClockModel(syncs: []), independentBandWidth: band)
+    #expect(afterBurst.map(\.interval) == [range(0, 2.7), range(1, 1.1)])
+    #expect(afterBurst.map(\.breaks) == [[], [.missingPages, .overlap]])
+
+    // The old clock stepped back 40 minutes, then a new flash life is stamped later than that lowered stamp.
+    let stepped = [omi(0, at: 2_400), omi(1, at: 0), omi(band, at: 1)]
+    let afterStepBack = CaptureTimeline.spans(pages: stepped, clock: ClockModel(syncs: []), independentBandWidth: band)
+    #expect(afterStepBack.map(\.interval) == [range(2_400, 2_400.1), range(2_400.1, 2_400.2), range(1, 1.1)])
+    #expect(afterStepBack.map(\.breaks) == [[], [.overlap], [.missingPages, .overlap]])
+}
+
 // MARK: Silence policy
 
 @Test func speechPolicySendsSpeechWithPaddingAndCutsOnlyLongGaps() {

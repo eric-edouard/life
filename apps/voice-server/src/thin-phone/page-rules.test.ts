@@ -206,6 +206,49 @@ test("placing records: back to back within a step, a short silence kept, a jump 
   ]);
 });
 
+test("placing records: audio that outran its stamps stays one span, a clock stepping back breaks once", () => {
+  const t = 1_767_348_000_000;
+  const page = (index: number, stampMs: number) => ({
+    index,
+    packets: 5,
+    stampMs,
+    stepMs: 1000,
+  });
+  // An Omi resuming: 27 records (2.7 s) under one second, then ten a second.
+  const burst = [
+    page(0, t - 16_000),
+    ...Array.from({ length: 27 }, (_, i) => page(1 + i, t)),
+    ...Array.from({ length: 30 }, (_, i) =>
+      page(28 + i, t + 1000 * (1 + Math.floor(i / 10)))
+    ),
+  ];
+  const placed = placePages(burst);
+  expect(placed.map((s) => [s.breaks, s.runs.length])).toEqual([
+    [[], 1],
+    [["timeGap"], 57],
+  ]);
+  expect(placed[1]?.runs.map((r) => r.start)).toEqual(
+    Array.from({ length: 57 }, (_, i) => t + 100 * i)
+  );
+  // A clock that stepped back: one new span, and the records after it continue it.
+  const back = placePages([
+    page(0, t),
+    page(1, t - 60_000),
+    page(2, t - 60_000),
+    page(3, t - 59_000),
+  ]);
+  expect(back.map((s) => [s.breaks, s.runs.map((r) => r.start)])).toEqual([
+    [[], [t]],
+    [["overlap"], [t + 100, t + 200, t + 300]],
+  ]);
+  // A batch that starts behind the audio before it knows no stamp before its first record.
+  expect(
+    placePages([page(9, t), page(10, t)], { end: t + 5000, page: 8 }).map(
+      (s) => [s.breaks, s.runs.length]
+    )
+  ).toEqual([[["overlap"], 2]]);
+});
+
 test("pieces: at most about 10 minutes, a silence before a cut in the earlier piece", () => {
   const runs = Array.from({ length: 13 }, (_, i) => ({
     packets: 3000, // a minute
