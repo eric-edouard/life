@@ -605,11 +605,12 @@ test("the poll caches only scoped, expiring decisions and clears them on timeout
   expect(readAgentChoices(path)?.accounts).toBeUndefined();
 });
 
-test("Pi catalog exposes user-selectable OpenRouter models alongside Flash", async () => {
+test("Pi catalog exposes user-selectable OpenRouter models alongside Flash and refuses custom endpoints on setupProvider pi", async () => {
   const flash = "openrouter/deepseek/deepseek-v4.1-flash-1214";
   const pi = {
     ...provider,
     driver: "pi",
+    instanceId: "pi",
     models: [
       { name: "Other", slug: "openrouter/other", isDefault: true },
       { name: "Flash", slug: flash },
@@ -622,6 +623,23 @@ test("Pi catalog exposes user-selectable OpenRouter models alongside Flash", asy
     ["openrouter/other", true],
     [flash, false],
   ]);
+  await expect(
+    requireT3Selection(
+      {
+        config: () =>
+          Promise.resolve({
+            ...config,
+            providers: [
+              {
+                ...pi,
+                auth: { ...pi.auth, endpoint: "https://custom.example.test" },
+              },
+            ],
+          }),
+      },
+      { instanceId: "pi", model: flash, setupProvider: "pi" }
+    )
+  ).rejects.toThrow("Life needs OpenRouter ready in AI accounts");
 });
 
 test("each signed-in account's plan usage is its own row, with no email, token or fingerprint, and unknown shapes left out", () => {

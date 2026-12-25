@@ -150,7 +150,9 @@ describe("layer-clean host startup admission", () => {
     // Verify converged settings + independent mirrors.
     const settings = readSettings(join(stateDir, "settings.json"));
     expect(settings.openrouter).toEqual({ speed: "balanced" });
-    expect(settings.agentService?.defaultSelection?.model).toBe(PI_FLASH);
+    expect(settings.agentService?.defaultSelection?.model).toBe(
+      "openrouter/anthropic/claude-sonnet-4"
+    );
     expect(readUpdateChecksPermission(stateDir)).toBe("disabled");
     expect(readConnectorOriginPolicy(stateDir)).toEqual({
       off: false,

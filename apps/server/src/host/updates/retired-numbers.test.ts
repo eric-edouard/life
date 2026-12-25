@@ -399,7 +399,9 @@ const v014With = (model: string, openrouter: object) => ({
 });
 const PUBLIC_VERSIONS = [
   {
-    kept: v014With(PI_FLASH, { speed: "balanced" }),
+    kept: v014With("openrouter/deepseek/deepseek-v4-pro", {
+      speed: "balanced",
+    }),
     version: "v0.14.0",
     written: v014With("openrouter/deepseek/deepseek-v4-pro", {
       model: "deepseek/deepseek-v4-pro",

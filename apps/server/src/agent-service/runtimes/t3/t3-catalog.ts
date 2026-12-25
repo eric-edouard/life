@@ -306,7 +306,11 @@ function setupRefusalOf(
   const account = accounts[0];
   const provider = providerBySetupInstance(picked);
   if (picked === "pi") {
-    if (accounts.length !== 1 || account?.instanceId !== id) {
+    if (
+      accounts.length !== 1 ||
+      account?.instanceId !== id ||
+      account.auth.endpoint !== undefined
+    ) {
       return "Life needs OpenRouter ready in AI accounts. To choose an account and model yourself, open Settings › AI usage.";
     }
     return undefined;

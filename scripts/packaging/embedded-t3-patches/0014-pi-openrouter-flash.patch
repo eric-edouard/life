@@ -30,10 +30,15 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/pr
 diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 --- a/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 +++ b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
-@@ -1048,7 +1048,18 @@
+@@ -1047,8 +1047,30 @@
      assert.equal(result?.[key], 32_768);
      assert.strictEqual(result?.messages, payload.messages);
-     assert.strictEqual(result?.tools, payload.tools);
+-    assert.strictEqual(result?.tools, payload.tools);
++    assert.equal(
++      Array.isArray(result?.tools) &&
++        result.tools.some((t: { type?: unknown }) => t?.type === "openrouter:web_search"),
++      true,
++    );
      assert.equal(result?.model, payload.model);
 +    assert.equal(JSON.stringify(result?.provider), JSON.stringify({
 +      allow_fallbacks: false,
@@ -41,6 +46,15 @@ diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packag
 +      ignore: ["Anthropic", "OpenAI"],
 +      zdr: true,
 +    }));
++    const prevThread = process.env.T3CODE_THREAD_ID;
++    try {
++      process.env.T3CODE_THREAD_ID = "life-reads-1";
++      const reads = hook({ payload }, { model: { provider: "openrouter" } });
++      assert.strictEqual(reads?.tools, payload.tools);
++    } finally {
++      if (prevThread === undefined) delete process.env.T3CODE_THREAD_ID;
++      else process.env.T3CODE_THREAD_ID = prevThread;
++    }
 +    const small = hook({ payload: { model: "moonshotai/kimi-k3.1-pro", models: ["other"], route: "fallback" } }, { model: { provider: "openrouter" } });
 +    assert.equal(small?.model, "moonshotai/kimi-k3.1-pro");
 +    assert.isUndefined(small?.models);
