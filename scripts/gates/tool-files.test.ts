@@ -79,6 +79,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
   "host-tools.ts": ["sleep_host"],
   "ai-account-tools.ts": ["change_ai_account"],
   "pairing-tools.ts": ["mint_pairing_code", "revoke_paired_app"],
+  "peer-connector-tools.ts": ["manage_connected_life", "read_connected_lives"],
   "setting-tools.ts": [
     "change_setting",
     "open_mac_setup_step",
