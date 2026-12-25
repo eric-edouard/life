@@ -22,8 +22,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 
-/** What a phone pairs with: Life, and its voice server. */
-enum class Half(val title: String, val answerer: String) { Life("Life", "computer"), Voice("Voice server", "server") }
+/** What a phone pairs with: Life, and its voice service. */
+enum class Half(val title: String, val answerer: String) { Life("Life", "computer"), Voice("Voice service", "server") }
 
 /** A pairing that failed, in words, and whether the link itself was at fault. */
 class PairingFailed(val reason: String, val isLink: Boolean = false) : Exception(reason)

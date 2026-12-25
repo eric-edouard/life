@@ -103,7 +103,7 @@ fun PendantSheet(
             status.uploadError ?: status.lastUpload?.let { moment(context, it) } ?: "None yet",
         )
         if (status.awaitsNextPage) BasicText(AWAITS_NEXT_PAGE, style = small(brand.muted))
-        Line("Voice server", if (pairing.server != null) brand.ok else brand.muted, pairing.words(Half.Voice))
+        Line("Voice service", if (pairing.server != null) brand.ok else brand.muted, pairing.words(Half.Voice))
     }
     if (store.kind == PendantKind.Limitless && status.link.isUp) {
         RecordingRow(status.recording) { store.recordingAsked.trySend(it) }

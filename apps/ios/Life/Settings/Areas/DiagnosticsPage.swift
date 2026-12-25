@@ -119,9 +119,9 @@ private struct DiagnosticsChain: View {
         let worn =
             switch pendant {
             case .up: "Your pendant is connected."
-            // Only a silent pendant server breaks this line.
+            // Only a silent voice service breaks this line.
             case .down:
-                "Your pendant is \(isPendantConnected ? "" : "not ")connected. The pendant server isn’t answering."
+                "Your pendant is \(isPendantConnected ? "" : "not ")connected. The voice service isn’t answering."
             case .resting: "Your pendant isn’t connected now."
             case nil: ""
             }
@@ -168,7 +168,7 @@ private struct DiagnosticsLinkLine: View {
     private struct DiagnosticsSample: View {
         var readings: [(title: String, mark: StateMark)] = [
             ("Life answers", StateMark(glyph: .ok, word: "Works")),
-            ("Pendant server", StateMark(glyph: .ok, word: "Works")),
+            ("Voice service", StateMark(glyph: .ok, word: "Works")),
             ("Pendant connection", StateMark(glyph: .ok, word: "Connected")),
             ("Audio waiting on the phone", StateMark(glyph: .off, word: "None")),
         ]
