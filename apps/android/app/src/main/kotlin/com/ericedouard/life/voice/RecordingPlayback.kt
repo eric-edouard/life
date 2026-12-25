@@ -33,6 +33,7 @@ class RecordingPlayCoordinator(
         atSeconds: Double,
         attempt: Long,
         expectedPairing: String?,
+        speed: Float = 1f,
         isAlive: () -> Boolean = { true },
     ): Boolean {
         val clip = source.audio as? ReadAlongSource.Audio.Clip ?: return false
@@ -56,7 +57,7 @@ class RecordingPlayCoordinator(
             file = file,
             startSeconds = targetStart,
             lengthSeconds = remaining,
-            applyPreferredSpeed = true,
+            initialRate = speed,
         )
         if (played && (!isAlive() || !isCurrent(attempt, expectedPairing))) {
             playback.stopIf(id)
@@ -94,6 +95,9 @@ class ConversationPlaybackController(
         private set
 
     var currentSpanIndex by mutableStateOf(0)
+        private set
+
+    var speed by mutableStateOf(1f)
         private set
 
     private var fetchJob: Job? = null
@@ -140,7 +144,7 @@ class ConversationPlaybackController(
                     file = file,
                     startSeconds = span.start,
                     lengthSeconds = length,
-                    applyPreferredSpeed = true,
+                    initialRate = speed,
                     onEnd = {
                         if (mine == generation && pairingId() == expectedPairing && index + 1 in spans.indices) {
                             playFrom(index + 1)
@@ -159,7 +163,8 @@ class ConversationPlaybackController(
     }
 
     fun chooseSpeed(next: Float) {
-        playback.chooseRate(next)
+        speed = next
+        if (isCurrent) playback.chooseRate(next)
     }
 
     fun dispose() {

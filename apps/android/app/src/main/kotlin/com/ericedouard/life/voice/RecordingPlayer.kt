@@ -160,7 +160,7 @@ fun ConversationPlayer(
 
     val totalSeconds = remember(spans) { spans.sumOf { maxOf(0.0, it.end - it.start) } }
     val lengthText = remember(totalSeconds) { formatRecordingLength(totalSeconds) }
-    val activeSpeed = if (controller.isCurrent) playback.rate else playback.preferredSpeed
+    val activeSpeed = if (controller.isCurrent) playback.rate else controller.speed
     val label = when {
         controller.isFetching -> "Loading the recording"
         controller.failed -> "Couldn’t load the recording"

@@ -1,7 +1,7 @@
 import XCTest
 
 /// VR1: a recording an answer cites plays where its link unfolds, from the paired voice server (the fake one, answering
-/// with the server's wire fixtures): a turn as a read-along whose speed he picks, then a conversation whole at that speed
+/// with the server's wire fixtures): a turn as a read-along whose speed he picks, then a conversation whole at normal speed
 /// (an answer's prose unfolds one link at a time, so the conversation takes the turn's place).
 @MainActor internal final class VR1CitedRecordingPlaysTests: FlowTest {
     internal func testACitedTurnAndConversationPlay() {
@@ -24,8 +24,7 @@ import XCTest
         appears(conversation, "the cited conversation's link")
         tapMiddle(of: conversation)
         appears(app.staticTexts["The recording"], "the conversation's player")
-        // His pick holds for the next recording too.
-        appears(app.buttons["Speed 1.5 times"], "the conversation at his speed")
+        appears(app.buttons["Speed 1 times"], "a different recording starts at normal speed")
         tapAtRest(app.buttons["Play"].firstMatch)
         appears(app.buttons["Pause"].firstMatch, "the conversation playing")
         XCTAssertTrue(calls().contains { ($0["voice"] as? String)?.hasPrefix("/conversations/") == true })

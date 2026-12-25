@@ -343,8 +343,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   is back, and the walk ends on the list. A voice shows its moment first, then Life's guess with a big Yes, or, with
   none, "It's me" first and the people it may be; "A stranger", "TV or video" and "Don't ask again" are one tap each, and the one
   Life is sure of comes first. What he named this session shows ticked under "Named just now" (18 Dec 2026).
-- A voice clip plays at the speed he last picked (1×, 1.5×, 2×, its pill under Play), kept across clips so naming
-  voice after voice keeps his pace. A recorded turn or conversation an answer cites plays where its link unfolds or
+- Each voice clip, note or conversation starts at 1×. Picking 1.5× or 2× affects only that recording, including
+  seeks, resumes and later spans. A recorded turn or conversation an answer cites plays where its link unfolds or
   opens: a turn as a read-along of its words, a conversation whole with its length and speed. Nothing shows while
   the voice server is out of reach or holds no audio for it.
 - A matter shows who moves next ("I'm handling it" / "Let Life handle it") and closes or drops whole by his word; an ask's

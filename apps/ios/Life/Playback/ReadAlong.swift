@@ -5,7 +5,7 @@ import SwiftUI
 /// A passage of what was said, only its words with a Play (owner, 26 Nov 2026: "the clip is only its words read
 /// along"): a card's voice clip, or a chat's voice note (§10.6). While it plays, the words said so far are `fg` and the
 /// ones to come `muted`: colour only, so no line moves. A tap on a word plays from it. Without word timings the words
-/// show whole; without audio there is no Play. Under Play, its speed (`SpeedPill`, remembered across clips). The app's one
+/// show whole; without audio there is no Play. Under Play, its speed (`SpeedPill`). The app's one
 /// way to hear words: a chat's voice note is this in its bubble (`VoiceNoteBubble`).
 struct ReadAlong: View {
     let source: ReadAlongSource
@@ -31,7 +31,7 @@ struct ReadAlong: View {
     var isInBubble = false
 
     @Environment(PlaybackStore.self) private var playback
-    @AppStorage(SpeedPill.key) private var speed: Double = 1
+    @State private var speed: Double = 1
     @State private var isFetching = false
     @State private var failed = false
     @State private var fetch: Task<Void, Never>?
@@ -81,6 +81,7 @@ struct ReadAlong: View {
             }
             .frame(maxWidth: isInBubble ? nil : .infinity, alignment: .leading)
         }
+        .onChange(of: id) { speed = 1 }
         .onDisappear {
             fetch?.cancel()
             if isCurrent { playback.stop() }
@@ -134,7 +135,7 @@ struct ReadAlong: View {
                 if played, isCurrent { playback.stop() }
                 return
             }
-            if played { playback.setRate(Float(speed)) } else { failed = true }
+            if !played { failed = true } else if !isInBubble && isCurrent { playback.setRate(Float(speed)) }
         }
     }
 }

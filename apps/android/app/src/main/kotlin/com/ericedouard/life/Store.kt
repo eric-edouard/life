@@ -154,7 +154,6 @@ import com.ericedouard.life.voice.NamedVoices
 import com.ericedouard.life.voice.OpusPcmDecoder
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import com.ericedouard.life.voice.PlaybackStore
-import com.ericedouard.life.voice.PrefsSpeedPreference
 import com.ericedouard.life.voice.QuietRangesAPI
 import com.ericedouard.life.voice.RecordingPlayCoordinator
 import com.ericedouard.life.voice.RecordingsAPI
@@ -723,7 +722,6 @@ class Store(private val context: Context) {
             },
             pairingId = { pairing.pairing?.let(::voicePairingId) },
             scope = scope,
-            speeds = PrefsSpeedPreference(prefs),
             quietOutbox = quietOutbox,
         ).also {
             playbackOrNull = it

@@ -77,7 +77,7 @@ internal fun OwnerVoiceConfirmControl(
             onConfirmFinished(OwnerVoiceRecovery.ConfirmState.Hidden)
             return@LaunchedEffect
         }
-        playback.playBytes(playbackId, wav, applyPreferredSpeed = false)
+        playback.playBytes(playbackId, wav)
     }
 
     DisposableEffect(originVoicePairing, clip.id) {
