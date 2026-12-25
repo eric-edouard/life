@@ -35,6 +35,7 @@ struct ChatPageSends: View {
                     slot.active != nil && slot.id == slots.first?.id && sends.outgoing.isEmpty
                     && continuesRun(slot.active?.draft.draft?.channel)
                 draftCard(slot, joins: joins, reply: reply)
+                    .glidesToItsHeight()
                     .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
                     .appears(
                         slot.active == nil ? Self.launch : Self.launchThenGone,

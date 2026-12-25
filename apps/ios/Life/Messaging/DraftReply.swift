@@ -199,7 +199,7 @@ struct FollowsDraftReply: ViewModifier {
                 if isAnswered { reply.forget() }
             }
             // Its bubble went (a draft landed, or its question was answered elsewhere): nothing left to say here.
-            .onChange(of: reply.suggestions == nil) { _, isGone in
+            .onChange(of: reply.suggestions == nil, initial: true) { _, isGone in
                 if isGone { reply.stopSayingWhat() }
             }
             .task(id: reply.isLanding && reply.suggestions == nil) {
