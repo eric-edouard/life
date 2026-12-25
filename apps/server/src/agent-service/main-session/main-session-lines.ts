@@ -48,7 +48,13 @@ async function readVisibleRequestsForOwner() {
   for (const i of held) {
     if (i.kind === "ask" && i.isOpen && !i.later) {
       refs.add(i.ref);
-      if ("group" in i.requestForOwner && i.requestForOwner.group === "voice") {
+      const req: unknown = i.requestForOwner;
+      if (
+        typeof req === "object" &&
+        req !== null &&
+        "group" in req &&
+        req.group === "voice"
+      ) {
         refs.add("voices");
       }
     }
