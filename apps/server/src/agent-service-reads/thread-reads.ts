@@ -589,7 +589,14 @@ export const undeletedThreadEntriesOf = (db: Database) =>
     .query<
       Pick<
         ThreadEntryRow,
-        "acts" | "answer" | "asked_at" | "askKey" | "id" | "refs" | "wakeStart" | "words"
+        | "acts"
+        | "answer"
+        | "asked_at"
+        | "askKey"
+        | "id"
+        | "refs"
+        | "wakeStart"
+        | "words"
       >,
       []
     >(

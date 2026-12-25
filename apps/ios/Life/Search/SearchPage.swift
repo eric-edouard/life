@@ -210,7 +210,9 @@ struct SearchPage: View {
             ForEach(found.settings) { item in
                 let source = zoomID(zoomScope, "setting \(item.id)")
                 SearchRow(
-                    title: item.title, detail: item.detail == item.title ? nil : item.detail, tokens: found.tokens, zoom: source) {
+                    title: item.title, detail: item.detail == item.title ? nil : item.detail, tokens: found.tokens,
+                    zoom: source
+                ) {
                     door.openSettings(item, in: settings.value, zoom: .from(source))
                 } leading: {
                     SearchMark(mark: .settings)

@@ -58,7 +58,9 @@ const clean = (text: string) => text.replace(SPACE, " ").trim();
 
 const clip = (text: string, max: number) => {
   const flat = clean(text);
-  return flat.length > max ? `${sliceWellFormedOf(flat, max - 1).trimEnd()}…` : flat;
+  return flat.length > max
+    ? `${sliceWellFormedOf(flat, max - 1).trimEnd()}…`
+    : flat;
 };
 
 /** An answer as he reads it: no Markdown marks, no code, table or answer block. */
