@@ -113,6 +113,9 @@ export const allmodels = apiEngine(
     value: AI_VALUE,
   }
 );
+/** Default monthly spend cap (USD) seeded when OpenRouter is chosen and no budget is set yet (matches the $20 key cap). */
+const DEFAULT_OPENROUTER_BUDGET_USD = 20;
+
 export const openrouter: Provider = {
   ...apiEngine("openrouter", OPENROUTER_MODELS, 1_048_576, "OpenRouter", {
     privacy:
@@ -122,7 +125,7 @@ export const openrouter: Provider = {
   }),
   check: async () => await readCredits(),
   defaultMemoryStatus: "DeepSeek Flash 1214",
-  defaultMonthlyBudgetUsd: 20,
+  defaultMonthlyBudgetUsd: DEFAULT_OPENROUTER_BUDGET_USD,
   hasSpeedRouting: true,
   modelFor: (tier) => openRouterRouteFor(tier),
   pricedAs: OPENROUTER_DEEPSEEK,
