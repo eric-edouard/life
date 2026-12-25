@@ -4,7 +4,7 @@ import LifeWire
 import Observation
 
 /// Observable state and serialized write coordinator for shared settings screens.
-@MainActor @Observable
+@preconcurrency @MainActor @Observable
 public final class SettingsStore {
     public struct PendingConfirmation: Identifiable, Sendable {
         public let id: UUID
@@ -112,6 +112,7 @@ public final class SettingsStore {
 
     /// Requests a partial change (`.list` or `.multi`), checking confirmation on the candidate value and committing
     /// against a fresh `readSettings()` read so rapid toggles never clobber each other.
+    @preconcurrency
     public func requestPartialChange(
         _ setting: Setting,
         by transform: @escaping @Sendable (SettingValue) -> SettingValue,
@@ -136,6 +137,7 @@ public final class SettingsStore {
 
     /// Commits a partial change through `SettingSaves.change` with a fresh `transport.readSettings()` read.
     @discardableResult
+    @preconcurrency
     public func commitPartialChange(
         _ setting: Setting,
         confirmed: Bool,
