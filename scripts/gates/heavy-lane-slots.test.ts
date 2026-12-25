@@ -235,6 +235,26 @@ const runLandAdmissionRaceScenario = async (
   };
 };
 
+const runDigitBoundaryPriorityScenario = async (
+  statePath: string,
+  track: (...jobs: QueuedJob[]) => void
+): Promise<string[]> => {
+  await installQueueClockShim(statePath);
+  const holder = await startReady(statePath, track);
+  await writeFile(join(statePath, "fake-now"), "9\n");
+  const earlier = queuedJob(statePath, "", { HEAVY_PRIORITY: "1" });
+  track(earlier);
+  await readUntil(earlier.stderr, "slots=1, slot=check.lock, holder=");
+  await writeFile(join(statePath, "fake-now"), "10\n");
+  const later = queuedJob(statePath, "sim", { HEAVY_PRIORITY: "1" });
+  track(later);
+  await readUntil(later.stderr, "slots=1, slot=check.lock, holder=");
+  await finishJob(holder);
+  await awaitReadyAndFinish(earlier);
+  await awaitReadyAndFinish(later);
+  return (await readHistory(statePath)).map((row): string => row.slot);
+};
+
 describe("heavy lane slots", (): void => {
   it(
     "shared-test-capacity: default admits one job at a time, honors priority, and frees the slot on failure",
@@ -286,6 +306,16 @@ describe("heavy lane slots", (): void => {
           queuedCode: 0,
         }
       );
+    },
+    SLOT_TEST_TIMEOUT_MS
+  );
+
+  it(
+    "priority queue sorts dot-separated fields numerically across digit boundaries",
+    async (): Promise<void> => {
+      expect(
+        await withTrackedJobs(runDigitBoundaryPriorityScenario)
+      ).toStrictEqual(["check.lock", "check.lock", "check.lock.sim"]);
     },
     SLOT_TEST_TIMEOUT_MS
   );
