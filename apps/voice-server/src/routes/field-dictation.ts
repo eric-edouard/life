@@ -202,18 +202,22 @@ export function dictationRoutes({
   db,
   worker,
 }: Pick<Services, "config" | "db" | "worker">) {
-  const heyLifePreviewQuery = z
-    .object({
-      continuation: z.literal("1").optional(),
-      from: OffsetInstant,
-      to: OffsetInstant,
-    })
-    .refine(
-      (q) =>
-        Date.parse(q.from) <= Date.parse(q.to) &&
-        Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS,
-      { message: "from must be before to, at most 10 minutes" }
-    );
+  const heyLifePreviewQueryBase = z.object({
+    continuation: z.literal("1").optional(),
+    from: OffsetInstant,
+    to: OffsetInstant,
+  });
+  const spanValid = (q: { from: string; to: string }) =>
+    Date.parse(q.from) <= Date.parse(q.to) &&
+    Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS;
+  const spanMsg = { message: "from must be before to, at most 10 minutes" };
+  const heyLifePreviewQuery = heyLifePreviewQueryBase.refine(
+    spanValid,
+    spanMsg
+  );
+  const heyLifeVerifiedQuery = heyLifePreviewQueryBase
+    .extend({ partlyUnconfirmed: z.literal("1").optional() })
+    .refine(spanValid, spanMsg);
   const composer = composerDictation({ config, db, worker });
   const held = heldRecordings();
   const routes = router();
@@ -275,7 +279,7 @@ export function dictationRoutes({
       method: "post",
       middleware: [shortOggLimit] as const,
       path: "/dictation/hey-life/verified",
-      request: { body: ShortOggBody, query: heyLifePreviewQuery },
+      request: { body: ShortOggBody, query: heyLifeVerifiedQuery },
       responses: {
         200: json(HeyLifeVerifiedWords, "His words, or null and why not"),
         ...shortOggRefusals,
@@ -287,7 +291,8 @@ export function dictationRoutes({
       },
     }),
     async (c) => {
-      const { continuation, from, to } = c.req.valid("query");
+      const { continuation, from, partlyUnconfirmed, to } =
+        c.req.valid("query");
       const span: [number, number] = [Date.parse(from), Date.parse(to)];
       const bytes = new Uint8Array(await c.req.arrayBuffer());
       const seconds = shortOggSecondsOf(bytes);
@@ -307,6 +312,13 @@ export function dictationRoutes({
         { continuation: continuation === "1" }
       );
       if ("text" in said) {
+        if (said.isPartlyUnconfirmed && partlyUnconfirmed !== "1") {
+          return c.json(
+            { text: null, why: "unsure_voice" as const },
+            HTTP_OK,
+            NOT_KEPT
+          );
+        }
         return c.json(
           {
             ...(said.isPartlyUnconfirmed && {

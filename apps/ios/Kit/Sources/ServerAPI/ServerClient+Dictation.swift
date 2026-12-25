@@ -77,6 +77,7 @@ extension ServerClient {
         var items = [
             URLQueryItem(name: "from", value: from.formatted(.wire)),
             URLQueryItem(name: "to", value: to.formatted(.wire)),
+            URLQueryItem(name: "partlyUnconfirmed", value: "1"),
         ]
         if isContinuation {
             items.append(URLQueryItem(name: "continuation", value: "1"))

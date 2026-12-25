@@ -5711,6 +5711,15 @@
             "required": true,
             "name": "to",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            },
+            "required": false,
+            "name": "partlyUnconfirmed",
+            "in": "query"
           }
         ],
         "requestBody": {

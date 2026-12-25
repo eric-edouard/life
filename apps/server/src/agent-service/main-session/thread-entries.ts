@@ -264,16 +264,7 @@ export function requestSendHoldOf(
   if (entry.isPartlyUnconfirmed === 1) {
     return PARTLY_UNCONFIRMED;
   }
-  if (entry.isMarked === 1) {
-    return TURNED_AWAY;
-  }
-  const said =
-    entry.askKey === null ? undefined : spokenAsksOf([entry]).get(entry.askKey);
-  const wakeStart = entry.wakeStart ?? said?.rootWakeStart;
-  return (wakeStart !== undefined && hasClosedWakeAt(wakeStart)) ||
-    (said?.jobId !== undefined && hasClosedInRecording(said.jobId))
-    ? TURNED_AWAY
-    : undefined;
+  return isRequestClosed(db, id) ? TURNED_AWAY : undefined;
 }
 
 /** When a pendant ask's speech was said, as the span rule reads it: its matched wake's start, else its first turn's. */
