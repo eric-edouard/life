@@ -25,6 +25,7 @@ public struct PhoneSearchReply: Decodable, Equatable, Sendable {
 public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
     public enum Kind: String, CaseIterable, UnknownTolerant, Sendable {
         case lifeTurn = "life_turn"
+        case screen
         case transcript
         case unknown
     }
@@ -34,6 +35,8 @@ public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
     public var title: String
     public var snippet: String
     public var at: String
+    public var appName: String?
+    public var screenRef: String?
     public var turnId: Int?
     public var conversationId: String?
     public var firstTurn: Int?
@@ -41,6 +44,7 @@ public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
 
     public init(
         id: String, kind: Kind, title: String, snippet: String, at: String,
+        appName: String? = nil, screenRef: String? = nil,
         turnId: Int? = nil, conversationId: String? = nil, firstTurn: Int? = nil, lastTurn: Int? = nil
     ) {
         self.id = id
@@ -48,6 +52,8 @@ public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
         self.title = title
         self.snippet = snippet
         self.at = at
+        self.appName = appName
+        self.screenRef = screenRef
         self.turnId = turnId
         self.conversationId = conversationId
         self.firstTurn = firstTurn

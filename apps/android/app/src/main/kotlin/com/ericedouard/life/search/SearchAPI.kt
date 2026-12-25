@@ -54,6 +54,8 @@ internal fun parseChatMessageSearch(text: String): ChatMessageSearchReply = Life
     val title: String = "",
     val snippet: String = "",
     val at: String = "",
+    val appName: String? = null,
+    val screenRef: String? = null,
     val turnId: Int? = null,
     val conversationId: String? = null,
     val firstTurn: Int? = null,
@@ -61,7 +63,7 @@ internal fun parseChatMessageSearch(text: String): ChatMessageSearchReply = Life
 ) {
     @Serializable(with = Kind.Reader::class)
     enum class Kind(override val wire: String) : WireWord {
-        LIFE_TURN("life_turn"), TRANSCRIPT("transcript"), UNKNOWN("unknown");
+        LIFE_TURN("life_turn"), SCREEN("screen"), TRANSCRIPT("transcript"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<Kind>("PhoneSearchHit.Kind", entries, UNKNOWN)
     }

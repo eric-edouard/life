@@ -102,6 +102,7 @@ fun SearchScreen(
     onOpenChat: (ChatRow) -> Unit,
     onOpenMessage: (ChatMessageSearchReply.Hit) -> Unit,
     onOpenTurn: (SearchTurn) -> Unit,
+    onOpenScreen: (PhoneSearchHit) -> Unit,
     onOpenTranscript: (PhoneSearchHit) -> Unit,
     onOpenSetting: (SettingsFind) -> Unit,
     onAskLife: (String) -> Unit,
@@ -154,6 +155,7 @@ fun SearchScreen(
         local.chats.isEmpty() &&
         store.messages.isEmpty() &&
         turns.isEmpty() &&
+        store.screen.isEmpty() &&
         transcripts.isEmpty() &&
         local.settings.isEmpty()
     val brand = Brand.current
@@ -253,6 +255,21 @@ fun SearchScreen(
                                 tokens = local.tokens,
                                 onClick = { onOpenTurn(turn) },
                             ) { SearchMark(R.drawable.ic_mark) }
+                        }
+                    }
+                }
+                GlobalSearch.SectionKind.Screen -> if (store.screen.isNotEmpty()) {
+                    item("head-screen") { SearchSectionTitle("On your screen", rowWidth) }
+                    items(store.screen, key = { "screen-${it.id}" }) { hit ->
+                        val time = wireInstant(hit.at)?.let { clock.rowTime(it, now) }
+                        Box(rowWidth) {
+                            SearchRow(
+                                title = hit.title,
+                                time = time,
+                                detail = GlobalSearch.excerpt(hit.snippet, local.tokens),
+                                tokens = local.tokens,
+                                onClick = { onOpenScreen(hit) },
+                            ) { SearchMark(R.drawable.ic_doc) }
                         }
                     }
                 }

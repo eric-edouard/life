@@ -4,15 +4,15 @@ import Foundation
 /// substring matching, and snippet cleanup (`\u{0002}`/`\u{0003}` markers from `chat-search.sqlite`).
 public enum GlobalSearch {
     public enum SectionKind: Hashable, Sendable {
-        case people, chats, messages, life, transcripts, settings
+        case people, chats, messages, life, screen, transcripts, settings
     }
 
     /// Context-biased section order: from Messaging, Chats & Messages come first (Settings omitted unless on Life);
-    /// from Life, People + Chats + Messages + Life + Transcripts + Settings rank in order.
+    /// from Life, People + Chats + Messages + Life + On your screen + Transcripts + Settings rank in order.
     public static func sectionOrder(for origin: AppTab) -> [SectionKind] {
         switch origin {
-        case .messaging: [.chats, .messages, .people, .life, .transcripts]
-        case .life: [.people, .chats, .messages, .life, .transcripts, .settings]
+        case .messaging: [.chats, .messages, .people, .life, .screen, .transcripts]
+        case .life: [.people, .chats, .messages, .life, .screen, .transcripts, .settings]
         }
     }
 

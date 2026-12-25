@@ -1254,6 +1254,7 @@ data class SearchPage(val origin: Tab) : Page {
                         app.thread.go(Jump.Target.Row(turn.localId))
                     }
                 },
+                onOpenScreen = { hit -> app.pages.open(EvidencePage(hit.screenRef ?: hit.id)) },
                 onOpenTranscript = { hit -> hit.conversationId?.let { app.pages.open(EvidencePage(it)) } },
                 onOpenSetting = { item -> item.openingIn(app.store.settingsModel.view)?.let(app::openSettings) },
                 onAskLife = askLife,

@@ -49,7 +49,16 @@ test("screen-words-gate: the read door opens for his search, his fetch and his d
     "memory/search/search.ts",
   ]);
   expect(naming(/\bscreenWordsFound\b/)).toEqual([
+    "memory/search/screen-words-read.ts",
+    "memory/search/search.ts",
+  ]);
+  expect(naming(/\bscreenWordsFoundWithMeaning\b/)).toEqual([
     "host/search/search-worker.ts",
+    "memory/search/screen-words-read.ts",
+    "memory/search/search.ts",
+  ]);
+  expect(naming(/\bsearchScreenWordsForPhone\b/)).toEqual([
+    "host/search/phone-search.ts",
     "memory/search/screen-words-read.ts",
     "memory/search/search.ts",
   ]);
@@ -71,12 +80,14 @@ test("screen-words-gate: the read door opens for his search, his fetch and his d
   ]);
   expect(
     readFileSync(join(SRC, "memory/search/search.ts"), "utf8").match(
-      /\b(openScreenWords|readScreenWordsDaySummary|screenWordsFound)\b/g
+      /\b(openScreenWords|readScreenWordsDaySummary|screenWordsFound|screenWordsFoundWithMeaning|searchScreenWordsForPhone)\b/g
     )
   ).toEqual([
     "openScreenWords",
     "readScreenWordsDaySummary",
     "screenWordsFound",
+    "screenWordsFoundWithMeaning",
+    "searchScreenWordsForPhone",
   ]);
   // The one search that asks for them is the connector's tool, and it asks only for his own reads.
   expect(naming(/\bseesScreen\b/)).toEqual([

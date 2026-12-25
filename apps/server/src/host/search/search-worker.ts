@@ -7,7 +7,10 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
 import type { SearchPhases } from "../../memory/search/search";
-import { screenWordsFound, search } from "../../memory/search/search";
+import {
+  screenWordsFoundWithMeaning,
+  search,
+} from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 import { situationReadingsNow } from "../../personal/personal-add-ons";
 import { loadPlugins } from "../../plugins/loader";
@@ -69,7 +72,7 @@ export const searchFor = async ({
     return found;
   }
   try {
-    const screen = screenWordsFound(words, range);
+    const screen = await screenWordsFoundWithMeaning(words, range);
     return found + screen + screenDiscoveryHint(found, screen);
   } catch (error) {
     // A damaged screen store costs its own section, never the chats and mail already found.

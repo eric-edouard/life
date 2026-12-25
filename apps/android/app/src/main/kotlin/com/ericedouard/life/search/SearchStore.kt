@@ -28,6 +28,8 @@ class SearchStore(
         private set
     var turns by mutableStateOf<List<PhoneSearchHit>>(emptyList())
         private set
+    var screen by mutableStateOf<List<PhoneSearchHit>>(emptyList())
+        private set
     var transcripts by mutableStateOf<List<PhoneSearchHit>>(emptyList())
         private set
     var notices by mutableStateOf<List<String>>(emptyList())
@@ -87,12 +89,14 @@ class SearchStore(
     private fun forgetComputersHits() {
         messages = emptyList()
         turns = emptyList()
+        screen = emptyList()
         transcripts = emptyList()
     }
 
     private fun keepWhatStillMatches(tokens: List<String>) {
         messages = messages.filter { GlobalSearch.matches(GlobalSearch.plainSnippet(it.message.snippet), tokens) }
         turns = turns.filter { GlobalSearch.matches("${it.title} ${it.snippet}", tokens) }
+        screen = screen.filter { GlobalSearch.matches("${it.title} ${it.snippet}", tokens) }
         transcripts = transcripts.filter { GlobalSearch.matches("${it.title} ${it.snippet}", tokens) }
     }
 
@@ -110,13 +114,18 @@ class SearchStore(
             return
         }
         if (foundMessages != null) messages = foundMessages.hits
-        if (foundTurns != null) turns = foundTurns.hits
+        if (foundTurns != null) {
+            turns = foundTurns.hits.filter { it.kind == PhoneSearchHit.Kind.LIFE_TURN }
+            screen = foundTurns.hits.filter { it.kind == PhoneSearchHit.Kind.SCREEN }
+        }
 
-        val foundTranscripts = safeCall { searchPhone(query, PhoneSearchReply.Tier.DEEP, DEEP_LIMIT) }
+        val foundDeep = safeCall { searchPhone(query, PhoneSearchReply.Tier.DEEP, DEEP_LIMIT) }
         if (activeQuery != query) return
-        if (foundTranscripts != null) {
-            transcripts = foundTranscripts.hits
-            notices = foundTranscripts.notices.orEmpty()
+        if (foundDeep != null) {
+            transcripts = foundDeep.hits.filter { it.kind == PhoneSearchHit.Kind.TRANSCRIPT }
+            val seen = screen.mapTo(mutableSetOf()) { it.id }
+            screen = screen + foundDeep.hits.filter { it.kind == PhoneSearchHit.Kind.SCREEN && it.id !in seen }
+            notices = foundDeep.notices.orEmpty()
         }
         isSearching = false
     }

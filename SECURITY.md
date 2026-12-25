@@ -995,9 +995,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Recording, takes a picture of the front window in memory, reads its words when it changed and settled with macOS' or Windows' own
   text recognition on this computer, and drops the picture: never on disk, sent or logged. Without Screen Recording, or on a PC with no text recognition for its language, Life's status says so (and Windows setup may offer to add his missing OCR language pack on his tap). **Kept:** the new lines verbatim, with the time, the app and the window's title, in the table
   `screen_words` of `archive/screen.sqlite`, for good, until he deletes them; also in his encrypted backup if he set one (owner ruling of 25 Dec 2026: keep lines verbatim on his own device so IDs, file names and config lines remain searchable).
-  A rebuildable derived FTS5 index (`screen-words-search.sqlite`, `secure_delete = on`, never exported) speeds up search over `screen_words`.
+  A rebuildable derived FTS5 + local-embedding index (`screen-words-search.sqlite`, `secure_delete = on`, never exported) speeds up keyword and local loopback semantic search (up to 90 days of recent windows embedded via `EMBEDDER_URL` on loopback; nothing leaves the Mac) over `screen_words`.
   **Leaves the computer** only inside the answer to a search or a read of his own apps or his main session, to the AI he
-  chose: no unit, episode, embedding or background model call is made of them (`scripts/gates/screen-words.test.ts`), and a
+  chose: no memory unit, episode, memory embedding or background model call is made of them (`scripts/gates/screen-words.test.ts`), and a
   registered or paired agent's `search` and `fetch` are told of none. An agent on a full turn already runs as him here
   and could open the file, as it could anything of his. **Never looked at:** Life's own window and the mirrored iPhone (Phone Link on Windows),
   the password managers listed in `sources/screen/screen-words.ts`, browser private/incognito windows whose title carries a known localized private-browsing marker, the apps he names (`screen.excludedApps`), any app

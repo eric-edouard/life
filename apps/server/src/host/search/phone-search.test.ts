@@ -159,4 +159,46 @@ describe("searchPhone", () => {
     expect(reply.hits).toEqual([]);
     expect(reply.notices).toEqual(["Voice transcripts are hidden in Privacy."]);
   });
+
+  test("fast and deep tiers surface screen hits with app, title, snippet, and screenRef", async () => {
+    const sampleScreen = {
+      appName: "Arc",
+      at: "2026-11-10T14:22:00.000Z",
+      ref: "screen-words:42",
+      snippet: "Stripe webhook retry policy",
+      title: "Stripe Docs",
+    };
+    const fast = await searchPhone(
+      { query: "stripe", tier: "fast" },
+      {
+        deletions: emptyDeletions(),
+        readThreadRows: () => [],
+        screenSearch: () => Promise.resolve([sampleScreen]),
+      }
+    );
+    expect(fast.hits).toEqual([
+      {
+        appName: "Arc",
+        at: "2026-11-10T14:22:00.000Z",
+        id: "screen-words:42",
+        kind: "screen",
+        screenRef: "screen-words:42",
+        snippet: "Stripe webhook retry policy",
+        title: "Arc · Stripe Docs",
+      },
+    ]);
+
+    const deep = await searchPhone(
+      { query: "payment retries", tier: "deep" },
+      {
+        deletions: emptyDeletions(),
+        screenSearch: (_q, opts) =>
+          Promise.resolve(opts?.semantic === true ? [sampleScreen] : []),
+        voiceSearch: () => Promise.resolve([]),
+      }
+    );
+    expect(deep.hits).toHaveLength(1);
+    expect(deep.hits[0]?.kind).toBe("screen");
+    expect(deep.hits[0]?.screenRef).toBe("screen-words:42");
+  });
 });
