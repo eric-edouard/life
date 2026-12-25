@@ -205,6 +205,7 @@ const ENUMS: Record<string, readonly string[]> = {
     interrupted: true,
     question_closed: true,
     wake_already_asked: true,
+    wake_dismissed: true,
   }),
   MainSessionFailureAction: FAILURE_ACTIONS,
   "Matter.Closed.Ending": MatterEnding.options,

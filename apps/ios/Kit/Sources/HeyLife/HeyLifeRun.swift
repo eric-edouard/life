@@ -52,8 +52,8 @@ public final class HeyLifeRun {
         /// Previews his live words for the ask, or stops when `ask` is nil.
         public var followWords:
             @MainActor @Sendable (_ ask: UUID?, _ since: Date?, _ isContinuation: Bool, _ rehearOnce: Bool) -> Void
-        /// The number of the last of these lines that is still his request, by the paired computer; nil for no answer.
-        public var requestEnd: @Sendable (_ lines: [String]) async -> Int?
+        /// Fast intent / request-end reading for these lines from the paired computer; nil for no answer.
+        public var requestEnd: @Sendable (_ lines: [String]) async -> HeyLifeRequestEndReading?
         /// The kept audio of the ask up to `through`, checked by `verify` (`HeyLifeLiveWords.verifiedWords`).
         public var verifiedWords: VerifiedWords
         /// The paired computer's voice check.
@@ -62,6 +62,8 @@ public final class HeyLifeRun {
         public var heardWords: @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void
         /// His speech ended there. `request`: its words, when he turned to something else, so nothing later joins it.
         public var speechEnded: @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void
+        /// Two consecutive live readings confirmed the speaker cancelled the ask in speech.
+        public var spokenCancelled: @MainActor @Sendable (_ ask: UUID) -> Void
         public var dismissHeld: @MainActor @Sendable (_ ask: UUID) -> Void
         /// The voice check of this ask began or ended.
         public var checking: @MainActor @Sendable (_ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) -> Void
@@ -84,13 +86,14 @@ public final class HeyLifeRun {
                 @escaping @MainActor @Sendable (
                     _ ask: UUID?, _ since: Date?, _ isContinuation: Bool, _ rehearOnce: Bool
                 ) -> Void,
-            requestEnd: @escaping @Sendable (_ lines: [String]) async -> Int?,
+            requestEnd: @escaping @Sendable (_ lines: [String]) async -> HeyLifeRequestEndReading?,
             verifiedWords: @escaping VerifiedWords,
             verdict:
                 @escaping @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Verdict,
             heardLevel: @escaping @MainActor @Sendable (_ level: Double, _ at: Date) -> Void,
             heardWords: @escaping @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void,
             speechEnded: @escaping @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void,
+            spokenCancelled: @escaping @MainActor @Sendable (_ ask: UUID) -> Void = { _ in },
             dismissHeld: @escaping @MainActor @Sendable (_ ask: UUID) -> Void,
             checking: @escaping @MainActor @Sendable (_ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) -> Void,
             send:
@@ -113,6 +116,7 @@ public final class HeyLifeRun {
             self.heardLevel = heardLevel
             self.heardWords = heardWords
             self.speechEnded = speechEnded
+            self.spokenCancelled = spokenCancelled
             self.dismissHeld = dismissHeld
             self.checking = checking
             self.send = send
@@ -126,7 +130,12 @@ public final class HeyLifeRun {
     /// The newest ask moved: live words hear only its active, uncovered speech, and the level listener stays armed
     /// through `joinsUntil`, whether or not something was sent or answered.
     public func follow(_ ask: HeyLifeState?) {
-        if ask == nil || ask?.phase != .transcribing { cancelCheck() }
+        if ask == nil {
+            cancelCheck()
+        } else if ask?.phase != .transcribing {
+            verifyingTask?.cancel()
+            verifyingTask = nil
+        }
         let isListening = ask?.phase == .listening && ask?.sent == nil
         let rehearOnce = !isListening && ask?.needsPreviewRehear == true
         needs.followWords(
@@ -149,10 +158,15 @@ public final class HeyLifeRun {
         seedSpeechEndIfNeeded(for: ask)
     }
 
-    /// Ends a voice check under way: nothing of it is sent.
+    /// Ends any voice check, silence watchdog, or request-end tracking under way: nothing of it is sent.
     public func cancelCheck() {
         verifyingTask?.cancel()
         verifyingTask = nil
+        silenceWatchdog?.cancel()
+        silenceWatchdog = nil
+        requestEnd.forget()
+        requestMoment = nil
+        isAskingRequestEnd = false
     }
 
     /// Where the listening ask's speech ends, from its newest wake on: a new wake joining the ask starts it over.
@@ -392,19 +406,32 @@ public final class HeyLifeRun {
         guard !isAskingRequestEnd, let asked = requestMoment, let question = requestEnd.next() else { return }
         isAskingRequestEnd = true
         Task {
-            let last = await needs.requestEnd(question.lines.map(\.text))
+            let reading = await needs.requestEnd(question.lines.map(\.text))
             guard requestMoment == asked else { return }
             isAskingRequestEnd = false
             guard moment == asked, !needs.isQuiet(question.audio) else { return requestEnd.forget() }
-            // A line before his newest "Hey Life" cannot be where the request it opened ends.
-            if let request = requestEnd.answered(last, to: question), let end = request.last?.end, end > asked.wake.end
-            {
+            switch requestEnd.answered(reading, to: question) {
+            case .close(let request):
+                // A line before his newest "Hey Life" cannot be where the request it opened ends.
+                if let end = request.last?.end, end > asked.wake.end {
+                    speechEnd = nil
+                    turnRecord?.ended(speechEnd: end, decidedAt: needs.now(), by: .over)
+                    cut(
+                        ask: asked.ask, wake: asked.wake, at: end, isContinuation: false,
+                        request: request.map(\.text).joined(separator: " "))
+                } else {
+                    askRequestEnd()
+                }
+            case .cancelled:
                 speechEnd = nil
-                turnRecord?.ended(speechEnd: end, decidedAt: needs.now(), by: .over)
-                cut(
-                    ask: asked.ask, wake: asked.wake, at: end, isContinuation: false,
-                    request: request.map(\.text).joined(separator: " "))
-            } else {
+                silenceWatchdog?.cancel()
+                silenceWatchdog = nil
+                verifyingTask?.cancel()
+                verifyingTask = nil
+                requestEnd.forget()
+                requestMoment = nil
+                needs.spokenCancelled(asked.ask)
+            case nil:
                 askRequestEnd()
             }
         }

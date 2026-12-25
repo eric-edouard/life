@@ -16,6 +16,7 @@ import type { AgentPower } from "../../core/agent-role";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import type { ListenedSource } from "../../events/events";
 import type { TurnRules } from "../../host/http/tools/shared-write";
+import * as heyLifeRequestEndModule from "../../host/status/hey-life-request-end";
 import { OWNER } from "../../memory/identity/read-truth";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import {
@@ -128,6 +129,11 @@ export function setup() {
   setSystemTime(new Date(T0));
   // The real clock back after each test: a faked one left set broke the next file's tests in one `bun test` (#2093).
   onTestFinished(() => setSystemTime());
+  const wakeIntent = spyOn(
+    heyLifeRequestEndModule,
+    "readHeyLifeRequestEnd"
+  ).mockResolvedValue({ intent: "request", last: 1 });
+  onTestFinished(() => wakeIntent.mockRestore());
   const dir = mkdtempSync(join(tmpdir(), "life-agent-service-"));
   const fake = fakeRuntime();
   const messages: SourceEvent[] = [];

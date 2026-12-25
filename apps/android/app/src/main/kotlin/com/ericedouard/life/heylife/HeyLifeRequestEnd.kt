@@ -1,8 +1,15 @@
 package com.ericedouard.life.heylife
 
+/** Fast intent and request-end reading from the paired computer (`read_hey_life_request_end`). */
+sealed interface HeyLifeRequestEndReading {
+    data class Request(val last: Int) : HeyLifeRequestEndReading
+    data object Cancelled : HeyLifeRequestEndReading
+    data object NoRequest : HeyLifeRequestEndReading
+}
+
 /**
- * Pure port of `HeyLifeRequestEnd.swift`: tracks preview borders as instants and closes a spoken request once two
- * consecutive readings name the same stretch with words after it.
+ * Pure port of `HeyLifeRequestEnd.swift`: tracks preview borders as instants and closes or cancels a spoken request
+ * once two consecutive readings agree.
  */
 class HeyLifeRequestEnd {
     data class TimedWord(val text: String, val startMs: Long, val endMs: Long)
@@ -19,11 +26,21 @@ class HeyLifeRequestEnd {
 
     data class Question(val lines: List<Line>, val audioStartMs: Long, val audioEndMs: Long)
 
+    sealed interface Outcome {
+        data class Close(val lines: List<Line>) : Outcome
+        data object Cancelled : Outcome
+    }
+
+    private sealed interface Agreed {
+        data class Stretch(val stretch: Int) : Agreed
+        data object Cancelled : Agreed
+    }
+
     private var askId: String? = null
     private val borders = mutableListOf<Long>()
     private var lastWords = ""
     private var waiting: Question? = null
-    private var named: Int? = null
+    private var named: Agreed? = null
 
     /** Records one preview; queues its lines when it brought new words spanning at least two stretches. */
     fun heard(preview: Preview) {
@@ -60,15 +77,27 @@ class HeyLifeRequestEnd {
     }
 
     /**
-     * Weighs the server's 1-based `last` line for `question`. Returns lines `0..<last` only when this answer and the
-     * one immediately before it name the same stretch with words after it.
+     * Weighs the server's reading for `question`:
+     * - Two consecutive `Request(last)` naming the same stretch with words after it close the request there.
+     * - Two consecutive `Cancelled` readings cancel the request as spoken-cancelled.
+     * - `NoRequest` never cuts mid-speech; only speech-end screening decides.
      */
-    fun answered(last: Int?, to: Question): List<Line>? {
+    fun answered(reading: HeyLifeRequestEndReading?, to: Question): Outcome? {
         val before = named
         named = null
-        if (last == null || last < 1 || last >= to.lines.size) return null
-        named = to.lines[last - 1].stretch
-        return if (named == before) to.lines.subList(0, last).toList() else null
+        return when (reading) {
+            is HeyLifeRequestEndReading.Request -> {
+                if (reading.last < 1 || reading.last >= to.lines.size) return null
+                val next = Agreed.Stretch(to.lines[reading.last - 1].stretch)
+                named = next
+                if (next == before) Outcome.Close(to.lines.subList(0, reading.last).toList()) else null
+            }
+            HeyLifeRequestEndReading.Cancelled -> {
+                named = Agreed.Cancelled
+                if (before == Agreed.Cancelled) Outcome.Cancelled else null
+            }
+            HeyLifeRequestEndReading.NoRequest, null -> null
+        }
     }
 
     private fun linesOf(preview: Preview): List<Line> {

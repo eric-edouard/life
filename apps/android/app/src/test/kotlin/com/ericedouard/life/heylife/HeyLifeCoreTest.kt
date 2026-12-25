@@ -273,12 +273,13 @@ class HeyLifeCoreTest {
             HeyLifeCueRouter().follow(base.copy(sent = "hi", sendHeld = "Failed to send."), main),
         )
 
-        // All 8 #5494 refusal lines (plus stop lines) stay silent; real failures play FAILURE.
-        assertEquals(10, HeyLifeCueRouter.nonFailureEntryLines.size)
+        // All 8 #5494 refusal lines, 2 stop lines, and 2 calm wake-dismissal lines stay silent; real failures play FAILURE.
+        assertEquals(12, HeyLifeCueRouter.nonFailureEntryLines.size)
         for (line in HeyLifeCueRouter.nonFailureEntryLines) {
             val ended = base.copy(phase = HeyLifeState.Phase.EntryEnded(9, line, canContinue = false))
             assertNull("Must stay silent: $line", HeyLifeCueRouter.kindFor(ended))
         }
+        assertNull(HeyLifeCueRouter.kindFor(base.copy(phase = HeyLifeState.Phase.Ended(HeyLifeEnd.SpokenCancelled))))
         val smartQuoteVariant = base.copy(
             phase = HeyLifeState.Phase.EntryEnded(9, "That wasn't your voice, so Life did nothing.", canContinue = false),
         )

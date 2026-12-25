@@ -27,7 +27,12 @@ private let sampleCandidatesJSON = #"""
 
 @Test func thePhoneAsksWhereARequestEndsWithItsLinesAloneAndReadsNoAnswerAsNone() async throws {
     let host = newHost()
-    let answers = Mutex([try wireText("life/read_hey_life_request_end.json"), #"{"last":null}"#])
+    let answers = Mutex([
+        try wireText("life/read_hey_life_request_end.json"),
+        #"{"intent":"cancelled","last":null}"#,
+        #"{"intent":"no_request","last":null}"#,
+        #"{"last":null}"#,
+    ])
     let sent = Mutex<[Data]>([])
     let session = Stub.session(host: host) { request in
         sent.withLock { $0.append(request.body) }
@@ -38,8 +43,10 @@ private let sampleCandidatesJSON = #"""
         oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
     let api = MCPLifeAPI(client: MCPClient(session: lifeSession, urlSession: session))
     let lines = ["Hey Life, call the bank", "are you coming"]
-    #expect(try await api.readHeyLifeRequestEnd(lines: lines) == 2)
-    #expect(try await api.readHeyLifeRequestEnd(lines: lines) == nil)
+    #expect(try await api.readHeyLifeRequestEnd(lines: lines) == HeyLifeRequestEndReply(intent: .request, last: 2))
+    #expect(try await api.readHeyLifeRequestEnd(lines: lines) == HeyLifeRequestEndReply(intent: .cancelled, last: nil))
+    #expect(try await api.readHeyLifeRequestEnd(lines: lines) == HeyLifeRequestEndReply(intent: .noRequest, last: nil))
+    #expect(try await api.readHeyLifeRequestEnd(lines: lines) == HeyLifeRequestEndReply(intent: nil, last: nil))
     let body = try #require(sent.withLock { $0.first })
     let envelope = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
     let params = try #require(envelope["params"] as? [String: Any])

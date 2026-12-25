@@ -648,10 +648,7 @@
       "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
-    },
-    "typescript/strict-void-return": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/agent-service/main-session/main-turn-end.test.ts": {

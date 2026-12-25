@@ -15,6 +15,7 @@ import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.heylife.HeyLifeCueRouter
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import java.time.Instant
 import java.time.ZoneId
@@ -412,7 +413,7 @@ class ThreadModel(
                     take(ask, record.id)
                     // One this launch never tried is history, not news.
                     if (ask.key !in tried) continue
-                    if (record.error != null) asksFailed++
+                    if (record.error != null && !(record.words.isNullOrBlank() && HeyLifeCueRouter.isCalmWakeDismissal(record.error))) asksFailed++
                     else if (record.replyEntry == null) {
                         if (!hadBegun) answersBegun++
                         answersLanded++
@@ -973,7 +974,7 @@ class ThreadModel(
                 if (parsed.second && askKey != null) applySettingOnce(api, askKey)
                 scope.launch { refresh() }
             }
-            is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped) {
+            is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped, isQuiet = result.code == AskCode.WAKE_DISMISSED) {
                 val isSpent = AskKey.isQuestion(it.key) && result.entry == null && result.code == null
                 it.copy(
                     why = result.what, code = result.code, entry = result.entry, action = result.action, isSpent = isSpent,
@@ -999,9 +1000,9 @@ class ThreadModel(
         }
     }
 
-    private fun end(row: String, wasStopped: Boolean, why: (ThreadEntry) -> ThreadEntry) {
+    private fun end(row: String, wasStopped: Boolean, isQuiet: Boolean = false, why: (ThreadEntry) -> ThreadEntry) {
         update(row) { why(it).copy(phase = if (wasStopped) Phase.Stopped else Phase.Failed) }
-        if (!wasStopped) asksFailed++
+        if (!wasStopped && !isQuiet) asksFailed++
         // Life's record says more of it: what it handed over, whether it can go on.
         scope.launch { refresh() }
     }

@@ -373,9 +373,9 @@ export const CATALOG: Record<string, Entry> = {
   },
   "hey-life-request-end": {
     input:
-      "Input: the live words since the wake as numbered `lines` (`line`, `text`), nothing else.",
+      "Input: the words heard since the wake as numbered `lines` (`line`, `text`), nothing else.",
     subgroup: "Arrivals",
-    when: 'While a "Hey Life" ask listens, on his phone\'s question (`read_hey_life_request_end`, `host/status/hey-life-request-end.ts`), on the instant tier, at most 3 seconds, once.',
+    when: 'While a "Hey Life" ask listens (on his phone\'s `read_hey_life_request_end`) and before an initial wake-word ask runs on the live or batch path (`host/status/hey-life-request-end.ts`), on the instant tier, at most 3 seconds, once.',
   },
   "message-file-description": {
     input:
