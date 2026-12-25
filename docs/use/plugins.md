@@ -36,6 +36,7 @@ Every plugin has a `plugin.json` manifest at its root declaring `id`, `name`, ei
 | `source` | A data source (`source.sync`, `source.read`, `source.newest`) synced by `watch.plugin-sources` | Strict `SourceEvent` validation + source-name anti-spoofing; cannot overwrite built-in sources |
 | `tools` | Read-only MCP tools mounted on `connector` and `reads` as `<plugin_id>_<tool_name>` | Strict load-time Zod input schemas, built-in shadowing blocked, `<life-data>` framing on answers and errors |
 | `actions` | Card-gated write proposals (`actions.propose`) mounted as read-only MCP tools, with optional `actions.execute` | `propose` executes nothing directly; when it returns a `payload` (<= 16 KiB), Life mints a single-use `pp_` proposal token bound via `submit_request_for_owner` and runs `actions.execute` strictly once on owner `allow` tap |
+| `events` | Domain event subscriptions (`events` array in `plugin.json`: `day.closed`, `draft.created`, `exchange.settled`, `message.received`) delivered via `events.notify` | Delivered only for declared event types; per-plugin failures are isolated and logged without throwing to host callers |
 
 If `capabilities` is declared in `plugin.json`, Life refuses any plugin that attempts to register an undeclared capability.
 
@@ -59,6 +60,8 @@ Subprocess plugins read newline-delimited JSON-RPC 2.0 requests from `stdin` and
 4. `tools.call` — receives `{ name, args }`, returns a JSON string, object, array, or `null`.
 5. `actions.propose` — receives `{ name, args }`, returns `{ title, summary, details?, confirmLabel?, payload? }`. When `payload` is present, Life mints an opaque single-use `proposalId` (`pp_…`) to pass as `pluginActionProposalId` on `submit_request_for_owner`.
 6. `actions.execute` — receives `{ name, payload }` strictly once after the owner taps `allow` on the bound approval card (never on `deny`, silence, or `sendNow`), and returns a JSON string, object, array, or `null`.
+7. `events.notify` — host-to-plugin notification for subscribed domain events (`{ type, at, entityId, summary?, meta? }`).
+8. `host.memoryRead` — plugin-to-host reverse-RPC request (`{ scope, query? }`, max 4 concurrent per plugin, 64 KiB serialized response cap). Life enforces that `scope` (`day`, `matters`, `observations`, `people`, or `places`) is listed in `permissions.memoryRead` (`-32003` if undeclared, `-32002` if host reader unavailable, `-32004` if >64 KiB).
 
 ## Isolation and resilience
 

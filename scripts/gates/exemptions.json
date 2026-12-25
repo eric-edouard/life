@@ -5,5 +5,21 @@
     "issue": 2881,
     "path": "apps/server/src/memory/matters/",
     "reason": "#2881 owns the matters inventory until its close (B-MATTERS removes the skip)"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "host-messaging->plugins",
+    "path": ".fallowrc.json",
+    "reason": "Plugin domain events: chat-sync emits message.received via plugins/loader; keep until main baseline records the edge"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "host-night->plugins",
+    "path": ".fallowrc.json",
+    "reason": "Plugin domain events: nightly emits day.closed via plugins/loader; keep until main baseline records the edge"
   }
 ]

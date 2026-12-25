@@ -24,6 +24,7 @@ import { FILES } from "../../memory/store/memory-paths";
 import { filesReadSince } from "../../memory/units/gather";
 import { readFiles } from "../../memory/units/read-files";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
+import { notifyPluginEvent } from "../../plugins/loader";
 import type { SourceEvent } from "../../records/source";
 import {
   CHATS_CHANGED,
@@ -550,6 +551,14 @@ export function changedPass(
     recordChatChanges(db, deps, facts, () =>
       setCursor(db, s.name, JSON.stringify(to))
     );
+    for (const fact of facts) {
+      void notifyPluginEvent({
+        at: fact.newest?.at ?? clock().toISOString(),
+        entityId: fact.newest?.id ?? fact.chat,
+        meta: { chat: fact.chat, source: fact.source },
+        type: "message.received",
+      });
+    }
     moved.push(...facts.map((f) => f.chat));
   }
   return moved;

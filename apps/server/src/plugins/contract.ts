@@ -13,12 +13,47 @@ import type {
 
 export const PluginCapability = z.enum([
   "actions",
+  "annotations",
+  "events",
   "payments",
   "source",
   "todoList",
   "tools",
 ]);
 export type PluginCapability = z.infer<typeof PluginCapability>;
+
+export const PluginDomainEventType = z.enum([
+  "day.closed",
+  "draft.created",
+  "exchange.settled",
+  "message.received",
+]);
+export type PluginDomainEventType = z.infer<typeof PluginDomainEventType>;
+
+export interface PluginDomainEvent {
+  at: string;
+  entityId: string;
+  meta?: Record<string, boolean | number | string>;
+  summary?: string;
+  type: PluginDomainEventType;
+}
+
+export const PluginMemoryScope = z.enum([
+  "day",
+  "matters",
+  "observations",
+  "people",
+  "places",
+]);
+export type PluginMemoryScope = z.infer<typeof PluginMemoryScope>;
+
+/** Read-only memory reader injected by the host so `plugins/` never imports `memory/reads/` directly. */
+export interface PluginHostReader {
+  read: (
+    scope: PluginMemoryScope,
+    query: Record<string, unknown>
+  ) => Promise<unknown>;
+}
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -57,10 +92,7 @@ export type PluginSettingField = z.infer<typeof PluginSettingFieldSchema>;
 const PluginPermissions = z
   .object({
     dataDir: z.boolean().optional(),
-    memoryRead: z
-      .array(z.enum(["day", "matters", "observations", "people", "places"]))
-      .max(10)
-      .optional(),
+    memoryRead: z.array(PluginMemoryScope).max(10).optional(),
     network: z.array(z.string().min(1).max(120)).max(20).optional(),
     secrets: z
       .array(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/))
@@ -69,12 +101,15 @@ const PluginPermissions = z
   })
   .strict();
 
+export type PluginPermissions = z.infer<typeof PluginPermissions>;
+
 /** On-disk manifest (`<pluginDir>/plugin.json`) required for every owner-installed plugin. */
 export const PluginManifest = z
   .object({
-    capabilities: z.array(PluginCapability).max(5).optional(),
+    capabilities: z.array(PluginCapability).max(10).optional(),
     command: z.array(z.string().min(1)).min(1).optional(),
     entry: z.string().min(1).optional(),
+    events: z.array(PluginDomainEventType).max(4).optional(),
     id: PluginId,
     name: z.string().min(1).max(80),
     permissions: PluginPermissions.optional(),
@@ -244,6 +279,7 @@ export interface LifePlugin {
   actions?: readonly PluginAction[];
   id: PluginId;
   name: string;
+  onEvent?: (event: PluginDomainEvent) => Promise<void>;
   payments?: PaymentsBackend;
   source?: PluginSource;
   tools?: readonly PluginTool[];

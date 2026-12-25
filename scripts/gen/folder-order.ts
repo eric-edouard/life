@@ -180,6 +180,8 @@ export const hostZones = (): Zone[] => [
       ...(folder === "search" ||
       folder === "commands" ||
       folder === "http" ||
+      folder === "messaging" ||
+      folder === "night" ||
       folder === "owner-requests" ||
       folder === "settings" ||
       folder === "setup"

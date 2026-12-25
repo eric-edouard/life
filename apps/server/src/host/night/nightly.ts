@@ -55,6 +55,7 @@ import { enabledSources, keptStores } from "../../memory/units/sources";
 import type { Quota } from "../../models/contract/model-call";
 import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
 import { installCodex } from "../../models/runtime-auth";
+import { notifyPluginEvent } from "../../plugins/loader";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
@@ -481,6 +482,13 @@ export async function runNight(
     const archive = await archiveLine(since);
     steps.at = "commit";
     await commitMemory(["memory", "truth"], `Memory: ${day}`);
+    for (const closedDay of stepCtx.closedDays) {
+      void notifyPluginEvent({
+        at: now.toISOString(),
+        entityId: closedDay,
+        type: "day.closed",
+      });
+    }
     steps.at = "spending";
     await writeSpendingDays();
     await dropOld(now);

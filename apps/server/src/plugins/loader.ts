@@ -23,6 +23,8 @@ import type {
   PluginAction,
   PluginActionProposal,
   PluginCapability,
+  PluginDomainEvent,
+  PluginDomainEventType,
   PluginSource,
   PluginSourceKind,
   PluginTool,
@@ -63,10 +65,17 @@ export interface RegisteredPluginAction {
   propose: (args: Record<string, unknown>) => Promise<PluginActionProposal>;
 }
 
+interface RegisteredPluginEventListener {
+  events: ReadonlySet<PluginDomainEventType>;
+  onEvent: (event: PluginDomainEvent) => Promise<void>;
+  pluginId: PluginId;
+}
+
 const EMPTY_TOOL_INPUT = z.object({}).strict();
 const activeSubprocesses = new Set<{ close: () => void }>();
 const pluginTools = new Map<string, RegisteredPluginTool>();
 const pluginActions = new Map<string, RegisteredPluginAction>();
+const pluginEventListeners = new Map<PluginId, RegisteredPluginEventListener>();
 let exitHookRegistered = false;
 
 /** Registered read-only MCP tools contributed by loaded plugins. */
@@ -105,7 +114,36 @@ export async function executeRegisteredPluginAction(
 
 setPluginActionExecutor(executeRegisteredPluginAction);
 
-/** Cleanly terminates all spawned out-of-process plugin child processes and clears registered plugin tools and actions. */
+/** Fans out a domain event in parallel to subscribed loaded plugins; isolates failures and never throws. */
+export async function notifyPluginEvent(
+  event: PluginDomainEvent
+): Promise<void> {
+  const targets = [...pluginEventListeners.values()].filter((listener) =>
+    listener.events.has(event.type)
+  );
+  if (targets.length === 0) {
+    return;
+  }
+  const results = await Promise.allSettled(
+    targets.map((listener) =>
+      Promise.resolve().then(() => listener.onEvent(event))
+    )
+  );
+  for (let i = 0; i < results.length; i += 1) {
+    const outcome = results[i];
+    const target = targets[i];
+    if (outcome?.status === "rejected" && target !== undefined) {
+      log("plugins.event-error", {
+        entityId: event.entityId,
+        pluginId: target.pluginId,
+        reason: reasonOf(outcome.reason),
+        type: event.type,
+      });
+    }
+  }
+}
+
+/** Cleanly terminates all spawned out-of-process plugin child processes and clears registered plugin tools, actions, and event listeners. */
 export function closePlugins(): void {
   for (const handle of activeSubprocesses) {
     handle.close();
@@ -113,6 +151,7 @@ export function closePlugins(): void {
   activeSubprocesses.clear();
   pluginTools.clear();
   pluginActions.clear();
+  pluginEventListeners.clear();
   clearPluginActionProposals();
 }
 
@@ -365,6 +404,10 @@ function preparePluginActions(
   return prepared;
 }
 
+const isEventHandler = (
+  value: unknown
+): value is NonNullable<LifePlugin["onEvent"]> => typeof value === "function";
+
 function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
   if (!isObject(raw)) {
     throw new Error("plugin module must export an object");
@@ -382,6 +425,10 @@ function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
       "plugin payments must provide between, readSync and integration"
     );
   }
+  if (raw.onEvent !== undefined && !isEventHandler(raw.onEvent)) {
+    throw new TypeError("plugin onEvent must be a function");
+  }
+  const onEvent = isEventHandler(raw.onEvent) ? raw.onEvent : undefined;
   const actions =
     raw.actions === undefined ? undefined : parsePluginActions(raw.actions);
   const source =
@@ -392,6 +439,7 @@ function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
     ...(actions === undefined ? {} : { actions }),
     id: expectedId,
     name: raw.name,
+    ...(onEvent === undefined ? {} : { onEvent }),
     ...(raw.payments === undefined ? {} : { payments: raw.payments }),
     ...(source === undefined ? {} : { source }),
     ...(tools === undefined ? {} : { tools }),
@@ -416,6 +464,9 @@ function assertDeclaredCapabilities(
   const allowed = new Set<PluginCapability>(manifest.capabilities);
   const attempted: PluginCapability[] = [];
   if (plugin.actions !== undefined) attempted.push("actions");
+  if (plugin.onEvent !== undefined || manifest.events !== undefined) {
+    attempted.push("events");
+  }
   if (plugin.payments !== undefined) attempted.push("payments");
   if (plugin.source !== undefined) attempted.push("source");
   if (plugin.tools !== undefined) attempted.push("tools");
@@ -428,6 +479,7 @@ function assertDeclaredCapabilities(
 }
 
 function registerLoadedPlugin(
+  manifest: PluginManifest,
   plugin: LifePlugin,
   preparedTools: readonly RegisteredPluginTool[],
   preparedActions: readonly RegisteredPluginAction[],
@@ -444,6 +496,17 @@ function registerLoadedPlugin(
   }
   for (const action of preparedActions) {
     pluginActions.set(action.name, action);
+  }
+  if (
+    plugin.onEvent !== undefined &&
+    manifest.events !== undefined &&
+    manifest.events.length > 0
+  ) {
+    pluginEventListeners.set(plugin.id, {
+      events: new Set(manifest.events),
+      onEvent: plugin.onEvent,
+      pluginId: plugin.id,
+    });
   }
   if (handle !== undefined) {
     activeSubprocesses.add(handle);
@@ -506,7 +569,13 @@ async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
         ? []
         : preparePluginActions(plugin.id, plugin.actions, seenNames);
     configureFn?.({ dataDir, settings: resolvedSettings });
-    registerLoadedPlugin(plugin, preparedTools, preparedActions, handle);
+    registerLoadedPlugin(
+      manifest,
+      plugin,
+      preparedTools,
+      preparedActions,
+      handle
+    );
     return plugin.id;
   } catch (error) {
     handle?.close();
