@@ -514,16 +514,26 @@ internal struct SetupRenderedUITests {
     internal func renderedMenuBarGatesPendantAndVoiceRows() async throws {
         _ = RenderedSetupHarness.launchAppOnce
 
-        // Without paired pendant or recordings: Pendant, working Voice, Voice export menu, and Teach Voice stay hidden.
+        // Paired phone with unpaired pendant (state: connecting, done: false): Pendant, working Voice, Voice export menu, and Teach Voice stay hidden.
         let hiddenInfo: Info = try RenderedSetupHarness.makeInfo(
-            started: true, paired: false,
+            started: true, paired: true,
             merging: ["showTeachVoice": false, "showExportRecordings": false])
+        let pendantUnpaired: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "pendant", name: "Pendant", state: "connecting",
+            overrides: [
+                "group": "voice",
+                "requirements": [["kind": "device", "what": "pendant", "done": false]],
+            ])
         let pendantWorking: Integration = try RenderedSetupHarness.makeIntegration(
-            id: "pendant", name: "Pendant", state: "working", overrides: ["group": "voice"])
+            id: "pendant", name: "Pendant", state: "working",
+            overrides: [
+                "group": "voice",
+                "requirements": [["kind": "device", "what": "pendant", "done": true]],
+            ])
         let voiceWorking: Integration = try RenderedSetupHarness.makeIntegration(
             id: "voice", name: "Voice", state: "working", overrides: ["group": "voice"])
         let hiddenSupervisor: Supervisor = RenderedSetupHarness.makeSupervisor(
-            info: hiddenInfo, integrations: [pendantWorking, voiceWorking])
+            info: hiddenInfo, integrations: [pendantUnpaired, voiceWorking])
         defer { hiddenSupervisor.stop() }
         await hiddenSupervisor.refresh()
 

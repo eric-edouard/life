@@ -159,7 +159,7 @@ public final class Supervisor {
 
     public var isBroken: Bool {
         isFrozen || !failures.isEmpty || !handoffs.isEmpty || loginItemNeedsApproval || unlockDaemonNeedsApproval
-            || integrations.contains { $0.state == .broken && ($0.id != "pendant" || info?.phonePaired == true) }
+            || integrations.contains { $0.state == .broken && ($0.id != "pendant" || $0.isPendantPaired) }
     }
 
     public init(

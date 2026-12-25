@@ -117,7 +117,9 @@ extension Setup {
             return
         }
         // Only jump to the voice step once a pendant is paired: a paired phone alone may have no pendant.
-        let hasPendant = supervisor.integrations.contains { $0.id == "pendant" && $0.isSwitchedOn }
+        let hasPendant = supervisor.integrations.contains {
+            $0.id == "pendant" && $0.isSwitchedOn && $0.isPendantPaired
+        }
         if hasPendant, await offersVoice() { jump(to: .voice) } else { advance() }
     }
 

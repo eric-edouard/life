@@ -425,6 +425,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// Replaces the Pendant: drops saved state and scans for any model again.
     public func forget(scanning kind: DeviceKind? = nil) async {
         scanKind = kind
+        recording = RecordingControl()
         await apply(connection.handle(.forget))
         var fresh = CaptureStatus()
         fresh.connection = connection.state

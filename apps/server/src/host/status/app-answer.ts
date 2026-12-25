@@ -141,7 +141,6 @@ export function appAnswer() {
   const agentService = isOn("agentService");
   const moveParked = isMoveParked();
   const phonePaired = hasPairedPhone();
-  const isPendantPossible = phonePaired && current.phone?.noPendant !== true;
   const listensToCalls = current.voice?.listensToCalls === true;
   return {
     aiOverview: readAIAccountsOverview({
@@ -169,7 +168,7 @@ export function appAnswer() {
     settingsFingerprint: digest("sha256", JSON.stringify(current), 64),
     setup: setupCatalogOf(),
     showExportRecordings: hasExportableRecordings(),
-    showTeachVoice: isPendantPossible || listensToCalls,
+    showTeachVoice: listensToCalls,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: moveParked

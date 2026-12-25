@@ -5,6 +5,11 @@ extension Integration {
     /// Whether he turned it on: anything but off has a row in the menu.
     public var isSwitchedOn: Bool { state != .off }
 
+    /// Whether a pendant is actually paired (matches Windows `tray.ts`: an unpaired phone reports `done: false`).
+    public var isPendantPaired: Bool {
+        requirements.first { $0.kind == "device" && $0.what == "pendant" }?.done ?? true
+    }
+
     /// The permission macOS grants by hand in System Settings, when this integration needs it.
     public var fullDiskAccessRequirement: Requirement? {
         requirements.first { $0.kind == "permission" && $0.check == "full_disk_access" }

@@ -404,12 +404,16 @@ func statusSettingsRoundTrip() throws {
 func appAnswerVoiceVisibilityFlagsDecode() throws {
     let raw = try fixture("life_app")
     let baseline = try JSONDecoder().decode(Info.self, from: raw)
-    #expect(baseline.showTeachVoice == nil && baseline.showExportRecordings == nil)
+    #expect(baseline.showTeachVoice == false && baseline.showExportRecordings == false)
 
     var obj = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+    obj.removeValue(forKey: "showTeachVoice")
+    obj.removeValue(forKey: "showExportRecordings")
+    let omitted = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
+    #expect(omitted.showTeachVoice == nil && omitted.showExportRecordings == nil)
+
     obj["showTeachVoice"] = true
     obj["showExportRecordings"] = false
-    let encoded = try JSONSerialization.data(withJSONObject: obj)
-    let updated = try JSONDecoder().decode(Info.self, from: encoded)
+    let updated = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
     #expect(updated.showTeachVoice == true && updated.showExportRecordings == false)
 }

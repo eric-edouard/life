@@ -67,7 +67,7 @@ Make Life work cleanly end-to-end without a pendant across **server, voice-serve
    - Dual-recorded call invariant (per owner ruling: *"No, for everyone — a call is a memory, not a command"*): `heard_turns` already hides the pendant turn once a `computer:*` recording covers the same span, so skipping `isComputer` suppresses wakes on computer calls; update `apps/server/src/host/watcher/call-heard-twice.test.ts` to assert that computer-call turns do NOT trigger `"Hey Life"` wakes.
 5. **Pendant-neutral prompts & copy (following `.claude/rules/models-and-prompts.md`):**
    - Do NOT edit recorded prompt files in place, and leave `main-session.v41.md`, `memory-episodes.v13.md`, `memory-extract.v12.md`, and `memory-closeness.v1.md` untouched (ponytail ultra: the latter 3 never mention `"pendant"` and `main-session.v41.md` already scopes it to wake captures).
-   - Bump only `prompts/memory-conversation-summary.v2.md` → `v3` and `prompts/memory-voice-naming.v5.md` → `v6` through the full versioned prompt flow (`prompts/versions.json`, callers, `bun scripts/gen/prompts-doc.ts` → `docs/prompts.md`, and stage fixtures / `model-stage-reruns.test.ts`).
+   - Bump only `prompts/memory-conversation-summary.v2.md` → `v3` and `prompts/memory-voice-naming.v5.md` → `v6` through the full versioned prompt flow (`prompts/versions.json`, callers, `bun scripts/gen/prompts-doc.ts` → `docs/prompts.md`, and stage fixtures / `model-stage-reruns.test.ts`). *(Tracked follow-up PR: requires live paid eval receipts via `prompt-versions.ts --run-cases`.)*
    - Update `apps/server/src/wire/settings/teach-voice-words.ts` to use pendant-neutral copy when teaching voice for calls / without a pendant.
 
 **Verification (M1):**

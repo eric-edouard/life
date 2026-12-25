@@ -260,10 +260,15 @@ struct MenuBar: View {
 
     private func showsInMenu(_ i: Integration) -> Bool {
         switch i.id {
-        case "pendant": i.isSwitchedOn && supervisor.info?.phonePaired == true
+        case "pendant": i.isSwitchedOn && i.isPendantPaired
         case "voice": i.state == .broken
         default: i.isSwitchedOn
         }
+    }
+
+    private var showsTeachVoice: Bool {
+        supervisor.info?.showTeachVoice == true
+            || supervisor.integrations.contains { $0.id == "pendant" && $0.isSwitchedOn && $0.isPendantPaired }
     }
 
     private func needsHim(_ i: Integration) -> Bool {
@@ -316,7 +321,7 @@ struct MenuBar: View {
                 )
             }
             setupButton("Pair an app…", step: .pair)
-            if supervisor.info?.started == true, supervisor.info?.showTeachVoice == true {
+            if supervisor.info?.started == true, showsTeachVoice {
                 setupButton("Teach Life your voice…", step: .voice)
             }
             if let updates {
