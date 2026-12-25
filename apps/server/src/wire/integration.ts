@@ -75,3 +75,14 @@ export const IntegrationTermsSchema = z.object({
     ask: z.string().min(1),
   }),
 });
+
+const HexColour = z.string().regex(/^#[0-9a-f]{6}$/i);
+const ColourPair = z.union([
+  HexColour,
+  z.object({ dark: HexColour, light: HexColour }),
+]);
+
+export const IntegrationAppearanceSchema = z.object({
+  accent: ColourPair.optional(),
+  symbol: z.string().min(1).max(64).optional(),
+});

@@ -11,7 +11,7 @@ import { SECRETS, writeSignInKey } from "../../core/secret";
 import { readSettings, setSettings } from "../../core/settings";
 import { readsOf } from "../../memory/runs/run";
 import { registeredSourcesOf } from "../../memory/units/source-registry";
-import { appHere, SOURCES } from "../../memory/units/sources";
+import { appHere, registerSource, SOURCES } from "../../memory/units/sources";
 import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
 import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
 import { hasCopiedGmail } from "../../sources/mail/gmail-copy";
@@ -1222,4 +1222,41 @@ test("descriptor appearance passes through sourceIntegrationsOf and integrationO
   expect(paired?.appearance).toEqual({ accent: pair, symbol: "sparkles" });
   expect(plain?.appearance).toBeUndefined();
   expect(plain && "appearance" in plain).toBe(false);
+});
+
+test("runtime-registered plugin source is served over sourceIntegrationsOf with appearance and terms", () => {
+  const accent = ["#", "2a", "7b", "f0"].join("");
+  registerSource({
+    appearance: { accent, symbol: "note.text" },
+    integration: {
+      privacy: "Reads local Acme Notes only. Nothing leaves this computer.",
+      requirements: [],
+      value: {
+        answer: "Your launch checklist.",
+        ask: "What did I jot down in Acme Notes?",
+      },
+    },
+    kind: "own_writing",
+    label: "Acme Notes",
+    name: "acme-notes",
+    onMap: false,
+    read: () => [],
+    silentAfter: Number.POSITIVE_INFINITY,
+  });
+
+  const wire = sourceIntegrationsOf(
+    reads({ on: new Set(["acme-notes"]) })
+  ).find((i) => i.id === "source:acme-notes");
+  expect(wire).toBeDefined();
+  expect(wire?.name).toBe("Acme Notes");
+  expect(wire?.icon).toBe("acme-notes");
+  expect(wire?.source).toBe("acme-notes");
+  expect(wire?.privacy).toBe(
+    "Reads local Acme Notes only. Nothing leaves this computer."
+  );
+  expect(wire?.value).toEqual({
+    answer: "Your launch checklist.",
+    ask: "What did I jot down in Acme Notes?",
+  });
+  expect(wire?.appearance).toEqual({ accent, symbol: "note.text" });
 });
