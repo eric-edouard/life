@@ -2,6 +2,15 @@
   "AgentWork": ["Connector", "Items", "Root"],
   "Blocks": ["Items", "Thread"],
   "ComputerScreen": ["Connector", "Root", "Settings", "Toasts"],
+  "ConnectedLives": [
+    "Connector",
+    "Dictation",
+    "Items",
+    "Onboarding",
+    "People",
+    "Root",
+    "Settings"
+  ],
   "Connection": ["Connector", "Settings", "Sync"],
   "Connector": [
     "Connection",
@@ -76,7 +85,15 @@
   ],
   "People": ["Root"],
   "Playback": ["Sync"],
-  "Profile": ["Blocks", "Connector", "Items", "Root", "Settings", "Thread"],
+  "Profile": [
+    "Blocks",
+    "ConnectedLives",
+    "Connector",
+    "Items",
+    "Root",
+    "Settings",
+    "Thread"
+  ],
   "Search": ["Connector", "Field", "Messaging", "Profile", "Root", "Settings"],
   "Root": [
     "AgentWork",
@@ -101,6 +118,7 @@
     "Toasts"
   ],
   "Settings": [
+    "ConnectedLives",
     "Connection",
     "Connector",
     "Dictation",
@@ -122,6 +140,7 @@
   "Sync": ["Connection", "Health", "Pendant", "Root"],
   "Thread": [
     "Blocks",
+    "ConnectedLives",
     "Connector",
     "Field",
     "Items",

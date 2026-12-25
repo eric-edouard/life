@@ -67,6 +67,10 @@ public protocol LifeAPI: Sendable {
     func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String
     /// A fresh one-use pairing code for another app, from his phone alone (`mint_pairing_code`).
     func mintPairingCode() async throws -> MintedPairingCode
+    /// The Lives connected to his, and what they asked each other (`read_connected_lives`); `peer`: one of them.
+    func readConnectedLives(peer: String?) async throws -> VersionedReadResponse<ConnectedLives>
+    /// His change of a connected Life, or a new one, from his phone alone (`manage_connected_life`).
+    func manageConnectedLife(_ change: ConnectedLifeChange) async throws -> String
     /// His computer put to sleep, from his phone alone after his "Are you sure?" (`sleep_host`).
     func sleepHost() async throws -> String
     /// One saved reset used, or usage access allowed, on one AI account, from his phone alone after his "Are you sure?"
@@ -449,6 +453,17 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func mintPairingCode() async throws -> MintedPairingCode {
         try await decodeWire(try await client.call("mint_pairing_code", [String: String]()), as: MintedPairingCode.self)
+    }
+    public func readConnectedLives(peer: String?) async throws -> VersionedReadResponse<ConnectedLives> {
+        struct Read: Encodable, Sendable {
+            let limit = 100
+            let peer: String?
+        }
+        return try await VersionedReadResponse.decoded(
+            try await client.call("read_connected_lives", Read(peer: peer)), parse: ConnectedLives.parsed)
+    }
+    public func manageConnectedLife(_ change: ConnectedLifeChange) async throws -> String {
+        try await client.call("manage_connected_life", change)
     }
     public func sleepHost() async throws -> String {
         try await client.call("sleep_host", ["confirmed": true])

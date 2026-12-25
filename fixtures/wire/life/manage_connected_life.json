@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "peer": {
+    "endpointId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "lastSeenAt": "2026-12-25T10:00:00.000Z",
+    "name": "Leo",
+    "pairedAt": "2026-12-25T10:00:00.000Z",
+    "personRef": "people/leo.md",
+    "trust": "direct",
+    "rule": "Never spoil surprises."
+  }
+}

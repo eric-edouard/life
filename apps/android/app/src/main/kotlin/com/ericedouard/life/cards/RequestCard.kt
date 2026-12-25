@@ -1,8 +1,10 @@
 package com.ericedouard.life.cards
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,7 +98,9 @@ import com.ericedouard.life.ui.PICK_ONE_OR_MORE
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.ui.springPress
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -476,11 +480,19 @@ fun RequestCard(
                 rows.forEach { option ->
                     val isOn = option.id in ticked
                     val effect = card.effect(option, now, clock)
+                    val rowInteraction = remember(option.id) { MutableInteractionSource() }
+                    val rowEnabled = state?.isRunning != true
                     Row(
                         Modifier.fillMaxWidth()
+                            .springPress(rowInteraction, enabled = rowEnabled, pressedScale = 0.98f)
                             .clip(RoundedCornerShape(Brand.block))
                             .background(if (isOn) brand.glass else brand.wash)
-                            .clickable(enabled = state?.isRunning != true, role = Role.Checkbox) {
+                            .clickable(
+                                interactionSource = rowInteraction,
+                                indication = LocalIndication.current,
+                                enabled = rowEnabled,
+                                role = Role.Checkbox,
+                            ) {
                                 ticked = if (isOn) ticked - option.id else ticked + option.id
                             }
                             .semantics { selected = isOn }
@@ -525,7 +537,17 @@ fun RequestCard(
         } else {
             val recommended = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs)?.takeIf { it in mainOptions }
             val others = mainOptions.filter { it != recommended }
-            if (isYesNoRow(mainOptions, card.multiSelect)) {
+            if (card.isReplyToALife) {
+                recommended?.let { OptionButton(label(it), isPrimary = true, isBusy = state?.isRunning == true && tappedId == it.id, Modifier.fillMaxWidth().alpha(optionAlpha(it))) { tap(it) } }
+                val back = card.laterEffect(now, clock)?.takeIf { !card.isSentInPart(state, given) }
+                val rest = @Composable { width: Modifier ->
+                    others.forEach { OptionButton(label(it), isPrimary = false, isBusy = state?.isRunning == true && tappedId == it.id, width) { tap(it) } }
+                    if (back != null) Pill("Later", primary = false, width) { answers.tell(AnswerRequest.later(ask.ref)) }
+                }
+                if (isLargeText) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { rest(Modifier.fillMaxWidth()) }
+                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { rest(Modifier.weight(1f)) }
+                back?.let { BasicText(it, style = small(brand.muted)) }
+            } else if (isYesNoRow(mainOptions, card.multiSelect)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     mainOptions.forEach { option ->
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -554,7 +576,7 @@ fun RequestCard(
             } else {
                 // Life names when it comes back, or there is no Later.
                 (draft?.laterEffect(now, clock) ?: card.laterEffect(now, clock))
-                    ?.takeIf { !card.isSentInPart(state, given) }?.let { back ->
+                    ?.takeIf { !card.isReplyToALife && !card.isSentInPart(state, given) }?.let { back ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Pill("Later", primary = false) { answers.tell(AnswerRequest.later(ask.ref)) }
                             BasicText(back, Modifier.weight(1f, fill = false), style = small(brand.muted))

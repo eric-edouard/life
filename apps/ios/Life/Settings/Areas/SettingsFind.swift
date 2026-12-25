@@ -57,6 +57,9 @@ struct SettingsFind: Identifiable {
             page(
                 "Connected apps", .security, .privacy(.connectedApps),
                 ["Paired apps", "Connect an app", "Pairing code"]),
+            page(
+                "Connected Lives", .privacy, .privacy(.connectedLives),
+                ["Connect a Life", "Ask me first", "Answer directly", "Invite", "Instructions"]),
             page("Security", .security, .area(.security), ["Hey Life", "Voice", "Face ID", "Unlock", "Logins"]),
             page("Data sharing", .privacy, .area(.privacy), ["Who sees what?", "Other services"]),
             SettingsFind(

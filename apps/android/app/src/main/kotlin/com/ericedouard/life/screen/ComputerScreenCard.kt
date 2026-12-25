@@ -1,22 +1,17 @@
 package com.ericedouard.life.screen
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -27,24 +22,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
@@ -61,7 +52,6 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
-import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -145,6 +135,7 @@ internal class ComputerScreenCard(
 ) {
     /** Latched: the card's end is told once, whatever a later read says. */
     var finish by mutableStateOf<ComputerScreenFinish?>(null)
+    private val closeGate = ComputerScreenCloseGate()
 
     /** Why a tap here never left. */
     private var refusal by mutableStateOf<ComputerScreenProblem?>(null)
@@ -187,13 +178,11 @@ internal class ComputerScreenCard(
         host.pages.open(CardPage(launch.ref))
     }
 
-    /** Says how it ended, then leaves `page`, and the card he opened it from when that is over too. */
-    suspend fun leave(page: ComputerScreenPage, finish: ComputerScreenFinish) {
-        when (finish) {
-            ComputerScreenFinish.Done -> delay(DONE_MILLIS)
-            is ComputerScreenFinish.Solved -> delay(SOLVED_MILLIS)
-            ComputerScreenFinish.Expired -> host.toasts.post(Toast("Expired", detail = launch.title), about = "computerCard")
-            ComputerScreenFinish.Elsewhere -> Unit
+    /** Leaves `page` once (guarded against tap + timeout + Back), and pops the card underneath when finished. */
+    fun moveOn(page: ComputerScreenPage, finish: ComputerScreenFinish) {
+        if (!closeGate.take()) return
+        if (finish == ComputerScreenFinish.Expired) {
+            host.toasts.post(Toast("Expired", detail = launch.title), about = "computerCard")
         }
         if (host.pages.top.page != page) return
         host.pages.back()
@@ -225,10 +214,6 @@ internal fun rememberComputerScreenCard(host: ComputerScreenCardHost, launch: Co
             }
         }
     }
-    LaunchedEffect(card.finish) {
-        val finish = card.finish
-        if (finish == ComputerScreenFinish.Done || finish is ComputerScreenFinish.Solved) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-    }
     LaunchedEffect(card.problem) { if (card.problem != null) haptics.performHapticFeedback(HapticFeedbackType.Reject) }
     return card
 }
@@ -238,11 +223,11 @@ internal fun rememberComputerScreenCard(host: ComputerScreenCardHost, launch: Co
 internal fun ComputerScreenCardTitle(title: String, modifier: Modifier = Modifier, onCard: () -> Unit) {
     val brand = Brand.current
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(brand.card.copy(alpha = 0.9f)).padding(start = 18.dp, end = 4.dp),
+        modifier.overScreen().padding(start = 18.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText(title, Modifier.weight(1f), style = small(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(title, Modifier.weight(1f), style = small(brand.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(
             Modifier
                 .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
@@ -292,37 +277,8 @@ internal fun ComputerScreenCardProblem(
     }
 }
 
-/** The last thing he sees here: one tick and one word. Nothing at all when it ended without him. */
-@Composable
-internal fun ComputerScreenFinishView(finish: ComputerScreenFinish) {
-    val brand = Brand.current
-    val (word, why) = when (finish) {
-        ComputerScreenFinish.Done -> "Done" to null
-        is ComputerScreenFinish.Solved -> "Solved" to finish.why
-        ComputerScreenFinish.Elsewhere, ComputerScreenFinish.Expired -> null to null
-    }
-    val shown = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f) }
-    Box(Modifier.fillMaxSize().background(brand.page).safeDrawingPadding().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        if (word == null) return@Box
-        Column(
-            Modifier.widthIn(max = 360.dp).graphicsLayer { alpha = shown.value }.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_tick), contentDescription = null, Modifier.size(20.dp), tint = brand.ok)
-                BasicText(word, style = heading(brand.ink))
-            }
-            why?.let { BasicText(it, style = small(brand.muted).copy(textAlign = TextAlign.Center)) }
-        }
-    }
-}
-
 /** What the card's title and its Done take of the screen's height at each end, the status bar apart. */
 internal val CARD_BAR_ROOM = 68.dp
 
 private const val SHORT_WHY = 90
 private const val READ_EVERY_MILLIS = 2_000L
-private const val DONE_MILLIS = 1_000L
-private const val SOLVED_MILLIS = 1_200L

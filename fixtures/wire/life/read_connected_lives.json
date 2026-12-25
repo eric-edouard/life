@@ -1,0 +1,43 @@
+{
+  "exchanges": [
+    {
+      "at": "2026-12-25T10:00:00.000Z",
+      "direction": "inbound",
+      "exchangeId": "pex_1",
+      "kind": "ask",
+      "peerId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "peerName": "Leo",
+      "text": "Free for dinner?"
+    },
+    {
+      "at": "2026-12-25T10:01:00.000Z",
+      "direction": "inbound",
+      "exchangeId": "pex_2",
+      "kind": "ask",
+      "peerId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "peerName": "Sam",
+      "text": "Deck ready?"
+    }
+  ],
+  "peers": [
+    {
+      "endpointId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "lastSeenAt": "2026-12-25T10:00:00.000Z",
+      "name": "Leo",
+      "pairedAt": "2026-12-25T10:00:00.000Z",
+      "paused": false,
+      "personRef": "people/leo.md",
+      "rule": "Share free/busy and shared plans.",
+      "trust": "direct"
+    },
+    {
+      "endpointId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "lastSeenAt": "2026-12-25T10:00:00.000Z",
+      "name": "Sam",
+      "pairedAt": "2026-12-25T10:00:00.000Z",
+      "paused": false,
+      "personRef": "people/sam.md",
+      "trust": "ask_first"
+    }
+  ]
+}

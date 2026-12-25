@@ -321,6 +321,15 @@ export function markAssignmentDueNow(db: Database, id: string, reason: string) {
   );
 }
 
+/** Distinct non-null `matter_id`s currently held by open assignments. */
+export const openAssignmentMatterIds = (db: Database): string[] =>
+  db
+    .query<{ matter_id: string }, []>(
+      "select distinct matter_id from assignment where closed_at is null and matter_id is not null"
+    )
+    .all()
+    .map((r) => r.matter_id);
+
 /** Clears a canonical Matter assignment's SQL wait columns so `matter-waits.ts` is its sole wake scheduler. */
 export const clearAssignmentWait = (db: Database, id: string) =>
   runWrite(

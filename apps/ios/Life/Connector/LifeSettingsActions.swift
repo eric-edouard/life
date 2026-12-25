@@ -70,6 +70,22 @@ internal final class LifeSettingsActions {
         await life?.turnOnScreenOnPhone()
     }
 
+    internal func refreshPeople() async {
+        await life?.refreshPeople()
+    }
+
+    internal func refreshConnectedLives(peer: String? = nil) async {
+        await life?.refreshConnectedLives(peer: peer)
+    }
+
+    internal func changeConnectedLife(_ change: ConnectedLifeChange) async -> String? {
+        await life?.changeConnectedLife(change)
+    }
+
+    internal func inviteLife(_ change: ConnectedLifeChange) async -> (invite: ConnectedLifeInvite?, failure: String?) {
+        await life?.inviteLife(change) ?? (nil, nil)
+    }
+
     internal func setReporting(_ isOn: Bool) async -> String? {
         await life?.setReporting(isOn)
     }

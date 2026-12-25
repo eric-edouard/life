@@ -1,3 +1,4 @@
+import LifeWire
 import SwiftUI
 
 /// A sheet over one of Privacy's pages.
@@ -10,6 +11,10 @@ enum PrivacySheet {
     /// How far back Life reads.
     case history
     case onePassword
+    /// Connecting someone's Life with his: `person` when he came from their page, `hasCode` to use their invite.
+    case connectLife(Party?, hasCode: Bool)
+    /// His instructions for one Life's questions, by its id.
+    case lifeInstructions(String)
 }
 
 struct PrivacySheetView: View {
@@ -24,6 +29,9 @@ struct PrivacySheetView: View {
         case .otherServices: OtherServicesSheet(close: close)
         case .history: HistorySheet(close: close)
         case .onePassword: OnePasswordSheet(close: close)
+        case .connectLife(let person, let hasCode):
+            ConnectLifeSheet(person: person, hasCode: hasCode, close: close)
+        case .lifeInstructions(let id): LifeInstructionsSheet(id: id, close: close)
         }
     }
 }

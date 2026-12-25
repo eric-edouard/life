@@ -55,6 +55,7 @@ struct PrivacyPage: View {
         let on = sources?.count(where: \.isOn)
         row("Data sources", on.map { $0 == 1 ? "1 source on" : "\($0) sources on" } ?? "Unknown", .sources)
         row("About you", "Profile, language, people", .aboutYou)
+        row("Connected Lives", "Whose Life can ask yours", .connectedLives)
         row("Hidden", "People, chats, and matters", .hidden)
         NamedPlaceRow(area: .privacy)
         SettingsRowButton(title: "Privacy policy", detail: "What Life keeps and shares", id: AID.privacyPolicy) {
@@ -84,6 +85,9 @@ struct PrivacyPartView: View {
         case .receipts: ReadReceiptsPage()
         case .diagnostics: UsageAndDiagnosticsPage()
         case .sharedWith(let id): SharedWithPage(id: id)
+        case .connectedLives: ConnectedLivesPage()
+        case .connectedLife(let id): ConnectedLifePage(id: id)
+        case .connectedLifeHistory(let id): ConnectedLifeHistoryPage(id: id)
         }
     }
 }

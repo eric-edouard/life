@@ -68,8 +68,7 @@ struct ItemRow: View {
         }
         // In the thread and on screen, its ref goes with his next words, so Life knows which card he means; an overlay's
         // rows never count.
-        .onScrollVisibilityChange(threshold: 0.5) { if isInThread { cards.show(ask.ref, row: row, isShown: $0) } }
-        .onDisappear { if isInThread { cards.show(ask.ref, row: row, isShown: false) } }
+        .trackThreadCardVisibility(ask.ref, row: row, isInThread: isInThread, cards: cards)
         .id(ask.ref)
     }
 }

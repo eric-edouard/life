@@ -122,9 +122,10 @@ export async function mailHits(
     ...(cut ? [notShown(cut)] : []),
     ...top.map((p) => {
       const e = p.events[0] as SourceEvent;
-      const body = e.chatName
-        ? e.text.slice(e.text.indexOf("\n") + 1 || e.text.length)
-        : e.text;
+      const body =
+        e.chatName !== undefined && e.chatName !== ""
+          ? e.text.slice(e.text.indexOf("\n") + 1 || e.text.length)
+          : e.text;
       return `- ${p.unit} ${localTime(e.at)} ${namedSenderOf(e, people)}: "${unitTitle(e)}" ${focus(redact(body), words, MAIL_MAX).replaceAll(/\s*\n\s*/g, " / ")}`;
     }),
   ];
@@ -135,9 +136,14 @@ const notShown = (n: number) =>
   `(${n} more matches not shown: narrow with \`from\`/\`to\`)`;
 
 /** Who wrote a message, named as everywhere else: the directory, inferred people, and the handles the owner named. */
-export function namedSenderOf(e: SourceEvent, { names, resolve }: People) {
+export function namedSenderOf(
+  e: SourceEvent,
+  { names, resolve }: Pick<People, "names" | "resolve">
+) {
   const who = e.fromMe ? null : resolve(e.sender, e.source);
-  return e.fromMe ? "me" : ((who && names.get(who)) ?? e.sender);
+  return e.fromMe
+    ? "me"
+    : ((who !== null && who !== "" ? names.get(who) : undefined) ?? e.sender);
 }
 
 /**
@@ -146,7 +152,7 @@ export function namedSenderOf(e: SourceEvent, { names, resolve }: People) {
  */
 export function noteUnits(list: SourceEvent[], units: Set<string>) {
   const [first] = list;
-  if (first && sourceOf(first.source).imported) {
+  if (first && sourceOf(first.source).imported === true) {
     return `fetch ${first.chat}`;
   }
   const ids = [...new Set(list.map(dayUnitId))].filter((id) => units.has(id));
@@ -160,7 +166,7 @@ export function noteUnits(list: SourceEvent[], units: Set<string>) {
  */
 export function chatLinesOf(
   events: SourceEvent[],
-  people: People,
+  people: Pick<People, "names" | "resolve">,
   units = new Set<string>(),
   sentDrafts?: ReadonlySet<string>,
   canonicalChatOf?: (source: string, chat: string) => string
@@ -168,7 +174,7 @@ export function chatLinesOf(
   const byChat = chatGroups(events);
   return [...byChat.values()].flatMap((list) => {
     const [first] = list;
-    const isChat = first && kindOf(first.source) === "chat";
+    const isChat = first !== undefined && kindOf(first.source) === "chat";
     const more = isChat ? `chat ${first.chat}` : noteUnits(list, units);
     return [
       "",
@@ -182,7 +188,10 @@ export function chatLinesOf(
           e.deleted
         );
         // A picked-up call's supported recording window: what `fetch` cuts its recording to (`at`, `until`).
-        const call = e.phoneCall?.seconds ? callSpanOf(e) : null;
+        const call =
+          e.phoneCall?.seconds !== undefined && e.phoneCall.seconds !== 0
+            ? callSpanOf(e)
+            : null;
         const viaLife =
           isChat &&
           e.fromMe &&

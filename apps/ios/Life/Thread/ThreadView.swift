@@ -853,7 +853,7 @@ private struct MeasureSharedHeight: ViewModifier {
     }
 }
 
-/// Launches a freshly sent owner bubble from the composer, up and to the right (`BubbleTravel`).
+/// Launches a freshly sent owner bubble straight up from the composer (`BubbleTravel`).
 private struct SentBubbleArrival: ViewModifier {
     let isNew: Bool
     @State private var isLanded = false
@@ -1025,11 +1025,14 @@ private struct EntryView: View {
         // A ring he answered or stopped, or one set again, folds into its row, its words with it.
         let isFolded = entry.reminder.map { [.done, .later, .stopped, .set].contains($0.state) } == true
         let items = isFolded ? [] : answerItems(live: live)
+        let direct = live == nil ? DirectAnswer(words: entry.words, answer: entry.answer) : nil
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if live == nil, let receipt = entry.memoryReceipt, !receipt.isEmpty {
                 WriteReceiptRow(receipt: receipt)
             }
-            if !items.isEmpty {
+            if let direct {
+                DirectAnswerRow(answer: direct, at: entry.at)
+            } else if !items.isEmpty {
                 AnswerWithActions(
                     entry: live == nil ? entry : nil, parts: live == nil ? thread.parts(of: entry) : []
                 ) {

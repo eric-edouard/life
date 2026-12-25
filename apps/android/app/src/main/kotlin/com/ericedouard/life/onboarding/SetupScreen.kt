@@ -47,7 +47,6 @@ import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.NotificationsStep
-import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.small
@@ -266,7 +265,6 @@ fun SetupScreen(app: App) {
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
                 )
-                ToastRoom(app.toasts)
             }
         },
         containerColor = brand.page,

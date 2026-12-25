@@ -4620,11 +4620,6 @@
       "count": 13
     }
   },
-  "apps/server/src/memory/communication-styles/communication-styles.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "apps/server/src/memory/communication-styles/communication-styles.ts": {
     "typescript/await-thenable": {
       "count": 1
@@ -5340,9 +5335,6 @@
     }
   },
   "apps/server/src/memory/needs-owner/answer-owner-request.ts": {
-    "require-await": {
-      "count": 3
-    },
     "typescript/consistent-return": {
       "count": 1
     },
@@ -5467,19 +5459,6 @@
   "apps/server/src/memory/needs-owner/submitted-request-summary.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 2
-    }
-  },
-  "apps/server/src/memory/needs-owner/voice-owner-requests.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 6
-    }
-  },
-  "apps/server/src/memory/needs-owner/voice-owner-requests.ts": {
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 14
     }
   },
   "apps/server/src/memory/needs-owner/your-move.test.ts": {
@@ -6742,9 +6721,6 @@
   "apps/server/src/memory/search/chat-hits.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 6
     }
   },
   "apps/server/src/memory/search/chat-search-index.test.ts": {

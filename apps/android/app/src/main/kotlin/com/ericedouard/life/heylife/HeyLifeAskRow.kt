@@ -1,14 +1,19 @@
 package com.ericedouard.life.heylife
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
@@ -17,6 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -26,9 +35,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * Calm borderless Thread banner for an active spoken "Hey Life" ask (`Listening`, live words, `Transcribing`,
@@ -77,8 +90,11 @@ fun HeyLifeAskRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (phase == HeyLifeState.Phase.Listening) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(brand.ink))
+            if (phase == HeyLifeState.Phase.Listening || phase == HeyLifeState.Phase.Transcribing || phase is HeyLifeState.Phase.Answering) {
+                HeyLifeWaveformMark(
+                    isListening = phase == HeyLifeState.Phase.Listening,
+                    color = if (phase == HeyLifeState.Phase.Listening) brand.ink else brand.ai,
+                )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 BasicText(
@@ -115,6 +131,50 @@ fun HeyLifeAskRow(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Lightweight 5-bar Canvas waveform / breathing mark mirroring iOS `HeyLifeMark` (zero per-frame recompositions). */
+@Composable
+private fun HeyLifeWaveformMark(isListening: Boolean, color: Color, modifier: Modifier = Modifier) {
+    val reducedMotion = isReducedMotion
+    val phase = if (reducedMotion) {
+        null
+    } else {
+        rememberInfiniteTransition(label = "heyLifeMark").animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                tween(durationMillis = if (isListening) 1_200 else 2_400, easing = LinearEasing),
+                RepeatMode.Restart,
+            ),
+            label = "heyLifePhase",
+        )
+    }
+    Canvas(modifier.size(20.dp)) {
+        val bars = Motion.HEY_LIFE_PROFILE.size
+        val barWidth = size.width * 0.12f
+        val gap = size.width * 0.09f
+        val pitch = barWidth + gap
+        val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+        val radians = phase?.value ?: 0f
+        val alpha = if (isListening || reducedMotion) 1f else 0.65f + 0.35f * sin(radians)
+        val drawColor = color.copy(alpha = alpha.coerceIn(0.45f, 1f))
+        for (index in 0 until bars) {
+            val fraction = if (isListening) {
+                Motion.heyLifeBarFraction(index, radians, reducedMotion)
+            } else {
+                Motion.heyLifeBarFraction(index, 0f, reducedMotion = true) * 0.72f
+            }
+            val barHeight = (size.height * fraction).coerceAtLeast(barWidth)
+            val centerX = size.width / 2f + (index - bars / 2) * pitch
+            drawRoundRect(
+                color = drawColor,
+                topLeft = Offset(centerX - barWidth / 2f, (size.height - barHeight) / 2f),
+                size = Size(barWidth, barHeight),
+                cornerRadius = radius,
+            )
         }
     }
 }
