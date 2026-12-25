@@ -11259,6 +11259,10 @@
         },
         "checks": [
           {
+            "path": "intent",
+            "equals": "request"
+          },
+          {
             "path": "last",
             "equals": 2
           }
@@ -11283,6 +11287,10 @@
           ]
         },
         "checks": [
+          {
+            "path": "intent",
+            "equals": "request"
+          },
           {
             "path": "last",
             "equals": 1
@@ -11309,6 +11317,10 @@
         },
         "checks": [
           {
+            "path": "intent",
+            "equals": "request"
+          },
+          {
             "path": "last",
             "equals": 3
           }
@@ -11333,6 +11345,10 @@
           ]
         },
         "checks": [
+          {
+            "path": "intent",
+            "equals": "request"
+          },
           {
             "path": "last",
             "equals": 3
@@ -11363,6 +11379,10 @@
         },
         "checks": [
           {
+            "path": "intent",
+            "equals": "request"
+          },
+          {
             "path": "last",
             "equals": 4
           }
@@ -11383,6 +11403,10 @@
           ]
         },
         "checks": [
+          {
+            "path": "intent",
+            "equals": "request"
+          },
           {
             "path": "last",
             "equals": 2
@@ -11413,6 +11437,10 @@
         },
         "checks": [
           {
+            "path": "intent",
+            "equals": "request"
+          },
+          {
             "path": "last",
             "equals": 1
           }
@@ -11441,6 +11469,10 @@
           ]
         },
         "checks": [
+          {
+            "path": "intent",
+            "equals": "request"
+          },
           {
             "path": "last",
             "equals": 2
@@ -11471,6 +11503,10 @@
         },
         "checks": [
           {
+            "path": "intent",
+            "equals": "request"
+          },
+          {
             "path": "last",
             "equals": 2
           }
@@ -11496,8 +11532,113 @@
         },
         "checks": [
           {
+            "path": "intent",
+            "equals": "request"
+          },
+          {
             "path": "last",
             "equals": 3
+          }
+        ]
+      },
+      {
+        "id": "request-end-spoken-cancel-english",
+        "input": {
+          "lines": [
+            {
+              "line": 1,
+              "text": "Hey Life, switch the demo script to fast mode"
+            },
+            {
+              "line": 2,
+              "text": "oh wait I forgot that tool does not support fast mode actually, so yeah that's all right, skip that"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "intent",
+            "equals": "cancelled"
+          }
+        ]
+      },
+      {
+        "id": "request-end-spoken-cancel-french",
+        "input": {
+          "lines": [
+            {
+              "line": 1,
+              "text": "Hey Life, rappelle-moi d'envoyer le contrat ce soir"
+            },
+            {
+              "line": 2,
+              "text": "non laisse tomber, je viens de le faire"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "intent",
+            "equals": "cancelled"
+          }
+        ]
+      },
+      {
+        "id": "request-end-accidental-mention",
+        "input": {
+          "lines": [
+            {
+              "line": 1,
+              "text": "I was telling Ben that whenever I say Hey Life it starts listening on my phone"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "intent",
+            "equals": "no_request"
+          }
+        ]
+      },
+      {
+        "id": "request-end-bystander-no-request",
+        "input": {
+          "lines": [
+            {
+              "line": 1,
+              "text": "Hey Life"
+            },
+            {
+              "line": 2,
+              "text": "yeah sorry Ana, pass me the salt please"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "intent",
+            "equals": "no_request"
+          }
+        ]
+      },
+      {
+        "id": "request-end-short-ambiguous-request",
+        "input": {
+          "lines": [
+            {
+              "line": 1,
+              "text": "Hey Life, weather tomorrow?"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "intent",
+            "equals": "request"
+          },
+          {
+            "path": "last",
+            "equals": 1
           }
         ]
       }

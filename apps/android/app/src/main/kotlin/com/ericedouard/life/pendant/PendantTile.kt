@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -130,6 +131,22 @@ class PendantRecordingTile : TileService() {
     companion object {
         fun requestUpdate(context: Context) {
             runCatching { requestListeningState(context, ComponentName(context, PendantRecordingTile::class.java)) }
+        }
+
+        /** Disables the pendant Quick Settings tile when no pendant is paired, and re-enables it once paired. */
+        fun setEnabled(context: Context, isEnabled: Boolean) {
+            val state = if (isEnabled) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            runCatching {
+                context.packageManager.setComponentEnabledSetting(
+                    ComponentName(context, PendantRecordingTile::class.java),
+                    state,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
         }
     }
 }

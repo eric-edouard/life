@@ -173,6 +173,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -336,7 +337,9 @@ class Store(private val context: Context) {
             }.getOrNull()
         },
         sendVerified = { send, onProgress -> heyLifeAskTransport.sendVerified(send, onProgress) },
-        cancelTurn = { wakeStartMs, wroteAtMs -> heyLifeAskTransport.cancelTurn(wakeStartMs, wroteAtMs) },
+        cancelTurn = { wakeStartMs, wroteAtMs, cancelReason ->
+            heyLifeAskTransport.cancelTurn(wakeStartMs, wroteAtMs, cancelReason)
+        },
         stopTurn = { _, wakeStartMs -> heyLifeAskTransport.stopTurn(wakeStartMs) },
     )
 
@@ -349,11 +352,18 @@ class Store(private val context: Context) {
                 PendantTileState.of(chosen != null, pendant.kind, status, isSyncOn)
             }.distinctUntilChanged().collect { PendantRecordingTile.requestUpdate(context) }
         }
+        // Keep Pendant widget and Quick Settings tile disabled unless a pendant is paired.
+        scope.launch(Dispatchers.Default) {
+            pendant.chosen.map { it != null }.distinctUntilChanged().collect { isPaired ->
+                PendantWidget.setEnabled(context, isPaired)
+                PendantRecordingTile.setEnabled(context, isPaired)
+            }
+        }
         // Register eagerly so unpairing still pushes a `cleared = true` wipe even if `watchRelay` was never lazily touched.
         registerReset { watchRelay.clear() }
         scope.launch(Dispatchers.Default) {
             combine(pendant.status, pendant.chosen, pendant.syncOn, settings.phone) { status, chosen, isSyncOn, phone ->
-                WatchRelay.recordingForContext(context, status, chosen != null, isSyncOn, phone)
+                if (chosen == null) null else WatchRelay.recordingForContext(context, status, true, isSyncOn, phone)
             }.distinctUntilChanged().collect { watchRelay.updateRecording(it) }
         }
         scope.launch(Dispatchers.Default) {
@@ -527,6 +537,39 @@ class Store(private val context: Context) {
         val code = reportsApi.postHeartbeat(upload)
         if (code in 200..299) {
             prefs.edit { putString(HEARTBEAT_SCHEDULE_KEY, reportJson.encodeToString(decision.next)) }
+        }
+    }
+
+    /** Sends an immediate heartbeat with cleared `lastKnown` so the voice server exits `Paired` right after forgetting a pendant. */
+    suspend fun sendForgetHeartbeat() = withContext(Dispatchers.IO) {
+        val reportsApi = voiceReports() ?: return@withContext
+        val nowMs = System.currentTimeMillis()
+        val zoneId = ZoneId.systemDefault().id
+        val freeBytes = runCatching { context.filesDir.usableSpace }.getOrNull()
+        val upload = AndroidDeviceSignals.buildHeartbeat(
+            reason = com.ericedouard.life.settings.phone.HeartbeatReason.Disconnect,
+            status = com.ericedouard.life.pendant.PendantStatus(),
+            phone = AndroidDeviceSignals.phoneOf(context, freeBytes),
+            focus = AndroidDeviceSignals.focusOf(context),
+            onCall = AndroidDeviceSignals.onCallOf(context),
+            nowMillis = nowMs,
+            zoneId = zoneId,
+        )
+        val code = reportsApi.postHeartbeat(upload)
+        if (code in 200..299) {
+            prefs.edit {
+                putString(
+                    HEARTBEAT_SCHEDULE_KEY,
+                    reportJson.encodeToString(
+                        HeartbeatSchedule(
+                            lastSentMillis = nowMs,
+                            lastZone = zoneId,
+                            lastConnected = false,
+                            lastRecording = "unknown",
+                        ),
+                    ),
+                )
+            }
         }
     }
 

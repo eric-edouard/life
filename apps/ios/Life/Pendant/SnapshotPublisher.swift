@@ -21,11 +21,12 @@ final class SnapshotPublisher {
     private var shown = PendantSnapshot.load()
     private var shownAt = Date.distantPast
 
-    func publish(_ status: CaptureStatus, now: Date = .now) {
-        let snapshot = PendantSnapshot(status, previous: written)
-        let glance = RecordingGlance(
+    func publish(_ status: CaptureStatus, isPaired: Bool = true, now: Date = .now) {
+        let snapshot = PendantSnapshot(status, previous: isPaired ? written : nil)
+        var glance = RecordingGlance(
             snapshot, sound: status.soundActivity, lowBatteryPercent: Settings.shared.alerts.lowBatteryPercent, now: now
         )
+        glance.isPaired = isPaired
         watch.send(glance, now: now)
         guard snapshot.isWorthWriting(over: written) else { return }
         snapshot.save()

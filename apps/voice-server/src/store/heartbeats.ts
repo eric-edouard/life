@@ -81,7 +81,7 @@ export const pendantRecording = (beat: z.infer<typeof Heartbeat>) => ({
 /** What a phone saw of the Pendant itself: a request or a failure on the phone's side says nothing of it. */
 const SEEN = new Set(["recording", "not_recording", "listening", "paused"]);
 /** The heartbeat that speaks for the Pendant: of the phone that saw last whether it records, a phone without it having
- * seen nothing; when none has, the newest. */
+ * seen nothing; null when no phone has seen a pendant. */
 export const pendantHeartbeat = (beats: z.infer<typeof Heartbeat>[]) => {
   const knownAt = (b: z.infer<typeof Heartbeat>) =>
     Date.parse(pendantRecording(b).recordingKnownAt);
@@ -89,7 +89,7 @@ export const pendantHeartbeat = (beats: z.infer<typeof Heartbeat>[]) => {
     SEEN.has(pendantRecording(b).recording)
   );
   return first === undefined
-    ? (beats[0] ?? null)
+    ? null
     : others.reduce((a, b) => (knownAt(b) > knownAt(a) ? b : a), first);
 };
 export const pendantRecords = (beats: z.infer<typeof Heartbeat>[]) => {

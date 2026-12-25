@@ -54,7 +54,8 @@ data class SetupWalk(
         SetupPage.Plate -> onPhone("interview")
         SetupPage.Pendant -> when {
             hasPendantHere -> Standing.Lit
-            hasNoPendant || step("pendant")?.state == ListedSetupStep.State.Skipped -> Standing.Skipped
+            hasNoPendant -> Standing.Absent
+            step("pendant")?.state == ListedSetupStep.State.Skipped -> Standing.Skipped
             else -> Standing.Open
         }
     }
@@ -121,8 +122,9 @@ data class SetupWalk(
         return Standing.Open
     }
 
-    /** Speech that becomes words is not yet a voice Life knows. */
+    /** Speech that becomes words is not yet a voice Life knows. Only offered once a pendant is paired here. */
     private fun voiceStanding(): Standing {
+        if (!hasPendantHere || hasNoPendant) return Standing.Absent
         val both = of("transcription", "owner_voice")
         return if (both == Standing.Lit) of("owner_voice") else both
     }

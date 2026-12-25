@@ -7,6 +7,7 @@ import { stepPromotion } from "./promotion";
 import { approve } from "./promotion-approval";
 import {
   heldCaseFixesOf,
+  PICK_PATHS_TRAILER,
   PICK_TRAILER,
   PICKED_REF,
 } from "./promotion-candidate";
@@ -718,5 +719,84 @@ describe("promotion rehearsal: cases main already holds", () => {
     );
     expect(failed.phase).toBe("repairing");
     expect(repairs(r)).toHaveLength(1);
+  });
+});
+
+describe("promotion rehearsal: path-scoped picks", () => {
+  it("picks only the declared paths from a bundled main commit whose other files conflict on pinned, then promotes and folds", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+    // Post-batch file added on main after the pin.
+    await landReviewed(r, "post.md", "post-v1");
+    // A single main commit fixes bad.md AND modifies post.md (which does not exist in `batch`).
+    git(r.writer, "fetch", "-q", "origin", "main");
+    git(r.writer, "checkout", "-q", "--detach", "origin/main");
+    await Bun.write(join(r.writer, "bad.md"), "fixed\n");
+    await Bun.write(join(r.writer, "post.md"), "post-v2\n");
+    git(r.writer, "add", "bad.md", "post.md");
+    git(
+      r.writer,
+      "commit",
+      "-q",
+      "-m",
+      "Bundled fix\n\nReviewed-landing: deadbeef0000 deadbeef0000 clear\nShown-outcome: #99"
+    );
+    git(r.writer, "push", "-q", "origin", "HEAD:refs/heads/main");
+    const bundled = tip(r, "main");
+
+    // Whole-commit pick conflicts on missing post.md.
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "server-test", landed: [bundled], status: "fixed" },
+    ]);
+    const conflicted = await step(r);
+    expect(conflicted).toMatchObject({ phase: "repairing", pinned: batch });
+
+    // Superseding with paths: ["bad.md"] picks only bad.md cleanly.
+    await coordinate(r, "thread-2", "repaired", [
+      {
+        id: "server-test",
+        landed: [bundled],
+        paths: ["bad.md"],
+        status: "fixed",
+      },
+    ]);
+    const recheck = await step(r);
+    const picked = recheck.candidate ?? "";
+    expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
+    expect(git(r.trusted, "show", `${picked}:bad.md`).trim()).toBe("fixed");
+    expect(filesOf(r, picked)).not.toContain("post.md");
+    const msg = git(r.trusted, "log", "-1", "--format=%B", picked);
+    expect(msg).toContain(`${PICK_TRAILER}: ${bundled}`);
+    expect(msg).toContain(`${PICK_PATHS_TRAILER}: bad.md`);
+
+    finishRun(r, "success");
+    await step(r);
+    expect(tip(r, "production")).toBe(picked);
+    const { before, fold } = await foldNext(r);
+    expect(parentsOf(r, fold)).toStrictEqual([fold, before, picked]);
+    expect(treeOf(r, fold)).toBe(treeOf(r, before));
+  });
+
+  it("rejects a missing path in paths as a pick conflict", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+    const fix = await landReviewed(r, "bad.md", "fixed");
+    await coordinate(r, "thread-1", "repaired", [
+      {
+        id: "server-test",
+        landed: [fix],
+        paths: ["does-not-exist.md"],
+        status: "fixed",
+      },
+    ]);
+    const conflicted = await step(r);
+    expect(conflicted).toMatchObject({ phase: "repairing", pinned: batch });
+    const conflictDoc = await readFile(
+      join(conflicted.repair?.evidence ?? "", "pick-conflict.md"),
+      "utf-8"
+    );
+    expect(conflictDoc).toContain("does-not-exist.md");
   });
 });

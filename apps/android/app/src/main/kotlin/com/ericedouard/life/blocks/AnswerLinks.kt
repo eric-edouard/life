@@ -11,12 +11,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isDiscarded
-import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.answers.isRedoing
 import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.cards.cardPage
+import com.ericedouard.life.cards.copyCardTitle
+import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.cards.rowLongPressLaterEffect
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.matters.MatterRow
@@ -24,14 +31,17 @@ import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.pageOf
 import com.ericedouard.life.sealedpage.SealedVisualView
 import com.ericedouard.life.shell.LinkAction
+import com.ericedouard.life.thread.GroupedThreadRequestRow
+import com.ericedouard.life.thread.ThreadRequestPresentation
+import com.ericedouard.life.thread.ThreadRequestVolume
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.QuietNote
-import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.voice.VoicesPage
 import com.ericedouard.life.voice.VoicesRow
 import com.ericedouard.life.voice.openVoiceRefs
+import java.time.Instant
 
 /** The ref of a link to a record, which has no page of its own but Life's words for it; null for any other link. */
 internal fun recordOf(link: String): String? {
@@ -54,7 +64,7 @@ private fun WithInPlaceLinks(
             when {
                 record == null -> open(link)
                 // A card goes by many kinds of ref.
-                app.thread.page?.card(record) != null -> app.pages.open(CardPage(record))
+                app.thread.page?.card(record) != null -> app.pages.open(app.cardPage(record))
                 else -> shown = record.takeIf { it != shown }
             }
         }
@@ -95,14 +105,19 @@ fun SealedVisualBlock(app: App, visual: LifeBlock.Visual) = WithInPlaceLinks(app
     )
 }
 
-/** Cards and matters Life lists, in its order, each once: a tap opens one, nothing is answered from here. A matter's name shows
- * once it is read. What the thread holds no card for, and is no matter, has nothing to show, as on the iPhone. */
+/** Cards and matters Life lists, in its order, each once: inline-safe requests render through [GroupedThreadRequestRow]
+ * planned by [ThreadRequestVolume.plan], matching iOS `CardList.swift` and `ThreadScreen.kt`. */
 @Composable
 internal fun ItemsBlock(app: App, refs: List<String>) {
     val page = app.thread.page
+    val context = LocalContext.current
+    val clock = hisClock()
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     val queued by app.store.answers.queued.collectAsStateWithLifecycle()
-    val voiceCount = openVoiceRefs(page?.cards.orEmpty(), queued.mapTo(mutableSetOf()) { it.request.ref }).size
+    val states by app.store.answers.states.collectAsStateWithLifecycle()
+    val savingRefs by app.store.answers.savingRefs.collectAsStateWithLifecycle()
+    val queuedRefs = remember(queued) { queued.mapTo(mutableSetOf()) { it.request.ref } }
+    val voiceCount = openVoiceRefs(page?.cards.orEmpty(), queuedRefs).size
     val listed = refs.distinct().filter {
         (it == "voices" && voiceCount > 0) || page?.card(it) != null || Matters.hasPage(it)
     }
@@ -110,7 +125,35 @@ internal fun ItemsBlock(app: App, refs: List<String>) {
         for (ref in listed) if (ref != "voices" && page?.card(ref) == null && app.matters[ref] == null) app.matters.read(ref)
     }
     if (listed.isEmpty()) return QuietNote("What Life lists here isn’t on this phone.")
-    val isSoloOpen = listed.size == 1
+
+    val nowInstant = remember(listed, queuedRefs) { Instant.now() }
+    val volumeByRef = remember(listed, page, queuedRefs, gone) {
+        val items = mutableListOf<ThreadRequestVolume.Item>()
+        var otherRows = 0
+        for (ref in listed) {
+            val liveRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
+            val card = page?.card(liveRef) ?: page?.card(ref)
+            if (card != null) {
+                val presentation = ThreadRequestPresentation.evaluate(
+                    ask = card,
+                    latestRef = liveRef,
+                    isWithdrawn = card.closed?.withdrawn != null,
+                    isQueued = card.ref in queuedRefs,
+                    isDiscarded = card.isDiscarded(gone),
+                )
+                items += ThreadRequestVolume.Item(ask = card, presentation = presentation)
+            } else {
+                otherRows += 1
+            }
+        }
+        ThreadRequestVolume.plan(items = items, otherRowsCount = otherRows, isIndependentRun = false)
+            .associateBy { it.ref }
+    }
+    // Primary cream verb pill applies only when exactly one open request is present (excluding settled cards and matters).
+    val openCount = listed.count { ref ->
+        ref == "voices" || (page?.card(RequestThreadItem.latestRef(ref, page::card)) ?: page?.card(ref))?.isAnswerable == true
+    }
+    val isSoloOpen = openCount == 1
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (ref in listed) {
             if (ref == "voices") {
@@ -118,15 +161,42 @@ internal fun ItemsBlock(app: App, refs: List<String>) {
                 continue
             }
             // An ending check goes by its matter's ref: held, it is the card.
-            val card = page?.card(ref)
-            if (card != null) CardRow(
-                card,
-                app.store.answers,
-                card.isDiscarded(gone),
-                verb = if (card.isAnswerable) ThreadRequestPresentation.verb(card, ThreadRequestPresentation.Row) else null,
-                isSoloOpen = isSoloOpen,
-            ) { app.pages.open(CardPage(ref)) }
-            else MatterRow(app, ref, app.matters[ref]?.name)
+            val liveRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
+            val card = page?.card(liveRef) ?: page?.card(ref)
+            if (card != null) {
+                val planned = volumeByRef[card.ref]
+                val isBusy = states[card.ref]?.isRunning == true ||
+                    card.ref in queuedRefs ||
+                    card.ref in savingRefs ||
+                    card.card?.wroteSince != null ||
+                    card.card?.isRedoing == true
+                val later = rowLongPressLaterEffect(card, isQueued = card.ref in queuedRefs, now = nowInstant, clock = clock)
+                if (planned != null && planned.presentation != ThreadRequestPresentation.Row && card.card != null) {
+                    GroupedThreadRequestRow(
+                        app = app,
+                        ask = card,
+                        presentation = planned.presentation,
+                        plannedMode = planned.mode,
+                        isBusy = isBusy,
+                        laterEffect = later,
+                        onDismiss = null,
+                        isSoloOpen = isSoloOpen,
+                    )
+                } else {
+                    CardRow(
+                        card,
+                        app.store.answers,
+                        card.isDiscarded(gone),
+                        laterEffect = later,
+                        onLater = if (later != null) ({ app.thread.answers.tell(AnswerRequest.later(card.ref)) }) else null,
+                        onCopyTitle = { title -> copyCardTitle(context, title) { app.toasts.say("Copied") } },
+                        verb = if (card.isAnswerable) ThreadRequestPresentation.verb(card, ThreadRequestPresentation.Row) else null,
+                        isSoloOpen = isSoloOpen,
+                    ) { app.pages.open(app.cardPage(ref)) }
+                }
+            } else {
+                MatterRow(app, ref, app.matters[ref]?.name)
+            }
         }
     }
 }

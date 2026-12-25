@@ -16,6 +16,7 @@ struct PairPendant: View {
     var canSkip = false
     let done: () -> Void
     @Environment(CaptureStore.self) private var capture
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(LifeSettingsActions.self) private var settingsActions: LifeSettingsActions?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var startedAt: Date?
@@ -63,11 +64,27 @@ struct PairPendant: View {
                     OmiUpdateSection(isPairing: true)
                 }
             }
-            if canSkip, ![.pairing, .paired].contains(phase) { SkipSetupStep(place: .pairPendant, onSkip: done) }
+            if canSkip, ![.pairing, .paired].contains(phase) {
+                if onboarding?.pendantState == .undecided {
+                    Button("I don’t use one") {
+                        onboarding?.setNoPendant(true)
+                        done()
+                    }
+                    .buttonStyle(.pill(.quiet))
+                    .accessibilityIdentifier("pendant.pair.noPendant")
+                } else {
+                    SkipSetupStep(place: .pairPendant, onSkip: done)
+                }
+            }
         }
         .haptic(.success, trigger: stage.state == .paired) { _, isPaired in isPaired }
         .task(id: hasStarted) { if hasStarted { await start() } }
-        .task(id: stage.state == .paired) { if stage.state == .paired { await settingsActions?.refreshSettings() } }
+        .task(id: stage.state == .paired) {
+            if stage.state == .paired {
+                if onboarding?.record.hasNoPendant == true { onboarding?.setNoPendant(false) }
+                await settingsActions?.refreshSettings()
+            }
+        }
         .onDisappear {
             capture.leavePairing()
             hasStarted = false

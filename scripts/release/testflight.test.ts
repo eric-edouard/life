@@ -63,8 +63,21 @@ case "$1 $2" in
     ;;
   'xcode archive')
     echo archive >> "$HOME/events"
-    while [ "$1" != --archive-path ]; do shift; done
-    mkdir -p "$2/dSYMs/Life.dSYM"
+    archive_path=""
+    marketing=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --archive-path) archive_path="$2"; shift 2 ;;
+        --xcodebuild-flag=MARKETING_VERSION=*) marketing="\${1#--xcodebuild-flag=MARKETING_VERSION=}"; shift ;;
+        *) shift ;;
+      esac
+    done
+    mkdir -p "$archive_path/dSYMs/Life.dSYM" "$archive_path/Products/Applications/Life.app/PlugIns/LifeWidgets.appex" "$archive_path/Products/Applications/Life.app/Watch/LifeWatch.app"
+    ver="\${ASC_ARCHIVE_VERSION:-$marketing}"
+    widget_ver="\${ASC_WIDGET_VERSION:-$marketing}"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$ver" > "$archive_path/Products/Applications/Life.app/Info.plist"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$widget_ver" > "$archive_path/Products/Applications/Life.app/PlugIns/LifeWidgets.appex/Info.plist"
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>\n' "$marketing" > "$archive_path/Products/Applications/Life.app/Watch/LifeWatch.app/Info.plist"
     ;;
   'xcode export')
     echo export >> "$HOME/events"
@@ -383,5 +396,25 @@ describe("private TestFlight symbols and receipt safety", () => {
     const loaded = await readTestFlightState(stateDir);
     expect(loaded.manualAttempts).toHaveLength(1);
     expect(loaded.manualAttempts[0]?.status).toBe("uploading");
+  });
+
+  it("aborts before export and upload when archived CFBundleShortVersionString mismatches MARKETING_VERSION", async () => {
+    const appMismatch = await simulate({
+      extraEnv: { ASC_ARCHIVE_VERSION: "0.0.99" },
+      mode: "complete",
+    });
+    expect(appMismatch.code).not.toBe(0);
+    expect(appMismatch.stderr).toContain(
+      'has CFBundleShortVersionString "0.0.99"'
+    );
+    expect(appMismatch.events).toEqual(["archive"]);
+
+    const extMismatch = await simulate({
+      extraEnv: { ASC_WIDGET_VERSION: "0.0.99" },
+      mode: "complete",
+    });
+    expect(extMismatch.code).not.toBe(0);
+    expect(extMismatch.stderr).toContain("LifeWidgets.appex/Info.plist");
+    expect(extMismatch.events).toEqual(["archive"]);
   });
 });

@@ -50,8 +50,8 @@ class SettingsMapTest {
 
     @Test fun everySettingOfLifeHasAPlaceAndIsListedThere() {
         assertTrue(rows.size > 80)
-        // How chats are grouped is picked in the chat list, and Siri is the iPhone's.
-        val shown = rows.filter { it.key != "phone.messagingRows" && it.key != "phone.siri" }
+        // How chats are grouped is picked in the chat list, Siri is the iPhone's, and noPendant is replaced by Add/Pair/I don't use one.
+        val shown = rows.filter { it.key != "phone.messagingRows" && it.key != "phone.siri" && it.key != PhoneSettings.NO_PENDANT }
         val view = view(*rows.map { it.key to it.section }.toTypedArray())
         val listed = SettingsArea.entries.flatMap { SettingsMap.groups(it, view).keys() } + SettingsMap.groups(null, view).keys()
         assertEquals("a setting is listed twice", listed.distinct(), listed)
@@ -70,8 +70,11 @@ class SettingsMapTest {
                 is SettingsMap.Home.Section -> throw AssertionError("$key's section ${home.id} is in no area")
             }
         }
-        assertFalse("phone.siri" in listed || "phone.messagingRows" in listed)
+        assertFalse("phone.siri" in listed || "phone.messagingRows" in listed || PhoneSettings.NO_PENDANT in listed)
         assertTrue(PhoneSettings.ANDROID_SYNC_ON in SettingsMap.groups(SettingsArea.Pendant, view).keys())
+        // Interruptions -> More hides Pendant alerts unless Paired.
+        assertTrue(SettingsMap.pendantAlerts.any { it in SettingsMap.groups(SettingsArea.Interruptions, view, hasPendant = true).keys() })
+        assertTrue(SettingsMap.pendantAlerts.none { it in SettingsMap.groups(SettingsArea.Interruptions, view, hasPendant = false).keys() })
         // The names and the map hold nothing Life no longer has.
         assertEquals(emptySet<String>(), SettingNames.all.keys + SettingNames.unset.keys + SettingNames.choices.keys - rows.map { it.key }.toSet())
     }

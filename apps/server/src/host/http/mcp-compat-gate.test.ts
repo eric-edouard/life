@@ -430,6 +430,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "added in #4768; sent alone, only when he taps Stop on a draft being changed: an older host refuses it, the change goes on, and answers are unaffected.",
   "apply_owner_instruction.skillChange":
     "added in #5462 (learned skills); sent only when managing a learned skill returned by a newer host (omitted when nil); normal instruction changes are unaffected.",
+  "ask_life.cancelReason":
+    "added with live spoken wake cancellation; sent only with stop and wakeStart when live previews detect a spoken cancel (omitted on manual cancel and normal asks).",
   "ask_life.closed":
     "v0.14.0 MainSessionAskFields was .strict() and rejected closed; sent only with wakeStart on a Hey Life request that ended because he turned to something else (omitted otherwise); normal asks are unaffected.",
   "ask_life.fromNotification":

@@ -648,10 +648,7 @@
       "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
-    },
-    "typescript/strict-void-return": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/agent-service/main-session/main-turn-end.test.ts": {
@@ -3192,7 +3189,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 23
+      "count": 22
     },
     "typescript/switch-exhaustiveness-check": {
       "count": 2
@@ -4049,11 +4046,6 @@
       "count": 2
     }
   },
-  "apps/server/src/host/processes/voice-cloud-gating.test.ts": {
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    }
-  },
   "apps/server/src/host/processes/voice-switches.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
@@ -4067,9 +4059,6 @@
       "count": 1
     },
     "typescript/no-floating-promises": {
-      "count": 1
-    },
-    "typescript/no-unsafe-argument": {
       "count": 1
     },
     "typescript/no-unsafe-assignment": {

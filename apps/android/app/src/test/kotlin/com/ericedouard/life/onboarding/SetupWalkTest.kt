@@ -114,9 +114,21 @@ class SetupWalkTest {
     }
 
     @Test fun aPendantPairedToAnotherPhoneIsOfferedHere() {
-        assertEquals(listOf(SetupPage.Pendant), open(walk(steps(), hasPendantHere = false)))
-        assertTrue(open(walk(steps(mapOf("pendant" to ListedSetupStep.State.Skipped)), hasPendantHere = false)).isEmpty())
-        assertTrue(open(walk(steps(), hasPendantHere = false, hasNoPendant = true)).isEmpty())
+        val undecided = walk(steps(), hasPendantHere = false)
+        assertEquals(listOf(SetupPage.Pendant), open(undecided))
+        assertEquals(SetupWalk.Standing.Absent, undecided.standing(SetupPage.Voice))
+
+        val skipped = walk(steps(mapOf("pendant" to ListedSetupStep.State.Skipped)), hasPendantHere = false)
+        assertTrue(open(skipped).isEmpty())
+        assertEquals(SetupWalk.Standing.Skipped, skipped.standing(SetupPage.Pendant))
+        assertEquals(SetupWalk.Standing.Absent, skipped.standing(SetupPage.Voice))
+
+        val none = walk(steps(mapOf("owner_voice" to ListedSetupStep.State.Needed)), hasPendantHere = false, hasNoPendant = true)
+        assertTrue(open(none).isEmpty())
+        assertEquals(SetupWalk.Standing.Absent, none.standing(SetupPage.Pendant))
+        assertEquals(SetupWalk.Standing.Absent, none.standing(SetupPage.Voice))
+        assertFalse(SetupPage.Pendant in none.dayPages)
+        assertFalse(SetupPage.Voice in none.dayPages)
     }
 
     @Test fun telegramFollowsWhatTheComputerSaysOfIt() {

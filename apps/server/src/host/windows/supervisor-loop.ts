@@ -429,7 +429,14 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** The tray's menu: nothing while Life isn't set up. */
   async function menu(): Promise<TrayMenu> {
-    return answer.started ? await machine.menu() : { broken: false, rows: [] };
+    return answer.started
+      ? await machine.menu()
+      : {
+          broken: false,
+          rows: [],
+          showExportRecordings: false,
+          showTeachVoice: false,
+        };
   }
 
   /**

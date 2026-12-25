@@ -12,12 +12,16 @@ struct AlertsAndWordingTiles: View {
     static let drawn = Set([SettingsMap.notificationWording, deadlines, mail] + SettingsMap.pendantAlerts)
 
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(CaptureStore.self) private var capture
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let view = settings.value
-        let alerts = SettingsMap.pendantAlerts.compactMap { view?.setting($0) }
-            .filter { isVisibleSetting($0, view: view) }
+        let alerts =
+            capture.hasKnownPendant
+            ? SettingsMap.pendantAlerts.compactMap { view?.setting($0) }
+                .filter { isVisibleSetting($0, view: view) }
+            : []
         PlaceTileGrid {
             PlaceSettingTile(
                 key: SettingsMap.notificationWording,

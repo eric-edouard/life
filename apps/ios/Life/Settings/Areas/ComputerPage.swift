@@ -327,6 +327,12 @@ struct ComputerRows: View {
         if let remembers = view?.setting(SettingsMap.remembersScreen) {
             RememberedScreenRow(setting: remembers, screen: RememberedScreen(view, windows: screenWindows))
         }
+        if let transcriber = view?.setting(SettingsMap.transcriber) {
+            SettingsRowButton(
+                title: transcriber.label, detail: SpeechPlace.now(transcriber), id: AID.settingsRow(transcriber.key),
+                zooming: { door.openSettings(.speechToText, zoom: .from($0)) }
+            )
+        }
         let setup = ComputerSetup(view, integrations: integrations.value)
         SettingsRowButton(
             title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,

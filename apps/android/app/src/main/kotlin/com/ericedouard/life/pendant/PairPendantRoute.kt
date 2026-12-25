@@ -101,10 +101,9 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
     }
 
     val prompt = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
+    val state = pendantState(app)
     val pick: (HeardPendant) -> Unit = { pendant ->
         pickedKind = pendant.kind
-        // He has one after all.
-        if (app.setup.record.hasNoPendant) app.sayNoPendant(false)
         // Kept before it runs: it may end at once.
         app.store.scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -136,6 +135,14 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
     val phase = PendantPairing.of(
         access, isBluetoothOn, if (isShown || !isScanning) heard else emptyList(), isScanning, isPicked, status, hasGivenUp,
     )
+    // Clear noPendant only once pairing actually succeeds, so cancelling a failed pair leaves None intact.
+    LaunchedEffect(phase) {
+        if (phase == PendantPairing.Paired &&
+            (app.setup.record.hasNoPendant || app.store.settings.phone.value.hasNoPendant == true)
+        ) {
+            app.sayNoPendant(false)
+        }
+    }
     // One too old for Life is updated first, here too: its first copy, and so its pairing, comes after.
     val update by app.store.omiUpdater.step.collectAsStateWithLifecycle()
     val offer = store.updateOffer(status.omi)
@@ -165,6 +172,13 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
             again()
         },
         cancel = cancel,
+        noPendant = if (state == PendantState.Undecided && !isPicked) {
+            {
+                app.sayNoPendant(true)
+                sync.stopLooking()
+                leave()
+            }
+        } else null,
         done = leave, fix = { fix(app, context, it) {} },
         stepsLeft = if (phase == PendantPairing.Paired) stepsLeft(app) else emptyList(),
     )
@@ -186,6 +200,7 @@ private fun stepsLeft(app: App): List<MacStep> {
 fun PairPendantSheet(
     phase: PendantPairing, kind: PendantKind?, allow: () -> Unit, pick: (HeardPendant) -> Unit, scanAgain: () -> Unit, notThisOne: () -> Unit,
     cancel: () -> Unit, done: () -> Unit, fix: (PendantFix) -> Unit, stepsLeft: List<MacStep>,
+    noPendant: (() -> Unit)? = null,
 ) {
     val brand = Brand.current
     BasicText(
@@ -253,6 +268,7 @@ fun PairPendantSheet(
         }
     }
     if (phase != PendantPairing.Paired) {
+        if (noPendant != null) Wide("I don’t use one", primary = false, noPendant)
         Wide("Cancel", primary = false, cancel)
         LightGuide(kind)
     }

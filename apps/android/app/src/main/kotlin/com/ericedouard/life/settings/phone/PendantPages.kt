@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.pendant.PairPendantPage
+import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -91,9 +94,23 @@ import com.ericedouard.life.settings.text
 /** Whether the pendant's `"Off"` light option is shown: developer mode on, or already off so it can be turned back on (`#5486`). */
 internal fun shouldShowPendantLightOff(isDeveloper: Boolean, isOff: Boolean): Boolean = isDeveloper || isOff
 
-/** The pendant: how bright its light is, then how Life hears him. */
+/** The pendant: how bright its light is, then how Life hears him. Only shown when Paired; otherwise offers pairing. */
 @Composable
 internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
+    val state = pendantState(app)
+    if (state != PendantState.Paired) {
+        Said("Life copies what your pendant recorded to this phone, then to your computer.")
+        Pill("Pair a pendant", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
+            app.pages.open(PairPendantPage)
+        }
+        if (state == PendantState.Undecided) {
+            Pill("I don’t use one", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+                app.sayNoPendant(true)
+                app.pages.back()
+            }
+        }
+        return
+    }
     val model = app.store.settingsModel
     WhileInFront { app.voice.readStatus() }
     RemindAgain(app, "When it’s full", SettingsAlert.PendantFull.id)
@@ -157,8 +174,28 @@ internal fun PendantMoreRows(app: App, view: SettingsView) {
 }
 
 @Composable
-private fun SpeechRow(app: App, setting: Setting) =
+internal fun SpeechRow(app: App, setting: Setting) =
     SettingsRow(app, SettingsPath.SpeechToText, "Speech to text", SpeechPlace.now(setting, app.store.settingsModel.shown(setting)))
+
+/** Inline optional voice-teaching offer when computer calls are turned on without a pendant. */
+@Composable
+internal fun TeachVoiceForCallsOffer(app: App, view: SettingsView) {
+    if (pendantState(app) != PendantState.None) return
+    val listensToCalls = view.setting("voice.listensToCalls")?.let(app.store.settingsModel::shown)?.isOn == true
+    if (!listensToCalls) return
+    val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+    WhileInFront { app.voice.readStatus() }
+    val status = app.voice.status
+    if (status?.isConfirmed == true) return
+    val canRecord = status?.canRecord != false && activeVoicePairingId != null
+    SettingsRow(
+        "Teach Life your voice",
+        "Optional, helps tell your voice apart on calls",
+    ) {
+        if (canRecord) app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
+        else app.pages.open(SettingsPathPage(SettingsPath.VoiceRecognition))
+    }
+}
 
 /** The pendant on its cord, its light as bright as it is set. The choice above says the same. */
 @Composable
@@ -218,8 +255,30 @@ enum class SpeechPlace {
 /** Where recordings are transcribed, seen before it is chosen: nothing changes until he taps the button under it. */
 @Composable
 internal fun SpeechToTextRows(app: App, view: SettingsView) {
+    val state = pendantState(app)
+    val isPaired = state == PendantState.Paired
+    val listensToCalls = view.setting("voice.listensToCalls")?.let(app.store.settingsModel::shown)?.isOn == true
     view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechChoice(app, view, it) }
-    SettingsMap.speechToText.mapNotNull(view::setting).filter { it in view.listed }.forEach { SettingLine(app, view, it) }
+    SettingsMap.speechToText
+        .filter { isPaired || it != "voice.heyLifeTranscriber" }
+        .mapNotNull(view::setting)
+        .filter { it in view.listed }
+        .forEach { SettingLine(app, view, it) }
+    view.setting(SettingsMap.CUSTOM_WORDS)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
+    if (isPaired || listensToCalls) {
+        WhileInFront { app.voice.readStatus() }
+        val speakers = view.listed.filter { it.key in SettingsMap.speakerNames }
+        if (speakers.isNotEmpty()) {
+            SettingsRow("Speaker names", lineOf(speakers.associateWith(app.store.settingsModel::shown))) {
+                app.pages.open(SettingDetailPage("Speaker names", speakers.map { it.key }))
+            }
+        }
+        SettingsRow(
+            app, SettingsPath.VoiceRecognition, "Voice recognition",
+            when (app.voice.status?.isConfirmed) { true -> "Knows your voice"; false -> "Not confirmed"; null -> null },
+        )
+    }
+    TeachVoiceForCallsOffer(app, view)
 }
 
 @Composable
@@ -402,8 +461,10 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
         }
         Clips(app, clips)
     }
+    val isPaired = pendantState(app) == PendantState.Paired
     val wakeSeeds = voice.wakeSeeds
     if (
+        isPaired &&
         status?.state == OwnerVoiceStatus.State.Ready &&
         activeVoicePairingId != null &&
         wakeSeeds != null &&
@@ -414,7 +475,9 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
             app.pages.open(RecordVoicePage(VoiceSampleMode.WakeSeed, activeVoicePairingId))
         }
     }
-    view.setting(SettingsMap.HEY_LIFE)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
+    if (isPaired) {
+        view.setting(SettingsMap.HEY_LIFE)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
+    }
     view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
 }
 

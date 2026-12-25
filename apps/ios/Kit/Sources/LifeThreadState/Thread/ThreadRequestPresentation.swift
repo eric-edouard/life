@@ -76,7 +76,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
         case .row:
             guard let card = ask.requestForOwner else { return .check }
             if card.isAboutWho { return .answer }
-            if card.draft != nil { return .review }
+            if card.draft != nil || card.options.contains(where: { $0.outgoing == true }) { return .review }
             return .check
         }
     }

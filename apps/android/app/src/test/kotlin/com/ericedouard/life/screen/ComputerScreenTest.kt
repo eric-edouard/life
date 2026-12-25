@@ -503,7 +503,19 @@ class ComputerScreenTest {
             "his words" to card("""[$see,{"id":"done","label":"Done","takes":"note"}]"""),
             "a check of him" to card("""[$see,{"id":"done","label":"Done","verifiesOwner":true}]"""),
             "a send" to card("""[$see,{"id":"done","label":"Done","outgoing":true}]"""),
+            "review files" to card("[$see,$done]", """"reviewFiles":[{"index":0,"id":"rf1","name":"proof.pdf","mime":"application/pdf"}]"""),
+            "clips" to card("[$see,$done]", """"clips":[{"text":"Hello there"}]"""),
+            "active visual" to card("[$see,$done]", """"visual":{"html":"<p>hi</p>","fallback":"hi"}"""),
+            "isPlan" to card("[$see,$done]", """"isPlan":true"""),
+            "plan steps" to card("[$see,$done]", """"plan":[{"text":"Step 1","by":"agent"}]"""),
+            "replacedBy" to card("[$see,$done]", """"replacedBy":"dec_2""""),
+            "non-agentQuestion group" to card("[$see,$done]").copy(group = com.ericedouard.life.answers.RequestForOwnerGroup.YOUR_MOVE),
+            "extra non-decline option" to card("""[$see,$done,{"id":"admin","label":"Run","runsAdmin":true}]"""),
+            "two showsComputer options" to card("[$see,$see,$done]"),
         )) assertNull(why, direct(card))
+        // A decline or later option beside see + done still allows direct launch.
+        assertEquals("done", direct(card("""[$see,$done,{"id":"later","label":"Later","role":"later"}]"""))?.doneOptionId)
+        assertEquals("done", direct(card("""[$see,$done,{"id":"dec","label":"Skip","role":"decline"}]"""))?.doneOptionId)
         // Its own button still opens the screen for it, with no Done to give there.
         val two = card("[$see,$done,$more]").computerLaunch
         assertEquals("dec_1", two?.ref)

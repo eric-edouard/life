@@ -100,7 +100,8 @@
       "blocked",
       "interrupted",
       "question_closed",
-      "wake_already_asked"
+      "wake_already_asked",
+      "wake_dismissed"
     ],
     "MainSessionFailureAction": [
       "open_agents_settings",

@@ -451,7 +451,12 @@ const coordinate = async (
   r: Rehearsal,
   thread: string,
   outcome: "repaired" | "unrepaired",
-  causes: { id: string; landed?: string[]; status: "fixed" | "unfixed" }[]
+  causes: {
+    id: string;
+    landed?: string[];
+    paths?: string[];
+    status: "fixed" | "unfixed";
+  }[]
 ): Promise<void> => {
   const batch = (await readState(r.common)).repair?.batch ?? "";
   await claimRepair(r.common, batch, thread, r.clock);

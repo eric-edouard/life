@@ -1,6 +1,8 @@
 package com.ericedouard.life.pendant
 
+import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import androidx.core.content.edit
 import com.ericedouard.life.pendant.BatteryLife.seeing
 import kotlinx.coroutines.channels.Channel
@@ -246,6 +248,28 @@ class PendantStore(private val prefs: SharedPreferences) {
         const val MAX_ANCHORS = 300
     }
 }
+
+/** The three pendant states across onboarding, chrome, settings, and accessories. */
+enum class PendantState {
+    /** A known pendant is paired on this phone. */
+    Paired,
+    /** "Later", never answered, or forgot a pendant: pairing invitations stay, zero status/alerts. */
+    Undecided,
+    /** Explicit "No pendant" or device lacks Bluetooth LE hardware. */
+    None;
+
+    companion object {
+        fun of(hasKnownPendant: Boolean, hasNoPendant: Boolean, hasBle: Boolean = true): PendantState = when {
+            hasKnownPendant -> Paired
+            !hasBle || hasNoPendant -> None
+            else -> Undecided
+        }
+    }
+}
+
+/** Whether this Android device has Bluetooth LE hardware. */
+fun Context.hasBluetoothLe(): Boolean =
+    packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
 
 /** The pendants this phone can hold. */
 enum class PendantKind(

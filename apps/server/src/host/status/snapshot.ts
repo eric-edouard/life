@@ -3,6 +3,7 @@ import { clock, DAY, MIN } from "../../core/clock";
 import type { LogEvent } from "../../core/log";
 import { recentEvents } from "../../core/log";
 import { isOn, OUTPUTS } from "../../core/outputs";
+import { settings } from "../../core/settings";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import {
@@ -197,6 +198,10 @@ function paymentsCards(r: Reads): Card[] {
 }
 
 function sourceCards(r: Reads): Card[] {
+  const isPaired =
+    settings().phone?.noPendant !== true &&
+    r.life.ok === true &&
+    Boolean(r.life.value.pendant);
   return [
     ...paymentsCards(r),
     ...enabledSources().flatMap((d) => {
@@ -205,7 +210,7 @@ function sourceCards(r: Reads): Card[] {
         return [unreadableCard(d, h)];
       }
       return d.kind === "voice"
-        ? [pendantCard(r, d, h), voiceServerCard(r)]
+        ? [...(isPaired ? [pendantCard(r, d, h)] : []), voiceServerCard(r)]
         : [sourceCard(d, h)];
     }),
     ...(r.contacts

@@ -7,6 +7,7 @@ import SwiftUI
 /// Security: who can use Life, and what opens with his face.
 struct SecurityPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(CaptureStore.self) private var capture
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -21,7 +22,9 @@ struct SecurityPage: View {
             ask: .security
         ) {
             if let view = settingsRead.value {
-                if let setting = view.setting(SettingsMap.heyLifeCheck), isVisibleSetting(setting, view: view) {
+                if capture.hasKnownPendant, let setting = view.setting(SettingsMap.heyLifeCheck),
+                    isVisibleSetting(setting, view: view)
+                {
                     heyLifeCard(setting)
                 }
                 VStack(spacing: Metrics.Spacing.zero) {

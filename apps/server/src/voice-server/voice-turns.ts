@@ -24,6 +24,8 @@ export interface VoiceTurn {
   basis: "owner" | "recognized" | null;
   /** When it ended, and when the feed first brought it; null on a turn stored before 20 Oct. */
   end: string | null;
+  /** Recorded by a computer call (`computer:*` source), never by a pendant. */
+  isComputer?: boolean;
   jobId: string;
   name: string | null;
   /** The owner answered that it is no one they know (a stranger, a video): no guess is shown on it. */
@@ -273,6 +275,7 @@ export const nameOf = (
 export interface VoiceTurnRow {
   conversation_id: string;
   end_at: string | null;
+  is_computer?: number | null;
   is_no_one?: number;
   is_owner: number;
   job_id: string;
@@ -451,7 +454,11 @@ function turnsFrom(
 ): VoiceTurn[] {
   return dbOf(store)
     .query<VoiceTurnRow, [string, string, string]>(
-      `select * from ${from} where conversation_id = ? and start_at >= ? and start_at < ? order by start_at, job_id, turn_index`
+      `select t.*, (${IS_COMPUTER("j.source_id")}) as is_computer
+       from ${from} t
+       left join transcription_jobs j on j.id = t.job_id
+       where t.conversation_id = ? and t.start_at >= ? and t.start_at < ?
+       order by t.start_at, t.job_id, t.turn_index`
     )
     .all(conversationId, start, end)
     .map((t) => voiceTurnOf(t, byId));
@@ -516,6 +523,7 @@ export const voiceTurnOf = (
       ? t.speaker_basis
       : null,
   end: t.end_at,
+  ...(t.is_computer === 1 ? { isComputer: true } : {}),
   jobId: t.job_id,
   name: nameOf(t.person_id, t.person_name, byId),
   noOne: t.is_no_one === 1,

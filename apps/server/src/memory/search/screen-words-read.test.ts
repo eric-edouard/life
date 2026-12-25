@@ -1,13 +1,20 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 
 import { HOUR } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
-import { keepScreenWords } from "../../sources/screen/screen-words";
+import {
+  keepScreenWords,
+  readScreenWordRows,
+} from "../../sources/screen/screen-words";
 import { deleteFromMemory } from "../delete-from-memory";
 import { CORRECTIONS } from "../store/memory-paths";
-import { SCREEN_WORDS_SEARCH } from "./screen-words-index";
+import {
+  SCREEN_WORDS_SEARCH,
+  searchScreenWordsSemantic,
+} from "./screen-words-index";
 import {
   openScreenWords,
   readScreenWordsDaySummary,
@@ -449,6 +456,107 @@ test("screen-words-semantic: out-of-order similarity hits build chronological st
     expect(opened).not.toContain("not a valid");
     expect(opened).toContain("Energy Journal");
   }
+});
+
+test("screen-words-semantic: respects search.semanticModel === false", async () => {
+  keepScreenWords(
+    {
+      app: "com.example.browser",
+      appName: "Arc",
+      lines: ["Lithium-iron-phosphate cathode"],
+      title: "Energy Journal",
+    },
+    { dir: ARCHIVE, now: new Date() }
+  );
+  const { search } = settings();
+  setSettings({ search: { semanticModel: false } });
+  try {
+    const ids = await searchScreenWordsSemantic("battery", {
+      deletions: { cuts: new Map(), refs: new Set() },
+      limit: 5,
+      readRows: readScreenWordRows,
+      transformRow: (row) => row,
+    });
+    expect(ids).toEqual([]);
+  } finally {
+    setSettings({ search: search ?? null });
+  }
+});
+
+test("screen-words-semantic: stores float16 vectors and bounds slow inline passage embedding", async () => {
+  const recent = new Date();
+  keepScreenWords(
+    {
+      app: "com.example.browser",
+      appName: "Arc",
+      lines: ["Lithium-iron-phosphate cathode study"],
+      title: "Energy Journal",
+    },
+    { dir: ARCHIVE, now: recent }
+  );
+  const fastEmbedder = {
+    embed: (texts: string[]) =>
+      Promise.resolve(texts.map(() => [0.98, 0.1, 0, 0])),
+    model: "test-f16-v1",
+  };
+  const firstIds = await searchScreenWordsSemantic("battery", {
+    deletions: { cuts: new Map(), refs: new Set() },
+    embedder: fastEmbedder,
+    limit: 5,
+    readRows: readScreenWordRows,
+    transformRow: (row) => row,
+  });
+  expect(firstIds).toEqual([1]);
+
+  // Verify stored vector is float16 (4 dims * 2 bytes = 8 bytes, not 16 bytes for float32).
+  const db = new Database(SCREEN_WORDS_SEARCH, { readonly: true });
+  try {
+    const row = db
+      .query<{ len: number }, []>(
+        "select length(vec) as len from stint_vectors where id = 1"
+      )
+      .get();
+    expect(row?.len).toBe(8);
+  } finally {
+    db.close();
+  }
+
+  // Add an unembedded row and stall passage embedding; search must not hang and still returns stored hits.
+  keepScreenWords(
+    {
+      app: "com.example.notes",
+      appName: "Notes",
+      lines: ["Another battery note"],
+      title: "Lab",
+    },
+    { dir: ARCHIVE, now: new Date(recent.getTime() + 1000) }
+  );
+  const stalledPassageEmbedder = {
+    embed: (texts: string[], as: "passage" | "query") =>
+      as === "query"
+        ? Promise.resolve(texts.map(() => [0.98, 0.1, 0, 0]))
+        : new Promise<number[][]>(() => {
+            // intentionally never resolves
+          }),
+    model: "test-f16-v1",
+  };
+  const started = Date.now();
+  const ids = await searchScreenWordsSemantic("battery", {
+    deletions: { cuts: new Map(), refs: new Set() },
+    embedder: stalledPassageEmbedder,
+    limit: 5,
+    passageTimeoutMs: 40,
+    readRows: readScreenWordRows,
+    transformRow: (row) => row,
+  });
+  expect(Date.now() - started).toBeLessThan(1000);
+  expect(ids).toEqual([1]);
+});
+
+test("screen-words-corrupt: SQLITE_NOTADB index is unlinked and rebuilt cleanly", () => {
+  keep(8, ["Harbour ferry timetable"]);
+  writeFileSync(SCREEN_WORDS_SEARCH, "not a sqlite database");
+  expect(screenWordsFound("harbour", {})).toContain("Harbour ferry timetable");
 });
 
 test("screen-words-hidden: hiding Screen Time's source hides these too, and showing it again brings them back", () => {

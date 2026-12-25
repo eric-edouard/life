@@ -123,10 +123,21 @@ data class ComplicationReading(
                     batteryPercent = null,
                 )
             }
-            val rec = snapshot.recording
+            val rec = snapshot.recording?.takeUnless { it.statusHeadline == "No pendant" }
             val waiting = snapshot.visibleWaitingCount(nowMillis)
-            val headline = rec?.headline(nowMillis) ?: if (waiting != null && waiting > 0) "$waiting waiting" else "Life"
-            val shortWord = when (val r = rec?.reading(nowMillis)) {
+            if (rec == null) {
+                val waitText = waiting?.takeIf { it > 0 }?.let { "$it waiting" }
+                return ComplicationReading(
+                    shortText = "Life",
+                    shortTitle = waiting?.takeIf { it > 0 }?.let { "$it wait" },
+                    longText = if (waitText != null) "Life · $waitText" else "Life",
+                    contentDescription = if (waitText != null) "Life. $waitText" else "Life",
+                    batteryPercent = null,
+                    toggleRequest = null,
+                )
+            }
+            val headline = rec.headline(nowMillis)
+            val shortWord = when (val r = rec.reading(nowMillis)) {
                 is WatchRecordingGlance.Reading.Confirmed -> when (r.microphone) {
                     WatchRecordingGlance.Microphone.Recording -> "Rec"
                     WatchRecordingGlance.Microphone.Paused -> "Paused"
@@ -137,9 +148,9 @@ data class ComplicationReading(
                     WatchRecordingGlance.Microphone.Paused -> "Paused?"
                     WatchRecordingGlance.Microphone.Unrecognized -> shortFallback(waiting)
                 }
-                WatchRecordingGlance.Reading.Unknown, null -> shortFallback(waiting)
+                WatchRecordingGlance.Reading.Unknown -> shortFallback(waiting)
             }
-            val battery = rec?.batteryLine(nowMillis)
+            val battery = rec.batteryLine(nowMillis)
             val title = battery ?: waiting?.takeIf { it > 0 }?.let { "$it wait" }
             val longParts = listOfNotNull(
                 headline,
@@ -152,8 +163,8 @@ data class ComplicationReading(
                 shortTitle = title,
                 longText = longLine,
                 contentDescription = listOfNotNull("Life", headline, battery?.let { "Battery $it" }, waiting?.takeIf { it > 0 }?.let { "$it waiting" }).joinToString(". "),
-                batteryPercent = rec?.battery?.coerceIn(0, 100),
-                toggleRequest = rec?.toggle(nowMillis),
+                batteryPercent = rec.battery?.coerceIn(0, 100),
+                toggleRequest = rec.toggle(nowMillis),
             )
         }
 

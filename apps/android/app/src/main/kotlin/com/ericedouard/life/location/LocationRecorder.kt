@@ -83,7 +83,7 @@ class LocationRecorder(
 
     suspend fun run() {
         while (true) {
-            val isLocating = isAllowed() && store.pendant.recorder != null && store.locationSwitch.isEnabled.value
+            val isLocating = isAllowed() && store.locationSwitch.isEnabled.value
             awake.acquire(AWAKE_MILLIS)
             val computer = store.pairing.pairing
             // Wi-Fi and cells first; the satellites only when those can't tell.
@@ -101,9 +101,10 @@ class LocationRecorder(
     }
 
     /** Whether a fix for `computer` is still one to take and keep. */
-    private fun isWanted(computer: Pairing) = store.pendant.isSyncOn && store.pendant.recorder != null &&
+    private fun isWanted(computer: Pairing) =
         store.locationSwitch.isEnabled.value && context.mayLocate() &&
-        !store.pendantAlerts.saysPaused && store.pairing.pairing?.isSameComputer(computer) == true
+            !(store.pendant.recorder != null && store.pendantAlerts.saysPaused) &&
+            store.pairing.pairing?.isSameComputer(computer) == true
 
     /** One try, `TRY_MILLIS` at most; null when location is off, or the fix is too vague. */
     @SuppressLint("MissingPermission")

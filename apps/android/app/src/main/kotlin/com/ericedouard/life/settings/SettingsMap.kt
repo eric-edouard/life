@@ -122,7 +122,7 @@ object SettingsMap {
             Group(
                 "",
                 listOf(Entry(speakerNames, "Speaker names")) +
-                    one(CUSTOM_WORDS, PhoneSettings.ANDROID_SYNC_ON, PhoneSettings.NO_PENDANT),
+                    one(CUSTOM_WORDS, PhoneSettings.ANDROID_SYNC_ON),
             ),
         ),
         SettingsArea.Phone to listOf(Group("", one("phone.siri", "agentService.promptSuggestions"))),
@@ -232,12 +232,20 @@ object SettingsMap {
     }
 
     /** More's rows for `area`, or Developer's when null: the ones it names, in its order, then every other setting that
-     * lives there. A setting Life doesn't send, or this phone doesn't list, is left out. */
-    fun groups(area: SettingsArea?, view: SettingsView): List<Group> {
-        val named = sent(if (area == null) developer else more[area].orEmpty(), view)
+     * lives there. A setting Life doesn't send, or this phone doesn't list, is left out. Pendant alerts are hidden unless paired. */
+    fun groups(area: SettingsArea?, view: SettingsView, hasPendant: Boolean = true): List<Group> {
+        val raw = if (area == null) developer else more[area].orEmpty()
+        val filtered = if (area == SettingsArea.Interruptions && !hasPendant) {
+            raw.mapNotNull { group ->
+                val kept = group.entries.filterNot { it.keys == pendantAlerts }
+                if (kept.isEmpty()) null else Group(group.title, kept)
+            }
+        } else raw
+        val named = sent(filtered, view)
         val shown = named.keys.toSet()
+        val hiddenKeys = if (area == SettingsArea.Interruptions && !hasPendant) pendantAlerts.toSet() else emptySet()
         val here = if (area == null) Home.Developer else Home.More(area)
-        val rest = view.listed.filter { it.key !in shown && home(it.key, it.section) == here }
+        val rest = view.listed.filter { it.key !in shown && it.key !in hiddenKeys && home(it.key, it.section) == here }
         return if (rest.isEmpty()) named else named + Group("Other", rest.map { Entry(listOf(it.key)) })
     }
 

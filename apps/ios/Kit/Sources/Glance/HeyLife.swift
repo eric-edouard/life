@@ -242,6 +242,7 @@ public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
     case transcriptionOff
     case wakeRefused
     case noNews
+    case spokenCancelled
 
     /// How long a delay the phone sees (Life out of reach, uploads failing) must last before an ask
     /// says so: one failed read or fragment is not a delay.
@@ -251,7 +252,7 @@ public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
     /// pendant syncs or the phone is back online, so an entry may still move the ask on.
     public var isFinal: Bool {
         switch self {
-        case .transcriptionOff, .wakeRefused, .noNews: true
+        case .transcriptionOff, .wakeRefused, .noNews, .spokenCancelled: true
         case .pendantDropped, .liveLost, .offline, .macNotAnswering, .uploadFailed: false
         }
     }
@@ -423,6 +424,14 @@ public struct HeyLifePresentation: Hashable, Sendable {
     /// The owner's words for a wake just heard (21 Dec 2026): the notification's title, and the listening line.
     public static let heard = "Hey Life request heard"
     public static let listening = "Life is listening…"
+    public static let spokenCancelledLine = "Hey Life was heard, but you cancelled it."
+    public static let spokenNoRequestLine = "Hey Life was heard, with no request for Life."
+
+    /// True when `line` is one of Life's calm wake-dismissal explanations (never styled or sounded as an error).
+    public static func isCalmWakeDismissal(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed == spokenCancelledLine || trimmed == spokenNoRequestLine
+    }
 
     static func link(entry: Int?, action: Action?) -> URL {
         let screen =
@@ -451,6 +460,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
         case .transcriptionOff: "Transcription is off, so Life can’t hear requests."
         case .wakeRefused: "Hey Life is off on your computer."
         case .noNews: "Life hasn’t heard back from your computer about this."
+        case .spokenCancelled: spokenCancelledLine
         }
     }
 
@@ -458,7 +468,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
         switch end {
         case .pendantDropped: .openPendant
         case .transcriptionOff: .turnOnTranscription
-        case .liveLost, .offline, .macNotAnswering, .uploadFailed, .wakeRefused, .noNews: nil
+        case .liveLost, .offline, .macNotAnswering, .uploadFailed, .wakeRefused, .noNews, .spokenCancelled: nil
         }
     }
 }

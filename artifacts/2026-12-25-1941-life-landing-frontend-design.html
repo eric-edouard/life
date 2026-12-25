@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Life: ask your life anything</title>
+<meta name="description" content="A free, open source memory of your life that runs on your own computer.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-216 -150 925 925'%3E%3Crect x='-216' y='-150' width='925' height='925' rx='203' fill='%230d0e11'/%3E%3Cpath transform='translate(0 625) scale(1 -1)' fill='%23fff8ea' d='M14 0Q12 0 12.0 6.0Q12 12 14.478260869565217 12Q40.91304347826087 12 54.95652173913044 17.0Q69 22 76.23809523809524 37.0Q83.47619047619048 52 88 81L170 544Q178 587 168.0 600.0Q158 613 119.6 613Q118 613 118.0 619.0Q118 625 120.24242424242425 625Q142.66666666666666 625 170.13636363636363 623.5Q197.6060606060606 622 229 622Q261.1829268292683 622 290.5914634146342 623.5Q320 625 342 625Q344 625 344.0 619.0Q344 613 342 613Q315 613 301.0 607.5Q287 602 280.2142857142857 587.0Q273.42857142857144 572 268 543L187 85Q180 44.88059701492537 187.5 32.940298507462686Q195 21 223 21H249Q323 21 379.0 57.5Q435 94 480 171Q482 173 487.0 172.0Q492 171 491 168Q483 137 472.4347826086956 94.1826923076923Q461.8695652173913 51.36538461538461 456 15Q452.9162790697674 0 439.553488372093 0Z'/%3E%3C/svg%3E">
+<script>try{const t=localStorage.getItem('life-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<style>/* Life's brand (docs/brand.md): the one source of its values. Pages inline or link this file first (its @import must
+   come before any rule); the email (apps/server/src/memory/email.ts), the Mac app (apps/mac/Sources/LifeApp/Brand.swift)
+   and the phone (apps/ios/Shared/Palette.swift) copy its values, and brand.test.ts fails when a copy
+   drifts. Colour always means something; most of a screen is black and cream. */
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,200..800;1,9..40,200..800&display=swap");
+:root {
+  --bg: light-dark(#f3f4f5, #000000);
+  --fg: light-dark(#0d0e11, #fff8ea);
+  --card: light-dark(#e8e9eb, #0b0c0e);
+  --tile: light-dark(#e8e9eb, #111214);
+  --sheet: light-dark(#f3f4f5, #000000);
+  /* A small sheet over a page of the same black: lifted, so its edge shows. */
+  --raised: light-dark(#f3f4f5, #1a1c20);
+  --paper: light-dark(#fbfbfa, #131416);
+  --muted: light-dark(#57544f, #8a867e);
+  --faint: light-dark(#6c6964, #85817a);
+  --line: light-dark(#d8d9dc, #1f2024);
+  /* The body of a thing drawn in Settings: a pendant, a phone, a laptop. */
+  --frame: light-dark(#aeb1b7, #44474e);
+  /* Needs the owner, a deadline, a failure. */
+  --flag: light-dark(#b3412b, #f0896f);
+  /* An agent, or a guess of Life's. */
+  --ai: light-dark(#33468f, #9aa8ec);
+  /* It worked. */
+  --ok: light-dark(#2c7a4b, #78b88a);
+  /* The computer's load: working hard, then overloaded. Never "needs you": that is --flag. */
+  --warn: light-dark(#b45f06, #f5a742);
+  --critical: light-dark(#c4261a, #ff5f4a);
+  /* Text on a filled button. */
+  --on: light-dark(#f3f4f5, #000000);
+  /* On track for native iOS switches: warm slate so the white thumb stays legible in both themes. */
+  --switch-on: light-dark(#3b3935, #56534e);
+  /* Display accent face (`>= 24 px`): DM Sans; legible reading/UI text (`<= 19 px`) uses the system sans (SF Pro on Apple). */
+  --sans:
+    "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI",
+    sans-serif;
+  /* Code, figures and the pairing code. */
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  /* Cream at a strength, over whatever it sits on (the phone's `Palette.tint`, `glass`, `wash`). Quiet
+     pills, his bubble and a loading shape; floating controls; an unfolded item. */
+  --tint: color-mix(in srgb, var(--fg) 10%, transparent);
+  --glass: color-mix(in srgb, var(--fg) 14%, transparent);
+  --wash: color-mix(in srgb, var(--fg) 5%, transparent);
+  /* A face's hue: the initial of someone with no picture, the same for a name every time. Each at least 3:1 on `bg`;
+     never red or bright green: those mean `flag` and `ok`. */
+  --face-rose: light-dark(#a3345e, #ee8fb1);
+  --face-amber: light-dark(#8f5510, #f2ad5b);
+  --face-sand: light-dark(#7a5a24, #e3c48f);
+  --face-sage: light-dark(#3f6b35, #a7cf96);
+  --face-teal: light-dark(#126e66, #6cd0c4);
+  --face-sky: light-dark(#1f5f8b, #86c5f0);
+  --face-orchid: light-dark(#6a3ba6, #c59bf0);
+  --face-silver: light-dark(#555963, #c4c7cf);
+  /* Four shapes: a button is a full pill; a small control 12; a block in the thread (option card, box, settings
+     block) 18; a sheet 22. */
+  --control-radius: 12px;
+  --block-radius: 18px;
+  --panel-radius: 22px;
+  /* How big Life's L is drawn, everywhere, against the size each place first drew it at (owner, 23 Dec 2026: 0.78, a
+     capital letter's exact height as an iPhone symbol). After a change run `bun scripts/gen/draw-life-l.ts`: it redraws every icon. */
+  --mark-scale: 0.78;
+  /* The thread reading size and its first-level heading. */
+  --text-thread-body: 17px;
+  --text-thread-headline: 48px;
+  --thread-speaker-gap: 28px;
+  /* The wider brand scale: a profile's name 26, an unfolded header 19, a row's title 16, body 15, a row's line 13.5, a
+     section heading 13, meta 11.5. Weights 450, 600, 650 only. The opening greeting is 48;
+     earlier designs also used 44 and 34 for display text. */
+  --text-greeting: 48px;
+  --text-idea: 44px;
+  --text-question: 34px;
+  /* The Home Screen widget: a card's title in small and medium, then in large; its largest words; the minutes to an
+     event in medium, then in large. */
+  --text-widget-title: 24px;
+  --text-widget-title-large: 28px;
+  --text-widget-headline: 36px;
+  --text-widget-minutes: 56px;
+  --text-widget-minutes-large: 84px;
+  --text-onboarding-title: 30px;
+  --text-profile: 26px;
+  --text-header: 19px;
+  --text-title: 16px;
+  --text-body: 15px;
+  --text-line: 13.5px;
+  --text-heading: 13px;
+  --text-meta: 11.5px;
+  color-scheme: light dark;
+}
+/* Dark is each colour's second value (light-dark). The system's choice unless a page sets data-theme (the decisions
+   page's switcher). */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);font:450 17px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip;transition:background .35s,color .35s}
+button,input,textarea{font:inherit;color:inherit;background:none;border:0;padding:0}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ai);outline-offset:3px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+svg.m{width:16px;height:16px;fill:currentColor;flex:none;display:block}
+.hid{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[hidden]{display:none!important}
+:root{--ease:cubic-bezier(.22,1,.36,1);--glide:cubic-bezier(.45,.05,.2,1);
+ --glassbar:color-mix(in srgb,light-dark(#fff,#1f2126) 84%,transparent);
+ --wa:#25d366;--im:#0a84ff;--line-app:#06c755;--tg:#2aabee;--li:#0a66c2;--ms:#0a7cff;--ig:#e1306c;--gm:#ea4335}
+h1,h2,.disp{font-family:var(--sans);font-weight:600;letter-spacing:-.035em;line-height:1.02;text-wrap:balance}
+h2{font-size:clamp(38px,5.6vw,76px)}
+.lead{color:var(--muted);font-size:19px;line-height:1.45;max-width:34em;text-wrap:pretty}
+.wrap{width:min(1120px,100% - 48px);margin-inline:auto}
+.scene{padding-block:clamp(88px,13vw,176px)}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:10px 20px;border-radius:99px;background:var(--tint);font-weight:600;font-size:16px;line-height:1.2;text-decoration:none;transition:background .2s,color .2s,transform .35s var(--ease),opacity .25s}
+.pill:hover{background:var(--glass)}
+.pill:active,.round:active{transform:scale(.96)}
+.pill.solid{background:var(--fg);color:var(--on)}
+.pill.solid:hover{background:color-mix(in srgb,var(--fg) 86%,var(--bg))}
+.round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--tint);flex:none;transition:background .2s,transform .35s var(--ease)}
+.round:hover{background:var(--glass)}
+.face{--s:44px;width:var(--s);height:var(--s);border-radius:50%;display:grid;place-items:center;font:600 calc(var(--s)*.42)/1 var(--sans);color:#fff;background:color-mix(in srgb,var(--c) 58%,#000);position:relative;flex:none}
+
+/* top */
+.top{position:absolute;inset:0 0 auto;z-index:5;display:flex;align-items:center;gap:8px;padding:22px clamp(20px,3vw,40px)}
+.top .logo{margin-right:auto;display:block;padding:4px 0}
+.logo svg{height:32px;width:auto;fill:var(--fg);display:block;transition:fill .35s}
+
+/* the wall */
+.hero{position:relative;min-height:100svh;display:grid;place-items:center;overflow:clip;isolation:isolate}
+#wall{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.stage{display:grid;width:min(760px,100% - 40px);padding:96px 0 72px}
+.stage>*{grid-area:1/1;align-self:center}
+.intro{text-align:center;transition:opacity .25s,transform .4s var(--glide),visibility .25s}
+h1{font-size:clamp(58px,10.2vw,136px);letter-spacing:-.042em;line-height:.93;margin-inline:-12vw}
+.intro .lead{margin:28px auto 36px;max-width:29em;color:var(--fg)}
+.qs{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.pill.q{background:color-mix(in srgb,var(--fg) 13%,var(--bg))}
+.pill.q:hover{background:color-mix(in srgb,var(--fg) 21%,var(--bg))}
+.asked .intro{opacity:0;transform:translateY(-22px);visibility:hidden}
+.reply{opacity:0;visibility:hidden;display:grid;gap:20px;transition:opacity .25s,visibility .25s}
+.asked .reply{opacity:1;visibility:visible;transition:opacity .35s .2s,visibility 0s .2s}
+.mine{justify-self:end;background:color-mix(in srgb,var(--fg) 12%,var(--bg));border-radius:22px;padding:11px 17px;max-width:85%}
+.said{font:600 clamp(24px,3.1vw,34px)/1.22 var(--sans);letter-spacing:-.022em;text-wrap:pretty}
+.w{display:inline-block;white-space:pre;opacity:0;filter:blur(5px);transition:opacity .4s,filter .4s}
+.w.on{opacity:1;filter:none}
+.extra{opacity:0;transform:translateY(10px);transition:opacity .45s,transform .6s var(--ease)}
+.extra.on{opacity:1;transform:none}
+.srcs{display:grid;gap:4px}
+.src{display:grid;grid-template-columns:3px 1fr;gap:0 14px;text-align:left;padding:7px 10px 7px 0;border-radius:12px;width:100%;transition:background .2s}
+.src:hover{background:var(--wash)}
+.src>i{background:var(--glass);border-radius:3px;opacity:0;transition:opacity .4s}
+.src .quote{display:block;visibility:hidden;line-height:1.35}
+.src .quote.v,.fly.v{font-style:italic}
+.src .meta{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:14px;margin-top:3px;opacity:0;transition:opacity .4s}
+.src .meta svg.m{width:13px;height:13px}
+.src.in .quote{visibility:visible}.src.in .meta,.src.in>i{opacity:1}
+.src .ctx{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s var(--ease);color:var(--muted)}
+.src .ctx>span{overflow:hidden;min-height:0;font-size:15px}
+.src .ctx>span>span{display:block;padding-block:3px}
+.src.open .ctx{grid-template-rows:1fr}
+.src .quote b{font-weight:inherit;transition:opacity .2s}
+.src.reading .quote b{opacity:.32}.src.reading .quote b.on{opacity:1}
+.fly{position:fixed;z-index:20;left:0;top:0;white-space:nowrap;pointer-events:none;font-size:15px;line-height:1.35;transform-origin:0 0;will-change:transform}
+.next{display:flex;gap:7px;flex-wrap:wrap;opacity:0;transition:opacity .4s}.next.on{opacity:1}
+.next .pill{font-size:15px;padding-inline:14px;background:color-mix(in srgb,var(--fg) 10%,var(--bg))}
+table{border-collapse:collapse;width:100%;font-size:16px;font-variant-numeric:tabular-nums}
+td{padding:7px 0}td:last-child{text-align:right}td .face{--s:28px}td:first-child{width:42px}
+.okt{color:var(--ok)}.flagt{color:var(--flag)}
+.todo{display:grid;gap:9px}.todo div{display:flex;gap:11px;align-items:center}.todo small{margin-left:auto;font-size:15px;color:var(--muted)}
+.map{width:100%;height:auto;display:block;border-radius:18px;background:var(--tile)}
+
+/* the day */
+.day h2{max-width:11em}
+.day .lead{margin-top:24px}
+.switches{display:flex;flex-wrap:wrap;gap:8px;margin:48px 0 40px}
+.sw{color:var(--muted)}
+.sw svg{transition:color .25s}
+.sw[aria-pressed=true]{background:var(--glass);color:var(--fg)}
+.sw[aria-pressed=true] svg{color:var(--c)}
+.prose{font:450 clamp(24px,3.1vw,40px)/1.3 var(--sans);letter-spacing:-.028em;min-height:9.6em}
+.prose .wd{display:inline-block;white-space:pre}
+.prose .mk{display:inline-block;vertical-align:.02em;margin:0 .28em 0 .12em}
+.prose .mk svg{width:.6em;height:.6em;color:var(--c)}
+.prose .ph{transition:opacity .25s}
+.prose.peek .ph:not(.hot){opacity:.25}
+.nothing{color:var(--faint)}
+.also{display:flex;align-items:center;gap:16px;flex-wrap:wrap;color:var(--muted);margin-top:36px}
+.also span{display:flex;gap:14px;color:var(--fg)}.also svg.m{width:20px;height:20px}
+.also p{max-width:42em}
+
+/* drafts */
+.draft{display:grid;grid-template-columns:1fr minmax(0,470px);gap:clamp(40px,8vw,112px);align-items:center}
+.draft h2{font-size:clamp(36px,4.7vw,62px)}
+.draft .lead{margin-top:24px}
+.who{display:flex;gap:26px;margin-top:40px}
+.who button{display:grid;justify-items:center;gap:9px;font-size:15px;color:var(--muted);transition:color .2s}
+.who .face{--s:64px;transition:transform .45s var(--ease),opacity .25s;opacity:.5}
+.who button[aria-pressed=true]{color:var(--fg);font-weight:600}
+.who button[aria-pressed=true] .face{opacity:1;transform:scale(1.08)}
+.badge{position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;color:#fff;background:var(--b)}
+.badge svg.m{width:14px;height:14px}
+.chat{min-height:400px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+.bub{max-width:86%;border-radius:22px;padding:12px 17px;background:var(--tint);align-self:flex-start;text-align:left}
+.bub small{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.mybub{align-self:flex-end;position:relative;color:#fff;background:var(--b);max-width:88%;border-radius:22px;padding:12px 17px;transition:background .35s,opacity .25s,transform .45s var(--ease);white-space:pre-line}
+.mybub.mail{background:var(--tint);color:var(--fg);width:88%}
+.mybub:focus{outline:none}
+.mybub::after{content:"";position:absolute;inset:-5px;border-radius:27px;border:1.5px dashed color-mix(in srgb,var(--fg) 45%,transparent);transition:opacity .5s,inset .5s var(--ease);pointer-events:none}
+.mybub.sent::after{opacity:0;inset:-1px}
+.mybub.gone{opacity:0;transform:scale(.94)}
+.mybub.think{color:transparent!important}
+.mybub.think::before{content:"";position:absolute;inset:0;border-radius:22px;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%) 0/250% 100%;animation:shim .9s linear infinite}
+@keyframes shim{from{background-position:130% 0}to{background-position:-60% 0}}
+.back{align-self:flex-end;max-width:88%;font-size:15px;color:var(--muted);text-align:right}
+.bar{display:flex;gap:8px;justify-content:flex-end;align-items:center;min-height:48px;margin-top:4px}
+.bar .send{background:var(--b);color:#fff;padding-inline:22px}
+.bar .send:hover{background:color-mix(in srgb,var(--b) 85%,#fff)}
+.state{display:inline-flex;gap:7px;align-items:center;font-weight:600}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;animation:rise .35s var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+
+/* the week */
+.week{text-align:center}
+.week .lead{margin:24px auto 0}
+.read{height:316px;display:grid;place-items:center;margin-top:28px;position:relative}
+.read>*{grid-area:1/1}
+.now{transition:opacity .22s,transform .35s var(--ease);max-width:20em}
+.now time{display:block;color:var(--muted);font-size:17px;margin-bottom:12px;font-variant-numeric:tabular-nums}
+.now p{font:600 clamp(26px,3.6vw,42px)/1.15 var(--sans);letter-spacing:-.028em;text-wrap:balance}
+.card{width:min(400px,100%);background:var(--tile);border-radius:22px;padding:20px;text-align:left;display:grid;gap:14px;opacity:0;visibility:hidden;transform:translateY(-34px) scale(.95);transition:opacity .25s,transform .6s var(--ease),visibility .25s}
+.card.on{opacity:1;visibility:visible;transform:none}
+.card h3{font:600 24px/1.15 var(--sans);letter-spacing:-.02em}
+.card p{color:var(--muted);font-size:16px}
+.card .mybub{max-width:100%;margin:5px;align-self:auto;justify-self:end}
+.card .acts{display:flex;gap:8px}.card .acts .solid{flex:1}.card .acts .pill{white-space:nowrap;padding-inline:17px}
+.track{position:relative;height:64px;margin-top:16px;touch-action:pan-y}
+.track .rail{position:absolute;inset:30px 0 auto;height:4px;border-radius:4px;background:var(--tint)}
+.track .run{position:absolute;left:0;top:30px;height:4px;border-radius:4px;background:var(--fg);width:0}
+.track b{position:absolute;top:32px;width:12px;height:12px;border-radius:50%;translate:-50% -50%;background:color-mix(in srgb,var(--fg) 30%,var(--bg));transition:background .25s,scale .45s var(--ease)}
+.track b.past{background:var(--fg)}.track b.flag{background:var(--flag);scale:1.5}
+.track b.at{scale:1.9}
+.track input{position:absolute;inset:0 -14px;width:calc(100% + 28px);height:64px;-webkit-appearance:none;appearance:none;cursor:grab}
+.track input:active{cursor:grabbing}
+.track input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--fg)}
+.track input::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:var(--fg)}
+.days{display:grid;grid-template-columns:repeat(7,1fr);color:var(--muted);font-size:15px}
+.tally{margin-top:40px;color:var(--muted);min-height:1.5em}
+
+/* hey life */
+.hey{display:grid;justify-items:center;text-align:center}
+.hey .lead{margin-top:24px}
+.lock{width:min(520px,100%);height:430px;margin:56px 0 28px;background:var(--tile);border-radius:56px 56px 0 0;position:relative;padding:20px;-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
+.island{margin:0 auto;background:#000;color:#fff8ea;border-radius:32px;overflow:hidden;width:128px;height:38px;position:relative;transition:width .6s var(--ease),height .6s var(--ease),border-radius .6s var(--ease)}
+.island.mid{width:min(330px,100%);height:64px}.island.big{width:100%;height:112px;border-radius:38px}
+.isl{position:absolute;inset:0;padding:0 22px;display:flex;align-items:center;gap:15px;text-align:left;transition:opacity .22s,filter .22s;font-weight:600;line-height:1.3}
+.isl.out{opacity:0;filter:blur(4px)}
+.isl .L{height:24px;width:auto;fill:currentColor;flex:none}
+.isl small{display:block;color:#a8a39a;font-weight:450;font-size:15px}
+.bars{display:flex;gap:3px;align-items:center;height:26px;flex:none}
+.bars i{width:3.5px;height:100%;border-radius:4px;background:currentColor;transform:scaleY(.14);transition:transform .09s linear}
+.clock{font:600 92px/1 var(--sans);letter-spacing:-.05em;margin-top:38px;transition:opacity .3s,transform .6s var(--ease);font-variant-numeric:tabular-nums}
+.clock small{display:block;font:450 17px/1.4 -apple-system,system-ui,sans-serif;letter-spacing:0;color:var(--muted);margin-bottom:4px}
+.lock.busy .clock{transform:translateY(-6px) scale(.86)}
+.hear{min-height:62px;margin:0 auto;font:600 clamp(24px,3vw,30px)/1.2 var(--sans);letter-spacing:-.022em;max-width:21em;text-wrap:balance}
+.ring{position:absolute;left:20px;right:20px;bottom:86px;background:var(--glassbar);backdrop-filter:blur(20px);border-radius:24px;padding:15px 18px;text-align:left;display:flex;gap:14px;align-items:center;opacity:0;transform:translateY(24px) scale(.96);transition:opacity .3s,transform .6s var(--ease)}
+.ring.on{opacity:1;transform:none}
+.ring .L{height:24px;fill:currentColor;flex:none}.ring b{display:block;font-weight:600}.ring span{color:var(--muted);font-size:15px;line-height:1.35;display:block}
+.two{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:28px}
+.hey .foot{margin-top:44px;color:var(--muted);max-width:40em;text-wrap:pretty}
+
+/* pocket */
+.pocket h2{max-width:9em}
+.pocket .lead{margin-top:24px}
+.rig{position:relative;margin-top:64px;padding-bottom:clamp(64px,11vw,130px)}
+.laptop{width:min(860px,88%)}
+.lid{background:var(--frame);border-radius:clamp(14px,2.2vw,26px) clamp(14px,2.2vw,26px) 0 0;padding:clamp(7px,1.1vw,13px)}
+.base{height:clamp(10px,1.7vw,20px);background:color-mix(in srgb,var(--frame) 74%,var(--fg));margin-inline:-5%;border-radius:4px 4px 18px 18px}
+.phone{position:absolute;right:0;bottom:0;width:clamp(250px,46%,520px);background:var(--frame);border-radius:clamp(26px,3.9vw,44px);padding:clamp(6px,.9vw,10px);touch-action:none}
+.phone::before{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 clamp(6px,1vw,12px) var(--bg);transition:box-shadow .35s}
+.scr{position:relative;aspect-ratio:16/10;overflow:hidden;background:light-dark(#c9ced6,#1d2430);border-radius:clamp(5px,.9vw,10px);container-type:inline-size;user-select:none;-webkit-user-select:none}
+.glass{background:#000;border-radius:clamp(20px,3vw,34px);padding-inline:11%;overflow:hidden}
+.phone .scr{border-radius:0;cursor:none}
+.scr>*{position:absolute}
+.win{width:46%;background:light-dark(#fbfbfa,#0b0c0e);border-radius:1.8cqw;left:calc(var(--x)*1%);top:calc(var(--y)*1%);overflow:hidden;font-size:2.1cqw;line-height:1.5}
+.win header{display:flex;gap:.8cqw;align-items:center;padding:1.3cqw 1.6cqw;background:var(--tint);font-weight:600}
+.win header i{width:1.5cqw;height:1.5cqw;border-radius:50%;background:var(--glass)}.win header i:last-of-type{margin-right:.8cqw}
+.win div{padding:1.6cqw 2cqw 2.2cqw}
+.win .row{display:flex;justify-content:space-between;padding:0}
+.cur{width:3cqw;left:calc(var(--cx)*1%);top:calc(var(--cy)*1%);z-index:5;pointer-events:none}
+.cur svg{display:block;width:100%;fill:#000;stroke:#fff;stroke-width:1.4;overflow:visible;transform-origin:0 0;transition:transform .2s}
+.down .cur svg{transform:scale(.84)}
+.veil{inset:0;background:light-dark(#d9dce1,#0c0f15);z-index:8;display:grid;place-content:center;justify-items:center;gap:2.4cqw;transition:opacity .5s,transform .7s var(--ease);font-size:3cqw}
+.veil .face{--s:13cqw}
+.open .veil{opacity:0;transform:translateY(-6%);pointer-events:none}
+.veil .pill{font-size:clamp(14px,4cqw,17px);background:var(--fg);color:var(--on);cursor:pointer}
+.veil svg.lk{width:7cqw;height:7cqw}
+.phone .veil{cursor:default}
+.pocket .notes{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:64px}
+.notes h3,.rest h3,.sides h3{font:600 24px/1.2 var(--sans);letter-spacing:-.02em;margin-bottom:8px}
+.notes p,.rest p{color:var(--muted);text-wrap:pretty}
+
+/* lives */
+.lives{text-align:center}
+.lives .lead{margin:24px auto 0}
+.link{display:flex;align-items:center;margin:72px auto 0;width:min(640px,100%);position:relative}
+.link .face{--s:clamp(72px,12vw,104px)}
+.wire{flex:1;height:120px;position:relative}
+.wire svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.wire path{fill:none;stroke:color-mix(in srgb,var(--fg) 24%,var(--bg));stroke-width:3;stroke-linecap:round;vector-effect:non-scaling-stroke;transition:d .7s var(--ease)}
+.ph1{position:absolute;right:16%;top:50%;translate:50% -50%;width:42px;height:74px;border-radius:12px;background:var(--fg);transition:transform .6s var(--ease),background .25s;transform:translateY(34px) scale(.8);opacity:.35}
+.ph1::after{content:"";position:absolute;inset:4px;border-radius:8px;background:var(--bg)}
+.first .ph1{transform:none;opacity:1}.ph1.ringing{background:var(--flag)}
+.dot{position:absolute;width:15px;height:15px;border-radius:50%;background:var(--ai);left:0;top:50%;translate:-50% -50%;opacity:0}
+.names{display:flex;justify-content:space-between;width:min(640px,100%);margin:14px auto 0;font-weight:600}
+.names span{width:clamp(72px,12vw,104px)}
+.talk{min-height:148px;display:grid;place-items:center;align-content:center;gap:16px;margin-top:20px}
+.talk p{font:600 clamp(24px,3vw,32px)/1.2 var(--sans);letter-spacing:-.022em;animation:rise .4s var(--ease)}
+.talk small{font-size:17px;color:var(--muted);animation:rise .4s .1s both var(--ease)}
+.seg{display:inline-flex;background:var(--tint);border-radius:99px;padding:4px;margin-bottom:16px;position:relative}
+.seg button{padding:10px 20px;min-height:44px;font-weight:600;font-size:16px;border-radius:99px;position:relative;z-index:1;transition:color .25s}
+.seg button[aria-pressed=true]{color:var(--on)}
+.seg i{position:absolute;top:4px;bottom:4px;left:0;border-radius:99px;background:var(--fg);transition:transform .5s var(--ease),width .5s var(--ease)}
+
+/* leaves */
+.gate{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:56px}
+.gate label,.gate .out{background:var(--tile);border-radius:22px;padding:22px 24px;display:block;min-height:280px}
+.gate .out{background:none;padding-left:clamp(16px,4vw,56px)}
+.gate strong{display:block;font-weight:600;margin-bottom:14px;color:var(--muted);font-size:16px}
+.gate textarea{width:100%;height:210px;resize:none;outline:none;font-size:19px;line-height:1.6;display:block}
+.gate label:focus-within{outline:2px solid var(--ai);outline-offset:3px}
+#gone{font-size:19px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+#gone mark{background:var(--glass);color:var(--fg);border-radius:8px;padding:2px 9px;font-size:16px;animation:rise .4s var(--ease);display:inline-block;line-height:1.4}
+.fine{color:var(--muted);font-size:15px;margin-top:14px}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px,6vw,88px);margin-top:clamp(64px,8vw,104px)}
+.sides ul{list-style:none;padding:0;margin-top:18px;display:grid;gap:11px}
+.sides li{display:flex;gap:12px}.sides li svg{margin-top:2px;color:var(--muted)}
+.sides p{color:var(--muted);text-wrap:pretty}
+.ai{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 18px}
+.ai .pill[aria-pressed=true]{background:var(--fg);color:var(--on)}
+#route{min-height:8.8em;color:var(--fg)}
+.push{margin-top:clamp(56px,7vw,88px);display:grid;grid-template-columns:auto 1fr;gap:20px clamp(28px,5vw,72px);align-items:center}
+.push .disp{letter-spacing:-.005em;font-size:clamp(30px,5vw,64px);font-variant-numeric:tabular-nums}
+.push p{color:var(--muted);max-width:34em;text-wrap:pretty}
+
+/* rest */
+.rest .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:48px 40px;margin-top:64px}
+
+/* end */
+.end{padding-top:clamp(60px,9vw,120px);text-align:center}
+#mark{width:100%;display:block;aspect-ratio:1.72}
+.end h2{margin-top:clamp(32px,5vw,72px)}
+.end .lead{margin:20px auto 32px}
+.end .fine{margin:22px auto 0;max-width:38em;text-wrap:pretty}
+footer{padding:80px 0 130px;color:var(--muted);font-size:15px;display:flex;gap:24px;justify-content:center;flex-wrap:wrap}
+footer a{text-decoration:none}footer a:hover{color:var(--fg)}
+
+/* the ask field */
+.ask{position:fixed;z-index:30;left:50%;bottom:max(18px,env(safe-area-inset-bottom));width:min(440px,100% - 32px);translate:-50% 0;background:var(--glassbar);-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5);border-radius:28px;transition:transform .6s var(--ease),opacity .3s,visibility .3s;overflow:hidden}
+.ask.away{transform:translateY(90px);opacity:0;visibility:hidden}
+.ask form{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 18px}
+.ask form svg.L{height:19px;fill:currentColor;flex:none}
+.ask input{flex:1;min-width:0;height:44px;outline:none;font-size:17px}
+.ask input::placeholder{color:var(--muted);opacity:1}
+.ask .round{background:var(--fg);color:var(--on)}
+.panel{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s var(--ease)}
+.panel>div{overflow:hidden;min-height:0;visibility:hidden;transition:visibility .3s}
+.ask.up .panel{grid-template-rows:1fr}.ask.up .panel>div{visibility:visible}
+.panel .in{padding:20px 20px 8px;display:grid;gap:12px;text-align:left}
+.panel .in p{animation:rise .4s var(--ease);max-height:40vh;overflow:auto}
+.sug{display:flex;flex-wrap:wrap;gap:8px}.sug .pill{font-size:15px;padding-inline:15px}
+
+@media(max-width:820px){
+ .draft,.gate,.sides,.push{grid-template-columns:1fr}
+ .pocket .notes,.rest .grid{grid-template-columns:1fr;gap:32px}
+ .gate .out{padding:8px 4px;min-height:230px}
+ .laptop{width:94%;margin-inline:3%}
+ .rig{padding-bottom:140px}.phone{width:74%}
+ .prose{min-height:14em}
+}
+@media(max-width:520px){
+ .wrap{width:calc(100% - 40px)}
+ .stage{padding:88px 0 40px}
+ .intro .lead{font-size:17px;margin:22px auto 26px}
+ .qs .pill{font-size:15px;padding-inline:16px}
+ .reply{gap:14px}.src .quote{font-size:15px}
+ .lock{height:400px;border-radius:44px 44px 0 0;padding:14px}.clock{font-size:76px}.ring{left:14px;right:14px}
+ .card{padding:16px}.card .acts .pill{padding-inline:14px;font-size:15px}
+ .read{height:340px}
+ .days span{font-size:14px}
+ .map{max-height:150px;object-fit:cover}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ *,*::before,*::after{transition-property:opacity,visibility,color,background-color!important;animation-duration:.01s!important;animation-iteration-count:1!important}
+}
+
+@media(max-width:820px){.glass{padding-inline:8%}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="m-whatsapp" viewBox="0 0 24 24"><path
+    d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"
+  /></symbol><symbol id="m-line" viewBox="0 0 24 24"><path
+    d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"
+  /></symbol><symbol id="m-instagram" viewBox="0 0 24 24"><path
+    d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"
+  /></symbol><symbol id="m-messenger" viewBox="0 0 24 24"><path
+    d="M12 0C5.24 0 0 4.952 0 11.64c0 3.499 1.434 6.521 3.769 8.61a.96.96 0 0 1 .323.683l.065 2.135a.96.96 0 0 0 1.347.85l2.381-1.053a.96.96 0 0 1 .641-.046A13 13 0 0 0 12 23.28c6.76 0 12-4.952 12-11.64S18.76 0 12 0m6.806 7.44c.522-.03.971.567.63 1.094l-4.178 6.457a.707.707 0 0 1-.977.208l-3.87-2.504a.44.44 0 0 0-.49.007l-4.363 3.01c-.637.438-1.415-.317-.995-.966l4.179-6.457a.706.706 0 0 1 .977-.21l3.87 2.505c.15.097.344.094.491-.007l4.362-3.008a.7.7 0 0 1 .364-.13"
+  /></symbol><symbol id="m-linkedin" viewBox="0 0 24 24"><path
+    d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"
+  /></symbol><symbol id="m-telegram" viewBox="0 0 24 24"><path
+    d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"
+  /></symbol><symbol id="m-imessage" viewBox="0 0 24 24"><path
+    d="M5.285 0A5.273 5.273 0 0 0 0 5.285v13.43A5.273 5.273 0 0 0 5.285 24h13.43A5.273 5.273 0 0 0 24 18.715V5.285A5.273 5.273 0 0 0 18.715 0ZM12 4.154a8.809 7.337 0 0 1 8.809 7.338A8.809 7.337 0 0 1 12 18.828a8.809 7.337 0 0 1-2.492-.303A8.656 7.337 0 0 1 5.93 19.93a9.929 7.337 0 0 0 1.54-2.155 8.809 7.337 0 0 1-4.279-6.283A8.809 7.337 0 0 1 12 4.154"
+  /></symbol><symbol id="m-gmail" viewBox="0 0 24 24"><path
+    d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"
+  /></symbol><symbol id="m-github" viewBox="0 0 24 24"><path
+    d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+  /></symbol><symbol id="m-notes" viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v3H3V5a2 2 0 0 1 2-2z"/><path d="M3 9.500h18V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM6.500 12.300v1.500h11v-1.500zM6.500 16v1.500h7V16z"/></symbol><symbol id="m-photos" viewBox="0 0 24 24"><path fill="#f7a325" d="M9.40 8.40L9.40 4.60A2.600 2.600 0 0 1 14.60 4.60L14.60 8.40A2.600 2.600 0 0 1 9.40 8.40Z"/><path fill="#f2d21b" d="M12.71 7.62L15.39 4.93A2.600 2.600 0 0 1 19.07 8.61L16.38 11.29A2.600 2.600 0 0 1 12.71 7.62Z"/><path fill="#a5cf3c" d="M15.60 9.40L19.40 9.40A2.600 2.600 0 0 1 19.40 14.60L15.60 14.60A2.600 2.600 0 0 1 15.60 9.40Z"/><path fill="#43b77c" d="M16.38 12.71L19.07 15.39A2.600 2.600 0 0 1 15.39 19.07L12.71 16.38A2.600 2.600 0 0 1 16.38 12.71Z"/><path fill="#3ba9d8" d="M14.60 15.60L14.60 19.40A2.600 2.600 0 0 1 9.40 19.40L9.40 15.60A2.600 2.600 0 0 1 14.60 15.60Z"/><path fill="#5a78cf" d="M11.29 16.38L8.61 19.07A2.600 2.600 0 0 1 4.93 15.39L7.62 12.71A2.600 2.600 0 0 1 11.29 16.38Z"/><path fill="#a25fb5" d="M8.40 14.60L4.60 14.60A2.600 2.600 0 0 1 4.60 9.40L8.40 9.40A2.600 2.600 0 0 1 8.40 14.60Z"/><path fill="#ea5668" d="M7.62 11.29L4.93 8.61A2.600 2.600 0 0 1 8.61 4.93L11.29 7.62A2.600 2.600 0 0 1 7.62 11.29Z"/></symbol><symbol id="m-health" viewBox="0 0 24 24"><path d="M12 21C5.8 16.8 2.5 13 2.5 9A5.3 5.3 0 0 1 12 5.8 5.3 5.3 0 0 1 21.5 9c0 4-3.3 7.8-9.5 12Z"/></symbol><symbol id="m-mail" viewBox="0 0 24 24"><path d="M3.600 5h16.800a1.600 1.600 0 0 1 1.050 .4L12 13.300 2.550 5.400A1.600 1.600 0 0 1 3.600 5zM2 7.400l6.700 5.600L2 18.200zM22 7.400l-6.700 5.600L22 18.200zM9.900 14l1.450 1.200a1 1 0 0 0 1.300 0L14.100 14l6.500 5H3.400z"/></symbol><symbol id="m-screen-time" viewBox="0 0 24 24"><path d="M5.5 2h13v2.400h-1.500v2.200c0 2.1-1.3 3.7-3.2 5.4 1.9 1.7 3.2 3.3 3.2 5.400v2.200h1.500V22h-13v-2.400H7v-2.200c0-2.1 1.3-3.7 3.2-5.400C8.3 10.3 7 8.7 7 6.600V4.400H5.500Z"/></symbol><symbol id="m-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></symbol><symbol id="m-openrouter" viewBox="0 0 24 24"><path d="M16.778 1.844v1.919q-.569-.026-1.138-.032-.708-.008-1.415.037c-1.93.126-4.023.728-6.149 2.237-2.911 2.066-2.731 1.95-4.14 2.75-.396.223-1.342.574-2.185.798-.841.225-1.753.333-1.751.333v4.229s.768.108 1.61.333c.842.224 1.789.575 2.185.799 1.41.798 1.228.683 4.14 2.75 2.126 1.509 4.22 2.11 6.148 2.236.88.058 1.716.041 2.555.005v1.918l7.222-4.168-7.222-4.17v2.176c-.86.038-1.611.065-2.278.021-1.364-.09-2.417-.357-3.979-1.465-2.244-1.593-2.866-2.027-3.68-2.508.889-.518 1.449-.906 3.822-2.59 1.56-1.109 2.614-1.377 3.978-1.466.667-.044 1.418-.017 2.278.02v2.176L24 6.014Z"/></symbol><symbol id="m-claude" viewBox="0 0 24 24"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol><symbol id="m-openai" viewBox="0 0 24 24"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol><symbol id="m-pendant" viewBox="0 0 24 24"><path d="M12 8a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm0 4.300a2.700 2.700 0 1 1 0 5.400 2.700 2.700 0 0 1 0-5.400ZM5.200 1.200 10 7.300h4l4.800-6.100-1.600-1.200L12 6.500 6.800 0Z"/></symbol><symbol id="m-place" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1a8.500 8.500 0 0 0-8.500 8.500C3.500 15.500 12 23 12 23s8.500-7.500 8.500-13.500A8.500 8.500 0 0 0 12 1Zm0 5.300a3.200 3.200 0 1 1 0 6.400 3.200 3.200 0 0 1 0-6.400Z"/></symbol><symbol id="m-bank" viewBox="0 0 24 24"><path d="M3.500 4h17A2.500 2.500 0 0 1 23 6.500V8H1V6.500A2.500 2.500 0 0 1 3.500 4ZM1 11h22v6.500a2.500 2.500 0 0 1-2.500 2.500h-17A2.500 2.500 0 0 1 1 17.500Z"/></symbol><symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17Z" fill="currentColor"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11.500" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="m4.500 19.500 1-4.300L16.300 4.400a1.800 1.800 0 0 1 2.500 0l.8.8a1.800 1.800 0 0 1 0 2.500L8.800 18.500Z"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 4c.8 4.800 2.200 6.200 7 7-4.800.8-6.200 2.200-7 7-.8-4.800-2.200-6.200-7-7 4.800-.8 6.200-2.200 7-7ZM18.500 3v4M20.500 5h-4"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-face" viewBox="0 0 24 24"><path d="M4 8V6.500A2.500 2.500 0 0 1 6.500 4H8M16 4h1.500A2.500 2.500 0 0 1 20 6.500V8M20 16v1.500a2.500 2.500 0 0 1-2.500 2.500H16M8 20H6.500A2.500 2.500 0 0 1 4 17.500V16M9 9.500v1M15 9.500v1M12 9.500v3.200h-.8M9 15.200c1.800 1.400 4.200 1.400 6 0"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></symbol><symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="3"/><path d="m4 16.500 4.500-4.500 4 4 3-2.500 4.500 3.500"/><circle cx="15.500" cy="9.500" r="1.200"/></symbol><symbol id="i-screen" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="11.500" rx="2.500"/><path d="M8.500 20h7M7.500 8.500h9M7.500 12h5"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M4 4.500 20 19.500M9.500 6.300A9 9 0 0 1 12 6c5.500 0 8.500 6 8.500 6a14 14 0 0 1-2.500 3.200M6.300 8A14 14 0 0 0 3.500 12s3 6 8.500 6a9 9 0 0 0 3.500-.7"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="4.500" rx="1.500"/><path d="M5 9v8.500A2.500 2.500 0 0 0 7.500 20h9a2.500 2.500 0 0 0 2.500-2.500V9M10 13h4"/></symbol><symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol><symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m8.500 12.300 2.500 2.500 4.700-5"/></symbol><symbol id="L" viewBox="0 0 492 625"><path d="M14 0Q12 0 12.0 6.0Q12 12 14.478260869565217 12Q40.91304347826087 12 54.95652173913044 17.0Q69 22 76.23809523809524 37.0Q83.47619047619048 52 88 81L170 544Q178 587 168.0 600.0Q158 613 119.6 613Q118 613 118.0 619.0Q118 625 120.24242424242425 625Q142.66666666666666 625 170.13636363636363 623.5Q197.6060606060606 622 229 622Q261.1829268292683 622 290.5914634146342 623.5Q320 625 342 625Q344 625 344.0 619.0Q344 613 342 613Q315 613 301.0 607.5Q287 602 280.2142857142857 587.0Q273.42857142857144 572 268 543L187 85Q180 44.88059701492537 187.5 32.940298507462686Q195 21 223 21H249Q323 21 379.0 57.5Q435 94 480 171Q482 173 487.0 172.0Q492 171 491 168Q483 137 472.4347826086956 94.1826923076923Q461.8695652173913 51.36538461538461 456 15Q452.9162790697674 0 439.553488372093 0Z" transform="translate(0 625) scale(1 -1)"/></symbol></defs></svg>
+<header class="top">
+  <a class="logo" href="#top" aria-label="Life"><svg aria-hidden="true" viewBox="0 -860 1567 860" xmlns="http://www.w3.org/2000/svg"> <g> <path d="M14 0Q12 0 12.0 6.0Q12 12 14.478260869565217 12Q40.91304347826087 12 54.95652173913044 17.0Q69 22 76.23809523809524 37.0Q83.47619047619048 52 88 81L170 544Q178 587 168.0 600.0Q158 613 119.6 613Q118 613 118.0 619.0Q118 625 120.24242424242425 625Q142.66666666666666 625 170.13636363636363 623.5Q197.6060606060606 622 229 622Q261.1829268292683 622 290.5914634146342 623.5Q320 625 342 625Q344 625 344.0 619.0Q344 613 342 613Q315 613 301.0 607.5Q287 602 280.2142857142857 587.0Q273.42857142857144 572 268 543L187 85Q180 44.88059701492537 187.5 32.940298507462686Q195 21 223 21H249Q323 21 379.0 57.5Q435 94 480 171Q482 173 487.0 172.0Q492 171 491 168Q483 137 472.4347826086956 94.1826923076923Q461.8695652173913 51.36538461538461 456 15Q452.9162790697674 0 439.553488372093 0Z" transform="translate(1.50 0) scale(1.3760 -1.3760)" /> <path d="M714 0Q711 0 711 -6Q711 -12 714 -12Q745 -12 756 -26.5Q767 -41 767 -81L767 -260Q767 -293 760.5 -308.5Q754 -324 737 -324Q730 -324 720.5 -321Q711 -318 700 -313Q696 -312 693.5 -318Q691 -324 694 -325L845 -395Q847 -396 848 -396Q853 -396 858 -391Q863 -386 863 -382Q863 -370 862 -342Q861 -314 861 -262L861 -81Q861 -41 872.5 -26.5Q884 -12 915 -12Q918 -12 918 -6Q918 0 915 0Q895 0 869 -1Q843 -2 814 -2Q786 -2 760 -1Q734 0 714 0ZM810 -495Q782 -495 765.5 -511Q749 -527 749 -556Q749 -582 765.5 -597.5Q782 -613 810 -613Q838 -613 853 -597.5Q868 -582 868 -556Q868 -495 810 -495ZM930 0Q926 0 926 -6Q926 -12 930 -12Q968 -12 979 -25Q990 -38 990 -81L990 -306Q990 -328 984 -338.5Q978 -349 964 -352.5Q950 -356 926 -356Q923 -356 923 -365Q923 -374 926 -374Q961 -374 974 -383.5Q987 -393 988 -418Q993 -584 1051 -655Q1109 -726 1222 -726Q1278 -726 1309 -711Q1340 -696 1340 -667Q1340 -643 1324 -630.5Q1308 -618 1289 -618Q1262 -618 1251.5 -631.5Q1241 -645 1234 -661Q1227 -677 1217.5 -690Q1208 -703 1183 -703Q1140 -703 1112 -642Q1084 -581 1084 -439L1084 -81Q1084 -52 1090 -37Q1096 -22 1115 -17Q1134 -12 1173 -12Q1177 -12 1177 -6Q1177 0 1173 0Q1138 0 1104.5 -1Q1071 -2 1036 -2Q1007 -2 979.5 -1Q952 0 930 0ZM1191 -335Q1152 -344 1116.5 -347.5Q1081 -351 1041 -351L1041 -377Q1079 -377 1116 -380Q1153 -383 1194 -387Q1197 -387 1199 -379.5Q1201 -372 1201 -363Q1201 -353 1197.5 -343.5Q1194 -334 1191 -335ZM1408 12Q1343 12 1297.5 -15Q1252 -42 1228.5 -86.5Q1205 -131 1205 -182Q1205 -241 1234 -289Q1263 -337 1314 -366Q1365 -395 1431 -395Q1490 -395 1525.5 -368Q1561 -341 1561 -280Q1561 -267 1559 -258Q1557 -249 1550 -249L1454 -249Q1456 -306 1443 -340.5Q1430 -375 1393 -375Q1353 -375 1329.5 -334Q1306 -293 1306 -225Q1306 -167 1324 -125Q1342 -83 1377 -60Q1412 -37 1463 -37Q1493 -37 1513.5 -44.5Q1534 -52 1559 -65Q1561 -67 1564.5 -63Q1568 -59 1566 -56Q1529 -19 1490.5 -3.5Q1452 12 1408 12ZM1271 -248L1270 -267L1489 -271L1489 -249Z" /> </g> </svg> </a>
+  <button class="round" id="theme" aria-label="Switch between light and dark"><svg class="i"><use href="#i-theme"/></svg></button>
+  <a class="round" href="https://github.com/eric-edouard/life" aria-label="Life on GitHub"><svg class="m" style="width:20px;height:20px"><use href="#m-github"/></svg></a>
+</header>
+
+<main>
+<section class="hero" id="top">
+  <canvas id="wall" aria-hidden="true"></canvas>
+  <div class="stage">
+    <div class="intro">
+      <h1>Ask your life anything.</h1>
+      <p class="lead">Life is a free, open source memory that runs on your own computer. It reads what you switch on, shows where every answer came from, and quietly takes care of the rest.</p>
+      <div class="qs" id="qs" aria-label="Try a question"></div>
+    </div>
+    <div class="reply" id="reply" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="scene day wrap" id="day">
+  <h2>It reads what you switch on. Nothing else.</h2>
+  <p class="lead">Here is one made-up Tuesday, put together from ten places. Switch any of them off and watch it forget.</p>
+  <div class="switches" id="switches"></div>
+  <div class="prose" id="prose"></div>
+  <div class="also">
+    <span aria-hidden="true"><svg class="m"><use href="#m-line"/></svg><svg class="m"><use href="#m-instagram"/></svg><svg class="m"><use href="#m-messenger"/></svg><svg class="m"><use href="#m-linkedin"/></svg><svg class="m"><use href="#m-telegram"/></svg><svg class="m"><use href="#m-mail"/></svg><svg class="m"><use href="#m-claude"/></svg><svg class="m"><use href="#m-openai"/></svg></span>
+    <p>It also reads LINE, Instagram, Messenger, LinkedIn, Telegram, Apple Mail, the words on your screen, and your past Claude and ChatGPT chats. Apple’s own apps need a Mac.</p>
+  </div>
+</section>
+
+<section class="scene draft wrap" id="drafts">
+  <div>
+    <h2>It writes the way you write to them.</h2>
+    <p class="lead">You can’t make Sunday. Three people asked, in three apps and two languages. The replies are ready, each in the voice you use with that person. Nothing goes until you tap Send.</p>
+    <div class="who" id="who"></div>
+  </div>
+  <div class="chat" id="chat" aria-live="polite"></div>
+</section>
+
+<section class="scene week wrap" id="week">
+  <h2>Mostly, it says nothing.</h2>
+  <p class="lead">Silence means handled. Life keeps track of promises, plans and errands, and agents on your computer wake when something happens. Drag through a week.</p>
+  <div class="read">
+    <div class="now" id="now"><time></time><p></p></div>
+    <div class="card" id="card"></div>
+  </div>
+  <div class="track" id="track"><div class="rail"></div><div class="run"></div><input type="range" min="0" max="100" step=".1" value="0" aria-label="Drag through the week"></div>
+  <div class="days" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+  <p class="tally" id="tally"></p>
+</section>
+
+<section class="scene hey wrap" id="hey">
+  <h2>Say “Hey Life”. It knows it’s you.</h2>
+  <p class="lead">Wear a Limitless Pendant or an Omi and just talk. Your computer checks the voice before it answers.</p>
+  <div class="lock" id="lock">
+    <div class="island" id="island"><div class="isl out"></div></div>
+    <div class="clock"><small>Thursday 15 October</small>9:41</div>
+    <div class="ring" id="ring" role="status"><svg class="L" viewBox="0 0 492 625"><use href="#L"/></svg><div><b></b><span></span></div></div>
+  </div>
+  <p class="hear" id="hear" aria-live="polite">Who’s talking?</p>
+  <div class="two" id="heybtns">
+    <button class="pill solid" data-v="me"><svg class="i"><use href="#i-mic"/></svg>You</button>
+    <button class="pill" data-v="other"><svg class="i"><use href="#i-mic"/></svg>Someone else</button>
+  </div>
+  <p class="foot">Reminders can wait for a time, a place or a message, and stay quiet if you already did it. Your iPhone rings the timed ones by itself, even with your computer off. Ask through Siri, the Lock Screen, widgets or your Apple Watch too.</p>
+</section>
+
+<section class="scene pocket wrap" id="pocket">
+  <h2>Your computer, in your pocket.</h2>
+  <p class="lead">Unlock it from the phone, then drag its windows around. The picture goes straight from one to the other, encrypted, with no VPN to set up.</p>
+  <div class="rig" id="rig">
+    <div class="laptop"><div class="lid"><div class="scr" data-role="mac"></div></div><div class="base"></div></div>
+    <div class="phone"><div class="glass"><div class="scr" data-role="phone"></div></div></div>
+  </div>
+  <div class="notes">
+    <div><h3>Unlock with your face</h3><p>Your Mac’s password stays sealed on your iPhone, behind Face ID or Touch ID.</p></div>
+    <div><h3>Approve one command</h3><p>When an agent needs administrator rights, you see the exact command. Your face runs it once.</p></div>
+    <div><h3>Sign in without sharing</h3><p>An agent stuck at a login asks your phone. You sign in from your Keychain or 1Password, and the agent never sees the password.</p></div>
+  </div>
+</section>
+
+<section class="scene lives wrap" id="lives">
+  <h2>Two Lives can talk.</h2>
+  <p class="lead">Connect yours with someone close. Their Life asks when you’re free and yours answers, as openly as you decide.</p>
+  <div class="link first" id="link">
+    <span class="face" style="--c:var(--face-teal)">L</span>
+    <div class="wire"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M4 50 Q50 50 96 50"/></svg><i class="ph1"></i><i class="dot"></i></div>
+    <span class="face" style="--c:var(--face-amber)">Y</span>
+  </div>
+  <div class="names"><span>Leo</span><span>You</span></div>
+  <div class="talk" id="talk" aria-live="polite"></div>
+  <div class="seg" id="trust"><i></i><button aria-pressed="true" data-t="first">Ask me first</button><button aria-pressed="false" data-t="direct">Answer directly</button></div>
+  <p class="fine">Never shared, whatever you choose: passwords, codes and payment details.</p>
+</section>
+
+<section class="scene wrap" id="leaves">
+  <h2>What leaves your computer.</h2>
+  <p class="lead" style="margin-top:24px">Your memory is plain text and a local database on your own disk. Local models aren’t yet good enough to reason across a whole life, so that one job goes to an AI you pick. First, the secrets come out.</p>
+  <div class="gate">
+    <label><strong>On your computer. Type anything.</strong><textarea id="typed" spellcheck="false">Dinner with Ines on Thursday at 8.
+The deposit goes to DE89 3704 0044 0532 0130 00.
+Wifi password: tulip-harbour-42
+Card 4111 1111 1111 1111 if they ask.</textarea></label>
+    <div class="out"><strong>What the AI is given</strong><div id="gone" aria-live="polite"></div></div>
+  </div>
+  <p class="fine">These are Life’s own rules, running in this page. Nothing you type here is sent.</p>
+  <div class="sides">
+    <div>
+      <h3>Done at home</h3>
+      <p>By models and tools that run on your computer.</p>
+      <ul>
+        <li><svg class="i"><use href="#i-mic"/></svg>Turning speech into text, and knowing who spoke</li>
+        <li><svg class="i"><use href="#i-search"/></svg>Searching everything by meaning</li>
+        <li><svg class="i"><use href="#i-photo"/></svg>Describing your photo library</li>
+        <li><svg class="i"><use href="#i-screen"/></svg>Reading the words on your screen</li>
+        <li><svg class="i"><use href="#i-eye"/></svg>Taking out cards, IBANs and passwords</li>
+        <li><svg class="i"><use href="#i-box"/></svg>Keeping deleted messages and old note versions</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Done by the AI you choose</h3>
+      <p>Your account, your choice, changed whenever you like.</p>
+      <div class="ai" id="ai"></div>
+      <p id="route" aria-live="polite"></p>
+    </div>
+  </div>
+  <div class="push">
+    <div class="disp" id="pushid" aria-label="An example push: 16 random characters">9f3a61c07be24d18</div>
+    <p>That is a whole notification, as Apple sees it. Your phone fetches the words from your computer. The one exception is a Live Activity for something you just asked, which passes through Apple in readable form while it’s being answered.</p>
+  </div>
+  <p class="lead" style="margin-top:clamp(56px,7vw,88px);color:var(--fg);max-width:32em">Every address Life contacts is written down in <a href="https://github.com/eric-edouard/life/blob/main/SECURITY.md">SECURITY.md</a>, with how to turn it off. If the code ever reaches for one that isn’t, a test fails.</p>
+</section>
+
+<section class="scene rest wrap" id="rest">
+  <h2>And the rest of it.</h2>
+  <div class="grid">
+    <div><h3>Every chat in one place</h3><p>Seven networks in one calm list, by person or by app. Say what you don’t want to see, like “football groups”, and it’s gone.</p></div>
+    <div><h3>Any language</h3><p>Messages arrive translated. Yours go out in theirs, in your tone, with a translation back so you can check.</p></div>
+    <div><h3>Agents that wait</h3><p>They wake on a message, a payment, a call, an arrival or a date, and pause at the spending limit you set.</p></div>
+    <div><h3>Strangers can’t steer</h3><p>Work that began with a stranger’s message can only read. It can’t act.</p></div>
+    <div><h3>Your calendar and lists</h3><p>Plans you agree on land in Google Calendar. To-dos live in Apple Reminders or Google Tasks.</p></div>
+    <div><h3>Pages from your computer</h3><p>Ask for a report, a tool or a little game. Publish it as a link from your own machine, and take it down when you’re done.</p></div>
+    <div><h3>Bring your own assistant</h3><p>Claude, ChatGPT, Codex, Claude Code, Grok or any MCP client can use the same memory.</p></div>
+    <div><h3>An extra lock</h3><p>Ask for Face ID before Life answers or acts.</p></div>
+    <div><h3>It fixes what it can</h3><p>Life updates itself when you say so, backs up encrypted every day once you pick a folder, and tells you when something is really broken.</p></div>
+  </div>
+</section>
+
+<section class="end" id="get">
+  <canvas id="mark" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <h2>It’s yours.</h2>
+    <p class="lead">Free, MIT licensed, and nothing to buy. Life lives on your computer, and so does everything it knows.</p>
+    <div class="two" id="gets"></div>
+    <p class="fine">Mac, Windows 10 and 11, iPhone, Apple Watch and Android 13 or later. The iPhone app comes through TestFlight, by invitation for now.</p>
+  </div>
+  <footer><a href="https://github.com/eric-edouard/life">Source code</a><a href="https://github.com/eric-edouard/life/blob/main/SECURITY.md">What leaves your computer</a><a href="https://github.com/eric-edouard/life/blob/main/docs/use/install.md">How to install</a><a href="https://github.com/eric-edouard/life/blob/main/LICENSE">MIT license</a></footer>
+</section>
+</main>
+
+<div class="ask away" id="ask">
+  <div class="panel"><div><div class="in" id="askin" aria-live="polite"></div></div></div>
+  <form autocomplete="off"><svg class="L" viewBox="0 0 492 625" aria-hidden="true"><use href="#L"/></svg><input id="askq" placeholder="Ask about Life" aria-label="Ask about Life" enterkeyhint="send"><button class="round" aria-label="Ask"><svg class="i"><use href="#i-up"/></svg></button></form>
+</div>
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)]
+const calm=matchMedia('(prefers-reduced-motion:reduce)')
+const wait=ms=>new Promise(r=>setTimeout(r,calm.matches?Math.min(ms,ms>700?ms:40):ms))
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v))
+const M=(n,c='')=>`<svg class="m ${c}" aria-hidden="true"><use href="#m-${n}"/></svg>`
+const I=n=>`<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`
+const LM='<svg class="L" viewBox="0 0 492 625" aria-hidden="true"><use href="#L"/></svg>'
+const EASE='cubic-bezier(.22,1,.36,1)',GLIDE='cubic-bezier(.45,.05,.2,1)'
+// Runs once, when most of the thing is on screen.
+const seen=(el,fn,amount=.45)=>{const o=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)){o.disconnect();fn()}},{threshold:amount});o.observe(el)}
+let ink='#fff8ea';const readInk=()=>ink=document.documentElement.dataset.theme==='light'?'#0d0e11':'#fff8ea';readInk()
+
+/* ---------- theme ---------- */
+$('#theme').onclick=()=>{const d=document.documentElement,t=d.dataset.theme==='light'?'dark':'light'
+  const go=()=>{d.dataset.theme=t}
+  document.startViewTransition&&!calm.matches?document.startViewTransition(go):go()
+  try{localStorage.setItem('life-theme',t)}catch{}}
+
+new MutationObserver(()=>{readInk();wall.touch();mark.touch()}).observe(document.documentElement,{attributeFilter:['data-theme']})
+
+/* ---------- the wall: a made-up life, in fragments. ~ marks spoken words ---------- */
+const BITS=`~did you lock the back door
+Parcel delivered to a neighbour, no. 14
+~I could live on that soup
+landed! baggage took forever
+Dentist, Tuesday 9:30
+~no, the other left
+your receipt from Atelier Nord
+ok but who's bringing the speaker
+~she laughed exactly like her mother
+7 h 12 asleep, up once
+can you resend the address
+~remind me to call the plumber
+Message deleted
+oat milk, lemons, the good butter
+~we should do this every year
+Missed call from Mum
+the wifi there is awful fyi
+~I think I left it on the train
+Walked 6.2 km along the canal
+Re: Re: Re: the blue one
+~you were right about the paint
+happy birthday!! 41 looks good on you
+Photo: two dogs, one umbrella
+~hang on, I'm just parking
+Rent, €1,140, paid
+is that a yes
+~promise you won't tell Leo yet
+Note, version 3: garden plan
+~it smelled like rain and diesel
+table for five under Ines
+the kids made you something
+~what was that film with the lighthouse
+Boarding 14:55, gate moved to B22
+~I'm proud of you, you know
+Your password was changed
+~turn it down, I can't hear them
+Photo: receipt on a car seat
+nvm found it
+~let's not decide tonight
+Swim, 1,200 m
+can we move it to Thursday?
+~he said three weeks, maybe four
+Leo reacted with a heart
+the key is under the ugly frog
+~I never liked that chair
+Out of office until the 12th
+~say it again, slower
+Bring: charger, passport, patience
+Voicemail, 0:48
+~that's the one, stop scrolling
+two adults, one child, one cello
+~we only have the small pan
+I owe you a coffee. Two, actually
+Invoice 0231 is due on the 21st
+~the doctor said it's nothing
+Photo: the view from the ferry
+sorry, just saw this
+~put it in the blue box
+Home at 18:52
+~I'll think about it on the walk
+Grandma's jam: less sugar this time
+this made me think of you
+~wait, whose dog is this
+Meeting moved, same room
+~no one ever asks the drummer
+Ticket: row F, seat 11
+could you water the fern
+~I'd say yes if I were you
+Edited: see you at 7 8
+~it's not the money, it's the stairs
+the plumber can do Friday
+Heart rate 58, resting
+~I had the strangest dream
+Photo: whiteboard, half erased
+ring when you're downstairs
+~your turn to choose the music
+Library books due Saturday
+~I'll be there, I promise
+new number, it's Tomas
+~cut it on the diagonal
+Lost: one grey glove
+Read, 23:41
+~she's walking! she's actually walking
+thursday works for me
+~don't fold the map like that
+3 nights, breakfast included
+~ask me again tomorrow
+Quiet day. Rained twice
+the good umbrella is at yours
+~I forgot how loud the sea is
+Tram 4, Museum to Harbour
+~it's the one with the green door`.split('\n').map(t=>t[0]==='~'?{t:t.slice(1),v:1}:{t})
+
+const QS=[
+{q:'What did I promise Sam?',a:'Two things. The window measurements by Friday, and the photos of the old frames, which you sent on Monday.',
+ x:`<div class="todo"><div>${I('circle')}Window measurements<small>Friday 16 October</small></div><div><span class="okt">${I('done')}</span>Photos of the old frames<small>sent Monday</small></div></div>`,
+ s:[{t:'you’ll have the measurements by Friday, I promise',v:1,m:'pendant',w:'You, at the workshop',d:'Tuesday 9:24',b:'Sam: “No rush, but I can’t order the glass without them.”',c:'Sam: “Friday’s perfect.”'},
+    {t:'could you send the photos of the old frames?',m:'whatsapp',w:'Sam',d:'Friday 9 October',b:'You: how’s the quote going',c:'You: yes! this weekend'},
+    {t:'here they are, sorry for the wait',m:'whatsapp',w:'You',d:'Monday 8:17',b:'4 photos',c:'Sam: legend'}]},
+{q:'Where was that noodle place?',a:'Mian Lane, on Rue Saint-Maur. You went with Ines on 3 September and said it was the best dan dan you’d ever had.',
+ x:`<svg class="map" viewBox="0 0 640 190" role="img" aria-label="A map with a pin on Rue Saint-Maur" preserveAspectRatio="xMidYMid slice"><g fill="none" stroke="var(--glass)" stroke-linecap="round"><path stroke-width="10" d="M-10 150 C140 120 250 60 380 70 S560 40 660 10"/><path stroke-width="6" d="M90-10 160 200M250-10 300 200M420-10 400 200M540-10 600 200M-10 60 660 96M-10 20 300 34M300 170 660 140"/><path stroke-width="26" stroke="var(--wash)" d="M-20 196 C200 150 420 180 660 180"/></g><text x="318" y="60" font-size="14" fill="var(--muted)" transform="rotate(3 318 60)">Rue Saint-Maur</text><g transform="translate(404 78)"><circle r="17" fill="var(--fg)"/><circle r="6" fill="var(--bg)"/></g><text x="430" y="122" font-size="17" font-weight="600" fill="var(--fg)">Mian Lane</text></svg>`,
+ s:[{t:'okay, this is the best dan dan I’ve ever had',v:1,m:'pendant',w:'You, at lunch',d:'3 September, 13:06',b:'Ines: “You say that every time.”',c:'Ines: “Fine. This time you’re right.”'},
+    {t:'Rue Saint-Maur, 12:40 to 14:05',m:'place',w:'Places',d:'3 September',b:'Walked 11 minutes from the studio',c:'Then the canal, until 15:20'},
+    {t:'Photo: a red bowl on a marble table',m:'photos',w:'Your photos',d:'3 September, 12:58',b:'Described on your computer',c:'The menu behind it reads “Mian Lane”'}]},
+{q:'Who still owes me for the trip?',a:'Only Leo: €126, since 2 October. Priya and Tomas have both paid.',
+ x:`<table><tr><td><span class="face" style="--c:var(--face-teal)">L</span></td><td>Leo</td><td>€126</td><td class="flagt">Open</td></tr><tr><td><span class="face" style="--c:var(--face-orchid)">P</span></td><td>Priya</td><td>€126</td><td class="okt">Paid 5 October</td></tr><tr><td><span class="face" style="--c:var(--face-sand)">T</span></td><td>Tomas</td><td>€126</td><td class="okt">Paid 3 October</td></tr></table>`,
+ s:[{t:'I’ll send you mine on payday, swear',m:'whatsapp',w:'Leo',d:'2 October',b:'You: €126 each, no hurry',c:'You: I know where you live'},
+    {t:'Your stay is confirmed: 3 nights, €504',m:'gmail',w:'Harbour House',d:'28 September',b:'Paid with your card',c:'Four guests'},
+    {t:'Priya paid you €126',m:'bank',w:'Your bank',d:'5 October',b:'Tomas paid you €126 on 3 October',c:'Nothing from Leo since'}]},
+{q:'When did I last see Grandma?',a:'Sunday 20 September, for nearly three hours. She asked for tulips, and you wrote it down. You haven’t bought them yet.',
+ x:`<svg viewBox="0 0 640 74" style="width:100%;display:block" role="img" aria-label="Six visits this year, the last on 20 September"><path d="M6 30H634" stroke="var(--glass)" stroke-width="4" stroke-linecap="round"/><g fill="var(--muted)"><circle cx="34" cy="30" r="7"/><circle cx="150" cy="30" r="7"/><circle cx="236" cy="30" r="7"/><circle cx="352" cy="30" r="7"/><circle cx="470" cy="30" r="7"/></g><circle cx="560" cy="30" r="11" fill="var(--fg)"/><g fill="var(--muted)" font-size="16" text-anchor="middle"><text x="34" y="66">Jan</text><text x="150" y="66">Mar</text><text x="236" y="66">Apr</text><text x="352" y="66">Jun</text><text x="470" y="66">Aug</text><text x="560" y="66" fill="var(--fg)" font-weight="600">20 Sep</text></g></svg>`,
+ s:[{t:'will you bring me the tulips, the dark ones',v:1,m:'pendant',w:'Grandma',d:'20 September, 15:22',b:'You: “The garden looks good.”',c:'You: “The nearly black ones? Of course.”'},
+    {t:'Grandma’s, 14:10 to 17:02',m:'place',w:'Places',d:'20 September',b:'Drove 38 minutes',c:'Home at 17:44'},
+    {t:'bulbs for Grandma, the DARK ones',m:'notes',w:'Apple Notes',d:'20 September, 17:05',b:'New note',c:'Not ticked'}]}]
+
+const FONT='15px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",sans-serif'
+const wall=(()=>{
+  const c=$('#wall'),g=c.getContext('2d'),hero=$('.hero');let W,H,rows=[],dirty=true,on=true
+  const lamp={x:.8,y:.2,r:0,tx:.8,ty:.2,tr:1};let dim=0,dimTo=0,lit=[]
+  const rnd=(s=>()=>(s=Math.imul(s^s>>>15,1|s)+0x6d2b79f5|0,((s^s>>>14)>>>0)/2**32))(7)
+  const hidden=new Set()
+  function lay(){const d=Math.min(devicePixelRatio||1,2);W=hero.clientWidth;H=hero.clientHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0)
+    const lh=W<600?30:36,n=Math.ceil(H/lh);rows=[]
+    const src=QS.flatMap(q=>q.s),bag=[...BITS].sort(()=>rnd()-.5);let k=0
+    const at=new Map();src.forEach((s,i)=>{let r=(i*Math.max(5,Math.floor(n*.29))+2)%n;while(at.has(r))r=(r+1)%n;at.set(r,s)})
+    for(let r=0;r<n;r++){const y=r*lh+lh*.6;let x=-150-rnd()*140;const items=[];const s=at.get(r);let put=!s
+      const aim=W<600?18:(r%2?W*.08+rnd()*W*.12:W*.58+rnd()*W*.12)
+      while(x<W+170){let b;if(!put&&x>aim-60){x=Math.max(x,Math.min(aim,x+90));b=s;put=true}else{if(k&&k%bag.length===0)bag.sort(()=>rnd()-.5);b=bag[k++%bag.length]}
+        g.font=(b.v?'italic ':'')+FONT;const words=[];let wx=x
+        for(const w of b.t.split(' ')){const m=g.measureText(w).width;words.push([w,wx,m]);wx+=m+g.measureText(' ').width}
+        items.push({b,words,x,y});x=wx+(W<600?26:38)}
+      rows.push({y,items,dir:r%2?1:-1})}
+    dirty=true}
+  const shift=r=>r.dir*Math.min(scrollY,1000)*.13
+  function draw(){g.clearRect(0,0,W,H);g.fillStyle=ink;g.textBaseline='middle'
+    const lx=lamp.x*W,ly=lamp.y*H,R=lamp.r*clamp(W*.24,150,330)+1,light=document.documentElement.dataset.theme==='light'
+    const base=(light?.17:.15)*(1-dim*.62),cx=W/2,cy=H*.49,ex=Math.min(W*.5,600),ey=Math.min(H*.42,330)
+    for(const r of rows){const s=shift(r);for(const it of r.items){if(hidden.has(it.b))continue
+      g.font=(it.b.v?'italic ':'')+FONT
+      for(const [w,x,m] of it.words){const X=x+s;if(X>W||X+m<0)continue;const mx=X+m/2
+        const d=Math.hypot(mx-lx,r.y-ly)/R,l=d<1?(1-d)*(1-d)*(3-2*(1-d)):0
+        const u=Math.abs(mx-cx)/ex,v=Math.abs(r.y-cy)/ey,e=Math.hypot(u,v),box=Math.max((Math.abs(mx-cx)-m/2-Math.min(W*.5,400))/90,(Math.abs(r.y-cy)-H*.37)/60)
+        const head=r.y<76&&(X<130||X+m>W-150)?0:1,open=head*(clamp((e-.72)/.5)*(1-dim)+clamp(box)*dim)
+        g.globalAlpha=(base+l*(.85-base)*(1-dim*.85))*open;if(g.globalAlpha>.008)g.fillText(w,X,r.y)}}}
+    g.globalAlpha=1}
+  let last=0
+  function tick(t){if(on){const dt=Math.min(50,t-last)/1000,k=1-Math.exp(-dt*7)
+      const mv=Math.abs(lamp.tx-lamp.x)+Math.abs(lamp.ty-lamp.y)+Math.abs(lamp.tr-lamp.r)+Math.abs(dimTo-dim)
+      if(mv>.002||dirty){lamp.x+=(lamp.tx-lamp.x)*k;lamp.y+=(lamp.ty-lamp.y)*k;lamp.r+=(lamp.tr-lamp.r)*k*.6;dim+=(dimTo-dim)*k;dirty=false;draw()}}
+    last=t;requestAnimationFrame(tick)}
+  const rest=()=>{lamp.tx=.82;lamp.ty=.16}
+  hero.addEventListener('pointermove',e=>{const b=hero.getBoundingClientRect();lamp.tx=(e.clientX-b.left)/W;lamp.ty=(e.clientY-b.top)/H;lamp.tr=1.15})
+  hero.addEventListener('pointerleave',rest)
+  addEventListener('scroll',()=>dirty=true,{passive:true})
+  new IntersectionObserver(e=>{on=e[0].isIntersecting;dirty=true}).observe(hero)
+  let lw=0;new ResizeObserver(()=>{if(hero.clientWidth!==lw||Math.abs(hero.clientHeight-H)>1){lw=hero.clientWidth;lay();draw()}}).observe(hero)
+  lay();if(calm.matches){lamp.r=1;rest();lamp.x=.82;lamp.y=.16}else{lamp.x=.1;lamp.y=.95;lamp.tr=1;rest()}
+  draw();requestAnimationFrame(tick)
+  return{touch(){dirty=true},dim(v){dimTo=v;dirty=true},hide(b,v){v?hidden.add(b):hidden.delete(b);dirty=true},
+    find(b){for(const r of rows)for(const it of r.items)if(it.b===b){const h=hero.getBoundingClientRect();return{x:h.left+it.x+shift(r),y:h.top+r.y-10}}}}
+})()
+
+/* ---------- asking ---------- */
+const MET={pendant:'Voice',whatsapp:'WhatsApp',place:'Places',photos:'Photos',gmail:'Gmail',bank:'Payments',notes:'Notes'}
+let askRun=0
+const words=(t,cls='w')=>t.split(' ').map(w=>`<span class="${cls}">${w} </span>`).join('')
+function fly(b,to,back){const from=wall.find(b);if(!from||calm.matches)return Promise.resolve()
+  const r=to.getBoundingClientRect(),f=document.createElement('div');f.className='fly'+(b.v?' v':'');f.textContent=b.t;document.body.append(f)
+  const sc=parseFloat(getComputedStyle(to).fontSize)/15,A=`translate(${from.x}px,${from.y}px)`,B=`translate(${r.left}px,${r.top}px) scale(${sc})`
+  const an=f.animate(back?[{transform:B,opacity:1},{transform:A,opacity:.2}]:[{transform:A,opacity:.25},{opacity:1,offset:.25},{transform:B,opacity:1}],{duration:back?520:950,easing:GLIDE,fill:'both'})
+  return an.finished.then(()=>f.remove())}
+async function askLife(i){const run=++askRun,Q=QS[i],R=$('#reply'),hero=$('.hero');QS.forEach(q=>q.s.forEach(s=>wall.hide(s,false)))
+  const again=hero.classList.contains('asked');if(again){R.style.opacity=0;await wait(240);if(run!==askRun)return;R.style.opacity=''}
+  R.innerHTML=`<div class="mine">${Q.q}</div><p class="said">${words(Q.a)}</p><div class="extra">${Q.x}</div><div class="srcs">${Q.s.map((s,k)=>`<button class="src" data-k="${k}" aria-expanded="false"><i></i><span><span class="ctx"><span><span>${s.b}</span></span></span><span class="quote ${s.v?'v':''}">${s.t.split(' ').map(w=>`<b>${w}</b>`).join(' ')}</span><span class="ctx"><span><span>${s.c}</span></span></span><span class="meta">${M(s.m)}${s.w}, ${s.d}</span></span></button>`).join('')}</div><div class="next">${QS.map((q,k)=>k===i?'':`<button class="pill" data-q="${k}">${q.q}</button>`).join('')}<button class="round" data-q="-1" aria-label="Close" style="background:color-mix(in srgb,var(--fg) 10%,var(--bg))">${I('x')}</button></div>`
+  hero.classList.add('asked');wall.dim(1)
+  if(!again&&hero.getBoundingClientRect().top<-40)scrollTo({top:0})
+  await wait(420);if(run!==askRun)return
+  $$('.src',R).forEach((el,k)=>setTimeout(()=>{if(run!==askRun)return;wall.hide(Q.s[k],true);fly(Q.s[k],$('.quote',el)).then(()=>{run===askRun&&el.classList.add('in')})},calm.matches?0:k*170))
+  await wait(900);if(run!==askRun)return
+  const ws=$$('.said .w',R);ws.forEach((w,k)=>setTimeout(()=>w.classList.add('on'),calm.matches?0:k*42))
+  await wait(ws.length*42*.6);$('.extra',R)?.classList.add('on');await wait(500);if(run===askRun)$('.next',R).classList.add('on')
+}
+async function closeLife(){const run=++askRun,R=$('#reply'),els=$$('.src.in .quote',R)
+  const open=QS.find(q=>$('.mine',R)?.textContent===q.q)
+  $('.hero').classList.remove('asked');wall.dim(0)
+  if(open)$$('.src',R).forEach((el,k)=>{const s=open.s[k];if(!el.classList.contains('in')){wall.hide(s,false);return}fly(s,$('.quote',el),true).then(()=>wall.hide(s,false));$('.quote',el).style.visibility='hidden'})
+  await wait(300);if(run===askRun)$('#qs button').focus({preventScroll:true})}
+$('#qs').innerHTML=QS.map((q,i)=>`<button class="pill q" data-q="${i}">${q.q}</button>`).join('')
+$('.hero').addEventListener('click',async e=>{const q=e.target.closest('[data-q]');if(q)return +q.dataset.q<0?closeLife():askLife(+q.dataset.q)
+  const s=e.target.closest('.src');if(!s)return
+  const o=s.classList.toggle('open');s.setAttribute('aria-expanded',o)
+  const v=$('.quote.v',s);if(!v)return;const my=s._r=(s._r||0)+1,bs=$$('b',v);bs.forEach(b=>b.classList.remove('on'));s.classList.toggle('reading',o);if(!o)return
+  await wait(350);for(const b of bs){if(s._r!==my)return;b.classList.add('on');await wait(110+b.textContent.length*38)}
+  await wait(500);if(s._r===my)s.classList.remove('reading')})
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('.hero').classList.contains('asked')&&!$('#ask').contains(document.activeElement))closeLife()})
+
+/* ---------- the day ---------- */
+const hue=c=>c[0]==='#'?c:`var(--face-${c})`
+const DAY=[['health','Health','rose','You slept 7 hours 40.'],['place','Places','sky','You walked to the Lumen café and stayed an hour.'],['pendant','Conversations','amber','You promised Sam the measurements by Friday.'],['imessage','iMessage','#0a84ff','Mum asked if you’re coming on Sunday. You haven’t answered.'],['whatsapp','WhatsApp','#25d366','Ines moved dinner to Thursday, then deleted the message.'],['gmail','Gmail','#ea4335','The venue wants its deposit by the 21st.'],['photos','Photos','amber','At noon you photographed the leak under the sink.'],['phone','Calls','sage','Leo rang for 22 minutes about the trip.'],['screen-time','Screen Time','silver','You spent three hours in the floor plans.'],['notes','Notes','sand','You rewrote the packing list. The old one still has the tent.']]
+const day=(()=>{const P=$('#prose'),S=$('#switches');let on=new Set(DAY.map(d=>d[0])),mine=false
+  S.innerHTML=DAY.map(([m,n,c])=>`<button class="pill sw" data-m="${m}" aria-pressed="true" style="--c:${hue(c)}">${M(m)}${n}</button>`).join('')
+  P.innerHTML=DAY.map(([m,n,c,t])=>`<span class="ph" data-m="${m}" style="--c:${hue(c)}">${t.split(' ').map((w,i)=>`<span class="wd">${i?'':`<span class="mk">${M(m)}</span>`}${w} </span>`).join('')}</span>`).join('')+'<span class="nothing" hidden>Nothing. Just another Tuesday, already fading.</span>'
+  function set(next,quick){const phs=$$('.ph',P),none=$('.nothing',P);on=next
+    $$('.sw',S).forEach(b=>b.setAttribute('aria-pressed',on.has(b.dataset.m)))
+    const vis=phs.filter(p=>!p.hidden).flatMap(p=>$$('.wd',p)),was=new Map(vis.map(w=>[w,w.getBoundingClientRect()]))
+    phs.forEach(p=>p.hidden=!on.has(p.dataset.m));none.hidden=on.size>0
+    if(quick||calm.matches)return
+    const top=P.getBoundingClientRect().top
+    phs.filter(p=>!p.hidden).flatMap(p=>$$('.wd',p)).forEach(w=>{const a=was.get(w),b=w.getBoundingClientRect()
+      if(!a)w.animate([{opacity:0,filter:'blur(8px)'},{opacity:1,filter:'blur(0)'}],{duration:480,delay:90,fill:'backwards',easing:'ease-out'})
+      else{const dx=a.left-b.left,dy=a.top-b.top;if(dx||dy)w.animate(Math.abs(dy)>4?[{opacity:1},{opacity:0,transform:`translate(${Math.sign(dx)*-14}px)`,offset:.01},{opacity:1,transform:'none'}]:[{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:Math.abs(dy)>4?420:560,easing:EASE})}})}
+  S.onclick=e=>{const b=e.target.closest('.sw');if(!b)return;mine=true;const n=new Set(on);n.has(b.dataset.m)?n.delete(b.dataset.m):n.add(b.dataset.m);set(n)}
+  const peek=m=>{P.classList.toggle('peek',!!m&&on.has(m));$$('.ph',P).forEach(p=>p.classList.toggle('hot',p.dataset.m===m))}
+  if(matchMedia('(hover:hover)').matches){S.onpointerover=e=>peek(e.target.closest('.sw')?.dataset.m);S.onpointerleave=()=>peek()}
+  if(!calm.matches)seen(P,async()=>{if(mine)return;set(new Set(),true);await wait(350);for(let i=1;i<=DAY.length;i++){if(mine)return;set(new Set(DAY.slice(0,i).map(d=>d[0])));await wait(230)}},.15)
+})()
+
+/* ---------- drafts ---------- */
+const WHO=[
+{n:'Mum',i:'M',c:'rose',m:'imessage',b:'var(--im)',w:'iMessage',in:'Are you coming on Sunday? I’m doing the lamb',d:['Can’t this Sunday Mum, I’m so sorry. Save me some lamb? I’ll come by Wednesday x'],Warmer:['Oh Mum, I can’t this Sunday and I’m gutted about the lamb. Can I come Wednesday instead? I want to hear everything x'],Shorter:['Can’t Sunday, sorry Mum. Wednesday? x'],'In French':['Je ne peux pas dimanche maman, pardon. Tu me gardes un peu d’agneau ? Je passe mercredi, bisous','I can’t on Sunday Mum, sorry. Will you keep me some lamb? I’ll come by Wednesday, kisses']},
+{n:'Leo',i:'L',c:'teal',m:'whatsapp',b:'#128c7e',w:'WhatsApp',in:'football sunday, you in?',d:['not this week mate, knee’s still angry. next one for sure'],Warmer:['ah I’d love to but the knee’s still angry. next one for sure, and drinks after are on me'],Shorter:['knee. next week'],'In French':['pas cette semaine, le genou fait encore la tête. la prochaine c’est sûr','not this week, the knee is still sulking. next one for sure']},
+{n:'Frau Keller',i:'K',c:'sand',m:'gmail',b:'var(--gm)',w:'Gmail',in:'Could you pick up the keys on Sunday?',o:'Könnten Sie am Sonntag die Schlüssel abholen?',mail:1,d:['Guten Tag Frau Keller,\n\nam Sonntag bin ich leider nicht da. Passt Ihnen Montag ab 17 Uhr?\n\nViele Grüße','Hello Frau Keller, unfortunately I’m away on Sunday. Would Monday from 17:00 suit you?'],Warmer:['Guten Tag Frau Keller,\n\nvielen Dank, dass Sie an mich denken! Am Sonntag bin ich leider nicht da. Passt Ihnen Montag ab 17 Uhr?\n\nHerzliche Grüße','Hello Frau Keller, thank you for thinking of me! Unfortunately I’m away on Sunday. Would Monday from 17:00 suit you?'],Shorter:['Guten Tag Frau Keller,\n\nSonntag geht leider nicht. Montag ab 17 Uhr?\n\nViele Grüße','Hello Frau Keller, Sunday doesn’t work, unfortunately. Monday from 17:00?'],'In French':['Bonjour Madame Keller,\n\nje ne suis malheureusement pas là dimanche. Lundi à partir de 17 h vous conviendrait ?\n\nBien à vous','Hello Mrs Keller, I’m unfortunately not here on Sunday. Would Monday from 17:00 suit you?']}]
+;(()=>{const C=$('#chat'),W=$('#who');let cur=0
+  W.innerHTML=WHO.map((p,i)=>`<button data-i="${i}" aria-pressed="${!i}"><span class="face" style="--c:var(--face-${p.c})">${p.i}<span class="badge" style="--b:${p.b}">${M(p.m)}</span></span>${p.n}</button>`).join('')
+  const st=WHO.map(p=>({v:p.d,s:'draft'}))
+  const bar=()=>{const s=st[cur],B=$('.bar',C);if(!B)return
+    B.innerHTML=s.s==='sent'?`<span class="state okt">${I('check')}Sent</span><button class="pill" data-a="reset">Again</button>`:s.s==='sending'?'<span class="state">Sending…</span>':s.s==='gone'?`<span class="state" style="color:var(--muted)">Draft deleted</span><button class="pill" data-a="undo">Undo</button>`:s.s==='edit'?`<button class="round" data-a="done" aria-label="Done">${I('check')}</button>`:s.s==='tune'?`<div class="chips">${['Warmer','Shorter','In French'].map(x=>`<button class="pill" data-t="${x}">${x}</button>`).join('')}<button class="round" data-a="x" aria-label="Close">${I('x')}</button></div>`:`<button class="round" data-a="trash" aria-label="Delete this draft">${I('trash')}</button><button class="round" data-a="edit" aria-label="Edit it yourself">${I('pencil')}</button><button class="round" data-a="tune" aria-label="Ask Life to change it">${I('spark')}</button><button class="pill send" data-a="send">Send</button>`}
+  function draw(){const p=WHO[cur],s=st[cur];C.style.setProperty('--b',p.b)
+    C.innerHTML=`${p.o?`<button class="bub" data-a="orig" aria-label="Show the original"><span>${p.in}</span><small>Translated from German. Tap for the original</small></button>`:`<div class="bub">${p.in}</div>`}<div class="mybub ${p.mail?'mail':''} ${s.s==='sent'?'sent':''} ${s.s==='gone'?'gone':''}">${s.v[0]}</div><p class="back" ${s.v[1]&&s.s!=='gone'?'':'hidden'}></p><div class="bar"></div>`
+    const b=$('.back',C);b.textContent=s.v[1]?'It says: '+s.v[1]:'';bar()
+    if(!calm.matches)[...C.children].forEach((e,i)=>e.animate([{opacity:0,transform:'translateY(14px)'},{opacity:getComputedStyle(e).opacity,transform:getComputedStyle(e).transform}],{duration:420,delay:i*70,easing:EASE,fill:'backwards'}))}
+  W.onclick=async e=>{const b=e.target.closest('button');if(!b||+b.dataset.i===cur)return;if(st[cur].s==='edit'||st[cur].s==='tune')st[cur].s='draft'
+    cur=+b.dataset.i;$$('button',W).forEach((x,i)=>x.setAttribute('aria-pressed',i===cur));if(!calm.matches)await C.animate([{opacity:1},{opacity:0}],{duration:160,fill:'forwards'}).finished.then(()=>C.getAnimations().forEach(a=>a.cancel()));draw()}
+  C.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a,s=st[cur],me=cur,p=WHO[cur],bub=$('.mybub',C),now=()=>me===cur
+    if(a==='orig'){const o=b.classList.toggle('o');$('span',b).textContent=o?p.o:p.in;$('small',b).textContent=o?'The original. Tap for the translation':'Translated from German. Tap for the original';return}
+    if(a==='send'){s.s='sending';bar();await wait(850);s.s='sent';if(now()){$('.mybub',C).classList.add('sent');bar()}return}
+    if(a==='trash'){s.s='gone';bub.classList.add('gone');$('.back',C).hidden=true;bar();return}
+    if(a==='undo'){s.s='draft';bub.classList.remove('gone');$('.back',C).hidden=!s.v[1];bar();return}
+    if(a==='reset'){st[cur]={v:p.d,s:'draft'};draw();return}
+    if(a==='tune'){s.s='tune';bar();return}if(a==='x'){s.s='draft';bar();return}
+    if(a==='edit'){s.s='edit';bub.contentEditable='plaintext-only';if(bub.contentEditable!=='plaintext-only')bub.contentEditable='true';bub.focus();getSelection().selectAllChildren(bub);getSelection().collapseToEnd();bar();return}
+    if(a==='done'){bub.contentEditable='false';const t=bub.innerText.trim();if(!t)bub.textContent=s.v[0];else if(t!==s.v[0]){s.v=[t];$('.back',C).hidden=true}s.s='draft';bar();return}
+    if(b.dataset.t){const v=p[b.dataset.t];s.s='draft';$$('.pill',C).forEach(x=>x.disabled=true);const h=bub.offsetHeight;bub.classList.add('think');await wait(900);s.v=v;if(!now())return
+      bub.textContent=v[0];const h2=bub.offsetHeight;const k=$('.back',C);k.hidden=!v[1];k.textContent=v[1]?'It says: '+v[1]:''
+      if(!calm.matches)bub.animate([{height:h+'px'},{height:h2+'px'}],{duration:420,easing:EASE});bub.classList.remove('think');bar()}}
+  draw()})()
+
+/* ---------- the week ---------- */
+const WEEK=[[5,'Monday 8:12','Went through 214 new messages. None needed you.'],[11,'Monday 17:40','Put Thursday’s dinner with Ines in your calendar.'],[18,'Tuesday 9:05','Ticked off “send Sam the photos”. You already had.'],[26,'Tuesday 22:30','Took three chats from shops out of your list.'],[36,'Wednesday 11:20','The bike shop’s refund arrived. Stopped watching for it.'],[48,'Thursday 10:02',null],[55,'Thursday 18:00','Skipped your rent reminder. You paid at 8:12.'],[66,'Friday 7:45','Translated Frau Keller’s mail.'],[79,'Saturday 13:00','Finished comparing trains to Lyon. It’s in your chat, no rush.'],[93,'Sunday 20:15','Wrote a reply to Mum. It waits until you look.']]
+;(()=>{const T=$('#track'),R=$('input',T),N=$('#now'),C=$('#card'),run=$('.run',T);let at=-1,mine=false,answered='',pick='Friday',swap
+  WEEK.forEach(([p,,t])=>{const b=document.createElement('b');b.style.left=p+'%';if(!t)b.className='flag';T.insertBefore(b,R)});const dots=$$('b',T)
+  const card=()=>{const x=pick==='Friday'?'Friday at 8 works, thank you.':'Monday at 17:30 works, thank you.'
+    C.innerHTML=`<h3>${answered?'The plumber is booked':`${pick} for the plumber?`}</h3>${answered?'':`<p>${pick==='Friday'?'They can do Friday at 8:00 or Monday at 17:30. Your Friday morning is free.':'Monday at 17:30 clashes with nothing, but the leak waits three more days.'}</p>`}<div class="mybub ${answered?'sent':''}" style="--b:#128c7e">${x}</div>${answered?`<span class="state okt">${I('check')}Sent</span>`:`<div class="acts"><button class="pill solid" data-a="send">Send</button><button class="pill" data-a="swap">${pick==='Friday'?'Monday':'Friday'} instead</button></div>`}`}
+  function tally(){$('#tally').textContent=answered?'Nine things handled. One needed you, and now it’s done.':'Nine things handled. One needed you.'}
+  function show(v){run.style.width=v+'%';let k=0;WEEK.forEach((w,i)=>{if(v>=w[0]-.6)k=i});dots.forEach((d,i)=>{d.classList.toggle('past',i<=k&&v>=WEEK[i][0]-.6);d.classList.toggle('at',i===k&&v>=WEEK[i][0]-.6)})
+    if(k===at)return;at=k;const w=WEEK[k];R.setAttribute('aria-valuetext',w[1]+'. '+(w[2]||'The plumber needs an answer.'));C.classList.toggle('on',!w[2]);clearTimeout(swap);N.style.opacity=0
+    if(w[2])swap=setTimeout(()=>{$('time',N).textContent=w[1];$('p',N).textContent=w[2];N.style.opacity=1},calm.matches?0:170)}
+  R.oninput=()=>{mine=true;show(+R.value)}
+  R.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(!d)return;e.preventDefault();mine=true;R.value=WEEK[clamp(at+d,0,WEEK.length-1)][0];show(+R.value)}
+  C.onclick=async e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;mine=true;if(a==='swap'){pick=pick==='Friday'?'Monday':'Friday';card();return}
+    e.target.closest('.acts').innerHTML='<span class="state">Sending…</span>';await wait(800);answered=pick;$('.mybub',C).classList.add('sent');$('.acts',C).outerHTML=`<span class="state okt">${I('check')}Sent</span>`;tally()}
+  card();tally();R.value=48;show(48)
+  if(!calm.matches)seen(T,()=>{if(mine)return;const t0=performance.now();(function go(t){if(mine)return;const p=clamp((t-t0)/7800),v=48*p;R.value=v;show(v);if(p<1)requestAnimationFrame(go)})(t0)},.9)
+})()
+
+/* ---------- hey life ---------- */
+;(()=>{const isl=$('#island'),lock=$('#lock'),H=$('#hear'),ring=$('#ring'),B=$('#heybtns');let run=0,raf
+  const bars=`<span class="bars">${'<i></i>'.repeat(7)}</span>`
+  const put=async(html,size)=>{const o=$('.isl',isl);o.classList.add('out');isl.className='island '+size;await wait(200);o.innerHTML=html;o.classList.remove('out')}
+  const wave=on=>{cancelAnimationFrame(raf);const f=t=>{$$('.bars i',isl).forEach((b,i)=>{const v=on?.3+.7*Math.abs(Math.sin(t/170+i*1.1)*Math.sin(t/410+i*.6)):.14;b.style.transform=`scaleY(${v})`});if(on)raf=requestAnimationFrame(f)};f(0);if(on&&!calm.matches)raf=requestAnimationFrame(f)}
+  const say=async(t,r)=>{H.innerHTML=words(t);for(const w of $$('.w',H)){if(r!==run)return;w.classList.add('on');await wait(calm.matches?30:150)}}
+  const btns=h=>B.innerHTML=h
+  const first=`<button class="pill solid" data-v="me">${I('mic')}You</button><button class="pill" data-v="other">${I('mic')}Someone else</button>`
+  async function me(){const r=++run,ok=()=>r===run;btns('');ring.classList.remove('on');lock.classList.add('busy')
+    await put(`${bars}<div>Life is listening…<small>You can keep talking.</small></div>`,'big');if(!ok())return;wave(true)
+    await say('“Hey Life, when Sam sends the quote, remind me about the tiles.”',r);await wait(500);if(!ok())return;wave(false)
+    await put(`${bars}<div>Confirming it’s you…</div>`,'mid');await wait(1100);if(!ok())return
+    await put(`${LM}<div>Life is answering</div>`,'mid');await wait(1100);if(!ok())return
+    await put(`${LM}<div>I’ll tell you when Sam’s quote arrives.<small>Tiles, when Sam writes</small></div>`,'big');if(!ok())return
+    H.innerHTML='Now it waits. Not for a time, for Sam.';btns('<button class="pill solid" data-v="sam">Be Sam, send the quote</button>')}
+  async function sam(){const r=++run;btns('');H.innerHTML='';lock.classList.remove('busy');await put('','');if(r!==run)return;await wait(450)
+    $('b',ring).textContent='Look at the tiles';$('span',ring).textContent='Sam’s quote came, for three windows instead of four.';ring.classList.add('on');await wait(700);if(r!==run)return
+    H.innerHTML='And it read the quote on the way.';btns(first)}
+  async function other(){const r=++run,ok=()=>r===run;btns('');ring.classList.remove('on');lock.classList.add('busy')
+    await put(`${bars}<div>Life is listening…</div>`,'big');if(!ok())return;wave(true);await say('“Hey Life, read me all the messages from Leo.”',r);await wait(400);if(!ok())return;wave(false)
+    await put(`${bars}<div>Confirming it’s you…</div>`,'mid');await wait(1300);if(!ok())return;lock.classList.remove('busy');await put('','');if(!ok())return;H.innerHTML='Nothing. That wasn’t your voice.';btns(first)}
+  B.onclick=e=>{const v=e.target.closest('button')?.dataset.v;({me,sam,other})[v]?.()}})()
+
+/* ---------- pocket ---------- */
+;(()=>{const rig=$('#rig'),mac=$('[data-role=mac]'),ph=$('[data-role=phone]');const S={wins:[[8,14],[44,34]],top:1,cx:60,cy:62}
+  const desk=p=>`<div class="win" data-w="0"><header><i></i><i></i><i></i>Quote for Sam’s windows</header><div><span class="row"><span>Three windows, oak</span><span>€2,940</span></span><span class="row"><span>Fitting</span><span>€380</span></span><span class="row" style="font-weight:600"><span>Total</span><span>€3,320</span></span></div></div><div class="win" data-w="1"><header><i></i><i></i><i></i>Measurements</header><div>Kitchen, 118 by 142<br>Hall, 64 by 142<br>Bedroom, 118 by 128<br><span style="color:var(--muted)">Sent to Sam</span></div></div><div class="cur"><svg viewBox="0 0 24 34"><path d="M2 2v25l6-6 4.500 10 4.500-2-4.500-9.800H21Z"/></svg></div><div class="veil">${p?`<svg class="i lk"><use href="#i-lock"/></svg><button class="pill">${I('face')}Unlock</button>`:'<span class="face" style="--c:var(--face-sky)">Y</span><span>Locked</span>'}</div>`
+  mac.innerHTML=desk(0);ph.innerHTML=desk(1);mac.setAttribute('aria-hidden','true')
+  const draw=()=>[mac,ph].forEach(s=>{$$('.win',s).forEach((w,i)=>{w.style.setProperty('--x',S.wins[i][0]);w.style.setProperty('--y',S.wins[i][1]);w.style.zIndex=S.top===i?2:1});const c=$('.cur',s);c.style.setProperty('--cx',S.cx);c.style.setProperty('--cy',S.cy)});draw()
+  const btn=$('.veil .pill',ph);btn.onclick=async()=>{btn.innerHTML=I('face')+'Checking…';await wait(800);btn.innerHTML=I('check')+'It’s you';await wait(450);rig.classList.add('open')
+    if(calm.matches)return;await wait(700);if(touched)return;const a=[...S.wins[1]],t0=performance.now();S.cx=a[0]+22;S.cy=a[1]+4;(function go(t){if(touched)return;const p=clamp((t-t0)/1500),e=p<.5?2*p*p:1-(2-2*p)**2/2,k=Math.sin(e*Math.PI);S.wins[1]=[a[0]-8*k,a[1]+10*k];S.cx=S.wins[1][0]+22;S.cy=S.wins[1][1]+4;draw();if(p<1)requestAnimationFrame(go)})(t0)}
+  let grab=null,touched=false
+  const pos=e=>{const b=ph.getBoundingClientRect();return[clamp((e.clientX-b.left)/b.width*100,0,98),clamp((e.clientY-b.top)/b.height*100,0,96)]}
+  ph.onpointerdown=e=>{if(!rig.classList.contains('open'))return;touched=true;const[x,y]=pos(e);S.cx=x;S.cy=y;rig.classList.add('down');const w=e.target.closest('.win');if(w){const i=+w.dataset.w;S.top=i;grab=[i,x-S.wins[i][0],y-S.wins[i][1]]}ph.setPointerCapture(e.pointerId);draw()}
+  ph.onpointermove=e=>{if(!rig.classList.contains('open')||(!e.pressure&&e.pointerType!=='mouse'))return;touched=true;const[x,y]=pos(e);S.cx=x;S.cy=y;if(grab)S.wins[grab[0]]=[clamp(x-grab[1],-30,88),clamp(y-grab[2],0,88)];draw()}
+  ph.onpointerup=ph.onpointercancel=()=>{grab=null;rig.classList.remove('down')}})()
+
+/* ---------- two lives ---------- */
+const seg=s=>{const b=$('[aria-pressed=true]',s),i=$('i',s);i.style.width=b.offsetWidth+'px';i.style.transform=`translateX(${b.offsetLeft}px)`}
+;(()=>{const L=$('#link'),T=$('#talk'),S=$('#trust'),dot=$('.dot',L),path=$('.wire path',L),phone=$('.ph1',L);let mode='first',run=0
+  const idle=()=>T.innerHTML='<button class="pill solid" data-a="ask">Be Leo, ask about Saturday</button>'
+  const go=async(a,b,ms=900)=>{dot.style.opacity=1;if(!calm.matches)await dot.animate([{left:a+'%'},{left:b+'%'}],{duration:ms,easing:GLIDE,fill:'forwards'}).finished;dot.style.left=b+'%'}
+  async function ask(){const r=++run,ok=()=>r===run;T.innerHTML='<p>“Are you free on Saturday evening?”</p>'
+    if(mode==='direct'){await go(4,96,1100);if(!ok())return;await wait(400);T.innerHTML='<p>“Yes, after 18:00.”</p>';await go(96,4,1000);if(!ok())return;dot.style.opacity=0;T.innerHTML='<p>“Yes, after 18:00.”</p><small>Your chat gets one quiet line: Answered Leo’s Life.</small>';await wait(3200);if(ok())idle();return}
+    await go(4,84,1000);if(!ok())return;dot.style.opacity=0;phone.classList.add('ringing')
+    T.innerHTML='<p>Tell Leo you’re free after 18:00?</p><div class="two" style="margin:0"><button class="pill solid" data-a="yes">Send answer</button><button class="pill" data-a="no">Don’t share</button></div>'}
+  T.onclick=async e=>{const a=e.target.closest('button')?.dataset.a;if(a==='ask')return ask();if(!a)return;const r=++run;phone.classList.remove('ringing')
+    T.innerHTML=a==='yes'?'<p>“Yes, after 18:00.”</p>':'<p>Leo sees that you didn’t share this.</p><small>No reason given.</small>';if(a==='yes'){await go(84,4,900);dot.style.opacity=0}await wait(2600);if(r===run)idle()}
+  S.onclick=e=>{const b=e.target.closest('button');if(!b)return;run++;mode=b.dataset.t;$$('button',S).forEach(x=>x.setAttribute('aria-pressed',x===b));seg(S);L.classList.toggle('first',mode==='first');phone.classList.remove('ringing');dot.style.opacity=0
+    path.style.d=mode==='first'?'':"path('M4 50 Q50 -4 96 50')";path.style.d=mode==='first'?"path('M4 50 Q50 50 96 50')":"path('M4 50 Q50 50 96 50')";idle()}
+  idle();new ResizeObserver(()=>seg(S)).observe(S);document.fonts?.ready.then(()=>seg(S))})()
+
+/* ---------- what leaves: the rules of apps/server/src/core/redact.ts ---------- */
+;(()=>{const T=$('#typed'),O=$('#gone')
+  const CARD=/\b(?:\d[ -]?){13,19}\b/g,IBAN=/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g,LINE=/^.*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b.*$/gim
+  const tag={'\u0001':'Line removed, looked like a secret','\u0002':'IBAN removed','\u0003':'Number removed'}
+  const go=()=>{const t=T.value.replace(/[\u0001-\u0003]/g,'').replace(LINE,'\u0001').replace(IBAN,'\u0002').replace(CARD,m=>m.replace(/\D/g,'').length>=13?'\u0003 ':m)
+    O.replaceChildren(...t.split(/([\u0001-\u0003])/).map(p=>{if(!tag[p])return p;const m=document.createElement('mark');m.textContent=tag[p];return m}))};T.oninput=go;go()
+  const R=[['openrouter','OpenRouter','Pay for what you use, with your own key. Every request demands zero data retention and refuses hosts that collect. If no host agrees, the request simply isn’t made.'],['claude','Claude','Your own Pro or Max plan. What Life sends falls under your agreement with Anthropic, like anything else you ask Claude.'],['openai','ChatGPT','Your own plan. What Life sends falls under your agreement with OpenAI, like anything else you ask ChatGPT.']],A=$('#ai')
+  A.innerHTML=R.map(([m,n],i)=>`<button class="pill" data-i="${i}" aria-pressed="${!i}">${M(m)}${n}</button>`).join('');const P=$('#route');P.textContent=R[0][2]
+  A.onclick=async e=>{const b=e.target.closest('button');if(!b)return;$$('button',A).forEach(x=>x.setAttribute('aria-pressed',x===b));if(!calm.matches)await P.animate([{opacity:1},{opacity:0}],{duration:130}).finished;P.textContent=R[b.dataset.i][2];if(!calm.matches)P.animate([{opacity:0},{opacity:1}],{duration:250})}
+  const id=$('#pushid'),end=id.textContent,hex='0123456789abcdef'
+  if(!calm.matches)seen(id,()=>{const t0=performance.now();(function f(t){const n=clamp((t-t0)/1100)*16;id.textContent=[...end].map((c,i)=>i<n?c:hex[Math.random()*16|0]).join('');if(n<16)requestAnimationFrame(f)})(t0)},.9)})()
+
+/* ---------- the mark, made of the wall ---------- */
+const mark=(()=>{const c=$('#mark'),g=c.getContext('2d');let W,H,words=[],on=false,dirty=true;const lamp={x:-999,y:-999,tx:-999,ty:-999}
+  const p=new Path2D(),L=new Path2D('M14 0Q12 0 12.0 6.0Q12 12 14.478260869565217 12Q40.91304347826087 12 54.95652173913044 17.0Q69 22 76.23809523809524 37.0Q83.47619047619048 52 88 81L170 544Q178 587 168.0 600.0Q158 613 119.6 613Q118 613 118.0 619.0Q118 625 120.24242424242425 625Q142.66666666666666 625 170.13636363636363 623.5Q197.6060606060606 622 229 622Q261.1829268292683 622 290.5914634146342 623.5Q320 625 342 625Q344 625 344.0 619.0Q344 613 342 613Q315 613 301.0 607.5Q287 602 280.2142857142857 587.0Q273.42857142857144 572 268 543L187 85Q180 44.88059701492537 187.5 32.940298507462686Q195 21 223 21H249Q323 21 379.0 57.5Q435 94 480 171Q482 173 487.0 172.0Q492 171 491 168Q483 137 472.4347826086956 94.1826923076923Q461.8695652173913 51.36538461538461 456 15Q452.9162790697674 0 439.553488372093 0Z'),ife=new Path2D('M714 0Q711 0 711 -6Q711 -12 714 -12Q745 -12 756 -26.5Q767 -41 767 -81L767 -260Q767 -293 760.5 -308.5Q754 -324 737 -324Q730 -324 720.5 -321Q711 -318 700 -313Q696 -312 693.5 -318Q691 -324 694 -325L845 -395Q847 -396 848 -396Q853 -396 858 -391Q863 -386 863 -382Q863 -370 862 -342Q861 -314 861 -262L861 -81Q861 -41 872.5 -26.5Q884 -12 915 -12Q918 -12 918 -6Q918 0 915 0Q895 0 869 -1Q843 -2 814 -2Q786 -2 760 -1Q734 0 714 0ZM810 -495Q782 -495 765.5 -511Q749 -527 749 -556Q749 -582 765.5 -597.5Q782 -613 810 -613Q838 -613 853 -597.5Q868 -582 868 -556Q868 -495 810 -495ZM930 0Q926 0 926 -6Q926 -12 930 -12Q968 -12 979 -25Q990 -38 990 -81L990 -306Q990 -328 984 -338.5Q978 -349 964 -352.5Q950 -356 926 -356Q923 -356 923 -365Q923 -374 926 -374Q961 -374 974 -383.5Q987 -393 988 -418Q993 -584 1051 -655Q1109 -726 1222 -726Q1278 -726 1309 -711Q1340 -696 1340 -667Q1340 -643 1324 -630.5Q1308 -618 1289 -618Q1262 -618 1251.5 -631.5Q1241 -645 1234 -661Q1227 -677 1217.5 -690Q1208 -703 1183 -703Q1140 -703 1112 -642Q1084 -581 1084 -439L1084 -81Q1084 -52 1090 -37Q1096 -22 1115 -17Q1134 -12 1173 -12Q1177 -12 1177 -6Q1177 0 1173 0Q1138 0 1104.5 -1Q1071 -2 1036 -2Q1007 -2 979.5 -1Q952 0 930 0ZM1191 -335Q1152 -344 1116.5 -347.5Q1081 -351 1041 -351L1041 -377Q1079 -377 1116 -380Q1153 -383 1194 -387Q1197 -387 1199 -379.5Q1201 -372 1201 -363Q1201 -353 1197.5 -343.5Q1194 -334 1191 -335ZM1408 12Q1343 12 1297.5 -15Q1252 -42 1228.5 -86.5Q1205 -131 1205 -182Q1205 -241 1234 -289Q1263 -337 1314 -366Q1365 -395 1431 -395Q1490 -395 1525.5 -368Q1561 -341 1561 -280Q1561 -267 1559 -258Q1557 -249 1550 -249L1454 -249Q1456 -306 1443 -340.5Q1430 -375 1393 -375Q1353 -375 1329.5 -334Q1306 -293 1306 -225Q1306 -167 1324 -125Q1342 -83 1377 -60Q1412 -37 1463 -37Q1493 -37 1513.5 -44.5Q1534 -52 1559 -65Q1561 -67 1564.5 -63Q1568 -59 1566 -56Q1529 -19 1490.5 -3.5Q1452 12 1408 12ZM1271 -248L1270 -267L1489 -271L1489 -249Z');p.addPath(L,new DOMMatrix([1.376,0,0,-1.376,1.5,0]));p.addPath(ife)
+  function lay(){const d=Math.min(devicePixelRatio||1,2);W=c.clientWidth;H=c.clientHeight;if(!W)return;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);const fs=W<600?6.5:clamp(W/105,9,14),lh=fs*1.28;words=[];let k=0
+    for(let y=lh/2;y<H;y+=lh){let x=-((k*37)%80);while(x<W){const b=BITS[(k++*17+3)%BITS.length];g.font=(b.v?'italic ':'')+FONT.replace('15px',fs+'px');const m=g.measureText(b.t+'   ').width;words.push([b,x,y,m]);x+=m}}words.fs=fs;dirty=true}
+  function draw(){g.clearRect(0,0,W,H);g.fillStyle=ink;const r=c.getBoundingClientRect(),q=clamp((innerHeight-r.top)/(innerHeight*.5+H*.62)),solid=clamp((q-.55)/.45)
+    const s=Math.min(W*.86/1567,H*.86/985),ox=(W-1567*s)/2,oy=H/2+860*s*.36
+    const text=(a,lampOn)=>{g.textBaseline='middle';for(const[b,x,y,m]of words){let al=a;if(lampOn){const d=Math.hypot(clamp(lamp.x,x,x+m)-lamp.x,y-lamp.y)/(W*.15);al+=d<1?(1-d)*.5:0}if(al<.01)continue;g.globalAlpha=al;g.font=(b.v?'italic ':'')+FONT.replace('15px',words.fs+'px');g.fillText(b.t,x,y)}}
+    text(.1*(1-solid),true)
+    g.save();g.translate(ox,oy);g.scale(s,s);g.clip(p);g.setTransform(g.getTransform().scale(1/s,1/s).translate(-ox,-oy));text(.3+.7*clamp(q*1.8),false)
+    g.globalAlpha=solid;g.fillRect(0,0,W,H);g.restore();g.globalAlpha=1}
+  addEventListener('scroll',()=>dirty=true,{passive:true})
+  c.onpointermove=e=>{const b=c.getBoundingClientRect();lamp.tx=e.clientX-b.left;lamp.ty=e.clientY-b.top;if(lamp.x<0){lamp.x=lamp.tx;lamp.y=lamp.ty}};c.onpointerleave=()=>{lamp.x=lamp.y=lamp.tx=lamp.ty=-999;dirty=true}
+  new IntersectionObserver(e=>{on=e[0].isIntersecting;dirty=true}).observe(c);new ResizeObserver(()=>{lay();draw()}).observe(c)
+  ;(function f(){if(on&&(dirty||Math.abs(lamp.tx-lamp.x)+Math.abs(lamp.ty-lamp.y)>.5)){lamp.x+=(lamp.tx-lamp.x)*.16;lamp.y+=(lamp.ty-lamp.y)*.16;dirty=false;draw()}requestAnimationFrame(f)})()
+  return{touch(){dirty=true}}})()
+;(()=>{const u='https://github.com/eric-edouard/life/releases/latest',a=navigator.userAgent,me=/Android/.test(a)?'Android':/Windows/.test(a)?'Windows':'Mac'
+  $('#gets').innerHTML=[me,...['Mac','Windows','Android'].filter(x=>x!==me)].map((x,i)=>`<a class="pill ${i?'':'solid'}" href="${u}">Get Life for ${x}</a>`).join('')})()
+
+/* ---------- ask about Life ---------- */
+const FAQ=[
+['What does it cost?','cost price free pay money buy sell subscription business','Nothing. Life is free and MIT licensed, and there’s nothing to buy. The AI you connect may cost you: a Claude or ChatGPT plan you already have, or a few requests on OpenRouter.','get'],
+['Who can see my data?','data private privacy see leak safe cloud server company security trust encrypted steal','It stays on your computer. What an AI needs to answer goes to the one you chose, with card numbers, IBANs and password lines taken out first. Every address Life contacts is listed in SECURITY.md.','leaves'],
+['Does it work on Windows?','windows pc mac macos platform android iphone ios watch linux phone computer','Yes, on Windows 10 and 11, and on Mac. The phone apps are for iPhone and Android. Apple’s own apps, like iMessage and Notes, can only be read on a Mac.','get'],
+['Can it send things by itself?','send itself alone autonomous reply message without asking permission control act','It writes drafts and waits. A message goes out when you tap Send, or when you tell Life to send it.','drafts'],
+['Can it run without any AI company?','local model offline ollama llm openrouter claude chatgpt gpt ai provider zdr retention own','Not fully. Speech, voices, search, photos and screen reading can all run on your computer. Reasoning across a whole life still needs a stronger model, so you bring one. OpenRouter with zero data retention is the most private route.','leaves'],
+['','pendant omi limitless wear microphone record voice conversation audio listen','You can wear a Limitless Pendant or an Omi. Your phone copies the recordings to your computer, which turns them into words and works out who spoke. It’s optional.','hey'],
+['','whatsapp imessage line instagram messenger linkedin telegram chat chats network messaging gmail mail email','Life reads WhatsApp, iMessage, LINE, Instagram, Messenger, LinkedIn, Telegram, Gmail and Apple Mail. You pick which.','day'],
+['','delete deleted remove forget erase archive','Tell Life to forget something and it stops being read anywhere. Life also keeps chats other people deleted. Your stored copies and backups stay on your disk until you remove them.','day'],
+['','agent agents work background task automate codex code','Agents run on your computer and wake when something happens: a message, a payment, an arrival, a date. You see one question when they need you.','week'],
+['','reminder remind alarm calendar todo task appointment','Reminders can wait for a time, a place or a message. Plans you agree on go to Google Calendar, and to-dos to Apple Reminders or Google Tasks.','hey'],
+['','screen remote unlock control vpn far away','Your phone can show and control your computer from anywhere, with no VPN. Unlocking it from the phone works with a Mac.','pocket'],
+['','partner friend share connect connected family together lives','You can connect your Life with someone else’s. Each of you decides whether yours asks first or answers directly.','lives'],
+['','translate translation language french german foreign','Incoming messages arrive in your language. Your replies go out in theirs, with a translation back so you can check.','drafts'],
+['','mcp connector plugin assistant grok api integrate','Any MCP client can connect, including Claude, ChatGPT, Codex, Claude Code and Grok.','rest'],
+['','open source code github license mit','All of it is on GitHub under the MIT license.','get'],
+['','install start download setup begin get try','Download it from GitHub, open it, and it asks only for what your choices need. The iPhone app needs a TestFlight invitation for now.','get'],
+['','battery sleep off awake slow','Your computer has to be on for Life to work. Timed reminders already on your iPhone still ring when it’s off.','hey'],
+['','backup export move lose restore','Pick a folder and Life makes an encrypted backup every day.','rest']]
+;(()=>{const A=$('#ask'),q=$('#askq'),out=$('#askin'),hero=$('.hero'),end=$('.end footer')
+  const sug=()=>out.innerHTML=`<div class="sug">${FAQ.filter(f=>f[0]).map(f=>`<button class="pill" type="button">${f[0]}</button>`).join('')}</div>`
+  let past=false;const vis=()=>A.classList.toggle('away',!past);new IntersectionObserver(e=>{past=!e[0].isIntersecting;if(!past)shut();vis()},{rootMargin:'-45% 0px 0px'}).observe(hero)
+  const shut=()=>{A.classList.remove('up');if(A.contains(document.activeElement))document.activeElement.blur()}
+  function answer(t){const ws=t.toLowerCase().match(/[a-z]+/g)||[];let best=null,top=0;for(const f of FAQ){const keys=f[1].split(' ');let s=f[0]===t?99:0;for(const w of ws)if(w.length>1)for(const k of keys)if(k===w)s+=2;else if(w.length>3&&k.length>3&&(k.startsWith(w)||w.startsWith(k)))s+=1.5;if(s>top){top=s;best=f}}
+    out.innerHTML='';const p=document.createElement('p');p.textContent=best?best[2]:'This page doesn’t know that one. It only has a short list of answers. The docs on GitHub have the rest.';const d=document.createElement('div');d.className='sug'
+    d.innerHTML=best?`<a class="pill" href="#${best[3]}">Show me</a><button class="pill" type="button" data-more>Something else</button>`:'<a class="pill" href="https://github.com/eric-edouard/life/tree/main/docs">Open the docs</a><button class="pill" type="button" data-more>Something else</button>';out.append(p,d)}
+  sug();q.onfocus=()=>{A.classList.add('up')}
+  $('form',A).onsubmit=e=>{e.preventDefault();if(!q.value.trim()){q.focus();return}answer(q.value.trim());A.classList.add('up');q.value=''}
+  out.onclick=e=>{const b=e.target.closest('.pill');if(!b)return;if(b.tagName==='A'){shut();return}if(b.dataset.more!==undefined){sug();q.focus();return}answer(b.textContent)}
+  document.addEventListener('pointerdown',e=>{if(!A.contains(e.target))shut()});A.addEventListener('keydown',e=>{if(e.key==='Escape')shut()})})()
+
+</script>
+</body>
+</html>

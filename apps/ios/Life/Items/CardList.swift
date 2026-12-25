@@ -107,7 +107,14 @@ struct CardList: View {
         _ resolved: [CardRow],
         volumeByRef: [String: ThreadRequestVolume.Entry]
     ) -> some View {
-        let soloOpen = resolved.count == 1
+        let openCount = resolved.reduce(0) { count, row in
+            switch row {
+            case .voices, .people: count + 1
+            case .ask(let ref): count + (ask(for: ref)?.isAnswerable == true ? 1 : 0)
+            case .matter: count
+            }
+        }
+        let soloOpen = openCount == 1
         if isOnTheirMatter {
             let days = resolved.map(deadlineDay(for:))
             let hasAnyDay = days.contains { $0 != nil }
@@ -164,13 +171,13 @@ struct CardList: View {
             case .inlineDraft(let info):
                 GroupedThreadDraftRow(
                     ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter,
-                    isSoloOpen: volume.isSoloOpen)
+                    isSoloOpen: isSoloOpen)
             case .inlineAction(let info):
                 GroupedThreadActionRow(
                     ask: ask, card: card, info: info, plannedMode: volume.mode, isOnTheirMatter: isOnTheirMatter,
-                    isSoloOpen: volume.isSoloOpen)
+                    isSoloOpen: isSoloOpen)
             case .row:
-                ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isSoloOpen: volume.isSoloOpen)
+                ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isSoloOpen: isSoloOpen)
             }
         } else {
             ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isSoloOpen: isSoloOpen)

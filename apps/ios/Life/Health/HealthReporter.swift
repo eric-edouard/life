@@ -180,6 +180,26 @@ final class HealthReporter {
             UserDefaults.standard.set(try? JSONEncoder().encode(schedule), forKey: Self.scheduleKey)
         }
         guard let reason else { return }
+        enqueue(
+            reason: reason, status: status, connectionSince: connectionSince, lastContact: lastContact,
+            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, urgent: reason != .periodic)
+    }
+
+    /// Sends a heartbeat immediately without waiting for `HeartbeatSchedule` (e.g. after forgetting a pendant so the
+    /// server exits `Paired` right away).
+    func sendNow(
+        _ status: CaptureStatus, connectionSince: Date, lastContact: Date?, phoneFreeBytes: Int64?, wakeLog: WakeLog
+    ) {
+        guard started else { return }
+        enqueue(
+            reason: .disconnect, status: status, connectionSince: connectionSince, lastContact: lastContact,
+            phoneFreeBytes: phoneFreeBytes, wakeLog: wakeLog, urgent: true)
+    }
+
+    private func enqueue(
+        reason: Heartbeat.Reason, status: CaptureStatus, connectionSince: Date, lastContact: Date?,
+        phoneFreeBytes: Int64?, wakeLog: WakeLog, urgent: Bool
+    ) {
         let device = UIDevice.current
         let charging: Bool? =
             switch device.batteryState {
@@ -199,7 +219,7 @@ final class HealthReporter {
             onCall: !CXCallObserver().calls.filter { !$0.hasEnded }.isEmpty, uploads: Self.uploads.withLock { $0 })
         let outbox = Self.outbox
         Task { @concurrent in
-            try? await outbox.enqueue(heartbeat, path: "health/heartbeat", urgent: reason != .periodic)
+            try? await outbox.enqueue(heartbeat, path: "health/heartbeat", urgent: urgent)
             await Self.deliver(outbox)
         }
     }

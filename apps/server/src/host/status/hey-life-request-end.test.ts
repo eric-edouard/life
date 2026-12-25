@@ -52,7 +52,7 @@ const runFolders = () => {
 };
 
 test("only his phone's own token asks, with real lines within what an ask can hold", async () => {
-  const model = provider(says('{"last":2}'));
+  const model = provider(says('{"intent":"request","last":2}'));
   const refused: [string, object][] = [
     [await token(), { lines: LINES }],
     [
@@ -77,7 +77,33 @@ test("only his phone's own token asks, with real lines within what an ask can ho
   const answer = await call(await phone(), { lines: LINES });
   expect(answer.isError).toBe(false);
   expectWire("read_hey_life_request_end", JSON.parse(answer.text ?? "null"));
-  expect(JSON.parse(answer.text ?? "null")).toEqual({ last: 2 });
+  expect(JSON.parse(answer.text ?? "null")).toEqual({
+    intent: "request",
+    last: 2,
+  });
+});
+
+test("classifies spoken cancellation and accidental no-request wakes cleanly", async () => {
+  provider(says('{"intent":"cancelled"}'));
+  expect(await call(await phone(), { lines: LINES })).toEqual({
+    isError: false,
+    text: '{"intent":"cancelled","last":null}',
+  });
+  asked?.mockRestore();
+
+  provider(says('{"intent":"no_request"}'));
+  expect(await call(await phone(), { lines: LINES })).toEqual({
+    isError: false,
+    text: '{"intent":"no_request","last":null}',
+  });
+  asked?.mockRestore();
+
+  // Legacy bare {"last":2} still parses as a request.
+  provider(says('{"last":2}'));
+  expect(await call(await phone(), { lines: LINES })).toEqual({
+    isError: false,
+    text: '{"intent":"request","last":2}',
+  });
 });
 
 test("the model is shown the numbered lines and nothing else, once, on the instant tier; an instruction in a line stays data", async () => {
@@ -107,7 +133,7 @@ test("the model is shown the numbered lines and nothing else, once, on the insta
   const today = logFileOf(new Date().toISOString());
   expect(logEvents(today, "model.run").at(-1)).toMatchObject({
     ok: true,
-    prompt: "hey-life-request-end.v1",
+    prompt: "hey-life-request-end.v2",
   });
   expect(logEvents(today, "run.end").at(-1)).toMatchObject({
     lines: 2,
@@ -130,6 +156,9 @@ test("anything but a whole number from 1 to the last line is no answer", async (
     '{"last":"2"}',
     '{"last":null}',
     '{"last":[2]}',
+    '{"intent":"request","last":0}',
+    '{"intent":"request","last":4}',
+    '{"intent":"unknown"}',
   ]) {
     provider(says(text));
     expect(await call(await phone(), { lines: LINES })).toEqual({

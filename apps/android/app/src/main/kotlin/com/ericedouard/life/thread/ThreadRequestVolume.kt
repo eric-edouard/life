@@ -117,7 +117,7 @@ sealed interface ThreadRequestPresentation {
                 when {
                     card == null -> Verb.CHECK
                     card.isAboutWho -> Verb.ANSWER
-                    card.draft != null -> Verb.REVIEW
+                    card.draft != null || card.options.any { it.outgoing } -> Verb.REVIEW
                     else -> Verb.CHECK
                 }
             }

@@ -401,16 +401,90 @@ def evidence_of(path, candidate):
 
 
 PICK_TRAILER = "Picked-from-main"
+PICK_PATHS_TRAILER = "Picked-paths"
 SHA = re.compile(r"[0-9a-f]{40}")
+INVALID_PICK_PATH = re.compile(r"^(?:\/)|(?:\/$)|(?:\/\/)|[,\r\n\t\0\\]")
 
 
 def parents_of(commit):
     return git("rev-list", "--parents", "-n", "1", commit).split()[1:]
 
 
+def is_valid_pick_path(path):
+    return bool(path) and INVALID_PICK_PATH.search(path) is None and all(
+        seg not in ("", ".", "..") for seg in path.split("/")
+    )
+
+
+def parse_pick_paths(raw_trailer):
+    if not raw_trailer:
+        return None
+    if "\x1f" in raw_trailer or "\n" in raw_trailer or "\r" in raw_trailer:
+        return False
+    prefix = f"{PICK_PATHS_TRAILER.lower()}:"
+    if not raw_trailer.lower().startswith(prefix):
+        return False
+    value = raw_trailer[len(prefix):].strip()
+    if not value:
+        return False
+    paths = [p.strip() for p in value.split(",")]
+    if not paths or any(not is_valid_pick_path(p) for p in paths):
+        return False
+    if paths != sorted(set(paths)):
+        return False
+    return paths
+
+
+def tree_entry_of(commit, path):
+    r = subprocess.run(
+        ["git", "--literal-pathspecs", "ls-tree", "-z", f"{commit}^{{tree}}", "--", path],
+        capture_output=True, text=True,
+    )
+    if r.returncode != 0:
+        return None
+    entries = [e for e in r.stdout.split("\0") if e]
+    if len(entries) != 1 or "\t" not in entries[0]:
+        return None
+    meta_str, entry_path = entries[0].split("\t", 1)
+    if entry_path != path:
+        return None
+    meta = meta_str.split(" ")
+    if len(meta) != 3:
+        return None
+    return meta[0], meta[1], meta[2]
+
+
+def scoped_tree_of(source_parent, source, paths):
+    fd, index_file = tempfile.mkstemp(prefix="life-pick-", suffix=".idx")
+    os.close(fd)
+    os.unlink(index_file)
+    env = {**os.environ, "GIT_INDEX_FILE": index_file}
+    try:
+        r = subprocess.run(["git", "read-tree", f"{source_parent}^{{tree}}"], capture_output=True, text=True, env=env)
+        if r.returncode != 0:
+            return None
+        for path in paths:
+            in_fix = tree_entry_of(source, path)
+            in_parent = tree_entry_of(source_parent, path)
+            if in_fix is None and in_parent is None:
+                return None
+            if (in_fix is not None and in_fix[1] != "blob") or (in_parent is not None and in_parent[1] != "blob"):
+                return None
+            if in_fix is not None:
+                cmd = ["git", "update-index", "--add", "--cacheinfo", f"{in_fix[0]},{in_fix[2]},{path}"]
+            else:
+                cmd = ["git", "update-index", "--force-remove", "--", path]
+            if subprocess.run(cmd, capture_output=True, text=True, env=env).returncode != 0:
+                return None
+        written = subprocess.run(["git", "write-tree"], capture_output=True, text=True, env=env)
+        return written.stdout.strip() if written.returncode == 0 else None
+    finally:
+        Path(index_file).unlink(missing_ok=True)
+
+
 def is_verified_pick(commit, main_tip):
     """A one-parent commit whose Picked-from-main source is a one-parent main commit, and whose tree is exactly that
-    source's change picked onto its parent (the promoter's own rebuild). A trailer alone, or edited content, is no pick."""
+    source's change (or its declared Picked-paths subset) picked onto its parent. A trailer alone, or edited content, is no pick."""
     source = git("log", "-1", f"--format=%(trailers:key={PICK_TRAILER},valueonly)", commit)
     parents = parents_of(commit)
     if len(parents) != 1 or SHA.fullmatch(source) is None or not contains(source, main_tip):
@@ -418,7 +492,14 @@ def is_verified_pick(commit, main_tip):
     source_parents = parents_of(source)
     if len(source_parents) != 1:
         return False
-    rebuilt = subprocess.run(["git", "merge-tree", "--write-tree", "--merge-base", source_parents[0], parents[0], source],
+    raw_paths = git("log", "-1", f"--format=%(trailers:key={PICK_PATHS_TRAILER},separator=%x1f)", commit)
+    paths = parse_pick_paths(raw_paths)
+    if paths is False:
+        return False
+    pick_source = source if paths is None else scoped_tree_of(source_parents[0], source, paths)
+    if pick_source is None:
+        return False
+    rebuilt = subprocess.run(["git", "merge-tree", "--write-tree", "--merge-base", source_parents[0], parents[0], pick_source],
                              capture_output=True, text=True)
     return rebuilt.returncode == 0 and rebuilt.stdout.split()[:1] == [git("rev-parse", f"{commit}^{{tree}}")]
 

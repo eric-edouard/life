@@ -45,6 +45,7 @@ private struct PendantPageContent: View {
     /// Its storage is full, heard from it now.
     var isFull = false
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: SettingValue?
     @AppStorage(DeveloperPage.shownKey) private var isDeveloper = false
@@ -60,11 +61,13 @@ private struct PendantPageContent: View {
             PairPendant(hasStarted: $isPairing) { isPairing = false }
         } choices: {
             if !isPairing {
-                if let setting = settings.value?.setting("phone.noPendant") {
-                    SettingsLiveSwitch(setting: setting, detail: "Life works from your phone and computer")
+                if onboarding?.pendantState == .undecided {
+                    Button("I don’t use one") {
+                        onboarding?.setNoPendant(true)
+                    }
+                    .buttonStyle(.pill(.quiet))
+                    .accessibilityIdentifier("pendant.noPendant")
                 }
-                speechToText
-                NamedPlaceRow(area: .pendant)
                 if settings.value == nil { ReadWait(state: settings[""]) }
             }
         }

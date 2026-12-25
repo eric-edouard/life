@@ -269,7 +269,7 @@ fun SearchScreen(
                                 detail = GlobalSearch.excerpt(hit.snippet, local.tokens),
                                 tokens = local.tokens,
                                 onClick = { onOpenScreen(hit) },
-                            ) { SearchMark(R.drawable.ic_doc) }
+                            ) { SearchMark(R.drawable.ic_computer) }
                         }
                     }
                 }

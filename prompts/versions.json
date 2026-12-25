@@ -78,10 +78,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage first-turn: 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "f594364d401492043b1c875f9a388d8f66416e4e47c6bf435f19f074b88e4ec1"
   },
-  "hey-life-request-end.v1.md": {
+  "hey-life-request-end.v2.md": {
     "receipt": "prompts/rechecks/hey-life-request-end.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage hey-life-request-end: 10/10 passed on the instant tier the tool uses (live OpenRouter, fabricated inputs)",
-    "sha256": "7aa5b17dcd18b636dcb7014d4d4512e9bb2a39fa6ff2679cfbf428542eac6827"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage hey-life-request-end: 15/15 passed on the instant tier (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs). v2: classify request + last line, spoken cancellation, and accidental no_request",
+    "sha256": "4944030358cca7904245b2d5f7a9ee3d13cd0085a980856ef78af27ba55beed5"
   },
   "host-access.v1.md": {
     "receipt": "prompts/rechecks/host-access.json",

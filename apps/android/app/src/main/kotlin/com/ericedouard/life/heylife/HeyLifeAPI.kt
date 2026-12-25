@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
@@ -141,14 +142,21 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
     @Serializable private data class ServerApiError(val error: String? = null, val message: String? = null)
 
     companion object {
-        /** Asks the paired computer which line is the last still meant for Life (`read_hey_life_request_end`). */
-        suspend fun readRequestEnd(api: LifeAPI, lines: List<String>): Int? {
+        /** Asks the paired computer where the request ends and whether it is a genuine request (`read_hey_life_request_end`). */
+        suspend fun readRequestEnd(api: LifeAPI, lines: List<String>): HeyLifeRequestEndReading? {
             if (lines.isEmpty()) return null
             return runCatching {
                 val args = buildJsonObject { putJsonArray("lines") { lines.forEach(::add) } }
                 val raw = api.call("read_hey_life_request_end", args, silenceSeconds = 5)
                 val obj = LifeAPI.json.decodeFromString<JsonObject>(raw)
-                (obj["last"] as? JsonPrimitive)?.intOrNull
+                val intent = (obj["intent"] as? JsonPrimitive)?.contentOrNull
+                val last = (obj["last"] as? JsonPrimitive)?.intOrNull
+                when (intent) {
+                    "cancelled" -> HeyLifeRequestEndReading.Cancelled
+                    "no_request" -> HeyLifeRequestEndReading.NoRequest
+                    "request", null -> last?.let { HeyLifeRequestEndReading.Request(it) }
+                    else -> null
+                }
             }.getOrNull()
         }
 

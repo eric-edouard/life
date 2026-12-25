@@ -99,6 +99,7 @@ export type IntegrationFacts = {
     }
   | {
       kind: "pendant";
+      paired?: boolean;
       readable: boolean;
       heardAt: string | null;
       silentAfter: number;
@@ -276,8 +277,11 @@ function sourceHealthOf(f: SourceFacts): IntegrationHealth {
 /** Why the pendant is broken when its phone is the cause: what tells it from a store Life can't read. */
 export const PHONE_SILENT_WHY = `Your phone hasn't reported to this computer for ${PHONE_SILENT_MS / HOUR} hours.`;
 
-/** The pendant's health: the phone silent or the store unreadable is broken; silent while recording is amber. */
+/** The pendant's health: only judged once paired; the phone silent or the store unreadable is broken; silent while recording is amber. */
 function pendantHealthOf(f: PendantFacts): IntegrationHealth {
+  if (f.paired === false) {
+    return { state: "connecting", tone: "idle", word: "not paired" };
+  }
   if (f.phoneSilent) {
     return {
       state: "broken",

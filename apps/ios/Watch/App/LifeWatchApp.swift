@@ -69,6 +69,7 @@ private struct Remote: View {
     let now: Date
 
     var body: some View {
+        let hasPendant = glance?.hasPendant == true
         let waitingCount = snapshot?.visibleWaitingCount(now: now)
         let cards = snapshot?.visibleCards(now: now) ?? []
         let nextEvent = snapshot?.visibleEvent(now: now)
@@ -76,13 +77,13 @@ private struct Remote: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                if let glance {
+                if hasPendant, let glance {
                     StatusLine(glance: glance, now: now)
-                }
-                RecordingButton(glance: glance, now: now)
-                Outcome(control: phone.control)
-                if let sound = glance?.soundLine {
-                    Text(sound).font(.footnote).foregroundStyle(.secondary)
+                    RecordingButton(glance: glance, now: now)
+                    Outcome(control: phone.control)
+                    if let sound = glance.soundLine {
+                        Text(sound).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
 
                 if let waitingCount {
@@ -101,6 +102,13 @@ private struct Remote: View {
 
                 if !work.isEmpty {
                     WatchWorkCard(lines: work)
+                }
+
+                if !hasPendant, waitingCount == nil, nextEvent == nil, work.isEmpty {
+                    Text("Nothing’s waiting")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.muted)
+                        .padding(.top, Metrics.Spacing.s)
                 }
             }
         }

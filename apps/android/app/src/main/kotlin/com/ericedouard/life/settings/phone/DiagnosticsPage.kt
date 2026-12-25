@@ -79,10 +79,10 @@ internal object DiagnosticsReport {
     ): List<DiagnosticsRow> {
         val rows = mutableListOf(
             connectionRow("Life answers", lifeCheck, isChecking),
-            connectionRow("Pendant server", voiceCheck, isChecking),
-            pendantRow(pendant, hasKnownPendant),
+            connectionRow("Voice service", voiceCheck, isChecking),
         )
         if (hasKnownPendant) {
+            rows += pendantRow(pendant)
             rows += uploadsRow(pendant)
             rows += waitingRow(pendant)
         }
@@ -92,7 +92,7 @@ internal object DiagnosticsReport {
 
     fun summary(rows: List<DiagnosticsRow>): String? {
         if (rows.any { it.isFlagged }) return NEEDS_ATTENTION
-        val core = rows.filter { (it.title == "Life answers" || it.title == "Pendant server") && it.word != "Not paired" }
+        val core = rows.filter { (it.title == "Life answers" || it.title == "Voice service") && it.word != "Not paired" }
         return if (core.isNotEmpty() && core.all { it.isOk }) EVERYTHING_WORKS else null
     }
 
@@ -125,8 +125,7 @@ internal object DiagnosticsReport {
         else -> DiagnosticsRow(title, check.found.word, isFlagged = true)
     }
 
-    private fun pendantRow(status: PendantStatus, hasKnownPendant: Boolean): DiagnosticsRow = when {
-        !hasKnownPendant -> DiagnosticsRow("Pendant connection", "None paired")
+    private fun pendantRow(status: PendantStatus): DiagnosticsRow = when {
         status.link.isUp -> DiagnosticsRow("Pendant connection", "Connected", isOk = true)
         status.omi.copiedAt != null -> DiagnosticsRow("Pendant connection", "Between syncs", isOk = true)
         else -> DiagnosticsRow("Pendant connection", "Not connected")

@@ -31,6 +31,7 @@ import {
   enterPair,
   FAR,
   hasEnabledSources,
+  hasPairedPendantIn,
   integrationWithId,
   isAlone,
   isAnswerOff,
@@ -811,8 +812,8 @@ async function startVoice() {
       return;
     }
   }
-  // Before a phone is paired no pendant can reach Life: the step waits for it.
-  if (S.app?.phonePaired === true) {
+  // Only offer voice training when a pendant is paired or computer calls are enabled.
+  if (S.app?.showTeachVoice === true || hasPairedPendantIn(S.ints)) {
     await offerVoiceOr(() => go(1));
   } else {
     go(1);

@@ -9,6 +9,7 @@ import {
   queuedEvents,
   readWaitSchedule,
 } from "../../agent-service-reads/agent-service-read";
+import { activeConnectedLifeNames } from "../../agent-service-reads/peer-reads";
 import { hasCurrentWait } from "../../agent-service-reads/requested-work";
 import type { AgentPower } from "../../core/agent-role";
 import { asDataOf } from "../../core/data-tag";
@@ -97,14 +98,25 @@ export const readMainBrief = () =>
     recipientRule: RECIPIENT_RULE,
   });
 
+/** Live Connected Lives awareness for `main` and worker agents (`$unhobble`: expose verified capabilities and active peers). */
+function connectedLivesRulesLine(): string {
+  const names = activeConnectedLifeNames().join(", ");
+  return names.length > 0
+    ? `Connected Lives (${names}): you can ask a connected person's Life directly via \`ask_peer_life\` (their Life handles their own privacy check — asking them or answering directly — and their reply returns to the thread and wakes an open worker automatically via \`peer.reply\`; never poll).`
+    : "Connected Lives: check `list_peers` to see if anyone's Life is connected; when connected, you can ask their Life via `ask_peer_life` (replies return to the thread and wake open workers automatically via `peer.reply`).";
+}
+
 /** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` includes it only for a standalone packet. */
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
   isOwn: boolean
-) =>
-  a.role === "main"
-    ? readMainBrief()
-    : `${a.brief}\n\n${contractOf(a.id, isOwn)}`;
+) => {
+  if (a.role === "main") {
+    return `${readMainBrief()}\n\n${connectedLivesRulesLine()}`;
+  }
+  const base = `${a.brief}\n\n${contractOf(a.id, isOwn)}`;
+  return a.role === null ? `${base}\n\n${connectedLivesRulesLine()}` : base;
+};
 
 /**
  * A project in a packet, read as data: its line and his notes from his directory (`projectHeaderOf`, clipped to

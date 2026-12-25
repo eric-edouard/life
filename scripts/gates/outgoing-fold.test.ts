@@ -131,6 +131,55 @@ describe("outgoing fold admission: picks", () => {
       repo.admits(edited, repo.foldOf(edited, repo.mainTree))
     ).toThrow();
   });
+
+  it("admits a verified path-scoped pick and refuses a tampered one", async () => {
+    await using repo = await repoOf();
+    const scoped = repo.commitOf(
+      repo.pin,
+      "bad.md",
+      "fixed",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths: bad.md`
+    );
+    expect(() =>
+      repo.admits(scoped, repo.foldOf(scoped, repo.mainTree))
+    ).not.toThrow();
+    const tampered = repo.commitOf(
+      repo.pin,
+      "bad.md",
+      "tampered",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths: bad.md`
+    );
+    expect(() =>
+      repo.admits(tampered, repo.foldOf(tampered, repo.mainTree))
+    ).toThrow();
+    const magic = repo.commitOf(
+      repo.pin,
+      ":/bad.md",
+      "fixed",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths: :/bad.md`
+    );
+    expect(() =>
+      repo.admits(magic, repo.foldOf(magic, repo.mainTree))
+    ).toThrow();
+    const dupTrailer = repo.commitOf(
+      repo.pin,
+      "bad.md",
+      "fixed",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths: bad.md,\nPicked-paths: other.md`
+    );
+    expect(() =>
+      repo.admits(dupTrailer, repo.foldOf(dupTrailer, repo.mainTree))
+    ).toThrow();
+    const emptyTrailer = repo.commitOf(
+      repo.pin,
+      "bad.md",
+      "fixed",
+      `Fix\n\nPicked-from-main: ${repo.fix}\nPicked-paths:`
+    );
+    expect(() =>
+      repo.admits(emptyTrailer, repo.foldOf(emptyTrailer, repo.mainTree))
+    ).toThrow();
+  });
 });
 
 describe("outgoing fold admission: merges", () => {

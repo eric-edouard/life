@@ -59,6 +59,7 @@ struct DayPendantPage: View {
             switch pairing {
             case .paired:
                 pairingSince = nil
+                if onboarding.record.hasNoPendant { onboarding.setNoPendant(false) }
             case .failed:
                 if let failure { onboarding.reporter.failed(failure) }
             default: break
@@ -78,14 +79,16 @@ struct DayPendantPage: View {
     private var isPicking: Bool { !isConnected && kind == nil && !capture.omiUpdate.isActiveAtSetup }
 
     private var which: some View {
-        DayPage(title: "Do you wear a pendant?", lead: "It hears your day, so you never take notes.") {
+        DayPage(
+            title: "Do you wear a pendant?",
+            lead: "It hears your day, so you never take notes. You can add one later."
+        ) {
             PendantPicks { picked in
                 guard let picked else {
                     onboarding.setNoPendant(true)
                     return leave(.next)
                 }
                 (kind, isStarting) = (picked, true)
-                if onboarding.record.hasNoPendant { onboarding.setNoPendant(false) }
             }
         } foot: {
             EmptyView()

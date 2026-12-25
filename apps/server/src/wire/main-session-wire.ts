@@ -98,6 +98,13 @@ const PhoneChanges = z
 /** What his tap on a "Hey Life" bubble's Send hears when that wake is already an entry (an earlier tap, or the spoken ask). */
 export const WAKE_ALREADY_ASKED = "Life already has this request.";
 
+/** What he sees when "Hey Life" was heard and the speaker explicitly cancelled or withdrew the request in speech. */
+export const SPOKEN_CANCELLED = "Hey Life was heard, but you cancelled it.";
+
+/** What he sees when "Hey Life" was heard with no actual request or intent for Life. */
+export const SPOKEN_NO_REQUEST =
+  "Hey Life was heard, with no request for Life.";
+
 /** What his tap in a notification hears when that question no longer waits for it. */
 export const QUESTION_CLOSED = "That question is closed.";
 
@@ -701,6 +708,8 @@ export type ReminderAnswer = z.infer<typeof ReminderAnswer>;
  */
 export const MainSessionAskFields = z
   .object({
+    /** Only with `stop: true` and `wakeStart`: why the wake was cancelled (`spoken_cancelled` surfaces a calm thread note). */
+    cancelReason: z.literal("spoken_cancelled").optional(),
     catalog: z.number().int().min(1).optional(),
     /** Only with a "Hey Life" wake's words: his request ended for good because he turned to something else, so its message card waits for his Send. */
     closed: z.literal(true).optional(),
@@ -821,6 +830,12 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   )
   .refine(
     (a) =>
+      a.cancelReason === undefined ||
+      (a.stop === true && a.wakeStart !== undefined),
+    { message: "`cancelReason` goes only with `stop` and `wakeStart`" }
+  )
+  .refine(
+    (a) =>
       a.fromNotification === undefined ||
       (a.key !== undefined && a.words !== undefined),
     { message: "`fromNotification` goes only with `words` and a key" }
@@ -852,7 +867,7 @@ export type MainSessionAct =
 export const errorAnswerOf = (
   entry: number,
   what: string,
-  errorCode?: "interrupted" | "blocked" | null,
+  errorCode?: "interrupted" | "blocked" | "wake_dismissed" | null,
   action?: FailureAction
 ): MainSessionAnswer => {
   const code =
@@ -963,7 +978,8 @@ export type MainSessionAnswer =
         | "interrupted"
         | "blocked"
         | "question_closed"
-        | "wake_already_asked";
+        | "wake_already_asked"
+        | "wake_dismissed";
       entry?: number;
       kind: "error";
       what: string;

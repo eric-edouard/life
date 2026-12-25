@@ -43,6 +43,14 @@ export function storedAnswerOf(
     return { kind: "error", what: "This ask was deleted." };
   }
   if (
+    e.kind === "wake_dismissed" &&
+    e.words === "" &&
+    e.error !== null &&
+    e.error !== ""
+  ) {
+    return errorAnswerOf(e.id, e.error, "wake_dismissed");
+  }
+  if (
     e.words !== (ask.words ?? "") ||
     filesKeyOf(askFilesOf(db, e.id)) !== filesKeyOf(ask.files)
   ) {

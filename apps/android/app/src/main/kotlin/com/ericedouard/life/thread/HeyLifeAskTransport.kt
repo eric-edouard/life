@@ -76,17 +76,18 @@ internal class HeyLifeAskTransport(
         }
     }
 
-    suspend fun cancelTurn(wakeStartMs: Long, wroteAtMs: Long) {
-        val activeApi = api() ?: return
-        attempt {
+    suspend fun cancelTurn(wakeStartMs: Long, wroteAtMs: Long, cancelReason: String? = null): Boolean {
+        val activeApi = api() ?: return false
+        return attempt {
             activeApi.askLife(
                 AskRequest(
                     stop = true,
+                    cancelReason = cancelReason,
                     wakeStart = Instant.ofEpochMilli(wakeStartMs),
                     wroteAt = Instant.ofEpochMilli(wroteAtMs),
                 ),
             )
-        }
+        }.isSuccess
     }
 
     suspend fun stopTurn(wakeStartMs: Long): Pair<Boolean, String?> {

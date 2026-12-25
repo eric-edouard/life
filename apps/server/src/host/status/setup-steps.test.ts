@@ -222,6 +222,20 @@ test("setup-steps-pendant: the voice steps are there with or without a pendant; 
   expect(
     pendantStepsOf({ ...base, isNoPendant: true, ownerVoice: "ready" })
   ).toEqual({
+    pendant: {
+      state: "skipped",
+      undo: { key: "phone.noPendant", value: false },
+    },
+    transcription: { isTested: false, state: "done" },
+  });
+  expect(
+    pendantStepsOf({
+      ...base,
+      isNoPendant: true,
+      listensToCalls: true,
+      ownerVoice: "ready",
+    })
+  ).toEqual({
     owner_voice: { isTested: true, state: "done" },
     pendant: {
       state: "skipped",

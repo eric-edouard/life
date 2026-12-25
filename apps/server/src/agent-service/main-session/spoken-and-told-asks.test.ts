@@ -26,6 +26,7 @@ import * as lifeLog from "../../core/log";
 import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor, readAskForRef } from "../../host/acts/asks";
+import * as heyLifeRequestEndModule from "../../host/status/hey-life-request-end";
 import { spokenProblemsOf } from "../../host/status/spoken-health";
 import { hear } from "../../host/watcher/hear-wake-words";
 import { readFetch } from "../../memory/lookups/words";
@@ -45,6 +46,8 @@ import { openStore } from "../../voice-server/voice-store";
 import { turnRef } from "../../voice-server/voice-turns";
 import {
   CUT_BY_RESTART,
+  SPOKEN_CANCELLED,
+  SPOKEN_NO_REQUEST,
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { tickIfOn } from "../agent-service-cycle";
@@ -2294,6 +2297,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
         "heard its wake"
       );
       await d.receive();
+      await flush();
       const visible = d.s.agentService.db
         .query<{ words: string }, []>(
           "select words from thread_entry where deleted_at is null"
@@ -2947,5 +2951,252 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       "Hey Life check my calendar",
       "and call the bakery",
     ]);
+  });
+
+  test("continuation of a cancelled wake (rootWakeStart) and pre-wake-start turns without wakeStart are both dropped", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
+    try {
+      const base = Date.now() - 60_000;
+      const at = (s: number) => new Date(base + s * 1000).toISOString();
+      await cancelMainSessionWake(d.s.agentService, at(0), at(5));
+
+      // 1) A diarized turn that began 2 s before wakeStart with no matched wakeStart mark overlaps [0, 5] via timing.ended.
+      n += 1;
+      ask(
+        {
+          at: at(-2),
+          quote: "Also um hey life ignore this cancelled one",
+          ref: `pre-wake-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-pre-wake",
+          turns: [0],
+        },
+        "watch",
+        "heard its wake",
+        undefined,
+        { arrived: at(8), ended: at(4) }
+      );
+
+      // 2) A continuation of the cancelled wake carries rootWakeStart and starts after cancelAt.
+      n += 1;
+      ask(
+        {
+          at: at(8),
+          quote: "and another sentence after cancelling",
+          ref: `cont-after-cancel-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-pre-wake",
+          rootWakeStart: at(0),
+          trigger: "continuation",
+          turns: [1],
+        },
+        "watch",
+        "continued its wake",
+        undefined,
+        { arrived: at(12), ended: at(11) }
+      );
+
+      await d.receive();
+      await flush();
+      expect(d.s.fake.said).toHaveLength(0);
+      const visible = d.s.agentService.db
+        .query<{ id: number }, []>(
+          "select id from thread_entry where deleted_at is null"
+        )
+        .all();
+      expect(visible).toHaveLength(0);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
+
+  test("fast intent screening dismisses spoken-cancelled and no-request wakes quietly on both batch and live paths without running a turn", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
+    const screen = spyOn(heyLifeRequestEndModule, "readHeyLifeRequestEnd");
+    try {
+      const base = Date.now() - 60_000;
+      const at = (s: number) => new Date(base + s * 1000).toISOString();
+
+      // 1) Batch spoken cancel writes a visible quiet wake_dismissed entry with wake_start and blocks continuations.
+      screen.mockResolvedValueOnce({ intent: "cancelled", last: null });
+      n += 1;
+      const batchCancelId = ask(
+        {
+          at: at(0),
+          quote: "Hey Life use fast mode, actually skip that never mind",
+          ref: `batch-cancel-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-batch-cancel",
+          turns: [0],
+          wakeStart: at(0),
+        },
+        "watch",
+        "heard its wake",
+        undefined,
+        { arrived: at(7), ended: at(6) }
+      );
+      await d.receive();
+      await flush();
+      expect(d.s.fake.said).toHaveLength(0);
+      expect(pushes).not.toHaveBeenCalled();
+      expect(d.entryOf(batchCancelId.id)).toMatchObject({
+        error: SPOKEN_CANCELLED,
+        words: "",
+      });
+      // Continuation of that dismissed batch wake is dropped too.
+      n += 1;
+      ask(
+        {
+          at: at(9),
+          quote: "extra words after cancelled wake",
+          ref: `batch-cancel-cont-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-batch-cancel",
+          rootWakeStart: at(0),
+          trigger: "continuation",
+          turns: [1],
+        },
+        "watch",
+        "continued its wake",
+        undefined,
+        { arrived: at(12), ended: at(11) }
+      );
+      await d.receive();
+      await flush();
+      expect(d.s.fake.said).toHaveLength(0);
+
+      // 2) Live verified wake with no_request returns wake_dismissed both on initial call and on key retry.
+      screen.mockResolvedValueOnce({ intent: "no_request", last: null });
+      const liveKey = "live-no-request-key";
+      const liveAnswer = await askLife(
+        d.s.agentService,
+        {
+          key: liveKey,
+          speechStart: at(20),
+          wakeStart: at(20),
+          words: "like hey life stuff wouldn't work anymore",
+          wroteAt: at(24),
+        },
+        () => undefined
+      );
+      expect(liveAnswer).toMatchObject({
+        code: "wake_dismissed",
+        kind: "error",
+        what: SPOKEN_NO_REQUEST,
+      });
+      // Retrying the same key replays wake_dismissed instead of "this key asked other words".
+      const retried = await askLife(
+        d.s.agentService,
+        {
+          key: liveKey,
+          speechStart: at(20),
+          wakeStart: at(20),
+          words: "like hey life stuff wouldn't work anymore",
+          wroteAt: at(24),
+        },
+        () => undefined
+      );
+      expect(retried).toEqual(liveAnswer);
+      expect(d.s.fake.said).toHaveLength(0);
+
+      // 3) Live spoken_cancelled cancelMainSessionWake creates a visible quiet entry and blocks batch pickup.
+      await cancelMainSessionWake(
+        d.s.agentService,
+        at(40),
+        at(44),
+        undefined,
+        "spoken_cancelled"
+      );
+      const spokenRow = d.s.agentService.db
+        .query<{ error: string; kind: string; words: string }, [string]>(
+          "select error, kind, words from thread_entry where wake_start = ? and deleted_at is null"
+        )
+        .get(at(40));
+      expect(spokenRow).toEqual({
+        error: SPOKEN_CANCELLED,
+        kind: "wake_dismissed",
+        words: "",
+      });
+      n += 1;
+      ask(
+        {
+          at: at(40),
+          quote: "Hey Life set a timer, oh cancel that",
+          ref: `spoken-cancel-batch-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-spoken-cancel",
+          turns: [0],
+          wakeStart: at(40),
+        },
+        "watch",
+        "heard its wake"
+      );
+      await d.receive();
+      await flush();
+      expect(d.s.fake.said).toHaveLength(0);
+    } finally {
+      screen.mockRestore();
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
+
+  test("manual cancel landing while live intent screening is in flight blocks opening a turn even when screening says request", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
+    const gate = Promise.withResolvers<{ intent: "request"; last: number }>();
+    const screen = spyOn(
+      heyLifeRequestEndModule,
+      "readHeyLifeRequestEnd"
+    ).mockReturnValueOnce(gate.promise);
+    try {
+      const base = Date.now() - 30_000;
+      const at = (s: number) => new Date(base + s * 1000).toISOString();
+      const pendingAsk = askLife(
+        d.s.agentService,
+        {
+          key: "racing-live-key",
+          speechStart: at(0),
+          wakeStart: at(0),
+          words: "Hey Life check my schedule",
+          wroteAt: at(3),
+        },
+        () => undefined
+      );
+      // Owner taps cancel while screening is still in flight.
+      await cancelMainSessionWake(d.s.agentService, at(0), at(4));
+      gate.resolve({ intent: "request", last: 1 });
+      const answer = await pendingAsk;
+      expect(answer).toMatchObject({
+        code: "wake_already_asked",
+        kind: "error",
+      });
+      expect(d.s.fake.said).toHaveLength(0);
+    } finally {
+      screen.mockRestore();
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
   });
 });

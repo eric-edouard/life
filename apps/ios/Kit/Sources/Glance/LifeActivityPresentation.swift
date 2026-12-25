@@ -166,6 +166,7 @@ public struct LifeActivityPresentation: Hashable, Sendable {
                 case .noNews: (.computer(isQuiet: true), "No news")
                 case .pendantDropped, .liveLost, .uploadFailed: (.ask(.ended, level: nil), "Waiting")
                 case .transcriptionOff, .wakeRefused: (.ask(.ended, level: nil), "Stopped")
+                case .spokenCancelled: (.ask(.ended, level: nil), "Cancelled")
                 }
             self.init(mark: mark, title: first, detail: rest, word: word, link: shown.link)
         case .asked(let state):

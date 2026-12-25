@@ -47,7 +47,9 @@ import com.ericedouard.life.health.HealthPermissions
 import com.ericedouard.life.health.HealthStatus
 import com.ericedouard.life.health.HealthSyncWorker
 import com.ericedouard.life.location.mayAlwaysLocate
+import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.SyncService
+import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.settings.phone.PhoneSettings.Appearance
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
@@ -145,27 +147,27 @@ private enum class PhonePermission(val title: String, val why: String, val names
     }
 
     companion object {
-        /** Location only once this phone has its pendant: before, Life has no use for it. */
-        fun asked(hasPendant: Boolean) = entries.filter { it != Location || hasPendant }
+        /** Nearby devices is omitted when the owner has no pendant; Location is shown to everyone. */
+        fun asked(pendantState: PendantState) = entries.filter { it != Nearby || pendantState != PendantState.None }
     }
 }
 
 /** What is allowed now, read again each time he comes back from Android's settings. */
 @Composable
-private fun rememberAllowed(hasPendant: Boolean): MutableState<List<PhonePermission>> {
+private fun rememberAllowed(pendantState: PendantState): MutableState<List<PhonePermission>> {
     val context = LocalContext.current
     // Drawn again though the list is the same: location may have gone from "while you use the app" to always.
-    val allowed = remember(hasPendant) { mutableStateOf(PhonePermission.asked(hasPendant).filter { it.isAllowed(context) }, neverEqualPolicy()) }
-    WhileInFront { allowed.value = PhonePermission.asked(hasPendant).filter { it.isAllowed(context) } }
+    val allowed = remember(pendantState) { mutableStateOf(PhonePermission.asked(pendantState).filter { it.isAllowed(context) }, neverEqualPolicy()) }
+    WhileInFront { allowed.value = PhonePermission.asked(pendantState).filter { it.isAllowed(context) } }
     return allowed
 }
 
 @Composable
 internal fun permissionsSummary(app: App): String {
     val context = LocalContext.current
-    val hasPendant = app.store.pendant.recorder != null
-    val allowed = rememberAllowed(hasPendant).value.size
-    val total = PhonePermission.asked(hasPendant).size
+    val state = pendantState(app)
+    val allowed = rememberAllowed(state).value.size
+    val total = PhonePermission.asked(state).size
     var healthAvailability by remember { mutableStateOf(HealthConnectReader.availability(context)) }
     val store = app.store
     val healthGranted by store.healthGranted.collectAsStateWithLifecycle()
@@ -188,8 +190,8 @@ internal fun permissionsSummary(app: App): String {
 internal fun PermissionsContent(app: App) {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    val hasPendant = app.store.pendant.recorder != null
-    var allowed by rememberAllowed(hasPendant)
+    val state = pendantState(app)
+    var allowed by rememberAllowed(state)
     val locationOn by app.store.locationSwitch.isEnabled.collectAsStateWithLifecycle()
     var healthAvailability by remember { mutableStateOf(HealthConnectReader.availability(context)) }
     val healthGranted by app.store.healthGranted.collectAsStateWithLifecycle()
@@ -213,7 +215,7 @@ internal fun PermissionsContent(app: App) {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
     var wasExplained by remember { mutableStateOf(false) }
     val asking = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        allowed = PhonePermission.asked(hasPendant).filter { it.isAllowed(context) }
+        allowed = PhonePermission.asked(state).filter { it.isAllowed(context) }
         // The service takes location up at once.
         if (PhonePermission.Location in allowed) SyncService.start(context)
         val permission = PhonePermission.entries.firstOrNull { it.names.first() in answers } ?: return@rememberLauncherForActivityResult
@@ -224,7 +226,7 @@ internal fun PermissionsContent(app: App) {
     PageFrame(app, "Permissions", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Phone)) }) { padding ->
         SettingsColumn(padding) {
             Said("What this phone lets Life do", isLarge = true)
-            for (permission in PhonePermission.asked(hasPendant)) {
+            for (permission in PhonePermission.asked(state)) {
                 val isAllowed = permission in allowed
                 if (permission == PhonePermission.Location && isAllowed) {
                     SwitchRow(

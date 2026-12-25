@@ -1,5 +1,6 @@
 import Foundation
 import Glance
+import LifeCache
 import Synchronization
 import Testing
 import Wire
@@ -829,7 +830,7 @@ private func entry(
     asks.heard(level: 0.9, at: t0.addingTimeInterval(3), joinGap: 15)
     var before = asks
     let ask = try #require(asks.shown?.id)
-    #expect(before.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: nil))
+    #expect(before.cancel(ask: ask) == [HeyLifeCancel(wakeStart: t0, rest: nil)])
     #expect(before.shown == nil)
 
     let end = t0.addingTimeInterval(3)
@@ -837,7 +838,7 @@ private func entry(
     #expect(
         asks.sentVerified(ask: ask, words: "Hey Life, add milk", speechEnd: end, audioStart: t0, audioEnd: end) == true)
     asks.heard(level: 0.9, at: t0.addingTimeInterval(6), joinGap: 15)
-    #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: end))
+    #expect(asks.cancel(ask: ask) == [HeyLifeCancel(wakeStart: t0, rest: end)])
     // Its words still wait for their entry: shown as sent.
     #expect(asks.shown?.sent == "Hey Life, add milk")
 }
@@ -850,12 +851,12 @@ private func entry(
     let ask = try #require(asks.shown?.id)
     // Life may have it already, but he can't see that yet.
     var unseen = asks
-    #expect(unseen.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: nil))
+    #expect(unseen.cancel(ask: ask) == [HeyLifeCancel(wakeStart: t0, rest: nil)])
 
     asks.received([try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 4)])
     #expect(asks.shown?.isContinuation == true)
     asks.heard(level: 0.9, at: t0.addingTimeInterval(11), joinGap: 15)
-    #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(4)))
+    #expect(asks.cancel(ask: ask) == [HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(4))])
     #expect(asks.shown?.phase == .answering(entry: 5, step: nil))
 
     // An entry that doesn't say where its words end: the rest starts where he was heard again.
@@ -863,7 +864,88 @@ private func entry(
     bare.heard(wake(0), joinGap: 15)
     bare.received([try entry(5, at: 6, wakeStart: 0)])
     bare.heard(level: 0.9, at: t0.addingTimeInterval(8), joinGap: 15)
-    #expect(bare.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(8)))
+    #expect(bare.cancel(ask: ask) == [HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(8))])
+}
+
+@Test func cancellingMultiWakeAskReturnsEveryJoinedWakeAndSpokenCancelReconcilesCleanly() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(wake(4), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    var manual = asks
+    #expect(
+        manual.cancel(ask: ask)
+            == [
+                HeyLifeCancel(wakeStart: t0, rest: nil),
+                HeyLifeCancel(wakeStart: t0.addingTimeInterval(4), rest: nil),
+            ])
+    #expect(manual.shown == nil)
+
+    // Live spoken cancel emits reason "spoken_cancelled" only on the primary wake (joined wakes stay invisible
+    // tombstones so one ask never creates duplicate visible rows) and clears local active once server entry arrives.
+    var spoken = asks
+    #expect(
+        spoken.spokenCancelled(ask: ask)
+            == [
+                HeyLifeCancel(wakeStart: t0, rest: nil, reason: "spoken_cancelled"),
+                HeyLifeCancel(wakeStart: t0.addingTimeInterval(4), rest: nil, reason: nil),
+            ])
+    #expect(spoken.shown?.phase == .ended(.spokenCancelled))
+    spoken.received([
+        try entry(
+            12, at: 6, wakeStart: 0, error: HeyLifePresentation.spokenCancelledLine)
+    ])
+    #expect(
+        spoken.shown?.phase
+            == .entryEnded(entry: 12, line: HeyLifePresentation.spokenCancelledLine, canContinue: false))
+}
+
+@MainActor @Test func wakeDismissedOutcomeClearsPendingWordsWithoutErrorHapticAndPersistsOfflineCancels() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hey-life-cancel-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let cache = ReadCache(directory: dir)
+
+    // 1) Offline manual cancel persists across relaunch and flushes on reconnect.
+    let offline = FakeLife()
+    offline.asked = { _ in throw MCPError.offline }
+    let first = LifeThread(api: offline, cache: cache, now: { t0.addingTimeInterval(5) })
+    first.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    first.noteSpokenWake(start: t0.addingTimeInterval(3), end: t0.addingTimeInterval(4))
+    first.cancelHeyLife(ask: try #require(first.heyLife.shown?.id))
+    await first.savesWritten()
+
+    let online = FakeLife()
+    online.asked = { _ in #"{"done":true}"# }
+    let relaunched = LifeThread(api: online, cache: cache, now: { t0.addingTimeInterval(60) })
+    await relaunched.sendWaiting(screen: MainSessionScreen())
+    let sentCancels = online.askedRequests.withLock { $0 }
+    #expect(sentCancels.count == 2)
+    #expect(
+        sentCancels.allSatisfy { $0.stop == true && $0.wroteAt == MainSessionRequest.instant(t0.addingTimeInterval(5)) }
+    )
+
+    // 2) Live verified wake dismissed by server returns wake_dismissed: drops pending words, no error haptic, updates HeyLifeAsks.
+    let life = FakeLife()
+    life.asked = { _ in
+        #"{"kind":"error","entry":77,"what":"Hey Life was heard, but you cancelled it.","code":"wake_dismissed"}"#
+    }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(10) })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let askID = try #require(thread.heyLife.shown?.id)
+    thread.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(3))
+    _ = thread.sendHeyLifeWords(
+        "Hey Life do something actually skip that", ask: askID, speechEnd: t0.addingTimeInterval(3),
+        audioStart: t0, audioEnd: t0.addingTimeInterval(3))
+    try await until {
+        if case .entryEnded(entry: 77, line: HeyLifePresentation.spokenCancelledLine, canContinue: false) =
+            thread.heyLife.shown?.phase
+        {
+            return true
+        }
+        return false
+    }
+    #expect(thread.asksFailed == 0)
+    #expect(thread.entries.isEmpty)
 }
 
 // The phone app restarted: nothing here remembers a send, but the thread it kept shows the request.

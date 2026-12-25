@@ -87,7 +87,7 @@ test("the pendant with nothing held: what lifelog said it recorded, never the re
   // Recording with nobody speaking is capture; a day not recorded on is the pendant off, not a quiet day.
   expect(pendant(kept, "2026-11-10")).toBe("captured");
   expect(pendant(kept, "2026-11-11")).toBe(
-    "not_seen: the pendant recorded nothing this day"
+    "not_seen: nothing was recorded this day"
   );
   expect(pendant(kept, "2026-10-01")).toBe(
     "unknown: nothing held; the voice server cannot tell whether it was recording before 2026-10-08"

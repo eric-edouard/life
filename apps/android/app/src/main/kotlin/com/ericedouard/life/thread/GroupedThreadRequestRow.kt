@@ -1,7 +1,7 @@
 package com.ericedouard.life.thread
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,14 +31,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.NetworkName
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardRowMenu
@@ -50,10 +57,13 @@ import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Motion
+import com.ericedouard.life.ui.NetworkMarkIcon
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 
 /** Calm header drawn once over a standalone request or the first item of a grouped contiguous run (`#5466`). */
@@ -157,8 +167,14 @@ internal fun GroupedThreadRequestRow(
     }
 
     val verb = ThreadRequestPresentation.verb(ask, presentation)
+    val reducedMotion = isReducedMotion
+    val expandProgress by animateFloatAsState(
+        targetValue = if (isExpanded) 1f else 0f,
+        animationSpec = Motion.finiteSpec(Motion.Standard, reducedMotion),
+        label = "requestRowExpand",
+    )
 
-    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showsCompactHeader) {
             Box {
                 Row(
@@ -179,16 +195,35 @@ internal fun GroupedThreadRequestRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    RequestRowLeadingIcon(card = card, presentation = presentation)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BasicText(title, style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (!subtitle.isNullOrBlank()) {
                             BasicText(subtitle, style = small(brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    if (isExpanded) {
-                        BasicText("Hide", style = small(brand.muted))
-                    } else {
-                        ThreadRequestVerbPill(verb = verb, isPrimary = isSoloOpen)
+                    Box(contentAlignment = Alignment.CenterEnd) {
+                        Box(
+                            Modifier.graphicsLayer {
+                                alpha = 1f - expandProgress
+                                val s = if (reducedMotion) 1f else 1f - 0.1f * expandProgress
+                                scaleX = s
+                                scaleY = s
+                            },
+                        ) {
+                            ThreadRequestVerbPill(verb = verb, isPrimary = isSoloOpen)
+                        }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_down),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer {
+                                    alpha = expandProgress
+                                    rotationZ = if (reducedMotion) 180f else 180f * expandProgress
+                                },
+                            tint = brand.muted,
+                        )
                     }
                 }
                 CardRowMenu(
@@ -205,8 +240,10 @@ internal fun GroupedThreadRequestRow(
 
         AnimatedVisibility(
             visible = isExpanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = fadeIn(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)) +
+                expandVertically(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)),
+            exit = fadeOut(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)) +
+                shrinkVertically(Motion.finiteSpec(Motion.standardSpec(), reducedMotion)),
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (requiresExpandGate) {
@@ -269,4 +306,34 @@ internal fun GroupedThreadRequestRow(
             }
         }
     }
+}
+
+/** Leading icon matching iOS `ThreadRequestCompactHeader` / `ItemDisc`: real network mark for drafts, calm glyph otherwise. */
+@Composable
+private fun RequestRowLeadingIcon(
+    card: RequestForOwner,
+    presentation: ThreadRequestPresentation,
+) {
+    val brand = Brand.current
+    if (presentation is ThreadRequestPresentation.InlineDraft) {
+        if (presentation.isMail) {
+            Icon(painterResource(R.drawable.ic_mail), contentDescription = null, modifier = Modifier.size(18.dp), tint = brand.muted)
+            return
+        }
+        val channel = card.draft?.channel
+        if (!channel.isNullOrBlank()) {
+            NetworkMarkIcon(channel, size = 18.dp)
+            return
+        }
+    }
+    val drawable = when {
+        card.isAboutWho -> R.drawable.ic_person
+        presentation is ThreadRequestPresentation.InlineAction -> when (presentation.kind) {
+            ThreadRequestPresentation.InlineAction.Kind.CALL -> R.drawable.ic_phone
+            ThreadRequestPresentation.InlineAction.Kind.EVENT -> R.drawable.ic_clock
+            else -> R.drawable.ic_chat
+        }
+        else -> R.drawable.ic_chat
+    }
+    Icon(painterResource(drawable), contentDescription = null, modifier = Modifier.size(18.dp), tint = brand.muted)
 }
