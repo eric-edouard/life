@@ -1253,6 +1253,11 @@ data class SearchPage(val origin: Tab) : Page {
                         app.thread.go(Jump.Target.Row(turn.localId))
                     }
                 },
+                // The window's title goes as the thing he asks about, never as his words: anyone may have written it.
+                onOpenScreen = { hit ->
+                    leaveForLife()
+                    app.thread.ask("What was on my screen?", AskedFrom(open = hit.screenRef ?: hit.id, tab = "thread", title = hit.title))
+                },
                 onOpenTranscript = { hit -> hit.conversationId?.let { app.pages.open(EvidencePage(it)) } },
                 onOpenSetting = { item -> item.openingIn(app.store.settingsModel.view)?.let(app::openSettings) },
                 onAskLife = askLife,

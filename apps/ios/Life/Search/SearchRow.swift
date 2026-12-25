@@ -53,7 +53,7 @@ struct SearchRow<Leading: View>: View {
     }
 }
 
-/// The mark of a result that is no one's: Life's answer, what was said aloud, a setting.
+/// The mark of a result that is no one's: Life's answer, his computer's screen, what was said aloud, a setting.
 struct SearchMark: View {
     let mark: Glyph.Mark
 

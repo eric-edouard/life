@@ -41,15 +41,15 @@ data class LocalFound(
  * deep-match excerpts, and snippet cleanup (`\u0002`/`\u0003` markers from `chat-search.sqlite`).
  */
 object GlobalSearch {
-    enum class SectionKind { People, Chats, Messages, Life, Transcripts, Settings }
+    enum class SectionKind { People, Chats, Messages, Life, Screen, Transcripts, Settings }
 
     private val COMBINING_MARKS = Regex("\\p{Mn}+")
     private val WHITESPACE = Regex("\\s+")
 
     /** Context-biased section order: from Messaging, Chats & Messages come first (Settings omitted unless on Life). */
     fun sectionOrder(origin: Tab): List<SectionKind> = when (origin) {
-        Tab.Messaging -> listOf(SectionKind.Chats, SectionKind.Messages, SectionKind.People, SectionKind.Life, SectionKind.Transcripts)
-        Tab.Life -> listOf(SectionKind.People, SectionKind.Chats, SectionKind.Messages, SectionKind.Life, SectionKind.Transcripts, SectionKind.Settings)
+        Tab.Messaging -> listOf(SectionKind.Chats, SectionKind.Messages, SectionKind.People, SectionKind.Life, SectionKind.Screen, SectionKind.Transcripts)
+        Tab.Life -> listOf(SectionKind.People, SectionKind.Chats, SectionKind.Messages, SectionKind.Life, SectionKind.Screen, SectionKind.Transcripts, SectionKind.Settings)
     }
 
     /** Lowercased, diacritic-folded query tokens. Empty when the query has no searchable words. */
@@ -189,6 +189,9 @@ object GlobalSearch {
             settings = matchedSettings,
         )
     }
+
+    /** `shown` where it stands, then what `more` adds: one row per `id`, so a later read moves nothing. */
+    fun merge(shown: List<PhoneSearchHit>, more: List<PhoneSearchHit>): List<PhoneSearchHit> = (shown + more).distinctBy { it.id }
 
     /** Joins held local turns with remote computer turns, deduplicating by server turn id. */
     fun mergeTurns(heldTurns: List<SearchTurn>, remoteTurns: List<PhoneSearchHit>): List<SearchTurn> {

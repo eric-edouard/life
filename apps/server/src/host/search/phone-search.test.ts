@@ -102,11 +102,21 @@ describe("searchPhone", () => {
       { query: "kyoto", tier: "deep" },
       {
         deletions: emptyDeletions(),
+        screenSearch: () =>
+          Promise.resolve([
+            {
+              appName: "Safari",
+              at: "2026-12-20T08:40:00+07:00",
+              ref: "screen-words:42",
+              snippet: "Kyoto to Osaka, early trains from 06:00",
+              title: "Trains",
+            },
+          ]),
         voiceSearch: () => Promise.resolve([sampleHit]),
       }
     );
     expect(ok.tier).toBe("deep");
-    expect(ok.hits).toHaveLength(1);
+    expect(ok.hits.map((h) => h.kind)).toEqual(["transcript", "screen"]);
     expect(ok.hits[0]).toMatchObject({
       conversationId: "conv_kyoto_1",
       firstTurn: 4,

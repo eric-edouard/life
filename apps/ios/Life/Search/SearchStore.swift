@@ -10,8 +10,9 @@ struct SearchPresentation: Hashable {
     let origin: AppTab
 }
 
-/// What his computer finds, in two steps: his messages and Life's answers (`search_chat_messages`,
-/// `search_phone` `fast`), then what was said aloud (`search_phone` `deep`). While he types, what an earlier read found
+/// What his computer finds, in two steps: his messages, Life's answers and the words seen on its screen
+/// (`search_chat_messages`, `search_phone` `fast`), then what was said aloud and the screen by meaning (`search_phone`
+/// `deep`). While he types, what an earlier read found
 /// stays up as long as it still matches, so nothing blinks; a read he typed past applies nothing. His typing shows at
 /// once; only what arrives eases in.
 @MainActor @Observable
@@ -23,6 +24,7 @@ final class SearchStore {
 
     private(set) var messages: [ChatMessageSearchReply.Hit] = []
     private(set) var turns: [PhoneSearchHit] = []
+    private(set) var screens: [PhoneSearchHit] = []
     private(set) var transcripts: [PhoneSearchHit] = []
     private(set) var notices: [String] = []
     private(set) var isSearching = false
@@ -50,13 +52,14 @@ final class SearchStore {
     }
 
     /// The page then says what shows is this phone's alone.
-    private func forgetComputersHits() { (messages, turns, transcripts) = ([], [], []) }
+    private func forgetComputersHits() { (messages, turns, screens, transcripts) = ([], [], [], []) }
 
     private func keepWhatStillMatches(_ tokens: [String]) {
         messages.removeAll {
             !GlobalSearch.matches(GlobalSearch.plainSnippet($0.message.snippet), tokens: tokens)
         }
         turns.removeAll { !GlobalSearch.matches("\($0.title) \($0.snippet)", tokens: tokens) }
+        screens.removeAll { !GlobalSearch.matches("\($0.title) \($0.snippet)", tokens: tokens) }
         transcripts.removeAll { !GlobalSearch.matches("\($0.title) \($0.snippet)", tokens: tokens) }
     }
 
@@ -74,14 +77,18 @@ final class SearchStore {
         }
         Motion.animate {
             if let foundMessages { messages = foundMessages.hits }
-            if let foundTurns { turns = foundTurns.hits }
+            if let foundTurns {
+                turns = foundTurns.hits(of: .lifeTurn)
+                screens = GlobalSearch.merged(foundTurns.hits(of: .screen), with: screens)
+            }
         }
-        let foundTranscripts = await searchPhone(query, tier: .deep, limit: Self.deepLimit, api: api)
+        let foundDeep = await searchPhone(query, tier: .deep, limit: Self.deepLimit, api: api)
         guard !Task.isCancelled else { return }
         Motion.animate {
-            if let foundTranscripts {
-                transcripts = foundTranscripts.hits
-                notices = foundTranscripts.notices ?? []
+            if let foundDeep {
+                transcripts = foundDeep.hits(of: .transcript)
+                screens = GlobalSearch.merged(foundTurns?.hits(of: .screen) ?? [], with: foundDeep.hits(of: .screen))
+                notices = foundDeep.notices ?? []
             }
             isSearching = false
         }

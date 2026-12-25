@@ -12,8 +12,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * What his computer finds, in two steps (ported from iOS `SearchStore.swift`): his messages and Life's answers
- * (`search_chat_messages`, `search_phone` `fast`), then what was said aloud (`search_phone` `deep`).
+ * What his computer finds, in two steps (ported from iOS `SearchStore.swift`): his messages, Life's answers and
+ * the words seen on its screen (`search_chat_messages`, `search_phone` `fast`), then what was said aloud and the screen
+ * by meaning (`search_phone` `deep`).
  * While he types, what an earlier read found stays up as long as it still matches, so nothing blinks; a read he typed
  * past applies nothing.
  */
@@ -27,6 +28,8 @@ class SearchStore(
     var messages by mutableStateOf<List<ChatMessageSearchReply.Hit>>(emptyList())
         private set
     var turns by mutableStateOf<List<PhoneSearchHit>>(emptyList())
+        private set
+    var screens by mutableStateOf<List<PhoneSearchHit>>(emptyList())
         private set
     var transcripts by mutableStateOf<List<PhoneSearchHit>>(emptyList())
         private set
@@ -87,12 +90,14 @@ class SearchStore(
     private fun forgetComputersHits() {
         messages = emptyList()
         turns = emptyList()
+        screens = emptyList()
         transcripts = emptyList()
     }
 
     private fun keepWhatStillMatches(tokens: List<String>) {
         messages = messages.filter { GlobalSearch.matches(GlobalSearch.plainSnippet(it.message.snippet), tokens) }
         turns = turns.filter { GlobalSearch.matches("${it.title} ${it.snippet}", tokens) }
+        screens = screens.filter { GlobalSearch.matches("${it.title} ${it.snippet}", tokens) }
         transcripts = transcripts.filter { GlobalSearch.matches("${it.title} ${it.snippet}", tokens) }
     }
 
@@ -110,13 +115,17 @@ class SearchStore(
             return
         }
         if (foundMessages != null) messages = foundMessages.hits
-        if (foundTurns != null) turns = foundTurns.hits
+        if (foundTurns != null) {
+            turns = foundTurns.hitsOf(PhoneSearchHit.Kind.LIFE_TURN)
+            screens = GlobalSearch.merge(foundTurns.hitsOf(PhoneSearchHit.Kind.SCREEN), screens)
+        }
 
-        val foundTranscripts = safeCall { searchPhone(query, PhoneSearchReply.Tier.DEEP, DEEP_LIMIT) }
+        val foundDeep = safeCall { searchPhone(query, PhoneSearchReply.Tier.DEEP, DEEP_LIMIT) }
         if (activeQuery != query) return
-        if (foundTranscripts != null) {
-            transcripts = foundTranscripts.hits
-            notices = foundTranscripts.notices.orEmpty()
+        if (foundDeep != null) {
+            transcripts = foundDeep.hitsOf(PhoneSearchHit.Kind.TRANSCRIPT)
+            screens = GlobalSearch.merge(foundTurns?.hitsOf(PhoneSearchHit.Kind.SCREEN).orEmpty(), foundDeep.hitsOf(PhoneSearchHit.Kind.SCREEN))
+            notices = foundDeep.notices.orEmpty()
         }
         isSearching = false
     }

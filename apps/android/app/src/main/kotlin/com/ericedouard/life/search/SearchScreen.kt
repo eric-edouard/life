@@ -80,7 +80,7 @@ import java.time.Instant
 
 /**
  * Global search body (ported from iOS `SearchPage.swift`): on-device matches appear as he types,
- * computer matches (messages, Life's answers, spoken transcripts) follow from `store`, and
+ * computer matches (messages, Life's answers, his computer's screen, spoken transcripts) follow from `store`, and
  * "Ask Life" is always last so whatever a word can't find, Life can.
  */
 @Composable
@@ -102,6 +102,7 @@ fun SearchScreen(
     onOpenChat: (ChatRow) -> Unit,
     onOpenMessage: (ChatMessageSearchReply.Hit) -> Unit,
     onOpenTurn: (SearchTurn) -> Unit,
+    onOpenScreen: (PhoneSearchHit) -> Unit,
     onOpenTranscript: (PhoneSearchHit) -> Unit,
     onOpenSetting: (SettingsFind) -> Unit,
     onAskLife: (String) -> Unit,
@@ -154,6 +155,7 @@ fun SearchScreen(
         local.chats.isEmpty() &&
         store.messages.isEmpty() &&
         turns.isEmpty() &&
+        store.screens.isEmpty() &&
         transcripts.isEmpty() &&
         local.settings.isEmpty()
     val brand = Brand.current
@@ -253,6 +255,20 @@ fun SearchScreen(
                                 tokens = local.tokens,
                                 onClick = { onOpenTurn(turn) },
                             ) { SearchMark(R.drawable.ic_mark) }
+                        }
+                    }
+                }
+                GlobalSearch.SectionKind.Screen -> if (store.screens.isNotEmpty()) {
+                    item("head-screen") { SearchSectionTitle("On your screen", rowWidth) }
+                    items(store.screens, key = { "screen-${it.id}" }) { hit ->
+                        Box(rowWidth) {
+                            SearchRow(
+                                title = hit.title,
+                                time = wireInstant(hit.at)?.let { clock.rowTime(it, now) },
+                                detail = GlobalSearch.excerpt(hit.snippet, local.tokens),
+                                tokens = local.tokens,
+                                onClick = { onOpenScreen(hit) },
+                            ) { SearchMark(R.drawable.ic_computer) }
                         }
                     }
                 }

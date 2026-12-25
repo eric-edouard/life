@@ -102,7 +102,7 @@ internal fun SearchRow(
     }
 }
 
-/** The mark of a result that is no one's: Life's answer, what was said aloud, a setting. */
+/** The mark of a result that is no one's: Life's answer, his computer's screen, what was said aloud, a setting. */
 @Composable
 internal fun SearchMark(@DrawableRes icon: Int) {
     val brand = Brand.current

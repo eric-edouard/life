@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Global search (`OutsideThread.search`): reuses `ComposerGlass` + `AskComposer` at the bottom in the exact same
 /// frame as `AskField`, so transitioning from Ask Life to Search keeps Liquid Glass intact with zero glitch. What this
-/// phone holds shows as he types; his messages, Life's answers and what was said aloud follow from his computer. A
+/// phone holds shows as he types; his messages, Life's answers, his computer's screen and what was said aloud follow from his computer. A
 /// result opens over the search, which is as he left it when he comes back; Life's answers open where they stand in
 /// the Life chat.
 struct SearchPage: View {
@@ -214,6 +214,7 @@ struct SearchPage: View {
         let chats: [ChatRow]
         let messages: [ChatMessageSearchReply.Hit]
         let turns: [Turn]
+        let screens: [PhoneSearchHit]
         let transcripts: [PhoneSearchHit]
         let settings: [SettingsFind]
 
@@ -222,6 +223,7 @@ struct SearchPage: View {
             people = local.people
             chats = local.chats
             messages = store.messages
+            screens = store.screens
             transcripts = store.transcripts
             settings = local.settings
             let shown = Set(local.heldTurns.compactMap(\.entry))
@@ -235,8 +237,8 @@ struct SearchPage: View {
         }
 
         var isEmpty: Bool {
-            people.isEmpty && chats.isEmpty && messages.isEmpty && turns.isEmpty && transcripts.isEmpty
-                && settings.isEmpty
+            people.isEmpty && chats.isEmpty && messages.isEmpty && turns.isEmpty && screens.isEmpty
+                && transcripts.isEmpty && settings.isEmpty
         }
         var pictureIDs: [String] {
             people.compactMap(\.party.picture?.id) + chats.flatMap(\.pictureIDs)
@@ -293,6 +295,9 @@ struct SearchPage: View {
                     SearchMark(mark: .life)
                 }
             }
+        case .screen:
+            if !found.screens.isEmpty { title("On your screen") }
+            ForEach(found.screens) { screen($0, tokens: found.tokens) }
         case .transcripts:
             if !found.transcripts.isEmpty { title("Said aloud") }
             ForEach(found.transcripts) { transcript($0, tokens: found.tokens) }
@@ -352,6 +357,20 @@ struct SearchPage: View {
             } leading: {
                 SearchMark(mark: .wave)
             }
+        }
+    }
+
+    /// The window's title goes as the thing he asks about, never as his words: anyone may have written it.
+    private func screen(_ hit: PhoneSearchHit, tokens: [String]) -> some View {
+        SearchRow(
+            title: hit.title, time: time(Self.instant(hit.at)),
+            detail: GlobalSearch.excerpt(of: hit.snippet, tokens: tokens), tokens: tokens,
+            zoom: zoomID(zoomScope, hit.id)
+        ) {
+            leaveForLife()
+            thread.tell(about: hit.screenRef ?? hit.id, titled: hit.title, "What was on my screen?")
+        } leading: {
+            SearchMark(mark: .computer)
         }
     }
 

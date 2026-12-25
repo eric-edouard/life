@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Structured tiered search for the owner's phone (`search_phone`: `fast` Life turns, `deep` pendant transcripts). */
+/** Structured tiered search for the owner's phone (`search_phone`: `fast` Life turns and screen words, `deep` pendant transcripts and the screen by meaning). */
 suspend fun LifeAPI.searchPhone(query: String, tier: PhoneSearchReply.Tier, limit: Int? = null): PhoneSearchReply {
     val text = call("search_phone", buildJsonObject {
         put("query", query)
@@ -40,6 +40,8 @@ internal fun parseChatMessageSearch(text: String): ChatMessageSearchReply = Life
     val hits: List<PhoneSearchHit> = emptyList(),
     val notices: List<String>? = null,
 ) {
+    fun hitsOf(kind: PhoneSearchHit.Kind) = hits.filter { it.kind == kind }
+
     @Serializable(with = Tier.Reader::class)
     enum class Tier(override val wire: String) : WireWord {
         FAST("fast"), DEEP("deep"), UNKNOWN("unknown");
@@ -58,10 +60,12 @@ internal fun parseChatMessageSearch(text: String): ChatMessageSearchReply = Life
     val conversationId: String? = null,
     val firstTurn: Int? = null,
     val lastTurn: Int? = null,
+    val appName: String? = null,
+    val screenRef: String? = null,
 ) {
     @Serializable(with = Kind.Reader::class)
     enum class Kind(override val wire: String) : WireWord {
-        LIFE_TURN("life_turn"), TRANSCRIPT("transcript"), UNKNOWN("unknown");
+        LIFE_TURN("life_turn"), SCREEN("screen"), TRANSCRIPT("transcript"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<Kind>("PhoneSearchHit.Kind", entries, UNKNOWN)
     }

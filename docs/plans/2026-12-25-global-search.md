@@ -23,6 +23,7 @@ Add one owner-only read tool `search_phone` in `apps/server/src/host/http/tools/
 - **Output:** `{ tier: "fast" | "deep", hits: PhoneSearchHit[], notices?: string[] }`
   - `kind: "message"`: `{ kind, id, source, chatId, chatTitle, sender?, snippet, at, messageId }` — uses shared filtered chat-search helper extracted from `messaging-tools.ts` (`readFold()`, `isEntryHiddenInLife`, `isGroupSenderHidden`, `fold.marks[ref]?.hidden`, `deletionsNow`).
   - `kind: "life_turn"`: `{ kind, id, title, snippet, at, turnId }` — matches over `readLifeConversation({ isHisPhone: true })` excluding deleted entries (`isGoneOf`).
+  - `kind: "screen"`: `{ kind, id, title, snippet, at, appName, screenRef }` from the words seen on his computer's screen: exact in `fast`, by meaning in `deep`, one row per `id`. A tap asks Life about `screenRef`.
   - `kind: "transcript"`: `{ kind, id, conversationId, title, snippet, at, firstTurn, lastTurn }` — from `searchVoice` (skipped if `isSourceHidden("voice")`, filtered by `deletionsNow()`), degrades gracefully with a notice if voice server is unreachable/slow.
 - **Gate registrations:**
   - `scripts/gates/tool-files.test.ts` (`TOOL_DOMAINS["memory-read-tools.ts"]`)

@@ -9,6 +9,15 @@
       "lastTurn": 6,
       "snippet": "If we do Kyoto first we can take the early train back.",
       "title": "Maya, Sam · Pendant"
+    },
+    {
+      "appName": "Safari",
+      "at": "2026-12-20T08:40:00+07:00",
+      "id": "screen-words:42",
+      "kind": "screen",
+      "screenRef": "screen-words:42",
+      "snippet": "Kyoto to Osaka, early trains from 06:00",
+      "title": "Safari · Trains"
     }
   ],
   "tier": "deep"

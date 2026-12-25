@@ -44,12 +44,26 @@ import Testing
     let reply = try PhoneSearchReply.parsed(wireText("life/search_phone.json"))
     #expect(reply.tier == .deep)
     #expect(reply.hits.first?.kind == .transcript)
+    let screen = try #require(reply.hits(of: .screen).first)
+    #expect(screen.appName == "Safari")
+    #expect(screen.screenRef == "screen-words:42")
 
     let future = try PhoneSearchReply.parsed(
         #"{"tier":"quantum","hits":[{"id":"x","kind":"future_kind","title":"T","snippet":"S","at":""}]}"#
     )
     #expect(future.tier == .unknown)
     #expect(future.hits.first?.kind == .unknown)
+}
+
+@Test func globalSearchMergesDeepScreenHitsUnderTheFastOnes() {
+    func hit(_ id: String, _ snippet: String) -> PhoneSearchHit {
+        PhoneSearchHit(id: id, kind: .screen, title: "Safari", snippet: snippet, at: "", screenRef: id)
+    }
+    let merged = GlobalSearch.merged(
+        [hit("screen-words:2", "fast"), hit("screen-words:1", "fast")],
+        with: [hit("screen-words:1", "deep"), hit("screen-words:3", "deep")])
+    #expect(merged.map(\.id) == ["screen-words:2", "screen-words:1", "screen-words:3"])
+    #expect(merged.map(\.snippet) == ["fast", "fast", "deep"])
 }
 
 @Test func chatMessageSearchDecodesServerFixture() throws {

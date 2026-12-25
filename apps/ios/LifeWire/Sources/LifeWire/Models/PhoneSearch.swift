@@ -17,6 +17,8 @@ public struct PhoneSearchReply: Decodable, Equatable, Sendable {
         self.notices = notices
     }
 
+    public func hits(of kind: PhoneSearchHit.Kind) -> [PhoneSearchHit] { hits.filter { $0.kind == kind } }
+
     public static func parsed(_ text: String) throws -> Self {
         try JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
     }
@@ -25,6 +27,7 @@ public struct PhoneSearchReply: Decodable, Equatable, Sendable {
 public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
     public enum Kind: String, CaseIterable, UnknownTolerant, Sendable {
         case lifeTurn = "life_turn"
+        case screen
         case transcript
         case unknown
     }
@@ -38,10 +41,13 @@ public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
     public var conversationId: String?
     public var firstTurn: Int?
     public var lastTurn: Int?
+    public var appName: String?
+    public var screenRef: String?
 
     public init(
         id: String, kind: Kind, title: String, snippet: String, at: String,
-        turnId: Int? = nil, conversationId: String? = nil, firstTurn: Int? = nil, lastTurn: Int? = nil
+        turnId: Int? = nil, conversationId: String? = nil, firstTurn: Int? = nil, lastTurn: Int? = nil,
+        appName: String? = nil, screenRef: String? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -52,6 +58,8 @@ public struct PhoneSearchHit: Decodable, Equatable, Identifiable, Sendable {
         self.conversationId = conversationId
         self.firstTurn = firstTurn
         self.lastTurn = lastTurn
+        self.appName = appName
+        self.screenRef = screenRef
     }
 }
 

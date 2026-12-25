@@ -1,18 +1,19 @@
 import Foundation
+import LifeWire
 
 /// Pure logic for context-biased global search across Life: section ordering by origin tab, case/diacritic-folded
 /// substring matching, and snippet cleanup (`\u{0002}`/`\u{0003}` markers from `chat-search.sqlite`).
 public enum GlobalSearch {
     public enum SectionKind: Hashable, Sendable {
-        case people, chats, messages, life, transcripts, settings
+        case people, chats, messages, life, screen, transcripts, settings
     }
 
     /// Context-biased section order: from Messaging, Chats & Messages come first (Settings omitted unless on Life);
-    /// from Life, People + Chats + Messages + Life + Transcripts + Settings rank in order.
+    /// from Life, People + Chats + Messages + Life + Screen + Transcripts + Settings rank in order.
     public static func sectionOrder(for origin: AppTab) -> [SectionKind] {
         switch origin {
-        case .messaging: [.chats, .messages, .people, .life, .transcripts]
-        case .life: [.people, .chats, .messages, .life, .transcripts, .settings]
+        case .messaging: [.chats, .messages, .people, .life, .screen, .transcripts]
+        case .life: [.people, .chats, .messages, .life, .screen, .transcripts, .settings]
         }
     }
 
@@ -62,6 +63,12 @@ public enum GlobalSearch {
             return "…" + flat[first.lowerBound...]
         }
         return "…" + flat[flat.index(after: space)...]
+    }
+
+    /// `shown` where it stands, then what `more` adds: one row per `id`, so a later read moves nothing.
+    public static func merged(_ shown: [PhoneSearchHit], with more: [PhoneSearchHit]) -> [PhoneSearchHit] {
+        var ids: Set<String> = []
+        return (shown + more).filter { ids.insert($0.id).inserted }
     }
 
     /// Strips `chat-search.sqlite`'s `\u{0002}` / `\u{0003}` snippet highlight markers for plain display.

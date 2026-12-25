@@ -56,6 +56,9 @@ class SearchStoreTest {
         val phone = parsePhoneSearch(fixture("search_phone.json"))
         assertEquals(PhoneSearchReply.Tier.DEEP, phone.tier)
         assertEquals(PhoneSearchHit.Kind.TRANSCRIPT, phone.hits.first().kind)
+        val screen = phone.hitsOf(PhoneSearchHit.Kind.SCREEN).single()
+        assertEquals("Safari", screen.appName)
+        assertEquals("screen-words:42", screen.screenRef)
 
         val future = parsePhoneSearch(
             """{"tier":"quantum","hits":[{"id":"x","kind":"future_kind","title":"T","snippet":"S","at":""}]}""",
@@ -173,6 +176,52 @@ class SearchStoreTest {
             store2.update("dinner kyoto", isOutOfReach = false)
             assertEquals(listOf("m1"), store2.messages.map { it.message.id })
             nextGate.complete(Unit)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun screenHitsStaySplitFromTurnsAndTranscriptsAndMergeById() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            fun screen(id: String, snippet: String) =
+                PhoneSearchHit(id = id, kind = PhoneSearchHit.Kind.SCREEN, title = "Safari · Trains", snippet = snippet, screenRef = id)
+            val deepGate = CompletableDeferred<Unit>()
+            val store = SearchStore(
+                scope = scope,
+                searchMessages = { _, _ -> ChatMessageSearchReply() },
+                searchPhone = { _, tier, _ ->
+                    if (tier == PhoneSearchReply.Tier.DEEP) deepGate.await()
+                    PhoneSearchReply(
+                        tier = tier,
+                        hits = if (tier == PhoneSearchReply.Tier.FAST) {
+                            listOf(
+                                PhoneSearchHit(id = "t1", kind = PhoneSearchHit.Kind.LIFE_TURN, turnId = 7),
+                                screen("screen-words:2", "fast"),
+                                screen("screen-words:1", "fast"),
+                            )
+                        } else {
+                            listOf(
+                                PhoneSearchHit(id = "v1", kind = PhoneSearchHit.Kind.TRANSCRIPT, conversationId = "conv_1"),
+                                screen("screen-words:1", "deep"),
+                                screen("screen-words:3", "deep"),
+                            )
+                        },
+                    )
+                },
+                pause = {},
+            )
+            store.update("trains", isOutOfReach = false)
+            assertEquals(listOf("t1"), store.turns.map { it.id })
+            assertEquals(listOf("screen-words:2", "screen-words:1"), store.screens.map { it.id })
+
+            deepGate.complete(Unit)
+            assertEquals(listOf("v1"), store.transcripts.map { it.id })
+            assertEquals(listOf("screen-words:2", "screen-words:1", "screen-words:3"), store.screens.map { it.id })
+            assertEquals(listOf("fast", "fast", "deep"), store.screens.map { it.snippet })
+
+            store.update("trains", isOutOfReach = true, isRetry = true)
+            assertTrue(store.screens.isEmpty())
         } finally {
             scope.cancel()
         }
