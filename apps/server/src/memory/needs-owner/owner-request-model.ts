@@ -29,7 +29,7 @@ import {
   matterPeopleOf,
 } from "../matters/matter-steps";
 import { matterBookStampOf } from "../matters/matters";
-import { withDraftConfirms } from "../owner-requests/draft-ask";
+import { draftPersonOf, withDraftConfirms } from "../owner-requests/draft-ask";
 import type { Fix, HostChecks } from "../owner-requests/fix-owner-requests";
 import { fixesNow } from "../owner-requests/fix-owner-requests";
 import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
@@ -428,7 +428,10 @@ const onlyPartyOf = (m: MatterId, { byId, people }: Ctx) => {
 
 export const requestsForOwnerOf = (
   inputs: RequestInputs,
-  scope?: { kinds?: readonly RequestForOwnerKind[]; onlyRef?: string }
+  scope?: {
+    kinds?: readonly RequestForOwnerKind[];
+    onlyRefs?: ReadonlySet<string>;
+  }
 ): RequestForOwner[] => {
   const c = ctxOf(inputs);
   const matterOf = matterFinderOf(inputs.matters);
@@ -444,7 +447,7 @@ export const requestsForOwnerOf = (
     .flatMap((build) => build(c))
     .filter(
       ({ check }) =>
-        (scope?.onlyRef === undefined || check.ref === scope.onlyRef) &&
+        (scope?.onlyRefs === undefined || scope.onlyRefs.has(check.ref)) &&
         !inputs.dismissedChecks.has(requestSubjectOf(check.ref))
     );
   if (built.length === 0) {
@@ -701,6 +704,8 @@ export async function readSingleOpenRequestForOwner(
   } else if (ref.startsWith("voice:")) {
     voices = await readVoicesScoped(await readNamingQueue());
     kinds = ["voice"];
+  } else if (ref.startsWith("move:")) {
+    kinds = ["your move"];
   } else if (ref.startsWith("req_") || ref.startsWith("dec_")) {
     const card = readSubmittedRequestById(ref);
     if (!card || card.state !== "open") {
@@ -731,10 +736,23 @@ export async function readSingleOpenRequestForOwner(
     }
   }
 
+  if (kinds.includes("your move")) {
+    requestsForOwner = readOpenSubmittedRequests();
+  }
+
   const isWriting = (options?.isLocked ?? isLocked)();
   const now = (options?.nowMs ?? realTime)();
   const shouldRefresh = didRefreshRequestViews(isWriting, now);
   const base = await readBaseScoped(today, shouldRefresh);
+  let onlyRefs: ReadonlySet<string> = new Set([ref]);
+  if (kinds.includes("agent question") && requestsForOwner.length === 1) {
+    const draft = requestsForOwner[0]?.draft;
+    const draftPerson = draft ? draftPersonOf(base.people, draft) : null;
+    if (draftPerson && base.people.isGuess(draftPerson)) {
+      kinds = ["agent question", "person"];
+      onlyRefs = new Set([ref, base.people.refOf(draftPerson)]);
+    }
+  }
   const list = await readOpenOwnerRequests(
     base,
     kinds.includes("your move") ? held : null,
@@ -743,9 +761,9 @@ export async function readSingleOpenRequestForOwner(
     fixes,
     contactStores,
     false,
-    { kinds, onlyRef: ref }
+    { kinds, onlyRefs }
   );
-  return list[0];
+  return list.find((c) => c.ref === ref);
 }
 
 async function readOpenOwnerRequests(
@@ -756,7 +774,10 @@ async function readOpenOwnerRequests(
   fixes: readonly Fix[],
   contactStores: readonly string[],
   isCountingMatters = false,
-  scope?: { kinds?: readonly RequestForOwnerKind[]; onlyRef?: string }
+  scope?: {
+    kinds?: readonly RequestForOwnerKind[];
+    onlyRefs?: ReadonlySet<string>;
+  }
 ): Promise<OpenRequestForOwner[]> {
   const {
     ask,
@@ -802,7 +823,7 @@ async function readOpenOwnerRequests(
       isParked: (id) => parked.has(id),
       kept,
       lines,
-      matterRank: scope?.onlyRef
+      matterRank: scope?.onlyRefs
         ? new Map()
         : new Map(
             rankedMattersOf(

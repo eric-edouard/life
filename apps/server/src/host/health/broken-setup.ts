@@ -197,6 +197,7 @@ export const RED_CARD_DEBOUNCE_MS = 20 * MIN;
 const ALREADY_IN_BROKEN_SETUP = new Set(["pendant", "voice-server"]);
 
 const RedCardEntry = z.strictObject({
+  confirmed: z.boolean(),
   group: z.string(),
   headline: z.string(),
   id: z.string(),
@@ -230,7 +231,9 @@ export function debouncedRedCards(
   for (const card of red) {
     const key = redCardKeyOf(card);
     const since = before.cards[key]?.since ?? nowMs;
+    const isConfirmed = isCrashLoopCard(card) || nowMs - since >= debounceMs;
     nextCards[key] = {
+      confirmed: isConfirmed,
       group: card.group,
       headline: card.headline,
       id: card.id,
@@ -238,7 +241,7 @@ export function debouncedRedCards(
       since,
       word: card.word,
     };
-    if (isCrashLoopCard(card) || nowMs - since >= debounceMs) {
+    if (isConfirmed) {
       confirmed.push(card);
     }
   }
@@ -266,11 +269,7 @@ export function recordRedCards(
 }
 
 /** Confirmed broken sources (red past `RED_CARD_DEBOUNCE_MS`) surfaced cleanly as in-app fix cards. */
-export const readBrokenSources = (
-  nowMs = Date.now(),
-  at = RED_CARDS_STATE,
-  debounceMs = RED_CARD_DEBOUNCE_MS
-): BrokenSetup[] => {
+export const readBrokenSources = (at = RED_CARDS_STATE): BrokenSetup[] => {
   const kept = RedCardState.safeParse(readJson(at)).data;
   if (!kept) {
     return [];
@@ -278,9 +277,9 @@ export const readBrokenSources = (
   return Object.values(kept.cards)
     .filter(
       (c) =>
+        c.confirmed &&
         c.group === "sources" &&
-        !ALREADY_IN_BROKEN_SETUP.has(c.id) &&
-        nowMs - c.since >= debounceMs
+        !ALREADY_IN_BROKEN_SETUP.has(c.id)
     )
     .map((c) => ({
       line: c.headline || `${c.name} ${c.word}.`,
@@ -305,7 +304,7 @@ export const readBroken = (at?: string, redAt?: string): BrokenSetup[] => {
     return setup;
   }
   const hasGoogle = setup.some((p) => p.ref === "fix:broken/google");
-  const sources = readBrokenSources(Date.now(), redAt).filter(
+  const sources = readBrokenSources(redAt).filter(
     (s) => !(hasGoogle && s.ref === "fix:broken/source/gmail")
   );
   return [...setup, ...sources];

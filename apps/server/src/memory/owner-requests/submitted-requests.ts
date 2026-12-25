@@ -196,8 +196,8 @@ function settleCards(
 let keptSettledStored:
   | {
       at: number;
-      matterStamp: string;
       settled: SubmittedRequestForOwner[];
+      stamp: string;
       stored: readonly Omit<SubmittedRequestForOwner, "state">[];
       until: number;
     }
@@ -209,10 +209,13 @@ export function settleStoredRequests(
   now = clock()
 ): SubmittedRequestForOwner[] {
   const time = now.getTime();
-  const matterStamp = JSON.stringify(readFileStamp(MATTER_LOG) ?? null);
+  const stamp = JSON.stringify([
+    readFileStamp(MATTER_LOG) ?? null,
+    readFileStamp(CORRECTIONS) ?? null,
+  ]);
   if (
     keptSettledStored !== undefined &&
-    keptSettledStored.matterStamp === matterStamp &&
+    keptSettledStored.stamp === stamp &&
     time >= keptSettledStored.at &&
     time < keptSettledStored.until &&
     keptSettledStored.stored.length === stored.length &&
@@ -225,8 +228,8 @@ export function settleStoredRequests(
   const settled = raw.filter((d) => !isOwnerComposedMessage(d));
   keptSettledStored = {
     at: time,
-    matterStamp,
     settled,
+    stamp,
     stored: copy,
     until: questionsNextTransitionOf(copy, aheads, time),
   };

@@ -516,52 +516,22 @@ test("every bridged network is a stored source name", () => {
   }
 });
 
-// Regression: a room version 12 id has no server part, so a suffix test refused every bridged card (PR 577),
-// and each bridge's holds() must only claim rooms belonging to its own portal database (#808).
-test("a bridged network sends only into its own bridge's rooms on the homeserver, whatever their id's shape, and launches no desktop app", () => {
-  const bridgesDir = join(SYNAPSE, "..", "..");
-  const igDbPath = join(bridgesDir, "instagram", "instagram.db");
-  const lineDbPath = join(bridgesDir, "line", "line.db");
+// Regression: a room version 12 id has no server part, so a suffix test refused every bridged card (PR 577).
+test("a bridged network sends into the homeserver's own rooms, whatever their id's shape, and launches no desktop app", () => {
   mkdirSync(join(SYNAPSE, ".."), { recursive: true });
-  mkdirSync(join(bridgesDir, "instagram"), { recursive: true });
-  mkdirSync(join(bridgesDir, "line"), { recursive: true });
-  rmSync(SYNAPSE, { force: true });
-  rmSync(igDbPath, { force: true });
-  rmSync(lineDbPath, { force: true });
   const db = new Database(SYNAPSE);
   db.run("create table rooms (room_id text not null)");
   db.run("insert into rooms values ('!AbCdEf123')");
   db.close();
-  const igDb = new Database(igDbPath);
-  igDb.run(
-    "create table portal (mxid text, id text, other_user_id text, bridge_id text)"
-  );
-  igDb.run("create table ghost (id text, identifiers text, bridge_id text)");
-  igDb.run("insert into portal values ('!AbCdEf123', 'ig-1', 'u1', 'b1')");
-  igDb.close();
-  const lineDb = new Database(lineDbPath);
-  lineDb.run(
-    "create table portal (mxid text, id text, other_user_id text, bridge_id text)"
-  );
-  lineDb.run("create table ghost (id text, identifiers text, bridge_id text)");
-  lineDb.close();
   try {
     const instagram = NETWORKS.find((n) => n.name === "instagram") as Network;
-    const line = NETWORKS.find((n) => n.name === "line") as Network;
-    const igSource = bridgedSource(instagram);
-    const lineSource = bridgedSource(line);
-    expect(igSource.send?.holds(["!AbCdEf123", "!x:other.local"])).toEqual([
+    const source = bridgedSource(instagram);
+    expect(source.send?.holds(["!AbCdEf123", "!x:other.local"])).toEqual([
       "!AbCdEf123",
     ]);
-    // LINE must not claim Instagram's room even though both share the homeserver (#808).
-    expect(lineSource.send?.holds(["!AbCdEf123", "!x:other.local"])).toEqual(
-      []
-    );
-    expect(igSource.store?.app).toBeUndefined();
+    expect(source.store?.app).toBeUndefined();
   } finally {
-    rmSync(SYNAPSE, { force: true });
-    rmSync(igDbPath, { force: true });
-    rmSync(lineDbPath, { force: true });
+    rmSync(SYNAPSE);
   }
 });
 

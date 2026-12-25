@@ -338,6 +338,8 @@ test("debouncedRedCards suppresses single-tick transient bursts and surfaces sus
   const t0 = Date.now() - RED_CARD_DEBOUNCE_MS - 60_000;
   // First tick: transient burst recorded, nothing confirmed yet.
   expect(recordRedCards([gmailRed, notesRed], t0, redAt)).toEqual([]);
+  // Single sighting must NOT surface in readBroken even after RED_CARD_DEBOUNCE_MS has elapsed.
+  expect(readBroken(join(dir, "empty-broken.json"), redAt)).toEqual([]);
   // Next tick after debounce: notes recovered (pruned), gmail stayed broken (confirmed + surfaced in-app).
   const t1 = t0 + RED_CARD_DEBOUNCE_MS + 1000;
   const confirmed = recordRedCards([gmailRed], t1, redAt);
