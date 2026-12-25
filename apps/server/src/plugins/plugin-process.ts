@@ -1,0 +1,457 @@
+import { realpathSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
+
+import { z } from "zod";
+
+import { MODEL_ENV } from "../core/cli-env";
+import { pathInside } from "../core/path-inside";
+import { allowlistEnv, killProcess } from "../core/proc";
+import { isObject } from "../core/settings-schema";
+import type { PaymentsBackend } from "../payments/contract";
+import { Payment, PaymentsSync } from "../payments/contract";
+import { SourceEvent } from "../records/source";
+import type { Holding } from "../sources/shared/contract";
+import {
+  IntegrationAppearanceSchema,
+  IntegrationTermsSchema,
+} from "../wire/integration";
+import type { LifePlugin, PluginManifest, PluginSource } from "./contract";
+import {
+  HoldingSchema,
+  NewestSchema,
+  PluginSourceKindSchema,
+} from "./contract";
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+interface PendingCall {
+  reject: (error: Error) => void;
+  resolve: (value: unknown) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+interface SubprocessHandle {
+  close: () => void;
+}
+
+const InitSourceSchema = z.object({
+  appearance: IntegrationAppearanceSchema.optional(),
+  events: z.array(SourceEvent).optional(),
+  holding: HoldingSchema.nullable().optional(),
+  integration: IntegrationTermsSchema,
+  kind: PluginSourceKindSchema,
+  label: z.string().min(1).max(80),
+  newest: z.union([z.boolean(), NewestSchema]).optional(),
+});
+
+const SourceSyncSchema = z.union([
+  z.array(SourceEvent),
+  z.object({
+    events: z.array(SourceEvent).optional(),
+    holding: HoldingSchema.nullable().optional(),
+  }),
+]);
+
+function resolveCommand(
+  command: readonly string[],
+  realPluginDir: string
+): string[] {
+  const [cmd0, ...rest] = command;
+  if (cmd0 === undefined) {
+    throw new Error("plugin command must not be empty");
+  }
+  if (isAbsolute(cmd0) || /[/\\:]/.test(cmd0)) {
+    const resolved = resolve(realPluginDir, cmd0);
+    const preRel = pathInside(realPluginDir, resolved);
+    if (preRel === null || preRel === "") {
+      throw new Error(`command "${cmd0}" escapes plugin folder`);
+    }
+    const realCmd = realpathSync(resolved);
+    const rel = pathInside(realPluginDir, realCmd);
+    if (rel === null || rel === "") {
+      throw new Error(`command "${cmd0}" escapes plugin folder`);
+    }
+    return [realCmd, ...rest];
+  }
+  return [cmd0, ...rest];
+}
+
+function buildPluginEnv(
+  manifest: PluginManifest,
+  dataDir: string
+): Record<string, string | undefined> {
+  const overrides: Record<string, string> = {
+    LIFE_PLUGIN_ID: manifest.id,
+    ...(manifest.permissions?.dataDir === false
+      ? {}
+      : { LIFE_PLUGIN_DATA_DIR: dataDir }),
+  };
+  return allowlistEnv(
+    [...MODEL_ENV, ...(manifest.permissions?.secrets ?? [])],
+    overrides
+  );
+}
+
+function formatRpcError(error: unknown): string {
+  if (isObject(error) && typeof error.message === "string") {
+    return error.message;
+  }
+  return typeof error === "string" ? error : JSON.stringify(error);
+}
+
+const MAX_STDOUT_BUFFER = 16 * 1024 * 1024;
+
+class PluginProcess implements SubprocessHandle {
+  private readonly cmd: string[];
+  private readonly cwd: string;
+  private readonly defaultTimeoutMs: number;
+  private readonly env: Record<string, string | undefined>;
+  private readonly id: string;
+  private readonly initParams: unknown;
+  private initPromise: Promise<unknown> | null = null;
+  private closed = false;
+  private nextId = 1;
+  private readonly pending = new Map<number, PendingCall>();
+  private proc: Bun.Subprocess<"pipe", "pipe", "ignore"> | null = null;
+
+  constructor(
+    id: string,
+    cmd: string[],
+    cwd: string,
+    env: Record<string, string | undefined>,
+    defaultTimeoutMs: number,
+    initParams: unknown
+  ) {
+    this.id = id;
+    this.cmd = cmd;
+    this.cwd = cwd;
+    this.env = env;
+    this.defaultTimeoutMs = defaultTimeoutMs;
+    this.initParams = initParams;
+  }
+
+  private ensureStarted(): Bun.Subprocess<"pipe", "pipe", "ignore"> {
+    if (this.closed) {
+      throw new Error(`plugin "${this.id}" is closed`);
+    }
+    if (this.proc !== null && this.proc.exitCode === null) {
+      return this.proc;
+    }
+    const proc = Bun.spawn(this.cmd, {
+      cwd: this.cwd,
+      env: this.env,
+      stderr: "ignore",
+      stdin: "pipe",
+      stdout: "pipe",
+      windowsHide: true,
+    });
+    this.proc = proc;
+    void this.readLoop(proc);
+    return proc;
+  }
+
+  private handleLine(rawLine: string): void {
+    const line = rawLine.trim();
+    if (line.length === 0) {
+      return;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (!isObject(parsed) || typeof parsed.id !== "number") {
+      return;
+    }
+    const entry = this.pending.get(parsed.id);
+    if (!entry) {
+      return;
+    }
+    this.pending.delete(parsed.id);
+    clearTimeout(entry.timer);
+    if (
+      "error" in parsed &&
+      parsed.error !== undefined &&
+      parsed.error !== null
+    ) {
+      entry.reject(
+        new Error(
+          `plugin "${this.id}" RPC error: ${formatRpcError(parsed.error)}`
+        )
+      );
+      return;
+    }
+    entry.resolve(parsed.result);
+  }
+
+  private async readLoop(
+    proc: Bun.Subprocess<"pipe", "pipe", "ignore">
+  ): Promise<void> {
+    let buffer = "";
+    try {
+      for await (const chunk of proc.stdout.pipeThrough(
+        new TextDecoderStream()
+      )) {
+        buffer += chunk;
+        if (buffer.length > MAX_STDOUT_BUFFER) {
+          this.killCurrent(
+            `plugin "${this.id}" exceeded ${MAX_STDOUT_BUFFER} byte stdout buffer`
+          );
+          return;
+        }
+        let nl = buffer.indexOf("\n");
+        while (nl !== -1) {
+          this.handleLine(buffer.slice(0, nl));
+          buffer = buffer.slice(nl + 1);
+          nl = buffer.indexOf("\n");
+        }
+      }
+      if (buffer.trim().length > 0) {
+        this.handleLine(buffer);
+      }
+    } catch {
+      // Stream closed or terminated.
+    } finally {
+      if (this.proc === proc) {
+        this.proc = null;
+        this.initPromise = null;
+        this.rejectAll(new Error(`plugin "${this.id}" exited unexpectedly`));
+      }
+    }
+  }
+
+  private rejectAll(error: Error): void {
+    const entries = [...this.pending.values()];
+    this.pending.clear();
+    for (const entry of entries) {
+      clearTimeout(entry.timer);
+      entry.reject(error);
+    }
+  }
+
+  private killCurrent(reason: string): void {
+    const proc = this.proc;
+    this.proc = null;
+    this.initPromise = null;
+    this.rejectAll(new Error(reason));
+    if (proc !== null) {
+      killProcess(proc);
+    }
+  }
+
+  private sendRpc(
+    method: string,
+    params?: unknown,
+    timeoutMs?: number
+  ): Promise<unknown> {
+    const ms = timeoutMs ?? this.defaultTimeoutMs;
+    const proc = this.ensureStarted();
+    const id = this.nextId++;
+    const payload = `${JSON.stringify({
+      id,
+      jsonrpc: "2.0",
+      method,
+      ...(params === undefined ? {} : { params }),
+    })}\n`;
+
+    return new Promise<unknown>((resolvePromise, rejectPromise) => {
+      const timer = setTimeout(() => {
+        this.killCurrent(
+          `plugin "${this.id}" timed out after ${ms}ms on "${method}"`
+        );
+      }, ms);
+
+      this.pending.set(id, {
+        reject: rejectPromise,
+        resolve: resolvePromise,
+        timer,
+      });
+
+      Promise.resolve(proc.stdin.write(payload))
+        .then(() => proc.stdin.flush())
+        .catch((error: unknown) => {
+          const entry = this.pending.get(id);
+          if (!entry) {
+            return;
+          }
+          this.pending.delete(id);
+          clearTimeout(entry.timer);
+          entry.reject(
+            error instanceof Error ? error : new Error(String(error))
+          );
+        });
+    });
+  }
+
+  initialize(timeoutMs?: number): Promise<unknown> {
+    if (
+      this.initPromise !== null &&
+      this.proc !== null &&
+      this.proc.exitCode === null
+    ) {
+      return this.initPromise;
+    }
+    const promise = this.sendRpc(
+      "initialize",
+      this.initParams,
+      timeoutMs
+    ).catch((error: unknown) => {
+      if (this.initPromise === promise) {
+        this.initPromise = null;
+      }
+      throw error;
+    });
+    this.initPromise = promise;
+    return promise;
+  }
+
+  async call(
+    method: string,
+    params?: unknown,
+    timeoutMs?: number
+  ): Promise<unknown> {
+    await this.initialize(timeoutMs);
+    return await this.sendRpc(method, params, timeoutMs);
+  }
+
+  close(): void {
+    this.closed = true;
+    this.killCurrent(`plugin "${this.id}" closed`);
+  }
+}
+
+function buildSubprocessSource(
+  proc: PluginProcess,
+  rawSource: unknown
+): PluginSource {
+  const parsed = InitSourceSchema.parse(rawSource);
+  let cachedEvents: SourceEvent[] = parsed.events ?? [];
+  let cachedHolding: Holding | null = parsed.holding ?? null;
+  const hasHolding = parsed.holding !== undefined;
+  const hasNewest = parsed.newest !== undefined && parsed.newest !== false;
+
+  const read = (since: Date, before?: Date): SourceEvent[] => {
+    const sinceMs = since.getTime();
+    const beforeMs = before?.getTime();
+    return cachedEvents.filter((event) => {
+      const at = Date.parse(event.at);
+      return at >= sinceMs && (beforeMs === undefined || at < beforeMs);
+    });
+  };
+
+  const sync = async (): Promise<void> => {
+    const res = SourceSyncSchema.parse(await proc.call("source.sync"));
+    if (Array.isArray(res)) {
+      cachedEvents = res;
+      return;
+    }
+    if (res.events !== undefined) {
+      cachedEvents = res.events;
+    }
+    if (res.holding !== undefined) {
+      cachedHolding = res.holding;
+    }
+  };
+
+  return {
+    ...(parsed.appearance === undefined
+      ? {}
+      : { appearance: parsed.appearance }),
+    ...(hasHolding ? { holding: () => cachedHolding } : {}),
+    integration: parsed.integration,
+    kind: parsed.kind,
+    label: parsed.label,
+    ...(hasNewest
+      ? {
+          newest: async () =>
+            NewestSchema.parse(await proc.call("source.newest")),
+        }
+      : {}),
+    read,
+    sync,
+  };
+}
+
+/**
+ * Spawns an out-of-process stdio JSON-RPC plugin, runs `initialize`, and adapts its declared
+ * capabilities (`payments`, `source`) to the `LifePlugin` contract.
+ */
+export async function createSubprocessPlugin(
+  manifest: PluginManifest,
+  realPluginDir: string,
+  dataDir: string
+): Promise<{ handle: SubprocessHandle; plugin: LifePlugin }> {
+  if (manifest.command === undefined) {
+    throw new Error(`plugin "${manifest.id}" has no command`);
+  }
+  const cmd = resolveCommand(manifest.command, realPluginDir);
+  const env = buildPluginEnv(manifest, dataDir);
+  const proc = new PluginProcess(
+    manifest.id,
+    cmd,
+    realPluginDir,
+    env,
+    manifest.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    {
+      dataDir: manifest.permissions?.dataDir === false ? null : dataDir,
+      id: manifest.id,
+    }
+  );
+
+  try {
+    const init = await proc.initialize();
+    if (!isObject(init)) {
+      throw new TypeError("plugin initialize must return an object");
+    }
+    if (init.id !== manifest.id) {
+      throw new Error(
+        `plugin initialize id "${String(init.id)}" does not match manifest id "${manifest.id}"`
+      );
+    }
+    if (typeof init.name !== "string" || init.name.length === 0) {
+      throw new TypeError("plugin initialize name must be a non-empty string");
+    }
+
+    let payments: PaymentsBackend | undefined;
+    if (init.payments !== undefined) {
+      if (!isObject(init.payments)) {
+        throw new TypeError("plugin payments capability must be an object");
+      }
+      const integration = IntegrationTermsSchema.parse(
+        init.payments.integration
+      );
+      payments = {
+        between: async (from, to, o) =>
+          z
+            .array(Payment)
+            .parse(
+              await proc.call("payments.between", { from, to }, o?.timeoutMs)
+            ),
+        integration,
+        readSync: async (o) =>
+          PaymentsSync.parse(
+            await proc.call("payments.readSync", undefined, o?.timeoutMs)
+          ),
+      };
+    }
+
+    const source =
+      init.source === undefined
+        ? undefined
+        : buildSubprocessSource(proc, init.source);
+
+    return {
+      handle: proc,
+      plugin: {
+        id: manifest.id,
+        name: init.name,
+        ...(payments === undefined ? {} : { payments }),
+        ...(source === undefined ? {} : { source }),
+      },
+    };
+  } catch (error) {
+    proc.close();
+    throw error;
+  }
+}

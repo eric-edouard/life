@@ -378,6 +378,8 @@ export type Descriptor = {
   newest?: () => Newest | Promise<Newest>;
   /** What it holds, in one read of its metadata, no message text; null when its store is not there. */
   holding?: () => Holding | null;
+  /** Refreshes a plugin source's cached events and holding metadata before synchronous `read()` calls. */
+  sync?: () => Promise<void>;
   /** How long it may stay silent before its card turns amber (`toneOf`, integration-health.ts). */
   silentAfter: number;
 } & (

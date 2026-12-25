@@ -405,6 +405,27 @@ const WATCH_JOB_DEFINITIONS: {
     name: "watch.style-refresh",
     run: refreshStyles,
   },
+  {
+    every: 5 * MIN,
+    name: "watch.plugin-sources",
+    run: async () => {
+      let firstError: Error | undefined;
+      for (const s of readySources()) {
+        if (!s.sync) {
+          continue;
+        }
+        try {
+          await s.sync();
+        } catch (error) {
+          firstError ??=
+            error instanceof Error ? error : new Error(String(error));
+        }
+      }
+      if (firstError !== undefined) {
+        throw firstError;
+      }
+    },
+  },
 ];
 export const WATCH_JOBS = WATCH_JOB_DEFINITIONS.map((job) =>
   job === appointments ? appointments : supervisedJob(job)

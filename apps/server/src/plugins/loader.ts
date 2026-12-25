@@ -11,7 +11,6 @@ import { isObject } from "../core/settings-schema";
 import { registerSource } from "../memory/units/sources";
 import { registerPaymentsBackend } from "../payments/backend";
 import type { PaymentsBackend } from "../payments/contract";
-import { isoDateTime } from "../records/fields";
 import { SourceEvent } from "../records/source";
 import type { Descriptor, Holding, Newest } from "../sources/shared/contract";
 import {
@@ -19,47 +18,29 @@ import {
   IntegrationTermsSchema,
 } from "../wire/integration";
 import type { LifePlugin, PluginSource, PluginSourceKind } from "./contract";
-import { PluginManifest } from "./contract";
+import {
+  HoldingSchema,
+  NewestSchema,
+  PluginManifest,
+  PluginSourceKindSchema,
+} from "./contract";
+import { createSubprocessPlugin } from "./plugin-process";
+
+const activeSubprocesses = new Set<{ close: () => void }>();
+let exitHookRegistered = false;
+
+/** Cleanly terminates all spawned out-of-process plugin child processes. */
+export function closePlugins(): void {
+  for (const handle of activeSubprocesses) {
+    handle.close();
+  }
+  activeSubprocesses.clear();
+}
 
 interface PluginLoadResult {
   loaded: string[];
   skipped: { dir: string; reason: string }[];
 }
-
-const PluginSourceKindSchema = z.enum([
-  "chat",
-  "mail",
-  "own_writing",
-  "photos",
-]);
-
-const HoldingSchema = z
-  .object({
-    count: z.int().min(0),
-    earliest: isoDateTime.nullable(),
-    noun: z.enum([
-      "calls",
-      "commits",
-      "conversations",
-      "events",
-      "items",
-      "messages",
-      "notes",
-      "photos",
-      "readings",
-      "tasks",
-    ]),
-  })
-  .strict();
-
-const NewestSchema = z
-  .object({
-    at: isoDateTime.nullable(),
-    parts: z
-      .array(z.object({ at: isoDateTime, label: z.string().min(1) }).strict())
-      .optional(),
-  })
-  .strict();
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -74,12 +55,13 @@ const isPluginSourceShape = (value: unknown): value is PluginSource =>
   isObject(value) &&
   typeof value.read === "function" &&
   (value.holding === undefined || typeof value.holding === "function") &&
-  (value.newest === undefined || typeof value.newest === "function");
+  (value.newest === undefined || typeof value.newest === "function") &&
+  (value.sync === undefined || typeof value.sync === "function");
 
 function parsePluginSource(raw: unknown): PluginSource {
   if (!isPluginSourceShape(raw)) {
     throw new TypeError(
-      "plugin source must be an object with read() and optional holding()/newest() functions"
+      "plugin source must be an object with read() and optional holding()/newest()/sync() functions"
     );
   }
   const label = z.string().min(1).max(80).parse(raw.label);
@@ -97,6 +79,7 @@ function parsePluginSource(raw: unknown): PluginSource {
     label,
     ...(raw.newest ? { newest: raw.newest } : {}),
     read: raw.read,
+    ...(raw.sync ? { sync: raw.sync } : {}),
   };
 }
 
@@ -105,6 +88,7 @@ function descriptorOf(id: string, source: PluginSource): Descriptor {
   const rawRead = source.read;
   const rawHolding = source.holding;
   const rawNewest = source.newest;
+  const rawSync = source.sync;
   const read = (since: Date, before?: Date): SourceEvent[] => {
     const events = z.array(SourceEvent).parse(rawRead(since, before));
     for (const event of events) {
@@ -133,6 +117,7 @@ function descriptorOf(id: string, source: PluginSource): Descriptor {
     onMap: false,
     read,
     silentAfter: Number.POSITIVE_INFINITY,
+    ...(rawSync ? { sync: rawSync } : {}),
   };
 }
 
@@ -161,6 +146,59 @@ function asLifePlugin(raw: unknown, expectedId: string): LifePlugin {
     ...(raw.payments === undefined ? {} : { payments: raw.payments }),
     ...(source === undefined ? {} : { source }),
   };
+}
+
+async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
+  const pluginDir = join(dir, dirName);
+  const manifest = PluginManifest.parse(
+    JSON.parse(readFileSync(join(pluginDir, "plugin.json"), "utf-8"))
+  );
+  if (manifest.id !== dirName) {
+    throw new Error(
+      `manifest id "${manifest.id}" does not match folder "${dirName}"`
+    );
+  }
+  const realPluginDir = realpathSync(pluginDir);
+  let handle: { close: () => void } | undefined;
+  let raw: unknown;
+  if (manifest.command !== undefined) {
+    const dataDir = join(LIFE_STATE_DIR, "plugin-data", manifest.id);
+    const created = await createSubprocessPlugin(
+      manifest,
+      realPluginDir,
+      dataDir
+    );
+    handle = created.handle;
+    raw = created.plugin;
+  } else if (manifest.entry !== undefined) {
+    const realEntry = realpathSync(resolve(realPluginDir, manifest.entry));
+    const rel = pathInside(realPluginDir, realEntry);
+    if (rel === null || rel === "") {
+      throw new Error(`entry "${manifest.entry}" escapes plugin folder`);
+    }
+    const mod: unknown = await import(pathToFileURL(realEntry).href);
+    raw = isObject(mod) ? (mod.default ?? mod.plugin) : undefined;
+  }
+  try {
+    const plugin = asLifePlugin(raw, manifest.id);
+    if (plugin.payments !== undefined) {
+      registerPaymentsBackend(plugin.id, plugin.payments);
+    }
+    if (plugin.source !== undefined) {
+      registerSource(descriptorOf(plugin.id, plugin.source));
+    }
+    if (handle !== undefined) {
+      activeSubprocesses.add(handle);
+      if (!exitHookRegistered) {
+        exitHookRegistered = true;
+        process.once("exit", closePlugins);
+      }
+    }
+    return plugin.id;
+  } catch (error) {
+    handle?.close();
+    throw error;
+  }
 }
 
 /**
@@ -199,32 +237,7 @@ export async function loadPlugins(
 
   for (const dirName of dirs) {
     try {
-      const pluginDir = join(dir, dirName);
-      const manifest = PluginManifest.parse(
-        JSON.parse(readFileSync(join(pluginDir, "plugin.json"), "utf-8"))
-      );
-      if (manifest.id !== dirName) {
-        throw new Error(
-          `manifest id "${manifest.id}" does not match folder "${dirName}"`
-        );
-      }
-      const realPluginDir = realpathSync(pluginDir);
-      const realEntry = realpathSync(resolve(realPluginDir, manifest.entry));
-      const rel = pathInside(realPluginDir, realEntry);
-      if (rel === null || rel === "") {
-        throw new Error(`entry "${manifest.entry}" escapes plugin folder`);
-      }
-
-      const mod: unknown = await import(pathToFileURL(realEntry).href);
-      const raw = isObject(mod) ? (mod.default ?? mod.plugin) : undefined;
-      const plugin = asLifePlugin(raw, manifest.id);
-      if (plugin.payments !== undefined) {
-        registerPaymentsBackend(plugin.id, plugin.payments);
-      }
-      if (plugin.source !== undefined) {
-        registerSource(descriptorOf(plugin.id, plugin.source));
-      }
-      loaded.push(plugin.id);
+      loaded.push(await loadOnePlugin(dir, dirName));
     } catch (error) {
       const reason = reasonOf(error);
       log("plugins.skip", { dir: dirName, reason });

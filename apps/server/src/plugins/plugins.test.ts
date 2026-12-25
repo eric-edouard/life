@@ -15,7 +15,7 @@ import { enabledSources, SOURCES, sourceByName } from "../memory/units/sources";
 import { payments, registerPaymentsBackend } from "../payments/backend";
 import { money } from "../payments/money";
 import { Unit } from "../records/unit";
-import { loadPlugins } from "./loader";
+import { closePlugins, loadPlugins } from "./loader";
 
 const createdDirs: string[] = [];
 const originalPaymentsSetting = settings().payments;
@@ -41,6 +41,9 @@ function writePlugin(
 }
 
 afterEach(() => {
+  closePlugins();
+  delete process.env.LIFE_TEST_ALLOWED_SECRET;
+  delete process.env.LIFE_TEST_FORBIDDEN_SECRET;
   setSettings({ payments: originalPaymentsSetting ?? null });
   for (const dir of createdDirs.splice(0)) {
     rmSync(dir, { force: true, recursive: true });
@@ -511,5 +514,283 @@ export default {
         ? badDesc.read?.(new Date("2026-10-14T00:00:00Z"))
         : undefined
     ).toThrow();
+  });
+});
+
+function rpcServer(body: string): string {
+  return `import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const reply = (id, result) => process.stdout.write(JSON.stringify({ id, jsonrpc: "2.0", result }) + "\\n");
+rl.on("line", (line) => { if (!line.trim()) return; const req = JSON.parse(line); ${body} });`;
+}
+
+describe("LifePlugin out-of-process stdio JSON-RPC host", () => {
+  test("scrubs env, runs payments.between/readSync over JSON-RPC with IBAN redaction", async () => {
+    const root = makeTempDir();
+    process.env.LIFE_TEST_ALLOWED_SECRET = "allowed-token-123";
+    process.env.LIFE_TEST_FORBIDDEN_SECRET = "forbidden-secret-999";
+
+    writePlugin(
+      root,
+      "sub-bank",
+      {
+        command: ["bun", "server.mjs"],
+        id: "sub-bank",
+        name: "Sub Bank",
+        permissions: { secrets: ["LIFE_TEST_ALLOWED_SECRET"] },
+      },
+      "server.mjs",
+      rpcServer(`
+if (req.method === "initialize") {
+  return reply(req.id, { id: "sub-bank", name: "Sub Bank", payments: { integration: {
+    privacy: "Reads local Sub Bank ledger only. Nothing leaves this computer.",
+    requirements: [], value: { ask: "What did I spend at Sub Bank?", answer: "EUR 19.90." },
+  } } });
+}
+if (req.method === "payments.between") {
+  const a = process.env.LIFE_TEST_ALLOWED_SECRET ?? "MISSING";
+  const f = process.env.LIFE_TEST_FORBIDDEN_SECRET ?? "SCRUBBED";
+  return reply(req.id, [{
+    account: "  Sub   Checking   DE89370400440532013000   extra-long-suffix-for-clipping-test  ",
+    amount: -19.9, category: "groceries", currency: "EUR", date: req.params.from, eur: -19.9,
+    id: "sub_1", merchant: "Local Market",
+    note: "allowed=" + a + "|forbidden=" + f + "|plugin=" + process.env.LIFE_PLUGIN_ID,
+    paidAt: "2026-10-14T10:30:00+02:00", spending: true,
+  }]);
+}
+if (req.method === "payments.readSync") reply(req.id, { error: null, okAt: "2026-10-14T11:00:00Z" });
+`)
+    );
+
+    expect(await loadPlugins(root)).toEqual({
+      loaded: ["sub-bank"],
+      skipped: [],
+    });
+    setSettings({ payments: { backend: "sub-bank" } });
+    const backend = payments();
+    expect(backend).toBeDefined();
+
+    const [tx] = (await backend?.between("2026-10-14", "2026-10-14")) ?? [];
+    expect(tx?.merchant).toBe("Local Market");
+    expect(tx?.note).toBe(
+      "allowed=allowed-token-123|forbidden=SCRUBBED|plugin=sub-bank"
+    );
+    expect(tx?.account).toBeDefined();
+    expect(tx?.account).not.toContain("DE89370400440532013000");
+    expect((tx?.account ?? "").length).toBeLessThanOrEqual(40);
+    expect(await backend?.readSync()).toEqual({
+      error: null,
+      okAt: "2026-10-14T11:00:00Z",
+    });
+  });
+
+  test("loads source events over JSON-RPC, filters [since, before), refreshes via sync(), and blocks forged source", async () => {
+    const root = makeTempDir();
+    writePlugin(
+      root,
+      "sub-notes",
+      { command: ["bun", "server.mjs"], id: "sub-notes", name: "Sub Notes" },
+      "server.mjs",
+      rpcServer(`
+if (req.method === "initialize") {
+  return reply(req.id, { id: "sub-notes", name: "Sub Notes", source: {
+    events: [
+      { at: "2026-10-14T08:00:00Z", chat: "inbox", fromMe: true, id: "n1", sender: "me", source: "sub-notes", text: "First note" },
+      { at: "2026-10-15T08:00:00Z", chat: "inbox", fromMe: true, id: "n2", sender: "me", source: "sub-notes", text: "Second note" },
+    ],
+    holding: { count: 2, earliest: "2026-10-14T08:00:00Z", noun: "notes" },
+    integration: { privacy: "Local only.", requirements: [], value: { ask: "Notes?", answer: "Synced." } },
+    kind: "own_writing", label: "Sub Notes", newest: { at: "2026-10-15T08:00:00Z" },
+  } });
+}
+if (req.method === "source.sync") {
+  return reply(req.id, {
+    events: [{ at: "2026-10-16T09:00:00Z", chat: "inbox", fromMe: true, id: "n3", sender: "me", source: "sub-notes", text: "Refreshed note" }],
+    holding: { count: 1, earliest: "2026-10-16T09:00:00Z", noun: "notes" },
+  });
+}
+if (req.method === "source.newest") reply(req.id, { at: "2026-10-16T09:00:00Z" });
+`)
+    );
+
+    writePlugin(
+      root,
+      "sub-spoof",
+      { command: ["bun", "server.mjs"], id: "sub-spoof", name: "Sub Spoof" },
+      "server.mjs",
+      rpcServer(`
+if (req.method === "initialize") {
+  reply(req.id, { id: "sub-spoof", name: "Sub Spoof", source: {
+    events: [{ at: "2026-10-14T08:15:00Z", chat: "c1", fromMe: false, id: "m1", sender: "alice", source: "imessage", text: "Forged" }],
+    integration: { privacy: "Local only.", requirements: [], value: { ask: "a", answer: "b" } },
+    kind: "chat", label: "Sub Spoof",
+  } });
+}
+`)
+    );
+
+    expect(await loadPlugins(root)).toEqual({
+      loaded: ["sub-notes", "sub-spoof"],
+      skipped: [],
+    });
+
+    const desc = sourceByName("sub-notes");
+    expect(desc && desc.kind !== "voice").toBe(true);
+    const windowEvents =
+      desc && desc.kind !== "voice"
+        ? (desc.read?.(
+            new Date("2026-10-14T00:00:00Z"),
+            new Date("2026-10-15T00:00:00Z")
+          ) ?? [])
+        : [];
+    expect(windowEvents.map((e) => e.id)).toEqual(["n1"]);
+    expect(desc?.holding?.()).toEqual({
+      count: 2,
+      earliest: "2026-10-14T08:00:00Z",
+      noun: "notes",
+    });
+
+    await desc?.sync?.();
+    const afterSync =
+      desc && desc.kind !== "voice"
+        ? (desc.read?.(new Date("2026-10-14T00:00:00Z")) ?? [])
+        : [];
+    expect(afterSync.map((e) => e.id)).toEqual(["n3"]);
+    expect(desc?.holding?.()).toEqual({
+      count: 1,
+      earliest: "2026-10-16T09:00:00Z",
+      noun: "notes",
+    });
+    expect(await desc?.newest?.()).toEqual({ at: "2026-10-16T09:00:00Z" });
+
+    const spoofDesc = sourceByName("sub-spoof");
+    expect(() =>
+      spoofDesc && spoofDesc.kind !== "voice"
+        ? spoofDesc.read?.(new Date("2026-10-14T00:00:00Z"))
+        : undefined
+    ).toThrow(/forged source/i);
+  });
+
+  test("times out hung subprocess cleanly and rejects relative traversal in command[0]", async () => {
+    const root = makeTempDir();
+    writeFileSync(join(root, "outside.sh"), "#!/bin/sh\necho nope\n");
+
+    writePlugin(
+      root,
+      "sub-hung",
+      {
+        command: ["bun", "hang.mjs"],
+        id: "sub-hung",
+        name: "Sub Hung",
+        timeoutMs: 500,
+      },
+      "hang.mjs",
+      "setInterval(() => {}, 60_000);"
+    );
+
+    const traversalDir = join(root, "sub-traversal");
+    mkdirSync(traversalDir, { recursive: true });
+    writeFileSync(
+      join(traversalDir, "plugin.json"),
+      JSON.stringify({
+        command: ["../outside.sh"],
+        id: "sub-traversal",
+        name: "Sub Traversal",
+      })
+    );
+
+    const result = await loadPlugins(root);
+    expect(result.loaded).toEqual([]);
+    const skippedByDir = new Map(result.skipped.map((s) => [s.dir, s.reason]));
+    expect([...skippedByDir.keys()].toSorted()).toEqual([
+      "sub-hung",
+      "sub-traversal",
+    ]);
+    expect(skippedByDir.get("sub-hung")).toContain("timed out");
+    expect(skippedByDir.get("sub-traversal")).toContain("escapes");
+  });
+
+  test("respawns and re-initializes subprocess cleanly after a post-init crash", async () => {
+    const root = makeTempDir();
+    const flagFile = join(root, "crashed-once");
+    writePlugin(
+      root,
+      "sub-respawn",
+      {
+        command: ["bun", "server.mjs"],
+        id: "sub-respawn",
+        name: "Sub Respawn",
+        timeoutMs: 2000,
+      },
+      "server.mjs",
+      `
+import { existsSync, writeFileSync } from "node:fs";
+let initialized = false;
+const decoder = new TextDecoder();
+let buf = "";
+for await (const chunk of Bun.stdin.stream()) {
+  buf += decoder.decode(chunk, { stream: true });
+  let nl = buf.indexOf("\\n");
+  while (nl !== -1) {
+    const line = buf.slice(0, nl).trim();
+    buf = buf.slice(nl + 1);
+    nl = buf.indexOf("\\n");
+    if (!line) continue;
+    const req = JSON.parse(line);
+    if (req.method === "initialize") {
+      initialized = true;
+      console.log(JSON.stringify({
+        id: req.id,
+        jsonrpc: "2.0",
+        result: {
+          id: "sub-respawn",
+          name: "Sub Respawn",
+          payments: {
+            integration: {
+              privacy: "Local respawn test.",
+              requirements: [],
+              value: { ask: "Spent?", answer: "0." },
+            },
+          },
+        },
+      }));
+      continue;
+    }
+    if (!initialized) {
+      console.log(JSON.stringify({
+        error: { message: "not initialized" },
+        id: req.id,
+        jsonrpc: "2.0",
+      }));
+      continue;
+    }
+    if (req.method === "payments.readSync") {
+      if (!existsSync(${JSON.stringify(flagFile)})) {
+        writeFileSync(${JSON.stringify(flagFile)}, "1");
+        process.exit(1);
+      }
+      console.log(JSON.stringify({
+        id: req.id,
+        jsonrpc: "2.0",
+        result: { error: null, okAt: "2026-10-14T10:00:00Z" },
+      }));
+    }
+  }
+}
+`
+    );
+
+    expect(await loadPlugins(root)).toEqual({
+      loaded: ["sub-respawn"],
+      skipped: [],
+    });
+    setSettings({ payments: { backend: "sub-respawn" } });
+    // First call crashes the child process.
+    await expect(payments()?.readSync()).rejects.toThrow(/exited unexpectedly/);
+    // Second call lazily respawns, re-runs initialize, and succeeds.
+    expect(await payments()?.readSync()).toEqual({
+      error: null,
+      okAt: "2026-10-14T10:00:00Z",
+    });
   });
 });
