@@ -152,9 +152,10 @@ private struct SyncPicture: View {
     }
 
     private func ring(to share: Double, _ color: Color) -> some View {
+        let diameter = 132 * Self.unit
         let style = StrokeStyle(lineWidth: 12 * Self.unit, lineCap: .round)
         return Circle().trim(from: 0, to: share).stroke(color, style: style)
-            .frame(width: 132 * Self.unit, height: 132 * Self.unit)
+            .frame(width: diameter, height: diameter)
     }
 
     private func disc(_ radius: CGFloat, _ color: Color) -> some View {

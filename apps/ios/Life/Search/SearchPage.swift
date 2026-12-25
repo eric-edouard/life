@@ -153,8 +153,15 @@ struct SearchPage: View {
     }
 
     private static func instant(_ text: String) -> Date? {
-        (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text))
-            ?? (try? Date.ISO8601FormatStyle().parse(text))
+        do {
+            return try Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text)
+        } catch {
+            do {
+                return try Date.ISO8601FormatStyle().parse(text)
+            } catch {
+                return nil
+            }
+        }
     }
 
     private func time(_ at: Date?) -> String? {

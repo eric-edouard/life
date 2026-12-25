@@ -61,8 +61,8 @@ final class SearchStore {
     }
 
     private func search(_ query: String, api: any LifeAPI) async {
-        async let messagesRead = try? api.searchChatMessages(q: query, limit: Self.fastLimit)
-        async let turnsRead = try? api.searchPhone(query: query, tier: .fast, limit: Self.fastLimit)
+        async let messagesRead = searchMessages(query, api: api)
+        async let turnsRead = searchPhone(query, tier: .fast, limit: Self.fastLimit, api: api)
         let (foundMessages, foundTurns) = await (messagesRead, turnsRead)
         guard !Task.isCancelled else { return }
         guard foundMessages != nil || foundTurns != nil else {
@@ -76,7 +76,7 @@ final class SearchStore {
             if let foundMessages { messages = foundMessages.hits }
             if let foundTurns { turns = foundTurns.hits }
         }
-        let foundTranscripts = try? await api.searchPhone(query: query, tier: .deep, limit: Self.deepLimit)
+        let foundTranscripts = await searchPhone(query, tier: .deep, limit: Self.deepLimit, api: api)
         guard !Task.isCancelled else { return }
         Motion.animate {
             if let foundTranscripts {
@@ -85,5 +85,15 @@ final class SearchStore {
             }
             isSearching = false
         }
+    }
+
+    private func searchMessages(_ query: String, api: any LifeAPI) async -> ChatMessageSearchReply? {
+        do { return try await api.searchChatMessages(q: query, limit: Self.fastLimit) } catch { return nil }
+    }
+
+    private func searchPhone(
+        _ query: String, tier: PhoneSearchReply.Tier, limit: Int, api: any LifeAPI
+    ) async -> PhoneSearchReply? {
+        do { return try await api.searchPhone(query: query, tier: tier, limit: limit) } catch { return nil }
     }
 }
