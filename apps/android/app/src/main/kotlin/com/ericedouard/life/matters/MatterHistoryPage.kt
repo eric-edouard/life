@@ -39,11 +39,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
+import com.ericedouard.life.blocks.LinkCard
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DatedRow
-import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.RowWords
@@ -57,7 +57,6 @@ import com.ericedouard.life.voice.RecordingPlayCoordinator
 import com.ericedouard.life.voice.RecordingRef
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.net.URI
 import java.time.Instant
 
 /**
@@ -116,7 +115,6 @@ private fun HistoryRow(
     evidence: @Composable (String) -> Unit,
 ) {
     val brand = Brand.current
-    val openLink = LocalOpenLink.current
     when (entry) {
         is MatterHistoryEntry.ClosedEntry -> {
             val closed = entry.closed
@@ -147,9 +145,7 @@ private fun HistoryRow(
             DatedRow(day = null, hasDayColumn = false, spokenDescription = spoken) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RowWords(entry.name, entry.stands)
-                    entry.link?.let { link ->
-                        Pill(runCatching { URI(link).host }.getOrNull() ?: "Open link", primary = false) { openLink(link) }
-                    }
+                    entry.link?.let { link -> LinkCard(url = link) }
                 }
             }
         }

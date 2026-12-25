@@ -10,7 +10,6 @@ struct MatterHistoryView: View {
     let presentation: MatterPresentation
     @Environment(LifeReachability.self) private var reachability
     @Environment(ReadStore<Matter>.self) private var matters
-    @Environment(\.openURL) private var openURL
     @Environment(\.calendar) private var calendar
 
     private var matter: Matter? { matters[presentation.matterId].value }
@@ -153,19 +152,7 @@ struct MatterHistoryView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel([day?.spoken(), name, status].compactMap(\.self).joined(separator: ". "))
                 if let url {
-                    Button {
-                        openURL(url)
-                    } label: {
-                        HStack(spacing: Metrics.Spacing.xs) {
-                            Text(url.host ?? "Open link")
-                                .font(.heading)
-                            Glyph(.open, size: 12)
-                        }
-                        .foregroundStyle(Palette.ai)
-                        .frame(minHeight: Metrics.tapTarget)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
+                    LinkCard(url: url)
                 }
             }
         case .step(let step, _, let day):
