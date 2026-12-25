@@ -180,7 +180,13 @@ extension View {
 extension View {
     /// The `n`th part of what just landed: it rises from blur 80 ms after the one before (the prototype's `a-in`); nil:
     /// it was there already. A cross-fade under Reduce Motion.
-    public func arrives(after n: Int?) -> some View { modifier(Arriving(order: n)) }
+    @ViewBuilder public func arrives(after n: Int?) -> some View {
+        if let n {
+            modifier(Arriving(order: n))
+        } else {
+            self
+        }
+    }
 }
 
 extension View {

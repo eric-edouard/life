@@ -19,7 +19,9 @@ struct ThreadView: View {
     @State private var place = ThreadPlace()
     nonisolated private static let space = "thread"
     @State private var sentBubbleID: UUID?
-    @State private var viewportHeight: CGFloat = 0
+    /// Observed viewport height only updated while a turn is pinned, avoiding per-frame `ThreadView.body` rebuilds
+    /// during keyboard/composer animation.
+    @State private var pinnedViewportHeight: CGFloat = 0
     /// The own heights of the pinned turn whose answer asks something and of his answers under it.
     @State private var sharedHeights: [UUID: CGFloat] = [:]
     /// The thread's height with what lies under its bars, which the composer's size never changes.
@@ -29,8 +31,13 @@ struct ThreadView: View {
     /// guessed bottom past every drawn row, so the chat was empty until he scrolled.
     @State private var firstDrawnTurn: UUID?
     private static let drawnTurns = 8
+    private static let stepDecelerating = 2
+    private static let stepIdle = 4
+    private static let prewarmTurns = 6
     private static let screensReady = 5
-    private static let screensMoving = 2
+    /// While decelerating, let the 5-screen idle buffer absorb rapid flings at 120 FPS and only prepend mid-fling
+    /// if the user actually nears the top edge of drawn content.
+    private static let screensMoving = 1
     /// The column an answer fills, which its visuals are measured at.
     @State private var columnWidth: CGFloat = 0
     /// Single batched candidate resolver for every voice-refused spoken entry in this thread.
@@ -131,8 +138,8 @@ struct ThreadView: View {
         place.question = question
         let inset = catalog.number("thread.gutter")
         let (top, bottom) = (question.minY + inset, question.maxY + inset + Metrics.Spacing.s)
-        let by = min(bottom - place.top - viewportHeight, top - place.top)
-        guard viewportHeight > 0, by > 0 else { return }
+        let by = min(bottom - place.top - place.viewportHeight, top - place.top)
+        guard place.viewportHeight > 0, by > 0 else { return }
         let target = place.top + by
         place.isPlacedByHim = false
         Motion.animate { position.scrollTo(y: target) }
@@ -307,17 +314,10 @@ struct ThreadView: View {
 
     /// Avoids inserting an empty `EntryView` inside `VStack(spacing: speakerGap)` when consecutive owner bubbles
     /// arrive before Life answers (which stacked a phantom `speakerGap` on top of `turnGap`).
+    /// Never reads `live.words`/`.stage`/`.faceID` here so streaming tokens redraw only the active `EntryView`,
+    /// never `ThreadView.body`.
     private func hasVisibleResponse(_ entry: ThreadEntry, suppressesWorkingLine: Bool = false) -> Bool {
-        if let live = thread.live[entry.id] {
-            let hasContent = live.hasStreamedContent
-            if suppressesWorkingLine && !hasContent {
-                return live.faceID != nil
-            }
-            let showsStep =
-                live.stage == .reconnecting || live.stage == .offline
-                || ((!hasContent || live.isPastStep) && thread.activityID == entry.id)
-            return hasContent || showsStep || live.faceID != nil
-        }
+        if thread.live[entry.id] != nil { return true }
         if entry.answer != nil, !thread.parts(of: entry).isEmpty { return true }
         if entry.phase == .failed || entry.phase == .stopped { return true }
         if thread.activityID == entry.id { return !suppressesWorkingLine }
@@ -470,8 +470,8 @@ struct ThreadView: View {
     }
 
     private var activeMinHeight: CGFloat {
-        guard viewportHeight > 0 else { return 0 }
-        return max(0, viewportHeight - catalog.number("thread.gutter"))
+        guard pinnedViewportHeight > 0 else { return 0 }
+        return max(0, pinnedViewportHeight - catalog.number("thread.gutter"))
     }
 
     /// Draws earlier turns before he meets the oldest one drawn: at rest, and in a fling that nears it first; never under
@@ -479,13 +479,15 @@ struct ThreadView: View {
     /// drawn above would push the turn it took him to off the screen. Those already read come first, then a page from his
     /// computer.
     private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
-        guard viewportHeight > 0, place.phase == .idle || place.phase == .decelerating, !thread.isLoadingEarlier,
+        guard place.viewportHeight > 0, place.phase == .idle || place.phase == .decelerating, !thread.isLoadingEarlier,
             scrollState.anchorsBottomOnSizeChanges || place.isPlacedByHim || position.isPositionedByUser
         else { return }
         guard place.screensAbove < (place.phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
         if first > 0 {
-            firstDrawnTurn = lines[max(0, first - Self.drawnTurns)].turnID
-        } else if scrollState.hasUserScrolled, thread.hasEarlier {
+            let step = place.phase == .decelerating ? Self.stepDecelerating : Self.stepIdle
+            firstDrawnTurn = lines[max(0, first - step)].turnID
+        }
+        if first <= Self.stepIdle, scrollState.hasUserScrolled, thread.hasEarlier, !thread.isLoadingEarlier {
             Task { await thread.loadEarlier() }
         }
     }
@@ -511,15 +513,22 @@ struct ThreadView: View {
         let timeline = thread.timeline(
             calendar: calendar, hiding: hiddenIDs, requests: rows, dismissedIndependent: dismissedIndependent)
         let space = requestSpace
-        let standaloneVolume = ThreadRequestVolume.standalonePlan(
-            for: timeline.lines,
-            latestRef: cards.latestRef(from:),
-            ask: cards.ask,
-            isWithdrawn: cards.isWithdrawn,
-            isQueued: cards.isQueued,
-            isDiscarded: { life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) },
-            space: space
-        )
+        let hasStandaloneRequests = timeline.lines.contains {
+            if case .request = $0 { return true }
+            return false
+        }
+        let standaloneVolume: [String: ThreadRequestVolume.Entry] =
+            hasStandaloneRequests
+            ? ThreadRequestVolume.standalonePlan(
+                for: timeline.lines,
+                latestRef: cards.latestRef(from:),
+                ask: cards.ask,
+                isWithdrawn: cards.isWithdrawn,
+                isQueued: cards.isQueued,
+                isDiscarded: { life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) },
+                space: space
+            )
+            : [:]
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
         let lines = timeline.lines
         // Answers to the questions above keep their turn where he reads it: they share its pinned room.
@@ -549,14 +558,12 @@ struct ThreadView: View {
                         previousHadResponse: prevHasResponse,
                         standaloneVolume: standaloneVolume
                     )
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: { height in
-                        guard pinnedLastID != nil,
-                            item.isUnderItsQuestions || (item.turnID == pinnedLastID && hasQuestions(item))
-                        else { return }
-                        sharedHeights[item.turnID] = height
-                    }
+                    .modifier(
+                        MeasureSharedHeight(
+                            isActive: pinnedLastID != nil
+                                && (item.isUnderItsQuestions || (item.turnID == pinnedLastID && hasQuestions(item)))
+                        ) { sharedHeights[item.turnID] = $0 }
+                    )
                     .frame(minHeight: holdsRoom ? pinnedRoom : nil, alignment: .top)
                     .id(item.turnID)
                     .onGeometryChange(for: CGRect.self) {
@@ -646,7 +653,10 @@ struct ThreadView: View {
             )
         } action: { before, metrics in
             place.screensAbove = metrics.screensAbove
-            if viewportHeight != metrics.viewportHeight { viewportHeight = metrics.viewportHeight }
+            place.viewportHeight = metrics.viewportHeight
+            if pinnedLastID != nil, pinnedViewportHeight != metrics.viewportHeight {
+                pinnedViewportHeight = metrics.viewportHeight
+            }
             if thread.isAtBottom != metrics.isAtBottom { thread.isAtBottom = metrics.isAtBottom }
             if thread.replyTarget?.question != nil, metrics.viewportHeight < before.viewportHeight {
                 keepAboveField(place.question)
@@ -716,8 +726,9 @@ struct ThreadView: View {
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             switch jump.target {
             case .bottom, .firstMessage:
-                scrollToBottom(animated: viewportHeight > 0, token: jump.token)
+                scrollToBottom(animated: place.viewportHeight > 0, token: jump.token)
             case .pin(let id):
+                if place.viewportHeight > 0 { pinnedViewportHeight = place.viewportHeight }
                 sentBubbleID = id
                 door?.interviewAsks = 0
                 scrollToPinnedTurn(id, token: jump.token)
@@ -743,6 +754,20 @@ struct ThreadView: View {
         }
         .task(id: visualMeasure) {
             await measureVisuals()
+        }
+        .task(id: first) {
+            guard first > 0 else { return }
+            let start = max(0, first - Self.prewarmTurns)
+            let upcoming = lines[start..<first].flatMap { line -> [String] in
+                guard case .turn(let turn, _, _, _) = line,
+                    let response = turn.response, response.answer != nil
+                else { return [] }
+                return thread.parts(of: response).compactMap { part in
+                    if case .markdown(let text) = part { return text }
+                    return nil
+                }
+            }
+            await MarkdownView.prewarm(upcoming)
         }
         .timesFirstRender("thread", ready: cards.read.value != nil, rows: thread.entries.count)
     }
@@ -805,6 +830,25 @@ struct ThreadView: View {
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .center) }
             thread.scroll.clear(token)
+        }
+    }
+}
+
+/// Only attaches `.onGeometryChange` when a pinned turn with questions actually needs shared-height tracking,
+/// avoiding per-turn height observer churn during normal scrolling.
+private struct MeasureSharedHeight: ViewModifier {
+    let isActive: Bool
+    let onMeasure: (CGFloat) -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isActive {
+            content.onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                onMeasure($0)
+            }
+        } else {
+            content
         }
     }
 }
