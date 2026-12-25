@@ -33,6 +33,7 @@ export { issueStateReader } from "./exemptions";
  * sample (`gallery-exceptions.json` stays here).
  */
 const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
+  "scripts/gates/android-layers.test.ts": ["CONNECTOR_FEATURE_EXCEPTIONS"],
   "scripts/gates/design-system.test.ts": [
     "CAPS",
     "SYSTEM_CAPS",
