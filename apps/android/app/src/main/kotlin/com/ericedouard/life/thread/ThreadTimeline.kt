@@ -28,7 +28,8 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
             /** Whether anything of Life's stands under his words. With nothing there, his next words follow them closely. */
             fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || response != null && (
                 isWorking || !response.answer.isNullOrBlank() || response.phase == ThreadEntry.Phase.Failed || response.phase == ThreadEntry.Phase.Stopped ||
-                    live?.runs?.isNotEmpty() == true || live?.isCutOff == true || response.handed.any { it.standing != null }
+                    live?.runs?.isNotEmpty() == true || live?.isCutOff == true || response.handed.any { it.standing != null } ||
+                    response.memoryReceipt?.isEmpty == false
                 )
         }
 

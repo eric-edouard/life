@@ -81,16 +81,21 @@ import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.pendant.attempt
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.voice.AndroidAudioRouteMonitor
+import com.ericedouard.life.voice.ClipAudio
 import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.MediaPlayerBackend
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import com.ericedouard.life.voice.PlaybackStore
 import com.ericedouard.life.voice.PrefsSpeedPreference
 import com.ericedouard.life.voice.QuietRangesAPI
+import com.ericedouard.life.voice.RecordingPlayCoordinator
+import com.ericedouard.life.voice.RecordingsAPI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -111,12 +116,20 @@ class Store(private val context: Context) {
     private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }
     private val computerNotice = SystemComputerNotice(context)
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
+    private val _voicePairingId = MutableStateFlow<String?>(null)
+    /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
+    val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
+
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
+        syncVoicePairingId()
+        scope.launch(Dispatchers.IO) { clipAudioOrNull?.clearOthers(currentVoicePairingId()) }
         UploadWorker.start(context, now = true, hasPaired = true)
         settlePushToken()
     }, moved = {
+        syncVoicePairingId()
         fixes.clear()
         playbackOrNull?.forget()
+        clearClipCache()
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
@@ -190,6 +203,7 @@ class Store(private val context: Context) {
         HomeWidget.refresh(context)
         settings.forgetReminders()
         playbackOrNull?.forget()
+        clearClipCache()
     }
 
     /** Life's connector under the pairing held now; null when not paired. */
@@ -202,7 +216,45 @@ class Store(private val context: Context) {
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
 
+    /** Cited recording lookups (`/turns/clip`, `/conversations/{id}`, `/transcripts/{id}/audio`), under the active voice pairing. */
+    fun recordings(): RecordingsAPI? = pairing.pairing?.let { RecordingsAPI(it, macLink.client(it.macLink)) }
+
+    /** Recordings API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
+    fun recordingsFor(expectedPairingId: String): RecordingsAPI? =
+        pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { RecordingsAPI(it, macLink.client(it.macLink)) }
+
+    /** Voice API bound to `expectedPairingId`; null when unpaired or re-paired to a different voice server. */
+    fun ownerVoiceFor(expectedPairingId: String): OwnerVoiceAPI? =
+        pairing.pairing?.takeIf { voicePairingId(it) == expectedPairingId }?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+
+    /** Live identity of the **voice server** pairing (distinct from Life's connector pairing); null when unpaired. */
+    internal fun currentVoicePairingId(): String? = pairing.pairing?.let(::voicePairingId)
+
+    private fun syncVoicePairingId() {
+        _voicePairingId.value = currentVoicePairingId()
+    }
+
     @Volatile private var playbackOrNull: PlaybackStore? = null
+    @Volatile private var clipAudioOrNull: ClipAudio? = null
+
+    /** Pairing-isolated cache of voice-server clip files (`cacheDir/clips/<hash(voicePairingId)>/<job>.ogg`). */
+    val clipAudio by lazy {
+        ClipAudio(
+            folder = File(context.cacheDir, CLIPS_DIR),
+            pairingIdOf = ::voicePairingId,
+            activePairing = { pairing.pairing },
+            fetchAudio = { target, job -> RecordingsAPI(target, macLink.client(target.macLink)).jobAudio(job) },
+        ).also { clipAudioOrNull = it }
+    }
+
+    private fun clearClipCache() {
+        clipAudioOrNull?.clear() ?: runCatching { File(context.cacheDir, CLIPS_DIR).deleteRecursively() }
+    }
+
+    /** One shared clip-download & rapid-tap coordinator for `ReadAlong` and `MatterEvidenceRow`. */
+    val recordingPlay by lazy {
+        RecordingPlayCoordinator(playback, clipAudio, ::currentVoicePairingId)
+    }
 
     /** Persisted local quiet-range outbox (`quiet-ranges-outbox.json`, excluded by `no_backup.xml`). */
     val quietOutbox by lazy { FileQuietRangeOutbox(File(context.filesDir, FileQuietRangeOutbox.FILE_NAME)) }
@@ -223,8 +275,7 @@ class Store(private val context: Context) {
         ).also { playbackOrNull = it }
     }
 
-    internal fun voicePairingId(voice: com.ericedouard.life.Pairing): String =
-        "${voice.server}|${voice.macLink?.mac.orEmpty()}|${voice.token}"
+    internal fun voicePairingId(voice: com.ericedouard.life.Pairing): String = voicePairingKey(voice)
 
     val pushToken by lazy {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -237,7 +288,13 @@ class Store(private val context: Context) {
     }
     // After `pushToken`: it runs at once.
     init {
-        scope.launch { pairing.status.collect { settlePushToken() } }
+        syncVoicePairingId()
+        scope.launch {
+            pairing.status.collect {
+                syncVoicePairingId()
+                settlePushToken()
+            }
+        }
     }
 
     /** The app's, while it runs (`PushWake.showInFront`). */
@@ -313,6 +370,7 @@ class Store(private val context: Context) {
     val askRecords = AnswerStore(prefs)
 
     companion object {
+        const val CLIPS_DIR = "clips"
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {
@@ -320,3 +378,7 @@ class Store(private val context: Context) {
         }
     }
 }
+
+/** Stable identity of a voice-server pairing (distinct from Life's connector pairing; changes on server, mac, or token). */
+internal fun voicePairingKey(voice: com.ericedouard.life.Pairing): String =
+    "${voice.server}|${voice.macLink?.mac.orEmpty()}|${voice.token}"

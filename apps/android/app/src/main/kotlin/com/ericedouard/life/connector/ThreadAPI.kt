@@ -8,6 +8,8 @@ import com.ericedouard.life.answers.WireWordReader
 import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.orNull
 import com.ericedouard.life.answers.wireJson
+import com.ericedouard.life.thread.MemoryReceipt
+import com.ericedouard.life.voice.VoiceTurn
 import java.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -113,14 +115,26 @@ data class WireEntry(
     val wakeStart: WireInstant? = null,
     /** The reminder this entry rings. */
     val reminder: Reminder? = null,
+    /** Durable receipt of confirmed writes on this entry (`MemoryReceipt`, row A080). */
+    val memoryReceipt: MemoryReceipt? = null,
+    /** Both sides' reactions on this exchange (`by`: `"owner"` or `"life"`, rows A078 & A079). */
+    val reactions: List<Reaction> = emptyList(),
 ) {
     val isSettled: Boolean get() = answeredAt != null || answer != null || error != null
+
+    /** Last reaction given by Life (`"life"`), if any. */
+    val lifeReaction: String? get() = reactions.lastOrNull { it.by == "life" }?.with?.takeIf { it.isNotEmpty() }
+
+    /** Last reaction given by the owner (`"owner"`), if any. */
+    val ownerReaction: String? get() = reactions.lastOrNull { it.by == "owner" }?.with?.takeIf { it.isNotEmpty() }
+
+    @Serializable data class Reaction(val by: String, val with: String, val at: WireInstant? = null)
 
     /** The last step Life took on an ask still running. */
     @Serializable data class Progress(val verb: String, val what: String, val at: WireInstant? = null)
 
-    /** Said to the pendant: the whole capture is in `words`, its opening here when Life knows it. */
-    @Serializable data class Spoken(val opening: String? = null)
+    /** Said to the pendant: the whole capture is in `words`, its opening and optional voice-refusal turn ref here. */
+    @Serializable data class Spoken(val opening: String? = null, val turn: VoiceTurn? = null)
 }
 
 /** One ring of a reminder he asked for (`reminderRingsByEntry`, `agent-service-reads/reminder-reads.ts`). */

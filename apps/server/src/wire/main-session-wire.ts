@@ -709,6 +709,8 @@ export const MainSessionAskFields = z
     fromNotification: z.literal(true).optional(),
     /** How he entered his words in Ask Life's composer: typed on keyboard or dictated via speech-to-text (omitted when unknown or from another surface). */
     input: z.enum(["typed", "dictated"]).optional(),
+    /** Only with a "Hey Life" wake's words: some kept words after his confirmed greeting were not in a turn confirmed as his voice, so its message card waits for his Send. */
+    isPartlyUnconfirmed: z.literal(true).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
     opened: z.literal(true).optional(),
@@ -807,6 +809,14 @@ export const MainSessionAsk = MainSessionAskFields.refine(
       a.closed === undefined ||
       (a.wakeStart !== undefined && a.words !== undefined),
     { message: "`closed` goes only with `wakeStart` and `words`" }
+  )
+  .refine(
+    (a) =>
+      a.isPartlyUnconfirmed === undefined ||
+      (a.wakeStart !== undefined && a.words !== undefined),
+    {
+      message: "`isPartlyUnconfirmed` goes only with `wakeStart` and `words`",
+    }
   )
   .refine(
     (a) =>

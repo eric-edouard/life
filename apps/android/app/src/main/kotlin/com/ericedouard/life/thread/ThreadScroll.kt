@@ -7,11 +7,15 @@ data class EntryToShow(val id: Int, val pagesRead: Int)
 data class Jump(val token: Long, val target: Target) {
     sealed interface Target {
         data object Bottom : Target
-        /** His words just sent, at the top, their answer growing under them. */
-        data class Pin(val row: String) : Target
+        /** His words just sent, at the top, their answer growing under them. `isAdding`: keep an existing pin (row A258). */
+        data class Pin(val row: String, val isAdding: Boolean = false) : Target
         data class Row(val row: String) : Target
     }
 }
+
+/** Pure rule for `A258`: while adding to an active request, keep the original request row pinned at the top. */
+internal fun pinRowFor(targetRow: String, isAdding: Boolean, existingMode: ThreadScrollState.Mode): String =
+    if (isAdding && existingMode is ThreadScrollState.Mode.Pinned) existingMode.row else targetRow
 
 /** The one owner of how the thread scrolls (`docs/design/thread-scroll-acceptance.md`, #1 to #9): at the bottom and
  * kept there, pinned on an ask, or left where he reads. */
@@ -30,8 +34,9 @@ data class ThreadScrollState(
     /** Only at the bottom does what grows (the keyboard, an answer) keep the bottom in place. */
     val keepsBottom: Boolean get() = mode == Mode.Bottom
 
-    /** The pinned row while it is still the last turn. */
-    fun pinned(last: String?): String? = (mode as? Mode.Pinned)?.row?.takeIf { it == last }
+    /** The pinned row while it is still the last turn (or while adding messages to it, row A258). */
+    fun pinned(last: String?, isAdding: Boolean = false): String? =
+        (mode as? Mode.Pinned)?.row?.takeIf { it == last || isAdding }
 
     /** What is on screen: a fact, which never lets go of a pin. */
     fun seen(isAtBottom: Boolean) =
@@ -44,7 +49,10 @@ data class ThreadScrollState(
 
     fun jumped(to: Jump.Target) = when (to) {
         Jump.Target.Bottom -> copy(mode = Mode.Bottom)
-        is Jump.Target.Pin -> copy(mode = Mode.Pinned(to.row), hasScrolled = false)
+        is Jump.Target.Pin -> copy(
+            mode = Mode.Pinned(pinRowFor(to.row, to.isAdding, mode)),
+            hasScrolled = false,
+        )
         is Jump.Target.Row -> copy(mode = Mode.Reading)
     }
 }

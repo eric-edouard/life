@@ -136,6 +136,8 @@ async function writeVoice(
       terms = v;
     } else if (def.store === "voice") {
       switches[switchOf(def.key)] = v;
+    } else if (def.key === "voice.heyLifeCheck") {
+      switches.heyLifeCheck = v;
     } else if (def.key === "voice.heyLifeTranscriber") {
       switches.heyLifeTranscriber = v;
     } else if (def.key === "voice.transcriber" && from !== "setup") {

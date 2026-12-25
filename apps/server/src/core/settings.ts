@@ -455,6 +455,12 @@ export const Settings = z
     voice: z
       .object({
         /**
+         * Whose voice counts on a live "Hey Life" send (`voice.heyLifeCheck`): `wake` (absent, default: goes once his
+         * voice said "Hey Life", cutting anyone clearly not him and holding messages when any kept word is unconfirmed)
+         * or `everything` (every word must be in a clean turn confirmed as his).
+         */
+        heyLifeCheck: z.enum(["wake", "everything"]).optional(),
+        /**
          * On-device "Hey Life" wake-word confidence threshold (`voice.heyLifeThreshold`, 0.50–0.99, default 0.94):
          * higher reduces false triggers while walking or around others; lower catches softer or noisier greetings.
          */
@@ -621,7 +627,7 @@ function convertFlash(raw: unknown) {
 }
 
 /** The pacing numbers that are now constants of their rules (his yes of 22 Dec 2026). */
-const RETIRED_NUMBERS = [
+const RETIRED_NUMBERS = new Set([
   "askWithinDays",
   "autoAddDaily",
   "cardMaxHoldHours",
@@ -630,13 +636,13 @@ const RETIRED_NUMBERS = [
   "ownPromiseWaitHours",
   "urgentWithinHours",
   "wakeSettleSeconds",
-];
+]);
 
 /** One-time drop of `RETIRED_NUMBERS`; the backup keeps their values. */
 function dropRetiredNumbers(raw: unknown) {
   if (!(isObject(raw) && isObject(raw.preferences))) return false;
   const before = Object.entries(raw.preferences);
-  const kept = before.filter(([k]) => !RETIRED_NUMBERS.includes(k));
+  const kept = before.filter(([k]) => !RETIRED_NUMBERS.has(k));
   if (kept.length === before.length) return false;
   if (kept.length > 0) raw.preferences = Object.fromEntries(kept);
   else delete raw.preferences;
