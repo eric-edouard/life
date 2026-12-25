@@ -2143,7 +2143,9 @@ test.skipIf(!browser)(
       await page.locator('[data-ai="openrouter"]').click();
       await page.locator("[data-deepseek-disclosure]").waitFor();
       expect(
-        await page.locator("#go", { hasText: "Continue with DeepSeek" }).count()
+        await page
+          .locator("#go", { hasText: "Continue with OpenRouter" })
+          .count()
       ).toBe(1);
       expect(await page.locator('[data-ai="claude"]').count()).toBe(0);
       expect(

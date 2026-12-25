@@ -16,7 +16,7 @@ struct AIChoiceLines: View {
     let edit: (AgentMenu) -> Void
 
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @State private var isPickingOpenRouter = false
+    @Environment(OutsideThreadDoor.self) private var door
 
     private typealias Names = [(choice: String?, name: String)]
     private typealias Efforts = [(choice: SettingValue?, name: String)]
@@ -37,7 +37,22 @@ struct AIChoiceLines: View {
                 line("Model") {
                     if useOpenRouterPicker {
                         Button {
-                            isPickingOpenRouter = true
+                            door.open(
+                                .aiSheet(
+                                    .openRouterModel(
+                                        currentId: strippedOpenRouterId(menu.model),
+                                        job: .agents
+                                    ) { picked in
+                                        let candidate = "openrouter/\(picked.id)"
+                                        let resolved =
+                                            menu.models.first {
+                                                $0.modelId == candidate || $0.modelId == picked.id
+                                            }?.modelId ?? candidate
+                                        change { $0.chooseModel(resolved) }
+                                    }
+                                ),
+                                zoom: .system
+                            )
                         } label: {
                             HStack(spacing: Metrics.Spacing.xs) {
                                 Text(openRouterModelName(in: openRouterModels))
@@ -62,21 +77,6 @@ struct AIChoiceLines: View {
                     }
                 }
             }
-        }
-        .sheet(isPresented: $isPickingOpenRouter) {
-            OpenRouterModelPickerSheet(
-                models: openRouterModels,
-                currentId: strippedOpenRouterId(menu.model),
-                job: .agents,
-                onPick: { picked in
-                    let candidate = "openrouter/\(picked.id)"
-                    let resolved =
-                        menu.models.first { $0.modelId == candidate || $0.modelId == picked.id }?.modelId
-                        ?? candidate
-                    change { $0.chooseModel(resolved) }
-                },
-                close: { isPickingOpenRouter = false }
-            )
         }
     }
 

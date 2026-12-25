@@ -288,7 +288,7 @@ const sourcesStepAnswerOf = (S, sources) => {
 
 const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (S.confirmingDeepSeek === true) {
-    return "Continue with DeepSeek";
+    return "Continue with OpenRouter";
   }
   if (S.flows.ai?.done === true) {
     return "Continue";

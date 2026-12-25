@@ -3,6 +3,7 @@ package com.ericedouard.life.settings.ai
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,10 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,13 +111,25 @@ internal fun OpenRouterModelPickerDialog(
                 }
                 BasicText(job.subtitle, style = small(Brand.muted))
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search models", style = body(Brand.muted)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brand.tile)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (query.isEmpty()) BasicText("Search models", style = body(Brand.muted))
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = body(Brand.fg),
+                        cursorBrush = SolidColor(Brand.fg),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     val trimmed = query.trim()
@@ -156,7 +170,13 @@ internal fun OpenRouterModelPickerDialog(
                             }
                         }
                         if (sort == ModelSort.Strongest) {
-                            listOf("strong" to "Strong", "good" to "Good", "light" to "Light", "unrated" to "Not rated yet")
+                            listOf(
+                                "tested" to "Tested with Life",
+                                "strong" to "Strong",
+                                "good" to "Good",
+                                "light" to "Light",
+                                "unrated" to "Not rated yet",
+                            )
                                 .forEach { (tierKey, title) ->
                                     val group = models.filter { it.tier == tierKey }
                                     if (group.isNotEmpty()) {
@@ -212,9 +232,7 @@ private fun OpenRouterModelDetail(
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BasicText(tierLabel, style = body(Brand.fg).copy(fontWeight = FontWeight.Medium))
-            priceLine(model)?.let { price ->
-                val text = if (model.isRecommended) "Tested with Life. Best value."
-                else "About ${price.removePrefix("about ")} of the recommended model."
+            detailPriceSentence(model)?.let { text ->
                 BasicText(text, style = small(Brand.muted))
             }
         }
@@ -223,7 +241,7 @@ private fun OpenRouterModelDetail(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             DetailFact("Data kept", "None")
-            Column(Modifier.fillMaxWidth().clickable { showHosts = !showHosts }) {
+            Column(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { showHosts = !showHosts }, verticalArrangement = Arrangement.Center) {
                 DetailFact("Runs on", "${model.hostCount} ${if (model.hostCount == 1) "company" else "companies"}")
                 if (showHosts && model.hosts.isNotEmpty()) {
                     BasicText(model.hosts.joinToString(", "), style = small(Brand.muted), modifier = Modifier.padding(top = 6.dp))
@@ -236,7 +254,7 @@ private fun OpenRouterModelDetail(
         if (warning != null) {
             Pill("Keep $currentName", primary = false, Modifier.fillMaxWidth(), onClick = onKeepCurrent)
         }
-        Column(Modifier.fillMaxWidth().clickable { showMore = !showMore }.padding(vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { showMore = !showMore }.padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
             BasicText(if (showMore) "Hide info" else "More info", style = small(Brand.muted).copy(fontWeight = FontWeight.SemiBold))
             if (showMore) {
                 Spacer(Modifier.height(8.dp))
@@ -291,9 +309,20 @@ private fun isSelected(model: OpenRouterCatalogModel, currentId: String?): Boole
 
 private fun priceLine(model: OpenRouterCatalogModel): String? {
     val mult = model.priceMultiple ?: return null
-    if (model.isRecommended || mult <= 1.05) return "Recommended value"
+    if (model.isRecommended) return "Recommended value"
+    if (mult < 0.95) return "cheaper than recommended"
+    if (mult <= 1.05) return "same price as recommended"
     return if (mult >= 10) "about ${mult.roundToInt()}× the price"
     else String.format(Locale.US, "about %.1f× the price", mult)
+}
+
+private fun detailPriceSentence(model: OpenRouterCatalogModel): String? {
+    if (model.isRecommended) return "Tested with Life. Best value."
+    val mult = model.priceMultiple ?: return null
+    if (mult < 0.95) return "Costs less than the recommended model."
+    if (mult <= 1.05) return "About the same price as the recommended model."
+    return if (mult >= 10) "About ${mult.roundToInt()}× the price of the recommended model."
+    else String.format(Locale.US, "About %.1f× the price of the recommended model.", mult)
 }
 
 private fun compactSubtitle(model: OpenRouterCatalogModel, sort: ModelSort): String =

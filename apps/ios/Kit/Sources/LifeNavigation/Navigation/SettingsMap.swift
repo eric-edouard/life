@@ -110,7 +110,7 @@ public enum SettingsMap {
     /// The AI usage page a setting is changed on.
     public static func aiPage(of key: String) -> AIPage? {
         switch key {
-        case memoryAI, memoryEffort: .memory
+        case memoryAI, memoryEffort, openRouterModel, openRouterSpeed: .memory
         case agentAI, askLifeAI: .agents
         case spendingLimit: .spendingLimit
         case accountDefaults: .models
@@ -233,7 +233,9 @@ public enum SettingsMap {
             for key in groups.flatMap(\.entries).flatMap(\.keys) { homes[key] = .privacy(part) }
         }
         for (key, part) in privacyInPlace { homes[key] = .privacy(part) }
-        for key in [memoryAI, memoryEffort, agentAI, askLifeAI, spendingLimit] + limits {
+        for key in [memoryAI, memoryEffort, openRouterModel, openRouterSpeed, agentAI, askLifeAI, spendingLimit]
+            + limits
+        {
             homes[key] = .page(.aiUsage)
         }
         for key in developer.flatMap(\.entries).flatMap(\.keys) { homes[key] = .developer }

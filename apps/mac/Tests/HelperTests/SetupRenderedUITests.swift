@@ -896,15 +896,15 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         let disclosureText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(disclosureText.contains("OpenRouter runs everything, pay as you go"))
-        #expect(disclosureText.contains("Continue with DeepSeek"))
+        #expect(disclosureText.contains("Continue with OpenRouter"))
         #expect(!ranInitOrOpenRouter)
         // A second tap on the DeepSeek card while disclosure is pending must not bypass confirmation.
         if let pendingCard = RenderedSetupHarness.accessibilityTree(of: hosting).first(where: {
             $0.accessibilityRole?() == .button
                 && (($0.accessibilityLabel?() ?? "").contains("DeepSeek")
                     || ($0.accessibilityTitle?() ?? "").contains("DeepSeek"))
-                && !($0.accessibilityLabel?() ?? "").contains("Continue with DeepSeek")
-                && !($0.accessibilityTitle?() ?? "").contains("Continue with DeepSeek")
+                && !($0.accessibilityLabel?() ?? "").contains("Continue with OpenRouter")
+                && !($0.accessibilityTitle?() ?? "").contains("Continue with OpenRouter")
         }) {
             _ = pendingCard.accessibilityPerformPress?()
             await RenderedSetupHarness.pump(hosting)

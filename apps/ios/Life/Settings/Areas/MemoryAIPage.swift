@@ -12,7 +12,6 @@ struct MemoryAIPage: View {
     @State private var picked: SettingValue?
     @State private var change = AISwitch(SettingsMap.memoryAI)
     @State private var modelChange = AISwitch(SettingsMap.openRouterModel)
-    @State private var isPickingModel = false
 
     var body: some View {
         let view = settings.value
@@ -44,7 +43,18 @@ struct MemoryAIPage: View {
                         ?? "DeepSeek V4.1 Flash"
                     SettingsRowButton(
                         title: "Model", detail: modelName, id: AID.settingsRow(modelSetting.key),
-                        zooming: { _ in isPickingModel = true }
+                        zooming: { source in
+                            door.open(
+                                .aiSheet(
+                                    .openRouterModel(currentId: currentId, job: .memory) { pickedModel in
+                                        let nextValue: SettingValue =
+                                            pickedModel.isRecommended ? .null : .string(pickedModel.id)
+                                        modelChange.use(nextValue, named: pickedModel.name, life: life, door: door)
+                                    }
+                                ),
+                                zoom: .from(source)
+                            )
+                        }
                     )
                     .disabled(modelChange.isBusy || life.isOutOfReach)
                     AISwitchResult(change: modelChange)
@@ -61,20 +71,6 @@ struct MemoryAIPage: View {
                         })
                 }
             }
-        }
-        .sheet(isPresented: $isPickingModel) {
-            let catalog = settings.value?.openRouterModels ?? []
-            let currentId = settings.value?.setting(SettingsMap.openRouterModel)?.value.text
-            OpenRouterModelPickerSheet(
-                models: catalog,
-                currentId: currentId,
-                job: .memory,
-                onPick: { pickedModel in
-                    let nextValue: SettingValue = pickedModel.isRecommended ? .null : .string(pickedModel.id)
-                    modelChange.use(nextValue, named: pickedModel.name, life: life, door: door)
-                },
-                close: { isPickingModel = false }
-            )
         }
         .task { await life.refreshSettings() }
     }
