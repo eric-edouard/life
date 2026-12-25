@@ -207,20 +207,27 @@ data class OwnerVoiceClipsPage(
         var confirmJob by remember(originVoicePairingId) { mutableStateOf<Job?>(null) }
         var hasReportedFinish by remember(originVoicePairingId) { mutableStateOf(false) }
 
+        fun reportFinishedIfNeeded() {
+            if (hasReportedFinish) return
+            hasReportedFinish = true
+            if (isSameVoicePairing(originVoicePairingId, app.store.currentVoicePairingId())) {
+                app.store.scope.launch {
+                    app.voice.readStatus()
+                    app.voice.readClips()
+                }
+            }
+        }
+
+        fun popThisPage() {
+            if (app.pages.top.page == this@OwnerVoiceClipsPage) app.pages.back()
+        }
+
         fun finishAndClose() {
             confirmJob?.cancel()
             confirmJob = null
             playback.stop()
-            if (!hasReportedFinish) {
-                hasReportedFinish = true
-                if (isSameVoicePairing(originVoicePairingId, app.store.currentVoicePairingId())) {
-                    scope.launch {
-                        app.voice.readStatus()
-                        app.voice.readClips()
-                    }
-                }
-            }
-            app.pages.back()
+            reportFinishedIfNeeded()
+            popThisPage()
         }
 
         // Voice re-pairing or unpair immediately stops playback and exits so old clips never confirm on a new server.
@@ -230,7 +237,7 @@ data class OwnerVoiceClipsPage(
                 confirmJob = null
                 playback.stop()
                 hasReportedFinish = true
-                app.pages.back()
+                popThisPage()
             }
         }
 
@@ -255,6 +262,7 @@ data class OwnerVoiceClipsPage(
                 confirmJob?.cancel()
                 confirmJob = null
                 playback.stop()
+                reportFinishedIfNeeded()
             }
         }
 

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.ui.Brand
@@ -46,6 +48,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.ClipListenController
+import com.ericedouard.life.voice.OwnerVoiceClipSession
 import com.ericedouard.life.voice.OwnerVoiceClipsPage
 import com.ericedouard.life.voice.OwnerVoiceStatus
 import com.ericedouard.life.voice.VoiceClip
@@ -280,9 +283,16 @@ private fun Recording(language: String) {
 @Composable
 internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
     val voice = app.voice
+    val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
     WhileInFront {
         voice.readStatus()
         voice.readClips()
+    }
+    LaunchedEffect(activeVoicePairingId) {
+        if (activeVoicePairingId != null) {
+            voice.readStatus()
+            voice.readClips()
+        }
     }
     val status = voice.status
     val clipsLearned = status?.exemplars?.takeIf { status.isConfirmed != null }
@@ -318,13 +328,17 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
     } else if (clips.isEmpty()) {
         Said("No clips to check.")
     } else {
-        app.store.currentVoicePairingId()?.let { voicePairingId ->
+        val reviewable = remember(clips) {
+            clips.filter { it.isPlayableWithWords }.take(OwnerVoiceClipSession.MAX_CLIPS)
+        }
+        val pairingId = activeVoicePairingId
+        if (pairingId != null && reviewable.isNotEmpty()) {
             Pill(
-                if (clips.size == 1) "Review 1 clip" else "Review ${clips.size} clips",
+                if (reviewable.size == 1) "Review 1 clip" else "Review ${reviewable.size} clips",
                 primary = true,
                 Modifier.inset.padding(vertical = 4.dp),
             ) {
-                app.pages.open(OwnerVoiceClipsPage(clips, status?.exemplars ?: 0, voicePairingId))
+                app.pages.open(OwnerVoiceClipsPage(reviewable, status?.exemplars ?: 0, pairingId))
             }
         }
         Clips(app, clips)

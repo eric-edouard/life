@@ -337,6 +337,10 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
         }
+        // Voice-only re-pair or unpair drops cached owner-voice status and candidate clips immediately.
+        viewModelScope.launch {
+            store.voicePairingIdFlow.drop(1).collect { voice.forget() }
+        }
         // His thread was read after Sleep now: the computer may be awake, and its settings say how.
         viewModelScope.launch { snapshotFlow { thread.pagesRead }.collect { if (sleptComputer.isAsleep) store.settingsModel.refresh() } }
         // Said on another phone, or in Settings.

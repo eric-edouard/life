@@ -36,10 +36,16 @@ class OwnerVoiceClipsSheetTest {
 
     @Test fun sessionCapsAtEightFiltersUnplayableAndSkipsQuietlyOnRefusalOrFailure() {
         val invalid = VoiceClip(jobId = "not-a-uuid", turnIndex = 0, start = 0.0, end = 2.0, words = listOf(VoiceClip.Word("Hi")))
+        val nonCanonical = VoiceClip(jobId = "1-1-1-1-1", turnIndex = 0, start = 0.0, end = 2.0, words = listOf(VoiceClip.Word("Hi")))
         val emptyWords = clip(turnIndex = 99, words = emptyList())
+        assertFalse(invalid.isPlayableWithWords)
+        assertFalse(nonCanonical.isPlayableWithWords)
+        assertNull(nonCanonical.toReadAlongSource())
+        assertFalse(emptyWords.isPlayableWithWords)
         val valid = (0 until 10).map { clip(turnIndex = it) }
-        val session = OwnerVoiceClipSession.of(listOf(invalid, emptyWords) + valid, initialExemplars = 1)
+        val session = OwnerVoiceClipSession.of(listOf(invalid, nonCanonical, emptyWords) + valid, initialExemplars = 1)
         assertEquals(OwnerVoiceClipSession.MAX_CLIPS, session.clips.size)
+        assertTrue(session.clips.all { it.toReadAlongSource() != null })
         assertEquals("Clip 1 of 8", session.progressLabel)
         assertEquals(OwnerVoiceClipSession.Phase.Clip, session.phase)
 
