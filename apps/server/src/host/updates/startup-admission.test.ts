@@ -488,4 +488,17 @@ describe("layer-clean host startup admission", () => {
       setup.close();
     }
   });
+
+  test("fails closed when transaction.json exists but cannot be read even with no pending migrations", async () => {
+    const root = mk();
+    const stateDir = join(root, "state");
+    const dataDir = join(root, "data");
+    mkdirSync(join(stateDir, "host-update"), { recursive: true });
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(join(stateDir, "host-update", "transaction.json"), "{");
+
+    await expect(
+      runStartupAdmission({ dataDir, stateDir, version: "0.15.0" })
+    ).rejects.toThrow("The host update's journal can't be read");
+  });
 });

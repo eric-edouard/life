@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { realTime, SECOND } from "../../core/clock";
-import { writeWhole } from "../../core/files";
+import { isWindowsRenameBusy, writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 
 // Shared production migration progress writer and write-boundary acknowledgement handshake.
@@ -82,6 +82,24 @@ export const isParkedPhase = (phase: string): boolean =>
 
 const hostUpdateDirOf = (stateDir: string) => join(stateDir, HOST_UPDATE_DIR);
 
+/** Retries briefly when Windows holds a file during atomic replacement (`[IO.File]::Replace`). */
+function readUtf8Retried(file: string): string {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return readFileSync(file, "utf8");
+    } catch (error) {
+      if (attempt >= 5 || !isWindowsRenameBusy(error)) {
+        throw error;
+      }
+      Bun.sleepSync(20 * (attempt + 1));
+    }
+  }
+}
+
+export const hasRecoveryTransactionFile = (
+  stateDir = LIFE_STATE_DIR
+): boolean => existsSync(join(hostUpdateDirOf(stateDir), "transaction.json"));
+
 /** Reads the active host update transaction journal without depending on `settings()`. */
 export function readActiveRecoveryTransaction(
   stateDir = LIFE_STATE_DIR
@@ -92,7 +110,7 @@ export function readActiveRecoveryTransaction(
   }
   try {
     const parsed = ActiveTransactionSchema.safeParse(
-      JSON.parse(readFileSync(file, "utf8"))
+      JSON.parse(readUtf8Retried(file))
     );
     if (!parsed.success) {
       return undefined;
@@ -139,7 +157,7 @@ export function readMigrationProgress(stateDir = LIFE_STATE_DIR): {
   }
   try {
     const parsed = MigrationProgressSchema.safeParse(
-      JSON.parse(readFileSync(file, "utf8"))
+      JSON.parse(readUtf8Retried(file))
     );
     return parsed.success ? { active, progress: parsed.data } : { active };
   } catch {
@@ -153,7 +171,7 @@ const hasWriteBoundaryAck = (stateDir: string, attemptId: string): boolean => {
     return false;
   }
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const parsed: unknown = JSON.parse(readUtf8Retried(file));
     return parsed === attemptId;
   } catch {
     return false;

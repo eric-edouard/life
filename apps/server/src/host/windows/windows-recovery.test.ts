@@ -387,6 +387,10 @@ test("recover-update.ps1 stays ASCII-safe, syntax-safe, and enforces write-bound
   expect(guardIdx).toBeGreaterThan(0);
   expect(restoreIdx).toBeGreaterThan(0);
   expect(guardIdx).toBeLessThan(recoverBody.indexOf("$t.restored = $true"));
+  // Verify Wait-Migration never jumps from preflight to validate without write-boundary.ack when store shapes differ.
+  expect(script).toContain(
+    "(!$t.targetShape -or $t.targetShape -ceq $t.shape) -and (Healthy $t.target) -and !$mig"
+  );
 });
 
 test.skipIf(process.platform !== "win32")(
@@ -497,6 +501,23 @@ test.skipIf(process.platform !== "win32")(
         try { $null = Recover } catch { $refused = $true } finally { $held.Dispose() }
         if (!$refused -or (Test-Path -LiteralPath $failed) -or [IO.File]::ReadAllText((Join-Path $current 'life.exe')) -ne 'new') { throw 'A failed restore left no app installed' }
         Remove-Item -LiteralPath $current, $ready, $backup -Recurse -Force
+
+        # Case 6: When shapes differ, Healthy without migration.json must NOT skip write-boundary ack into validating.
+        Remove-Item -LiteralPath $migPath, $ackPath -Force -ErrorAction SilentlyContinue
+        function Healthy($v) { return '100,101' }
+        $t = [pscustomobject]@{id=$attemptId; old='1.2.2'; target='1.2.3'; shape='${shape}'; targetShape='${"b".repeat(64)}';
+          recoveryProtocol=2; writeBoundaryAt=$null; migrationHeartbeatAt=$null; restored=$false; phase='preflight'; watcher=$PID}
+        $polls = 0
+        function Start-Sleep([int]$Seconds) {
+          $script:polls += 1
+          if ($script:polls -eq 1) {
+            [IO.File]::WriteAllText($migPath, (@{ attempt=$attemptId; version='1.2.3'; stage='migrating'; requestWriteBoundary=$true; at=(NowMs) } | ConvertTo-Json -Compress))
+          } elseif (Test-Path -LiteralPath $ackPath) {
+            [IO.File]::WriteAllText($migPath, (@{ attempt=$attemptId; version='1.2.3'; stage='verifying'; requestWriteBoundary=$true; at=(NowMs) } | ConvertTo-Json -Compress))
+          }
+        }
+        $r6 = Wait-Migration
+        if ($r6 -ne 'validate' -or !(Test-Path -LiteralPath $ackPath)) { throw "Expected validate AFTER write-boundary.ack, got $r6 (ack=$(Test-Path -LiteralPath $ackPath))" }
 
         # Case 6: old app copies go, records stay.
         $null = New-Item -ItemType Directory -Path $backup
