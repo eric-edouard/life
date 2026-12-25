@@ -11,8 +11,14 @@ struct ComposerGlass<Content: View>: View {
             content
         }
         .clipped()
-        // Not `.interactive()`: it takes taps meant for inner controls once the field grows.
-        .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+        // Keep the pill's Liquid Glass in `.background` (a sibling, never an ancestor of inner controls) so iOS 26
+        // `UIMenu` / `UIContextMenuInteraction` on `+` never hijacks or hides the entire composer pill into the menu,
+        // and inner glass discs (`+`, Trash, Mic, Send) never nest inside a parent `.glassEffect`.
+        .background {
+            Color.clear
+                .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+                .allowsHitTesting(false)
+        }
     }
 }
 

@@ -16,37 +16,40 @@ struct MessagingTab: View {
 
     var body: some View {
         PageRouter(path: Bindable(door).messagingPath) {
-            ChatListScreen(list: messaging.list)
-                .toastsUnderHeader()
-                .environment(\.isTopLayer, door.isTopLayer(nil, in: .messaging))
-                // Always in place: the title and the pills rest at the same height on every visit. Omit the bar view
-                // completely when no filter shows so a zero-height bar never cancels the native top `.soft` blur.
-                .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-                    if hasFilter {
-                        filterRow.appears(Motion.fade)
+            ZStack(alignment: .bottom) {
+                ChatListScreen(list: messaging.list)
+                BottomTabBlurOverlay(layer: AppTab.messaging.rawValue, gap: Metrics.Spacing.l, hasComposer: false)
+            }
+            .toastsUnderHeader()
+            .environment(\.isTopLayer, door.isTopLayer(nil, in: .messaging))
+            // Always in place: the title and the pills rest at the same height on every visit. Omit the bar view
+            // completely when no filter shows so a zero-height bar never cancels the native top `.soft` blur.
+            .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
+                if hasFilter {
+                    filterRow.appears(Motion.fade)
+                }
+            }
+            .navigationTitle(GlanceCopy.messaging)
+            // Small and stationary in every state: never expands into a large title or minimizes on scroll.
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
+            .stationaryNavigationBar()
+            .modifier(PhoneControls(scope: "messaging", centerY: settingsCenterY))
+            .compactSearchZoomSource(scope: "messaging")
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom(under: AppTab.messaging.rawValue) }
+            .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
+                let destination = OverlayPage(door: door, page: page)
+                // A chat already reserves the tabs below its composer; full-screen pages (Search, files) hide tabs.
+                if case .chatPage = page.what {
+                    destination
+                } else if page.what.hidesTabs {
+                    destination
+                } else {
+                    destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+                        tabRoom(under: page.id.uuidString)
                     }
                 }
-                .navigationTitle(GlanceCopy.messaging)
-                // Small and stationary in every state: never expands into a large title or minimizes on scroll.
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbarTitleDisplayMode(.inline)
-                .stationaryNavigationBar()
-                .modifier(PhoneControls(scope: "messaging", centerY: settingsCenterY))
-                .compactSearchZoomSource(scope: "messaging")
-                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom(under: AppTab.messaging.rawValue) }
-                .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                    let destination = OverlayPage(door: door, page: page)
-                    // A chat already reserves the tabs below its composer; full-screen pages (Search, files) hide tabs.
-                    if case .chatPage = page.what {
-                        destination
-                    } else if page.what.hidesTabs {
-                        destination
-                    } else {
-                        destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-                            tabRoom(under: page.id.uuidString)
-                        }
-                    }
-                }
+            }
         }
     }
 

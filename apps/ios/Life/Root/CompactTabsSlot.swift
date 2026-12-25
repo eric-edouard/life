@@ -29,40 +29,7 @@ struct CompactTabsSlot: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             if isKept {
-                let blurHeight = height + gap + homeIndicatorRoom + Metrics.Spacing.xxl * 2
                 ScrollEdgePocket(edge: .bottom)
-                // Breathable progressive blur overlay sitting above scroll content and below tabs & composer (only when
-                // bottom tabs are shown, never on Duo side rail). Pairs `.thickMaterial` for richer blur with a light
-                // `Palette.bg` veil so it stays see-through and never milky gray (owner, 26 Dec 2026).
-                ZStack {
-                    Rectangle()
-                        .fill(.thickMaterial)
-                        .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.0),
-                                    .init(color: .black.opacity(0.90), location: 0.50),
-                                    .init(color: .black.opacity(0.38), location: 0.78),
-                                    .init(color: .clear, location: 1.0),
-                                ],
-                                startPoint: .bottom,
-                                endPoint: .top
-                            )
-                        )
-                    LinearGradient(
-                        stops: [
-                            .init(color: Palette.bg.opacity(0.52), location: 0.0),
-                            .init(color: Palette.bg.opacity(0.34), location: 0.45),
-                            .init(color: Palette.bg.opacity(0.12), location: 0.76),
-                            .init(color: Palette.bg.opacity(0.0), location: 1.0),
-                        ],
-                        startPoint: .bottom,
-                        endPoint: .top
-                    )
-                }
-                .frame(height: blurHeight)
-                .padding(.bottom, -homeIndicatorRoom)
-                .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity)
@@ -70,8 +37,151 @@ struct CompactTabsSlot: View {
         .zIndex(-1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .motion(isKept ? Motion.keyboard : nil, value: isKept)
+        .motion(Motion.standard, value: isKept)
         .onChange(of: isKept, initial: true) { wasShown = isKept }
+    }
+}
+
+/// Pure zero-gray progressive blur overlay pinned to the bottom of the screen (`ignoresSafeArea(.keyboard)`),
+/// sitting directly above scroll content and below the composer and `CompactTabs` (only when bottom tabs are shown,
+/// never on Duo side rail). Kept outside `.safeAreaBar(edge: .bottom)` so it NEVER rides or trails behind a
+/// dismissing keyboard (owner, 26 Dec 2026). Uses stripped `UIVisualEffectView` Gaussian backdrop layers (no gray
+/// material tint or black opacity curtain) so pure `#000000` stays `#000000` while bubbles and text blur softly.
+struct BottomTabBlurOverlay: View {
+    let layer: String
+    var gap: CGFloat = Metrics.Spacing.zero
+    var hasComposer: Bool = true
+
+    @Environment(\.areCompactTabsShown) private var isShown
+    @Environment(\.homeIndicatorRoom) private var homeIndicatorRoom
+    @Environment(OutsideThreadDoor.self) private var door
+    @State private var wasShown = false
+
+    private var isKept: Bool { door.isFrontLayer(layer) ? isShown : wasShown }
+
+    private var slotHeight: CGFloat {
+        Metrics.CompactTab.gap - Metrics.Spacing.s + Metrics.CompactTab.pillHeight + Metrics.CompactTab.edge
+            - homeIndicatorRoom
+    }
+
+    var body: some View {
+        let baseHeight = slotHeight + gap + homeIndicatorRoom
+        let blurHeight = baseHeight + (hasComposer ? Metrics.Chat.rowFace + Metrics.Spacing.xl : Metrics.Spacing.xl)
+        ZStack(alignment: .bottom) {
+            if isKept {
+                // Three stepped pure-Gaussian backdrop bands approximate a true progressive variable-radius blur
+                // (light feather near top edge of composer -> lush ~22pt blur behind composer & tabs) with zero
+                // gray tint over pure black and zero dark veil dulling blue bubbles.
+                ZStack(alignment: .bottom) {
+                    PureBackdropBlur(radius: 6)
+                        .frame(height: blurHeight)
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.0),
+                                    .init(color: .black, location: 0.72),
+                                    .init(color: .clear, location: 1.0),
+                                ],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        )
+                    PureBackdropBlur(radius: 14)
+                        .frame(height: blurHeight * 0.84)
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.0),
+                                    .init(color: .black, location: 0.62),
+                                    .init(color: .clear, location: 1.0),
+                                ],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        )
+                    PureBackdropBlur(radius: 24)
+                        .frame(height: blurHeight * 0.66)
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.0),
+                                    .init(color: .black, location: 0.55),
+                                    .init(color: .clear, location: 1.0),
+                                ],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        )
+                }
+                .frame(height: blurHeight, alignment: .bottom)
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .bottom)
+        .ignoresSafeArea(.all, edges: .bottom)
+        .ignoresSafeArea(.keyboard)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .motion(Motion.standard, value: isKept)
+        .onChange(of: isKept, initial: true) { wasShown = isKept }
+    }
+}
+
+/// Pure Gaussian backdrop blur built from `UIVisualEffectView` with its material tint subviews and non-blur
+/// color/luminance filters stripped so pure black stays `#000000` (zero gray lift) and colored bubbles glow cleanly.
+private struct PureBackdropBlur: UIViewRepresentable {
+    let radius: CGFloat
+
+    func makeUIView(context _: Context) -> PureBackdropView {
+        PureBackdropView(radius: radius)
+    }
+
+    func updateUIView(_ view: PureBackdropView, context _: Context) {
+        view.radius = radius
+    }
+
+    final class PureBackdropView: UIVisualEffectView {
+        var radius: CGFloat {
+            didSet { if oldValue != radius { applyPureBlur() } }
+        }
+
+        init(radius: CGFloat) {
+            self.radius = radius
+            super.init(effect: UIBlurEffect(style: .regular))
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: PureBackdropView, _) in
+                view.applyPureBlur()
+            }
+            applyPureBlur()
+        }
+
+        @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            applyPureBlur()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            applyPureBlur()
+        }
+
+        private func applyPureBlur() {
+            for subview in subviews {
+                let filters = subview.layer.filters ?? []
+                if let gaussian = filters.first(where: { String(describing: $0).contains("gaussianBlur") }) {
+                    (gaussian as AnyObject).setValue(radius, forKey: "inputRadius")
+                    subview.layer.filters = [gaussian]
+                    subview.isHidden = false
+                    subview.alpha = 1
+                } else {
+                    subview.isHidden = true
+                    subview.alpha = 0
+                }
+            }
+        }
     }
 }
 

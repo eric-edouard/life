@@ -564,6 +564,7 @@ struct RootView: View {
                     .toastsUnderHeader()
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
+                BottomTabBlurOverlay(layer: AppTab.life.rawValue)
                 ScrollToBottomButton()
             }
             .background {
