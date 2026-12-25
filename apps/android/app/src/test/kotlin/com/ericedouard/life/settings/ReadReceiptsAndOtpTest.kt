@@ -7,6 +7,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.networks.ChatSignal
+import com.ericedouard.life.settings.networks.ChatSignals
+import com.ericedouard.life.settings.networks.MissedRefusals
+import com.ericedouard.life.settings.networks.NetworkReach
+import com.ericedouard.life.settings.networks.NetworksModel
+import com.ericedouard.life.settings.networks.ReceiptSign
+import com.ericedouard.life.settings.networks.SeenSignals
+import com.ericedouard.life.settings.networks.SignInStep
+import com.ericedouard.life.settings.networks.signInFieldInput
 
 /** Pure JVM tests covering M8c (B157 `ReceiptSignTests.swift` port + B239 sign-in autofill hints). */
 class ReadReceiptsAndOtpTest {

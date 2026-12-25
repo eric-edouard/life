@@ -3,8 +3,6 @@ package com.ericedouard.life.thread
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.cards.isUnlockedSoon
-import com.ericedouard.life.connector.ReminderAnswer
-import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.attempt
 import java.time.Instant

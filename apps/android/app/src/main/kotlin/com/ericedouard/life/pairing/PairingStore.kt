@@ -12,7 +12,7 @@ import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.Seal
-import com.ericedouard.life.settings.SettingsStore
+import com.ericedouard.life.settings.phone.SettingsStore
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.update.HostUpdates
 import kotlinx.coroutines.flow.MutableStateFlow

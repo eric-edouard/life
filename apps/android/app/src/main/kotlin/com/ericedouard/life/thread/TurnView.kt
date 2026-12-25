@@ -58,8 +58,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
-import com.ericedouard.life.connector.FailureAction
-import com.ericedouard.life.connector.Handed
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsArea

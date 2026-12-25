@@ -1,7 +1,5 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.ChatOpen
-import com.ericedouard.life.connector.ChatRow
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

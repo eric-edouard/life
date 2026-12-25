@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.removeSavedLine
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote

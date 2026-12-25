@@ -53,14 +53,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.AskRequest
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.MessageVersion
-import com.ericedouard.life.connector.askLife
-import com.ericedouard.life.connector.readMessageVersions
+import com.ericedouard.life.thread.askLife
 import com.ericedouard.life.files.ChatFilePage
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.toasts.Toast

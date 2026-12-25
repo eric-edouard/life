@@ -5,7 +5,7 @@ import androidx.core.content.edit
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
-import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.pairing.PairingStore
 import kotlinx.serialization.json.Json
 

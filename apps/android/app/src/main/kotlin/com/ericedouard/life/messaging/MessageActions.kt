@@ -1,7 +1,5 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatTakes
 import java.time.Instant
 
 /**

@@ -6,10 +6,10 @@ import okhttp3.Request
 import okhttp3.Response
 
 /**
- * Life's connector, typed: the only package tool names appear in, as on the iPhone (`LifeConnector/LifeAPI.swift`).
- * Each feature's calls and the shapes it reads are a file here (`ThreadAPI`, `CardsAPI`, `SettingsAPI`), written as
- * extensions of this class. The wire's shapes are read only as far as the screens draw them; anything else in Life's
- * answer is skipped, and an item of a kind this phone does not draw is left out, never an error.
+ * Life's connector transport, as on the iPhone (`LifeConnector/LifeAPI.swift`).
+ * Each feature's calls and the shapes it reads live in its own `<feature>/<Feature>API.kt` as extensions of this class,
+ * so `connector/` stays free of feature imports. The wire's shapes are read only as far as the screens draw them;
+ * anything else in Life's answer is skipped, and an item of a kind this phone does not draw is left out, never an error.
  */
 class LifeAPI(private val client: MCPClient, val pairingId: String) {
     /** One tool call under this pairing (`MCPClient.call`). */

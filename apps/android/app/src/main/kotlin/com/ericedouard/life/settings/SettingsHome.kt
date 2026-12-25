@@ -5,6 +5,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.privacy.DataRecipient
+import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.agents.RegisteredAgents
 
 /** Something he connects to Life (`read_integrations`), as far as Settings reads it. */
 @Serializable data class Integration(

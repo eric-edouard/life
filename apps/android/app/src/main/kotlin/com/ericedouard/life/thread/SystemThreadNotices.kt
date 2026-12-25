@@ -12,7 +12,6 @@ import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
-import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.push.StandIns
 import com.ericedouard.life.shell.ScreenLink

@@ -14,8 +14,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
-import com.ericedouard.life.connector.ChatTarget
-import com.ericedouard.life.connector.target
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame

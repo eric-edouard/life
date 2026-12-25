@@ -9,9 +9,6 @@ import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.UnsureSend
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatPageDraft
-import com.ericedouard.life.connector.ListedNetwork
 import com.ericedouard.life.thread.LiveAnswer
 import com.ericedouard.life.thread.ThreadEntry
 

@@ -11,8 +11,6 @@ import com.ericedouard.life.answers.bankApp
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.payCode
 import com.ericedouard.life.answers.wireJson
-import com.ericedouard.life.connector.Appointment
-import com.ericedouard.life.connector.AppointmentChange
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError

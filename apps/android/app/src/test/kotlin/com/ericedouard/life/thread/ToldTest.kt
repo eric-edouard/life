@@ -4,11 +4,6 @@ import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ReminderAnswer
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.connector.WireEntry
-import com.ericedouard.life.connector.parseThread
 import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairingStore
 import java.io.File

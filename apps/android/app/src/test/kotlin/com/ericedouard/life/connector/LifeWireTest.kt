@@ -31,6 +31,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.Instant
+import com.ericedouard.life.thread.Handed
+import com.ericedouard.life.thread.parseThread
 
 /** Life's real answers (`fixtures/wire/life/`, the iPhone's too): a drift in the wire fails here. */
 class LifeWireTest {

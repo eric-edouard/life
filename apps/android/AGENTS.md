@@ -40,7 +40,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
   `MainActivity` keeps only what needs an activity (permissions, links, coming to the front).
 - `Store` only joins the features' parts, all over one preferences file. A value that ends with a pairing starts its
   name with a prefix listed in `PairingStore.OF_PAIRING`.
-- `connector/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads.
+- `<feature>/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads. `connector/` holds only the transport (`LifeAPI`, `MCPClient`, `LifeOAuth`) with no imports from feature packages.
 
 A new page is a class of `Page` in its feature, opened with `app.pages.open`; a `life:` kind with a page of its own is one
 more case of `pageOf` (`App.kt`).
@@ -115,9 +115,9 @@ more case of `pageOf` (`App.kt`).
   leaves the pairing he had, and trying again asks nothing of the half that worked and proves the code no second time.
 - `connection/` asks each half whether it works (`ConnectionCheck`: his thread, the voice server's `/switches`) as Settings'
   Connection opens and on Check now, line by line; the first line that failed is the last one shown.
-- `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
+- `connector/` is Life's connector transport, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls and `events/poll` over POST, JSON
-  or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  or SSE, one retry after a 401, refreshes one at a time), and `LifeAPI` (whose `…API.kt` extensions live in each owning feature package). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -208,7 +208,7 @@ more case of `pageOf` (`App.kt`).
 - The look (text size, spacing) is Life's design catalog: `Design` holds every basic of the shared `design-basics.json`, which the build puts in the
   app, and `DesignBasic` names the ones Android draws. Settings offers them all and says which Android doesn't show yet. `LookChanges` sends his changes in order.
 - Light or dark is Android's own night mode for the app (`FollowAppearance`), never a second theme state.
-- `settings/` is the iPhone's Settings logic, one file per job: `SettingsModel` is the one path that reads and changes a
+- `settings/` is the iPhone's Settings logic, split into top-level routing/core (`SettingsModel`, `SettingsMap`, `SettingsRoute`, `Setting*`, `Automation*`, `Instructions*`) and subpackages `settings/ai` (with shared `AiCatalog`), `settings/agents`, `settings/networks`, `settings/privacy`, and `settings/phone`: `SettingsModel` is the one path that reads and changes a
   setting (asks first, shows the pick at once, puts it back with why), `SettingsMap` says where each is found,
   `SettingsStore` keeps the `phone.*` values this phone uses out of reach. A setting that needs a permission or an
   upload first is handed over with `carryOut`. A change whose answer was lost shows as not known (`shown` is null). A new row in `setting-rows.json` without a place fails `SettingsMapTest`.

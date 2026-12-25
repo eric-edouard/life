@@ -39,7 +39,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.PersonNow
 import com.ericedouard.life.messaging.NetworkMark
 import com.ericedouard.life.messaging.rowTime
 import com.ericedouard.life.shell.LinkAction

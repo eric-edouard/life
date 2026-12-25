@@ -24,10 +24,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.Store
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.cards.runAwake
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ReminderAnswer
-import com.ericedouard.life.connector.ReminderAnswer.Word
-import com.ericedouard.life.connector.answerReminder
+import com.ericedouard.life.thread.ReminderAnswer.Word
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import java.time.Instant

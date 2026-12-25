@@ -3,7 +3,6 @@ package com.ericedouard.life.evidence
 import androidx.compose.runtime.mutableStateMapOf
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.readEvidence
 
 /** What each ref he opened said last, kept while the app runs. */
 class EvidenceReads(private val api: () -> LifeAPI?) {

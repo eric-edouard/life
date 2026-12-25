@@ -13,7 +13,7 @@ import com.ericedouard.life.answers.answer
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.decodePeopleList
+import com.ericedouard.life.people.decodePeopleList
 import com.ericedouard.life.people.People
 import com.ericedouard.life.thread.threadBottomIndex
 import com.ericedouard.life.thread.threadHeaderOffset

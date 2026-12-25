@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Bundle
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Store
-import com.ericedouard.life.connector.AskedFrom
 
 /** Words he typed on a notification of the thread, and what they reply to. */
 data class Reply(val pairingId: String, val words: String, val context: AskedFrom)

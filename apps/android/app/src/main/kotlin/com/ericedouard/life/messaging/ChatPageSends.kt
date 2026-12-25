@@ -54,9 +54,6 @@ import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.DraftBlock
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.ChatPageDraft
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.sourceOf
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body

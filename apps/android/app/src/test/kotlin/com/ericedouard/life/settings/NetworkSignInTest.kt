@@ -29,6 +29,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.networks.NetworkSignIn
+import com.ericedouard.life.settings.networks.SignInStep
 
 /** The iPhone's `NetworkReconnectTests`, end to end against a made-up Life. */
 class NetworkSignInTest {

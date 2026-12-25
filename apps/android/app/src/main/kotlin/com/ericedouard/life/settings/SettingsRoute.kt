@@ -42,6 +42,14 @@ import com.ericedouard.life.ui.title
 import com.ericedouard.life.update.HostUpdates
 import com.ericedouard.life.update.UpdateRow
 import kotlinx.coroutines.awaitCancellation
+import com.ericedouard.life.settings.ai.AccountShare
+import com.ericedouard.life.settings.agents.AgentsModel
+import com.ericedouard.life.settings.privacy.BACKUP
+import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.settings.phone.NotificationWordingPage
+import com.ericedouard.life.settings.phone.computerState
+import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.settings.ai.shares
 
 /** Settings' first page: what needs him, one card in place of the title, or whether all is well; then the areas. */
 data object SettingsPage : SettingsPlace {

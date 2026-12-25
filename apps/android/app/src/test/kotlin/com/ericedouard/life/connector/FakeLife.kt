@@ -12,6 +12,8 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import com.ericedouard.life.update.hostUpdate
+import com.ericedouard.life.signin.signIn
 
 /** A made-up Life on the loopback, answering as `oauth.ts` and `/mcp` do. Tests swap `mcp` and `token` to misbehave. */
 class FakeLife : AutoCloseable {

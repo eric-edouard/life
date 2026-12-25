@@ -47,6 +47,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.agents.AISelection
+import com.ericedouard.life.settings.agents.AgentMenu
+import com.ericedouard.life.settings.ai.stepped
+import com.ericedouard.life.settings.ai.typedNumber
 
 /** One setting whole: its control, why a change was not kept, its default with the way back, and what it does. `isNamed`
  * when its page doesn't already carry its name; `hasAbout`: what it is and does under it. */

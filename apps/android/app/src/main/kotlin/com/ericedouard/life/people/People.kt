@@ -7,9 +7,6 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.PersonNow
-import com.ericedouard.life.connector.readPeople
-import com.ericedouard.life.connector.readPerson
 
 /** The people and organizations whose page he opened or an answer shows, in memory only. */
 class People(private val api: () -> LifeAPI?) {

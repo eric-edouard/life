@@ -12,6 +12,8 @@ import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
 import com.ericedouard.life.settings.SettingsPath.Updates
 import com.ericedouard.life.settings.SettingsPath.Value
+import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.privacy.listed
 
 /**
  * Where a setting lives, from its key: the one map from Life's list to the phone's pages, the iPhone's

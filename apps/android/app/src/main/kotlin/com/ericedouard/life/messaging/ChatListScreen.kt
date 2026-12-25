@@ -64,10 +64,6 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.signInPINRef
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.ChatPicture
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ListedNetwork
-import com.ericedouard.life.connector.target
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings

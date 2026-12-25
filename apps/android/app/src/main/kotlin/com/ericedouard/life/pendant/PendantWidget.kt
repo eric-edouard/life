@@ -10,7 +10,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine

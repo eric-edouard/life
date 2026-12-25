@@ -1,9 +1,5 @@
 package com.ericedouard.life.thread
 
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.shell.Tab
 import java.time.Instant
 import kotlinx.serialization.Serializable

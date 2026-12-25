@@ -45,10 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.ChatFileForm
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.readChatFile
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
