@@ -32,6 +32,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Minimum interactive touch target (Material / Android accessibility guideline). */
+const val MIN_TOUCH_TARGET_DP = 48
+
+/** Font scale from which side-by-side rows stack vertically (`B212`). */
+const val LARGE_TEXT_FONT_SCALE = 1.3f
+
+/** Maximum font scale for tab bar labels kept on one line side by side (`B211`). */
+const val MAX_TAB_FONT_SCALE = 1.5f
+
+fun shouldStackRow(fontScale: Float, hasTrailing: Boolean): Boolean =
+    hasTrailing && fontScale >= LARGE_TEXT_FONT_SCALE
+
+fun clampedTabFontScale(fontScale: Float): Float = fontScale.coerceAtMost(MAX_TAB_FONT_SCALE)
+
 /** A full pill: the primary one filled with ink, the others quiet. Labels of three words at most. */
 @Composable
 fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -41,7 +55,7 @@ fun Pill(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick:
             .clip(RoundedCornerShape(50))
             .background(if (primary) brand.ink else brand.tint)
             .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp)
+            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -71,7 +85,7 @@ fun QuietNote(words: String) = BasicText(words, style = body(Brand.current.muted
 fun SectionHeading(words: String) = BasicText(words, Modifier.semantics { heading() }, style = heading(Brand.current.ink))
 
 /** From this text size on, what stands side by side is stacked. */
-val isLargeText: Boolean @Composable get() = LocalDensity.current.fontScale >= 1.3f
+val isLargeText: Boolean @Composable get() = LocalDensity.current.fontScale >= LARGE_TEXT_FONT_SCALE
 
 @Composable
 fun Panel(content: @Composable () -> Unit) {

@@ -15,6 +15,7 @@
     "answers",
     "blocks",
     "connector",
+    "dictation",
     "evidence",
     "files",
     "pairing",
@@ -62,6 +63,7 @@
     "answers",
     "cards",
     "connector",
+    "dictation",
     "files",
     "people",
     "settings",
@@ -165,7 +167,8 @@
     "unlock",
     "update",
     "voice",
-    "wake"
+    "wake",
+    "watch"
   ],
   "screen": ["connector", "settings", "shell", "signin", "ui"],
   "sealedpage": ["blocks", "connector", "shell", "ui"],
@@ -174,6 +177,7 @@
     "cards",
     "connection",
     "connector",
+    "dictation",
     "location",
     "maclink",
     "matters",
@@ -239,5 +243,6 @@
     "toasts",
     "ui"
   ],
-  "wake": ["connector"]
+  "wake": ["connector"],
+  "watch": ["answers", "home", "pendant", "push", "settings", "thread"]
 }

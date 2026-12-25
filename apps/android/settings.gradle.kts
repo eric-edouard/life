@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "life"
-include(":app", ":api")
+include(":app", ":api", ":watch", ":wear")

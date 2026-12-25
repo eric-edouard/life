@@ -128,8 +128,26 @@ data class WordingKindPage(val id: String) : SettingsPlace {
             model(app).changePart(setting, isConfirmed = true, kept = ::close) { it.with(id, kept) }
         }
         kind.shown(title.text.toString(), text.text.toString()).takeIf { it.isNotEmpty() }?.let { Banner(it) }
-        SettingField(title, "Title", isOneLine = true)
-        if (kind.hasText) SettingField(text, "Text")
+        var activeField by rememberSaveable(id, kind.hasText) { mutableStateOf(if (kind.hasText) "body" else "title") }
+        SettingField(
+            title,
+            "Title",
+            isOneLine = true,
+            dictationHost = app.dictationHost,
+            dictationTarget = "wording:$id:title",
+            isDictationActive = activeField == "title",
+            onFocused = { activeField = "title" },
+        )
+        if (kind.hasText) {
+            SettingField(
+                text,
+                "Text",
+                dictationHost = app.dictationHost,
+                dictationTarget = "wording:$id:body",
+                isDictationActive = activeField == "body",
+                onFocused = { activeField = "body" },
+            )
+        }
         Said("Write {original} where the usual text should go. Empty means the usual text.")
         if (isTooLong) Said("${WordingKind.LONGEST} letters is the most.", isProblem = true)
         model(app).refusal(setting.key)?.let { Said(it, isProblem = true) }

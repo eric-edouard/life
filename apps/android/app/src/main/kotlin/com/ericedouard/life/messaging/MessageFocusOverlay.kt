@@ -5,14 +5,17 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -81,6 +84,7 @@ internal fun MessageFocusOverlay(
                     Modifier
                         .clip(CircleShape)
                         .background(brand.card)
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                         .semantics { contentDescription = "Reactions" },
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -90,7 +94,7 @@ internal fun MessageFocusOverlay(
                         val isMine = key == mine
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(if (isMine) brand.tint else brand.card)
                                 .clickable(role = Role.Button) {
@@ -106,7 +110,7 @@ internal fun MessageFocusOverlay(
                     if (quick.hasMore) {
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(brand.tint)
                                 .clickable(role = Role.Button) {
@@ -147,6 +151,7 @@ internal fun MessageFocusOverlay(
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable(role = Role.Button) {
                                 onDismiss()
                                 onAct(act)

@@ -27,6 +27,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.DraftEdit
+import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.dictation.DictationMicKey
+import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.applyLandedText
+import com.ericedouard.life.dictation.bindFieldDictation
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
@@ -45,6 +50,8 @@ fun HandEditDraftBar(
     onCancelBubble: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    dictationHost: DictationHost? = null,
+    dictationTarget: String? = null,
 ) {
     val brand = Brand.current
     val focus = remember { FocusRequester() }
@@ -52,6 +59,9 @@ fun HandEditDraftBar(
         runCatching { focus.requestFocus() }.getOrNull()
     }
     val canSave = canDone && !isOutOfReach
+    val isOwnerActive = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
+        applyLandedText(dictation, landed, target, words, onApply = onWordsChange)
+    }
     Column(
         modifier
             .fillMaxWidth()
@@ -66,6 +76,9 @@ fun HandEditDraftBar(
             "Editing draft"
         }
         BasicText(label, style = small(brand.muted))
+        if (dictationHost != null && isOwnerActive) {
+            DictationStatusBar(dictationHost.dictation)
+        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -83,6 +96,9 @@ fun HandEditDraftBar(
                     .background(brand.tint)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             )
+            if (dictationHost != null && isOwnerActive) {
+                DictationMicKey(dictationHost.dictation)
+            }
             IconButton(
                 onClick = onCancelBubble,
                 modifier = Modifier.size(40.dp).clip(CircleShape).background(brand.tint),
