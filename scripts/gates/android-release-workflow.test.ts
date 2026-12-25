@@ -92,6 +92,9 @@ test("release.yml builds and signs Android in parallel with desktops without blo
     .parse(YAML.parse(releaseYml));
 
   expect(parsed.jobs["android-build"]?.needs).toBe("prepare");
+  expect(parsed.jobs["android-build"]?.if).toContain(
+    "needs.prepare.result == 'success'"
+  );
   const publishNeeds = parsed.jobs.publish?.needs;
   expect(
     Array.isArray(publishNeeds) ? publishNeeds : [publishNeeds]

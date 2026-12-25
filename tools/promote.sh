@@ -167,7 +167,7 @@ release)
 ship)
   ready || { print "could not prepare the production checkout" >&2; exit 1 }
   R=${LIFE_PROMOTION_ROOT:-$TRUSTED}
-  (cd $TRUSTED && bun "$R/scripts/release/release-ship.ts" wait --repo "$REPO" --runner "$ST/promote.sh" "${@:2}") || exit $?
+  (cd $TRUSTED && bun "$R/scripts/release/release-ship.ts" wait --repo "$REPO" --runner "$ST/promote.sh" -- "${@:2}") || exit $?
   exec /bin/zsh "$ST/promote.sh" release "${@:2}" ;;
 release-approve)
   # Resumes the approval of a release the owner said "release" for; never for a release he did not ask for.

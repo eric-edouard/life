@@ -531,7 +531,7 @@ jobs:
     name: Build and sign Android
     # Runs in parallel with macOS, Windows and iOS TestFlight; `publish` never waits on Android, so a failure never holds desktops.
     needs: prepare
-    if: "!cancelled() && github.event_name == 'push' && vars.LIFE_ANDROID_RELEASE == 'enabled'"
+    if: "!cancelled() && needs.prepare.result == 'success' && github.event_name == 'push' && vars.LIFE_ANDROID_RELEASE == 'enabled'"
     permissions:
       contents: write
       id-token: write
