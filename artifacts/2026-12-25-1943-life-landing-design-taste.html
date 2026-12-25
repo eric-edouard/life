@@ -60,7 +60,7 @@ nav .pill{margin-left:6px}
 .moment{position:relative;height:176px;margin:0 var(--pad)}
 .mo{position:absolute;bottom:22px;left:0;width:min(560px,100%);will-change:transform}
 .mo .who{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--muted);margin-bottom:12px}.mo .who b{color:var(--h,var(--fg));font-weight:600}
-.mo .say{font:600 clamp(24px,2.35vw,34px)/1.18 var(--display);letter-spacing:-.022em;text-wrap:balance}
+.mo .say{font:600 clamp(24px,2.7vw,40px)/1.15 var(--display);letter-spacing:-.022em;text-wrap:balance}
 .mo .say .w{opacity:.32;transition:opacity .25s}.mo .say .w.lit{opacity:1}
 .track{position:relative;height:64px;margin:0 var(--pad);cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}.track:active{cursor:grabbing}
 .track:focus-visible{outline-offset:10px}
@@ -84,7 +84,7 @@ table{width:100%;border-collapse:collapse;font-size:17px}td{padding:12px 14px 12
 
 /* year */
 .year{margin-top:var(--gap);height:340vh;position:relative}.stick{position:sticky;top:0;height:100svh;overflow:clip}
-.year canvas{position:absolute;inset:0;width:100%;height:100%}
+.year canvas{position:absolute;inset:0;width:100%;height:100%;--cut:150px;mask-image:linear-gradient(transparent var(--cut),#000 calc(var(--cut) + 46px))}
 .yt{position:absolute;top:clamp(84px,12vh,120px);left:0;right:0;padding:0 var(--pad);max-width:1520px;margin:auto;display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap;z-index:2}
 .yt h2{font-size:clamp(34px,4.2vw,60px)}.yt .stack{display:grid}.yt .stack>*{grid-area:1/1;transition:opacity .5s,translate .6s var(--ease)}
 .off{opacity:0;translate:0 14px;pointer-events:none;visibility:hidden;transition:opacity .4s,translate .5s,visibility 0s .4s!important}
@@ -93,7 +93,7 @@ table{width:100%;border-collapse:collapse;font-size:17px}td{padding:12px 14px 12
 
 /* messages */
 .msg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:14px;margin-top:56px}
-.pane{background:var(--card);border-radius:34px;padding:22px;height:680px;position:relative;overflow:clip}
+.pane{background:var(--card);border-radius:34px;padding:22px;height:724px;position:relative;overflow:clip}
 .lt{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}.lt .pill{min-height:44px;font-size:15px;padding:0 17px}
 .seg{display:flex;background:var(--tint);border-radius:99px;position:relative}.seg button{min-height:44px;padding:0 17px;border-radius:99px;font-weight:600;font-size:15px;z-index:1;transition:color .3s;white-space:nowrap}.seg [aria-pressed=true]{color:var(--on)}.seg i{position:absolute;top:0;bottom:0;left:0;border-radius:99px;background:var(--fg);transition:translate .45s var(--ease),width .45s var(--ease)}
 .chat{display:grid;grid-template-rows:1fr;transition:grid-template-rows .45s var(--ease),opacity .35s;width:100%}.chat>span{overflow:hidden;min-height:0;display:block}.chat.gone{grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .45s var(--ease),opacity .25s,visibility 0s .4s}
@@ -110,10 +110,11 @@ table{width:100%;border-collapse:collapse;font-size:17px}td{padding:12px 14px 12
 /* waits */
 .wait{text-align:center;display:grid;justify-items:center}
 .sent2{font:600 clamp(32px,5vw,72px)/1.18 var(--display);letter-spacing:-.035em;max-width:15em;text-wrap:balance;margin-top:clamp(24px,4vw,44px);min-height:3.6em;display:grid;align-content:center}
-.sent2 button{display:inline;color:var(--ai);text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.14em;transition:opacity .2s}.sent2 button:hover{opacity:.75}
+.wait h2{font-size:clamp(24px,2.3vw,34px);letter-spacing:-.025em;color:var(--muted)}
+.sent2 [role=button]{cursor:pointer;color:var(--ai);text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.14em;transition:opacity .2s}.sent2 [role=button]:hover{opacity:.75}
 .stage{width:min(560px,100%);min-height:372px;margin-top:30px;text-align:left;display:flex;flex-direction:column;align-items:stretch}
 .st{display:flex;align-items:center;gap:14px;padding:18px 20px;border-radius:22px;background:var(--card);transition:background .4s}.st b{font-weight:600}.st small{display:block;font-size:15px;color:var(--muted)}
-.dec{margin-top:10px;background:var(--card);border-radius:22px;padding:24px}.dec p{color:var(--muted);margin-top:8px}.dec .bub{margin-top:16px;max-width:100%}.dec .row{margin-top:18px}.dec .row .main{flex:1}
+td:last-child{white-space:nowrap}.wait>.row{margin-top:22px}.dec{margin-top:10px;background:var(--card);border-radius:22px;padding:24px}.dec p{color:var(--muted);margin-top:8px}.dec .bub{margin-top:16px;max-width:100%}.dec .row{margin-top:18px}.dec .row .main{flex:1}
 .big{min-height:54px;padding:0 30px;font-size:17px}
 
 /* voice */
@@ -129,14 +130,14 @@ table{width:100%;border-collapse:collapse;font-size:17px}td{padding:12px 14px 12
 
 /* computer */
 .pc{position:relative;margin-top:60px;padding-bottom:70px}
-.lap{width:min(1080px,86%)}.lid{background:var(--frame);padding:clamp(8px,1vw,14px);border-radius:26px 26px 0 0}.base{height:22px;background:color-mix(in srgb,var(--frame) 60%,var(--bg));border-radius:4px 4px 20px 20px;width:108%;margin-left:-4%}
-.desk{container-type:inline-size;aspect-ratio:16/10;border-radius:14px;overflow:hidden;position:relative;background:linear-gradient(135deg,#17455a,#3f8c82 62%,#cfb083);color:#fff8ea;user-select:none;-webkit-user-select:none}
+.lap{width:min(960px,82%)}.lid{background:var(--frame);padding:clamp(8px,1vw,14px);border-radius:26px 26px 0 0}.base{height:22px;background:color-mix(in srgb,var(--frame) 60%,var(--bg));border-radius:4px 4px 20px 20px;width:108%;margin-left:-4%}
+.desk{isolation:isolate;container-type:inline-size;aspect-ratio:16/10;border-radius:14px;overflow:hidden;position:relative;background:linear-gradient(135deg,#17455a,#3f8c82 62%,#cfb083);color:#fff8ea;user-select:none;-webkit-user-select:none}
 .desk .win{position:absolute;left:23cqw;top:7cqw;width:57cqw;height:44cqw;background:#0b0c0e;border-radius:1.6cqw;padding:3cqw;font-size:1.75cqw;line-height:1.5;display:flex;flex-direction:column;transition:scale .6s var(--ease),opacity .4s}.desk .win b{font:600 2.9cqw/1.2 var(--display);letter-spacing:-.02em;display:block;margin-bottom:1.6cqw}.desk .win span{color:#a6a198}
 .desk .file{display:flex;align-items:center;gap:1.2cqw;background:#1a1c20;border-radius:1.2cqw;padding:1.3cqw 1.6cqw;margin-top:2cqw;width:fit-content}.desk .file svg{width:2.6cqw;height:2.6cqw}
 .desk .go{margin-top:auto;align-self:flex-end;background:#fff8ea;color:#000;border-radius:99px;padding:1.1cqw 3cqw;font-weight:600;font-size:2cqw;transition:background .3s,scale .2s,color .3s}.desk .go.hov{scale:1.07}.desk .go.ok{background:#78b88a}
 .desk .cur{position:absolute;left:0;top:0;width:3.2cqw;height:3.2cqw;z-index:3;opacity:0;transition:opacity .4s}.open-pc .cur{opacity:1}
 .desk .lock{position:absolute;inset:0;display:grid;place-items:center;background:#0b1518d9;z-index:4;transition:opacity .7s var(--ease),scale .9s var(--ease)}.desk .lock svg{width:11cqw;height:11cqw;overflow:visible}.desk .lock .sh{transition:transform .45s var(--ease)}.pc.opening .sh{transform:translateY(-3px) rotate(-14deg)}.pc.open-pc .lock{opacity:0;scale:1.12;pointer-events:none}.pc:not(.open-pc) .win{scale:.94;opacity:0}
-.hand{position:absolute;right:0;bottom:0;width:clamp(250px,24vw,312px);background:var(--frame);border-radius:46px;padding:8px}.hand .in2{background:#000;color:#fff8ea;color-scheme:dark;border-radius:39px;padding:22px 14px 16px;height:480px;display:flex;flex-direction:column}
+.hand{z-index:5;position:absolute;right:0;bottom:0;width:clamp(250px,24vw,312px);background:var(--frame);border-radius:46px;padding:8px}.hand .in2{background:#000;color:#fff8ea;color-scheme:dark;border-radius:39px;padding:22px 14px 16px;height:480px;display:flex;flex-direction:column}
 .hand h3{font-size:24px;padding:0 6px}.hand .s{font-size:14px;color:#a6a198;padding:3px 6px 16px}.pad{border-radius:16px;overflow:hidden;touch-action:none;cursor:crosshair}.pad .desk{border-radius:16px}
 .hand .pill{margin-top:auto;width:100%;min-height:52px}.hand .tip{font-size:15px;color:#a6a198;text-align:center;margin:auto 6px;text-wrap:balance}
 .fid{width:22px;height:22px}.scan .fid{animation:pulse .5s ease-in-out 2 alternate}@keyframes pulse{to{scale:1.22;color:var(--ok)}}
@@ -156,7 +157,7 @@ table{width:100%;border-collapse:collapse;font-size:17px}td{padding:12px 14px 12
 
 /* two lives */
 .two{display:grid;gap:12px;margin-top:52px}.wk{display:grid;grid-template-columns:150px repeat(7,1fr);gap:8px;align-items:center}.wk .nm{display:flex;gap:12px;align-items:center;font-weight:600}.dy{height:112px;border-radius:18px;background:var(--card);position:relative;overflow:hidden}.dy i{position:absolute;left:0;right:0;border-radius:9px;background:color-mix(in srgb,var(--h) 42%,var(--bg));transition:opacity .5s}.dy em{position:absolute;left:0;right:0;border-radius:9px;background:var(--ok);bottom:0;height:24%;scale:0 1;transition:scale .6s var(--ease)}.found .dy.free em{scale:1}.found .dy i{opacity:.35}.wd{color:var(--muted);font-size:15px;text-align:center}
-.wk.hid .dy i{filter:none}.talk{min-height:176px;margin-top:22px;display:flex;justify-content:flex-start}.talk .dec{margin:0;width:min(560px,100%)}
+.wk.hid .dy i{filter:none}.talk{align-items:flex-start;min-height:176px;margin-top:22px;display:flex;justify-content:flex-start}.talk .dec{margin:0;width:min(560px,100%)}
 
 /* index */
 .idx{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(36px,6vw,110px);align-items:start}.idx .l{position:sticky;top:110px}.def{margin-top:28px;min-height:7em;font-size:19px;max-width:24em}.def b{display:block;font:600 26px/1.2 var(--display);letter-spacing:-.02em;margin-bottom:8px}
@@ -173,9 +174,12 @@ footer{display:flex;flex-wrap:wrap;gap:12px 30px;align-items:center;padding:70px
 .pc{padding-bottom:0}.lap{width:100%}.hand{position:relative;margin:-60px auto 0;width:270px;z-index:5}.lid{border-radius:18px 18px 0 0}.base{width:100%;margin:0}
 .map{grid-template-columns:minmax(0,1fr);grid-template-rows:1.5fr 1fr;gap:46px;height:500px}.outs{grid-template-rows:none;grid-template-columns:1fr 1fr}.home,.outn{padding:18px;border-radius:26px}.outn{font-size:15px;line-height:1.3}.home .L{height:54px}.trav{font-size:15px;padding:11px 15px}
 .dls{grid-template-columns:1fr}}
-@media(max-width:600px){.open{padding-top:18px}.open .act .row{width:100%}.open .act .pill{flex:1}.moment{height:172px}.wk{grid-template-columns:repeat(7,1fr);gap:5px}.wk .nm{grid-column:1/-1;margin-top:8px}.wk.h .nm{display:none}.dy{height:78px;border-radius:10px}.dy i,.dy em{border-radius:5px}.wd{font-size:13px}.pane{padding:14px;border-radius:26px}.lt{gap:6px}.lt .pill,.seg button{padding:0 13px;font-size:14px}.yt .pill{min-height:44px;padding:0 14px;font-size:15px;gap:7px}.yt .row{gap:6px}.kept{font-size:16px;gap:10px;flex-wrap:wrap}.kept .gapl{display:none}.dl{padding:20px}.sleep{gap:6px;font-size:13px}.src q{font-size:20px}td{font-size:16px;padding-right:8px}.follow .pill{min-height:44px;font-size:15px;padding:0 16px}.follow{gap:7px}}
+@media(max-width:600px){.open{padding-top:18px}.open .act .row{width:100%}.open .act .pill{flex:1}.moment{height:172px}.wk{grid-template-columns:repeat(7,1fr);gap:5px}.wk .nm{grid-column:1/-1;margin-top:8px}.wk.h .nm{display:none}.dy{height:78px;border-radius:10px}.dy i,.dy em{border-radius:5px}.wd{font-size:13px}.pane{padding:14px;border-radius:26px}.lt{gap:6px}.lt .pill,.seg button{padding:0 13px;font-size:14px}.yt .pill{min-height:44px;padding:0 13px;font-size:15px}.yt .dot{display:none}.pane .lt{flex-wrap:nowrap}.yt .row{gap:6px}.kept{font-size:16px;gap:10px;flex-wrap:wrap}.kept .gapl{display:none}.dl{padding:20px}.sleep{gap:6px;font-size:13px}.src q{font-size:20px}td{font-size:16px;padding-right:8px}.follow .pill{min-height:44px;font-size:15px;padding:0 16px}.follow{gap:7px}}
 @media(max-height:760px) and (min-width:901px){h1{font-size:clamp(44px,6vw,80px)}.moment{height:150px}.day{padding-top:14px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,:before,:after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}.js .in{opacity:1;translate:0}.year{height:100svh}}
+.nb{white-space:nowrap}
+#ads .i{width:17px;height:17px}#ads[aria-pressed=true]{background:var(--tint);color:var(--fg)}#ads[aria-pressed=false]{color:var(--muted)}#ads[aria-pressed=false] .i{opacity:.25}
+@media(max-width:360px){.words{font-size:20px}}
 </style>
 </head>
 <body>
@@ -198,7 +202,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 30px;align-items:center;padding:70px
 </section>
 
 <section class="sec ask" id="ask">
-<div><h2 class="in">Ask about any of&nbsp;it</h2><p class="lead in">Every answer shows the exact words it came from, and who said them.</p>
+<div><h2 class="in">Ask about any of&nbsp;it</h2><p class="lead in">Answers quote the exact words they came from, and who said them.</p>
 <div class="qs in" id="qs" role="group" aria-label="Sample questions"></div></div>
 <div class="thread in" id="thread" aria-live="polite"></div>
 </section>
@@ -209,7 +213,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 30px;align-items:center;padding:70px
 
 <section class="sec" id="messages">
 <h2 class="in">Seven apps, one calm&nbsp;list</h2><p class="lead in">A reply is already drafted, in the way you write to that person. It goes when you tap Send.</p>
-<div class="msg in"><div class="pane"><div class="lt"><div class="seg" id="seg"><i></i><button aria-pressed="true">By person</button><button aria-pressed="false">By app</button></div><button class="pill" id="ads" aria-pressed="true">No ads</button></div><div id="list"></div></div>
+<div class="msg in"><div class="pane"><div class="lt"><div class="seg" id="seg"><i></i><button aria-pressed="true">By person</button><button aria-pressed="false">By app</button></div><button class="pill" id="ads" aria-pressed="true"><svg class="i"><use href="#check"/></svg>No ads</button></div><div id="list"></div></div>
 <div class="pane conv" id="conv"></div></div>
 </section>
 
@@ -332,7 +336,7 @@ const NIGHTS=[['Fri',412],['Sat',371],['Sun',489],['Mon',358],['Tue',431],['Wed'
 const QA=[
 {q:'What did I promise Idris?',a:'You said you’d send the quote by Friday, before lunch. You haven’t sent it yet.',x:src({who:'Idris',say:'I’ll send you the quote by Friday, before lunch.',clip:1,meta:'You, to Idris at Kanal café. Thursday, 09:41'})},
 {q:'When is dinner on Saturday?',a:'Seven, at Sam’s place. Leo wrote eight, then deleted it.',x:src({who:'Sam',say:'Dinner is at seven on Saturday, at my place.',clip:1,meta:'Sam, on a call. Thursday, 15:22'})+src({who:'Leo',say:'Sam said eight, right?',del:1,ic:net('ig'),meta:'Leo, deleted on Instagram. Thursday, 17:30'})},
-{q:'What do I still owe people?',a:'Three things, and one bill.',x:`<table>${[['Yuki','An answer about Saturday','Today',1],['Idris','The quote','Friday',1],['Nora','The projector','Saturday'],['Studio','€180','22 December']].map(r=>`<tr><td><span class="f">${face(r[0])}${r[0]}</span></td><td>${r[1]}</td><td class="${r[3]?'due':''}">${r[2]}</td></tr>`).join('')}</table>`},
+{q:'What do I still owe people?',a:'Three things, and one bill.',x:`<table>${[['Yuki','An answer about Saturday','Today',1],['Idris','The quote','Friday',1],['Nora','The projector','Saturday'],['Studio','€180','22 Dec']].map(r=>`<tr><td><span class="f">${face(r[0])}${r[0]}</span></td><td>${r[1]}</td><td class="${r[3]?'due':''}">${r[2]}</td></tr>`).join('')}</table>`},
 {q:'How did I sleep this week?',a:`About ${hrs(avg)} minutes a night. Sunday was your longest night, and Monday your shortest.`,x:`<div class="sleep" role="img" aria-label="${NIGHTS.map(n=>n[0]+' '+hrs(n[1])+' minutes').join(', ')}">${NIGHTS.map((n,i)=>`<div class="${n[0]==='Sun'||n[0]==='Mon'?'hi':''}"><span>${Math.floor(n[1]/60)}:${String(n[1]%60).padStart(2,'0')}</span><i style="--v:${n[1]/489*72};--n:${i}"></i>${n[0]}</div>`).join('')}</div>`}];
 $('#qs').innerHTML=QA.map((q,i)=>`<button aria-pressed="false">${q.q}</button>`).join('');
 async function ask(i){const dead=start('ask'),q=QA[i],t=$('#thread');press($$('#qs button'),$$('#qs button')[i]);t.innerHTML=`<div class="me swap">${q.q}</div>`;await sleep(420);if(dead())return;t.insertAdjacentHTML('beforeend',`<div class="ans ink"><p>${words(q.a)}</p></div>`);await sleep(q.a.split(' ').length*28+260);if(dead())return;$('.ans',t).insertAdjacentHTML('beforeend',`<div class="swap">${q.x}</div>`)}
@@ -348,13 +352,13 @@ const DAYS=(()=>{let s=20261210;const r=()=>(s=(s*16807)%2147483647)/2147483647,
  for(let i=0;i<344;i++){const d=new Date(2026,0,1+i),ev=[];let t=400+r()*60;while(t<1380){const dur=r()<.35?30+r()*80:14;let p=null;for(const n of P)if(!p&&i>=since[n]&&r()<w[n]*.42)p=n;ev.push({t,d:dur,p});t+=dur+40+r()*150}out.push({m:d.getMonth(),n:d.getDate(),ev,date:d})}
  P.forEach(p=>{if(!out[since[p]].ev.some(e=>e.p===p))out[since[p]].ev[1].p=p});out[343].ev=DAY.map(e=>({t:e.t,d:e.d,p:P.includes(e.who)?e.who:null}));return out})();
 const fmt=d=>d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
-let G={};function size(){const w=cv.clientWidth,h=cv.clientHeight,dpr=Math.min(devicePixelRatio||1,2);cv.width=w*dpr;cv.height=h*dpr;cx.setTransform(dpr,0,0,dpr,0,0);const pad=Math.max(parseFloat(getComputedStyle($('.yt')).paddingLeft),(w-1520)/2+80*(w>1520)),gap=w<700?5:16,top=$('.yt').offsetTop+$('.yt').offsetHeight+44,ph=Math.max(6,(h-top-72)/31);G={w,h,pad,gap,top,cw:(w-2*pad-11*gap)/12,ph,bh:ph*.56}}
+let G={};function size(){const w=cv.clientWidth,h=cv.clientHeight,dpr=Math.min(devicePixelRatio||1,2);cv.width=w*dpr;cv.height=h*dpr;cx.setTransform(dpr,0,0,dpr,0,0);const pad=Math.max(parseFloat(getComputedStyle($('.yt')).paddingLeft),(w-1520)/2+80*(w>1520)),gap=w<700?5:16,top=$('.yt').offsetTop+$('.yt').offsetHeight+44,ph=Math.max(6,(h-top-(w<700?100:72))/31);cv.style.setProperty('--cut',($('.yt').offsetTop+$('#y1').offsetHeight-14)+'px');G={w,h,pad,gap,top,cw:(w-2*pad-11*gap)/12,ph,bh:ph*.56}}
 function draw(){if(!G.w)return;const {w,h,pad,gap,top,cw,ph,bh}=G,z=clamp(yp/.72,0,1),e=z<.5?4*z**3:1-(2-2*z)**3/2;cx.clearRect(0,0,w,h);
  const dx=pad+11*(cw+gap),dy=top+9*ph,S=(w-2*pad)/cw,Sy=52/bh,sx=Math.exp(lerp(Math.log(S),0,e)),sy=Math.exp(lerp(Math.log(Sy),0,e));
  const fx=(pad-dx*S)/(1-S),cyT=h*.55,cy=dy+bh/2,fy=(cyT-cy*Sy)/(1-Sy);const X=x=>x*sx+fx*(1-sx),Y=y=>y*sy+fy*(1-sy);
  for(let i=0;i<DAYS.length;i++){const d=DAYS[i],x0=pad+d.m*(cw+gap),y0=top+(d.n-1)*ph,yy=Y(y0),hh=bh*sy;if(yy>h||yy+hh<0)continue;const last=i===343;
   for(const v of d.ev){const x=X(x0+(v.t-T0)/(T1-T0)*cw),ww=Math.max(v.d/(T1-T0)*cw*sx,w<700?1.5:2.5);if(x>w||x+ww<0)continue;
-   const mine=who&&v.p===who;cx.fillStyle=v.p&&(mine||!who)?C[v.p]:C.fg;let a=v.p?.8:.24;if(!who&&!last)a*=lerp(.35,1,z);if(who)a=lerp(a,mine?1:.09,mix);if(hov===i)a=1;cx.globalAlpha=a;const r=Math.min(ww/2,hh/2,12);cx.beginPath();if(cx.roundRect)cx.roundRect(x,yy,ww,hh,r);else cx.rect(x,yy,ww,hh);cx.fill()}}
+   const mine=who&&v.p===who;cx.fillStyle=v.p&&(mine||!who)?C[v.p]:C.fg;let a=v.p?.8:.24;if(!last)a*=clamp(z*3.2,0,1);if(who)a=lerp(a,mine?1:.09,mix);if(hov===i)a=1;cx.globalAlpha=a;const r=Math.min(ww/2,hh*.27,12);cx.beginPath();if(cx.roundRect)cx.roundRect(x,yy,ww,hh,r);else cx.rect(x,yy,ww,hh);cx.fill()}}
  if(e>.9){cx.globalAlpha=(e-.9)*10;cx.fillStyle=C.muted;cx.font='500 13px -apple-system,system-ui,sans-serif';for(let m=0;m<12;m++)cx.fillText(w<700?'JFMAMJJASOND'[m]:'January February March April May June July August September October November December'.split(' ')[m].slice(0,cw<80?3:9),pad+m*(cw+gap),top-14)}cx.globalAlpha=1}
 $('#ppl').innerHTML=P.map(p=>`<button class="pill pp" aria-pressed="false" style="--h:var(--${HUE[p]})"><span class="dot"></span>${p}</button>`).join('');
 const yb=$('#yb'),say0='Pick a person to find every day you talked.';yb.textContent=say0;
@@ -368,7 +372,7 @@ const resize=()=>{size();onscroll();draw();scrub(now);seg();place()};
 
 /* messages */
 const CH=[
-{n:'Idris',a:'wa',p:'Friday is perfect, thanks',m:[['Did the three windows change anything?'],['A little. I’ll put it in the quote.',1],['Friday is perfect, thanks']],d:['Great. You’ll have the quote before lunch on Friday.','Great! Can’t wait to get going on this. You’ll have the quote before lunch on Friday.','Friday, before lunch.','Parfait. Tu auras le devis vendredi avant midi.']},
+{n:'Idris',a:'wa',p:'Friday is perfect, thanks',m:[['Did the extra shelf change anything?'],['A little. I’ll put it in the quote.',1],['Friday is perfect, thanks']],d:['Great. You’ll have the quote before lunch on Friday.','Great! Can’t wait to get going on this. You’ll have the quote before lunch on Friday.','Friday, before lunch.','Parfait. Tu auras le devis vendredi avant midi.']},
 {n:'Nora',a:'im',a2:'wa',p:'Can you bring the projector?',m:[['can you bring the projector on saturday?'],['mine died, rip']],d:['yes! bringing the long cable too, sam’s sockets are miles away','of course!! long cable too, sam’s sockets are miles away. so happy we’re doing this','yep, and the long cable','oui ! j’apporte aussi la rallonge, les prises de sam sont super loin']},
 {n:'Yuki',a:'li',p:'Can I come on Saturday too?',m:[['土曜日、私も行っていい？',0,'Can I come on Saturday too?']],d:['もちろん！7時にサムの家だよ。','もちろん！会えるの楽しみ！7時にサムの家だよ。','うん、7時にサムの家！','Bien sûr ! 19 h chez Sam.'],r:['Of course! It’s at Sam’s place at 7.','Of course! Can’t wait to see you! It’s at Sam’s place at 7.','Yep, Sam’s place at 7!','Of course! 7 pm at Sam’s.']},
 {n:'Leo',a:'ig',p:'Deleted a message',m:[['Sam said eight, right?',0,'Leo deleted this. Life kept it.'],['never mind, found it']],d:['Seven! See you there','Seven! So good that you’re coming. See you there','Seven','Sept heures ! À samedi']},
@@ -379,7 +383,7 @@ const CH=[
 let sel=1,byApp=0;const list=$('#list');
 function row(c){const l=byApp?`<span class="logo">${net(c.a)}</span>`:face(c.n);return`<span><span class="ci">${l}<span class="tx"><b>${byApp?NET[c.a][1]:c.n}${byApp?'':net(c.a)+(c.a2?net(c.a2):'')}</b><small>${byApp?c.n+': ':''}${c.p}</small></span></span></span>`}
 list.innerHTML=CH.map((c,i)=>`<button class="chat ${c.ad?'gone':''}" aria-pressed="${i===sel}" ${c.ad?'disabled':''}>${row(c)}</button>`).join('');
-const rows=$$('.chat',list);rows.forEach((b,i)=>b.onclick=()=>{sel=i;press(rows,b);conv()});
+const rows=$$('.chat',list);rows.forEach((b,i)=>b.onclick=()=>{sel=i;press(rows,b);conv();if(innerWidth<900)$('#conv').scrollIntoView({block:'center',behavior:calm?'auto':'smooth'})});
 function seg(){const b=$('#seg [aria-pressed=true]'),i=$('#seg i');i.style.width=b.offsetWidth+'px';i.style.translate=b.offsetLeft+'px'}
 $$('#seg button').forEach((b,k)=>b.onclick=()=>{if(byApp===k)return;byApp=k;press($$('#seg button'),b);seg();rows.forEach((r,i)=>{const c=$('.ci',r);const go=()=>{r.innerHTML=row(CH[i]);if(!calm)$('.ci',r).animate({opacity:[0,1],transform:['translateY(10px)','none']},{duration:380,easing:'cubic-bezier(.22,1,.36,1)'})};calm?go():c.animate({opacity:[1,0]},{duration:130,delay:i*28,fill:'forwards'}).finished.then(go)})});
 $('#ads').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);rows.forEach((r,i)=>CH[i].ad&&r.classList.toggle('gone',on))};
@@ -400,7 +404,7 @@ const W=[
 {w:'my phone bill is ready',d:'download it and file it.',wait:'Waiting for the bill',ev:[icon('mail','m'),'Your bill is ready','Mail, just now'],s:['Opening the website','Finding the bill'],q:'Sign in to Northline?',p:'Your bill is behind your account. Your password goes to their website and never to an agent.',y:'Use Face ID',f:1,o:'Bill filed under December'},
 {w:'I get to the studio',d:'remind me about the projector.',wait:'Waiting for you to arrive',ev:[icon('pin'),'You’re at the studio','Just now'],s:['Checking if you already took it'],q:'Take the projector home?',p:'Nora needs it on Saturday. Pack the long cable too.',y:'Done',alt:'Later',o:'Projector packed',ao:'I’ll ask again in an hour'}];
 let wi=0;const stage=$('#stage'),stl=(ic,a,b)=>`<div class="st swap">${ic}<span><b>${a}</b><small>${b}</small></span></div>`;
-function sentence(){const o=W[wi];start('wait');$('#sentence').innerHTML=`<span>When <button aria-label="${o.w}. Change what it waits for"><span class="swap" style="display:inline-block">${o.w}</span></button>, <span class="swap" style="display:inline">${o.d}</span></span>`;$('#sentence button').onclick=()=>{wi=(wi+1)%W.length;sentence();$('#sentence button').focus({preventScroll:true})};stage.innerHTML=stl(ring(0),o.wait,'Tap the blue words to wait for something else');const h=$('#happen');h.textContent='Make it happen';h.disabled=false;h.style.opacity=1}
+function sentence(){const o=W[wi];start('wait');$('#sentence').innerHTML=`<span class="swap" style="display:block">When <span role="button" tabindex="0" aria-label="${o.w}. Change what it waits for">${o.w}</span>, ${o.d}</span>`;const sb=$('#sentence [role=button]');sb.onclick=()=>{wi=(wi+1)%W.length;sentence();$('#sentence [role=button]').focus({preventScroll:true})};sb.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sb.click()}};stage.innerHTML=stl(ring(0),o.wait,'Tap the blue words to wait for something else');const h=$('#happen');h.textContent='Make it happen';h.disabled=false;h.style.opacity=1}
 $('#happen').onclick=async e=>{const o=W[wi],h=e.currentTarget;if(h.dataset.next&&h.textContent!=='Make it happen'){wi=(wi+1)%W.length;return sentence()}const dead=start('wait');h.disabled=true;h.style.opacity=.35;
  stage.innerHTML=stl(o.ev[0],o.ev[1],o.ev[2]);await sleep(1000);if(dead())return;stage.innerHTML=stl(ring(0),o.s[0],'Working on your computer');
  for(let i=0;i<o.s.length;i++){$('b',stage).innerHTML=`<span class="swap" style="display:inline-block">${o.s[i]}</span>`;await sleep(60);$('.ring circle:last-child',stage).style.strokeDashoffset=100-(i+1)/o.s.length*100;await sleep(1050);if(dead())return}
@@ -419,14 +423,14 @@ const V={async you(dead){isl.className='isl b';isl.innerHTML=`<div class="swap">
   isl.className='isl w';isl.innerHTML=`<span class="swap" style="display:flex;gap:10px;align-items:center">${LM}Answering</span>`;await sleep(1300);if(dead())return;
   isl.className='isl b';isl.innerHTML=`<div class="swap"><div style="display:flex;gap:8px;align-items:center;margin-bottom:9px;color:var(--ok)">${icon('check')}Answered</div><div style="font:600 20px/1.3 var(--display)">The projector, the long cable and the good cheese.</div></div>`;vs.textContent='The answer lands on your Lock Screen, from Nora’s message and your own note.'},
  async other(dead){vs.textContent='Someone near you says “Hey Life, read me the messages.”';isl.className='isl w';isl.innerHTML=`<span class="swap" style="display:flex">${bars()}</span>`;await sleep(1500);if(dead())return;idle();vs.textContent='It wasn’t your voice, so nothing was asked and nothing was sent.'},
- async rent(){idle();nts.innerHTML=nt('Pay the studio','€180, due today','<span class="row"><button class="pill main">Done</button><button class="pill">Later</button></span>');vs.textContent='It rings by itself, even with your computer off. Ask to be woken and it becomes a full alarm.';const [a,b]=$$('button',nts);a.onclick=()=>{nts.innerHTML=nt('Pay the studio','<span class="ok">Done at 18:42</span>')};b.onclick=()=>{nts.innerHTML=nt('Pay the studio','Back at 19:42')}},
- async paid(dead){idle();nts.innerHTML=nt('Pay the studio','Rings at 19:00');vs.textContent='You pay the bill at 18:42, eighteen minutes early.';await sleep(1500);if(dead())return;nts.innerHTML=nt('Pay the studio','<span class="ok">Paid at 18:42, so I didn’t ring</span>');vs.textContent='Life saw the payment and skipped the reminder.'}};
+ async rent(){idle();nts.innerHTML=nt('Pay the phone bill','€24, due today','<span class="row"><button class="pill main">Done</button><button class="pill">Later</button></span>');vs.textContent='It rings by itself, even with your computer off. Ask to be woken and it becomes a full alarm.';const [a,b]=$$('button',nts);a.onclick=()=>{nts.innerHTML=nt('Pay the phone bill','<span class="ok">Done at 18:42</span>')};b.onclick=()=>{nts.innerHTML=nt('Pay the phone bill','Back at 19:42')}},
+ async paid(dead){idle();nts.innerHTML=nt('Pay the phone bill','Rings at 19:00');vs.textContent='You pay the bill at 18:42, eighteen minutes early.';await sleep(1500);if(dead())return;nts.innerHTML=nt('Pay the phone bill','<span class="ok">Paid at 18:42, so I didn’t ring</span>');vs.textContent='Life saw the payment and skipped the reminder.'}};
 $$('[data-v]').forEach(b=>b.onclick=()=>{const dead=start('voice');nts.innerHTML='';press($$('[data-v]'),b);if(innerWidth<900)$('.phone').scrollIntoView({block:'center',behavior:calm?'auto':'smooth'});V[b.dataset.v](dead)});
 idle();nts.innerHTML=nt('Dinner at Sam’s','Added to your calendar for Saturday at 19:00');
 
 /* computer */
 const pc=$('#pc'),pad=$('#pad');
-$$('[data-desk]').forEach(d=>d.innerHTML=`<div class="win"><b>Quote for the windows</b><span>To Idris</span><div style="margin-top:2cqw">Hi Idris, here’s the quote, as promised.</div><div class="file"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Quote.pdf</div><div class="go">Send</div></div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 12-7 1-4 7z" fill="#fff8ea" stroke="#000" stroke-width="1.5"/></svg><div class="lock"><svg viewBox="0 0 24 24"><path class="sh" d="M8 11V7.500a4 4 0 0 1 8 0V11" fill="none" stroke="#fff8ea" stroke-width="2.200" style="transform-origin:16px 11px"/><rect x="5" y="10.500" width="14" height="10.500" rx="3" fill="#fff8ea"/></svg></div>`);
+$$('[data-desk]').forEach(d=>d.innerHTML=`<div class="win"><b>Quote for the shelves</b><span>To Idris</span><div style="margin-top:2cqw">Hi Idris, here’s the quote, as promised.</div><div class="file"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Quote.pdf</div><div class="go">Send</div></div><svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 12-7 1-4 7z" fill="#fff8ea" stroke="#000" stroke-width="1.5"/></svg><div class="lock"><svg viewBox="0 0 24 24"><path class="sh" d="M8 11V7.500a4 4 0 0 1 8 0V11" fill="none" stroke="#fff8ea" stroke-width="2.200" style="transform-origin:16px 11px"/><rect x="5" y="10.500" width="14" height="10.500" rx="3" fill="#fff8ea"/></svg></div>`);
 let px=.35,py=.62,sent=0,over=0;
 function cursor(x,y){px=clamp(x,0,.97);py=clamp(y,0,.96);over=px>.63&&px<.79&&py>.68&&py<.81;$$('[data-desk]').forEach(d=>{$('.cur',d).style.transform=`translate(${px*d.clientWidth}px,${py*d.clientHeight}px)`;$('.go',d).classList.toggle('hov',over&&!sent)})}
 function click(){if(!over||sent||!pc.classList.contains('open-pc'))return;sent=1;$$('.go',pc).forEach(g=>{g.textContent='Sent';g.classList.remove('hov');g.classList.add('ok')});$('#ptip').textContent='Sent to Idris. Promise kept.';$('#ptip').style.color='var(--ok)'}
@@ -474,7 +478,7 @@ const talk=$('#talk');function together(){start('two');$('#two').classList.remov
 /* index */
 const IDX=[['It remembers ',[['deleted messages','Kept when Life saw them before they were removed.'],['old notes','Every earlier version of a note, even after you overwrite it.'],['your sleep','Nights and workouts from Apple Health.'],['places','Where you were, on a map beside your day.'],['screen time','Which apps and websites took your hours.'],['words on screen','The text of windows you looked at, read on your computer. Off until you turn it on.'],['past chats','Your exports from ChatGPT, Claude, WhatsApp and Instagram.'],['calls','Phone calls, and the calls you take on your computer.']]],
 ['It can ',[['add plans to your calendar','A plan agreed in a chat goes into Google Calendar, and you can remove it.'],['keep your to-do list','In Apple Reminders or Google Tasks, where you already have it.'],['wake you up','A full-screen alarm that gets through Silent mode and Focus.'],['answer Siri','Say “Ask Life”, then your question.'],['sit on your wrist','An Apple Watch app, widgets, the Lock Screen and the Dynamic Island.'],['publish a web page','Life makes the page and serves it from your computer. Take it down whenever you want.'],['translate both ways','Read a message in your language and answer in theirs. You see what your reply says before it goes.'],['run a command','An agent asks, you read the exact command, and Face ID runs it once.'],['stay on budget','Set a monthly limit for what Life may use.'],['ask for your face first','Add a Face ID check before personal questions.'],['keep strangers out','Work started by someone you don’t know can read, but can’t act.']]]];
-$('#words').innerHTML=IDX.map(([a,l])=>`<p class="words">${a}${l.map((w,i)=>`<button aria-pressed="false" data-d="${w[1].replace(/"/g,'&quot;')}">${w[0]}</button>${i===l.length-1?'.':i===l.length-2?(a==='It can '?' and ':' and '):', '}`).join('')}</p>`).join('');
+$('#words').innerHTML=IDX.map(([a,l])=>`<p class="words">${a}${l.map((w,i)=>`<span class="nb"><button aria-pressed="false" data-d="${w[1].replace(/"/g,'&quot;')}">${w[0]}</button>${i===l.length-1?'.</span>':i===l.length-2?'</span> and ':',</span> '}`).join('')}</p>`).join('');
 const wb=$$('#words button'),def=b=>{if(b.getAttribute('aria-pressed')==='true')return;press(wb,b);$('#def').innerHTML=`<span class="swap" style="display:block"><b>${b.textContent[0].toUpperCase()+b.textContent.slice(1)}</b>${b.dataset.d}</span>`};
 wb.forEach(b=>{b.onclick=()=>def(b);b.onpointerenter=e=>e.pointerType==='mouse'&&def(b);b.onfocus=()=>def(b)});def(wb[0]);
 
