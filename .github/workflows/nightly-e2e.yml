@@ -63,6 +63,8 @@ jobs:
             scripts/e2e/fake-models.test.ts \
             scripts/e2e/snapshot.test.ts \
             scripts/e2e/anonymize-dataset.test.ts \
+            scripts/e2e/argent-flows.test.ts \
+            scripts/gates/e2e-coverage-gate.test.ts \
             apps/server/src/models/mock-url.test.ts \
             apps/server/src/models/voice-model-call.test.ts \
             apps/voice-server/src/onboarding-voice-handoff.test.ts

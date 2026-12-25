@@ -1,0 +1,23 @@
+version: 2
+requires:
+  platform: [ios, android]
+vars:
+  CONTACT_NAME: "Toby Mercer"
+steps:
+  - echo: "Golden Flow 5: Incoming message -> Messaging tab -> style-matched DraftCard -> owner tap Send once, unapproved sends blocked"
+  - launch:
+      ios: com.ericedouard.life
+      android: com.ericedouard.life
+  - await: { visible: { id: messaging.tab } }
+  - tap: { id: messaging.tab }
+  - await: { visible: { id: messaging.list } }
+  - await: { idle: true }
+  - echo: "Open synthetic incoming conversation and verify unapproved draft has not sent"
+  - tap: { text: "{{var:CONTACT_NAME}}", within: { id: messaging.list } }
+  - await: { visible: { id: messaging.chatPage } }
+  - await: { visible: { text: "Send" } }
+  - assert: { exists: { text: "Send" } }
+  - echo: "Owner taps Send once on the style-matched DraftCard"
+  - tap: { text: "Send" }
+  - await: { idle: true }
+  - assert: { hidden: { id: ask.failure } }

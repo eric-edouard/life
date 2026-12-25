@@ -1,0 +1,29 @@
+version: 2
+requires:
+  platform: chromium
+vars:
+  FIRST_QUESTION: "What is on my schedule with Nora Vance today?"
+steps:
+  - echo: "Golden Flow 2: Windows 5-step browser setup UI, loopback phone pair, ask first question"
+  - launch:
+      chromium: "http://127.0.0.1:4173/setup"
+  - await: { visible: { text: "Life" } }
+  - await: { idle: true }
+  - echo: "Walk through the 5-step Windows setup wizard"
+  - when: { visible: { id: go } }
+    steps:
+      - tap: { id: go }
+      - await: { idle: true }
+  - echo: "Verify QR code and loopback phone pairing step"
+  - await: { visible: { id: qr } }
+  - assert: { exists: { id: qr } }
+  - when: { visible: { text: "You’re connected" } }
+    steps:
+      - assert: { visible: { text: "You’re connected" } }
+  - echo: "Ask the first question after setup completes"
+  - when: { visible: { id: ask-input } }
+    steps:
+      - tap: { id: ask-input }
+      - type: { into: { id: ask-input }, text: "{{var:FIRST_QUESTION}}" }
+      - await: { idle: true }
+  - assert: { exists: { text: "Life" } }

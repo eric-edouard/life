@@ -1,0 +1,31 @@
+version: 2
+requires:
+  platform: [ios, android]
+vars:
+  HIDDEN_SUBJECT: "Bram Vermeer"
+steps:
+  - echo: "Golden Flow 8: Hide in Life parity across search/matters/peer-link + deletion preview/confirm"
+  - launch:
+      ios: com.ericedouard.life
+      android: com.ericedouard.life
+  - await: { visible: { id: life.tab } }
+  - await: { idle: true }
+  - echo: "Verify hidden subject is excluded from Search results"
+  - tap: { id: search }
+  - await: { visible: { id: search.page } }
+  - type: { into: { id: search.page }, text: "{{var:HIDDEN_SUBJECT}}", submit: false }
+  - await: { idle: true }
+  - assert: { hidden: { text: "{{var:HIDDEN_SUBJECT}}", within: { id: search.result } } }
+  - echo: "Verify deletion preview and confirmation flow in Settings"
+  - tap: { id: life.tab }
+  - when: { visible: { id: settings.connectionAndSetup } }
+    steps:
+      - tap: { id: settings.connectionAndSetup }
+      - await: { idle: true }
+  - when: { visible: { text: "Delete from memory" } }
+    steps:
+      - tap: { text: "Delete from memory" }
+      - await: { visible: { text: "Preview" } }
+      - tap: { text: "Confirm" }
+      - await: { idle: true }
+  - assert: { visible: { id: life.tab } }

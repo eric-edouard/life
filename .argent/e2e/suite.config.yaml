@@ -1,0 +1,12 @@
+continueOnFailure: true
+tests:
+  - onboarding-mac
+  - onboarding-windows
+  - onboarding-phone
+  - core-question
+  - core-reply
+  - core-promise
+  - core-delegate
+  - safety-privacy
+  - pendant-free-and-zdr
+  - plugins-and-peers

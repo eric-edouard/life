@@ -1,0 +1,25 @@
+version: 2
+requires:
+  platform: [ios, android]
+vars:
+  QUESTION_TEXT: "What did Nora Vance say about the Friday studio handover?"
+  STEER_TEXT: "Include the door code she mentioned too."
+steps:
+  - echo: "Golden Flow 4: Ask Life cited answer, rich blocks, mid-turn steer/queue"
+  - launch:
+      ios: com.ericedouard.life
+      android: com.ericedouard.life
+  - await: { visible: { id: life.tab } }
+  - tap: { id: life.tab }
+  - await: { idle: true }
+  - echo: "Submit a question to Life"
+  - tap: { text: "Ask Life or hold to talk" }
+  - type: { into: { text: "Ask Life or hold to talk" }, text: "{{var:QUESTION_TEXT}}", submit: false }
+  - tap: { text: "Send" }
+  - echo: "Send a mid-turn follow-up steer/queue message"
+  - type: { into: { text: "Ask Life or hold to talk" }, text: "{{var:STEER_TEXT}}", submit: false }
+  - tap: { text: "Send" }
+  - echo: "Wait for cited answer with rich blocks and action bar"
+  - await: { visible: { id: thread.answer.copy }, timeout: 15000 }
+  - assert: { exists: { id: thread.answer.copy } }
+  - await: { idle: true }
