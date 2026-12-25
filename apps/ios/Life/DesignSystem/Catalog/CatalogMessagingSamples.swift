@@ -2,6 +2,7 @@ import LifeWire
 import AVFoundation
 import ImageIO
 import Incidents
+import LifeNavigation
 import LifeUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -416,7 +417,7 @@ extension CatalogView {
             Sample("CompactTabsSlot", route: ("messaging", 26)) {
                 // The room a tab keeps under its field, outlined: shown, then gone while the keyboard is up.
                 ForEach([true, false], id: \.self) { isShown in
-                    CompactTabsSlot().environment(\.areCompactTabsShown, isShown)
+                    CompactTabsSlot(layer: AppTab.life.rawValue).environment(OutsideThreadDoor()).environment(\.areCompactTabsShown, isShown)
                         .border(Palette.muted)
                 }
             },

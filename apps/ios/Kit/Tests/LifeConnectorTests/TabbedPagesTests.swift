@@ -181,6 +181,18 @@ enum FakePage: TabbedPage {
     #expect(pages.topField?.askID == linked)
 }
 
+/// A chat found from Life's search stays on Life, over that search, so Back comes back to the results.
+@MainActor @Test func aChatOpenedOnATabStaysOverWhatOpenedIt() {
+    let pages = TabbedPages<FakePage> { _ in }
+    pages.open(.file)
+    pages.open(.chat, on: .life)
+    #expect(pages.selectedTab == .life && pages.lifePath.count == 2 && pages.messagingPath.isEmpty)
+    pages.lifePath.removeLast()
+    #expect(pages.selectedTab == .life && pages.lifePath.count == 1)
+    pages.open(.chat)
+    #expect(pages.selectedTab == .messaging && pages.lifePath.count == 1)
+}
+
 /// The field's pages change only on a push or a dismiss, never on a tab switch, so a draft edit outlives one.
 @MainActor @Test func fieldPagesStayAcrossTabSwitches() {
     let pages = TabbedPages<FakePage> { _ in /* no-op */ }

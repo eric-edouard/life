@@ -95,7 +95,7 @@ enum OutsideThread {
     case gallery
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork
-    /// Context-aware global search, reusing `AskComposer` (`SearchPage`).
+    /// Global search, what is his on the tab it is opened from first (`SearchPage`).
     case search(SearchPresentation)
 
     struct SetupStepOpening {
@@ -148,14 +148,14 @@ extension OutsideThread: TabbedPage {
         }
     }
 
-    /// Every page but a file, artifact, Pendant, or Settings screen, which keeps the field's words, attachments and
+    /// Every page but a chat (its composer is its own), file, artifact, Pendant, or Settings screen, which keeps the field's words, attachments and
     /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet, .search,
-            .voiceNamePicker:
+            .voiceNamePicker, .chatPage:
             false
         default: true
         }
@@ -183,6 +183,8 @@ extension OutsideThread: TabbedPage {
     /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
     /// (`ThreadView`). Zero once he said "Later".
     var interviewAsks = 0
+    /// The room `TabPager` leaves the keyboard, over both tabs.
+    var keyboardRoom: CGFloat = 0
     var settingsPath: [SettingsStep] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }
@@ -229,6 +231,12 @@ extension OutsideThread: TabbedPage {
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
     /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
     var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
+    /// Whether `layer` (a tab's root by its name, a page by its id) is on top of its own tab, in front or beside it: its
+    /// room for the tabs is live (`CompactTabsSlot`).
+    func isFrontLayer(_ layer: String) -> Bool {
+        layer == lifePath.last?.id.uuidString ?? AppTab.life.rawValue
+            || layer == messagingPath.last?.id.uuidString ?? AppTab.messaging.rawValue
+    }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
         let path = selectedTab == .life ? lifePath : messagingPath
@@ -267,14 +275,37 @@ extension OutsideThread: TabbedPage {
     }
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
-    func open(_ what: OutsideThread, animated: Bool = true, zoom: ZoomOrigin, closed: (() -> Void)? = nil) {
-        animate(animated) { pages.open(what, zoomFrom: zoom.sourceID, closed: closed) }
+    func open(
+        _ what: OutsideThread, on tab: AppTab? = nil, animated: Bool = true, zoom: ZoomOrigin,
+        closed: (() -> Void)? = nil
+    ) {
+        if what.isPushed, keyboardRoom > 0 {
+            // The keyboard goes with every page opened, and its room before the push: a page resized in the middle of its
+            // transition stays short, over a blank band, until it ends.
+            keyboardRoom = 0
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?
+                .layoutIfNeeded()
+        }
+        animate(animated) { pages.open(what, on: tab, zoomFrom: zoom.sourceID, closed: closed) }
     }
 
     /// Leave Settings or chat info for a request's page, keeping the current tab and its conversation underneath.
     func openAsk(_ ask: AskPresentation, zoom: ZoomOrigin) {
         pages.closeModal(from: 0)
         open(.ask(ask), zoom: zoom)
+    }
+
+    /// Search takes the tab's place at once, as the system's own search tab does: what moves is the field, with the
+    /// keyboard.
+    func openSearch() { self.open(.search(SearchPresentation(origin: selectedTab)), animated: false, zoom: .system) }
+
+    /// Leaves a search that is on top for the page it was asked from.
+    func closeSearch() {
+        let path = selectedTab == .life ? lifePath : messagingPath
+        guard case .search = path.last?.what else { return }
+        animate(false) {
+            if selectedTab == .life { lifePath.removeLast() } else { messagingPath.removeLast() }
+        }
     }
 
     /// Opens a hidden person's profile from Settings → Privacy → Hidden as its neutral private route.
@@ -431,7 +462,11 @@ struct OverlayPage: View {
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
         .environment(\.pageID, page.id)
         // Not over their own pages, nor a file's or web page's, whose bar is its own.
-        .phoneControls(page.what.isFieldPage ? page.id : nil)
+        .phoneControls(keepsPhoneControls ? page.id : nil)
+    }
+
+    private var keepsPhoneControls: Bool {
+        if case .chatPage = page.what { true } else { page.what.isFieldPage }
     }
 }
 

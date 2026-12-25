@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeNavigation
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -30,7 +31,7 @@ struct MessagingTab: View {
                 .toolbarTitleDisplayMode(.inline)
                 .stationaryNavigationBar()
                 .modifier(PhoneControls(scope: "messaging"))
-                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }
+                .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom(under: AppTab.messaging.rawValue) }
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                     let destination = OverlayPage(door: door, page: page)
                     // A chat already reserves the tabs below its composer; full-screen pages (Search, files) hide tabs.
@@ -39,14 +40,17 @@ struct MessagingTab: View {
                     } else if page.what.hidesTabs {
                         destination
                     } else {
-                        destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { tabRoom }
+                        destination.safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+                            tabRoom(under: page.id.uuidString)
+                        }
                     }
                 }
         }
     }
 
-    @ViewBuilder private var tabRoom: some View {
-        if showsTabs { CompactTabsSlot().padding(.top, Metrics.Spacing.l) }
+    /// A layer under another keeps its room: it stands still while a page zooms out of it and back.
+    @ViewBuilder private func tabRoom(under layer: String) -> some View {
+        if showsTabs || !door.isFrontLayer(layer) { CompactTabsSlot(layer: layer, gap: Metrics.Spacing.l) }
     }
 
     private var list: ChatListStore { messaging.list }

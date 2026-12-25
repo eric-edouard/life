@@ -75,12 +75,10 @@
     "Sync"
   ],
   "People": ["Root"],
-  "Playback": ["Root", "Sync"],
+  "Playback": ["Sync"],
   "Profile": ["Blocks", "Connector", "Items", "Root", "Settings", "Thread"],
   "Search": [
     "Connector",
-    "Dictation",
-    "Field",
     "Messaging",
     "Profile",
     "Root",

@@ -12,6 +12,8 @@ import TipKit
 struct ChatRowCell: View {
     let list: ChatListStore
     let row: ChatRow
+    /// In the search's results: its zoom source is its own, since the chat list under it holds the same row.
+    var isFound = false
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
@@ -24,8 +26,8 @@ struct ChatRowCell: View {
 
     var body: some View {
         Button {
-            door.open(
-                .chatPage(ChatPagePresentation(target: row.target, name: row.name)), zoom: .from(zoomID))
+            let chat = ChatPagePresentation(target: row.target, name: row.name)
+            door.open(.chatPage(chat), on: door.selectedTab, zoom: .from(zoomID))
         } label: {
             label
         }
@@ -80,8 +82,8 @@ struct ChatRowCell: View {
         .haptic(.selection, trigger: marks)
     }
 
-    /// The page grows out of its row and shrinks back into it.
-    private var zoomID: String { "chat \(row.target)" }
+    /// The page grows out of its row and shrinks back into it. The list under a search holds the same chat: two sources.
+    private var zoomID: String { "\(isFound ? "found chat" : "chat") \(row.target)" }
 
     private var label: some View {
         ChatListRow(

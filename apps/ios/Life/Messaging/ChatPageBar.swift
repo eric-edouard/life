@@ -49,9 +49,9 @@ struct ChatPageBar: ViewModifier {
     }
 }
 
-/// The system refuses its swipe back on a page whose bar is hidden: this page's bar is its own, so it keeps the edge
+/// The system refuses its swipe back on a page whose bar or Back is hidden (a chat's, search's): this keeps the edge
 /// pop enabled and, for plain-pushed pages without a zoom transition, lets a mid-screen rightward swipe pop too.
-private struct SwipesBackWithoutBar: UIViewControllerRepresentable {
+struct SwipesBackWithoutBar: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) {}
     static func dismantleUIViewController(_ controller: Controller, coordinator: ()) { controller.tearDown() }

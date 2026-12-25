@@ -3,6 +3,10 @@
 **Date:** 2026-12-25  
 **Design:** [docs/design/2026-12-25-global-search/index.html](../design/2026-12-25-global-search/index.html) (Owner picked Version A: morphing composer + detached Liquid Glass search button, catering for both standard iPhone and iPhone Duo).
 
+> **As built (25 Dec 2026):** the field is the system's own (`.searchable`), not `AskComposer`, over the app's own chat
+> rows; the page takes its tab's place at once, a result zooms out of its row and Back finds the same results. The
+> sections on the morphing composer below are superseded. Android has no global search yet.
+
 ## Goal
 
 Give the owner instant, context-aware global search across Life from both the **Life** and **Messaging** tabs:

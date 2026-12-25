@@ -1,16 +1,19 @@
 import Foundation
 import LifeNavigation
 import LifeTransport
+import LifeUI
 import LifeWire
 import Observation
 
-/// What opens inside global search (`OutsideThread.search`).
+/// What opens global search (`OutsideThread.search`): the tab it is opened from, whose own things come first.
 struct SearchPresentation: Hashable {
     let origin: AppTab
 }
 
-/// Coordinates progressive tiered search on the Mac (Tier 1: `search_chat_messages` + `search_phone(fast)`;
-/// Tier 2: `search_phone(deep)` transcripts) with debounce and stale-query cancellation.
+/// What his computer finds, in two steps: his messages and Life's answers (`search_chat_messages`,
+/// `search_phone` `fast`), then what was said aloud (`search_phone` `deep`). While he types, what an earlier read found
+/// stays up as long as it still matches, so nothing blinks; a read he typed past applies nothing. His typing shows at
+/// once; only what arrives eases in.
 @MainActor @Observable
 final class SearchStore {
     private static let debounce: Duration = .milliseconds(180)
@@ -18,90 +21,69 @@ final class SearchStore {
     private static let deepLimit = 8
     private static let maxQueryLength = 500
 
-    private(set) var chatHits: [ChatMessageSearchReply.Hit] = []
-    private(set) var lifeHits: [PhoneSearchHit] = []
-    private(set) var transcriptHits: [PhoneSearchHit] = []
+    private(set) var messages: [ChatMessageSearchReply.Hit] = []
+    private(set) var turns: [PhoneSearchHit] = []
+    private(set) var transcripts: [PhoneSearchHit] = []
     private(set) var notices: [String] = []
-    private(set) var isSearchingFast = false
-    private(set) var isSearchingDeep = false
-    private(set) var failedRemote = false
+    private(set) var isSearching = false
+    /// His computer gave no answer: what shows is this phone's alone.
+    private(set) var hasFailed = false
 
     private var activeQuery = ""
     private var task: Task<Void, Never>?
 
-    func update(query raw: String, api: any LifeAPI, isOutOfReach: Bool) {
+    /// Searches `raw`; `isRetry` searches the same words again.
+    func update(query raw: String, api: any LifeAPI, isOutOfReach: Bool, isRetry: Bool = false) {
         let query = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxQueryLength))
-        guard query != activeQuery else { return }
+        guard query != activeQuery || isRetry else { return }
         activeQuery = query
         task?.cancel()
-        task = nil
-        clearRemote()
-
-        guard !query.isEmpty else { return }
-        if isOutOfReach {
-            failedRemote = true
-            return
-        }
-
-        isSearchingFast = true
-
-        task = Task { [weak self] in
-            do {
-                try await Task.sleep(for: Self.debounce)
-            } catch {
-                return
-            }
-            guard let self, !Task.isCancelled, self.activeQuery == query else { return }
-            await self.runTiers(query: query, api: api)
-        }
-    }
-
-    func retry(api: any LifeAPI, isOutOfReach: Bool) {
-        let q = activeQuery
-        activeQuery = ""
-        update(query: q, api: api, isOutOfReach: isOutOfReach)
-    }
-
-    func cancel() {
-        task?.cancel()
-        task = nil
-    }
-
-    private func clearRemote() {
-        chatHits = []
-        lifeHits = []
-        transcriptHits = []
         notices = []
-        isSearchingFast = false
-        isSearchingDeep = false
-        failedRemote = false
+        hasFailed = !query.isEmpty && isOutOfReach
+        isSearching = !query.isEmpty && !isOutOfReach
+        if hasFailed { forgetComputersHits() } else { keepWhatStillMatches(GlobalSearch.tokens(of: query)) }
+        guard isSearching else { return }
+        task = Task { [weak self] in
+            do { try await Task.sleep(for: Self.debounce) } catch { return }
+            await self?.search(query, api: api)
+        }
     }
 
-    private func runTiers(query: String, api: any LifeAPI) async {
-        // Tier 1: Mac fast keyword FTS (chat messages + full Life thread history) in parallel.
-        async let chatsTask: ChatMessageSearchReply? = try? api.searchChatMessages(q: query, limit: Self.fastLimit)
-        async let lifeTask: PhoneSearchReply? = try? api.searchPhone(query: query, tier: .fast, limit: Self.fastLimit)
-        let (chatsReply, lifeReply) = await (chatsTask, lifeTask)
-        guard !Task.isCancelled, activeQuery == query else { return }
+    /// The page then says what shows is this phone's alone.
+    private func forgetComputersHits() { (messages, turns, transcripts) = ([], [], []) }
 
-        isSearchingFast = false
-        if chatsReply == nil, lifeReply == nil {
-            failedRemote = true
-            chatHits = []
-            lifeHits = []
-            transcriptHits = []
+    private func keepWhatStillMatches(_ tokens: [String]) {
+        messages.removeAll {
+            !GlobalSearch.matches(GlobalSearch.plainSnippet($0.message.snippet), tokens: tokens)
+        }
+        turns.removeAll { !GlobalSearch.matches("\($0.title) \($0.snippet)", tokens: tokens) }
+        transcripts.removeAll { !GlobalSearch.matches("\($0.title) \($0.snippet)", tokens: tokens) }
+    }
+
+    private func search(_ query: String, api: any LifeAPI) async {
+        async let messagesRead = try? api.searchChatMessages(q: query, limit: Self.fastLimit)
+        async let turnsRead = try? api.searchPhone(query: query, tier: .fast, limit: Self.fastLimit)
+        let (foundMessages, foundTurns) = await (messagesRead, turnsRead)
+        guard !Task.isCancelled else { return }
+        guard foundMessages != nil || foundTurns != nil else {
+            Motion.animate {
+                (hasFailed, isSearching) = (true, false)
+                forgetComputersHits()
+            }
             return
         }
-        failedRemote = false
-        chatHits = chatsReply?.hits ?? []
-        lifeHits = lifeReply?.hits ?? []
-
-        // Tier 2: Deep background search (pendant spoken transcripts).
-        isSearchingDeep = true
-        let deepReply = try? await api.searchPhone(query: query, tier: .deep, limit: Self.deepLimit)
-        guard !Task.isCancelled, activeQuery == query else { return }
-        isSearchingDeep = false
-        transcriptHits = deepReply?.hits ?? []
-        notices = deepReply?.notices ?? []
+        Motion.animate {
+            if let foundMessages { messages = foundMessages.hits }
+            if let foundTurns { turns = foundTurns.hits }
+        }
+        let foundTranscripts = try? await api.searchPhone(query: query, tier: .deep, limit: Self.deepLimit)
+        guard !Task.isCancelled else { return }
+        Motion.animate {
+            if let foundTranscripts {
+                transcripts = foundTranscripts.hits
+                notices = foundTranscripts.notices ?? []
+            }
+            isSearching = false
+        }
     }
 }

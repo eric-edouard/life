@@ -4,6 +4,7 @@ import {
   type ThreadEntryRow,
   undeletedThreadEntriesOf,
 } from "../../agent-service-reads/thread-reads";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
@@ -39,7 +40,7 @@ export interface PhoneSearchOptions {
 
 type SearchableThreadRow = Pick<
   ThreadEntryRow,
-  "answer" | "id" | "refs" | "wakeStart" | "words"
+  "answer" | "asked_at" | "id" | "refs" | "words"
 >;
 
 export interface PhoneSearchDeps {
@@ -57,7 +58,36 @@ const clean = (text: string) => text.replace(SPACE, " ").trim();
 
 const clip = (text: string, max: number) => {
   const flat = clean(text);
-  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
+  return flat.length > max ? `${sliceWellFormedOf(flat, max - 1).trimEnd()}…` : flat;
+};
+
+/** An answer as he reads it: no Markdown marks, no code, table or answer block. */
+const proseOf = (answer: string) => {
+  const line = (words: string) => `${words}\n`;
+  return Bun.markdown.render(answer, {
+    code: () => "\n",
+    heading: line,
+    listItem: line,
+    paragraph: line,
+    table: () => "\n",
+  });
+};
+
+const LEAD = 24;
+
+/** `text` cut to `max`, from a few words before its first match when that stands past where a row ends. */
+const excerptOf = (text: string, words: readonly string[], max: number) => {
+  const flat = clean(text);
+  const lower = flat.toLowerCase();
+  const at = Math.min(
+    ...words.map((w) => lower.indexOf(w)).filter((i) => i !== -1)
+  );
+  if (!Number.isFinite(at) || at <= LEAD * 2) {
+    return clip(flat, max);
+  }
+  const space = flat.indexOf(" ", at - LEAD);
+  const from = space !== -1 && space < at ? space + 1 : at;
+  return `…${clip(flat.slice(from), max - 1)}`;
 };
 
 const wordsOf = (query: string) =>
@@ -71,6 +101,12 @@ const matchesAll = (haystack: string, words: readonly string[]) => {
   return words.every((w) => lower.includes(w));
 };
 
+/** None while the agent service is off or its store unreadable: the other results still come. */
+const readLifeTurns = (): SearchableThreadRow[] => {
+  const read = readAgentServiceStore((db) => undeletedThreadEntriesOf(db), []);
+  return read.state === "ok" ? read.value : [];
+};
+
 function searchLifeTurns(
   query: string,
   limit: number,
@@ -81,9 +117,7 @@ function searchLifeTurns(
   if (words.length === 0) {
     return [];
   }
-  const rows = readThreadRows
-    ? readThreadRows()
-    : readAgentServiceStore((db) => undeletedThreadEntriesOf(db), []).value;
+  const rows = readThreadRows ? readThreadRows() : readLifeTurns();
   const hits: PhoneSearchHit[] = [];
   for (let i = rows.length - 1; i >= 0 && hits.length < limit; i -= 1) {
     const row = rows[i];
@@ -91,15 +125,15 @@ function searchLifeTurns(
       continue;
     }
     const asked = row.words ?? "";
-    const answered = row.answer ?? "";
+    const answered = proseOf(row.answer ?? "").trim();
     if (!matchesAll(`${asked} ${answered}`, words)) {
       continue;
     }
     hits.push({
-      at: row.wakeStart ?? "",
+      at: row.asked_at,
       id: `thread:${row.id}`,
       kind: "life_turn",
-      snippet: clip(answered || asked, 160),
+      snippet: excerptOf(answered || asked, words, 160),
       title: clip(asked || answered, 80),
       turnId: row.id,
     });

@@ -39,7 +39,8 @@ import XCTest
         // Where the row stands on screen, not from Send: the keyboard's suggestions leave as the menu opens, and Send moves.
         let end: XCUICoordinate = app.coordinate(withNormalizedOffset: .zero)
             .withOffset(.init(dx: place.midX, dy: place.midY))
-        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.1)).tap()
+        // Beside the messages: the tap that closes the menu also reaches a link under it.
+        app.coordinate(withNormalizedOffset: .init(dx: 0.96, dy: 0.2)).tap()
         vanishes(telegram, "the menu, closed")
         start.press(forDuration: 1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
         appears(send(with: "Telegram"), "Send, through the app he glided to")

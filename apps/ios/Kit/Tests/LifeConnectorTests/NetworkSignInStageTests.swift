@@ -124,7 +124,7 @@ struct NetworkSignInStageTests {
         let code = try step(#""type":"display_and_wait","display":{"type":"code","data":"ABCD"}"#)
 
         let refused = NetworkReconnectStore(network: "whatsapp") { request in
-            if request.answers.isEmpty { return .step(phone) }
+            if request.answers?.isEmpty ?? true { return .step(phone) }
             throw MCPError.refused("Not done: that number isn’t right")
         }
         await refused.run(.start("whatsapp"))
