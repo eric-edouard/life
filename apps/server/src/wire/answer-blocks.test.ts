@@ -277,6 +277,42 @@ describe("contact block", () => {
 describe("visual block", () => {
   const VISUAL_CATALOG = 5;
 
+  test("blockSplitter streams decoded html deltas incrementally and suppresses deltas on buffered single-chunk blocks", () => {
+    const deltas: string[] = [];
+    const blocks: { kind: string; json: string }[] = [];
+    const s = blockSplitter({
+      block: (b) => blocks.push(b),
+      delta: (kind, html) => {
+        if (kind === "visual") {
+          deltas.push(html);
+        }
+      },
+      words: () => {},
+    });
+    // Stream across split escapes (\" and \n) and ignore nested keys.
+    s.push("```life:visual\n");
+    s.push('{"meta":{"html":"ignore"},"title":"Spend","html":"<div class=\\');
+    s.push('"card\\">Line 1\\nLine 2</div>","fallback":"Line 1"}');
+    s.push("\n```\n");
+    s.end();
+    expect(deltas.length).toBeGreaterThanOrEqual(2);
+    expect(deltas.join("")).toBe('<div class="card">Line 1\nLine 2</div>');
+    expect(blocks).toHaveLength(1);
+
+    // Single-chunk buffered block emits zero streaming deltas.
+    const bufferedDeltas: string[] = [];
+    const b = blockSplitter({
+      block: () => {},
+      delta: (_kind, html) => bufferedDeltas.push(html),
+      words: () => {},
+    });
+    b.push(
+      '```life:visual\n{"html":"<p>all at once</p>","fallback":"ok"}\n```\n'
+    );
+    b.end();
+    expect(bufferedDeltas).toStrictEqual([]);
+  });
+
   test("draws on catalog 5 with normalized life: refs, drops on catalog 4, and enforces UTF-8 byte limits", () => {
     const json = JSON.stringify({
       fallback: "Coffee 90 THB",

@@ -241,6 +241,7 @@
     "agent",
     "answer",
     "block",
+    "block_delta",
     "block_loading",
     "compacting",
     "done",

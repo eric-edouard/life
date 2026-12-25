@@ -176,12 +176,22 @@ struct VisualLoadingCanvas: View {
 /// Keeping `.loading` and `.ready` in one view preserves SwiftUI identity across the stream → mount → settle handoff
 /// so `VisualLoadingCanvas` never resets its animation and `WKWebView` never unmounts when a turn finishes.
 enum VisualSlotState: Equatable {
-    case loading
+    case loading(partialHTML: String = "")
     case ready(LifeBlock.Visual)
 
     var visual: LifeBlock.Visual? {
         if case .ready(let visual) = self { return visual }
         return nil
+    }
+
+    var partialHTML: String {
+        if case .loading(let html) = self { return html }
+        return ""
+    }
+
+    var isLoading: Bool {
+        if case .loading = self { return true }
+        return false
     }
 }
 
@@ -196,7 +206,7 @@ struct RichVisualView: View {
 
     init(state: VisualSlotState, camera: VisualCamera? = nil) {
         (self.state, self.camera) = (state, camera)
-        _wasStreaming = State(initialValue: state == .loading)
+        _wasStreaming = State(initialValue: state.isLoading)
     }
 
     init(visual: LifeBlock.Visual) {
@@ -215,9 +225,11 @@ struct RichVisualView: View {
     @State private var measuredHeight: CGFloat?
     @State private var overflowsHorizontally = false
     @State private var wasStreaming: Bool
+    @State private var hasStreamedPaint = false
     @State private var containerWidth: CGFloat = RichVisualHeightStore.shared.lastKnownWidth
 
     private var visual: LifeBlock.Visual? { state.visual }
+    private var isWebViewVisible: Bool { lifecycle.hasPainted || hasStreamedPaint }
 
     private var phase: VisualCamera.Phase {
         lifecycle.failed ? .failed : lifecycle.hasPainted ? .ready : .drawing
@@ -240,7 +252,10 @@ struct RichVisualView: View {
     }
 
     private var effectiveHeight: CGFloat {
-        guard visual != nil else { return VisualLoadingCanvas.defaultHeight }
+        guard visual != nil else {
+            return hasStreamedPaint
+                ? (measuredHeight ?? VisualLoadingCanvas.defaultHeight) : VisualLoadingCanvas.defaultHeight
+        }
         return measuredHeight
             ?? RichVisualHeightStore.shared.height(for: cacheKey, digest: digest)
             ?? VisualLoadingCanvas.defaultHeight
@@ -267,7 +282,7 @@ struct RichVisualView: View {
                     // live painted visual, which would ghost interactive updates). Reserve the animated blur
                     // `VisualLoadingCanvas` for live streaming turns; settled visuals entering during scroll use a
                     // zero-animation static card so scrolling incurs zero GPU blur cost.
-                    if visual == nil || !lifecycle.hasPainted {
+                    if !isWebViewVisible {
                         if let snapshot = cachedSnapshot {
                             Color.clear
                                 .frame(minWidth: 0, maxWidth: .infinity)
@@ -298,9 +313,10 @@ struct RichVisualView: View {
                         }
                     }
 
-                    if let visual, let ruleList {
+                    if let ruleList {
                         RichVisualWebViewRepresentable(
                             visual: visual,
+                            streamingHTML: state.partialHTML,
                             camera: camera,
                             digest: digest,
                             ruleList: ruleList,
@@ -312,7 +328,17 @@ struct RichVisualView: View {
                             allowsScroll: overflowsHorizontally || effectiveHeight >= RichVisualWebKit.maxHeight,
                             onMetrics: { metrics in
                                 overflowsHorizontally = metrics.overflowsHorizontally
-                                if !lifecycle.hasPainted {
+                                if visual == nil {
+                                    guard !state.partialHTML.isEmpty else { return }
+                                    let clamped = max(metrics.height, RichVisualWebKit.minHeight)
+                                    let monotonic = hasStreamedPaint ? max(measuredHeight ?? clamped, clamped) : clamped
+                                    if !hasStreamedPaint || abs((measuredHeight ?? 0) - monotonic) >= 2 {
+                                        withAnimation(reduceMotion ? nil : Motion.follows) {
+                                            hasStreamedPaint = true
+                                            measuredHeight = monotonic
+                                        }
+                                    }
+                                } else if !lifecycle.hasPainted {
                                     advance { $0.holdHeight(metrics.height) }
                                 } else if RichVisualWebKit.shouldApplyPostPaintHeight(
                                     current: measuredHeight, next: metrics.height, hasPainted: true)
@@ -321,7 +347,7 @@ struct RichVisualView: View {
                                 }
                             },
                             onCommittedPaint: {
-                                if !lifecycle.hasPainted { advance { $0.markFinishedNavigation() } }
+                                if visual != nil, !lifecycle.hasPainted { advance { $0.markFinishedNavigation() } }
                             },
                             onTrustedLink: { bareRef in
                                 if let url = URL.lifeOpen(bareRef) {
@@ -329,15 +355,17 @@ struct RichVisualView: View {
                                 }
                             },
                             onTerminate: {
+                                hasStreamedPaint = false
                                 lifecycle.handleTermination()
                             },
                             onFailure: {
+                                hasStreamedPaint = false
                                 lifecycle.markFailed()
                             }
                         )
                         .frame(minWidth: 0, maxWidth: .infinity)
                         .frame(height: effectiveHeight)
-                        .opacity(lifecycle.hasPainted ? 1 : 0)
+                        .opacity(isWebViewVisible ? 1 : 0)
                     }
                 }
                 .frame(minWidth: 0, maxWidth: .infinity)
@@ -366,24 +394,24 @@ struct RichVisualView: View {
         .onChange(of: phase, initial: true) { _, phase in
             camera?.phase = phase
         }
-        .onChange(of: state == .loading) { _, isLoading in
+        .onChange(of: state.isLoading) { _, isLoading in
             if isLoading { wasStreaming = true }
         }
         .task(id: visual?.html ?? "__loading__") {
-            guard visual != nil else { return }
-            if initializedDigest != digest {
-                initializedDigest = digest
-                overflowsHorizontally = false
-                let exact = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
-                lifecycle.resetForNewHTML(hasCachedHeight: exact != nil)
-                measuredHeight = exact
-            }
             if ruleList == nil {
                 guard let compiled = await RichVisualRuleCache.resolve() else {
                     lifecycle.markFailed()
                     return
                 }
                 ruleList = compiled
+            }
+            guard visual != nil else { return }
+            if initializedDigest != digest {
+                initializedDigest = digest
+                overflowsHorizontally = false
+                let exact = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
+                lifecycle.resetForNewHTML(hasCachedHeight: exact != nil || hasStreamedPaint)
+                if let exact { measuredHeight = exact }
             }
         }
         .task(id: "\(visual?.html ?? "__loading__"):\(lifecycle.reloadGeneration):\(scenePhase == .active)") {
@@ -444,6 +472,10 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var loadedHTML: String?
         var loadedGeneration = -1
+        var isShellLoaded = false
+        var hasStreamedDOM = false
+        var lastPatchedStreamHTML = ""
+        var pendingStreamHTML: String?
         var lastIsDark: Bool?
         var lastTextScale: Double?
         var lastWidthBucket: Int?
@@ -457,6 +489,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         weak var webView: WKWebView?
         private var paintToken = 0
         private var snapshotTask: Task<Void, Never>?
+        private var streamThrottleTask: Task<Void, Never>?
 
         init(
             digest: String,
@@ -530,8 +563,50 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             }
         }
 
+        func scheduleStreamPatch(_ html: String) {
+            guard !html.isEmpty, html != lastPatchedStreamHTML else { return }
+            pendingStreamHTML = html
+            guard isShellLoaded, streamThrottleTask == nil else { return }
+            let toApply = html
+            pendingStreamHTML = nil
+            applyStreamPatch(toApply)
+            streamThrottleTask = Task { @MainActor [weak self] in
+                do {
+                    try await Task.sleep(for: .milliseconds(120))
+                } catch {
+                    return
+                }
+                guard let self else { return }
+                self.streamThrottleTask = nil
+                if let next = self.pendingStreamHTML, next != self.lastPatchedStreamHTML {
+                    self.scheduleStreamPatch(next)
+                }
+            }
+        }
+
+        func applyStreamPatch(_ html: String) {
+            guard let webView else { return }
+            lastPatchedStreamHTML = html
+            hasStreamedDOM = true
+            let script = RichVisualWebKit.streamingPatchScript(fragment: html)
+            webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in }
+        }
+
+        func cancelStreamPatch() {
+            streamThrottleTask?.cancel()
+            streamThrottleTask = nil
+            pendingStreamHTML = nil
+        }
+
         func webView(_: WKWebView, didFinish _: WKNavigation?) {
-            scheduleCommittedPaint()
+            isShellLoaded = true
+            if let pending = pendingStreamHTML, loadedHTML == nil {
+                scheduleStreamPatch(pending)
+                return
+            }
+            if loadedHTML != nil {
+                scheduleCommittedPaint()
+            }
         }
 
         func webView(
@@ -553,6 +628,9 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
 
         func webViewWebContentProcessDidTerminate(_: WKWebView) {
             paintToken += 1
+            isShellLoaded = false
+            hasStreamedDOM = false
+            cancelStreamPatch()
             snapshotTask?.cancel()
             onTerminate()
         }
@@ -569,10 +647,12 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
 
         deinit {
             snapshotTask?.cancel()
+            streamThrottleTask?.cancel()
         }
     }
 
-    let visual: LifeBlock.Visual
+    let visual: LifeBlock.Visual?
+    let streamingHTML: String
     let camera: VisualCamera?
     let digest: String
     let ruleList: WKContentRuleList
@@ -589,7 +669,10 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
     let onFailure: () -> Void
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        coordinator.cancelStreamPatch()
         coordinator.loadedHTML = nil
+        coordinator.isShellLoaded = false
+        coordinator.hasStreamedDOM = false
         coordinator.webView = nil
         uiView.stopLoading()
         uiView.navigationDelegate = nil
@@ -604,7 +687,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
     func makeCoordinator() -> Coordinator {
         Coordinator(
             digest: digest,
-            allowedRefs: Set(visual.refs),
+            allowedRefs: Set(visual?.refs ?? []),
             onMetrics: onMetrics,
             onCommittedPaint: onCommittedPaint,
             onTrustedLink: onTrustedLink,
@@ -640,7 +723,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
         context.coordinator.digest = digest
-        context.coordinator.allowedRefs = Set(visual.refs)
+        context.coordinator.allowedRefs = Set(visual?.refs ?? [])
         context.coordinator.onMetrics = onMetrics
         context.coordinator.onCommittedPaint = onCommittedPaint
         context.coordinator.onTrustedLink = onTrustedLink
@@ -648,19 +731,54 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         context.coordinator.onFailure = onFailure
         uiView.scrollView.isScrollEnabled = allowsScroll
         let widthBucket = RichVisualSnapshotCache.widthBucket(for: containerWidth)
+
+        guard let visual else {
+            // Streaming phase: pre-warm the empty brand shell once, then patch incoming HTML deltas in place.
+            if !context.coordinator.isShellLoaded, context.coordinator.loadedGeneration != reloadGeneration {
+                context.coordinator.loadedGeneration = reloadGeneration
+                context.coordinator.lastIsDark = isDark
+                context.coordinator.lastTextScale = textScale
+                context.coordinator.lastWidthBucket = widthBucket
+                let shell = RichVisualWebKit.wrappedHTML(
+                    fragment: "",
+                    isDark: isDark,
+                    textScale: textScale,
+                    fontFaceCSS: RichVisualFont.css
+                )
+                uiView.loadHTMLString(shell, baseURL: nil)
+            }
+            if !streamingHTML.isEmpty {
+                context.coordinator.scheduleStreamPatch(streamingHTML)
+            }
+            return
+        }
+
         if context.coordinator.loadedHTML != visual.html || context.coordinator.loadedGeneration != reloadGeneration {
+            let canSettleInPlace =
+                context.coordinator.isShellLoaded
+                && context.coordinator.hasStreamedDOM
+                && context.coordinator.loadedGeneration == reloadGeneration
+                && !RichVisualWebKit.hasScriptTag(visual.html)
+            context.coordinator.cancelStreamPatch()
             context.coordinator.loadedHTML = visual.html
             context.coordinator.loadedGeneration = reloadGeneration
             context.coordinator.lastIsDark = isDark
             context.coordinator.lastTextScale = textScale
             context.coordinator.lastWidthBucket = widthBucket
-            let document = RichVisualWebKit.wrappedHTML(
-                fragment: visual.html,
-                isDark: isDark,
-                textScale: textScale,
-                fontFaceCSS: RichVisualFont.css
-            )
-            uiView.loadHTMLString(document, baseURL: nil)
+            if canSettleInPlace {
+                context.coordinator.applyStreamPatch(visual.html)
+                context.coordinator.scheduleCommittedPaint()
+            } else {
+                context.coordinator.isShellLoaded = false
+                context.coordinator.hasStreamedDOM = false
+                let document = RichVisualWebKit.wrappedHTML(
+                    fragment: visual.html,
+                    isDark: isDark,
+                    textScale: textScale,
+                    fontFaceCSS: RichVisualFont.css
+                )
+                uiView.loadHTMLString(document, baseURL: nil)
+            }
         } else if context.coordinator.lastIsDark != isDark || context.coordinator.lastTextScale != textScale {
             context.coordinator.lastIsDark = isDark
             context.coordinator.lastTextScale = textScale

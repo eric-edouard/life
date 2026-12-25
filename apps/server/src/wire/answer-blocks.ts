@@ -566,12 +566,168 @@ const mayBeVisualLoadingLine = (raw: string): boolean => {
 };
 
 /**
+ * Incrementally extracts the decoded `"html"` string property from a streaming `life:visual` JSON object.
+ * Tracks JSON nesting so only top-level `"html"` is read, buffers split escapes across chunks, and caps at
+ * `VISUAL_HTML_MAX_BYTES`.
+ */
+function visualHtmlExtractor() {
+  let cursor = 0;
+  let depth = 0;
+  let state:
+    | "scan"
+    | "key"
+    | "after_key"
+    | "expect_html"
+    | "in_html"
+    | "in_other_string"
+    | "done" = "scan";
+  let keyBuf = "";
+  let keyEsc = false;
+  let otherEsc = false;
+  let htmlEsc = false;
+  let unicodeBuf: string | null = null;
+  let emittedBytes = 0;
+
+  return (raw: string): string => {
+    if (state === "done" || cursor >= raw.length) {
+      return "";
+    }
+    let out = "";
+    const emit = (ch: string) => {
+      const bytes = Buffer.byteLength(ch, "utf8");
+      if (emittedBytes + bytes > VISUAL_HTML_MAX_BYTES) {
+        state = "done";
+        return;
+      }
+      emittedBytes += bytes;
+      out += ch;
+    };
+    while (cursor < raw.length && state !== "done") {
+      const ch = raw[cursor] ?? "";
+      cursor += 1;
+      if (state === "in_html") {
+        if (unicodeBuf !== null) {
+          unicodeBuf += ch;
+          if (unicodeBuf.length === 4) {
+            const code = Number.parseInt(unicodeBuf, 16);
+            if (!Number.isNaN(code)) {
+              emit(String.fromCharCode(code));
+            }
+            unicodeBuf = null;
+          }
+          continue;
+        }
+        if (htmlEsc) {
+          htmlEsc = false;
+          switch (ch) {
+            case '"':
+            case "\\":
+            case "/":
+              emit(ch);
+              break;
+            case "b":
+              emit("\b");
+              break;
+            case "f":
+              emit("\f");
+              break;
+            case "n":
+              emit("\n");
+              break;
+            case "r":
+              emit("\r");
+              break;
+            case "t":
+              emit("\t");
+              break;
+            case "u":
+              unicodeBuf = "";
+              break;
+            default:
+              emit(ch);
+          }
+          continue;
+        }
+        if (ch === "\\") {
+          htmlEsc = true;
+          continue;
+        }
+        if (ch === '"') {
+          state = "done";
+          break;
+        }
+        emit(ch);
+        continue;
+      }
+      if (state === "in_other_string") {
+        if (otherEsc) {
+          otherEsc = false;
+        } else if (ch === "\\") {
+          otherEsc = true;
+        } else if (ch === '"') {
+          state = "scan";
+        }
+        continue;
+      }
+      if (state === "key") {
+        if (keyEsc) {
+          keyEsc = false;
+          keyBuf += ch;
+        } else if (ch === "\\") {
+          keyEsc = true;
+        } else if (ch === '"') {
+          state = "after_key";
+        } else {
+          keyBuf += ch;
+        }
+        continue;
+      }
+      if (state === "after_key") {
+        if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+          continue;
+        }
+        if (ch === ":") {
+          state = keyBuf === "html" ? "expect_html" : "scan";
+        } else {
+          state = "scan";
+        }
+        continue;
+      }
+      if (state === "expect_html") {
+        if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+          continue;
+        }
+        state = ch === '"' ? "in_html" : "done";
+        continue;
+      }
+      // state === "scan"
+      if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
+        depth = Math.max(0, depth - 1);
+      } else if (ch === '"') {
+        if (depth === 1) {
+          keyBuf = "";
+          keyEsc = false;
+          state = "key";
+        } else {
+          otherEsc = false;
+          state = "in_other_string";
+        }
+      }
+    }
+    return out;
+  };
+}
+
+/**
  * Splits a stream of Markdown into its words and its fenced blocks as they come: `words` hears the text outside a
  * `life:` fence (a line that may open one is held until it ends), `block` each fence once it closes. `end` flushes; a
  * fence never closed is handed to `block` with `isOpen` (a miss).
  */
 export function blockSplitter(on: {
   block: (f: FencedBlock, isOpen?: true) => void;
+  delta?: (kind: string, html: string) => void;
   opening?: (kind: string) => void;
   words: (text: string) => void;
 }) {
@@ -583,6 +739,7 @@ export function blockSplitter(on: {
   let fence: {
     body: string[];
     close: RegExp;
+    htmlExtractor?: (raw: string) => string;
     kind: string;
     notified: boolean;
   } | null = null;
@@ -618,7 +775,14 @@ export function blockSplitter(on: {
       const [, marks = "```", kind = ""] = open;
       // Closed by the same character, at least as many, alone on its line.
       const close = new RegExp(`^ {0,3}\\${marks[0]}{${marks.length},}\\s*$`);
-      fence = { body: [], close, kind, notified: false };
+      fence = {
+        body: [],
+        close,
+        htmlExtractor:
+          kind === "visual" && on.delta ? visualHtmlExtractor() : undefined,
+        kind,
+        notified: false,
+      };
     } else {
       words(`${whole}\n`);
     }
@@ -627,7 +791,11 @@ export function blockSplitter(on: {
     // Fire `opening` only when a fence or pre-fence visual marker remains genuinely open after this chunk
     // (never for a buffered complete block, including one whose closing fence sits at EOF without a trailing newline).
     if (fence) {
-      if (!fence.notified && !fence.close.test(line.replace(QUOTE, ""))) {
+      const trailing = line.replace(QUOTE, "");
+      if (fence.close.test(trailing)) {
+        return;
+      }
+      if (!fence.notified) {
         fence.notified = true;
         if (fence.kind !== "visual" || !visualLoadingNotified) {
           if (fence.kind === "visual") {
@@ -635,6 +803,18 @@ export function blockSplitter(on: {
             pendingVisualLoading = false;
           }
           on.opening?.(fence.kind);
+        }
+      }
+      if (fence.htmlExtractor) {
+        const raw =
+          fence.body.length > 0
+            ? trailing
+              ? `${fence.body.join("\n")}\n${trailing}`
+              : fence.body.join("\n")
+            : trailing;
+        const delta = fence.htmlExtractor(raw);
+        if (delta) {
+          on.delta?.(fence.kind, delta);
         }
       }
       return;

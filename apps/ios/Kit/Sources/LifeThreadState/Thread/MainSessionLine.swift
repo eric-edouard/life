@@ -11,6 +11,8 @@ enum MainSessionLine: Equatable {
     case words(String)
     /// A block's opening fence just started streaming (e.g. `visual`), so the phone can reserve its in-place slot.
     case blockLoading(String)
+    /// Incremental decoded HTML delta for an actively streaming `visual` block.
+    case blockDelta(type: String, html: String)
     /// A block Life checked: decoded in-place so visuals render progressively while trailing text streams below.
     case block(LifeBlock?)
     case reaction(String)
@@ -33,6 +35,9 @@ enum MainSessionLine: Equatable {
         case "block_loading":
             guard let type = o["type"] as? String else { return nil }
             self = .blockLoading(type)
+        case "block_delta":
+            guard let type = o["type"] as? String, let html = o["html"] as? String else { return nil }
+            self = .blockDelta(type: type, html: html)
         case "block":
             if let type = o["type"] as? String,
                 let rawBody = o["block"],
