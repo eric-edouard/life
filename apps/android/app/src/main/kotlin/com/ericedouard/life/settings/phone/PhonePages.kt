@@ -166,11 +166,18 @@ internal fun permissionsSummary(): String {
     val context = LocalContext.current
     val allowed = rememberAllowed().value.size
     val total = PhonePermission.asked(context).size
-    val healthAvailability = remember(context) { HealthConnectReader.availability(context) }
-    if (healthAvailability != HealthAvailability.Available) return "$allowed of $total allowed"
+    var healthAvailability by remember { mutableStateOf(HealthConnectReader.availability(context)) }
     val store = Store.of(context)
     val healthGranted by store.healthGranted.collectAsStateWithLifecycle()
     val healthEnabled by store.healthStore.isEnabled.collectAsStateWithLifecycle()
+    WhileInFront {
+        healthAvailability = HealthConnectReader.availability(context)
+        if (healthAvailability == HealthAvailability.Available) {
+            val granted = runCatching { HealthConnectReader.grantedPermissions(context) }.getOrDefault(emptySet())
+            store.setHealthGranted(granted)
+        }
+    }
+    if (healthAvailability != HealthAvailability.Available) return "$allowed of $total allowed"
     val healthStatus = HealthStatus.of(healthAvailability, healthGranted, healthEnabled)
     val extra = if (healthStatus.isActive) 1 else 0
     return "${allowed + extra} of ${total + 1} allowed"

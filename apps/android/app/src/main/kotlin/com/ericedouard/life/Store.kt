@@ -37,6 +37,7 @@ import com.ericedouard.life.dictation.DictationCapture
 import com.ericedouard.life.dictation.DictationRecoveryStore
 import com.ericedouard.life.dictation.OggOpusWriter
 import com.ericedouard.life.files.PhoneFiles
+import com.ericedouard.life.health.HealthAPI
 import com.ericedouard.life.health.HealthConnectReader
 import com.ericedouard.life.health.HealthCursorStore
 import com.ericedouard.life.health.HealthSync
@@ -216,9 +217,11 @@ class Store(private val context: Context) {
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
     val locationSwitch = LocationSwitch(prefs).resetWith { reset() }
     val healthStore = HealthCursorStore(prefs).resetWith {
+        lastHealthSyncAttemptMs = 0L
         reset()
         HealthSyncWorker.cancel(context)
     }
+    @Volatile private var lastHealthSyncAttemptMs: Long = 0L
     private val _healthGranted = MutableStateFlow<Set<String>>(emptySet())
     val healthGranted: StateFlow<Set<String>> = _healthGranted.asStateFlow()
     fun setHealthGranted(granted: Set<String>) {
@@ -234,6 +237,23 @@ class Store(private val context: Context) {
             readWorkouts = { from, to, kcal -> HealthConnectReader.readWorkouts(context, from, to, kcal) },
         )
     }
+    /** Ensures hourly Health Connect work is scheduled and runs a throttled foreground sync when paired and enabled. */
+    fun syncHealthIfDue(context: Context) {
+        val active = pairing.pairing ?: return
+        if (!healthStore.isEnabled.value) return
+        HealthSyncWorker.schedule(context)
+        val now = System.currentTimeMillis()
+        if (now - lastHealthSyncAttemptMs < HEALTH_FOREGROUND_COOLDOWN_MS) return
+        lastHealthSyncAttemptMs = now
+        val expectedId = voicePairingId(active)
+        val api = HealthAPI(active, macLink.client(active.macLink))
+        scope.launch(Dispatchers.IO) {
+            val outcome = healthSync.sync(expectedPairingId = expectedId) { chunk -> api.upload(chunk) }
+            if (outcome is HealthSync.Outcome.Failed && lastHealthSyncAttemptMs == now) {
+                lastHealthSyncAttemptMs = 0L
+            }
+        }
+    }
     private val _voicePairingId = MutableStateFlow<String?>(null)
     /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
     val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
@@ -248,6 +268,7 @@ class Store(private val context: Context) {
         syncVoicePairingId()
         fixes.clear()
         locationSwitch.reset()
+        lastHealthSyncAttemptMs = 0L
         healthStore.reset()
         HealthSyncWorker.cancel(context)
         playbackOrNull?.forget()
@@ -1253,6 +1274,7 @@ class Store(private val context: Context) {
         private const val LIVE_BUFFER_MAX_MS = 120_000L
         private const val LIVE_MAX_PACKETS = 6_000
         private const val LIVE_VOICE_RMS = 0.015
+        private const val HEALTH_FOREGROUND_COOLDOWN_MS = 5L * 60_000L
         @Volatile private var shared: Store? = null
 
         fun of(context: Context) = shared ?: synchronized(this) {

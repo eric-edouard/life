@@ -127,21 +127,31 @@ class HealthSync(
         Unavailable,
         OptedOut,
         NoPermission,
+        BackgroundRestricted,
         PairingChanged,
     }
 
     /**
      * Reads granted kinds past each kind's acknowledged cursor (with 7-day overlap) and uploads chunks of up to 1000.
      * Advances a kind's cursor only after the server accepts the chunk and only if the pairing id stayed identical.
+     * Rejects mismatched [expectedPairingId] before reading or uploading to prevent TOCTOU cross-pairing leaks.
      */
-    suspend fun sync(upload: (suspend (List<HealthMeasurement>) -> Unit)?): Outcome = lock.withLock {
+    suspend fun sync(
+        expectedPairingId: String? = null,
+        upload: (suspend (List<HealthMeasurement>) -> Unit)?,
+    ): Outcome = lock.withLock {
         val pairingId = currentPairingId() ?: return Outcome.Skipped(SkipReason.Unpaired)
+        if (expectedPairingId != null && pairingId != expectedPairingId) {
+            return Outcome.Skipped(SkipReason.PairingChanged)
+        }
         if (upload == null) return Outcome.Skipped(SkipReason.Unpaired)
         if (availability() != HealthAvailability.Available) return Outcome.Skipped(SkipReason.Unavailable)
         if (!cursors.isEnabled.value) return Outcome.Skipped(SkipReason.OptedOut)
 
         val granted = try {
             grantedPermissions()
+        } catch (_: SecurityException) {
+            return Outcome.Skipped(SkipReason.BackgroundRestricted)
         } catch (_: Exception) {
             return Outcome.Failed
         }
@@ -159,6 +169,8 @@ class HealthSync(
             if (startMs >= endMs) return
             val measurements = try {
                 read(startMs, endMs)
+            } catch (_: SecurityException) {
+                throw BackgroundRestrictedSignal()
             } catch (_: Exception) {
                 anyFailed = true
                 return
@@ -189,6 +201,8 @@ class HealthSync(
         try {
             if (canSleep) syncKind(HealthKind.Sleep, readSleep)
             if (canWorkout) syncKind(HealthKind.Workout) { from, to -> readWorkouts(from, to, canCalories) }
+        } catch (_: BackgroundRestrictedSignal) {
+            return Outcome.Skipped(SkipReason.BackgroundRestricted)
         } catch (_: PairingChangedSignal) {
             return Outcome.Skipped(SkipReason.PairingChanged)
         }
@@ -197,4 +211,5 @@ class HealthSync(
     }
 
     private class PairingChangedSignal : Exception()
+    private class BackgroundRestrictedSignal : Exception()
 }

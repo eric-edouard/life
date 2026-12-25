@@ -1,5 +1,7 @@
 package com.ericedouard.life.health
 
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -109,19 +111,15 @@ sealed class HealthMeasurement {
         }
 
         /**
-         * Maps Health Connect `SleepSessionRecord.STAGE_TYPE_*` integer values to the server's `SleepStage`.
-         * Kept pure (integers) so mapping is testable without the Android runtime.
-         *
-         * Constants from `androidx.health.connect.client.records.SleepSessionRecord`:
-         * AWAKE=1, SLEEPING=2, OUT_OF_BED=3, LIGHT=4, DEEP=5, REM=6, AWAKE_IN_BED=7.
+         * Maps Health Connect `SleepSessionRecord.STAGE_TYPE_*` values to the server's `SleepStage`.
          */
         fun sleepStageOf(stageType: Int): HealthStage? = when (stageType) {
-            1 -> HealthStage.Awake
-            2 -> HealthStage.Asleep
-            4 -> HealthStage.Core
-            5 -> HealthStage.Deep
-            6 -> HealthStage.Rem
-            7 -> HealthStage.InBed
+            SleepSessionRecord.STAGE_TYPE_AWAKE -> HealthStage.Awake
+            SleepSessionRecord.STAGE_TYPE_SLEEPING -> HealthStage.Asleep
+            SleepSessionRecord.STAGE_TYPE_LIGHT -> HealthStage.Core
+            SleepSessionRecord.STAGE_TYPE_DEEP -> HealthStage.Deep
+            SleepSessionRecord.STAGE_TYPE_REM -> HealthStage.Rem
+            SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> HealthStage.InBed
             else -> null
         }
 
@@ -151,14 +149,22 @@ sealed class HealthMeasurement {
          * `AppleHealthMeasurement.activityOf` (matching `^[a-z]+(?:_[a-z]+)*$`).
          */
         fun workoutActivityOf(exerciseType: Int): String = when (exerciseType) {
-            56, 57 -> "running" // RUNNING, RUNNING_TREADMILL
-            79 -> "walking" // WALKING
-            8, 9 -> "cycling" // BIKING, BIKING_STATIONARY
-            73, 74 -> "swimming" // SWIMMING_OPEN_WATER, SWIMMING_POOL
-            70, 81 -> "strength_training" // STRENGTH_TRAINING, WEIGHTLIFTING
-            37 -> "hiking" // HIKING
-            83 -> "yoga" // YOGA
-            36 -> "hiit" // HIGH_INTENSITY_INTERVAL_TRAINING
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
+            -> "running"
+            ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "walking"
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY,
+            -> "cycling"
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER,
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL,
+            -> "swimming"
+            ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+            ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
+            -> "strength_training"
+            ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "hiking"
+            ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "yoga"
+            ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "hiit"
             else -> "other"
         }
 

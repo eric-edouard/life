@@ -25,8 +25,9 @@ class HealthSyncWorker(
         store.pairing.look()
         val pairing = store.pairing.pairing ?: return Result.success()
         if (!store.healthStore.isEnabled.value) return Result.success()
+        val expectedPairingId = store.voicePairingId(pairing)
         val api = HealthAPI(pairing, AppMacLink.of(applicationContext).client(pairing.macLink))
-        return when (store.healthSync.sync { chunk -> api.upload(chunk) }) {
+        return when (store.healthSync.sync(expectedPairingId = expectedPairingId) { chunk -> api.upload(chunk) }) {
             is HealthSync.Outcome.Synced -> Result.success()
             is HealthSync.Outcome.Skipped -> Result.success()
             HealthSync.Outcome.Failed -> Result.retry()

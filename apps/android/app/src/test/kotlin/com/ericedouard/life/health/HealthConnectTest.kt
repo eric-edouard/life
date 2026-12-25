@@ -1,5 +1,7 @@
 package com.ericedouard.life.health
 
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.pairing.PairingStore
@@ -43,13 +45,13 @@ class HealthConnectTest {
 
     @Test fun mapsStagesActivitiesAndDropsInvalidRecords() {
         val stages = listOf(
-            Triple(originMs, originMs + 60_000L, 1), // awake
-            Triple(originMs + 60_000L, originMs + 120_000L, 4), // light -> core
-            Triple(originMs + 120_000L, originMs + 180_000L, 5), // deep
-            Triple(originMs + 180_000L, originMs + 240_000L, 6), // rem
-            Triple(originMs + 240_000L, originMs + 300_000L, 7), // awake in bed -> in_bed
-            Triple(originMs + 300_000L, originMs + 360_000L, 3), // out of bed -> skipped
-            Triple(originMs + 360_000L, originMs + 420_000L, 2), // sleeping -> asleep
+            Triple(originMs, originMs + 60_000L, SleepSessionRecord.STAGE_TYPE_AWAKE),
+            Triple(originMs + 60_000L, originMs + 120_000L, SleepSessionRecord.STAGE_TYPE_LIGHT),
+            Triple(originMs + 120_000L, originMs + 180_000L, SleepSessionRecord.STAGE_TYPE_DEEP),
+            Triple(originMs + 180_000L, originMs + 240_000L, SleepSessionRecord.STAGE_TYPE_REM),
+            Triple(originMs + 240_000L, originMs + 300_000L, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED),
+            Triple(originMs + 300_000L, originMs + 360_000L, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED),
+            Triple(originMs + 360_000L, originMs + 420_000L, SleepSessionRecord.STAGE_TYPE_SLEEPING),
         )
         val mapped = HealthMeasurement.sleepOf("oakridge-session", originMs, originMs + 420_000L, stages)
         assertEquals(
@@ -69,25 +71,25 @@ class HealthConnectTest {
         assertEquals(listOf(HealthStage.Asleep), fallback.map { it.stage })
 
         val longId = "x".repeat(250)
-        val clamped = HealthMeasurement.sleepOf(longId, originMs, originMs + 1000L, listOf(Triple(originMs, originMs + 1000L, 5)))
+        val clamped = HealthMeasurement.sleepOf(longId, originMs, originMs + 1000L, listOf(Triple(originMs, originMs + 1000L, SleepSessionRecord.STAGE_TYPE_DEEP)))
         assertEquals(HealthMeasurement.MAX_ID_LENGTH, clamped.single().id.length)
 
-        assertEquals("running", HealthMeasurement.workoutActivityOf(56))
-        assertEquals("running", HealthMeasurement.workoutActivityOf(57))
-        assertEquals("walking", HealthMeasurement.workoutActivityOf(79))
-        assertEquals("cycling", HealthMeasurement.workoutActivityOf(8))
-        assertEquals("swimming", HealthMeasurement.workoutActivityOf(74))
-        assertEquals("strength_training", HealthMeasurement.workoutActivityOf(70))
-        assertEquals("strength_training", HealthMeasurement.workoutActivityOf(81))
-        assertEquals("hiking", HealthMeasurement.workoutActivityOf(37))
-        assertEquals("yoga", HealthMeasurement.workoutActivityOf(83))
-        assertEquals("hiit", HealthMeasurement.workoutActivityOf(36))
+        assertEquals("running", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING))
+        assertEquals("running", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL))
+        assertEquals("walking", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_WALKING))
+        assertEquals("cycling", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_BIKING))
+        assertEquals("swimming", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL))
+        assertEquals("strength_training", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING))
+        assertEquals("strength_training", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING))
+        assertEquals("hiking", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_HIKING))
+        assertEquals("yoga", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_YOGA))
+        assertEquals("hiit", HealthMeasurement.workoutActivityOf(ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING))
         assertEquals("other", HealthMeasurement.workoutActivityOf(999))
 
-        assertNull(HealthMeasurement.workoutOf("bad-range", originMs + 1000L, originMs, 56, 10.0))
-        assertNull(HealthMeasurement.workoutOf("   ", originMs, originMs + 1000L, 56, 10.0))
-        assertNull(HealthMeasurement.workoutOf("neg-kcal", originMs, originMs + 1000L, 56, -5.0)?.kcal)
-        assertNull(HealthMeasurement.workoutOf("nan-kcal", originMs, originMs + 1000L, 56, Double.NaN)?.kcal)
+        assertNull(HealthMeasurement.workoutOf("bad-range", originMs + 1000L, originMs, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, 10.0))
+        assertNull(HealthMeasurement.workoutOf("   ", originMs, originMs + 1000L, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, 10.0))
+        assertNull(HealthMeasurement.workoutOf("neg-kcal", originMs, originMs + 1000L, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, -5.0)?.kcal)
+        assertNull(HealthMeasurement.workoutOf("nan-kcal", originMs, originMs + 1000L, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, Double.NaN)?.kcal)
     }
 
     @Test fun chunksInEndOrderAndComputesSafeQueryWindow() {
@@ -241,6 +243,71 @@ class HealthConnectTest {
         val outcome = raceSync.sync { activePairing = "pair-new" }
         assertEquals(HealthSync.Outcome.Skipped(HealthSync.SkipReason.PairingChanged), outcome)
         assertNull(store.syncedThrough(HealthKind.Sleep))
+    }
+
+    @Test fun syncRejectsExpectedPairingMismatchAndReturnsNonRetriableOnSecurityException() = runBlocking {
+        val prefs = FakePreferences()
+        val store = HealthCursorStore(prefs)
+        var readCalls = 0
+        var uploadCalls = 0
+
+        val mismatch = HealthSync(
+            availability = { HealthAvailability.Available },
+            grantedPermissions = { HealthPermissions.ALL },
+            cursors = store,
+            currentPairingId = { "pair-current" },
+            readSleep = { _, _ -> readCalls++; emptyList() },
+            readWorkouts = { _, _, _ -> readCalls++; emptyList() },
+        )
+        assertEquals(
+            HealthSync.Outcome.Skipped(HealthSync.SkipReason.PairingChanged),
+            mismatch.sync(expectedPairingId = "pair-stale") { uploadCalls++ },
+        )
+        assertEquals(0, readCalls)
+        assertEquals(0, uploadCalls)
+
+        val grantedBlocked = HealthSync(
+            availability = { HealthAvailability.Available },
+            grantedPermissions = { throw SecurityException("background read denied") },
+            cursors = store,
+            currentPairingId = { "pair-current" },
+            readSleep = { _, _ -> readCalls++; emptyList() },
+            readWorkouts = { _, _, _ -> readCalls++; emptyList() },
+        )
+        assertEquals(
+            HealthSync.Outcome.Skipped(HealthSync.SkipReason.BackgroundRestricted),
+            grantedBlocked.sync(expectedPairingId = "pair-current") { uploadCalls++ },
+        )
+
+        val sleepBlocked = HealthSync(
+            availability = { HealthAvailability.Available },
+            grantedPermissions = { HealthPermissions.ALL },
+            cursors = store,
+            currentPairingId = { "pair-current" },
+            readSleep = { _, _ -> throw SecurityException("READ_HEALTH_DATA_IN_BACKGROUND required") },
+            readWorkouts = { _, _, _ -> readCalls++; emptyList() },
+            nowMs = { originMs + 120_000L },
+        )
+        assertEquals(
+            HealthSync.Outcome.Skipped(HealthSync.SkipReason.BackgroundRestricted),
+            sleepBlocked.sync(expectedPairingId = "pair-current") { uploadCalls++ },
+        )
+
+        val workoutBlocked = HealthSync(
+            availability = { HealthAvailability.Available },
+            grantedPermissions = { setOf(HealthPermissions.READ_EXERCISE) },
+            cursors = store,
+            currentPairingId = { "pair-current" },
+            readSleep = { _, _ -> emptyList() },
+            readWorkouts = { _, _, _ -> throw SecurityException("READ_HEALTH_DATA_IN_BACKGROUND required") },
+            nowMs = { originMs + 120_000L },
+        )
+        assertEquals(
+            HealthSync.Outcome.Skipped(HealthSync.SkipReason.BackgroundRestricted),
+            workoutBlocked.sync(expectedPairingId = "pair-current") { uploadCalls++ },
+        )
+        assertEquals(0, readCalls)
+        assertEquals(0, uploadCalls)
     }
 
     @Test fun statusMatchesAvailabilityPermissionsAndToggle() {
