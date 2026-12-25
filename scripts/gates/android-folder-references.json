@@ -162,6 +162,7 @@
     "people",
     "push",
     "sealedpage",
+    "search",
     "settings",
     "share",
     "shell",
@@ -185,6 +186,16 @@
     "ui"
   ],
   "sealedpage": ["connector", "shell", "ui"],
+  "search": [
+    "answers",
+    "blocks",
+    "connector",
+    "messaging",
+    "settings",
+    "shell",
+    "thread",
+    "ui"
+  ],
   "settings": [
     "answers",
     "cards",
