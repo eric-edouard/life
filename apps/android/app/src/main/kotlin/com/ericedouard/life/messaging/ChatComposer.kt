@@ -38,7 +38,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -626,12 +628,15 @@ private fun ComposerNoticeBanner(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            Modifier.weight(1f).let { if (isWarning) it.semantics { liveRegion = LiveRegionMode.Polite } else it },
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             BasicText(title, style = small(if (isWarning) brand.flag else brand.ink))
             subtitle?.let { BasicText(it, style = small(brand.muted)) }
         }
         onDismiss?.let { dismiss ->
-            IconButton(onClick = dismiss, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = dismiss, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", modifier = Modifier.size(16.dp), tint = brand.muted)
             }
         }
@@ -653,7 +658,7 @@ private fun TargetBar(label: String, preview: String, onCancel: () -> Unit) {
                 BasicText(preview, style = small(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
+        IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel", modifier = Modifier.size(16.dp), tint = brand.muted)
         }
     }
@@ -674,7 +679,7 @@ private fun ReturnedFilesRow(files: List<ThreadFile>, onRemove: (ThreadFile) -> 
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 BasicText(file.name, style = small(brand.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { onRemove(file) }, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = { onRemove(file) }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painterResource(R.drawable.ic_close),
                         contentDescription = "Remove ${file.name}",
