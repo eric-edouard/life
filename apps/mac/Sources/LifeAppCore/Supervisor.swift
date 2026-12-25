@@ -220,15 +220,18 @@ public final class Supervisor {
             return
         }
         isReading = true
-        let task: Task<Void, Never> = Task { @MainActor [weak self] in
-            await self?.runRefreshLoop()
-        }
-        refreshTask = task
-        await task.value
-        if refreshTask == task {
+        while true {
+            let task: Task<Void, Never> = Task { @MainActor [weak self] in
+                await self?.runRefreshLoop()
+            }
+            refreshTask = task
+            await task.value
+            guard refreshTask == task else { return }
+            if hasPendingRefresh, !isStopped, !isAsleep { continue }
             refreshTask = nil
             isReading = false
             resumeRefreshWaiters()
+            return
         }
     }
 

@@ -60,7 +60,7 @@ internal struct SetupBlockersRenderedUITests {
         await page.show { page.card("Claude") != nil }
         #expect(page.card("Claude")?.contains("In use") == true)
         #expect(page.card("ChatGPT")?.contains("Set up") == true)
-        #expect(page.card("DeepSeek")?.contains("Set up") == true)
+        #expect(page.card("OpenRouter")?.contains("Set up") == true)
         try await page.capture("mac-2-cards")
 
         let pick: Task<Void, Never> = Task { await page.setup.pick(.codexCLI) }

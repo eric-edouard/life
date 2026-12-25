@@ -1761,7 +1761,24 @@ internal func d4AICapabilityProof() async throws {
             "Expected inverse readiness (memory notReady, agents ready), got \(String(describing: setup.aiReadiness))")
     }
 
-    // 4. DeepSeek memory-only readiness stays memoryOnly even if an unrelated ChatGPT row is signed in on T3.
+    // 4. OpenRouter memory-only readiness stays memoryOnly even if an unrelated ChatGPT row is signed in on T3.
+    let memoryOnlyInfo: Info = try JSONDecoder().decode(
+        Info.self,
+        from: Data(
+            """
+            {"started":true,"phonePaired":false,"openAtLogin":true,"updateChecks":true,"restartAfterSeconds":5,\
+            "nightlyEveryMinutes":60,"gatewayCommand":["gateway"],"nightlyCommand":["night"],"supervised":[],\
+            "status":{"url":"http://127.0.0.1:1/","key":"k"},\
+            "aiOverview":{"at":"2026-12-21T22:30:00Z","choicesAt":"2026-12-21T22:29:00Z",\
+            "memory":{"provider":"OpenRouter"},\
+            "agents":{"configured":"Agents are turned off","effective":"Off"},\
+            "askLife":{"configured":"Memory only","effective":"Off","source":"memory_only"}},\
+            "setup":{"firstRunPages":["computer","you","ai","pair"],"outsidePages":["ai","agents","pair"],\
+            "languages":[{"code":"en","name":"English"}],"farAnswers":["a","b","c"],\
+            "aiPicks":[{"id":"openrouter","name":"OpenRouter","line":"l","fig":"f"}],\
+            "addressSuffix":".hostedbyme.app","automationActs":[]}}
+            """.utf8))
+    replay.info = memoryOnlyInfo
     replay.replies["agent-service providers"] = (
         0,
         """
@@ -1770,6 +1787,7 @@ internal func d4AICapabilityProof() async throws {
         """,
         ""
     )
+    await setup.refresh()
     setup.ai = .openrouter
     setup.flows["ai"] = Flow(lines: [], cancellable: true)
     await setup.readAgents()
@@ -1777,7 +1795,7 @@ internal func d4AICapabilityProof() async throws {
         #expect(note.contains("OpenRouter is set for memory only"))
     } else {
         Issue.record(
-            "Expected DeepSeek memoryOnly agents status even with signed-in ChatGPT row, got \(String(describing: setup.aiReadiness))"
+            "Expected OpenRouter memoryOnly agents status even with signed-in ChatGPT row, got \(String(describing: setup.aiReadiness))"
         )
     }
 
