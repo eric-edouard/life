@@ -117,6 +117,7 @@ struct ChatPage: View {
             }
             .background { UIViewRefAnchor { [place] in place.pageView = $0 } }
             .task {
+                page.isMessageVisible = { [place] in place.isVisible($0) }
                 // Back from another tab, or from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
                 didOpen = true
@@ -343,6 +344,7 @@ struct ChatPage: View {
             UnreadDivider().padding(.horizontal, side).appears(line, reduced: .identity)
         }
         let hasAnimatedMedia = item.message.sticker != nil || item.message.files.contains { $0.kind == .gif }
+        let tracksVisibility = item.id == last || item.id == page.reactionOutOfSight?.message
         UnchangedMessageRow(
             item: item,
             chat: chat,
@@ -370,10 +372,13 @@ struct ChatPage: View {
                 holds: !page.isAtNewest && !isHeadedToFoot && focus == nil && place.phase != .animating,
                 validIDs: shownIDs)
         }
-        // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
-        .onScrollVisibilityChange(threshold: 0.5) { isShown in
-            page.noteShown(item.id, isShown)
-        }
+        // Read on open & reaction-out-of-sight: only attach a per-frame scroll-visibility observer to the newest row
+        // (and any row with an unseen reaction), avoiding O(N) visibility updates on every scroll frame.
+        .modifier(
+            ConditionalScrollVisibility(isActive: tracksVisibility) { isShown in
+                page.noteShown(item.id, isShown)
+            }
+        )
         .modifier(ConditionalPlaysInSight(isActive: hasAnimatedMedia))
         // Outermost, or the row would only fade in.
         .appears(arrives ? Self.arrival : .identity, reduced: .identity)
@@ -406,7 +411,7 @@ struct ChatPage: View {
         }
     }
 
-    private var shownIDs: Set<MessageRef> { Set(page.shown.map(\.message.id)) }
+    private var shownIDs: Set<MessageRef> { page.shownIDs }
 
     /// The foot came into view or left it. Non-user layout shifts never hijack a manual reading position back to bottom.
     private func footMoved(isInView: Bool) {
@@ -589,9 +594,9 @@ struct ChatPage: View {
     /// The pictures the page shows: the chat's own or its people's, and each group sender's.
     private var pictureIDs: [String] {
         guard let chat else { return [] }
-        let senders = page.messages.compactMap { $0.sender?.picture?.oneID }
         let shown = chat.face.pictureID.map { [$0] } ?? []
-        return Set(shown + (chat.isGroup ? senders : [])).sorted()
+        if !chat.isGroup { return shown }
+        return Set(shown + page.groupSenderPictureIDs).sorted()
     }
 
     typealias Item = ChatDisplayItem
@@ -623,6 +628,20 @@ private struct ConditionalPlaysInSight: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if isActive {
             content.modifier(PlaysInSight())
+        } else {
+            content
+        }
+    }
+}
+
+/// Attaches `.onScrollVisibilityChange` only to rows that actually need read-on-open or unseen-reaction tracking.
+private struct ConditionalScrollVisibility: ViewModifier {
+    let isActive: Bool
+    let action: (Bool) -> Void
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isActive {
+            content.onScrollVisibilityChange(threshold: 0.5, action)
         } else {
             content
         }

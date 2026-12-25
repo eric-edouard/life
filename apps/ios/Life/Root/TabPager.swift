@@ -3,23 +3,16 @@ import LifeUI
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
-/// Life and Messaging genuinely side by side in a native UIKit `UIPageViewController` (the owner, 25 Dec 2026):
-/// both tabs stay live as child `UIHostingController`s with native 1:1 paging, momentum, and interruptibility, while
-/// preserving each tab's native `UIScrollEdgeEffect` (`.soft` top and bottom blur) and window safe-area insets
-/// without an enclosing SwiftUI `ScrollView(.horizontal)` swallowing `.safeAreaBar` interactions.
+/// Life and Messaging genuinely side by side in a native UIKit paging `UIScrollView` (the owner, 25 Dec 2026):
+/// both tabs stay permanently mounted as child `UIHostingController`s with native 1:1 paging, momentum, zero
+/// mount hitch on drag start, instant tab-pill sync on swipe release, and an interruptible spring transition on
+/// tab-bar tap — while preserving each tab's native `UIScrollEdgeEffect` (`.soft` top and bottom blur) and window
+/// safe-area insets without an enclosing SwiftUI `ScrollView(.horizontal)` swallowing `.safeAreaBar` interactions.
 struct TabPager<Life: View, Messaging: View>: View {
     let isSwipeEnabled: Bool
     @Binding var selection: AppTab
     @ViewBuilder let life: () -> Life
     @ViewBuilder let messaging: () -> Messaging
-
-    @Environment(OutsideThreadDoor.self) private var door
-
-    /// The window's own, which the keyboard never swells.
-    private static var homeIndicator: CGFloat {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets
-            .bottom ?? 0
-    }
 
     var body: some View {
         PagerController(
@@ -29,168 +22,264 @@ struct TabPager<Life: View, Messaging: View>: View {
             messaging: messaging()
         )
         .ignoresSafeArea()
-        // The keyboard's room is made here, once: the padding stands inside what ignores the system's own (outside it, every
-        // field in both tabs was lifted twice). While Search is in front, Search lifts its own bottom bar locally so the
-        // underlying Life/Messaging/Settings screen never shrinks or floats on Back.
-        .padding(.bottom, door.isSearchInFront ? 0 : door.keyboardRoom)
-        .ignoresSafeArea(.keyboard)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
-            notice in
-            let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
-            let screen = (notice.object as? UIScreen)?.bounds
-            let overlap: CGFloat =
-                if KeyboardNotice.isOnScreen(end: end, screen: screen) {
-                    // The keyboard's height counts the home indicator's room, already left. One point clear of its edge: a
-                    // scroll view that touches it stretches under the keyboard.
-                    max(0, (screen.map { $0.maxY - end.minY } ?? end.height) - Self.homeIndicator + 1)
-                } else {
-                    0
-                }
-            Motion.animate(Motion.keyboardRoom) { door.keyboardRoom = overlap }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            Motion.animate(Motion.keyboardRoom) { door.keyboardRoom = 0 }
-        }
-        // Gone with the keyboard up (the Duo turned to its side rail), it would miss the keyboard leaving.
-        .onDisappear { door.keyboardRoom = 0 }
+        .modifier(TabPagerKeyboardRoom())
     }
 }
 
-/// Hosts `Life` and `Messaging` as two persistent `UIHostingController` children inside a horizontal scrolling
-/// `UIPageViewController`, keeping UIKit's native safe-area and `.safeAreaBar` scroll-edge blur intact on every tab.
+/// Isolated so keyboard-height frames never re-evaluate `PagerController` or reassign both tabs' `rootView`s.
+private struct TabPagerKeyboardRoom: ViewModifier {
+    @Environment(OutsideThreadDoor.self) private var door
+
+    /// The window's own, which the keyboard never swells.
+    private static var homeIndicator: CGFloat {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets
+            .bottom ?? 0
+    }
+
+    func body(content: Content) -> some View {
+        content
+            // The keyboard's room is made here, once: the padding stands inside what ignores the system's own (outside
+            // it, every field in both tabs was lifted twice). While Search is in front, Search lifts its own bottom bar
+            // locally so the underlying Life/Messaging/Settings screen never shrinks or floats on Back.
+            .padding(.bottom, door.isSearchInFront ? 0 : door.keyboardRoom)
+            .ignoresSafeArea(.keyboard)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) {
+                notice in
+                let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
+                let screen = (notice.object as? UIScreen)?.bounds
+                let overlap: CGFloat =
+                    if KeyboardNotice.isOnScreen(end: end, screen: screen) {
+                        // The keyboard's height counts the home indicator's room, already left. One point clear of its
+                        // edge: a scroll view that touches it stretches under the keyboard.
+                        max(0, (screen.map { $0.maxY - end.minY } ?? end.height) - Self.homeIndicator + 1)
+                    } else {
+                        0
+                    }
+                Motion.animate(Motion.keyboardRoom) { door.keyboardRoom = overlap }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                Motion.animate(Motion.keyboardRoom) { door.keyboardRoom = 0 }
+            }
+            // Gone with the keyboard up (the Duo turned to its side rail), it would miss the keyboard leaving.
+            .onDisappear { door.keyboardRoom = 0 }
+    }
+}
+
+/// Hosts `Life` and `Messaging` as two permanently mounted `UIHostingController` children inside a native UIKit
+/// paging `UIScrollView`, keeping UIKit's native safe-area and `.safeAreaBar` scroll-edge blur intact on every tab.
 private struct PagerController<Life: View, Messaging: View>: UIViewControllerRepresentable {
     let isSwipeEnabled: Bool
     @Binding var selection: AppTab
     let life: Life
     let messaging: Messaging
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(selection: $selection, life: life, messaging: messaging)
+    func makeUIViewController(context: Context) -> PagerHostController<Life, Messaging> {
+        PagerHostController(
+            initialTab: selection,
+            isSwipeEnabled: isSwipeEnabled,
+            life: life,
+            messaging: messaging,
+            onSelect: { selection = $0 }
+        )
     }
 
-    func makeUIViewController(context: Context) -> UIPageViewController {
-        let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal)
-        pager.dataSource = context.coordinator
-        pager.delegate = context.coordinator
-        pager.view.backgroundColor = .clear
-        let initial = context.coordinator.controller(for: selection)
-        pager.setViewControllers([initial], direction: .forward, animated: false)
-        context.coordinator.displayed = selection
-        context.coordinator.tuneScrollView(in: pager)
-        return pager
+    func updateUIViewController(_ host: PagerHostController<Life, Messaging>, context: Context) {
+        host.onSelect = { selection = $0 }
+        host.update(life: life, messaging: messaging, isSwipeEnabled: isSwipeEnabled, selection: selection)
+    }
+}
+
+private final class PagerHostController<Life: View, Messaging: View>: UIViewController, UIScrollViewDelegate {
+    let scrollView = UIScrollView()
+    let lifeController: UIHostingController<Life>
+    let messagingController: UIHostingController<Messaging>
+    var onSelect: (AppTab) -> Void
+
+    private var displayed: AppTab
+    private var lastBoundsSize: CGSize = .zero
+    private var transitionAnimator: UIViewPropertyAnimator?
+    private var pendingRoots: (life: Life, messaging: Messaging)?
+
+    private var isMoving: Bool {
+        scrollView.isDragging || scrollView.isDecelerating || transitionAnimator != nil
     }
 
-    func updateUIViewController(_ pager: UIPageViewController, context: Context) {
-        let coord = context.coordinator
-        coord.selection = $selection
-        coord.lifeController.rootView = life
-        coord.messagingController.rootView = messaging
-        coord.tuneScrollView(in: pager)
-        coord.pagerScrollView?.isScrollEnabled = isSwipeEnabled
+    init(
+        initialTab: AppTab,
+        isSwipeEnabled: Bool,
+        life: Life,
+        messaging: Messaging,
+        onSelect: @escaping (AppTab) -> Void
+    ) {
+        self.displayed = initialTab
+        self.lifeController = UIHostingController(rootView: life)
+        self.messagingController = UIHostingController(rootView: messaging)
+        self.onSelect = onSelect
+        super.init(nibName: nil, bundle: nil)
+        scrollView.isScrollEnabled = isSwipeEnabled
+    }
 
-        if coord.displayed != selection, !coord.isTransitioning {
-            coord.transition(pager, to: selection, animated: true)
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("made in code") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+
+        scrollView.isPagingEnabled = true
+        scrollView.bounces = false
+        scrollView.alwaysBounceHorizontal = false
+        scrollView.alwaysBounceVertical = false
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.delaysContentTouches = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.backgroundColor = .clear
+        scrollView.delegate = self
+        view.addSubview(scrollView)
+
+        let yield = EdgeYieldRecognizer(scrollView: scrollView)
+        scrollView.addGestureRecognizer(yield)
+        scrollView.panGestureRecognizer.require(toFail: yield)
+
+        for child in [lifeController as UIViewController, messagingController as UIViewController] {
+            addChild(child)
+            child.view.backgroundColor = .clear
+            scrollView.addSubview(child.view)
+            child.didMove(toParent: self)
         }
     }
 
-    final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
-        var selection: Binding<AppTab>
-        let lifeController: UIHostingController<Life>
-        let messagingController: UIHostingController<Messaging>
-        var displayed: AppTab = .life
-        var isTransitioning = false
-        weak var pagerScrollView: UIScrollView?
-        private weak var wiredScroll: UIScrollView?
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let size = view.bounds.size
+        guard size.width > 0, size.height > 0 else { return }
 
-        init(selection: Binding<AppTab>, life: Life, messaging: Messaging) {
-            self.selection = selection
-            self.lifeController = UIHostingController(rootView: life)
-            self.messagingController = UIHostingController(rootView: messaging)
-            self.lifeController.view.backgroundColor = .clear
-            self.messagingController.view.backgroundColor = .clear
-            super.init()
+        if scrollView.frame != view.bounds {
+            scrollView.frame = view.bounds
+        }
+        let targetContentSize = CGSize(width: size.width * 2, height: size.height)
+        if scrollView.contentSize != targetContentSize {
+            scrollView.contentSize = targetContentSize
         }
 
-        func controller(for tab: AppTab) -> UIViewController {
-            tab == .life ? lifeController : messagingController
-        }
+        let lifeFrame = CGRect(x: 0, y: 0, width: size.width, height: size.height)
+        let messagingFrame = CGRect(x: size.width, y: 0, width: size.width, height: size.height)
+        if lifeController.view.frame != lifeFrame { lifeController.view.frame = lifeFrame }
+        if messagingController.view.frame != messagingFrame { messagingController.view.frame = messagingFrame }
 
-        func tab(for controller: UIViewController) -> AppTab? {
-            if controller === lifeController { return .life }
-            if controller === messagingController { return .messaging }
-            return nil
-        }
-
-        func transition(_ pager: UIPageViewController, to targetTab: AppTab, animated: Bool) {
-            let direction: UIPageViewController.NavigationDirection = targetTab == .messaging ? .forward : .reverse
-            let target = controller(for: targetTab)
-            isTransitioning = true
-            pager.setViewControllers([target], direction: direction, animated: animated) { [weak self, weak pager] _ in
-                guard let self, let pager else { return }
-                self.isTransitioning = false
-                if let current = pager.viewControllers?.first, let shown = self.tab(for: current) {
-                    self.displayed = shown
-                }
-                let desired = self.selection.wrappedValue
-                if self.displayed != desired {
-                    self.transition(pager, to: desired, animated: false)
-                }
+        if lastBoundsSize.width != size.width {
+            lastBoundsSize = size
+            let expectedX = offsetX(for: displayed, width: size.width)
+            if !scrollView.isDragging, !scrollView.isDecelerating, transitionAnimator == nil,
+                abs(scrollView.contentOffset.x - expectedX) > 0.5
+            {
+                scrollView.setContentOffset(CGPoint(x: expectedX, y: 0), animated: false)
             }
         }
+    }
 
-        func tuneScrollView(in pager: UIPageViewController) {
-            guard let scroll = pager.view.subviews.first(where: { $0 is UIScrollView }) as? UIScrollView else {
-                return
-            }
-            pagerScrollView = scroll
-            scroll.bounces = false
-            scroll.alwaysBounceHorizontal = false
-            scroll.delaysContentTouches = false
-            scroll.contentInsetAdjustmentBehavior = .never
-            if wiredScroll !== scroll {
-                wiredScroll = scroll
-                let yield = EdgeYieldRecognizer(scrollView: scroll)
-                scroll.addGestureRecognizer(yield)
-                scroll.panGestureRecognizer.require(toFail: yield)
-            }
+    func update(life: Life, messaging: Messaging, isSwipeEnabled: Bool, selection: AppTab) {
+        if isMoving {
+            // Defer SwiftUI rootView re-diffing until the horizontal glide settles so finger-lift tab-pill sync
+            // never triggers a mid-deceleration commit hitch.
+            pendingRoots = (life, messaging)
+        } else {
+            pendingRoots = nil
+            lifeController.rootView = life
+            messagingController.rootView = messaging
+        }
+        if scrollView.isScrollEnabled != isSwipeEnabled {
+            scrollView.isScrollEnabled = isSwipeEnabled
+        }
+        if displayed != selection {
+            animate(to: selection)
+        }
+    }
+
+    private func flushPendingRootsIfIdle() {
+        guard !isMoving, let pending = pendingRoots else { return }
+        pendingRoots = nil
+        lifeController.rootView = pending.life
+        messagingController.rootView = pending.messaging
+    }
+
+    private func offsetX(for tab: AppTab, width: CGFloat) -> CGFloat {
+        tab == .life ? 0 : width
+    }
+
+    private func animate(to targetTab: AppTab) {
+        displayed = targetTab
+        let width = view.bounds.width
+        guard width > 0 else { return }
+        let targetX = offsetX(for: targetTab, width: width)
+        guard abs(scrollView.contentOffset.x - targetX) > 0.5 else { return }
+
+        transitionAnimator?.stopAnimation(true)
+        transitionAnimator = nil
+
+        if UIAccessibility.isReduceMotionEnabled {
+            scrollView.setContentOffset(CGPoint(x: targetX, y: 0), animated: false)
+            return
         }
 
-        func pageViewController(
-            _: UIPageViewController, viewControllerBefore viewController: UIViewController
-        ) -> UIViewController? {
-            viewController === messagingController ? lifeController : nil
+        // Crisp, interruptible spring matching native iOS sheet/pager feel.
+        let timing = UISpringTimingParameters(dampingRatio: 0.92, initialVelocity: .zero)
+        let animator = UIViewPropertyAnimator(duration: 0.34, timingParameters: timing)
+        animator.addAnimations { [weak scrollView] in
+            scrollView?.contentOffset = CGPoint(x: targetX, y: 0)
         }
-
-        func pageViewController(
-            _: UIPageViewController, viewControllerAfter viewController: UIViewController
-        ) -> UIViewController? {
-            viewController === lifeController ? messagingController : nil
+        animator.addCompletion { [weak self] _ in
+            self?.transitionAnimator = nil
+            self?.flushPendingRootsIfIdle()
         }
+        transitionAnimator = animator
+        animator.startAnimation()
+    }
 
-        func pageViewController(
-            _: UIPageViewController,
-            willTransitionTo _: [UIViewController]
-        ) {
-            isTransitioning = true
+    // MARK: UIScrollViewDelegate
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        // Immediately interrupt any in-flight tap transition so the finger takes over 1:1.
+        if let animator = transitionAnimator {
+            animator.stopAnimation(true)
+            transitionAnimator = nil
         }
+    }
 
-        func pageViewController(
-            _ pageViewController: UIPageViewController,
-            didFinishAnimating _: Bool,
-            previousViewControllers _: [UIViewController],
-            transitionCompleted completed: Bool
-        ) {
-            isTransitioning = false
-            if let current = pageViewController.viewControllers?.first, let shown = tab(for: current) {
-                displayed = shown
-            }
-            if completed {
-                if selection.wrappedValue != displayed {
-                    selection.wrappedValue = displayed
-                }
-            } else if displayed != selection.wrappedValue {
-                transition(pageViewController, to: selection.wrappedValue, animated: false)
-            }
+    func scrollViewWillEndDragging(
+        _ scrollView: UIScrollView,
+        withVelocity velocity: CGPoint,
+        targetContentOffset: UnsafeMutablePointer<CGPoint>
+    ) {
+        let width = scrollView.bounds.width
+        guard width > 0 else { return }
+        // Sync the tab pill the instant the finger lifts, so it glides in lockstep with the page settling.
+        let targetTab: AppTab = targetContentOffset.pointee.x >= width * 0.5 ? .messaging : .life
+        if displayed != targetTab {
+            displayed = targetTab
+            onSelect(targetTab)
+        }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        syncFromOffset(scrollView)
+        flushPendingRootsIfIdle()
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate {
+            syncFromOffset(scrollView)
+            flushPendingRootsIfIdle()
+        }
+    }
+
+    private func syncFromOffset(_ scrollView: UIScrollView) {
+        let width = scrollView.bounds.width
+        guard width > 0 else { return }
+        let settled: AppTab = scrollView.contentOffset.x >= width * 0.5 ? .messaging : .life
+        if displayed != settled {
+            displayed = settled
+            onSelect(settled)
         }
     }
 }

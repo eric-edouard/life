@@ -104,6 +104,8 @@ public final class ChatPageStore {
     private var mineAtOpen: [ChatRef: MessageRef] = [:]
     /// The messages the view has on screen, as each bubble reports it: read on open waits for the newest drawn among them.
     @ObservationIgnored private var onScreen: Set<MessageRef> = []
+    /// Optional O(1) visibility check supplied by `ScrollPlace` so only the newest/reacted rows need scroll-visibility observers.
+    @ObservationIgnored public var isMessageVisible: ((MessageRef) -> Bool)?
     private var advancedThrough: MessageRef?
     /// His newest mark tap here, shown until a read of the chat's marks after it settles.
     private var marked: ChatMarks? {
@@ -145,6 +147,10 @@ public final class ChatPageStore {
     /// Every message held, oldest first, hidden ones included.
     public private(set) var messages: [ChatMessage] = []
     public private(set) var shown: [(message: ChatMessage, look: ChatMessage.Look)] = []
+    /// Precomputed set of every shown message ID so layout callbacks never rebuild a `Set` per row.
+    public private(set) var shownIDs: Set<MessageRef> = []
+    /// Precomputed group sender picture IDs so `ChatPage` never scans `messages` on every body pass.
+    public private(set) var groupSenderPictureIDs: [String] = []
     public private(set) var places: [ChatRuns.Place] = []
     public private(set) var days: [ChatDisplayDay] = []
     /// The messages that follow an hour or more of quiet the same day: a line over each says when (the owner, 23 Dec 2026:
@@ -162,9 +168,13 @@ public final class ChatPageStore {
         positions = Dictionary(messages.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         reconcileSends(messages)
         shown = messages.compactMap { m in m.look(showsHidden: showsHidden).map { (m, $0) } }
+        shownIDs = Set(shown.map(\.message.id))
+        let isGroup = read.value?.chat.isGroup == true
+        groupSenderPictureIDs =
+            isGroup ? Set(messages.compactMap { $0.sender?.picture?.oneID }).sorted() : []
         places = ChatRuns.of(
             shown.map(\.message), gap: Self.runGap,
-            showsNames: read.value?.chat.isGroup == true, calendar: calendar)
+            showsNames: isGroup, calendar: calendar)
         var grouped: [ChatDisplayDay] = []
         for (i, pair) in shown.enumerated() {
             let item = ChatDisplayItem(message: pair.message, look: pair.look, place: places[i], index: i)
@@ -235,7 +245,7 @@ public final class ChatPageStore {
         // Newest message first, as the page gives them.
         for message in page.messages.reversed() where message.fromMe {
             guard let before = held[message.id], let key = message.newReaction(since: before) else { continue }
-            if onScreen.contains(message.id) {
+            if onScreen.contains(message.id) || isMessageVisible?(message.id) == true {
                 reactionsInSight += 1
             } else {
                 reactionOutOfSight = LandedReaction(message: message.id, key: key)

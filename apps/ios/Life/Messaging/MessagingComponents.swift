@@ -37,15 +37,17 @@ extension ChatFace {
 extension View {
     /// Cuts out, with a thin gap, the face of the same size (`kind`'s shape) that sits `offset` from this one: overlapping faces part
     /// without a stroke (the no-borders rule). Nil cuts nothing.
-    func cutUnder(_ kind: Party.Kind?, size: CGFloat, at offset: CGSize?) -> some View {
-        mask {
-            Rectangle().overlay {
-                if let offset {
+    @ViewBuilder func cutUnder(_ kind: Party.Kind?, size: CGFloat, at offset: CGSize?) -> some View {
+        if let offset {
+            mask {
+                Rectangle().overlay {
                     Face.outline(kind, size: size * 1.16).frame(width: size * 1.16, height: size * 1.16).offset(offset)
                         .blendMode(.destinationOut)
                 }
+                .compositingGroup()
             }
-            .compositingGroup()
+        } else {
+            self
         }
     }
 }
