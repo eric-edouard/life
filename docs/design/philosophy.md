@@ -768,7 +768,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `semantic-answers` | approved | The brief's answer kinds match the actual block registry. | [Answer components](2026-11-23-chat-first/2026-11-25-answer-components.html) |
 | `latest-suggestions` | approved | Follow-ups belong under the latest answer. Rotating suggestions in the empty field are superseded. The brief carries both parts. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `rotating-field` | approved, pending | App v4 still rotates empty-field suggestions on a timer. Remove that rotation when the prototype adopts the 30 Nov decision. | [App v4][v4] |
-| `faces-stay` | approved | A `which_person` block draws its faces on every turn; only the latest takes a tap; earlier tiles fade but the picked one. | [WhichPersonBlock](../../apps/ios/Life/Blocks/WhichPersonBlock.swift) |
+| `faces-stay` | approved | A `which_person` block draws its faces on every turn; only the latest takes a tap; earlier tiles fade but the picked one. | [PersonCards](../../apps/ios/Life/People/PersonCards.swift) |
 | `brief-authority` | approved | The current brief governs new work; dated history records supersessions. | [Current brief](../../.claude/skills/life-ui-ux-design/SKILL.md) |
 
 ### 29 Nov 2026
