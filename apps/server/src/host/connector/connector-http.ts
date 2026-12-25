@@ -7,7 +7,7 @@ import type { Server } from "bun";
 
 import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
-import { isOwnLife } from "../../core/platform";
+import { isOwnLife, USER_PORT_OFFSET } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { hostPlatformFor } from "../platform/host-platform";
 
@@ -49,8 +49,8 @@ export const text = (
 ) => new Response(body, { headers: { ...HEADERS, ...headers }, status });
 
 const DIGITS = /^\d+$/;
-/** Life's own public port: the one a tunnel forwards to. */
-export const OWN_PORT = 46_200;
+/** Life's own public port: the one a tunnel forwards to (offset per macOS user above UID 501). */
+export const OWN_PORT = 46_200 + USER_PORT_OFFSET;
 /** `LIFE_PORT` as a port with room for the four after it; unset, Life's own. A second Life only: never with his own data. */
 export function portOf(set = process.env.LIFE_PORT, isOwn = isOwnLife()) {
   if (set === undefined) {

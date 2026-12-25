@@ -19,7 +19,7 @@ import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
-import { bundledBridge } from "../../core/platform";
+import { bundledBridge, USER_PORT_OFFSET } from "../../core/platform";
 import {
   abortError,
   execOk,
@@ -662,6 +662,10 @@ async function writeConfig(
       Record<string, Record<string, unknown>>
     >;
     const appservice = c.appservice ?? {};
+    const appservicePort =
+      typeof appservice.port === "number"
+        ? appservice.port + USER_PORT_OFFSET
+        : appservice.port;
     const gate = readPortalJoins();
     writeYaml(
       config,
@@ -670,7 +674,8 @@ async function writeConfig(
           ...c,
           appservice: {
             ...appservice,
-            address: `http://127.0.0.1:${appservice.port}`,
+            address: `http://127.0.0.1:${appservicePort}`,
+            ...(appservicePort !== undefined ? { port: appservicePort } : {}),
             public_address: undefined,
           },
           bridge: { ...c.bridge, permissions: { [OWNER]: "admin" } },
