@@ -70,7 +70,7 @@
       "summary": "A model may add a line, mark one as done, or rewrite a line whose facts changed. It cannot touch the others.",
       "details": "The model runs at the AI provider the owner chose. It receives the current lines and the new facts, and returns only changes. A line that is still right therefore keeps its exact words for months.\n\nThe first section of a page, with the details the owner entered about a person, comes from the owner's directory. The model never edits it.",
       "code": [
-        "prompts/memory-pages.v6.md",
+        "prompts/memory-pages.md",
         "apps/server/src/memory/pages/pages.ts"
       ]
     },
@@ -130,8 +130,8 @@
       "summary": "A model writes what is true now, from the evidence only. It does not see its previous text.",
       "details": "Starting again each time prevents an old mistake from being copied into the next version. The model names a source for each part, and can link to the people and matters it was shown.",
       "code": [
-        "prompts/memory-situation.v6.md",
-        "prompts/memory-project-situation.v3.md",
+        "prompts/memory-situation.md",
+        "prompts/memory-project-situation.md",
         "apps/server/src/memory/pages/situations.ts"
       ]
     },

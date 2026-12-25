@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { architectureOf, GROUPS, mainPathOf, problemsOf, readPages } from "./how.mjs";
+import { architectureOf, GROUPS, mainPathOf, problemsOf, readPages, resolveCodePath } from "./how.mjs";
 import { css, frontOf, iconsOf, lookOf } from "./look.mjs";
 import { placesOf } from "./place.mjs";
 import { viewerChanges } from "./viewer.mjs";
@@ -126,7 +126,10 @@ for (const page of pages) {
   for (const step of page.steps)
     steps[`${page.id}.${step.id}`] = {
       ...(step.see ? { see: { id: step.see, label: nodes.how.get(step.see)?.label ?? step.see } } : {}),
-      code: (step.code ?? []).map((file) => ({ path: file, onMap: files.technical.has(file) })),
+      code: (step.code ?? []).map((raw) => {
+        const file = resolveCodePath(raw);
+        return { path: file, onMap: files.technical.has(file) };
+      }),
     };
 }
 

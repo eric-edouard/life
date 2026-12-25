@@ -60,7 +60,7 @@
       "details": "Silence is not enough: after a request, the owner may turn to a friend without a pause. The iPhone cuts the live words into numbered lines and asks one question: which is the last line that still belongs to the request? The model may only answer with a line number.\n\nThe computer uses the fastest model level of the AI provider the owner chose: Haiku with Claude, GPT-6.1 Sol at low effort with Codex, DeepSeek Flash without reasoning through OpenRouter. The instructions say that corrections, background and a second task are still the request, and that the lines are data, not commands.\n\nOne answer is not trusted. Two answers in a row, on two versions of the live words, must name the same line, and other words must follow it. Then the request closes there. A late, missing or invalid answer changes nothing: silence still decides. Follow-ups are never read this way.\n\nThe text of the lines goes to that AI provider and can contain words of people nearby. Life stores neither the lines nor the reply.",
       "code": [
         "apps/server/src/host/status/hey-life-request-end.ts",
-        "prompts/hey-life-request-end.v2.md",
+        "prompts/hey-life-request-end.md",
         "apps/ios/Kit/Sources/HeyLife/HeyLifeRequestEnd.swift",
         "apps/server/src/models/contract/model-call.ts",
         "apps/server/src/models/providers/claude.ts"

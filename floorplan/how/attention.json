@@ -62,7 +62,7 @@
       "summary": "A model without tools decides whether the news concerns an open matter, deserves a new one, or needs nothing.",
       "details": "The model runs at the AI provider the owner chose. It receives the new lines, the open matters they may concern, and the standing instructions. A new matter needs one of five reasons: money, legal, health, a promise with a real consequence, or an instruction of the owner. A message that expects an answer counts as the last one. An errand, an idea or a small favour opens nothing.\n\nBefore it answers, it can ask code to look something up, such as a payment or an earlier conversation: at most 3 rounds and 12 lookups. That is how it finds that a bill was already paid.\n\nThe messages are given as untrusted data. The model has no tools, so an order hidden in a message has nothing to act with. It can still mislead the judgment, which is why later steps do not rely on the model.",
       "code": [
-        "prompts/memory-matter-observer.v23.md",
+        "prompts/memory-matter-observer.md",
         "apps/server/src/memory/observer/matter-observer.ts",
         "apps/server/src/memory/observer/matter-observer-readers.ts"
       ]
@@ -86,7 +86,7 @@
       "summary": "The usual result: no matter, no agent, no notification. The message can still become a fact in memory.",
       "details": "Doing nothing is an accepted answer, and the instructions to the model describe at length what should not be followed. The text stays in the source archive, and the separate reading that extracts facts still covers it, so the owner can ask about it later.",
       "code": [
-        "prompts/memory-matter-observer.v23.md",
+        "prompts/memory-matter-observer.md",
         "apps/server/src/memory/observer/matter-arrival.ts"
       ],
       "see": "facts"

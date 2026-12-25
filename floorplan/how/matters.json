@@ -33,7 +33,7 @@
       "details": "An episode tells a whole exchange, including how it ended. One call to a fast model compares up to 20 matters with the new episodes and names each matter that has a line no longer true.\n\nA named matter is not changed here. It is looked at again against the original words, because an episode is written by Life and is never accepted as evidence. This look can correct an existing matter, but cannot open a new one.\n\nDuring the day the comparison is skipped when the last nightly run did not succeed, the subscription's reserve is reached, or the provider cannot be reached. Unfinished comparisons are done in the next pass.",
       "code": [
         "apps/server/src/memory/observer/matter-episodes.ts",
-        "prompts/memory-matters-behind.v1.md",
+        "prompts/memory-matters-behind.md",
         "apps/server/src/host/night/processing-steps.ts"
       ],
       "see": "facts"
@@ -57,7 +57,7 @@
       "summary": "A model without tools proposes to open, change or close a matter, with exact quotes from the sources.",
       "details": "The model runs at the AI provider the owner chose. Each proposal names 1 to 6 sources and copies the words it rests on. It must also say what can move the matter forward: a step for the owner, or something to wait for.\n\nThe model cannot write anything itself. It returns text, and code decides what to do with it.",
       "code": [
-        "prompts/memory-matter-observer.v23.md",
+        "prompts/memory-matter-observer.md",
         "apps/server/src/memory/observer/matter-observer.ts"
       ],
       "see": "attention"

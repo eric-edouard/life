@@ -140,10 +140,6 @@
       "name": "WhatsApp id and phone mapping",
       "description": "Maps WhatsApp's private ids to phone numbers so one person's chat has one key."
     },
-    "apps/server/src/sources/whatsapp/whatsapp-linked.ts": {
-      "name": "Windows linked message writer",
-      "description": "Validates text messages from the Windows linked device and appends them to the WhatsApp archive."
-    },
     "apps/server/src/sources/whatsapp/whatsapp-pictures.ts": {
       "name": "WhatsApp profile pictures",
       "description": "Reads the avatars of linked chats, people and groups."

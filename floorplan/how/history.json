@@ -82,7 +82,7 @@
       "details": "Many conversations with an assistant are about code or general questions and say nothing about the owner. Reading all of them for facts would cost much and add noise. The assistant's own answers are not given to the model. If the model is unsure, the conversation is kept.\n\nA preview first shows how many conversations are new and how many model calls are needed. Ten conversations are judged in each call. A conversation that is not kept gives no facts, but search can still find it. If the owner stops the import, “Continue” judges only the rest.",
       "code": [
         "apps/server/src/memory/intake/imports.ts",
-        "prompts/import-keep.v1.md",
+        "prompts/import-keep.md",
         "apps/server/src/host/backups/assistant-import.ts",
         "apps/server/src/sources/assistants/assistants-exports.ts"
       ]

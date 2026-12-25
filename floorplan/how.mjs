@@ -4,6 +4,20 @@ import path from "node:path";
 
 const folder = path.join(import.meta.dirname, "how");
 const root = path.dirname(import.meta.dirname);
+const promptDir = path.join(root, "prompts");
+const promptFiles = fs.existsSync(promptDir) ? fs.readdirSync(promptDir) : [];
+
+/** Resolves an unversioned prompt ref like "prompts/main-session.md" to the highest-versioned file in prompts/. */
+export const resolveCodePath = (file) => {
+  const match = /^prompts\/([a-z0-9-]+)\.md$/u.exec(file);
+  if (!match || fs.existsSync(path.join(root, file))) return file;
+  const prefix = `${match[1]}.v`;
+  const best = promptFiles
+    .map((name) => (name.startsWith(prefix) && name.endsWith(".md") ? Number(name.slice(prefix.length, -3)) : NaN))
+    .filter(Number.isInteger)
+    .sort((a, b) => b - a)[0];
+  return best === undefined ? file : `prompts/${match[1]}.v${best}.md`;
+};
 
 /** The main path of a page: the steps of its example, without the ones only some cases need (`aside`). */
 export const mainPathOf = (page) => page.numbers === false ? [] : page.walk.map(({ step }) => step).filter((step) => !page.aside?.includes(step));
@@ -46,7 +60,7 @@ export const problemsOf = (page, boxes = {}) => {
     say(!step.details, `step "${step.id}" has no details`);
     say(!joined.has(step.id), `step "${step.id}" has no line`);
     say(step.see && !(boxes.how?.has(step.see) ?? PLANNED.includes(step.see)), `step "${step.id}" points at a page that does not exist: ${step.see}`);
-    for (const file of step.code ?? []) say(!fs.existsSync(path.join(root, file)), `step "${step.id}" names a file that does not exist: ${file}`);
+    for (const file of step.code ?? []) say(!fs.existsSync(path.join(root, resolveCodePath(file))), `step "${step.id}" names a file that does not exist: ${file}`);
   }
   for (const line of page.lines ?? []) {
     for (const end of [line.from, line.to]) say(!steps.has(end), `a line names an unknown step "${end}"`);

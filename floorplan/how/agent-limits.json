@@ -105,7 +105,7 @@
       "details": "It refuses writes to Life as the owner, by tool or command, the threads of Life's agent server, a provider's own questions and pages, and helpers using Life's tools. The refusal tells the agent what to do instead.\n\nIt does not refuse sending mail or messages. A user who wants that blocked asks for it.",
       "code": [
         "apps/server/src/agent-service/runtimes/tool-guard.ts",
-        "prompts/send-guard-t3-refusal.v2.md"
+        "prompts/send-guard-t3-refusal.md"
       ]
     },
     {

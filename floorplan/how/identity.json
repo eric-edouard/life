@@ -51,7 +51,7 @@
       "code": [
         "apps/server/src/memory/episodes/episode-people.ts",
         "apps/server/src/records/inferred-person.ts",
-        "prompts/memory-episodes.v13.md"
+        "prompts/memory-episodes.md"
       ],
       "see": "facts"
     },
@@ -143,7 +143,7 @@
       "code": [
         "apps/server/src/memory/people/closeness-writer.ts",
         "apps/server/src/memory/people/closeness.ts",
-        "prompts/memory-closeness.v1.md",
+        "prompts/memory-closeness.md",
         "apps/server/src/records/closeness-line.ts"
       ]
     },

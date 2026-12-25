@@ -63,7 +63,7 @@
       "code": [
         "apps/server/src/memory/episodes/episodes.ts",
         "apps/server/src/memory/episodes/episode-reply.ts",
-        "prompts/memory-episodes.v13.md",
+        "prompts/memory-episodes.md",
         "apps/server/src/records/verdict.ts"
       ]
     },
@@ -75,7 +75,7 @@
       "details": "There are eight types: to-do, promise, waiting for someone, choice, about a person, preference, idea and news. Each proposal has a statement, a quote, dates, the people concerned, an importance, a confidence, and whether it is certain, planned, reported or conditional.\n\nOne call reads up to 40,000 characters, always whole units. The model also sees earlier facts about the same people, as something it may correct and never as evidence. Today's chats are read during the day. A recorded conversation is read only once it has ended.\n\nWhen a chat has grown, only facts from the new lines are kept. A failed call loses nothing: its units are read again in the next run.",
       "code": [
         "apps/server/src/memory/observations/extract.ts",
-        "prompts/memory-extract.v12.md"
+        "prompts/memory-extract.md"
       ]
     },
     {

@@ -31,7 +31,6 @@
     "apps/android/**/test/**",
     "apps/android/**/androidTest/**",
     "apps/ios/LifeSettingsUI/Tests/**",
-    "apps/whatsapp-link/*_test.go",
     "artifacts/**"
   ],
   "nodes": [
@@ -449,8 +448,7 @@
         "apps/server/src/sources/bridges/**",
         "apps/server/src/sources/matrix/**",
         "apps/server/src/sources/instagram/**",
-        "apps/server/src/sources/phone/**",
-        "apps/whatsapp-link/**"
+        "apps/server/src/sources/phone/**"
       ]
     },
     {

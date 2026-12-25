@@ -78,8 +78,8 @@
       "summary": "An AI model describes how each side writes: language, length, greetings, punctuation, emoji and directness.",
       "details": "The answer is a few lines for the owner and a few for the other side. Each line says what these messages show. “In these messages, in English” is allowed; “never French” is not, because a sample cannot prove a rule.\n\nThe model must describe the writing and never the person: no judgment, no motive, nothing about the subject of the conversation. The messages are data and cannot give it instructions. They go to the AI provider the owner chose.",
       "code": [
-        "prompts/memory-communication-style.v3.md",
-        "prompts/memory-chat-style.v1.md",
+        "prompts/memory-communication-style.md",
+        "prompts/memory-chat-style.md",
         "apps/server/src/memory/communication-styles/communication-styles.ts"
       ]
     },
@@ -143,7 +143,7 @@
         "apps/ios/Life/Messaging/ChatComposer.swift",
         "apps/ios/Life/Messaging/ChatTranslation.swift",
         "apps/server/src/host/watcher/message-translator.ts",
-        "prompts/messaging-translate-received.v1.md"
+        "prompts/messaging-translate-received.md"
       ]
     },
     {
@@ -154,7 +154,7 @@
       "details": "When translation is on and the owner taps Send, the computer calls the Ask Life session's AI model with the owner's words, the chat's style and the last 10 messages of the chat. It returns the translation, a back-translation in the owner's language, and whether the meaning changed. Nothing is stored.\n\nIf the style is still being made, the model follows the recent messages alone. Without a connection to the computer, or if the call fails, the review shows the reason and nothing goes.",
       "code": [
         "apps/server/src/host/messaging/translate-text.ts",
-        "prompts/messaging-translate.v2.md",
+        "prompts/messaging-translate.md",
         "apps/ios/Life/Messaging/ChatComposer.swift"
       ]
     },
