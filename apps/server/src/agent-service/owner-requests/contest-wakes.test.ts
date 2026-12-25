@@ -86,11 +86,11 @@ test("a waiting request wakes its holder once, at once, with facts only; the hol
   const { agentService, waiting } = setup();
   const holder = await waiting(DAY);
   const asker = await waiting(DAY);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const held = await ask(holder);
   const w = await ask(asker);
-  pollAnswers(agentService);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
+  await pollAnswers(agentService);
   const [contested] = eventsOf(agentService, holder);
   expect(eventsOf(agentService, holder)).toHaveLength(1);
   expect(contested?.name).toBe(DRAFT_CONTESTED);
@@ -144,7 +144,7 @@ test("a waiting request wakes its holder once, at once, with facts only; the hol
     keep: w.id,
     why: "mine answers first",
   });
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   expect(
     eventsOf(agentService, asker).map((e) => [e.name, JSON.parse(e.payload)])
   ).toEqual([[DRAFT_KEPT, { held: held.id, id: w.id }]]);
@@ -176,7 +176,7 @@ test("a merged request's answer wakes both agents", async () => {
   const holder = await waiting(DAY);
   const asker = await waiting(DAY);
   await pastFirstRequest(agentService, on(agentService, holder));
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const held = on(agentService, holder);
   await submitAgentRequest(agentService, held, card(holder));
   const w = await ask(asker);
@@ -204,7 +204,7 @@ test("a merged request's answer wakes both agents", async () => {
   ]);
   await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const answered = `${merged.id}.answered`;
   expect(eventsOf(agentService, holder).map((e) => e.event_id)).toContain(
     answered
@@ -254,7 +254,7 @@ const answersOf = (
 test("a paired holder's merge: his answer wakes the registered agent whose card it merged, once, and the holder hears it", async () => {
   const { agentService, waiting } = setup();
   const asker = await waiting(DAY);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const from = clock();
   await askPaired();
   const w = await ask(asker);
@@ -263,8 +263,8 @@ test("a paired holder's merge: his answer wakes the registered agent whose card 
   advance(MIN);
   await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
-  pollAnswers(agentService);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
+  await pollAnswers(agentService);
   const answered = `${merged.id}.answered`;
   expect(answersOf(agentService, asker)).toEqual([
     [answered, undefined, null, ["skip"]],
@@ -279,7 +279,7 @@ test("an agent service holder's merge: the paired agent whose card it merged hea
   const { agentService, waiting } = setup();
   const holder = await waiting(DAY);
   const plan = await pastFirstRequest(agentService, on(agentService, holder));
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const from = clock();
   const held = on(agentService, holder);
   await submitAgentRequest(agentService, held, card(holder));
@@ -297,7 +297,7 @@ test("an agent service holder's merge: the paired agent whose card it merged hea
   advance(MIN);
   await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const answered = `${merged.id}.answered`;
   expect(pairedHears(from)).toEqual([[answered, undefined, null, ["skip"]]]);
   // The plan's own answer is the holder's too, queued before this test's cards.

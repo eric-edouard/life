@@ -88,7 +88,7 @@ const prepareCard = async (): Promise<{
 }> => {
   const t = await holding();
   const card = await pendingCard(t.old, t.assignment);
-  pollAnswers(t.agentService);
+  await pollAnswers(t.agentService);
   enable();
   return { t, card };
 };
@@ -103,7 +103,7 @@ const answerBeforeSwitch = async (
   }
   if (when === "queued") {
     advance(MIN);
-    pollAnswers(t.agentService);
+    await pollAnswers(t.agentService);
   }
 };
 
@@ -119,7 +119,7 @@ const cardAfterSwitch = async (
     await answerSubmittedRequest(card, ["skip"]);
   }
   advance(MIN);
-  pollAnswers(t.agentService);
+  await pollAnswers(t.agentService);
   return { t, card };
 };
 
@@ -202,7 +202,7 @@ describe("delayed Matter card delivery across activation", () => {
         await t.waiting();
         const card = await pendingCard(t.old, t.assignment);
         const { db } = t.agentService;
-        pollAnswers(t.agentService);
+        await pollAnswers(t.agentService);
         advance(MIN);
         if (isPending) {
           enable();
@@ -219,9 +219,9 @@ describe("delayed Matter card delivery across activation", () => {
         advance(MIN);
         activate();
         const before = t.fake.said.length;
-        pollAnswers(t.agentService);
+        await pollAnswers(t.agentService);
         await wakeDue(t.agentService);
-        pollAnswers(t.agentService);
+        await pollAnswers(t.agentService);
         await wakeDue(t.agentService);
         expect(Boolean(openAssignmentOfMatter(db, MATTER.id))).toBe(isPending);
         expect(t.fake.said.length - before).toBe(isPending ? 1 : 0);
@@ -236,7 +236,7 @@ describe("closed Matter card answers", () => {
     await t.waiting();
     const card = await pendingCard(t.old, t.assignment);
     const { db } = t.agentService;
-    pollAnswers(t.agentService);
+    await pollAnswers(t.agentService);
     advance(MIN);
     enable();
     const closedAt = ahead(0);
@@ -266,7 +266,7 @@ describe("closed Matter card answers", () => {
     closeOpenAssignment(db, t.assignment, { outcome: "Finished compute" });
     advance(MIN);
     const before = t.fake.said.length;
-    pollAnswers(t.agentService);
+    await pollAnswers(t.agentService);
     await wakeDue(t.agentService);
     expect(openAssignmentOfMatter(db, MATTER.id)).toBeNull();
     expect(t.fake.said.length - before).toBe(0);

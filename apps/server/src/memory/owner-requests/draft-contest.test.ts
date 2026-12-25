@@ -390,3 +390,18 @@ test("openCardsByChat keys each pending card with a chat draft by its channel an
     ["whatsapp 33600000001@s.whatsapp.net", ["dec_a", "dec_b"]],
   ]);
 });
+
+test("merges refuse when either the held or waiting card was shaped by the owner", async () => {
+  const held = await ask(HOLDER);
+  const waiting = await ask(ASKER);
+  await editDraftByHand(
+    held.id,
+    { bubbles: [{ i: 0, text: "See you at eight" }] },
+    later(MIN)
+  );
+  await expect(
+    ask(HOLDER, later(2 * MIN), { merges: waiting.id })
+  ).rejects.toThrow(`${held.id} was edited or shaped by him`);
+  expect(of(held.id, later(3 * MIN))?.state).toBe("open");
+  expect(of(waiting.id, later(3 * MIN))?.state).toBe("waiting");
+});

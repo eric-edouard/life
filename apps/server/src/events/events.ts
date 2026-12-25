@@ -468,7 +468,8 @@ export function pollOwnerRequests(
   name: string,
   cursor: string | null,
   agent: string | undefined,
-  cards?: SubmittedRequestForOwner[]
+  cards?: SubmittedRequestForOwner[],
+  now = clock()
 ) {
   if (!agent) {
     throw new EventPollError(
@@ -476,7 +477,6 @@ export function pollOwnerRequests(
       "Only a paired agent waits for answers to its requests (`bun life pair <agent>`)"
     );
   }
-  const now = clock();
   const from = new Date(
     decode(cursor ?? undefined, z.object({ at: z.int() }), {
       at: now.getTime(),

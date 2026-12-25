@@ -478,7 +478,7 @@ export async function answerSubmittedRequest(
     isAdminApproved,
     isOwnerVerified,
     look,
-    now = clock(),
+    now: explicitNow,
     onStep,
     isSignedIn,
     run,
@@ -531,8 +531,9 @@ export async function answerSubmittedRequest(
   }
   // Read, check and append in one turn across processes: no hand edit, replacement or other answer lands between
   // the card his answer names and his `answered` line.
-  const { d, line, stored } = await inOwnerRequestsTurn(() => {
-    const card = readOpenSubmittedRequest(id, now, {
+  const { atNow, d, line, stored } = await inOwnerRequestsTurn(() => {
+    const atNow = explicitNow ?? clock();
+    const card = readOpenSubmittedRequest(id, atNow, {
       includeOwnerComposedMessages: true,
       isHeldToo: true,
     });
@@ -564,7 +565,7 @@ export async function answerSubmittedRequest(
       isAdminApproved: isAdminApproved === true,
       isOwnerVerified: isOwnerVerified === true,
       isSignedIn: isSignedIn === true,
-      now,
+      now: atNow,
       via,
     });
     if (problem) {
@@ -575,7 +576,7 @@ export async function answerSubmittedRequest(
     // (`preemptChatAfter`), unless both are messages of his (`isReplacedBySendOf`).
     const newer =
       actOf(card, options, note) === "send"
-        ? agentQuestionsNow(now, { includeOwnerComposedMessages: true }).find(
+        ? agentQuestionsNow(atNow, { includeOwnerComposedMessages: true }).find(
             (x) =>
               x.id !== id &&
               actDueOf(x) === "send" &&
@@ -593,7 +594,7 @@ export async function answerSubmittedRequest(
       );
     }
     const answered: Answered = {
-      at: now.toISOString(),
+      at: atNow.toISOString(),
       ...(answerKey ? { answerKey } : {}),
       ...(version?.named === undefined ? {} : { cardVersion: version.named }),
       ...(card.draft === undefined
@@ -612,7 +613,7 @@ export async function answerSubmittedRequest(
     if (!(after && isDeepStrictEqual(after.answer, answered))) {
       throw answeredAlready(`${id} was answered already.`);
     }
-    return { d: card, line: answered, stored: after };
+    return { atNow, d: card, line: answered, stored: after };
   });
   log("requestForOwner.answered", {
     id,
@@ -627,7 +628,7 @@ export async function answerSubmittedRequest(
       { ...stored, answer: line },
       d.doneSeen,
       { add, deliver, end, freshen, heldNow, look, onStep, run },
-      now
+      atNow
     )),
   ];
 }

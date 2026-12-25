@@ -33,12 +33,13 @@ export const isRevisableOf = (
 export function askRevision(
   id: string,
   words: string,
-  now = clock(),
+  explicitNow?: Date,
   version?: { closures?: readonly RequestVersionClosure[]; named?: string }
 ) {
   // The open check and the line in one turn: an answer or a replacement landing between them is never asked to change.
   return inOwnerRequestsTurn(() => {
-    const d = requireOpenSubmittedRequest(id, now);
+    const atNow = explicitNow ?? clock();
+    const d = requireOpenSubmittedRequest(id, atNow);
     if (
       version?.named !== undefined &&
       agentQuestionVersionOf(d, version.closures) !== version.named
@@ -53,7 +54,7 @@ export function askRevision(
     }
     appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
       {
-        at: now.toISOString(),
+        at: atNow.toISOString(),
         id,
         kind: "revision-asked",
         schemaVersion: OWNER_REQUESTS_VERSION,
@@ -68,13 +69,14 @@ export function askRevision(
  * His Stop of that change on card `id`: its words stand as they are, his Send is back, and its asker's late `revises` is
  * refused. Nothing being changed (it landed first, or never came) writes nothing.
  */
-export function stopRevision(id: string, now = clock()) {
+export function stopRevision(id: string, explicitNow?: Date) {
   return inOwnerRequestsTurn(() => {
-    const d = requireOpenSubmittedRequest(id, now);
+    const atNow = explicitNow ?? clock();
+    const d = requireOpenSubmittedRequest(id, atNow);
     if (d.revision) {
       appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
         {
-          at: now.toISOString(),
+          at: atNow.toISOString(),
           id,
           kind: "revision-stopped",
           schemaVersion: OWNER_REQUESTS_VERSION,

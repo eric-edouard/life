@@ -611,6 +611,47 @@ test("his words told to one agent go there; its agent ended, to a worker the age
   expect(d.entryOf(kept)).toBeNull();
 });
 
+test("toldPlaceOf does not route a closed matter assignment's words into another matter's open assignment on the same agent", async () => {
+  const d = agentServiceOf();
+  d.s.agentService.runtimes.claude = d.s.fake.runtime;
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claude", model: "default" },
+    },
+  });
+  const agentId = await d.s.waiting();
+  const to = asgOf(d.s.agentService, agentId);
+  // Assign closed assignment `to` to matter A, then open a new assignment on the same agent for matter B.
+  seeding(d.s.agentService.db).run(
+    "update assignment set matter_id = ?, closed_at = ? where id = ?",
+    ["matter_00000000a001", new Date().toISOString(), to]
+  );
+  const otherMatterAsg = "asg_other_matter";
+  seeding(d.s.agentService.db).run(
+    "insert into assignment (id, agent_id, opened_at, opened_by, matter_id, wait_events, wait_is_default) values (?, ?, ?, 'owner', ?, '[]', 0)",
+    [otherMatterAsg, agentId, new Date().toISOString(), "matter_00000000b002"]
+  );
+  const toldId = ask(
+    {
+      at: new Date().toISOString(),
+      quote: "follow up on matter A",
+      ref: "tell-life:matter-a",
+    },
+    { agent: AGENT_SERVICE_ID, to },
+    "connector",
+    "his words through Tell Life to one agent"
+  ).id;
+  await d.receive();
+  const routed = d.s.agentService.db
+    .query<{ assignment_id: string }, [string]>(
+      `select assignment_id from event where name = '${ASK_TOLD}' and event_id = ?`
+    )
+    .all(toldId)
+    .map((r) => r.assignment_id);
+  expect(routed).toHaveLength(1);
+  expect(routed[0]).not.toBe(otherMatterAsg);
+});
+
 test("typed phone settings are never set on spoken words", async () => {
   const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);

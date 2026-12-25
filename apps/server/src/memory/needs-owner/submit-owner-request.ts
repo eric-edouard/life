@@ -162,7 +162,12 @@ function keepDraft(asker: string, request: object, now: Date) {
  * Withdraws the open request `request.withdraw`: by the asker that asked it, or by his own word (`OWNER_ASKER`: his
  * app, or the main session on his ask), any card in the open requests; its asker hears it like any withdrawal.
  */
-function withdrawRequestForOwner(asker: string, request: object, now: Date) {
+function withdrawRequestForOwner(
+  asker: string,
+  request: object,
+  now: Date,
+  refuseOwnerSteered = false
+) {
   const w = Withdrawal.safeParse(request);
   if (!w.success) {
     throw notDone(z.prettifyError(w.error));
@@ -177,6 +182,16 @@ function withdrawRequestForOwner(asker: string, request: object, now: Date) {
     // Every registered agent asks as `agent_service`: its own `agent` tells them apart.
     if (!isHis && (d.asker !== asker || d.agent !== w.data.agent)) {
       throw notDone(`${d.id} was asked by another agent.`);
+    }
+    if (
+      refuseOwnerSteered &&
+      (d.handEditedAt !== undefined ||
+        d.revision !== undefined ||
+        d.changed?.includes("edit:hand") === true)
+    ) {
+      throw notDone(
+        `${d.id} has his own edits or a pending change request; read it again and never withdraw it.`
+      );
     }
     const byOwner = isHis && d.asker !== OWNER_ASKER;
     appendWithdrawals(
@@ -213,7 +228,9 @@ export function submitOwnerRequest(
   waits?: { on: string; until: string; why: string };
 }> {
   if (isPresent(request.withdraw)) {
-    return Promise.try(() => withdrawRequestForOwner(asker, request, now));
+    return Promise.try(() =>
+      withdrawRequestForOwner(asker, request, now, held?.refuseOwnerSteered)
+    );
   }
   return isPresent(request.keep)
     ? // Its read and its line in one turn, like every write on a card.
@@ -250,6 +267,8 @@ interface Held {
    */
   mainSession: { cards: Map<string, string> };
   prefer?: string;
+  /** Refuse agent withdrawals on cards with owner hand-edits or active revision requests, checked inside `inOwnerRequestsTurn`. */
+  refuseOwnerSteered?: boolean;
   /** Resolves and authorizes `ask.reviewFiles` into stamped private `StoredReviewFile` entries (never trusted raw). */
   resolveReviewFiles?: (
     files: readonly ReviewFileInput[]

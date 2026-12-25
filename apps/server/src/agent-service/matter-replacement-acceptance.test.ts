@@ -699,11 +699,11 @@ const answerAfterPoll = async (
   cardId: string,
   picks: string[]
 ): Promise<void> => {
-  pollAnswers(s.agentService);
+  await pollAnswers(s.agentService);
   advance(MIN);
   await answerSubmittedRequest(cardId, picks);
   advance(MIN);
-  pollAnswers(s.agentService);
+  await pollAnswers(s.agentService);
 };
 
 describe("durable matter card edge cases", () => {
@@ -746,7 +746,7 @@ describe("durable matter card edge cases", () => {
     await answerAfterPoll(s2, sole.cardId, ["yes"]);
     expect(openAssignmentOfMatter(s2.agentService.db, matterId)).toBeNull();
     await s2.waiting();
-    pollAnswers(s2.agentService);
+    await pollAnswers(s2.agentService);
     expect(
       queuedEvents(
         s2.agentService.db,

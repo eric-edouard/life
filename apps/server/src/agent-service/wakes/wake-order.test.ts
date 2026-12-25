@@ -106,7 +106,7 @@ it("his answer while the T3 session already has an active turn starts no second 
 it("his answer while its agent is stopped is queued once, and wakes it when he resumes it", async () => {
   const { agentService, turns, waiting } = setup();
   const id = await waiting(DAY);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
   const { id: dec } = await submitOwnerRequest("agent_service", {
     agent: id,
     context: "A made-up reason to ask.",
@@ -125,8 +125,8 @@ it("his answer while its agent is stopped is queued once, and wakes it when he r
   advance(1000);
   await answerSubmittedRequest(dec, ["yes"]);
   advance(1000);
-  pollAnswers(agentService);
-  pollAnswers(agentService);
+  await pollAnswers(agentService);
+  await pollAnswers(agentService);
   seeding(agentService.db).run(
     "update agent set status = 'active' where id = ?",
     [id]

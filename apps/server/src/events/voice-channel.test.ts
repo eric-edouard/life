@@ -8,6 +8,8 @@ import { setSettings, settings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { readPeople } from "../memory/people/read-people";
 import { encode } from "../memory/store/page-cursor";
+import { localDate } from "../memory/time/zone-store";
+import { voiceUnitId } from "../memory/units/unit-ids";
 import type { transcripts } from "../memory/units/unit-words";
 import {
   conversation,
@@ -36,15 +38,21 @@ function lifelog() {
   const watch = mkdtempSync(join(tmpdir(), "life-voice-"));
   const store = openStore(watch);
   const reads: string[] = [];
-  const readWords = ((turns: { jobId: string }[]) => {
+  const readWords: typeof transcripts = (turns) => {
     reads.push(...new Set(turns.map((t) => t.jobId)));
     return Promise.resolve(
       new Map([
-        ["j1", [{ text: "the boat leaves at noon" }, { text: "fine" }]],
-        ["j2", [{ text: "lunch tomorrow?" }]],
+        [
+          "j1",
+          [
+            { speakerId: null, text: "the boat leaves at noon" },
+            { speakerId: null, text: "fine" },
+          ],
+        ],
+        ["j2", [{ speakerId: null, text: "lunch tomorrow?" }]],
       ])
     );
-  }) as unknown as typeof transcripts;
+  };
   const channel = voiceChannelOf(watch, readWords);
   /** Conversation `id` from `from` to `to` minutes, its turns in recording `job`, closed or not, with Test Ana on it. */
   const said = (
@@ -225,4 +233,124 @@ test("conversation.recorded on the connector: a closed conversation with the wor
   } finally {
     setSettings(before);
   }
+});
+
+test("deleted voice conversations emit no event; partial deletions report only surviving turns, people and span while keeping original endAt in eventId", async () => {
+  setSystemTime(START + 2 * HOUR);
+  const { channel, said } = lifelog();
+  said("c1", "j1", 0, 10);
+  const people = await readPeople();
+
+  // Whole conversation deleted by its conversation-day unit id: emits no event.
+  const wholeDeleted = {
+    ...NO_DELETIONS,
+    refs: new Set([voiceUnitId("c1", localDate(at(0)))]),
+  };
+  expect(
+    await channel.read(
+      START + 2 * HOUR,
+      [{ channels: ["voice"], person: "Test Ana" }],
+      people,
+      () => wholeDeleted
+    )
+  ).toEqual([]);
+
+  // Turn 1 (Test Ana) deleted, turn 0 (owner) survives: reports surviving turn/span, drops Test Ana, keeps original c.endAt in eventId.
+  const turn1Deleted = { ...NO_DELETIONS, refs: new Set(["j1:1"]) };
+  const [partial] = await channel.read(
+    START + 2 * HOUR,
+    [{ channels: ["voice"], text_matches: "boat" }],
+    people,
+    () => turn1Deleted
+  );
+  expect(partial).toMatchObject({
+    at: at(0),
+    eventId: `j1:0@${at(0)}..${at(10)}`,
+    payload: {
+      at: at(0),
+      id: "c1",
+      people: [],
+      turn: `j1:0@${at(0)}`,
+      until: at(0),
+    },
+    ref: `j1:0@${at(0)}`,
+  });
+});
+
+test("cached text_matches words never leak after a unit_ deletion hides a turn", async () => {
+  const day2Start = START + 24 * HOUR;
+  setSystemTime(day2Start + 2 * HOUR);
+  const watch = mkdtempSync(join(tmpdir(), "life-voice-cache-"));
+  const store = openStore(watch);
+  const reads: string[] = [];
+  const readWords: typeof transcripts = (turns) => {
+    reads.push(...new Set(turns.map((t) => t.jobId)));
+    return Promise.resolve(
+      new Map([
+        [
+          "j1",
+          [
+            { speakerId: null, text: "secret boat" },
+            { speakerId: null, text: "surviving word" },
+          ],
+        ],
+      ])
+    );
+  };
+  const channel = voiceChannelOf(watch, readWords);
+  apply(
+    store,
+    Page.parse(
+      pageFixture({
+        conversations: [
+          conversation("c-span", {
+            closed: true,
+            endAt: iso(day2Start + 5 * MIN),
+            startAt: at(0),
+          }),
+        ],
+        turns: [
+          { ...turnFixture(0, at(0), null, null, "c-span", true), jobId: "j1" },
+          {
+            ...turnFixture(1, iso(day2Start + MIN), null, "Test Ana", "c-span"),
+            jobId: "j1",
+          },
+        ],
+      })
+    )
+  );
+  const people = await readPeople();
+  const filter = { channels: ["voice"], text_matches: "secret boat" };
+  // First read caches both turns' words.
+  const [before] = await channel.read(
+    day2Start + 2 * HOUR,
+    [filter],
+    people,
+    () => NO_DELETIONS
+  );
+  expect(reads).toEqual(["j1"]);
+  expect(
+    matcherOf(filter, people)?.(before?.matchable ?? { channel: "voice" })
+  ).toBe(true);
+
+  // Day-1 unit is deleted after caching: turn 0 is hidden, turn 1 survives, cache is reused without leaking turn 0's words.
+  const day1UnitDeleted = {
+    ...NO_DELETIONS,
+    refs: new Set([voiceUnitId("c-span", localDate(at(0)))]),
+  };
+  const [after] = await channel.read(
+    day2Start + 2 * HOUR,
+    [filter],
+    people,
+    () => day1UnitDeleted
+  );
+  expect(reads).toEqual(["j1"]);
+  expect(after?.ref).toBe(`j1:1@${iso(day2Start + MIN)}`);
+  expect(after?.eventId).toBe(
+    `j1:1@${iso(day2Start + MIN)}..${iso(day2Start + 5 * MIN)}`
+  );
+  expect(
+    matcherOf(filter, people)?.(after?.matchable ?? { channel: "voice" })
+  ).toBe(false);
+  expect(after?.matchable.text).toBe("surviving word");
 });

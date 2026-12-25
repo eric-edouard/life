@@ -406,11 +406,17 @@ export async function submitAgentRequest(
         `Not done: ${withdraw} is not a card of this turn's assignment (${s.id}).`
       );
     }
-    return await submitOwnerRequest(AGENT_SERVICE_ID, {
-      agent: card.agent,
-      why,
-      withdraw,
-    });
+    return await submitOwnerRequest(
+      AGENT_SERVICE_ID,
+      {
+        agent: card.agent,
+        why,
+        withdraw,
+      },
+      undefined,
+      undefined,
+      { refuseOwnerSteered: true }
+    );
   }
   if (keep) {
     const all = agentQuestionsNow();
