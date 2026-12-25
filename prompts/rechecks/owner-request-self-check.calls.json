@@ -11,15 +11,15 @@
       "input": 178,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 183,
+      "output": 78,
       "prompt": "owner-request-self-check.v2",
       "router": "openrouter",
-      "run": "prompt-case-dd05f366-105a-44b0-b278-82d7d830fa7d"
+      "run": "prompt-case-7d434c03-689d-403b-87bf-57f5d2d07061"
     },
     "output": {
       "askNow": false
     },
-    "run": "prompt-case-dd05f366-105a-44b0-b278-82d7d830fa7d",
+    "run": "prompt-case-7d434c03-689d-403b-87bf-57f5d2d07061",
     "system": "Push: Delivery update / Can you check the newest message?\nCard: Delivery update\nCan you check the newest message?\nThe sender replied in the delivery chat.\nAnswers: [Check it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   },
   {
@@ -34,15 +34,15 @@
       "input": 173,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 195,
+      "output": 128,
       "prompt": "owner-request-self-check.v2",
       "router": "openrouter",
-      "run": "prompt-case-b83ca48c-f2e2-4c97-b0f0-9393dbb7343d"
+      "run": "prompt-case-40dc2b6d-1c61-401a-93bd-770c5501b972"
     },
     "output": {
       "askOwner": true
     },
-    "run": "prompt-case-b83ca48c-f2e2-4c97-b0f0-9393dbb7343d",
+    "run": "prompt-case-40dc2b6d-1c61-401a-93bd-770c5501b972",
     "system": "Push: Delivery fee / Approve the $35 delivery fee?\nCard: Delivery fee\nApprove the $35 delivery fee?\nThe fee matches the invoice and the agreed delivery price.\nAnswers: [Approve] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   }
 ]
