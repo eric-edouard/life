@@ -107,7 +107,7 @@ Models return JSON that zod validates; every quote is checked against its source
   everything. They own their own machine."): what he taps and types on its screen from his phone is his act, a send he
   makes there included, never Life's. Only his phone's app (the `phone` claim) and only over the Mac link
   (`isOverMacLink`), into the one view it has open (`GET /computer-screen`, `POST /computer-screen/input`,
-  `host/http/computer-screen-routes.ts`, `host/http/computer-screen.ts`): each numbered batch once and in order, no
+  `host/http/computer-screen-routes.ts`, `host/connector/computer-screen.ts`): each numbered batch once and in order, no
   view no input, every button let go at its end. Never an agent, the main session, a connector tool or another paired app;
   never while the computer is locked or his `host.screenOnPhone` is off. Nothing seen or typed is kept; each view is one
   `owner-changes.jsonl` line. An agent's card may offer it (`showsComputer`, 23 Dec 2026): his tap opens the view and
@@ -260,12 +260,12 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   the key his computer's Pi holds, never Life's memory key), asked once and never retried: a lost answer is `unsure`, never a failure; a second tap is
   refused while one runs or once the count he saw changed; one `owner-changes.jsonl` line
 - `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17, 19 & 23 Dec 2026: signs in to a messaging network that needs it, adding its bridge first where it isn't yet, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never accepts app keys, and installs nothing for a network that waits for them; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
-  ordinary-app pairing code via `mintPairingCode` in `host/http/oauth.ts`, never phone authority, never an agent or another
+  ordinary-app pairing code via `mintPairingCode` in `host/connector/oauth.ts`, never phone authority, never an agent or another
   paired app), his phone's app only (the `phone` claim)
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac
   (`openMacSetupStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
-  `host/http/oauth.ts`); `change_design` (his token, or the main session on his words): a thread design basic
+  `host/connector/oauth.ts`); `change_design` (his token, or the main session on his words): a thread design basic
   (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)
 - An instruction claiming `via: "tap"` requires the verified phone claim; his required `said` still names the words of the tap.
 - Connector settings, design and Mac-step writes require his words unless a verified phone token proves a tap; only that token may confirm. Connector paired-app revocation requires the verified phone confirmation.
