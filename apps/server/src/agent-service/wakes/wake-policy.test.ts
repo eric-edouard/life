@@ -177,6 +177,16 @@ const ANSWERS: Record<string, Answer> = {
     "received",
   ],
   "peer.ask": ["at once", "event", "event", 2, false, false, "", "received"],
+  "peer.reply": [
+    "at once",
+    "event",
+    "event",
+    2,
+    false,
+    false,
+    "received",
+    "received",
+  ],
   "work.reported": ["at once", "event", "event", null, false, false, "", ""],
   "requestForOwner.answered": [
     "at once",

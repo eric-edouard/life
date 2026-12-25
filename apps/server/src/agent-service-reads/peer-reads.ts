@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { z } from "zod";
 
+import { SECRET_DIRS } from "../core/secret";
 import { PEER_ASK_EVENT } from "./wake-policy";
 
 // Reads the `(peerId, exchangeId)` bound to a reserved `"peers"` assignment from its queued `peer.ask` event.
@@ -34,5 +37,39 @@ export function boundPeerAskOf(
     return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;
+  }
+}
+
+const PeerSummaryState = z.object({
+  peers: z.record(
+    z.string(),
+    z.object({
+      name: z.string().min(1),
+      paused: z.boolean().optional(),
+    })
+  ),
+});
+
+/** Display names of currently active (non-paused) Connected Lives, sorted alphabetically. */
+export function activeConnectedLifeNames(
+  dir: string = SECRET_DIRS.peers
+): string[] {
+  const file = join(dir, "state.json");
+  if (!existsSync(file)) {
+    return [];
+  }
+  try {
+    const parsed = PeerSummaryState.safeParse(
+      JSON.parse(readFileSync(file, "utf-8"))
+    );
+    if (!parsed.success) {
+      return [];
+    }
+    return Object.values(parsed.data.peers)
+      .filter((p) => p.paused !== true)
+      .map((p) => p.name)
+      .toSorted();
+  } catch {
+    return [];
   }
 }
