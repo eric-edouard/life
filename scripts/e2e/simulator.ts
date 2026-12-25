@@ -50,9 +50,11 @@ export async function createSimulator(
     }[];
   };
   const newest = runtimes.findLast((r) => r.platform === "iOS");
-  const type = newest?.supportedDeviceTypes.find((d) =>
-    deviceType ? d.identifier === deviceType : d.productFamily === "iPhone"
-  );
+  const type = deviceType
+    ? newest?.supportedDeviceTypes.find((d) => d.identifier === deviceType)
+    : newest?.supportedDeviceTypes.findLast(
+        (d) => d.productFamily === "iPhone"
+      );
   if (!(newest && type)) {
     throw new Error(`no iOS runtime with ${deviceType ?? "an iPhone"}`);
   }
@@ -101,12 +103,15 @@ export async function phoneTestSimulator(run = execOk): Promise<string> {
   const type = available.find(
     (d) => d.name === "iPhone 18 Pro"
   )?.deviceTypeIdentifier;
-  if (!type) {
-    throw new Error(
-      "No iPhone 18 Pro simulator to identify the test device type"
-    );
+  if (type) {
+    return await createSimulator(PHONE_TEST_NAME, type, run);
   }
-  return await createSimulator(PHONE_TEST_NAME, type, run);
+  if (process.env.CI === "true") {
+    return await createSimulator(PHONE_TEST_NAME, undefined, run);
+  }
+  throw new Error(
+    "No iPhone 18 Pro simulator to identify the test device type"
+  );
 }
 
 /**
@@ -180,6 +185,9 @@ export async function checkSimulatorCapacity(
   udid?: string,
   run = execOk
 ): Promise<void> {
+  if (process.env.CI === "true") {
+    return;
+  }
   const devices = await readSimulators(run);
   if (udid !== undefined) {
     const target = devices.find((d) => d.udid === udid);

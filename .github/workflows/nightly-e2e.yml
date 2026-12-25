@@ -1,0 +1,225 @@
+name: Nightly E2E
+run-name: "Nightly E2E${{ inputs.suite != '' && format(' [{0}]', inputs.suite) || '' }}"
+# Unified nightly cross-platform E2E sweep across server, Windows, Android, macOS, and iOS.
+# Public, synthetic, zero secrets; reuses existing Windows and Android workflows via workflow_call.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: E2E suite to run
+        default: all
+        type: choice
+        options:
+          - all
+          - server
+          - windows
+          - android
+          - apple
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-e2e
+  cancel-in-progress: false
+
+jobs:
+  server-e2e:
+    name: Server E2E (Linux)
+    if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'server'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: |
+          git config --global user.name "Life CI"
+          git config --global user.email "ci@example.com"
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Run server E2E suites
+        run: |
+          bun test --timeout 60000 \
+            scripts/e2e/e2e-key-flows.test.ts \
+            scripts/e2e/demo.test.ts \
+            scripts/e2e/clean-env.test.ts \
+            scripts/e2e/nightly-qa.test.ts \
+            scripts/e2e/phone-backup.test.ts \
+            scripts/e2e/simulator.test.ts \
+            apps/voice-server/src/onboarding-voice-handoff.test.ts
+      - name: Run drift sweeper (if present)
+        run: |
+          if [ -f scripts/e2e/drift-sweeper.ts ]; then
+            bun scripts/e2e/drift-sweeper.ts --markdown || true
+          fi
+
+  windows-e2e:
+    name: Windows E2E
+    if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'windows'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-codex.yml
+
+  android-e2e:
+    name: Android E2E
+    if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'android'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android.yml
+
+  # Single matrix with max-parallel: 1 so macOS runner usage stays <= 2 of 5 public slots even alongside windows-t3-stage.
+  apple-e2e:
+    name: ${{ matrix.label }}
+    if: github.event_name == 'schedule' || inputs.suite == 'all' || inputs.suite == 'apple'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - leg: mac-e2e
+            label: macOS E2E (Swift + packaged onboarding)
+            runner: macos-26
+            developer_dir: /Applications/Xcode_26.3.app/Contents/Developer
+          - leg: ios-e2e
+            label: iOS E2E (Simulator flows)
+            runner: xcode-27
+            developer_dir: /Applications/Xcode_27.2.app/Contents/Developer
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      CI: "true"
+      DEVELOPER_DIR: ${{ matrix.developer_dir }}
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        if: matrix.leg == 'mac-e2e'
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - run: |
+          git config --global user.name "Life CI"
+          git config --global user.email "ci@example.com"
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Install librsvg for icon rendering
+        if: matrix.leg == 'mac-e2e'
+        run: |
+          if ! command -v rsvg-convert >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install librsvg
+          fi
+          rsvg-convert --version
+      - name: Cache Mac app build tools
+        if: matrix.leg == 'mac-e2e'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/app.life.build
+          key: mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/helper.ts', 'apps/server/src/core/pinned.ts', 'bun.lock') }}
+          restore-keys: |
+            mac-app-build-cache-
+      - name: Restore Swift package dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/life-spm
+            .build/SourcePackages
+            apps/mac/Frameworks
+          key: swift-deps-xcode-27.2-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'apps/mac/Package.swift', 'scripts/packaging/app.ts') }}
+          restore-keys: |
+            swift-deps-xcode-27.2-
+      - name: Run macOS Swift tests and packaged onboarding
+        if: matrix.leg == 'mac-e2e'
+        run: |
+          bun scripts/packaging/app.ts --sparkle
+          swift test --jobs 4 --package-path apps/mac --scratch-path .build/life-mac --cache-path "$HOME/Library/Caches/life-spm" --quiet
+          bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
+          bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources/life"
+      - name: Install XcodeGen
+        if: matrix.leg == 'ios-e2e'
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+          unzip -oq "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Run iOS simulator E2E flows
+        if: matrix.leg == 'ios-e2e'
+        run: bun run e2e:phone
+
+  summary:
+    name: Nightly E2E Summary
+    if: always()
+    needs: [server-e2e, windows-e2e, android-e2e, apple-e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Write summary table and telemetry JSON
+        env:
+          SERVER_RESULT: ${{ needs.server-e2e.result }}
+          WINDOWS_RESULT: ${{ needs.windows-e2e.result }}
+          ANDROID_RESULT: ${{ needs.android-e2e.result }}
+          APPLE_RESULT: ${{ needs.apple-e2e.result }}
+          SUITE_INPUT: ${{ inputs.suite || 'all' }}
+        run: |
+          cat <<EOF >> "$GITHUB_STEP_SUMMARY"
+          ## Nightly E2E Summary
+
+          | Suite | Result |
+          | --- | --- |
+          | server-e2e | \`$SERVER_RESULT\` |
+          | windows-e2e | \`$WINDOWS_RESULT\` |
+          | android-e2e | \`$ANDROID_RESULT\` |
+          | apple-e2e | \`$APPLE_RESULT\` |
+          EOF
+          jq -n \
+            --arg runId "$GITHUB_RUN_ID" \
+            --arg sha "$GITHUB_SHA" \
+            --arg ref "$GITHUB_REF" \
+            --arg event "$GITHUB_EVENT_NAME" \
+            --arg suite "$SUITE_INPUT" \
+            --arg server "$SERVER_RESULT" \
+            --arg windows "$WINDOWS_RESULT" \
+            --arg android "$ANDROID_RESULT" \
+            --arg apple "$APPLE_RESULT" \
+            '{
+              runId: $runId,
+              sha: $sha,
+              ref: $ref,
+              event: $event,
+              suite: $suite,
+              results: {
+                "server-e2e": $server,
+                "windows-e2e": $windows,
+                "android-e2e": $android,
+                "apple-e2e": $apple
+              }
+            }' > "$RUNNER_TEMP/nightly-e2e-summary.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-e2e-summary
+          path: ${{ runner.temp }}/nightly-e2e-summary.json
+          retention-days: 14
+          if-no-files-found: error

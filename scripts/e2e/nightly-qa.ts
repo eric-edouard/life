@@ -7,6 +7,7 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -49,16 +50,56 @@ const PERF_BUDGET = {
   trendWindow: 7,
 } as const;
 
+export interface NightlyStepResult {
+  code: number;
+  flaky?: boolean;
+  retries?: number;
+  seconds: number;
+}
+
 export interface NightlyRecord {
   at: string;
   demoSha?: string;
   failedStep?: string;
+  flaky?: boolean;
   ok: boolean;
   perfWarnings?: string[];
   sha: string;
-  steps: Record<string, { code: number; seconds: number }>;
+  steps: Record<string, NightlyStepResult>;
   testSumSeconds?: number;
+  yielded?: boolean;
+  yieldReason?: string;
 }
+
+export interface FlakeRateSummary {
+  flakyRuns: number;
+  rate: number;
+  totalRuns: number;
+}
+
+const DEFAULT_FLAKE_WINDOW = 14;
+const FLAKE_DECIMALS = 3;
+const STATUS_HOOK_TIMEOUT_MS = 5000;
+
+/** Computes flake rate over the most recent non-yielded runs. Pure. */
+export const flakeRateOf = (
+  records: NightlyRecord[],
+  window = DEFAULT_FLAKE_WINDOW
+): FlakeRateSummary => {
+  const recent = records.filter((r) => r.yielded !== true).slice(-window);
+  const flakyRuns = recent.filter(
+    (r) =>
+      r.flaky === true || Object.values(r.steps).some((s) => s.flaky === true)
+  ).length;
+  return {
+    flakyRuns,
+    rate:
+      recent.length > 0
+        ? Number((flakyRuns / recent.length).toFixed(FLAKE_DECIMALS))
+        : 0,
+    totalRuns: recent.length,
+  };
+};
 
 const medianOf = (values: number[]): number => {
   const sorted = values.toSorted((a, b): number => a - b);
@@ -249,6 +290,108 @@ export async function runCmd(cmd: string[], cwd: string) {
   };
 }
 
+/** Runs a step, retrying up to `maxRetries` times on non-zero exit; marks `flaky` when a retry succeeds. */
+export async function runStepWithRetry(
+  cmd: string[],
+  cwd: string,
+  maxRetries = 1,
+  runner: typeof runCmd = runCmd
+): Promise<{
+  code: number;
+  flaky: boolean;
+  output: string;
+  retries: number;
+  seconds: number;
+}> {
+  let attempts = 0;
+  let totalSeconds = 0;
+  let last = await runner(cmd, cwd);
+  totalSeconds += last.seconds;
+  while (last.code !== 0 && attempts < maxRetries) {
+    attempts += 1;
+    last = await runner(cmd, cwd);
+    totalSeconds += last.seconds;
+  }
+  return {
+    code: last.code,
+    flaky: last.code === 0 && attempts > 0,
+    output: last.output,
+    retries: attempts,
+    seconds: Number(totalSeconds.toFixed(PERF_BUDGET.decimalPlaces)),
+  };
+}
+
+const isPidAlive = (pid: number): boolean => {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Checks whether interactive heavy work is currently active (local heavy-lane locks or optional status hook). */
+export async function checkInteractiveBusy(
+  toolsStateDir = process.env.LIFE_TOOLS_STATE ?? "/private/tmp/life-tools",
+  statusCmd = process.env.LIFE_NIGHTLY_STATUS_CMD
+): Promise<string | null> {
+  if (existsSync(toolsStateDir)) {
+    for (const entry of readdirSync(toolsStateDir, { withFileTypes: true })) {
+      if (
+        !entry.isDirectory() ||
+        entry.name === "queue" ||
+        entry.name.endsWith(".reap")
+      ) {
+        continue;
+      }
+      const pidFile = join(toolsStateDir, entry.name, "pid");
+      if (!existsSync(pidFile)) {
+        continue;
+      }
+      const pid = Number.parseInt(readFileSync(pidFile, "utf8").trim(), 10);
+      if (isPidAlive(pid)) {
+        return `active heavy lane: ${entry.name}`;
+      }
+    }
+  }
+  if (statusCmd !== undefined && statusCmd !== "") {
+    const res = await exec(["sh", "-c", statusCmd], {
+      timeout: STATUS_HOOK_TIMEOUT_MS,
+    });
+    const firstLine = (res.stdout + res.stderr).trim().split("\n")[0] ?? "";
+    if (res.code !== 0 || (firstLine !== "" && !/\bidle\b/iu.test(firstLine))) {
+      return `interactive work active: ${firstLine || `exit ${res.code}`}`;
+    }
+  }
+  return null;
+}
+
+/** Logs a clean yielded record and returns it when interactive work is active; returns null when clear to run. */
+export async function maybeYieldIfBusy(
+  repo: string,
+  isBusy: () => Promise<string | null> = checkInteractiveBusy
+): Promise<NightlyRecord | null> {
+  const yieldReason = await isBusy();
+  if (yieldReason === null) {
+    return null;
+  }
+  const record: NightlyRecord = {
+    at: iso(realTime()),
+    ok: true,
+    sha: "yielded",
+    steps: {},
+    yielded: true,
+    yieldReason,
+  };
+  mkdirSync(join(repo, "derived/check"), { recursive: true });
+  appendFileSync(join(repo, LOG_FILE), `${JSON.stringify(record)}\n`);
+  process.stdout.write(`${JSON.stringify(record)}\n`);
+  return record;
+}
+
 /**
  * The release check's flows, as a path: a bare name is a filter, and the live checkout's `derived/` (a link into Life's
  * state) holds other checkouts whose copies of the file would run too, without their dependencies.
@@ -358,8 +501,20 @@ const buildNightlyPlan = (
     : []),
 ];
 
-async function runNightly(repo: string) {
-  const steps: Record<string, { code: number; seconds: number }> = {};
+async function runNightly(
+  repo: string,
+  options: {
+    isInteractiveBusy?: () => Promise<string | null>;
+    yieldIfBusy?: boolean;
+  } = {}
+) {
+  if (options.yieldIfBusy === true) {
+    const yielded = await maybeYieldIfBusy(repo, options.isInteractiveBusy);
+    if (yielded !== null) {
+      return;
+    }
+  }
+  const steps: Record<string, NightlyStepResult> = {};
   let sha = "unknown";
   let wt = "";
   let failedStep: string | undefined;
@@ -367,6 +522,7 @@ async function runNightly(repo: string) {
   let demoSha: string | undefined;
   let testSumSeconds: number | undefined;
   let checkFullSeconds: number | undefined;
+  let anyFlaky = false;
   let topSlow: string[] = [];
   let history: NightlyRecord[] = [];
 
@@ -387,8 +543,16 @@ async function runNightly(repo: string) {
     gitOut(repo, ["worktree", "add", "--detach", wt, sha]);
 
     for (const [name, cmd] of buildNightlyPlan(runDemo)) {
-      const res = await runCmd(cmd, wt);
-      steps[name] = { code: res.code, seconds: res.seconds };
+      const res = await runStepWithRetry(cmd, wt);
+      steps[name] = {
+        code: res.code,
+        seconds: res.seconds,
+        ...(res.retries > 0 ? { retries: res.retries } : {}),
+        ...(res.flaky ? { flaky: true } : {}),
+      };
+      if (res.flaky) {
+        anyFlaky = true;
+      }
       if (name === "check --full") {
         checkFullSeconds = res.seconds;
       }
@@ -422,6 +586,7 @@ async function runNightly(repo: string) {
     at: iso(realTime()),
     ...(demoSha ? { demoSha } : {}),
     ...(failedStep ? { failedStep } : {}),
+    ...(anyFlaky ? { flaky: true } : {}),
     ok: !failedStep,
     ...(perfWarnings.length > 0 ? { perfWarnings } : {}),
     sha,
@@ -442,10 +607,15 @@ if (import.meta.main) {
   const repo = process.cwd();
   const {
     positionals: [cmd = "run", sha = ""],
+    values,
   } = parseScriptArgs({
     allowPositionals: true,
+    options: {
+      "no-yield": { type: "boolean" },
+      yield: { type: "boolean" },
+    },
     usage:
-      "usage: bun scripts/e2e/nightly-qa.ts [run|status|install|release-check <sha>]",
+      "usage: bun scripts/e2e/nightly-qa.ts [run [--yield|--no-yield]|status|install|release-check <sha>]",
   });
   if (cmd === "release-check") {
     if (!sha || gitOut(repo, ["rev-parse", "HEAD"]) !== sha) {
@@ -462,10 +632,13 @@ if (import.meta.main) {
   } else if (cmd === "install") {
     await installAgent(repo);
   } else if (cmd === "run") {
-    await runNightly(repo);
+    const yieldIfBusy =
+      values.yield === true ||
+      (values["no-yield"] !== true && !process.stdout.isTTY);
+    await runNightly(repo, { yieldIfBusy });
   } else {
     console.error(
-      "usage: bun scripts/e2e/nightly-qa.ts [run|status|install|release-check <sha>]"
+      "usage: bun scripts/e2e/nightly-qa.ts [run [--yield|--no-yield]|status|install|release-check <sha>]"
     );
     process.exit(1);
   }

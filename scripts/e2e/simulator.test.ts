@@ -1,4 +1,4 @@
-import { describe, expect, test as it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as it } from "bun:test";
 
 import { execOk } from "@life/server/src/core/proc";
 
@@ -71,9 +71,84 @@ describe("phone test simulator isolation", () => {
       expect(busy.commands).toStrictEqual([["list", "devices", "-j"]]);
     }
   );
+
+  it("falls back to the newest available iPhone runtime/device on CI when iPhone 18 Pro is absent", async () => {
+    const prevCi = process.env.CI;
+    const commands: string[][] = [];
+    const run = (cmd: string[]): Promise<string> => {
+      commands.push(cmd.slice(2));
+      if (cmd[2] === "create") {
+        return Promise.resolve("ci-runner\n");
+      }
+      return Promise.resolve(
+        JSON.stringify({
+          devices: {
+            "ios-26": [
+              {
+                deviceTypeIdentifier: "iphone-17-type",
+                isAvailable: true,
+                name: "iPhone 17",
+                state: "Shutdown",
+                udid: "stock-17",
+              },
+            ],
+          },
+          runtimes: [
+            {
+              identifier: "ios-25",
+              platform: "iOS",
+              supportedDeviceTypes: [
+                { identifier: "iphone-16-type", productFamily: "iPhone" },
+              ],
+            },
+            {
+              identifier: "ios-26",
+              platform: "iOS",
+              supportedDeviceTypes: [
+                { identifier: "iphone-se-type", productFamily: "iPhone" },
+                { identifier: "iphone-17-pro-type", productFamily: "iPhone" },
+                { identifier: "ipad-type", productFamily: "iPad" },
+              ],
+            },
+          ],
+        })
+      );
+    };
+    try {
+      process.env.CI = "false";
+      await expect(phoneTestSimulator(run)).rejects.toThrow("iPhone 18 Pro");
+      commands.length = 0;
+
+      process.env.CI = "true";
+      expect(await phoneTestSimulator(run)).toBe("ci-runner");
+      expect(commands).toStrictEqual([
+        ["list", "devices", "-j"],
+        ["list", "runtimes", "-j"],
+        ["create", "e2e-1", "iphone-17-pro-type", "ios-26"],
+      ]);
+    } finally {
+      if (prevCi === undefined) {
+        delete process.env.CI;
+      } else {
+        process.env.CI = prevCi;
+      }
+    }
+  });
 });
 
 describe("simulator pressure", () => {
+  let savedCi: string | undefined;
+  beforeEach(() => {
+    savedCi = process.env.CI;
+    delete process.env.CI;
+  });
+  afterEach(() => {
+    if (savedCi === undefined) {
+      delete process.env.CI;
+    } else {
+      process.env.CI = savedCi;
+    }
+  });
   const capacity = (states: string[], free = 10, swap = 20_000) => {
     const commands: string[] = [];
     const devices = states.map((state, i) => ({
@@ -139,5 +214,16 @@ describe("simulator pressure", () => {
     await expect(bootAsync("missing", run)).rejects.toThrow("missing");
     await expect(bootAsync("0", () => Promise.resolve("{}"))).rejects.toThrow();
     expect(commands).toStrictEqual(["list", "list", "list"]);
+  });
+  it("skips capacity and memory-guard checks on CI", async () => {
+    process.env.CI = "true";
+    const { run, commands } = capacity(
+      ["Booted", "Booted", "Booted"],
+      1,
+      99_999
+    );
+    await checkSimulatorCapacity("0", run);
+    await bootAsync("0", run);
+    expect(commands).toStrictEqual(["boot"]);
   });
 });
