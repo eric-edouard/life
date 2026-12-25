@@ -11,7 +11,7 @@ import * as channels from "../../events/channel-events-poll";
 import * as events from "../../events/events";
 import * as corrections from "../../memory/corrections/corrections";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -479,5 +479,39 @@ test("event-replay-max-age: age filtering advances old pages, keeps the boundary
   } finally {
     read.mockRestore();
     frozen.mockRestore();
+  }
+});
+
+test("pollEvents maps domain EventPollError refusals to MCP ProtocolError codes", async () => {
+  const read = spyOn(events, "pollMessagesReceived").mockRejectedValueOnce(
+    new events.EventPollError("not_found", "No event no.such.event", {
+      kind: "event",
+    })
+  );
+  try {
+    await expect(
+      pollEvents(
+        { arguments: {}, cursor: null, name: "no.such.event" },
+        undefined,
+        { kind: "owner" }
+      )
+    ).rejects.toMatchObject({
+      code: -32_023,
+      data: { kind: "event" },
+    });
+    read.mockRejectedValueOnce(
+      new events.EventPollError("invalid_params", "bad filter")
+    );
+    await expect(
+      pollEvents(
+        { arguments: {}, cursor: null, name: "message.received" },
+        undefined,
+        { kind: "owner" }
+      )
+    ).rejects.toMatchObject({
+      code: -32_602,
+    });
+  } finally {
+    read.mockRestore();
   }
 });

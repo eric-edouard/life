@@ -34,8 +34,8 @@ import {
 } from "../../memory/needs-owner/submit-owner-request";
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import * as draftSend from "../../memory/owner-requests/draft-send";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import {
   OWNER_REQUESTS,
@@ -54,7 +54,7 @@ import {
   registeredAgentToolServer,
 } from "../registered-agent-tools/agent-tool-mcp";
 import { agentToolCapabilitiesOf } from "../registered-agent-tools/registered-agent-tool";
-import { sendRefusalOf } from "../runtimes/send-guard";
+import { sendRefusalOf } from "../runtimes/tool-guard";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,

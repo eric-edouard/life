@@ -2,10 +2,7 @@ package com.ericedouard.life.settings
 
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
 import com.ericedouard.life.signin.SavedLoginsPage
 import com.ericedouard.life.update.UpdatesPage
@@ -15,6 +12,7 @@ import com.ericedouard.life.settings.agents.AgentsContent
 import com.ericedouard.life.settings.agents.AgentsRow
 import com.ericedouard.life.settings.ai.AiAccountsPage
 import com.ericedouard.life.settings.ai.AiChoiceContent
+import com.ericedouard.life.settings.ai.AiScopesRows
 import com.ericedouard.life.settings.ai.AiUsageArea
 import com.ericedouard.life.settings.networks.ChatFiltersContent
 import com.ericedouard.life.settings.networks.ChatFiltersRow
@@ -23,6 +21,8 @@ import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.privacy.ConnectedAppsRows
 import com.ericedouard.life.settings.phone.ConnectionAndSetupPage
 import com.ericedouard.life.settings.phone.ConnectionContent
+import com.ericedouard.life.settings.phone.DiagnosticsContent
+import com.ericedouard.life.settings.phone.HeyLifeContent
 import com.ericedouard.life.settings.privacy.DataSharing
 import com.ericedouard.life.settings.privacy.DataSourcesRows
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
@@ -44,7 +44,6 @@ import com.ericedouard.life.settings.phone.TEXT_AND_SPACING
 import com.ericedouard.life.settings.phone.TextAndSpacingContent
 import com.ericedouard.life.settings.phone.TextPart
 import com.ericedouard.life.settings.phone.VoiceRecognitionRows
-import com.ericedouard.life.settings.privacy.connectedAppsLine
 import com.ericedouard.life.settings.phone.connectionWord
 import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.ai.limitsSummary
@@ -55,8 +54,7 @@ import com.ericedouard.life.settings.privacy.sourcesLine
 /** Whether this app draws the page: until it does, no row and no search leads there. */
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
-        is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        SettingsPath.OwnerVoice -> false
+        is SettingsPath.Phone -> page != PhonePage.PhoneBackup
         else -> true
     }
 
@@ -65,6 +63,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app)
     SettingsPath.Area(SettingsArea.Interruptions) -> InterruptionsArea(app)
     SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
+    SettingsPath.Area(SettingsArea.Security) -> SecurityArea(app)
     SettingsPath.Area(SettingsArea.AiUsage) -> AiUsageArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
     SettingsPath.More(SettingsArea.Computer) -> ConnectionAndSetupPage(app)
@@ -78,7 +77,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Privacy(PrivacyPage.Sources) ->
         SettingsFrame(app, PrivacyPage.Sources.title, "What can Life read?", SettingsAsk.of(SettingsArea.Privacy)) { DataSourcesRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.ConnectedApps) ->
-        SettingsFrame(app, PrivacyPage.ConnectedApps.title, "What can reach Life?", SettingsAsk.of(SettingsArea.Privacy)) { ConnectedAppsRows(app, it) }
+        SettingsFrame(app, PrivacyPage.ConnectedApps.title, "What can reach Life?", SettingsAsk.of(SettingsArea.Security)) { ConnectedAppsRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.AboutYou) ->
         SettingsFrame(app, PrivacyPage.AboutYou.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { AboutYouRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.Hidden) -> HiddenInLifeContent(app)
@@ -96,14 +95,24 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         SpeechToTextRows(app, it)
     }
+    SettingsPath.OwnerVoice -> HeyLifeContent(app)
     SettingsPath.VoiceRecognition ->
         SettingsFrame(app, "Voice recognition", "Does Life know your voice?", SettingsAsk.of(SettingsArea.Pendant)) { VoiceRecognitionRows(app, it) }
     SettingsPath.ComputerSleep -> SettingsFrame(app, "Computer sleep", "When can it sleep?", SettingsAsk.of(SettingsArea.Computer)) { SleepRows(app, it) }
     SettingsPath.ComputerSetup ->
-        SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) { SetupRows(app, it) }
+        SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) {
+            SetupRows(app, it)
+            if (!app.setup.isInterviewAsked) {
+                SettingsRow("Start setup interview", "Tell Life what matters most right now") {
+                    app.setup.askInterview()
+                    app.pages.closeAll(com.ericedouard.life.shell.Tab.Life)
+                }
+            }
+        }
     SettingsPath.Updates -> UpdatesPage(app)
     SettingsPath.Vault -> SavedLoginsPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
+    SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
     SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
@@ -118,6 +127,8 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Preferences -> SettingsFrame(app, "Preferences", "Tell Life what you prefer, or edit the words it uses here.") {
         PreferencesRows(app)
     }
+    is SettingsPath.Preference -> PreferenceDetailContent(app, path.key)
+    is SettingsPath.LearnedSkill -> LearnedSkillContent(app, path.id)
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
 }
@@ -171,18 +182,18 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsArea.Automation -> {}
         SettingsArea.Privacy -> {
             DataSharing(app, view)
-            PrivacyPage.entries.forEach {
+            PrivacyPage.entries.filter { it != PrivacyPage.ConnectedApps }.forEach {
                 val line = when (it) {
                     PrivacyPage.Sources -> sourcesLine(view, model)
                     PrivacyPage.Hidden -> "People, chats, and matters"
-                    PrivacyPage.ConnectedApps -> connectedAppsLine(view.pairedApps)
                     else -> null
                 }
                 SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
             }
-            SettingsRow(app, SettingsPath.Vault, "Saved logins", "On this phone, and 1Password")
             SettingsRow("Other services", "Connection, updates, downloads") { app.pages.open(OtherServicesPage) }
         }
+        // Its rows stand under `SecurityArea`.
+        SettingsArea.Security -> {}
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}
     }
@@ -195,6 +206,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary())
+        SettingsRow(app, SettingsPath.Phone(PhonePage.Diagnostics), "Diagnostics", "Checks and report")
         MessagingNetworksRow(app)
         ChatFiltersRow(app)
     }
@@ -246,24 +258,6 @@ internal fun Found(app: App, view: SettingsView?, found: List<SettingsFind>) {
     for (item in found) {
         if (item.isBuilt) SettingsRow(item.title, item.detail) { item.openingIn(view)?.let(app::openSettings) }
         else PlainRow(item.title, SettingNames.NOT_YET)
-    }
-}
-
-@Composable
-private fun PreferencesRows(app: App) {
-    val store = app.store.settings
-    var isShown by remember { mutableStateOf(store.isDeveloperShown) }
-    SettingsHeading("How Life responds")
-    SettingsRow("Your instructions", "Personality, replies and defaults") {
-        app.pages.open(OwnWordsPage(null))
-    }
-    SettingsHeading("For building Life")
-    SwitchRow("Developer mode", isOn = isShown) {
-        isShown = it
-        store.isDeveloperShown = it
-    }
-    if (isShown) {
-        SettingsRow(app, SettingsPath.Developer, "Developer", "Building and testing")
     }
 }
 

@@ -4,10 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.ericedouard.life.connector.ChatMarksChange
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.ReadTo
+import com.ericedouard.life.messaging.ChatMarksChange
+import com.ericedouard.life.messaging.ChatRow
+import com.ericedouard.life.messaging.PageChat
+import com.ericedouard.life.messaging.ReadTo
 import java.util.UUID
 import kotlinx.serialization.Serializable
 
@@ -126,6 +126,32 @@ fun PageChat.hiddenInLifeAction(hidden: HiddenInLife?): ChatRowHiddenAction? =
         personNotify?.hiddenInLife ?: marks.hiddenInLife,
         hidden,
     )
+
+/**
+ * Resolves independent Hide/Show toggles for `ChatInfo` (matching iOS `ChatInfoContent.swift`):
+ * a 1:1 chat with both `ref` and `person` exposes both the chat toggle and the person toggle.
+ */
+fun PageChat.hiddenInLifeActions(hidden: HiddenInLife?): List<ChatRowHiddenAction> = buildList {
+    val cleanPerson = (person ?: personNotify?.person)?.takeIf { it.isNotEmpty() && it != "person:me" }
+    val chatRef = ref
+    if (chatRef != null) {
+        add(
+            ChatRowHiddenAction(
+                target = HiddenInLifeTarget.Chat(chatRef, name),
+                isHidden = HiddenInLife.isChatHidden(hidden, chatRef, marks.hiddenInLife),
+            ),
+        )
+    }
+    if (cleanPerson != null) {
+        val isPersonHidden = hidden?.personRefs?.contains(cleanPerson) ?: (personNotify?.hiddenInLife ?: marks.hiddenInLife)
+        add(
+            ChatRowHiddenAction(
+                target = HiddenInLifeTarget.Person(cleanPerson, name),
+                isHidden = isPersonHidden,
+            ),
+        )
+    }
+}
 
 /** Home Screen widget / glance may never publish revealed reads (#5468). */
 internal fun shouldPublishHomeGlance(showsHiddenInLife: Boolean): Boolean = !showsHiddenInLife

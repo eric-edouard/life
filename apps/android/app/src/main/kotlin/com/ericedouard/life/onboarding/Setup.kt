@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
+import com.ericedouard.life.settings.phone.PhoneReport
 
 /** One thing the phone asks for at setup. A feature adds its own: a class in its package, listed in `App.setup`. */
 interface SetupStep {
@@ -35,6 +36,13 @@ sealed interface SetupStage {
     data object AllSet : SetupStage
 }
 
+/** Stage currently displayed by the Day setup walk, held on `Setup` so chat sign-in returns cleanly. */
+sealed interface DayStage {
+    data object Intro : DayStage
+    data class Moment(val page: SetupPage) : DayStage
+    data object Finale : DayStage
+}
+
 /**
  * The phone's setup: which steps are left, and the flow through them. The steps are listed as it opens, so a permission
  * granted meanwhile never moves the ones he has yet to see; one that has something to ask only now joins them. `isDone` is read again by `refresh`, as he comes back to the app.
@@ -44,6 +52,10 @@ class Setup(
     private val load: () -> SetupRecord,
     private val save: (SetupRecord) -> Unit,
     private val isDone: (SetupStep) -> Boolean,
+    private val loadCursor: () -> SetupWalkCursor = { SetupWalkCursor() },
+    private val saveCursor: (SetupWalkCursor) -> Unit = {},
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val reportProgress: (PhoneReport) -> Unit = {},
 ) {
     private var kept by mutableStateOf(load())
     var record: SetupRecord
@@ -54,7 +66,28 @@ class Setup(
             save(value)
         }
 
+    private var keptCursor by mutableStateOf(loadCursor())
+    var walkCursor: SetupWalkCursor
+        get() = keptCursor
+        private set(value) {
+            if (value == keptCursor) return
+            keptCursor = value
+            saveCursor(value)
+        }
+
     private var done by mutableStateOf(emptySet<String>())
+    private var stepStartedAtMs: Long? = null
+
+    private fun elapsedSeconds(): Double {
+        val start = stepStartedAtMs ?: return 0.0
+        return ((nowMillis() - start).coerceAtLeast(0L)) / 1000.0
+    }
+
+    private fun emitStep(outcome: String, stepId: String) {
+        val seconds = if (outcome == "shown") 0.0 else elapsedSeconds()
+        if (outcome == "shown") stepStartedAtMs = nowMillis()
+        PhoneReport.step(outcome, stepId, seconds)?.let(reportProgress)
+    }
 
     /** The steps the open flow asks, in order. */
     var asked by mutableStateOf(emptyList<SetupStep>())
@@ -62,6 +95,37 @@ class Setup(
 
     /** What he went through, the stage on screen last: back returns through it. */
     val stages = mutableStateListOf<SetupStage>()
+
+    /** Pages he left for later in the current Day walk. */
+    val laterSetupPages: Set<SetupPage> get() = walkCursor.laterPages.mapNotNull(SetupPage::of).toSet()
+
+    /** Last page shown in the Day walk, for resuming after a close. */
+    val resumePage: SetupPage? get() = SetupPage.of(walkCursor.page)
+
+    /** Temporarily set aside when the computer didn't answer; setup comes back next launch. */
+    var isPutOff by mutableStateOf(false)
+
+    /** True while setup is open and not deferred to the next launch. */
+    val isShowing: Boolean get() = record.isOpen && !isPutOff
+
+    /** Day walk navigation state, kept on `Setup` so returning from pushed sign-in screens preserves progress. */
+    var dayStage by mutableStateOf<DayStage>(DayStage.Intro)
+    val dayVisited = mutableStateListOf<SetupPage>()
+    var isFromDay by mutableStateOf(false)
+    var hasPlayedDay by mutableStateOf(false)
+    var hasStartedDay by mutableStateOf(false)
+
+    /** True when the owner asked from Settings to answer the setup interview under earlier thread words (B39). */
+    var isInterviewAsked by mutableStateOf(false)
+        private set
+
+    private fun resetDayUi() {
+        dayStage = DayStage.Intro
+        dayVisited.clear()
+        isFromDay = false
+        hasPlayedDay = false
+        hasStartedDay = false
+    }
 
     init {
         refresh()
@@ -79,12 +143,52 @@ class Setup(
         if (record.isOpen) asked = steps.filter { it in asked || (it in left && it.id !in record.later) }
     }
 
-    /** Paired: the first time, setup opens. */
-    fun begin() {
-        if (record.isBegun) return
-        record = record.begun()
+    /** Paired: the first time (or a different computer), setup opens. */
+    fun begin(on: String? = null) {
+        val next = record.begun(on)
+        val switched = next.computer != record.computer && record.computer != null && on != null
+        if (switched) {
+            resetDayUi()
+            walkCursor = SetupWalkCursor()
+        }
+        if (next == record && !switched) return
+        isPutOff = false
+        record = next
         refresh()
-        start()
+        if (record.isOpen) start()
+    }
+
+    /** Remembers where the Day walk stands so leaving resumes there. */
+    fun stands(page: SetupPage?) {
+        val changed = walkCursor.page != page?.id
+        walkCursor = walkCursor.copy(page = page?.id)
+        if (changed && page != null) emitStep("shown", page.id)
+    }
+
+    /** Defers a Day walk page for later; it stays available on the finale. */
+    fun leavePage(page: SetupPage) {
+        emitStep("skipped", page.id)
+        val updated = walkCursor.laterPages.filter { it != page.id } + page.id
+        walkCursor = walkCursor.copy(laterPages = updated)
+    }
+
+    /** Clears pairing-bound walk cursor & in-memory session state on unpair/re-pair. */
+    fun resetWalk() {
+        isPutOff = false
+        isInterviewAsked = false
+        stepStartedAtMs = null
+        resetDayUi()
+        walkCursor = SetupWalkCursor()
+    }
+
+    /** Marks the Day walk complete and closes setup. */
+    fun completeFlow() {
+        emitStep("done", "all_set")
+        isPutOff = false
+        stepStartedAtMs = null
+        resetDayUi()
+        walkCursor = SetupWalkCursor()
+        record = record.copy(isOpen = false, hasCompletedFlow = true)
     }
 
     /** Paired before this app had setup: what is missing waits in Settings, and nothing covers what he opened. */
@@ -92,9 +196,12 @@ class Setup(
         if (!record.isBegun) record = record.copy(isBegun = true)
     }
 
-    /** His tap on "Set up your phone": what is left, asked again. Already open, a pairing link stands before it: it goes on after. */
+    /** His tap on "Set up your phone": clears `isPutOff` if deferred, or opens what is left. */
     fun reopen() {
-        if (record.isOpen) return
+        if (isShowing) return
+        isPutOff = false
+        resetDayUi()
+        walkCursor = SetupWalkCursor()
         record = record.copy(isOpen = true, isAgain = true, later = emptySet())
         start()
     }
@@ -110,16 +217,21 @@ class Setup(
         val next = asked.getOrNull(if (step == null) 0 else asked.indexOf(step) + 1)
         if (step == null || next == null) stages.clear()
         stages += next?.let(SetupStage::Asking) ?: SetupStage.AllSet
+        emitStep("shown", next?.id ?: "all_set")
     }
 
     /** On from `step`; late or twice (a tap during the move), it does nothing. */
     fun goOn(step: SetupStep) {
-        if (stages.lastOrNull() == SetupStage.Asking(step)) show(step)
+        if (stages.lastOrNull() == SetupStage.Asking(step)) {
+            emitStep("done", step.id)
+            show(step)
+        }
     }
 
     /** "Not now" on `step`. */
     fun leave(step: SetupStep) {
         if (stages.lastOrNull() != SetupStage.Asking(step)) return
+        emitStep("skipped", step.id)
         record = record.left(step.id)
         show(step)
     }
@@ -129,6 +241,7 @@ class Setup(
     }
 
     fun close() {
+        resetDayUi()
         record = record.copy(isOpen = false)
     }
 
@@ -144,8 +257,15 @@ class Setup(
         asked = asked.filter { it.id !in record.dismissed || SetupStage.Asking(it) in stages }
     }
 
+    /** Re-opens the setup interview under earlier thread words when asked from Settings (B39). */
+    fun askInterview() {
+        isInterviewAsked = true
+        record = record.copy(isInterviewDone = false)
+    }
+
     /** The setup interview answered, or left: his first words in the thread end it, shown or not. */
     fun finishInterview() {
+        isInterviewAsked = false
         record = record.copy(isInterviewDone = true)
     }
 }

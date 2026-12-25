@@ -7,7 +7,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { sendLimitMs } from "../../memory/owner-requests/draft-send-parts";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { ACT_GRACE } from "../../memory/owner-requests/send-outcome";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import * as submittedRequestState from "../../memory/owner-requests/submitted-request-state";

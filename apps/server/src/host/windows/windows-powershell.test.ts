@@ -58,9 +58,11 @@ test("nothing else of Life's names PowerShell's program, and each script file it
       .toSorted();
   expect(having(/(["'`])(?:(?!\1).)*(?:powershell|pwsh)/iu)).toEqual([
     // Reads the names of an agent's tools.
-    "agent-service/runtimes/send-guard.ts",
+    "agent-service/runtimes/action-classifier.ts",
     // Puts PowerShell's folder on an agent's PATH.
     "agent-service/runtimes/t3/t3-server.ts",
+    // Checks shell commands against the tool guard.
+    "agent-service/runtimes/tool-guard.ts",
     "core/windows-powershell.ts",
   ]);
   // The program alone, for a script that keeps to Windows' modules itself.

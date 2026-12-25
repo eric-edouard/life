@@ -6,7 +6,7 @@ import SwiftUI
 
 /// What Life's developer receives: three switches, each with a line of what it sends, and what never goes.
 struct UsageAndDiagnosticsPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()
@@ -41,7 +41,7 @@ struct UsageAndDiagnosticsPage: View {
                 SettingsAside(text: note(settings))
                 let reportSource = zoomID(zoomScope, "problemReport")
                 Button("Send a problem report") { door.open(.settingsAsk(.problemReport), zoom: .from(reportSource)) }
-                    .buttonStyle(.pill(.quiet)).disabled(life.isOutOfReach)
+                    .buttonStyle(.pill(.quiet)).disabled(reachability.isOutOfReach)
                     .pageZoomSource(reportSource)
             } else {
                 ReadWait(state: settingsRead[""])

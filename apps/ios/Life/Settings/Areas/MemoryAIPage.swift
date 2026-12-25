@@ -91,7 +91,7 @@ struct AIAccountChoice<Value: Hashable>: View {
     let change: AISwitch
     let pick: (Value) -> Void
     let use: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -101,7 +101,7 @@ struct AIAccountChoice<Value: Hashable>: View {
             .disabled(change.isBusy)
             if selection != now, let picked = choices.first(where: { $0.value == selection }) {
                 ActionPill(isCompact: false, title: "Use \(picked.title)", isBusy: change.isBusy, action: use)
-                    .disabled(life.isOutOfReach)
+                    .disabled(reachability.isOutOfReach)
                 if now != nil { SettingsNoteLine(text: "\(nowName) is in use until then.") }
             }
             AISwitchResult(change: change)

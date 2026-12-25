@@ -10,7 +10,7 @@ struct ChatFilterPage: View {
     /// The filter's id; nil: a new one.
     let id: String?
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dismiss) private var dismiss
@@ -31,7 +31,7 @@ struct ChatFilterPage: View {
                 wordsCard(filter)
                 ChatFilterCaught(filter: filter, isOn: list.isOn(filter))
                 QuietChip("Remove filter") { confirmRemoval(filter) }
-                    .disabled(life.isOutOfReach || isBusy)
+                    .disabled(reachability.isOutOfReach || isBusy)
                     .accessibilityIdentifier(AID.chatFilterRemove)
             } else if id == nil {
                 wordsCard(nil)
@@ -80,7 +80,7 @@ struct ChatFilterPage: View {
                     .accessibilityIdentifier(AID.chatFilterOn)
                 }
             }
-            .disabled(life.isOutOfReach)
+            .disabled(reachability.isOutOfReach)
             SettingsNote(
                 text: filter == nil
                     ? "Say it your way, like “Football groups” or “Delivery updates”." : "Tap the words to change them."
@@ -117,7 +117,7 @@ private struct ChatFilterCaught: View {
     let filter: ListedChatFilter
     let isOn: Bool
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(MessagingStore.self) private var messaging
 
     private var caught: ChatListStore { messaging.caught(by: filter.id) }
@@ -132,13 +132,13 @@ private struct ChatFilterCaught: View {
                             chat(row).task { await caught.appeared(row) }
                         }
                     }
-                    .disabled(life.isOutOfReach)
+                    .disabled(reachability.isOutOfReach)
                     note("Chats you keep stay in your list, whatever your filters say. The others wait in Archived.")
                 } else if caught.read.value != nil {
                     note(filter.toRead > 0 ? "Nothing yet." : "No chats match right now.")
                 } else if case .failed(let why) = caught.read.phase {
                     note("Life couldn’t read these chats: \(why)")
-                } else if !life.isOutOfReach {
+                } else if !reachability.isOutOfReach {
                     Spinner().frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.l)
                 }
                 if filter.toRead > 0 { note("Still checking \(ChatFilterWords.chats(filter.toRead)).") }

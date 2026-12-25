@@ -27,7 +27,7 @@ const val INTERVIEW_TAB = "setup interview"
 @Composable
 fun SetupRow(setup: Setup) {
     val left = setup.left.size
-    if (left == 0 || setup.record.isOpen) return
+    if (left == 0 || setup.isShowing) return
     val brand = Brand.current
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
@@ -39,10 +39,10 @@ fun SetupRow(setup: Setup) {
     }
 }
 
-/** Only on a thread Life itself says is empty: a page the phone kept, or none read yet, proves nothing. An ask of his on
- * its way is a line. */
+/** On a thread Life says is empty, or under earlier words when he asked for it from Settings (B39). */
 fun Setup.isInterviewing(thread: ThreadModel) =
-    !record.isInterviewDone && thread.pagesRead > 0 && thread.page != null && thread.timeline.lines.isEmpty()
+    !record.isInterviewDone && thread.pagesRead > 0 && thread.page != null &&
+        (thread.timeline.lines.isEmpty() || isInterviewAsked)
 
 /** Life's first question, on a thread with nothing in it yet: he answers it in the field below. */
 @Composable

@@ -51,6 +51,7 @@ object SettingsMap {
     const val UNLOCK_FROM_PHONE = "host.unlockFromPhone"
     const val TRANSCRIBER = "voice.transcriber"
     const val HEY_LIFE = "voice.heyLife"
+    const val HEY_LIFE_CHECK = "voice.heyLifeCheck"
     const val PENDANT_LIGHT = "phone.pendantLight"
     const val PENDANT_LIGHT_OFF = "phone.pendantLightOff"
     const val CUSTOM_WORDS = "vocabulary"
@@ -137,7 +138,6 @@ object SettingsMap {
             ),
         ),
         SettingsArea.Computer to listOf(Group("", one("voice.listensToCalls", UNLOCK_FROM_PHONE, "openAtLogin"))),
-        SettingsArea.Privacy to listOf(Group("", one("voice.heyLifeCheck"))),
     )
 
     /** Computer's settings that sit on a page or a sheet of its own, with the pages under it. */
@@ -196,6 +196,7 @@ object SettingsMap {
 
     private val homes: Map<String, Home> = buildMap {
         put(INTERRUPTION_LEVEL, Home.Page(SettingsArea.Interruptions))
+        put(HEY_LIFE_CHECK, Home.Page(SettingsArea.Security))
         // His default on card alerts, written as an instruction: about when Life notifies him.
         put("instruction.loudness", Home.More(SettingsArea.Interruptions))
         computerPages.keys.forEach { put(it, Home.Page(SettingsArea.Computer)) }
@@ -258,7 +259,7 @@ object SettingsMap {
     }
 
     /** Changed on its page alone, never in a sheet of its own. */
-    fun isInPlace(key: String): Boolean = key == INTERRUPTION_LEVEL || key == SCREEN_ON_PHONE || key in privacyInPlace
+    fun isInPlace(key: String): Boolean = key == INTERRUPTION_LEVEL || key == HEY_LIFE_CHECK || key == SCREEN_ON_PHONE || key in privacyInPlace
 
     /** Where a setting, an area or a section is found: its pages, and the setting to open over them. */
     data class Place(val path: List<SettingsPath>, val setting: String? = null)

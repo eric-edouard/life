@@ -144,7 +144,7 @@ const checkSwift = (files: string[], base: string): boolean => {
 const orderTestsOf = (names: string) =>
   names.split(" ").map((name) => `scripts/gates/${name}.test.ts`);
 
-/** The order tests a change can break: folder pages always, then the server's or the iPhone app's. Pure. */
+/** The order tests a change can break: folder pages always, then the server's, the iPhone app's, or Android's. Pure. */
 export const orderTestsFor = (changed: string[]): string[] => [
   ...orderTestsOf("folder-pages"),
   ...(changed.some((file) => TS_FILE.test(file))
@@ -152,6 +152,9 @@ export const orderTestsFor = (changed: string[]): string[] => [
     : []),
   ...(changed.some((file) => file.endsWith(".swift"))
     ? orderTestsOf("ios-folders ios-life-store")
+    : []),
+  ...(changed.some((file) => file.endsWith(".kt"))
+    ? orderTestsOf("android-layers")
     : []),
 ];
 

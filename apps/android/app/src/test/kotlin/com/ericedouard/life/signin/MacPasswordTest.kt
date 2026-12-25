@@ -251,4 +251,16 @@ class MacPasswordTest {
         assertEquals(MacPassword.Kept.Gone, passwords.kept(other, "Run"))
         assertFalse(passwords.isKept(other))
     }
+
+    @Test fun sweepDuringKeepAfterPreventsStoringPassword() = runBlocking {
+        for (keeping in listOf(null, link)) {
+            val passwords = store()
+            val result = passwords.keepAfter("unlock-pass", link = link, reason = "Save") {
+                passwords.sweep(keeping = keeping)
+                null
+            }
+            assertEquals(MacPassword.KeepAfter.Cancelled, result)
+            assertFalse("Must not store after sweep(keeping=$keeping)", passwords.isKept(link))
+        }
+    }
 }

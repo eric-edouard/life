@@ -11,10 +11,11 @@ import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { CUT_BY_RESTART } from "../../wire/main-session-wire";
 import { agentToolPortHandler } from "../agent-tool-port";
 import { register } from "../assignments/assignment-writes";
+import { BEGIN_WITHIN_MS } from "../contracts/wake-rule";
 import {
   askLife,
   isAsking,
@@ -35,7 +36,6 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
-import { BEGIN_WITHIN_MS } from "../wakes/wake-rule";
 import {
   endLostTurns,
   endTurnsCutByRestart,

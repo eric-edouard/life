@@ -675,12 +675,26 @@ struct CatalogView: View {
         // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
         DraftView(requestForOwner: draft("whatsapp", hasBubbles: true, isToCopy: true), context: .card)
         DraftView(requestForOwner: draft("mail", isMail: true, isToCopy: true), context: .card)
+        // Nothing obvious to write: what it could be about, then with no idea at all.
+        ForEach([Self.sampleSuggestions, []], id: \.count) { suggestions in
+            DraftView(
+                card: "", draft: .init(to: "Lena", channel: "whatsapp", words: []),
+                recipient: .init(name: "Lena", network: "WhatsApp"), context: .chat, suggestions: suggestions,
+                pickSuggestion: { _ in sampleTap() })
+        }
         // Words alone: a draft-ready push read without its card.
         DraftView(words: ["Yes, I'll be there", "By 10:15"], to: "", channel: nil)
     }
 
+    private static let sampleSuggestions: [LifeBlock.Question.Answer] = [
+        .init(answer: "Settle the train back", why: "You both leave around Sunday, no train booked"),
+        .init(answer: "Send the climbing photos", why: "She asked on Tuesday"),
+        .init(answer: "Wish her luck for Friday", why: "Her exam is at 9"),
+    ]
+
     private static let barStates: [DraftBarState] = [
-        .writing, .open(failure: nil), .open(failure: "Lena wrote since."), .redrafting, .busy(option: "no-reply"),
+        .writing, .suggesting, .open(failure: nil), .open(failure: "Lena wrote since."), .redrafting,
+        .busy(option: "no-reply"),
         .sending, .notSent("WhatsApp is down"), .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
     ]
 

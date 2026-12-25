@@ -3,7 +3,11 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.settings.agents.AISelection
+import com.ericedouard.life.settings.ai.AiAccountAct
+import com.ericedouard.life.settings.ai.AiAccountActs
 import com.ericedouard.life.settings.ai.changeAiAccount
+import com.ericedouard.life.settings.phone.shouldShowPendantLightOff
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -231,7 +235,9 @@ class OneAiAndPreferencesTest {
         assertTrue(SettingsPath.AiScopes.isBuilt)
 
         val settingsPagesSrc = File("src/main/kotlin/com/ericedouard/life/settings/SettingsPages.kt").readText()
-        assertTrue(settingsPagesSrc.contains("SwitchRow(\"Developer mode\""))
+        val preferencesPagesSrc = File("src/main/kotlin/com/ericedouard/life/settings/PreferencesPages.kt").readText()
+        assertTrue(preferencesPagesSrc.contains("SwitchRow(\"Developer mode\""))
+        assertFalse(settingsPagesSrc.contains("SwitchRow(\"Developer mode\""))
         assertFalse(settingsPagesSrc.contains("SwitchRow(\"Show Developer\""))
 
         val oneAiSrc = File("src/main/kotlin/com/ericedouard/life/settings/OneAIPick.kt").readText()

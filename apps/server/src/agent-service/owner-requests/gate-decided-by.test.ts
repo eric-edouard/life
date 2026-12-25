@@ -17,8 +17,8 @@ import {
   effectsOf,
   gateVerdictOf,
 } from "../../memory/owner-requests/gate-verdict";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { readDeliveredLinesSince } from "../../memory/owner-requests/owner-request-store";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import {
   Delivered,
   OWNER_REQUESTS,

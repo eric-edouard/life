@@ -1,0 +1,552 @@
+package com.ericedouard.life.dictation
+
+import java.net.SocketTimeoutException
+import java.util.UUID
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+
+/** One microphone capture run (16 kHz mono Int16 PCM). Implemented in V1b using `AudioRecord`. */
+class DictationRun(
+    val level: () -> Float,
+    val audioSoFar: (() -> ByteArray?)? = null,
+    val recoveryId: String? = null,
+    val finish: suspend () -> ByteArray,
+)
+
+/** Host-side transcription error wrapping the underlying cause so `Dictation.Problem` keeps the server's reason. */
+class DictationHostFailure(val underlying: Throwable) : Exception(underlying.message, underlying)
+
+/** On-device recognizer error seam for V1b (`createOnDeviceSpeechRecognizer`). */
+sealed class LocalDictationError(message: String) : Exception(message) {
+    data object UnsupportedDevice : LocalDictationError("unsupported_device")
+    data object UnsupportedLanguage : LocalDictationError("unsupported_language")
+    data object ModelUnavailable : LocalDictationError("model_unavailable")
+    data object TranscriptionFailed : LocalDictationError("transcription_failed")
+}
+
+/** Microphone start failure thrown by `begin`. */
+enum class DictationStartFailure { Busy, NotStarted, Refused, UnsupportedDevice, UnsupportedLanguage }
+
+class DictationStartException(val failure: DictationStartFailure) : Exception(failure.name)
+
+/**
+ * Pure dictation state machine (port of Swift `Dictation.swift` + `Dictation+Problem.swift` + `Dictation+Streaming.swift`).
+ * - Words Life doubts land under `"Some words may be wrong.\nCheck them before you send."` and NEVER auto-send.
+ * - Unlanded recovery audio stays on disk until `confirmLanded(id)`, explicit `cancel()`, expiry, or `onPairingChanged()`.
+ * - `suspend()` pauses active capture on navigation without deleting unlanded recovery audio.
+ * - Zero slide-to-send (`#5340`); `disarmSend()` prevents Matter-to-Thread auto-send (`#5342`).
+ */
+class Dictation(
+    private val scope: CoroutineScope,
+    private val begin: suspend (ended: () -> Unit) -> DictationRun,
+    private val transcribe: suspend (ByteArray) -> Written,
+    private val isPermissionRefused: () -> Boolean,
+    private val listenAhead: (suspend (ByteArray) -> Unit)? = null,
+    val recoveryStore: DictationRecoveryStore? = null,
+    var recoveryTarget: String? = null,
+    var liveDestination: (() -> String?)? = null,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val onCancel: (() -> Unit)? = null,
+    private val answerTimeoutMs: Long = ANSWER_TIMEOUT_MS,
+    private val aheadEveryMs: Long = AHEAD_EVERY_MS,
+    private val sampleEveryMs: Long = SAMPLE_EVERY_MS,
+) {
+    enum class Phase { Rest, Starting, Listening, Writing }
+    enum class Target { Composer, Field }
+
+    data class Written(val text: String, val isUnsure: Boolean = false, val isFromHost: Boolean = false)
+
+    data class Landed(
+        val id: String = UUID.randomUUID().toString(),
+        val words: String,
+        val isUnsure: Boolean,
+        val recoveryId: String?,
+        val sendDestination: String?,
+        internal val sends: Boolean,
+        val recoveryTarget: String? = null,
+    ) {
+        fun shouldSend(target: Target, currentDestination: String? = null): Boolean {
+            if (!sends) return false
+            if (target == Target.Composer && words.trim().isEmpty()) return false
+            if (sendDestination != null) return currentDestination == sendDestination
+            return true
+        }
+    }
+
+    sealed class Problem {
+        data object Busy : Problem()
+        data class HostFailed(val reason: String, val audio: ByteArray) : Problem() {
+            override fun equals(other: Any?): Boolean =
+                this === other || (other is HostFailed && reason == other.reason && audio.contentEquals(other.audio))
+            override fun hashCode(): Int = 31 * reason.hashCode() + audio.contentHashCode()
+        }
+        data class LocalUnavailable(val audio: ByteArray) : Problem() {
+            override fun equals(other: Any?): Boolean =
+                this === other || (other is LocalUnavailable && audio.contentEquals(other.audio))
+            override fun hashCode(): Int = audio.contentHashCode()
+        }
+        data class NotReached(val audio: ByteArray) : Problem() {
+            override fun equals(other: Any?): Boolean =
+                this === other || (other is NotReached && audio.contentEquals(other.audio))
+            override fun hashCode(): Int = audio.contentHashCode()
+        }
+        data object NotStarted : Problem()
+        data object NotWritten : Problem()
+        data class NotWrittenRetry(val audio: ByteArray) : Problem() {
+            override fun equals(other: Any?): Boolean =
+                this === other || (other is NotWrittenRetry && audio.contentEquals(other.audio))
+            override fun hashCode(): Int = audio.contentHashCode()
+        }
+        data object Refused : Problem()
+        data object UnsupportedDevice : Problem()
+        data object UnsupportedLanguage : Problem()
+        data object Unsure : Problem()
+
+        val line: String
+            get() = when (this) {
+                is NotReached -> "Your computer did not answer."
+                is HostFailed -> "Your computer could not write it: ${reason.trimEnd('.')}."
+                is LocalUnavailable -> "On-device dictation isn’t ready. Check your connection and try again."
+                NotWritten -> "Not written. Please say it again."
+                is NotWrittenRetry -> "Error during transcription.\nYour audio is saved."
+                Refused -> "Life cannot use the microphone."
+                Busy -> "The microphone is busy. Try again after your call."
+                NotStarted -> "Dictation could not start. Try again."
+                UnsupportedDevice -> "On-device dictation isn’t supported on this phone."
+                UnsupportedLanguage -> "On-device dictation doesn’t support this language."
+                Unsure -> "Some words may be wrong.\nCheck them before you send."
+            }
+
+        val fixLabel: String?
+            get() = when (this) {
+                is NotReached, is HostFailed, is LocalUnavailable, is NotWrittenRetry -> "Try again"
+                NotWritten -> "Speak again"
+                Refused -> "Open Settings"
+                Busy, NotStarted, UnsupportedDevice, UnsupportedLanguage, Unsure -> null
+            }
+
+        val hasSavedAudio: Boolean
+            get() = this is NotReached || this is HostFailed || this is LocalUnavailable || this is NotWrittenRetry
+
+        companion object {
+            fun of(failure: DictationStartFailure): Problem = when (failure) {
+                DictationStartFailure.Refused -> Refused
+                DictationStartFailure.Busy -> Busy
+                DictationStartFailure.NotStarted -> NotStarted
+                DictationStartFailure.UnsupportedDevice -> UnsupportedDevice
+                DictationStartFailure.UnsupportedLanguage -> UnsupportedLanguage
+            }
+
+            fun forFailure(error: Throwable, audio: ByteArray): Problem = when (error) {
+                is DictationHostFailure -> {
+                    val inner = error.underlying
+                    if (inner is DictationServerError && inner.code != "identity_busy" && inner.message.isNotBlank()) {
+                        HostFailed(inner.message, audio)
+                    } else if (DictationFailure.of(inner) == DictationFailure.NotReached) {
+                        NotReached(audio)
+                    } else if (audio.isEmpty()) NotWritten else NotWrittenRetry(audio)
+                }
+                is LocalDictationError.UnsupportedDevice -> UnsupportedDevice
+                is LocalDictationError.UnsupportedLanguage -> UnsupportedLanguage
+                is LocalDictationError.ModelUnavailable -> LocalUnavailable(audio)
+                is LocalDictationError.TranscriptionFailed -> if (audio.isEmpty()) NotWritten else NotWrittenRetry(audio)
+                is TimeoutCancellationException, is SocketTimeoutException -> LocalUnavailable(audio)
+                else -> if (audio.isEmpty()) NotWritten else NotWrittenRetry(audio)
+            }
+        }
+    }
+
+    data class Snapshot(
+        val phase: Phase = Phase.Rest,
+        val problem: Problem? = null,
+        val landed: Landed? = null,
+        val levels: List<Double> = emptyList(),
+        val isSending: Boolean = false,
+        val isRefused: Boolean = false,
+        val activeRecoveryId: String? = null,
+    )
+
+    private val _state = MutableStateFlow(Snapshot(isRefused = isPermissionRefused()))
+    val state: StateFlow<Snapshot> = _state.asStateFlow()
+
+    var target: Target = Target.Field
+        private set
+
+    private var run = 0
+    private var runStartedMs = 0L
+    private var sendDestination: String? = null
+    private var lastConsumedLandedId: String? = null
+    private var disarmedLandedId: String? = null
+    private var opened: DictationRun? = null
+    private var starting: Job? = null
+    private var sampling: Job? = null
+    private var listeningAhead: Job? = null
+    private var writing: Job? = null
+
+    fun configure(target: Target, suspending: Boolean = true) {
+        if (suspending) suspend(clearProblem = true)
+        this.target = target
+    }
+
+    fun tap() {
+        when (_state.value.phase) {
+            Phase.Rest -> start()
+            Phase.Starting, Phase.Listening -> pause()
+            Phase.Writing -> Unit
+        }
+    }
+
+    fun start() {
+        if (_state.value.phase != Phase.Rest) return
+        val current = ++run
+        val refused = isPermissionRefused()
+        runStartedMs = nowMs()
+        sendDestination = null
+        if (refused) {
+            _state.update {
+                it.copy(
+                    problem = Problem.Refused,
+                    levels = emptyList(),
+                    isSending = false,
+                    isRefused = true,
+                )
+            }
+            return
+        }
+        _state.update {
+            it.copy(
+                phase = Phase.Starting,
+                problem = null,
+                levels = emptyList(),
+                isSending = false,
+                isRefused = false,
+            )
+        }
+        val ended: () -> Unit = { if (run == current) pause() }
+        starting = scope.launch {
+            try {
+                val active = begin(ended)
+                if (run != current) {
+                    withContext(NonCancellable) {
+                        runCatching { active.finish() }
+                    }
+                    active.recoveryId?.let { recoveryStore?.delete(it) }
+                    return@launch
+                }
+                opened = active
+                if (_state.value.phase == Phase.Starting) {
+                    _state.update {
+                        it.copy(
+                            phase = Phase.Listening,
+                            activeRecoveryId = active.recoveryId,
+                        )
+                    }
+                    startSampling(current)
+                    startListenAhead(active, current)
+                } else {
+                    _state.update { it.copy(activeRecoveryId = active.recoveryId) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (run != current) return@launch
+                val problem = (e as? DictationStartException)?.let { Problem.of(it.failure) } ?: Problem.NotStarted
+                sendDestination = null
+                _state.update {
+                    it.copy(
+                        phase = Phase.Rest,
+                        problem = problem,
+                        isSending = false,
+                        isRefused = isPermissionRefused(),
+                    )
+                }
+            }
+        }
+    }
+
+    fun stop(atMs: Long = nowMs()) {
+        val phase = _state.value.phase
+        if (phase != Phase.Starting && phase != Phase.Listening) return
+        if (atMs - runStartedMs >= SHORTEST_MS) {
+            pause()
+            return
+        }
+        if (opened != null) {
+            _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
+            _state.update { it.copy(activeRecoveryId = null) }
+        }
+        stopTasks()
+    }
+
+    fun pause() {
+        val phase = _state.value.phase
+        if (phase != Phase.Starting && phase != Phase.Listening) return
+        val current = run
+        _state.update { it.copy(phase = Phase.Writing) }
+        listeningAhead?.cancel()
+        listeningAhead = null
+        sampling?.cancel()
+        val pendingStart = starting
+        writing = scope.launch {
+            pendingStart?.join()
+            val audio = closed(current) ?: return@launch
+            if (run == current) write(audio, current, isRetry = false)
+        }
+    }
+
+    fun send(destination: String? = null) {
+        val phase = _state.value.phase
+        if (phase != Phase.Starting && phase != Phase.Listening) return
+        sendDestination = destination ?: liveDestination?.invoke()
+        _state.update { it.copy(isSending = true) }
+        pause()
+    }
+
+    /** Cancels a pending auto-send (e.g. `Matter -> Thread`) while letting the active dictation land its words. */
+    fun disarmSend() {
+        sendDestination = null
+        val landed = _state.value.landed
+        if (landed != null && lastConsumedLandedId != landed.id) disarmedLandedId = landed.id
+        _state.update { it.copy(isSending = false) }
+    }
+
+    fun shouldSend(landed: Landed, to: Target = target): Boolean =
+        disarmedLandedId != landed.id && landed.shouldSend(to, currentDestination = liveDestination?.invoke())
+
+    /** Claims `landed` once so overlapping composers never insert or send duplicate words. */
+    fun claimLanded(landed: Landed): Boolean {
+        if (lastConsumedLandedId == landed.id) return false
+        lastConsumedLandedId = landed.id
+        return true
+    }
+
+    /** Explicit user cancel or discard: deletes all pending recovery files for this target and clears problems. */
+    fun cancel() {
+        _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
+        recoveryTarget?.let { recoveryStore?.deleteAll(it) }
+        onCancel?.invoke()
+        _state.update { it.copy(problem = null, activeRecoveryId = null) }
+        stopTasks()
+    }
+
+    /** Suspends active capture on navigation WITHOUT deleting unlanded recovery audio on disk. */
+    fun suspend(clearProblem: Boolean = false) {
+        if (clearProblem) {
+            _state.update { it.copy(problem = null, activeRecoveryId = null) }
+        }
+        stopTasks()
+    }
+
+    /** Pairing ended or switched: stops everything, clears state, and wipes recovery audio for isolation. */
+    fun onPairingChanged() {
+        stopTasks()
+        recoveryStore?.clearAll()
+        lastConsumedLandedId = null
+        disarmedLandedId = null
+        _state.value = Snapshot(isRefused = isPermissionRefused())
+    }
+
+    /** Deletes on-disk recovery audio ONLY after `landed.words` confirmed insertion into the destination draft. */
+    fun confirmLanded(recoveryId: String?) {
+        if (recoveryId == null) return
+        recoveryStore?.delete(recoveryId)
+        if (_state.value.activeRecoveryId == recoveryId) {
+            _state.update { it.copy(activeRecoveryId = null) }
+        }
+    }
+
+    /** Surfaces unlanded recovery audio after relaunch without ever auto-uploading it. */
+    fun restorePendingRecovery(id: String, pcm: ByteArray) {
+        if (_state.value.phase != Phase.Rest || _state.value.problem != null || pcm.isEmpty()) return
+        _state.update { it.copy(activeRecoveryId = id, problem = Problem.NotWrittenRetry(pcm)) }
+    }
+
+    fun clearUnsure() {
+        if (_state.value.problem == Problem.Unsure) _state.update { it.copy(problem = null) }
+    }
+
+    fun markUnsure() {
+        if (_state.value.phase == Phase.Rest) _state.update { it.copy(problem = Problem.Unsure) }
+    }
+
+    fun fix(openSettings: () -> Unit) {
+        val savedAudio = when (val p = _state.value.problem) {
+            is Problem.NotReached -> p.audio
+            is Problem.HostFailed -> p.audio
+            is Problem.LocalUnavailable -> p.audio
+            is Problem.NotWrittenRetry -> p.audio
+            Problem.NotWritten -> { start(); return }
+            Problem.Refused -> { openSettings(); return }
+            else -> return
+        }
+        if (_state.value.phase != Phase.Rest) return
+        val current = ++run
+        _state.update { it.copy(phase = Phase.Writing, problem = null) }
+        writing = scope.launch { write(savedAudio, current, isRetry = true) }
+    }
+
+    private suspend fun closed(current: Int): ByteArray? {
+        if (run != current) return null
+        val active = opened ?: return null
+        opened = null
+        return try {
+            val audio = withTimeout(answerTimeoutMs) { active.finish() }
+            if (run == current) audio else null
+        } catch (_: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (run == current) {
+                val pcm = loadActiveRecoveryPcm()
+                fail(if (pcm != null) Problem.NotWrittenRetry(pcm) else Problem.NotWritten)
+            }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            if (run == current) {
+                val pcm = loadActiveRecoveryPcm()
+                fail(if (pcm != null) Problem.NotWrittenRetry(pcm) else Problem.NotWritten)
+            }
+            null
+        }
+    }
+
+    private suspend fun write(audio: ByteArray, current: Int, isRetry: Boolean) {
+        if (run != current) return
+        try {
+            val written = withTimeout(answerTimeoutMs) { transcribe(audio) }
+            if (run != current) return
+            land(written, audio, isRetry)
+        } catch (_: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (run == current) fail(Problem.LocalUnavailable(audio))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (run == current) fail(Problem.forFailure(e, audio))
+        }
+    }
+
+    private fun land(written: Written, audio: ByteArray, isRetry: Boolean) {
+        if (target == Target.Composer && written.text.trim().isEmpty()) {
+            if (!isRetry && audio.size < QUIETLY_DROPPED_BYTES) {
+                _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
+                sendDestination = null
+                _state.update { it.copy(phase = Phase.Rest, isSending = false, activeRecoveryId = null) }
+                return
+            }
+            fail(if (audio.isEmpty()) Problem.NotWritten else Problem.NotWrittenRetry(audio))
+            return
+        }
+        val armed = _state.value.isSending && !written.isUnsure
+        val landed = Landed(
+            words = written.text,
+            isUnsure = written.isUnsure,
+            recoveryId = _state.value.activeRecoveryId,
+            sendDestination = if (armed) sendDestination else null,
+            sends = armed,
+            recoveryTarget = recoveryTarget,
+        )
+        sendDestination = null
+        _state.update {
+            it.copy(
+                phase = Phase.Rest,
+                landed = landed,
+                problem = if (written.isUnsure) Problem.Unsure else null,
+                isSending = false,
+            )
+        }
+    }
+
+    private fun fail(problem: Problem) {
+        sendDestination = null
+        _state.update { it.copy(phase = Phase.Rest, problem = problem, isSending = false) }
+    }
+
+    private fun loadActiveRecoveryPcm(): ByteArray? {
+        val id = _state.value.activeRecoveryId ?: return null
+        val store = recoveryStore ?: return null
+        return runCatching { store.loadPcm(id) }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun startSampling(current: Int) {
+        sampling = scope.launch {
+            var last = 0.0
+            while (run == current) {
+                val raw = opened?.level?.invoke() ?: return@launch
+                last = bar(raw, last)
+                _state.update { it.copy(levels = (it.levels + last).takeLast(SAMPLES_KEPT)) }
+                delay(sampleEveryMs)
+            }
+        }
+    }
+
+    private fun startListenAhead(active: DictationRun, current: Int) {
+        val ahead = listenAhead ?: return
+        val audioSoFar = active.audioSoFar ?: return
+        listeningAhead = scope.launch {
+            while (run == current && _state.value.phase == Phase.Listening) {
+                delay(aheadEveryMs)
+                if (run != current || _state.value.phase != Phase.Listening) return@launch
+                val heard = runCatching { audioSoFar() }.getOrNull() ?: continue
+                try {
+                    ahead(heard)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort preview: the next tick or final send tries again.
+                }
+            }
+        }
+    }
+
+    private fun stopTasks() {
+        listeningAhead?.cancel()
+        listeningAhead = null
+        if (_state.value.phase == Phase.Rest) return
+        run++
+        sampling?.cancel()
+        writing?.cancel()
+        starting?.cancel()
+        val active = opened
+        opened = null
+        starting = null
+        sampling = null
+        writing = null
+        sendDestination = null
+        if (active != null) {
+            scope.launch { runCatching { active.finish() } }
+        }
+        _state.update { it.copy(phase = Phase.Rest, isSending = false) }
+    }
+
+    companion object {
+        const val SAMPLE_EVERY_MS = 60L
+        const val AHEAD_EVERY_MS = 4_000L
+        const val ANSWER_TIMEOUT_MS = 120_000L
+        const val SAMPLES_KEPT = 120
+        const val SHORTEST_MS = 500L
+        private const val QUIETLY_DROPPED_BYTES = 16_000
+
+        /** Log-scale RMS bar in `[0, 1]` rising immediately and decaying by at most half per sample. */
+        fun bar(level: Float, after: Double): Double {
+            val heard = min(max((20.0 * log10(max(level.toDouble(), 1e-6)) + 60.0) / 40.0, 0.0), 1.0)
+            return max(heard, after / 2.0)
+        }
+    }
+}

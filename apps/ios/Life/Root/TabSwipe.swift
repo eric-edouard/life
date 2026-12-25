@@ -153,7 +153,7 @@ struct TabSwipe: UIGestureRecognizerRepresentable {
             } completion: { _ in
                 atRest()
                 // A tab chosen back is on the screen one pass later: its picture covers it until then.
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     self.stage.layer.sublayerTransform = CATransform3DIdentity
                     self.picture.removeFromSuperview()
                     onCleanedUp()

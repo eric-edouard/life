@@ -12,7 +12,7 @@ import { setSettings, settings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import * as matterScope from "../../memory/matters/matter-scope";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { register } from "../assignments/assignment-writes";
 import { sessionAgentFor } from "../assignments/session-agent";

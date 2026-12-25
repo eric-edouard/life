@@ -213,6 +213,29 @@ private func store(seconds: Int, at directory: URL) async throws -> (SourceStore
     #expect(file.length == AVAudioFramePosition(part.preparedMillis * 48))
 }
 
+@Test func preparedAudioRemuxesPacketAlignedSegmentsWithoutReencoding() async throws {
+    let directory = temporaryDirectory()
+    let (store, _) = try await store(seconds: 10, at: directory)
+    let scan = try await PageScan.scan(store, deviceID: device, indices: 0...9)
+    let source = SourceAudio(store: store, deviceID: device, pages: scan.pages, clock: ClockModel(syncs: []))
+    let start = CaptureInstant(millis: base)
+    let aligned = try #require(
+        TimeMap(segments: [
+            start.advanced(by: 1_000)..<start.advanced(by: 3_000),
+            start.advanced(by: 6_000)..<start.advanced(by: 9_000),
+        ]))
+    // Packet-aligned segments yield raw Opus packets; mid-packet edges return nil and fall back to PCM.
+    #expect(try await source.contiguousOpusPackets(aligned.segments[0])?.count == 100)
+    #expect(try await source.contiguousOpusPackets(start.advanced(by: 500)..<start.advanced(by: 3_210)) == nil)
+
+    let first = try await PreparedAudio.render(aligned, from: source, to: directory.appending(path: "remux-a.ogg"))
+    let second = try await PreparedAudio.render(aligned, from: source, to: directory.appending(path: "remux-b.ogg"))
+    #expect(first.sha256 == second.sha256)
+    #expect(first.durationMillis == aligned.preparedMillis)
+    let file = try AVAudioFile(forReading: first.url)
+    #expect(file.length == AVAudioFramePosition(aligned.preparedMillis * 48))
+}
+
 @Test func workerFailureNeverMovesAck() async throws {
     let directory = temporaryDirectory()
     let (store, _) = try await store(seconds: 3, at: directory)

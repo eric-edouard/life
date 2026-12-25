@@ -1382,5 +1382,198 @@ class Check(unittest.TestCase):
         self.assertTrue(app.FIXTURE.is_file())
 
 
+class TranscribeSpeedups(unittest.TestCase):
+    def test_x_languages_zero_skips_voxlingua_without_loading_it(self):
+        class Audio:
+            size = 64_000
+
+            def __getitem__(self, key):
+                return self
+
+        lang_calls = []
+
+        def fake_lang(*_args):
+            lang_calls.append(True)
+            return ("en", {"en": 0.9, "fr": 0.05, "th": 0.05})
+
+        with (
+            patch.object(app, "speaker_segments", lambda *_a, **_k: [{"start": 0.0, "end": 2.0, "speaker": "0"}]),
+            patch.object(app, "language", fake_lang),
+            patch.object(app, "parakeet_tokens_sliced", lambda *_a, **_k: [(" hello", 0.1, 0.5)]),
+        ):
+            skipped = app.transcribe(None, Audio(), languages=False)
+            self.assertEqual(lang_calls, [])
+            self.assertEqual(skipped["turns"][0]["language"], None)
+            self.assertEqual(skipped["turns"][0]["scores"], None)
+            self.assertNotIn("voxlingua", skipped["models"])
+
+            full = app.transcribe(None, Audio(), languages=True)
+            self.assertEqual(len(lang_calls), 1)
+            self.assertEqual(full["turns"][0]["language"], "en")
+            self.assertIn("voxlingua", full["models"])
+
+    def test_mlx_runs_parakeet_in_parallel_with_nemotron_and_onnx_or_low_memory_stays_sequential(self):
+        class Audio:
+            size = 64_000
+
+            def __getitem__(self, key):
+                return self
+
+        class FakeRuntimeModels:
+            def __init__(self, runtime: str):
+                self._runtime = runtime
+
+        nemotron_entered = threading.Event()
+        parakeet_entered = threading.Event()
+        overlapped = []
+
+        def fake_segments(*_a, **_k):
+            nemotron_entered.set()
+            if parakeet_entered.wait(0.3):
+                overlapped.append("nemotron_saw_parakeet")
+            return [{"start": 0.0, "end": 2.0, "speaker": "0"}]
+
+        def fake_parakeet(*_a, **_k):
+            parakeet_entered.set()
+            if nemotron_entered.wait(0.3):
+                overlapped.append("parakeet_saw_nemotron")
+            return [(" hi", 0.1, 0.4)]
+
+        with (
+            patch.object(app, "speaker_segments", fake_segments),
+            patch.object(app, "parakeet_tokens_sliced", fake_parakeet),
+            patch.object(app, "short_of_memory", lambda: False),
+        ):
+            heard = app.transcribe(FakeRuntimeModels("mlx"), Audio(), languages=False)
+            self.assertEqual(heard["words"], [{"start": 0.1, "end": 0.4, "text": "hi"}])
+            self.assertEqual(len(overlapped), 2)
+
+        # ONNX stays sequential (both run on CPU).
+        order = []
+        with (
+            patch.object(app, "speaker_segments", lambda *_a, **_k: order.append("nemotron") or []),
+            patch.object(app, "parakeet_tokens_sliced", lambda *_a, **_k: order.append("parakeet") or []),
+            patch.object(app, "short_of_memory", lambda: False),
+        ):
+            app.transcribe(FakeRuntimeModels("onnx"), Audio(), languages=False)
+            self.assertEqual(order, ["nemotron", "parakeet"])
+
+        # Short of memory stays sequential even on MLX.
+        order.clear()
+        with (
+            patch.object(app, "speaker_segments", lambda *_a, **_k: order.append("nemotron") or []),
+            patch.object(app, "parakeet_tokens_sliced", lambda *_a, **_k: order.append("parakeet") or []),
+            patch.object(app, "short_of_memory", lambda: True),
+        ):
+            app.transcribe(FakeRuntimeModels("mlx"), Audio(), languages=False)
+            self.assertEqual(order, ["nemotron", "parakeet"])
+
+    def test_parallel_mlx_joins_parakeet_thread_when_nemotron_fails(self):
+        class Audio:
+            size = 64_000
+
+            def __getitem__(self, key):
+                return self
+
+        class FakeRuntimeModels:
+            _runtime = "mlx"
+
+        parakeet_finished = threading.Event()
+
+        def failing_segments(*_a, **_k):
+            raise RuntimeError("nemotron boom")
+
+        def slow_parakeet(*_a, **_k):
+            time.sleep(0.05)
+            parakeet_finished.set()
+            return []
+
+        with (
+            patch.object(app, "speaker_segments", failing_segments),
+            patch.object(app, "parakeet_tokens_sliced", slow_parakeet),
+            patch.object(app, "short_of_memory", lambda: False),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "nemotron boom"):
+                app.transcribe(FakeRuntimeModels(), Audio(), languages=False)
+            self.assertTrue(parakeet_finished.is_set())
+
+    def test_parallel_mlx_surfaces_parakeet_error_instead_of_caller_gone(self):
+        class Audio:
+            size = 64_000
+
+            def __getitem__(self, key):
+                return self
+
+        class FakeRuntimeModels:
+            _runtime = "mlx"
+
+        parakeet_failed = threading.Event()
+
+        def segments(*_a, **_k):
+            parakeet_failed.wait(1.0)
+            return [{"start": 0.0, "end": 2.0, "speaker": "0"}]
+
+        def failing_parakeet(*_a, **_k):
+            parakeet_failed.set()
+            raise RuntimeError("mlx oom")
+
+        with (
+            patch.object(app, "speaker_segments", segments),
+            patch.object(app, "parakeet_tokens_sliced", failing_parakeet),
+            patch.object(app, "short_of_memory", lambda: False),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "mlx oom"):
+                app.transcribe(FakeRuntimeModels(), Audio(), languages=False)
+
+    def test_parallel_mlx_both_threads_pause_and_resume_under_interactive_gate(self):
+        class Audio:
+            size = 64_000
+
+            def __getitem__(self, key):
+                return self
+
+        class FakeRuntimeModels:
+            _runtime = "mlx"
+
+        entered = [threading.Event(), threading.Event()]
+
+        def segments(*_a, **_k):
+            entered[0].set()
+            app.wait_for_interactive_clear(dictation_only=False)
+            return [{"start": 0.0, "end": 2.0, "speaker": "0"}]
+
+        def parakeet(*_a, **_k):
+            entered[1].set()
+            app.wait_for_interactive_clear(dictation_only=False)
+            return [(" ok", 0.1, 0.3)]
+
+        with (
+            patch.object(app, "speaker_segments", segments),
+            patch.object(app, "parakeet_tokens_sliced", parakeet),
+            patch.object(app, "short_of_memory", lambda: False),
+        ):
+            result = []
+            errors = []
+
+            def run_bg():
+                try:
+                    result.append(app.transcribe(FakeRuntimeModels(), Audio(), languages=False))
+                except BaseException as err:
+                    errors.append(err)
+
+            with app.interactive_gate(dictation=True):
+                bg = threading.Thread(target=run_bg)
+                bg.start()
+                self.assertTrue(entered[0].wait(1.0))
+                self.assertTrue(entered[1].wait(1.0))
+                time.sleep(0.05)  # both threads are blocked inside wait_for_interactive_clear
+            bg.join(2.0)
+            self.assertEqual(errors, [])
+            self.assertEqual(len(result), 1)
+            self.assertEqual(result[0]["words"], [{"start": 0.1, "end": 0.3, "text": "ok"}])
+            self.assertEqual(app.paused_waiters, 0)
+            self.assertIsNone(app.paused_since)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,7 @@ import { SIGN_IN_FILES } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
-import { isSignedInBy } from "../../memory/owner-requests/sign-in-refusals";
+import { isSignedInBy } from "../../memory/owner-requests/requests-for-owner";
 import {
   isHiddenByDeletion,
   readAll,
@@ -24,8 +24,9 @@ import {
   listOnePasswordMatchesForOrigin,
   onePasswordGeneration,
 } from "./one-password-vault";
-import type { ShownPage } from "./signed-in-page";
+import type { ShownPage, SiteAct } from "./signed-in-page";
 import {
+  actOnSite,
   fetchOnSite,
   isOnOrigin,
   OffSite,
@@ -423,8 +424,9 @@ const enterCodeByHisWord = async ({
   }
 };
 
-/** A worker's use of card `ref`'s signed-in browser: read the page, open a page of its site, or save one file of it. */
+/** A worker's use of card `ref`'s signed-in browser: read the page, open a page of its site, save one file of it, or act on an interactive card. */
 interface SiteRead {
+  act?: SiteAct | undefined;
   open?: string | undefined;
   ref: string;
   save?: string | undefined;
@@ -448,15 +450,21 @@ const ENDINGS: Record<string, string> = {
   "text/plain": "txt",
 };
 
-/** Why card `ref` no longer lends its browser, or undefined: gone, deleted, or no longer answered with its `signsIn` option. */
-const cardProblemOf = (ref: string): string | undefined => {
+/** Why card `ref` no longer lends its browser, or whether it granted interactive actions (read from the stored card alone). */
+const cardCheckOf = (
+  ref: string
+): { error: string } | { interactive: boolean } => {
   const card = readSubmittedRequestById(ref);
   if (card === undefined || isHiddenByDeletion(deletionsNow().refs, card)) {
-    return "this card is gone.";
+    return { error: "this card is gone." };
   }
-  return card.answer !== undefined && isSignedInBy(card.answer, card.options)
-    ? undefined
-    : "his answer to this card is no longer its sign-in.";
+  if (card.answer === undefined || !isSignedInBy(card.answer, card.options)) {
+    return { error: "his answer to this card is no longer its sign-in." };
+  }
+  const interactive =
+    card.needs?.some((n) => n.kind === "signin" && n.interactive === true) ===
+    true;
+  return { interactive };
 };
 
 /** Writes `bytes` as card `ref`'s next saved file, readable by his user alone. */
@@ -506,6 +514,7 @@ const onHeldPage = async <T>(
  * Returns what the page shows, or the saved file; never a field's value, a cookie or the browser.
  */
 const readSignedInSite = async ({
+  act,
   open,
   ref,
   save,
@@ -521,10 +530,10 @@ const readSignedInSite = async ({
   }
   using.add(ref);
   try {
-    const problem = cardProblemOf(ref);
-    if (problem !== undefined) {
+    const check = cardCheckOf(ref);
+    if ("error" in check) {
       await closeSignInSession(ref);
-      throw notDone(problem);
+      throw notDone(check.error);
     }
     if (
       held.source === "1password" &&
@@ -534,8 +543,13 @@ const readSignedInSite = async ({
       throw notDone("1Password was disconnected, so Life closed this browser.");
     }
     const { page } = held.session;
-    if (open !== undefined && save !== undefined) {
-      throw notDone("open or save, not both.");
+    if ([act, open, save].filter((v) => v !== undefined).length > 1) {
+      throw notDone("at most one of open, save, or act.");
+    }
+    if (act !== undefined && !check.interactive) {
+      throw notDone(
+        "this sign-in card is read-only: it does not allow acting on the site."
+      );
     }
     for (const target of [open, save]) {
       if (target !== undefined && !isOnOrigin(target, page.origin)) {
@@ -543,6 +557,9 @@ const readSignedInSite = async ({
       }
     }
     return await onHeldPage(ref, held, async () => {
+      if (act !== undefined) {
+        return await actOnSite(page, act);
+      }
       if (save !== undefined) {
         const file = await keepFile(ref, await fetchOnSite(page, save));
         if (page.isClosed()) {
@@ -552,8 +569,8 @@ const readSignedInSite = async ({
         return file;
       }
       return open === undefined
-        ? await readShown(page)
-        : await openOnSite(page, open);
+        ? await readShown(page, check.interactive)
+        : await openOnSite(page, open, check.interactive);
     });
   } finally {
     using.delete(ref);

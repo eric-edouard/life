@@ -415,9 +415,7 @@ extension LifeStore {
     }
 
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
-    var pairedLife: PairedLife? {
-        pairedTarget.map { PairedLife(target: $0, generation: parties.generation.current) }
-    }
+    var pairedLife: PairedLife? { reachability.pairedLife }
 
     /// The answer's call alone, until Life's answer to it, to the Life it was decided for (`life`) and no other: one
     /// decided under an earlier pairing, or none, is refused here and never sent. Returns this attempt's own outcome so

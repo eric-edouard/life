@@ -23,8 +23,17 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
     ): String = client.call(pairingId, tool, arguments, answerKey, isChange, silenceSeconds, onProgress)
 
     /** One plain request (`MCPClient.exchange`). */
-    internal suspend fun exchange(path: String, body: String? = null, seconds: Long = MCPClient.READ_TIMEOUT_SECONDS, isSecret: Boolean = false) =
-        client.exchange(pairingId, path, body, seconds, isSecret)
+    internal suspend fun exchange(
+        path: String,
+        body: String? = null,
+        seconds: Long = MCPClient.READ_TIMEOUT_SECONDS,
+        isSecret: Boolean = false,
+        refusal: String = MCPClient.NOT_ENCRYPTED,
+    ) = client.exchange(pairingId, path, body, seconds, isSecret, refusal)
+
+    /** One long-lived or binary Mac-link-only stream (`MCPClient.watch`). */
+    internal suspend fun <T> watch(path: String, idleSeconds: Long, refusal: String, read: (Response) -> T): T =
+        client.watch(pairingId, path, idleSeconds, refusal, read)
 
     /** What happened of `event` past `cursor`, held up to `waitMillis` (`MCPClient.poll`). */
     internal suspend fun poll(event: String, cursor: String?, waitMillis: Long): String = client.poll(pairingId, event, cursor, waitMillis)
@@ -38,3 +47,18 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
         val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     }
 }
+
+/** The text of a route his phone alone may call. `isSecret`: over the Mac link alone. */
+internal suspend fun LifeAPI.phoneOnly(path: String, body: JsonObject?, seconds: Long, isSecret: Boolean = false): String {
+    val reply = exchange(path, body?.toString(), seconds, isSecret)
+    return when (reply.code) {
+        200 -> reply.text
+        401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, reply.code, hasGone = false)
+        403 -> throw LifeError.Failed("Your computer allows this from a phone paired by scanning its code. Pair this one again that way.", reply.code)
+        400, 409, 413 -> throw LifeError.Failed(reply.text.ifBlank { "Life refused it." }, reply.code)
+        else -> throw LifeError.Failed("Life answered ${reply.code}.", reply.code)
+    }
+}
+
+internal inline fun <reified T> readable(text: String): T =
+    runCatching { LifeAPI.json.decodeFromString<T>(text) }.getOrNull() ?: throw LifeError.Failed("Life's answer is not readable.")

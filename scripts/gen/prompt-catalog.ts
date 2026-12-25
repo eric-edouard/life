@@ -101,7 +101,7 @@ export const CATALOG: Record<string, Entry> = {
   "ask-pages": {
     frame: "brief",
     input:
-      "One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
+      "One page for each heading: `draft`, `options`, `payment`, `plan`, `visual`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
     subgroup: "Cards",
     when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`).',
   },
@@ -435,7 +435,7 @@ export const CATALOG: Record<string, Entry> = {
   "send-guard-t3-refusal": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`).",
+    when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/tool-guard.ts`).",
   },
   "reminder-judge": {
     frame: "brief",
@@ -443,6 +443,11 @@ export const CATALOG: Record<string, Entry> = {
       "The session's standing text; its first message holds the `reminder`, what came (the events' facts) and now with his moment (`reminderPacketOf`, `agent-service/assignments/reminder-packet.ts`).",
     subgroup: "Briefs",
     when: "A turn of the reserved `reminders` agent: something his reminder waits for came, or its time to look (`wakeDue`). It ends with `settle_reminder`.",
+  },
+  "draft-ask": {
+    frame: "brief",
+    subgroup: "Briefs",
+    when: "Added to his ask's message when a chat page asked for a draft (`draftAskLineOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about.",
   },
   "setup-interview": {
     frame: "brief",

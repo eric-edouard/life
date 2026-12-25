@@ -1,12 +1,16 @@
 package com.ericedouard.life.settings.phone
 
-import androidx.compose.foundation.background
+import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -14,7 +18,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,30 +35,58 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
+import kotlin.math.roundToInt
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connection.ConnectionRows
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.sleepHost
 import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.screen.ComputerScreen
+import com.ericedouard.life.screen.ComputerScreenPage
+import com.ericedouard.life.screen.readComputerStill
 import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.unlock.ComputerUnlockControls
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.AreYouSure
@@ -73,6 +112,7 @@ import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.SkipSetupStep
@@ -161,18 +201,162 @@ data class ComputerState(
     }
 }
 
-/** His computer: how it is, putting it to sleep, then its settings. */
+/** His computer: how it is, live JPEG still thumbnail, unlocking and putting it to sleep, then its settings. */
 @Composable
 internal fun ComputerArea(app: App) {
     val state = app.computerState
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
+    val pairingId = remember(pairingStatus) { app.store.api()?.pairingId }
+    var still by remember(pairingId) { mutableStateOf<ImageBitmap?>(null) }
+
+    // Rotating sideways on an unlocked computer opens full-screen Mac control immediately (#5576).
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var previousLandscape by remember { mutableStateOf(isLandscape) }
+    LaunchedEffect(isLandscape) {
+        val rotatedSideways = isLandscape && !previousLandscape
+        previousLandscape = isLandscape
+        val isTop = app.pages.top.page == SettingsPathPage(SettingsPath.Area(SettingsArea.Computer))
+        val isScreenOn = app.store.settingsModel.view?.setting(SettingsMap.SCREEN_ON_PHONE)?.value?.isOn == true
+        if (rotatedSideways && isTop && state.power == ComputerState.Power.Awake && state.isLocked == false && isScreenOn) {
+            app.pages.open(ComputerScreenPage)
+        }
+    }
+
+    val canShowStill = state.power == ComputerState.Power.Awake && state.isLocked != true && app.isLifeReached == true
+    LaunchedEffect(canShowStill, pairingId, lifecycleOwner) {
+        if (!canShowStill || pairingId == null) {
+            still = null
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                val api = app.store.api()?.takeIf { it.pairingId == pairingId } ?: return@repeatOnLifecycle
+                val fetched = try {
+                    when (val answer = api.readComputerStill()) {
+                        is ComputerScreen.Still.Picture -> withContext(Dispatchers.IO) {
+                            BitmapFactory.decodeByteArray(answer.bytes, 0, answer.bytes.size)?.asImageBitmap()
+                        }
+                        is ComputerScreen.Still.Nothing -> null
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: LifeError) {
+                    null
+                }
+                if (app.store.api()?.pairingId == pairingId) still = fetched
+                awaitCancellation()
+            } finally {
+                still = null
+            }
+        }
+    }
+
+    DisposableEffect(app) {
+        onDispose { app.store.unlockStore.dismiss() }
+    }
     SettingsFrame(app, SettingsArea.Computer.title, state.line(app.isLifeReached), SettingsAsk.of(SettingsArea.Computer)) { view ->
-        LaptopPicture(state)
+        LaptopPicture(
+            state = state,
+            still = still.takeIf { canShowStill },
+            onOpenScreen = if (state.power == ComputerState.Power.Awake) {
+                { app.pages.open(ComputerScreenPage) }
+            } else null,
+        )
+        ComputerUnlockControls(app, state)
         when (state.power) {
-            ComputerState.Power.Awake -> SleepNow(app)
+            ComputerState.Power.Awake -> {
+                Pill("See my computer", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
+                    app.pages.open(ComputerScreenPage)
+                }
+                SleepNow(app)
+                ComputerLoadRow(app)
+            }
             ComputerState.Power.Asleep -> Said("Wake it at the computer.")
             ComputerState.Power.Unknown -> if (app.isLifeReached == false) Said("This phone can’t reach your computer.")
         }
         AreaRows(app, view, SettingsArea.Computer)
+    }
+}
+
+/**
+ * Compact CPU / Memory / Disk row (`ComputerLoadParts.swift`, `#5409`).
+ * Orange/red memory and disk offer Ask Life actions that open in the Life thread; nothing runs cleanup directly.
+ */
+@Composable
+private fun ComputerLoadRow(app: App) {
+    val brand = Brand.current
+    var load by remember { mutableStateOf<ComputerLoad?>(null) }
+    WhileInFront {
+        while (true) {
+            load = try {
+                app.store.api()?.readComputerLoad()
+            } catch (_: LifeError) {
+                null
+            } ?: load
+            delay(60_000L)
+        }
+    }
+    val current = load ?: return
+    val renderCard: @Composable (ComputerLoad.Kind, Modifier) -> Unit = { kind, cardModifier ->
+        val part = current[kind]
+        val alarm = part?.level == ComputerLoad.Level.Orange || part?.level == ComputerLoad.Level.Red
+        val tone = if (alarm) brand.flag else brand.muted
+        val actions = kind.askActions(part)
+        var menuOpen by remember(kind) { mutableStateOf(false) }
+        Column(
+            cardModifier.background(brand.card, RoundedCornerShape(Brand.block)).padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BasicText(
+                part?.let { "${it.percent}%" } ?: " ",
+                style = heading(if (alarm) brand.flag else brand.ink),
+                modifier = Modifier.semantics { contentDescription = kind.spoken(part) },
+            )
+            BasicText(kind.label, style = small(brand.ink))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                BasicText(kind.words(part), style = small(tone))
+                if (actions.isNotEmpty()) {
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(
+                                painterResource(R.drawable.ic_sparkle),
+                                contentDescription = "Ask Life about ${kind.label.lowercase()}",
+                                tint = tone,
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            actions.forEach { action ->
+                                DropdownMenuItem(
+                                    text = { Text(action.title) },
+                                    onClick = {
+                                        menuOpen = false
+                                        if (app.thread.ask(action.prompt, AskedFrom(open = "settings/computer", tab = "settings")) != null) {
+                                            app.thread.go(Jump.Target.Bottom)
+                                            app.pages.closeAll(Tab.Life)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (isLargeText) {
+        Column(Modifier.inset.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ComputerLoad.Kind.entries.forEach { kind -> renderCard(kind, Modifier.fillMaxWidth()) }
+        }
+    } else {
+        Row(
+            Modifier.inset.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            ComputerLoad.Kind.entries.forEach { kind -> renderCard(kind, Modifier.weight(1f)) }
+        }
     }
 }
 
@@ -204,50 +388,88 @@ private fun SleepNow(app: App) {
     }
 }
 
-/** The computer: Life's mark, a lock, or a battery indicator on its screen; dark when asleep; quiet "?" when unknown so a
- * drawing never claims a state nobody read. */
+/** The computer: live JPEG still when awake & unlocked, else Life's mark, a lock, or a battery indicator on its screen;
+ * dark when asleep; quiet dot when unknown so a drawing never claims a state nobody read. */
 @Composable
-internal fun LaptopPicture(state: ComputerState) {
+internal fun LaptopPicture(
+    state: ComputerState,
+    still: ImageBitmap? = null,
+    onOpenScreen: (() -> Unit)? = null,
+) {
     val brand = Brand.current
     val mark = painterResource(R.drawable.ic_mark)
+    val clickable = if (onOpenScreen != null) {
+        Modifier
+            .clickable(role = Role.Button, onClick = onOpenScreen)
+            .semantics { contentDescription = "See my computer" }
+    } else Modifier
+
     Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), Alignment.Center) {
-        Canvas(Modifier.widthIn(max = 240.dp).fillMaxWidth().aspectRatio(200f / 132f)) {
-            val unit = size.width / 200f
-            fun bar(x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color) =
-                drawRoundRect(color, Offset(x * unit, y * unit), Size(width * unit, height * unit), CornerRadius(radius * unit))
-            val isAwake = state.power == ComputerState.Power.Awake
-            val isAsleep = state.power == ComputerState.Power.Asleep
-            bar(18f, 0f, 164f, 112f, 11f, brand.ink.copy(alpha = 0.22f).compositeOver(brand.page))
-            bar(25f, 7f, 150f, 98f, 5f, if (isAsleep) Color.Black else if (isAwake) brand.page else brand.card)
-            bar(0f, 114f, 200f, 16f, 8f, brand.tint)
-            if (isAsleep) return@Canvas
-            if (!isAwake) {
-                // Unknown: quiet dashed dot in center, never claims awake or asleep.
-                drawCircle(brand.muted.copy(alpha = 0.45f), 5f * unit, Offset(100f * unit, 56f * unit))
-                return@Canvas
-            }
-            if (state.isLocked == true) {
-                bar(84f, 53f, 32f, 26f, 6f, brand.ink)
-                drawArc(
-                    brand.ink, startAngle = 180f, sweepAngle = 180f, useCenter = false, topLeft = Offset(90f * unit, 38f * unit),
-                    size = Size(20f * unit, 30f * unit), style = Stroke(width = 5f * unit),
-                )
-            } else {
-                translate(left = 76f * unit, top = 32f * unit) {
-                    with(mark) { draw(Size(48f * unit, 48f * unit), colorFilter = ColorFilter.tint(brand.ink)) }
+        Box(
+            Modifier
+                .widthIn(max = 240.dp)
+                .fillMaxWidth()
+                .aspectRatio(200f / 132f)
+                .then(clickable),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val unit = size.width / 200f
+                fun bar(x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color) =
+                    drawRoundRect(color, Offset(x * unit, y * unit), Size(width * unit, height * unit), CornerRadius(radius * unit))
+                val isAwake = state.power == ComputerState.Power.Awake
+                val isAsleep = state.power == ComputerState.Power.Asleep
+                bar(18f, 0f, 164f, 112f, 11f, brand.ink.copy(alpha = 0.22f).compositeOver(brand.page))
+                bar(25f, 7f, 150f, 98f, 5f, if (isAsleep) Color.Black else if (isAwake) brand.page else brand.card)
+                bar(0f, 114f, 200f, 16f, 8f, brand.tint)
+                if (isAsleep) return@Canvas
+                if (!isAwake) {
+                    // Unknown: quiet dot in center, never claims awake or asleep.
+                    drawCircle(brand.muted.copy(alpha = 0.45f), 5f * unit, Offset(100f * unit, 56f * unit))
+                    return@Canvas
                 }
-            }
-            state.battery?.let { pct ->
-                val clamped = pct.coerceIn(0, 100)
-                val fill = if (clamped < 20) brand.flag else brand.ink
-                // Battery shell in top-right of screen glass.
-                drawRoundRect(
-                    brand.muted, Offset(141f * unit, 14f * unit), Size(24f * unit, 11f * unit),
-                    CornerRadius(2.5f * unit), style = Stroke(width = 1.6f * unit),
-                )
-                bar(166f, 17f, 2.5f, 5f, 1f, brand.muted)
-                val inner = (20f * clamped / 100f).coerceAtLeast(2f)
-                bar(143f, 16f, inner, 7f, 1.5f, fill)
+                if (still != null && state.isLocked != true) {
+                    // Aspect-fit inside the laptop glass bezel (x: 25..175 of 200, y: 7..105 of 132) on black.
+                    val bx = 25f * unit
+                    val by = 7f * unit
+                    val bw = 150f * unit
+                    val bh = 98f * unit
+                    val bezel = Path().apply {
+                        addRoundRect(RoundRect(bx, by, bx + bw, by + bh, CornerRadius(5f * unit)))
+                    }
+                    clipPath(bezel) {
+                        drawRect(Color.Black, Offset(bx, by), Size(bw, bh))
+                        val scale = minOf(bw / still.width.toFloat(), bh / still.height.toFloat())
+                        val dw = (still.width * scale).roundToInt().coerceAtLeast(1)
+                        val dh = (still.height * scale).roundToInt().coerceAtLeast(1)
+                        val dx = (bx + (bw - dw) / 2f).roundToInt()
+                        val dy = (by + (bh - dh) / 2f).roundToInt()
+                        drawImage(image = still, dstOffset = IntOffset(dx, dy), dstSize = IntSize(dw, dh))
+                    }
+                } else {
+                    if (state.isLocked == true) {
+                        bar(84f, 53f, 32f, 26f, 6f, brand.ink)
+                        drawArc(
+                            brand.ink, startAngle = 180f, sweepAngle = 180f, useCenter = false, topLeft = Offset(90f * unit, 38f * unit),
+                            size = Size(20f * unit, 30f * unit), style = Stroke(width = 5f * unit),
+                        )
+                    } else {
+                        translate(left = 76f * unit, top = 32f * unit) {
+                            with(mark) { draw(Size(48f * unit, 48f * unit), colorFilter = ColorFilter.tint(brand.ink)) }
+                        }
+                    }
+                    state.battery?.let { pct ->
+                        val clamped = pct.coerceIn(0, 100)
+                        val fill = if (clamped < 20) brand.flag else brand.ink
+                        drawRoundRect(
+                            brand.muted, Offset(141f * unit, 14f * unit), Size(24f * unit, 11f * unit),
+                            CornerRadius(2.5f * unit), style = Stroke(width = 1.6f * unit),
+                        )
+                        bar(166f, 17f, 2.5f, 5f, 1f, brand.muted)
+                        val inner = (20f * clamped / 100f).coerceAtLeast(2f)
+                        bar(143f, 16f, inner, 7f, 1.5f, fill)
+                    }
+                }
             }
         }
     }

@@ -280,3 +280,16 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     #expect(result == .cancelled)
     #expect(items.password == nil && !store.memory.hasPassword)
 }
+
+@MainActor @Test func wakingCaptionDoesNotPromptBiometricsBeforeComputerIsReady() async {
+    #expect(UnlockStore.Phase.looking.caption == "Waking your computer…")
+    #expect(UnlockStore.Phase.confirming.caption == PhoneBiometry.current.prompt)
+    let items = Keychain()
+    let (store, _) = phone(items)
+    _ = await store.save("made-up") { nil }
+    let life = FakeLife()
+    life.unlockStart = UnlockStartAnswer(status: "refused", why: "no-field")
+    _ = await store.run(api: life, isOutOfReach: false, state: .ready(isUntried: true, isOpen: false))
+    #expect(store.phase == .idle)
+    #expect(store.trouble == .noField)
+}

@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,11 +111,15 @@ data class WordingKindPage(val id: String) : SettingsPlace {
         val title = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(ownTitle) }
         val text = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState(ownText) }
         var isTooLong by remember { mutableStateOf(false) }
+        val isDirty = title.text.toString() != ownTitle || text.text.toString() != ownText
+        LaunchedEffect(isDirty) { app.hasUnsavedWordingEdit = isDirty }
+        DisposableEffect(Unit) { onDispose { app.hasUnsavedWordingEdit = false } }
 
         fun save(title: String, text: String) {
             isTooLong = maxOf(title.trim().length, text.trim().length) > WordingKind.LONGEST
             if (isTooLong) return
             fun close() {
+                app.hasUnsavedWordingEdit = false
                 if (app.pages.top.page == page) app.pages.back()
             }
             val kept = kind.kept(title, text)
@@ -122,8 +128,26 @@ data class WordingKindPage(val id: String) : SettingsPlace {
             model(app).changePart(setting, isConfirmed = true, kept = ::close) { it.with(id, kept) }
         }
         kind.shown(title.text.toString(), text.text.toString()).takeIf { it.isNotEmpty() }?.let { Banner(it) }
-        SettingField(title, "Title", isOneLine = true)
-        if (kind.hasText) SettingField(text, "Text")
+        var activeField by rememberSaveable(id, kind.hasText) { mutableStateOf(if (kind.hasText) "body" else "title") }
+        SettingField(
+            title,
+            "Title",
+            isOneLine = true,
+            dictationHost = app.dictationHost,
+            dictationTarget = "wording:$id:title",
+            isDictationActive = activeField == "title",
+            onFocused = { activeField = "title" },
+        )
+        if (kind.hasText) {
+            SettingField(
+                text,
+                "Text",
+                dictationHost = app.dictationHost,
+                dictationTarget = "wording:$id:body",
+                isDictationActive = activeField == "body",
+                onFocused = { activeField = "body" },
+            )
+        }
         Said("Write {original} where the usual text should go. Empty means the usual text.")
         if (isTooLong) Said("${WordingKind.LONGEST} letters is the most.", isProblem = true)
         model(app).refusal(setting.key)?.let { Said(it, isProblem = true) }

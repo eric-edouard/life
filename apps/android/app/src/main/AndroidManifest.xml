@@ -9,6 +9,10 @@
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Promoted live-update notifications on Android 16+ (API 36, P3); non-runtime, falls back cleanly on API 33–35. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Field dictation (V1b): asked only on the first tap on a microphone, never in setup (#5208). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Exact alarms for self-ringing reminders (T3a): falls back to inexact when denied, never reported held. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Optional full-screen intent for real alarm reminders (T3b): gracefully falls back to a loud notification if denied. -->
@@ -117,6 +121,8 @@
                 <action android:name="android.app.action.APP_BLOCK_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- Records swipe-away dismissal of the single ongoing live notification (P3, C130). -->
+        <receiver android:name=".push.LiveNotificationDismissReceiver" android:exported="false" />
         <!-- Google hears nothing of this phone until `PushToken` asks for a token, and gets no statistics after (SECURITY.md). -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_data_collection_default_enabled" android:value="false" />
@@ -186,5 +192,13 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Live Wear OS commands (C145 pause/resume & C148 non-sensitive card answers). -->
+        <service android:name=".watch.WatchCommandListenerService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/life/watch/cmd/" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

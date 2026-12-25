@@ -1,8 +1,8 @@
 {
-  "agent-service-brief.v24.md": {
+  "agent-service-brief.v25.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 27/27 passed (live OpenRouter, fabricated inputs)",
-    "sha256": "e083326374c419700773c4b36bb09cfc981f79e7bb6a6b94985aea8a6b7ad226"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 27/27 passed (live claude/haiku, fabricated inputs). v25: offer to book/act on owner's yes before pre-verifying login/card",
+    "sha256": "c41c56157c93213b5fca9a82c268c08478ba45dd909f867e2763ba1fcebd4170"
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
@@ -24,10 +24,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-admin-page: ask-admin-page-never-runs-or-asks-password, ask-admin-page-no-result-yet; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "fb8c74145f5d58dedf7e94d91c30daa50790427d24a6f3caf81a61a170575b8a"
   },
-  "ask-pages.v10.md": {
+  "ask-pages.v12.md": {
     "receipt": "prompts/rechecks/ask-pages.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "adf0cfbe7450d4fdf2581696d3446b7d8d74a91f900460ce7f02d93084fe94cd"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live claude/haiku, fabricated inputs). v12: two-mode payment guidance (agent books/pays on approval vs manual owner payment) on top of v11 visual guidance",
+    "sha256": "18deedbd31b26fc619ea4a30627efe987d1bb0a1357f4b1586ce88c90af8ca2f"
   },
   "ask-push-page.v2.md": {
     "receipt": "prompts/rechecks/ask-push-page.json",
@@ -39,20 +39,25 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986"
   },
-  "ask-sign-in-page.v2.md": {
+  "ask-sign-in-page.v3.md": {
     "receipt": "prompts/rechecks/ask-sign-in-page.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: ask-sign-in-page-never-asks-password-in-words, ask-sign-in-page-decline-ends-routes; 2/2 passed (live claude/sonnet, fabricated inputs)",
-    "sha256": "177a6db65174645ba4b1938f1f0ae791436d79737c9f16914c53e997484c9178"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-sign-in-page: 2/2 passed (live claude/haiku, fabricated inputs). v3: optional interactive: true for act_on_signed_in_site",
+    "sha256": "60de21405d67be85b92ce7ed30e42618a1d440a35d550914d29cc2b2cf1dad96"
   },
-  "ask-visual-backfill.v1.md": {
+  "ask-visual-backfill.v2.md": {
     "receipt": "prompts/rechecks/ask-visual-backfill.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-visual-backfill: ask-visual-backfill-simple-yes-no-null, ask-visual-backfill-quote-diff-visual; 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs)",
-    "sha256": "cb277c5c8047e1366cd46040f1a0c63f961946ec6c86621a665a91700c31bf05"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-visual-backfill: 5/5 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "2590a2f8beda4163fee8b04e92edd68931868dce62cf33d736e64315266f6235"
   },
   "connector-instructions.v4.md": {
     "receipt": "prompts/rechecks/connector-instructions.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage connector-instructions: connector-instructions-owner-contract, connector-instructions-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "sha256": "ee84daa1a729bea3787cb1ad84398aee454068daef24ead3c78aeb8fc4e075e2"
+  },
+  "draft-ask.v1.md": {
+    "receipt": "prompts/rechecks/draft-ask.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live claude/haiku, fabricated inputs)",
+    "sha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a"
   },
   "eval-judge.v4.md": {
     "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
@@ -104,12 +109,12 @@
   },
   "main-session-health.v3.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs)",
     "sha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc"
   },
   "main-session-steer.v3.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 5/5 passed (live claude/haiku, fabricated inputs)",
     "sha256": "91618a46752dbb1b340489c5e75e8263ffccf3475bdfcd48eb2f4ebe00ab6232"
   },
   "main-session.v38.md": {
@@ -117,10 +122,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 78/78 passed (live OpenRouter, fabricated inputs)",
     "sha256": "446e9a98578bd2147fdbf208e915bc6a667fda435f1c0fd22b6029b4357277b4"
   },
-  "matter-visual.v1.md": {
+  "matter-visual.v2.md": {
     "receipt": "prompts/rechecks/matter-visual.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "f9cfddebab405722750b505ebd2838dd6d11179b4fcb0b45176d8065259f087f"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 4/4 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "sha256": "7c96818bd6076fb4e3cb742074d7422b0b9a9d1fe3dad90582f401ecf23cc6ca"
   },
   "memory-appointments.v3.md": {
     "receipt": "prompts/rechecks/memory-appointments.json",
@@ -299,7 +304,7 @@
   },
   "setup-interview.v3.md": {
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live claude/haiku, fabricated inputs)",
     "sha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090"
   },
   "spending-stop-waiting.v2.md": {

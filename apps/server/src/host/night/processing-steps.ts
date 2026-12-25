@@ -6,6 +6,7 @@ import { settings } from "../../core/settings";
 import { appointments } from "../../memory/appointments/build-appointments";
 import { communicationStyles } from "../../memory/communication-styles/communication-styles";
 import { recordCorrections } from "../../memory/corrections/record-corrections";
+import { dayRecords } from "../../memory/day-records";
 import { episodes, episodesStep } from "../../memory/episodes/episodes";
 import { collectHistorical } from "../../memory/historical-collection";
 import { askItemsOf, matterItemOf } from "../../memory/ledger/icon-picks";
@@ -45,7 +46,6 @@ import {
   VOICE_NAMING_CALLS,
   voiceNaming,
 } from "../../memory/people/voice-naming";
-import { dayRecords } from "../../memory/reads/day-records";
 import { withCallsAlone } from "../../memory/runs/run";
 import { reindex } from "../../memory/search/index-writer";
 import { unlockedFor } from "../../memory/store/memory-lock";

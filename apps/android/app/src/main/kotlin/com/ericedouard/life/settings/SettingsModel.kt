@@ -7,8 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.changeSetting
-import com.ericedouard.life.connector.readSettings
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -31,7 +29,11 @@ class SettingQuestion(
  * `follow` gets each read, for the settings the phone carries out itself.
  */
 class SettingsModel(
-    private val api: () -> LifeAPI?, private val scope: CoroutineScope, private val follow: (SettingsView) -> Unit = {},
+    private val api: () -> LifeAPI?,
+    private val scope: CoroutineScope,
+    private val follow: (SettingsView) -> Unit = {},
+    private val beforeRead: () -> Any? = { null },
+    private val afterRead: (SettingsView, Any?) -> Unit = { _, _ -> },
 ) {
     var view by mutableStateOf<SettingsView?>(null)
         private set
@@ -55,6 +57,8 @@ class SettingsModel(
     /** Each value sent whose answer was lost: whether Life holds it, only its next read tells. */
     private val unknowns = mutableStateMapOf<String, JsonElement>()
     private val refusals = mutableStateMapOf<String, String>()
+    /** Refused edits kept visible until explicitly dismissed, fixed by a later save, or cleared on pairing change (B53). */
+    private val keptRefusals = mutableStateMapOf<String, String>()
     private val newest = mutableMapOf<String, Int>()
     private val carriedOut = mutableMapOf<String, (JsonElement) -> Unit>()
     private var saves = SettingSaves()
@@ -84,6 +88,7 @@ class SettingsModel(
             standing.clear()
             unknowns.clear()
             refusals.clear()
+            keptRefusals.clear()
             newest.clear()
             saves = SettingSaves()
         }
@@ -102,6 +107,13 @@ class SettingsModel(
 
     /** Why his last change of `key` was not kept, until he changes it again or Settings is read afresh. */
     fun refusal(key: String): String? = refusals[key]
+
+    /** Refused edits kept for Connection's list until dismissed or resolved (B53). */
+    val refusedEdits: List<Pair<String, String>> get() = keptRefusals.entries.map { it.key to it.value }
+
+    fun dismissRefusal(key: String) {
+        keptRefusals.remove(key)
+    }
 
     fun isBusy(key: String): Boolean = saves.isBusy(key)
 
@@ -149,6 +161,7 @@ class SettingsModel(
         val mine = ++asked
         val after = answered
         val held = view
+        val token = beforeRead()
         val read = try {
             api.readSettings(held).copy(readAt = Instant.now())
         } catch (e: LifeError) {
@@ -168,10 +181,17 @@ class SettingsModel(
             for ((key, sent) in unknowns) {
                 val row = read.setting(key)
                 if (saves.isBusy(key) || row == null) continue
-                if (row.hasKept(sent)) refusals.remove(key) else refusals[key] = NOT_KEPT
+                if (row.hasKept(sent)) {
+                    refusals.remove(key)
+                    keptRefusals.remove(key)
+                } else {
+                    refusals[key] = NOT_KEPT
+                    keptRefusals[key] = NOT_KEPT
+                }
             }
             unknowns.clear()
             follow(read)
+            afterRead(read, token)
         }
         return read
     }
@@ -286,9 +306,13 @@ class SettingsModel(
     private fun end(api: LifeAPI, key: String, mine: Int, save: SettingSave) {
         if (!holds(api)) return
         when (save) {
-            is SettingSave.Refused -> refusals[key] = save.why
+            is SettingSave.Refused -> {
+                refusals[key] = save.why
+                keptRefusals[key] = save.why
+            }
             is SettingSave.Unknown -> refusals[key] = save.why
-            SettingSave.Saved, SettingSave.Passed -> {}
+            SettingSave.Saved -> keptRefusals.remove(key)
+            SettingSave.Passed -> {}
         }
         // Kept, but not read back (out of reach since): his pick stays shown until the next read says.
         val isKnown = save != SettingSave.Saved || shownAfter == answered

@@ -19,6 +19,9 @@ import {
   WEB_PORT,
 } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
+import { startMacLinkOnceKeyed } from "../connector/mac-link";
+import type { IssuerState } from "../connector/oauth";
+import { createIssuer, createIssuerState } from "../connector/oauth";
 import { isPairedClient } from "../connector/oauth-store";
 import { noteGatewayStart } from "../health/gateway-start";
 import {
@@ -40,7 +43,6 @@ import { computerSignInRoutes } from "./computer-sign-in-routes";
 import { watchHolds } from "./gateway-holds";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
-import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
 import {
   ANY_BODY,
@@ -48,8 +50,6 @@ import {
   createPromotableGateway,
   minimalGatewayRoutes,
 } from "./minimal-gateway";
-import type { IssuerState } from "./oauth";
-import { createIssuer, createIssuerState } from "./oauth";
 import { phoneReportingRoute } from "./phone-reporting-route";
 import { notificationsTestRoute } from "./prove-notifications-route";
 import { signInRoutes } from "./sign-in-routes";

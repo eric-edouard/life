@@ -20,6 +20,11 @@
     "type": "visual"
   },
   {
+    "html": "<p>hi</p>",
+    "kind": "block_delta",
+    "type": "visual"
+  },
+  {
     "block": {
       "answers": ["Yes", "No"],
       "recommended": "Yes"

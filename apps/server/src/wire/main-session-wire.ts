@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { clock, daysBefore } from "../core/clock";
-import { systemZone } from "../core/platform";
 import type { PrePromptRefusal } from "../core/pre-prompt-refusal";
 import { PRE_PROMPT_REFUSAL_REASONS } from "../core/pre-prompt-refusal";
 import { isTimeZone } from "../core/time-zone";
@@ -246,7 +245,9 @@ export function formatLocalReset(
   if (!Number.isFinite(ms)) {
     return undefined;
   }
-  const zone = isTimeZone(timeZone) ? timeZone : (systemZone() ?? "UTC");
+  const zone = isTimeZone(timeZone)
+    ? timeZone
+    : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const target = localWallOf(ms, zone);
   const current = localWallOf(now.getTime(), zone);
   if (target.day === current.day) {
@@ -981,6 +982,7 @@ export type MainSessionLine =
   | { kind: "step"; verb: string; what: string }
   | { kind: "words"; text: string }
   | { kind: "block_loading"; type: BlockKind }
+  | { html: string; kind: "block_delta"; type: BlockKind }
   | { block: unknown; kind: "block"; type: BlockKind }
   | { kind: "reaction"; with: string }
   /** A Face ID check (`request_owner_face_id`) his phone confirms inline: its card's `ref` and `cardVersion`, answered only from this entry while it is on screen. */
@@ -993,6 +995,7 @@ export const IN_APP_HEADER = "life-in-app";
 const LINES: Record<MainSessionLine["kind"], true> = {
   answer: true,
   block: true,
+  block_delta: true,
   block_loading: true,
   compacting: true,
   face_id: true,

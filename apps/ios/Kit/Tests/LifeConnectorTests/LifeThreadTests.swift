@@ -1291,7 +1291,7 @@ func wireEntry(
     thread.ask("Show chart", screen: MainSessionScreen())
     let id = try #require(thread.entries.first?.id)
 
-    try await until { thread.live[id]?.parts == [.words("Intro."), .visualLoading] }
+    try await until { thread.live[id]?.parts == [.words("Intro."), .visualLoading("")] }
     #expect(thread.live[id]?.isVisualLoading == true)
     #expect(thread.live[id]?.hasStreamedContent == true)
 

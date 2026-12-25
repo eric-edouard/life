@@ -44,6 +44,7 @@ class FakeLife : AutoCloseable {
     val uploads: MutableList<String> = Collections.synchronizedList(mutableListOf())
     @Volatile var files: ((HttpExchange) -> Unit)? = null
     @Volatile var artifacts: ((HttpExchange) -> Unit)? = null
+    @Volatile var computerScreen: ((HttpExchange) -> Unit)? = null
 
     class Memory(var held: LifeCredentials? = null) : TokenStore {
         override fun load() = held
@@ -113,7 +114,12 @@ class FakeLife : AutoCloseable {
             artifacts?.let { custom -> return@createContext custom(it) }
             it.answer(404)
         }
-        for (path in listOf("/sign-in", "/vault", "/admin")) server.createContext(path) {
+        server.createContext("/computer-screen") {
+            if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
+            computerScreen?.let { custom -> return@createContext custom(it) }
+            it.answer(404)
+        }
+        for (path in listOf("/sign-in", "/vault", "/admin", "/unlock")) server.createContext(path) {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
             val (code, text) = signIn(it.requestURI.path, it.requestBody.readBytes().decodeToString())
             it.answer(code, text)

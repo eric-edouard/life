@@ -10,7 +10,7 @@ import Observation
 @preconcurrency @MainActor @Observable
 public final class UnlockStore {
     public enum Phase: Equatable, Sendable {
-        case idle, looking
+        case idle, looking, confirming
         case sending(isSlow: Bool)
         case unlocked
 
@@ -22,7 +22,8 @@ public final class UnlockStore {
         public var caption: String? {
             switch self {
             case .idle: nil
-            case .looking: PhoneBiometry.current.prompt
+            case .looking: "Waking your computer…"
+            case .confirming: PhoneBiometry.current.prompt
             case .sending(isSlow: false): "Unlocking…"
             case .sending: "Still unlocking…"
             case .unlocked: "Unlocked"
@@ -216,7 +217,10 @@ public final class UnlockStore {
         defer { slow?.cancel() }
         let ended = await UnlockTry.run(
             api: api,
-            password: { await self.passwords.kept(for: link, reason: "Unlock your computer") },
+            password: {
+                self.phase = .confirming
+                return await self.passwords.kept(for: link, reason: "Unlock your computer")
+            },
             sending: {
                 self.phase = .sending(isSlow: false)
                 slow = Task {

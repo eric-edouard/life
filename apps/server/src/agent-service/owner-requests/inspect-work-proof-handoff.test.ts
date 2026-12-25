@@ -42,12 +42,12 @@ import {
   agentQuestionCheckOf,
   agentQuestionVersionOf,
 } from "../../memory/needs-owner/submitted-request-summary";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import {
   sendOnAnswer,
   sinceOf,
 } from "../../memory/owner-requests/owner-request-send";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
+import { recordDelivered } from "../../memory/owner-requests/record-delivered";
 import {
   Answered,
   OWNER_REQUESTS,

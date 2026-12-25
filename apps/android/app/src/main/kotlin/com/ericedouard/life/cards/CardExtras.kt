@@ -39,6 +39,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardWalk
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RatingMark
 import com.ericedouard.life.answers.RequestForOwner
@@ -51,6 +52,10 @@ import com.ericedouard.life.answers.peopleToPick
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.people.NetworkIdentityRow
+import com.ericedouard.life.screen.ComputerScreenPage
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -309,8 +314,8 @@ internal fun RatingRow(
                 }
                 Box(
                     Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable(enabled = picked == null, role = Role.Button) { onPick(mark) }
                         .semantics { contentDescription = word },
                     contentAlignment = Alignment.Center,
@@ -320,7 +325,7 @@ internal fun RatingRow(
             }
         }
         if (picked == null) {
-            IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(
                     painterResource(R.drawable.ic_close),
                     contentDescription = "Close",
@@ -420,6 +425,13 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         api = app.store::api,
                         onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                         adminRuns = app.store.adminRuns,
+                        onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
+                        onSignInNetwork = { net ->
+                            app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
+                        },
+                        draftEdits = app.draftEdits,
+                        onCommitEdit = { app.commitDraftEdit() },
+                        dictationHost = app.dictationHost,
                     )
                 } else {
                     QuietNote("All done here.")

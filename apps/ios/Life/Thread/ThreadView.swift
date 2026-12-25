@@ -896,8 +896,8 @@ private struct EntryView: View {
                     // Words something follows are finished: drawn as they settle, so what is under them never moves again.
                     return trimmed.isEmpty
                         ? nil : .markdown(trimmed, isLive: offset == live.parts.count - 1)
-                case .visualLoading:
-                    return .visual(.loading, isCurrentGeneration: isCurrentGeneration)
+                case .visualLoading(let partialHTML):
+                    return .visual(.loading(partialHTML: partialHTML), isCurrentGeneration: isCurrentGeneration)
                 case .block(.visual(let visual)):
                     return .visual(.ready(visual), isCurrentGeneration: isCurrentGeneration)
                 case .block(let block):

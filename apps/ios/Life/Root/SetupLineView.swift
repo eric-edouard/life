@@ -11,7 +11,7 @@ struct SetupLineObserver: ViewModifier {
 
     @Binding var shown: SetupLine?
     @Environment(ThreadRequests.self) private var cards
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
 
     private struct Now: Equatable {
         let line: SetupLine?
@@ -23,8 +23,8 @@ struct SetupLineObserver: ViewModifier {
 
     private var now: Now {
         Now(
-            line: life.isOutOfReach ? nil : SetupLine(cards.read.value),
-            isKnown: !life.isOutOfReach && cards.read.value != nil, pairing: cards.pairing,
+            line: reachability.isOutOfReach ? nil : SetupLine(cards.read.value),
+            isKnown: !reachability.isOutOfReach && cards.read.value != nil, pairing: cards.pairing,
             refs: SetupLine.refs(cards.read.value), turnedOff: cards.read.value?.setupTurnedOff ?? [])
     }
 

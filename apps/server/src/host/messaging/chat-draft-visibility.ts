@@ -4,11 +4,11 @@ import {
   CONTEST_WAIT,
   openCardsByChat,
 } from "../../memory/owner-requests/draft-contest";
+import { deliveryTransitionsOf } from "../../memory/owner-requests/owner-request-delivery";
 import {
   draftVisibilityOf,
   isShownTo,
-} from "../../memory/owner-requests/draft-visibility";
-import { deliveryTransitionsOf } from "../../memory/owner-requests/owner-request-delivery";
+} from "../../memory/owner-requests/requests-for-owner";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import {
   actEndsAtOf,

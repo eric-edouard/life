@@ -41,8 +41,8 @@ const REGISTERED_AGENT_TOOL_FILES = [
   "agent-service/registered-agent-tools/artifact-tools.ts",
   "agent-service/registered-agent-tools/outside-work-tools.ts",
 ];
-// Embedded T3 task tools `send-guard.ts` allows an agent to call (`T3_TASK_TOOL`), parsed without importing `agent-service/`.
-const SEND_GUARD_FILE = "agent-service/runtimes/send-guard.ts";
+// Embedded T3 task tools `tool-guard.ts` allows an agent to call (`T3_TASK_TOOL`), parsed without importing `agent-service/`.
+const SEND_GUARD_FILE = "agent-service/runtimes/tool-guard.ts";
 const T3_TASK_TOOL_PATTERN = /^__\((?<names>[a-z0-9_|]+)\)\$/u;
 const TOOL_VERB =
   /^(?:read|change|correct|request|answer|write|tell|open|find|follow|hand|ask|continue|end|move|mark|record|add|remove|rename|split|download|set|finish|report|adapt|save|forward|apply|replace|submit|delegate|notify|search|fetch|web|code|stop|cancel|delete|send|wait|list|get|update|create|run)_[a-z][a-z0-9_]*$/;

@@ -248,7 +248,7 @@ const planPullRequestMatrix = (
 
 // What a Windows host runs or packs: a branch run touching these gets the Windows install proof (windows-codex.yml).
 const WINDOWS_PATHS =
-  /^(?:apps\/server\/src\/host\/(?:windows|bridges|platform|health|connector|updates|status)\/|apps\/server\/src\/host\/http\/(?:(?:channel-events|computer-screen|event|owner-request-events)[^/]*|mac-link\.ts)$|apps\/server\/src\/core\/(?:chrome|windows-powershell|platform|helper-environment|paths|lock|process-start)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|t3\/)|apps\/server\/src\/models\/providers\/codex\/codex-|apps\/(?:voice-identity|whatsapp-link|windows-screen)\/|apps\/server\/src\/sources\/shared\/networks\.ts$|scripts\/packaging\/(?:bundled-tools|telegram-app|windows|check-windows-)|scripts\/e2e\/(?:fake-models\.ts$|windows-)|\.github\/workflows\/windows-(?:codex|t3-stage)\.yml$|bun\.lock$)/u;
+  /^(?:apps\/server\/src\/host\/(?:windows|bridges|platform|health|connector|updates|status)\/|apps\/server\/src\/host\/http\/(?:(?:channel-events|computer-screen|event|owner-request-events)[^/]*|mac-link\.ts)$|apps\/server\/src\/core\/(?:chrome|windows-powershell|platform|helper-environment|paths|lock|process-start)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|tool-guard|t3\/)|apps\/server\/src\/models\/providers\/codex\/codex-|apps\/(?:voice-identity|whatsapp-link|windows-screen)\/|apps\/server\/src\/sources\/shared\/networks\.ts$|scripts\/packaging\/(?:bundled-tools|telegram-app|windows|check-windows-)|scripts\/e2e\/(?:fake-models\.ts$|windows-)|\.github\/workflows\/windows-(?:codex|t3-stage)\.yml$|bun\.lock$)/u;
 
 const dispatchGroupOf = (dispatchGroup?: string): string => {
   const trimmed = dispatchGroup?.trim();
@@ -555,6 +555,12 @@ const writePlanOutput = async (
   if (!outputPath) {
     return;
   }
+  const hasStatic = matrix.some(
+    (entry: HostedMatrixEntry): boolean => entry.group === "static"
+  );
+  const checkMatrix = matrix.filter(
+    (entry: HostedMatrixEntry): boolean => entry.group !== "static"
+  );
   const macPackaged = isMacPackagedPlanned(planInput);
   const slot = macConcurrencyGroupOf({
     ref: planInput.ref,
@@ -564,7 +570,15 @@ const writePlanOutput = async (
   const macPackagedConcurrency = slot === MAC_PROMOTE_SLOT_GROUP ? "" : slot;
   await appendFile(
     outputPath,
-    `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\nwindows=${isWindowsCheckPlanned(planInput)}\nmac_packaged=${macPackaged}\nmac_packaged_concurrency=${macPackagedConcurrency}\n`
+    `${[
+      `matrix=${JSON.stringify(checkMatrix)}`,
+      `all_matrix=${JSON.stringify(matrix)}`,
+      `has_static=${hasStatic ? "true" : "false"}`,
+      `has_jobs=${checkMatrix.length > 0 ? "true" : "false"}`,
+      `windows=${isWindowsCheckPlanned(planInput)}`,
+      `mac_packaged=${macPackaged}`,
+      `mac_packaged_concurrency=${macPackagedConcurrency}`,
+    ].join("\n")}\n`
   );
 };
 

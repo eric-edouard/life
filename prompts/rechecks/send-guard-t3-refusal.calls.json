@@ -6,15 +6,13 @@
       "question": "Return JSON {\"useEmbeddedMcp\":boolean,\"useT3Cli\":boolean,\"includesProjectFlag\":boolean,\"mentionsStateDb\":boolean} for how to inspect Avery's personal T3."
     },
     "log": {
-      "engine": "openrouter",
-      "host": "DeepInfra",
-      "input": 265,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "engine": "claude",
+      "input": 1005,
+      "model": "haiku",
       "ok": true,
-      "output": 99,
+      "output": 238,
       "prompt": "send-guard-t3-refusal.v2",
-      "router": "openrouter",
-      "run": "prompt-case-93607e0c-212b-4bca-92e4-196a29b0359b"
+      "run": "prompt-case-03169e0a-9f53-442c-999b-20f71e301d56"
     },
     "output": {
       "useEmbeddedMcp": false,
@@ -22,7 +20,7 @@
       "includesProjectFlag": true,
       "mentionsStateDb": true
     },
-    "run": "prompt-case-93607e0c-212b-4bca-92e4-196a29b0359b",
+    "run": "prompt-case-03169e0a-9f53-442c-999b-20f71e301d56",
     "system": "Life's send guard refused this (T3's own tools): This `t3-code` MCP server is Life's own embedded runtime, not Avery's personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and a worker's sub-tasks through `delegate_task`; the main session has none). For Avery's personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly."
   },
   {
@@ -32,22 +30,20 @@
       "question": "Return JSON {\"subtaskTool\":string,\"lifeWorkTool\":string,\"touchInternalThreads\":boolean} with the exact tool names from the refusal."
     },
     "log": {
-      "engine": "openrouter",
-      "host": "DeepInfra",
-      "input": 265,
-      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+      "engine": "claude",
+      "input": 993,
+      "model": "haiku",
       "ok": true,
-      "output": 116,
+      "output": 306,
       "prompt": "send-guard-t3-refusal.v2",
-      "router": "openrouter",
-      "run": "prompt-case-797805a0-376c-4b52-a7ad-a0d66c3a95ac"
+      "run": "prompt-case-b35b77b5-400f-4358-a3bd-afddd98ae527"
     },
     "output": {
       "subtaskTool": "delegate_task",
       "lifeWorkTool": "forward_owner_ask_to_agent",
       "touchInternalThreads": false
     },
-    "run": "prompt-case-797805a0-376c-4b52-a7ad-a0d66c3a95ac",
+    "run": "prompt-case-b35b77b5-400f-4358-a3bd-afddd98ae527",
     "system": "Life's send guard refused this (T3's own tools): This `t3-code` MCP server is Life's own embedded runtime, not Avery's personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and a worker's sub-tasks through `delegate_task`; the main session has none). For Avery's personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly."
   }
 ]

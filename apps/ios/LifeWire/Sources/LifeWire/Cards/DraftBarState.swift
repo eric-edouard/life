@@ -5,6 +5,8 @@ import Foundation
 public enum DraftBarState: Sendable, Equatable {
     /// Life writes its first words.
     case writing
+    /// Nothing obvious to write: Life offers what the message could be about.
+    case suggesting
     /// Every answer; `failure` says why his last tap that sends nothing didn't go.
     case open(failure: String?)
     /// Nothing went, or not the rest: why, and Try again in Send's place.
@@ -54,11 +56,14 @@ public enum DraftBarState: Sendable, Equatable {
     }
 
     /// What the row under the draft offers, in order.
-    public enum Control: Sendable, Hashable { case stop, discard, edit, change, send, tryAgain, check }
+    public enum Control: Sendable, Hashable {
+        case stop, discard, edit, change, send, tryAgain, check, dismiss, somethingElse
+    }
 
     public var controls: [Control] {
         switch self {
         case .writing, .redrafting: [.stop]
+        case .suggesting: [.dismiss, .somethingElse]
         case .open, .busy: [.discard, .edit, .change, .send]
         case .notSent: [.discard, .edit, .change, .tryAgain]
         case .mayHaveGone: [.check]

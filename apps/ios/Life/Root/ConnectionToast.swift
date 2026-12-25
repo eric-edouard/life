@@ -17,7 +17,7 @@ private struct ConnectionToast: ViewModifier {
         let stay: Toasts.Stack.Stay
     }
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -27,7 +27,7 @@ private struct ConnectionToast: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: life.isOutOfReach, initial: true) { _, isOut in
+            .onChange(of: reachability.isOutOfReach, initial: true) { _, isOut in
                 guard isOut else { return }
                 outOfReachPairing = cards.pairing
                 // A count from an earlier time back never stands for this one.
@@ -35,7 +35,7 @@ private struct ConnectionToast: ViewModifier {
             }
             // Another Life, or none: nothing said of the last one stays, nor that he put it away.
             .onChange(of: cards.pairing) { _, pairing in
-                outOfReachPairing = life.isOutOfReach ? pairing : nil
+                outOfReachPairing = reachability.isOutOfReach ? pairing : nil
                 toasts.withdraw(.connection)
                 say(posted)
             }
@@ -58,11 +58,11 @@ private struct ConnectionToast: ViewModifier {
     }
 
     private var posted: Posted? {
-        if life.isOutOfReach {
+        if reachability.isOutOfReach {
             guard toasts.outOfReachCards == 0 else { return nil }
-            let notice = OutOfReachNotice.of(isOffline: life.isOffline)
+            let notice = OutOfReachNotice.of(isOffline: reachability.isOffline)
             let toast = Toast(
-                mark: notice.mark, title: notice.title, detail: notice.since(life.outOfReachSince),
+                mark: notice.mark, title: notice.title, detail: notice.since(reachability.outOfReachSince),
                 more: more(notice), accessibilityID: AID.noticeOutOfReach)
             return Posted(toast: toast, stay: .untilWithdrawn)
         }
@@ -72,7 +72,7 @@ private struct ConnectionToast: ViewModifier {
     /// Back in reach, said once his waiting answers have gone (their count, `caughtUp`, comes after the flush that
     /// follows reach), or at once when none waited.
     private var isBackShown: Bool {
-        !life.isOutOfReach && outOfReachPairing == cards.pairing
+        !reachability.isOutOfReach && outOfReachPairing == cards.pairing
             && (cards.caughtUp != nil || cards.queued.entries.isEmpty)
     }
 

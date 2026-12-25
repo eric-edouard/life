@@ -8,18 +8,46 @@ import { localKey } from "../connector/local-key";
 // route `POST /sign-in/use` on the loopback status port, behind the local key. The agent tool server checks the turn,
 // the assignment and the card first; the gateway checks the card again on its own.
 
-/** A use of card `ref`'s signed-in browser: read it as it is, `open` a page of its site, or `save` a file of it (one at most). */
+const ElementRef = z.string().regex(/^e[1-9]\d{0,3}$/);
+
+/** One bounded interactive action on an interactive sign-in card's browser. */
+const SiteActSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("click"), ref: ElementRef }).strict(),
+  z
+    .object({
+      kind: z.literal("type"),
+      ref: ElementRef,
+      text: z.string().max(2000),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("select"),
+      ref: ElementRef,
+      value: z.string().max(500),
+    })
+    .strict(),
+  z
+    .object({
+      key: z.enum(["Enter", "Escape", "Tab"]),
+      kind: z.literal("press"),
+    })
+    .strict(),
+]);
+
+/** A use of card `ref`'s signed-in browser: read it as it is, `open` a page of its site, `save` a file, or `act` on an interactive card (one at most). */
 const SiteUse = z
   .object({
+    act: SiteActSchema.optional(),
     open: z.url().optional(),
     ref: SubmittedRequestId,
     save: z.url().optional(),
   })
   .strict()
   .refine(
-    (u: { open?: string | undefined; save?: string | undefined }): boolean =>
-      u.open === undefined || u.save === undefined,
-    { message: "open or save, not both" }
+    (u): boolean =>
+      [u.act, u.open, u.save].filter((v) => v !== undefined).length <= 1,
+    { message: "at most one of open, save, or act" }
   );
 type SiteUse = z.infer<typeof SiteUse>;
 
@@ -51,7 +79,7 @@ const callSignedInSite = async (
   );
   if (!answer.success) {
     throw new Error(
-      `the gateway refused the signed-in site's read (HTTP ${response.status}).`
+      `the gateway refused the signed-in site's use (HTTP ${response.status}).`
     );
   }
   if ("error" in answer.data) {
@@ -60,4 +88,4 @@ const callSignedInSite = async (
   return answer.data.page;
 };
 
-export { callSignedInSite, SiteUse };
+export { callSignedInSite, SiteActSchema, SiteUse };

@@ -1,4 +1,3 @@
-import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { clock, isMeasuredCopy } from "../core/clock";
@@ -8,7 +7,13 @@ import type { SourceName } from "../core/source-name";
 import { lap } from "../core/trace";
 import { OWNER } from "../memory/identity/read-truth";
 import { ownerRequestsHearingOf } from "../memory/owner-requests/draft-contest";
-import { slipRefOf } from "../memory/owner-requests/payment-slip";
+import {
+  lapsedAtOf,
+  lapsedBetween,
+  settledAtOf,
+  settledBetween,
+  slipRefOf,
+} from "../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
 import {
   answerRevisionOf,
@@ -16,12 +21,6 @@ import {
   sentIdsOf,
 } from "../memory/owner-requests/submitted-request-events";
 import { isPaidRequestOf } from "../memory/owner-requests/submitted-request-state";
-import {
-  lapsedAtOf,
-  lapsedBetween,
-  settledAtOf,
-  settledBetween,
-} from "../memory/owner-requests/submitted-request-windows";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 import { directChats } from "../memory/people/closeness";
 import type { People } from "../memory/people/read-people";
@@ -202,8 +201,24 @@ export const OWNER_REQUEST_EVENTS = [
 const NEXT_POLL_MS = 30_000;
 /** How long a poll waits for its page's voice notes to be heard. */
 const HEAR_VOICE_NOTES_MS = 60_000;
-// The extension's provisional error code for an unknown event name.
-export const NOT_FOUND = -32_023;
+export type EventPollErrorKind = "invalid_params" | "not_found";
+
+/** Domain refusal from event polling, mapped to MCP `ProtocolError` at the HTTP/MCP boundary. */
+export class EventPollError extends Error {
+  readonly kind: EventPollErrorKind;
+  readonly data?: Record<string, unknown>;
+
+  constructor(
+    kind: EventPollErrorKind,
+    message: string,
+    data?: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = "EventPollError";
+    this.kind = kind;
+    this.data = data;
+  }
+}
 
 /** A chat or mail source whose new messages reach agents as `message.received`: it says what it wrote after a row. */
 export type ListenedSource = Descriptor & {
@@ -456,8 +471,8 @@ export function pollOwnerRequests(
   cards?: SubmittedRequestForOwner[]
 ) {
   if (!agent) {
-    throw new ProtocolError(
-      INVALID_PARAMS,
+    throw new EventPollError(
+      "invalid_params",
       "Only a paired agent waits for answers to its requests (`bun life pair <agent>`)"
     );
   }
@@ -770,21 +785,23 @@ export async function pollMessagesReceived(
     turnedOn?.map((s) => s.name) ??
     (readable ? sources.map((s) => s.name) : listenedNames());
   if (p.name !== MESSAGE_RECEIVED) {
-    throw new ProtocolError(NOT_FOUND, `No event ${p.name}`, { kind: "event" });
+    throw new EventPollError("not_found", `No event ${p.name}`, {
+      kind: "event",
+    });
   }
   const parsed = argumentsOf(names).safeParse(p.arguments);
   if (!parsed.success) {
-    throw new ProtocolError(INVALID_PARAMS, z.prettifyError(parsed.error));
+    throw new EventPollError("invalid_params", z.prettifyError(parsed.error));
   }
   const window = windowRefusalOf(parsed.data);
   if (window) {
-    throw new ProtocolError(INVALID_PARAMS, window);
+    throw new EventPollError("invalid_params", window);
   }
   const people = await readPeople();
   const isMatch = matcherOf(parsed.data, people);
   if (!isMatch) {
-    throw new ProtocolError(
-      INVALID_PARAMS,
+    throw new EventPollError(
+      "invalid_params",
       unknownInFilterOf(parsed.data, people) ?? ""
     );
   }

@@ -17,7 +17,7 @@ import { saysOf } from "../../host/http/mcp-tool";
 import { canSignInNow } from "../../memory/asks/sign-in-ready";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { register } from "../assignments/assignment-writes";
-import { sendRefusalOf } from "../runtimes/send-guard";
+import { sendRefusalOf } from "../runtimes/tool-guard";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -117,6 +117,8 @@ const NAMED_FOR_ANOTHER_ROLE = [
   "main: ask/read_matters names read_people_and_organization_pictures",
   "main: ask/read_pending_owner_requests names answer_request_for_owner",
   "main: ask/read_people_and_organizations names answer_request_for_owner",
+  "main: ask/signin names act_on_signed_in_site",
+  "main: ask/signin names read_signed_in_site",
   "main: ask/submit_request_for_owner names read_contested_request",
   "main: read_pending_owner_requests names answer_request_for_owner",
   "reader: ask/read_instructions names apply_owner_instruction",
@@ -129,6 +131,8 @@ const NAMED_FOR_ANOTHER_ROLE = [
   "reader: ask/read_settings names change_setting",
   "reader: ask/read_settings names open_mac_setup_step",
   "reader: ask/read_settings names revoke_paired_app",
+  "reader: ask/signin names act_on_signed_in_site",
+  "reader: ask/signin names read_signed_in_site",
   "reader: ask/submit_request_for_owner names read_contested_request",
   "reader: read_life_calendar_appointment names remove_or_restore_life_appointment",
   "reader: read_open_todo_items names change_todo_item",
@@ -327,8 +331,8 @@ test("each role's agent tool server lists its own tools alone, within its descri
     // A worker's read of a signed-in site is offered only once Life can sign in on this Mac.
     const offered =
       role === "worker" && canSignInNow()
-        ? [...names, "read_signed_in_site"].toSorted((a, b) =>
-            a.localeCompare(b)
+        ? [...names, "act_on_signed_in_site", "read_signed_in_site"].toSorted(
+            (a, b) => a.localeCompare(b)
           )
         : names;
     expect([role, tools.map((t) => t.name).toSorted()]).toEqual([

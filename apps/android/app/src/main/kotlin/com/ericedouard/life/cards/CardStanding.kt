@@ -117,9 +117,10 @@ fun submitOwnWords(
     return submit(request)
 }
 
-/** Whether a completed answer shows a confirmed tick and auto-returns. Never true for uncertain (`MayHaveGone`) sends. */
+/** Whether a completed answer shows a confirmed tick and auto-returns. Never true for uncertain (`MayHaveGone`) sends or answers that leave the draft open (hand edits, Later, revision). */
 fun shouldAutoReturn(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): Boolean {
     if (state !is ActionState.Succeeded || card == null || given == null) return false
+    if (given.leavesOpen || state.result?.keepsDraftOpen == true) return false
     return state.isConfirmed(card.isSend(given))
 }
 
@@ -162,7 +163,7 @@ private fun RequestForOwner.isOneTapHere(
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
     (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME) &&
-        !option.signsIn && !option.runsAdmin && !option.unlocksHost && !option.showsComputer && !option.adds &&
+        !option.signsIn && !option.runsAdmin && !option.showsComputer && !option.adds &&
         !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) &&
         (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, loadedReviewFileIDs))
@@ -181,6 +182,10 @@ val RequestForOwner.signInHere: Pair<Option, Need>?
 /** The admin command this phone approves (`POST /admin/run`): its option and command box. Never answered by a plain tap. */
 val RequestForOwner.adminHere: Pair<Option, AdminCommand>?
     get() = options.firstOrNull { it.runsAdmin }?.let { option -> needs.firstNotNullOfOrNull { it.adminCommand }?.let { option to it } }
+
+/** An option that opens the computer's live screen directly (`A139`), answering nothing on the card. */
+val RequestForOwner.showsComputerOption: Option?
+    get() = options.firstOrNull { it.showsComputer }
 
 /** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves none,
  * so no other answer takes its place. */

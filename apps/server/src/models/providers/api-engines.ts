@@ -88,6 +88,7 @@ function apiEngine(
     contextTokens,
     host: new URL(ROUTERS[engine].url).host,
     integration,
+    isPrepaid: true,
     keys: routers.map((r) => ({
       name: ROUTERS[r].key,
       opens: ROUTERS[r].opens,
@@ -120,6 +121,7 @@ export const openrouter: Provider = {
     value: AI_VALUE,
   }),
   check: async () => await readCredits(),
+  defaultMemoryStatus: "DeepSeek Flash 1214",
   pricedAs: OPENROUTER_DEEPSEEK,
 };
 

@@ -1,9 +1,14 @@
 ---
 paths:
   - "apps/server/src/agent-service/**"
-  - "apps/server/src/host/**"
-  - "apps/server/src/events/**"
   - "apps/server/src/agent-service-reads/**"
+  - "apps/server/src/events/**"
+  - "apps/server/src/host/agents/**"
+  - "apps/server/src/host/watcher/**"
+  - "apps/server/src/host/matters/**"
+  - "apps/server/src/host/life-thread/**"
+  - "apps/server/src/host/commands/agent-service-command.ts"
+  - "apps/server/src/host/commands/watch-command.ts"
   - "apps/server/src/memory/intake/arrival-*.ts"
   - "apps/server/src/memory/observer/matter-arrival*.ts"
 ---
@@ -219,6 +224,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`).
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `agent-service/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
+  Workers' signed-in browser actions (`act_on_signed_in_site`, `access: "write"`, owner's ruling of 25 Dec 2026) run only on `interactive: true` sign-in cards (`SECURITY.md`, `acts-and-sends.md`).
 - The agent service's folders, bottom up, each importing only those before it (fallow's zones; tests and `test-support/` sit
   above them all): `runtimes/contract.ts`, `store/`, `wakes/wake-rule.ts`, `runtimes/`, `owner-requests/`,
   `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `main-session/`, `registered-agent-tools/`, then the top level.

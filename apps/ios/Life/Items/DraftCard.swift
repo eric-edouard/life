@@ -13,7 +13,8 @@ import SwiftUI
 /// Three ways in:
 /// - `DraftCard(requestForOwner:context:)`: a card as Life gives it (the card page `.card`, the matter page `.matter`).
 /// - `DraftCard(pageDraft:chat:target:active:)`: one of the chat page's `drafts`, drawn in its chat (`.chat`).
-/// - `DraftCard(writing:chat:target:stop:)`: the one Life writes for that chat, before it has words. Drawn in the same
+/// - `DraftCard(writing:chat:target:reply:)`: the one Life writes for that chat, before it has words, or what it could
+///   be about when nothing obvious waits to be written. Drawn in the same
 ///   place, it is the same view that then holds the draft.
 ///
 /// `answered` hears each option he taps (Later as `OwnerRequestNotification.later`), for a page that goes on after it.
@@ -69,9 +70,9 @@ struct DraftCard: View {
         (self.isAnswerable, self.continuesRun) = (isAnswerable, continuesRun)
     }
 
-    /// The draft Life writes for `chat`: its step, and Stop.
-    init(writing: DraftReply.Writing, chat: ChatPageChat, target: ChatPageTarget, stop: @escaping () -> Void) {
-        card = .writing(writing, chat: chat, target: target, stop: stop)
+    /// The draft Life writes for `chat`: its step and Stop, or its suggestions.
+    init(writing: DraftReply.Writing, chat: ChatPageChat, target: ChatPageTarget, reply: DraftReply) {
+        card = .writing(writing, chat: chat, target: target, reply: reply)
         context = .chat
     }
 
@@ -100,7 +101,12 @@ struct DraftCard: View {
     private func content(_ draft: RequestForOwner.Draft) -> some View {
         let state = barState
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            draftView(draft, state: state)
+            // On its page the chat rests on its foot, and its answers ride on its bubbles' edge.
+            if context == .chat {
+                draftView(draft, state: state).glidesToItsHeight()
+            } else {
+                draftView(draft, state: state)
+            }
             if isQueued, context != .card {
                 // The card page draws its own (`AskActionsSection`). Once the flush is sending it, Cancel goes (it could
                 // only race the send), as on the card page.
@@ -188,6 +194,7 @@ struct DraftCard: View {
     private var isQueued: Bool { card.active == nil && cards.isQueued(card.ref) }
     private var barState: DraftBarState {
         if card.step != nil { return .writing }
+        if card.suggestions != nil { return .suggesting }
         if isQueued { return .done }
         if card.active != nil {
             return switch DraftDelivery(action) {
@@ -237,6 +244,8 @@ struct DraftCard: View {
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
             confirmed: ChatPageSends.confirmedCount(of: action, total: draft.bubbleWords.count), step: card.step,
+            suggestions: card.suggestions,
+            pickSuggestion: life.isOutOfReach ? nil : { pickSuggestion($0) },
             reveal: reveal,
             isRedrafting: isRedrafting,
             // While he says what to change, its bubbles only show what that is about.
@@ -273,7 +282,8 @@ struct DraftCard: View {
             canChange: !isAsking && !life.isOutOfReach && !action.isRunning
                 && sends?.answeringDrafts.contains(card.ref) != true
                 && cards.captureDraftEditSubmission(in: field)?.needsTranslation != true,
-            stop: { stop() }, check: opensNetworkApp,
+            stop: { stop() }, dismiss: { dismissSuggestions() }, somethingElse: { beginOwnWords() },
+            check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.
             isEditing: inField != nil || isSavingEdit)
@@ -357,8 +367,8 @@ struct DraftCard: View {
 
     /// Stop: the draft Life writes goes, or the one it changes stays as it was.
     private func stop() {
-        if case .writing(_, _, _, let stop) = card {
-            stop()
+        if case .writing(_, _, _, let reply) = card {
+            reply.stop()
             return
         }
         // They wrote since: only its page waits for a redraft. A change he asked for is Life's to stop.
@@ -367,6 +377,28 @@ struct DraftCard: View {
             sends.stopChange(of: card.ref, cardVersion: card.cardVersion)
         } else {
             stoppedVersion = card.cardVersion
+        }
+    }
+
+    // MARK: Nothing obvious to write
+
+    private func pickSuggestion(_ about: String) {
+        guard case .writing(_, _, _, let reply) = card else { return }
+        Haptics.play(.light)
+        if inField != nil { cards.cancelDraftEdit(in: field) }
+        reply.write(about: about)
+    }
+
+    private func dismissSuggestions() {
+        guard case .writing(_, _, _, let reply) = card else { return }
+        if inField != nil { Motion.animate(Motion.keyboard) { cards.cancelDraftEdit(in: field) } }
+        reply.forget()
+    }
+
+    /// He says what it should be about, in the chat's composer; its send is Ask Life's (`ChatComposer`).
+    private func beginOwnWords() {
+        Motion.animate(Motion.keyboard) {
+            cards.beginDraftEdit(.init(ref: card.ref, title: card.title, matter: nil, kind: .toWrite), in: field)
         }
     }
 
@@ -426,7 +458,7 @@ extension DraftCard {
         case request(RequestForOwner)
         case page(
             LifeWire.ChatPage.DraftCard, chat: ChatPageChat, target: ChatPageTarget, active: ChatSends.ActiveDraftSend?)
-        case writing(DraftReply.Writing, chat: ChatPageChat, target: ChatPageTarget, stop: () -> Void)
+        case writing(DraftReply.Writing, chat: ChatPageChat, target: ChatPageTarget, reply: DraftReply)
 
         var ref: String {
             switch self {
@@ -564,7 +596,11 @@ extension DraftCard {
         }
         /// What Life is doing while it writes; nil once there is a draft.
         var step: String? {
-            if case .writing(let writing, _, _, _) = self { return writing.step }
+            if case .writing(let writing, _, _, _) = self, writing.suggestions == nil { return writing.step }
+            return nil
+        }
+        var suggestions: [LifeBlock.Question.Answer]? {
+            if case .writing(let writing, _, _, _) = self { return writing.suggestions }
             return nil
         }
         /// The chat page's draft, whose words may still be to come in; nil once he sends it.

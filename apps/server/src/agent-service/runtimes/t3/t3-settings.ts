@@ -8,7 +8,7 @@ import {
   ModelSelection,
 } from "../../../core/model-selection";
 import { writePrivate } from "../../../core/secret";
-import { MAIN_THREAD, READS_THREAD } from "../send-guard";
+import { MAIN_THREAD, READS_THREAD } from "../tool-guard";
 
 // The settings Life holds in the embedded T3 server's own settings file (`<base>/userdata/settings.json`, T3's server settings file,
 // `apps/server/src/config.ts` at the pin): each upstream feature that would start work without a turn Life authorized,

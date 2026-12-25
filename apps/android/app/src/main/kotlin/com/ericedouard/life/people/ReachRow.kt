@@ -71,17 +71,17 @@ import java.time.Instant
 /** The ways to reach them, a round button per app in Life's order, with when it was last used; several accounts are its menu.
  * An organization with no way in shows its people instead. */
 @Composable
-internal fun ReachRow(app: App, read: PersonNow) {
+internal fun ReachRow(app: App, reach: List<PersonNow.Reach>, members: List<PersonNow.Member> = emptyList()) {
     val open = LocalOpenLink.current
     val clock = hisClock()
     fun lastUsed(account: PersonNow.Account) = account.lastAt?.let { clock.rowTime(it, Instant.now()) }
     // A chat Life's own Messaging holds opens there.
-    val reach = { account: PersonNow.Account ->
+    val openAccount = { account: PersonNow.Account ->
         val link = LinkAction.of(account.open.url)
         if (link is LinkAction.Open) app.openRef(link.ref) else open(account.open.url)
     }
-    val apps = read.reach.filter { it.accounts.isNotEmpty() }
-    if (apps.isEmpty() && read.people.isEmpty()) return
+    val apps = reach.filter { it.accounts.isNotEmpty() }
+    if (apps.isEmpty() && members.isEmpty()) return
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(12.dp)) {
         for (way in apps) {
             var isChoosing by remember(way.network) { mutableStateOf(false) }
@@ -89,7 +89,7 @@ internal fun ReachRow(app: App, read: PersonNow) {
             Box {
                 RoundButton(
                     way.label, lastUsed(newest), listOfNotNull(way.label, newest.title ?: newest.handle, lastUsed(newest)?.let { "last used $it" }).joinToString(", "),
-                    onClick = { if (way.accounts.size == 1) reach(newest) else isChoosing = true },
+                    onClick = { if (way.accounts.size == 1) openAccount(newest) else isChoosing = true },
                 ) { NetworkDisc(way.network, 48.dp) }
                 DropdownMenu(isChoosing, { isChoosing = false }, containerColor = Brand.current.card) {
                     for (account in way.accounts) {
@@ -101,14 +101,14 @@ internal fun ReachRow(app: App, read: PersonNow) {
                                     if (more.isNotEmpty()) BasicText(more, style = small(Brand.current.muted))
                                 }
                             },
-                            onClick = { isChoosing = false; reach(account) },
+                            onClick = { isChoosing = false; openAccount(account) },
                         )
                     }
                 }
             }
         }
         if (apps.isEmpty()) {
-            for (member in read.people) {
+            for (member in members) {
                 RoundButton(member.party.name, member.line, "${member.party.name}, ${member.line}", { app.pages.open(PersonPage(member.party.ref, member.party.name)) }) {
                     PartyFace(app, member.party, 48.dp)
                 }

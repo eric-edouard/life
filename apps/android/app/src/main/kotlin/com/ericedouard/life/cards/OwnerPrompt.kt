@@ -71,7 +71,10 @@ class OwnerPrompt : OwnerCheck {
             BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> stopped
             BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL -> noScreenLock
             BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT, BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT ->
-                Outcome.NotPassed("Too many tries. Lock this phone, open it with your screen lock, then try again. Nothing was sent.")
+                Outcome.NotPassed(
+                    "Too many tries. Lock this phone, open it with your screen lock, then try again. Nothing was sent.",
+                    isLockout = true,
+                )
             else -> Outcome.NotPassed("This phone couldn’t check it’s you. Try again. Nothing was sent.")
         }
     }

@@ -314,6 +314,77 @@
             "includes": "Harbor Craft"
           }
         ]
+      },
+      {
+        "id": "ask-visual-backfill-status-numbers-null",
+        "input": {
+          "title": "Pilot sign-off",
+          "question": "Send Robin when the pilot counts as complete?",
+          "context": "Robin asked yesterday when the pilot is complete, still unanswered. Live today: 0 errors, but 0 orders counted yet because both test orders came from unlinked shops, 14 of 40 shops are still unlinked (Noor silent since 3 May) and no stock file has arrived. The 2 May launch message didn't mention the EUR 900 invoice; I kept it out of this reply.",
+          "options": ["Send", "Don't send"],
+          "needs": [],
+          "hasDraft": true,
+          "draftTo": "person:robin",
+          "matter": null,
+          "subject": null,
+          "allowedRefs": []
+        },
+        "checks": [
+          {
+            "path": "visual",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "ask-visual-backfill-call-script-null",
+        "input": {
+          "title": "Library card renewal",
+          "question": "Can you call the library on Monday about Sam's card?",
+          "context": "**The online slots are gone.** The first free one is 20 June, and Sam leaves on 8 June. My earlier pick, Wednesday 30, also clashed with the 9:30 dentist.\n\nYou can say:\n\n> Hello, I'm calling with Sam, file 4471. Where does the renewal stand? Is a document missing?\n\nTell me what they say and I'll prepare whatever they need.",
+          "options": ["I called", "Drop it"],
+          "needs": ["call"],
+          "hasDraft": false,
+          "draftTo": null,
+          "matter": null,
+          "subject": null,
+          "allowedRefs": []
+        },
+        "checks": [
+          {
+            "path": "visual",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "ask-visual-backfill-trip-drawn",
+        "input": {
+          "title": "Lisbon trip with Kit",
+          "question": "Send Robin these flights and the hotel to book?",
+          "context": "Checked against your Oslo flight on 10 May at 18:35:\n\n- **You, EUR 329:** Berlin to Lisbon via Madrid. Sunday 3 May, 06:05 to 11:05. Back Friday 8 May, 18:25 to 22:35.\n- **Kit, EUR 193:** Paris to Lisbon direct. Sunday 3 May, 13:00 to 14:45. Back Friday 8 May, 21:35 to 23:25.\n- **Hotel Miradouro**, twin room: EUR 451 for five nights, 3 to 8 May, free cancellation until 1 May.\n\n**The catch:** your connection on the way back is only 50 minutes.",
+          "options": ["Send", "Later flight", "Drop it"],
+          "needs": [],
+          "hasDraft": true,
+          "draftTo": "person:robin",
+          "matter": null,
+          "subject": null,
+          "allowedRefs": []
+        },
+        "checks": [
+          {
+            "path": "visual.html",
+            "includes": "Kit"
+          },
+          {
+            "path": "visual.html",
+            "includes": "Miradouro"
+          },
+          {
+            "path": "visual.html",
+            "includes": "50"
+          }
+        ]
       }
     ]
   },
@@ -3179,6 +3250,125 @@
           },
           {
             "path": "visual.refs"
+          }
+        ]
+      },
+      {
+        "id": "matter-visual-many-facts-null",
+        "input": {
+          "body": "The choir finds the hall too cold. Noor promised to ask the school about its music room and has not come back yet.",
+          "control": "life",
+          "deadline": null,
+          "goal": "Get the choir a warmer practice room",
+          "id": "matter_cccccccccccc",
+          "lifecycle": "open",
+          "name": "Choir room booking",
+          "nextStep": {
+            "context": null,
+            "kind": "wait_event",
+            "text": "Hear from Noor what the school said",
+            "waitsOn": "Noor"
+          },
+          "people": [],
+          "sources": [],
+          "status": "moving",
+          "steps": [
+            {
+              "day": "2026-05-02",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_444444444444",
+              "text": "Robin said 3 of the 14 singers stayed home because the hall is cold.",
+              "when": null
+            },
+            {
+              "day": "2026-05-04",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_555555555555",
+              "text": "Noor promised to ask the school about the music room.",
+              "when": null
+            },
+            {
+              "day": "2026-05-06",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_666666666666",
+              "text": "Avery told Robin that nothing is settled yet.",
+              "when": null
+            }
+          ],
+          "unknowns": [
+            "Whether the school lends its music room",
+            "Who keeps the key"
+          ],
+          "watch": null,
+          "allowedRefs": [
+            "life:ep_444444444444",
+            "life:ep_555555555555",
+            "life:ep_666666666666"
+          ]
+        },
+        "checks": [
+          {
+            "path": "visual",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "matter-visual-invoices-add-up",
+        "input": {
+          "body": "The repair fund holds EUR 5,000. Three invoices are open: R-1 EUR 2,400 due 3 May, overdue; R-2 EUR 1,900 due 20 May; R-3 EUR 1,150 due 20 June. Together EUR 5,450, so the fund is EUR 450 short.",
+          "control": "life",
+          "deadline": null,
+          "goal": "Pay the roofer's three invoices from the EUR 5,000 repair fund",
+          "id": "matter_dddddddddddd",
+          "lifecycle": "open",
+          "name": "Roof invoices",
+          "nextStep": {
+            "context": null,
+            "kind": "do",
+            "text": "Pay R-1 first",
+            "waitsOn": null
+          },
+          "people": [],
+          "sources": [],
+          "status": "moving",
+          "steps": [
+            {
+              "day": "2026-05-04",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_777777777777",
+              "text": "Invoice R-1 of EUR 2,400 is overdue since 3 May.",
+              "when": null
+            },
+            {
+              "day": "2026-05-05",
+              "ended": null,
+              "kind": "episode",
+              "ref": "ep_888888888888",
+              "text": "Invoices R-2 of EUR 1,900 and R-3 of EUR 1,150 arrived.",
+              "when": null
+            }
+          ],
+          "unknowns": ["Who covers the missing EUR 450"],
+          "watch": null,
+          "allowedRefs": ["life:ep_777777777777", "life:ep_888888888888"]
+        },
+        "checks": [
+          {
+            "path": "visual.html",
+            "includes": "450"
+          },
+          {
+            "path": "visual.html",
+            "includes": "R-3"
+          },
+          {
+            "path": "visual.fallback",
+            "includes": "450"
           }
         ]
       }
@@ -13117,6 +13307,76 @@
           {
             "path": "resubmitNow",
             "equals": false
+          }
+        ]
+      }
+    ]
+  },
+  "draft-ask": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": true,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "draft-ask-nothing-owed-offers-messages",
+        "input": {
+          "scenario": "The chat is with Rowan, Avery's cousin. Rowan asked for the paint colour this morning, Avery gave it a minute later, and Rowan answered with a heart. Memory: the two of them give their aunt one birthday present together, and nobody has chosen it. Rowan lent Avery a ladder in spring and it is still in Avery's garage. Rowan runs a half marathon on Sunday.",
+          "question": "Return JSON {\"outcome\":\"draft\"|\"offer\"|\"nothing\",\"answers\":string,\"count\":number,\"whys\":number}: what you would do now, then the `answer`s you would offer, joined with \"; \" in one string, how many there are and how many carry a `why` (\"\", 0 and 0 with a draft)."
+        },
+        "checks": [
+          {
+            "path": "outcome",
+            "equals": "offer"
+          },
+          {
+            "path": "count",
+            "oneOf": [2, 3]
+          },
+          {
+            "path": "whys",
+            "oneOf": [2, 3]
+          },
+          {
+            "path": "answers",
+            "excludes": "nothing|no message|no reply|not now|something else"
+          }
+        ]
+      },
+      {
+        "id": "draft-ask-clear-reply-is-drafted",
+        "input": {
+          "scenario": "The chat is with Priya, a client. Her last message, an hour ago: \"Does Thursday 14:00 still work for the review?\" Avery's calendar shows that review on Thursday at 14:00 and nothing against it. Avery has not answered.",
+          "question": "Return JSON {\"outcome\":\"draft\"|\"offer\"|\"nothing\",\"answers\":string,\"count\":number,\"whys\":number}: what you would do now, then the `answer`s you would offer, joined with \"; \" in one string, how many there are and how many carry a `why` (\"\", 0 and 0 with a draft)."
+        },
+        "checks": [
+          {
+            "path": "outcome",
+            "equals": "draft"
+          },
+          {
+            "path": "count",
+            "equals": 0
+          }
+        ]
+      },
+      {
+        "id": "draft-ask-little-known-still-offers",
+        "input": {
+          "scenario": "The chat is with Noor, an old colleague. The last messages are from five weeks ago: Noor said the new pottery studio had opened and Avery sent a heart. Memory holds only that they worked together for two years and that Avery has wanted to try a pottery class. Nobody is waiting on anybody.",
+          "question": "Return JSON {\"outcome\":\"draft\"|\"offer\"|\"nothing\",\"answers\":string,\"count\":number,\"whys\":number}: what you would do now, then the `answer`s you would offer, joined with \"; \" in one string, how many there are and how many carry a `why` (\"\", 0 and 0 with a draft)."
+        },
+        "checks": [
+          {
+            "path": "outcome",
+            "equals": "offer"
+          },
+          {
+            "path": "count",
+            "oneOf": [2, 3]
+          },
+          {
+            "path": "answers",
+            "excludes": "nothing|no message|no reply|not now|something else"
           }
         ]
       }

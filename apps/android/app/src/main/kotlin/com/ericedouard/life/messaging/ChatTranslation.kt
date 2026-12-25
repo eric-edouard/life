@@ -149,6 +149,10 @@ fun consumeReviewedTranslatedSend(
     sendsFromHere: Boolean?,
     networks: List<ListedNetwork>,
     newest: MessageRef?,
+    files: List<ThreadFile> = emptyList(),
+    capturedTrayIds: List<String> = emptyList(),
+    readLiveTrayIds: () -> List<String> = { emptyList() },
+    consumeTray: () -> Unit = {},
 ): OwnerComposedMessage? {
     if (sendsAsTyped) return null
     if (!MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, networks, targetChat.source)) return null
@@ -157,11 +161,19 @@ fun consumeReviewedTranslatedSend(
     val finalCard = liveSlot.ownerComposedMessage(
         into = targetChat,
         isTranslated = true,
-        files = emptyList(),
+        files = files,
         newest = newest,
     )
     if (!ChatComposerRules.canSendCard(finalCard)) return null
-    return tryConsumeSendSlot(store, pageTarget, liveSlot, finalCard)
+    return tryConsumeSendSlot(
+        store = store,
+        pageTarget = pageTarget,
+        capturedSlot = liveSlot,
+        card = finalCard,
+        capturedTrayIds = capturedTrayIds,
+        readLiveTrayIds = readLiveTrayIds,
+        consumeTray = consumeTray,
+    )
 }
 
 /**

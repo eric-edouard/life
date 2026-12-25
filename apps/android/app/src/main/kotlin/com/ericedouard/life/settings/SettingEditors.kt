@@ -24,22 +24,31 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.dictation.DictationMicKey
+import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.bindFieldDictation
+import com.ericedouard.life.dictation.consumeDictationLanded
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.unlock.UnlockPage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -77,7 +86,11 @@ fun SettingEditorOf(
             TryAgain(app, "Check again")
         }
         !setting.isKnown(shown) -> Said(if (setting.isVoiceUnavailable) Setting.VOICE_UNAVAILABLE else Setting.CANT_TELL)
-        setting.key == SettingsMap.UNLOCK_FROM_PHONE && !shown.isOn -> Said("Android can’t unlock your computer yet.")
+        setting.key == SettingsMap.UNLOCK_FROM_PHONE -> Pill(
+            if (shown.isOn) "Manage Unlock" else "Set up Unlock",
+            primary = !shown.isOn,
+            Modifier.inset.padding(vertical = 4.dp),
+        ) { app.pages.open(UnlockPage) }
         else -> Control(app, setting, shown, onPick)
     }
     setting.notYet?.let { Said(it) }
@@ -94,9 +107,9 @@ private fun Control(app: App, setting: Setting, shown: JsonElement, onPick: ((Js
         else -> when (setting.control.kind) {
             SettingControl.Kind.Switch -> SwitchRow(setting.label, isOn = shown.isOn) { model.change(setting, JsonPrimitive(it)) }
             SettingControl.Kind.Stepper -> Stepper(model, setting, shown)
-            SettingControl.Kind.Text, SettingControl.Kind.Number -> Typed(model, setting, shown)
+            SettingControl.Kind.Text, SettingControl.Kind.Number -> Typed(model, setting, shown, app.dictationHost)
             SettingControl.Kind.Date -> Day(model, setting, shown)
-            SettingControl.Kind.List -> Items(model, setting, shown)
+            SettingControl.Kind.List -> Items(model, setting, shown, app.dictationHost)
             SettingControl.Kind.Multi -> setting.control.options.forEach { option ->
                 CheckRow(setting.words(JsonPrimitive(option)) ?: option, JsonPrimitive(option) in shown.items) { isOn ->
                     model.changePart(setting) { setting.withOption(it, option, isOn) }
@@ -235,10 +248,16 @@ internal fun StepperRow(title: String, detail: String?, of: String, canStep: (In
 
 /** Words or a number. What he typed stays until Life holds another value, so a refusal loses nothing. */
 @Composable
-private fun Typed(model: SettingsModel, setting: Setting, shown: JsonElement) {
+private fun Typed(model: SettingsModel, setting: Setting, shown: JsonElement, dictationHost: DictationHost) {
     val field = rememberSaveable(setting.value, saver = TextFieldState.Saver) { TextFieldState(wordsOf(shown).orEmpty()) }
     val isNumber = setting.control.kind == SettingControl.Kind.Number
-    SettingField(field, setting.unit?.let { "${setting.label} (${it.word})" } ?: setting.label, isNumber)
+    SettingField(
+        field,
+        setting.unit?.let { "${setting.label} (${it.word})" } ?: setting.label,
+        isNumber,
+        dictationHost = dictationHost.takeUnless { isNumber },
+        dictationTarget = "setting:${setting.key}".takeUnless { isNumber },
+    )
     Save { model.change(setting, setting.typed(field.text.toString())) }
 }
 
@@ -277,15 +296,26 @@ internal fun replaceListItem(
 
 /** Free words, one row each, with add, edit in place, and remove. */
 @Composable
-private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
+private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement, dictationHost: DictationHost) {
     var editingIndex by remember(setting.key, shown) { mutableStateOf<Int?>(null) }
     var editingOriginal by remember(setting.key, shown) { mutableStateOf<JsonElement?>(null) }
+    var activeField by remember(setting.key, shown) { mutableStateOf("add") }
+    LaunchedEffect(editingIndex) {
+        activeField = if (editingIndex != null) "edit:$editingIndex" else "add"
+    }
     val editState = rememberTextFieldState()
     if (shown.items.isEmpty()) Said("None yet")
     shown.items.forEachIndexed { index, item ->
         val words = setting.words(item).orEmpty()
         if (editingIndex == index) {
-            SettingField(editState, "Edit item in ${setting.label}")
+            SettingField(
+                editState,
+                "Edit item in ${setting.label}",
+                dictationHost = dictationHost,
+                dictationTarget = "setting:${setting.key}:edit",
+                isDictationActive = activeField == "edit:$index",
+                onFocused = { activeField = "edit:$index" },
+            )
             val updated = editState.text.trim().toString()
             Row(Modifier.inset.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({
@@ -322,7 +352,14 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
         }
     }
     val added = rememberTextFieldState()
-    SettingField(added, "Add to ${setting.label}")
+    SettingField(
+        added,
+        "Add to ${setting.label}",
+        dictationHost = dictationHost,
+        dictationTarget = "setting:${setting.key}:add",
+        isDictationActive = activeField == "add",
+        onFocused = { activeField = "add" },
+    )
     val word = added.text.trim().toString()
     if (word.isNotEmpty()) {
         Pill("Add", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
@@ -336,12 +373,49 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
 fun Save(save: () -> Unit) = Pill("Save", primary = true, Modifier.inset.padding(vertical = 8.dp), onClick = save)
 
 @Composable
-fun SettingField(state: TextFieldState, label: String, isNumber: Boolean = false, isOneLine: Boolean = isNumber) = TextField(
-    state, Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), label = { Text(label) },
-    lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-    keyboardOptions = KeyboardOptions(keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text),
-    shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
-)
+fun SettingField(
+    state: TextFieldState,
+    label: String,
+    isNumber: Boolean = false,
+    isOneLine: Boolean = isNumber,
+    dictationHost: DictationHost? = null,
+    dictationTarget: String? = null,
+    isDictationActive: Boolean = true,
+    onFocused: (() -> Unit)? = null,
+) {
+    val focusModifier = if (onFocused != null) {
+        Modifier.onFocusChanged { if (it.isFocused) onFocused() }
+    } else Modifier
+    val canDictate = dictationHost != null && dictationTarget != null && !isNumber
+    val isOwnerActive = bindFieldDictation(
+        dictationHost = if (canDictate) dictationHost else null,
+        dictationTarget = dictationTarget,
+        isActive = isDictationActive,
+    ) { dictation, landed, target ->
+        consumeDictationLanded(dictation, landed, state, expectedTarget = target)
+    }
+    if (!canDictate || dictationHost == null) {
+        TextField(
+            state, Modifier.fillMaxWidth().inset.padding(vertical = 4.dp).then(focusModifier), label = { Text(label) },
+            lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+            keyboardOptions = KeyboardOptions(keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text),
+            shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
+        )
+        return
+    }
+    Column(Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (isOwnerActive) DictationStatusBar(dictationHost.dictation)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            TextField(
+                state, Modifier.weight(1f).then(focusModifier), label = { Text(label) },
+                lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
+            )
+            if (isOwnerActive) DictationMicKey(dictationHost.dictation)
+        }
+    }
+}
 
 /** A quiet fill, no line under it. */
 @Composable

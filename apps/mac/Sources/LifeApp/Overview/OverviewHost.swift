@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import LifeAppCore
 import LifeAppWire
+import LifeWire
 import UniformTypeIdentifiers
 
 /// What the overview does outside its own state: the gateway's reads, the helper, other windows and System Settings.
@@ -12,6 +13,8 @@ struct OverviewHost {
     var activity: @MainActor (ActivityPage.Layer, String?) async -> Result<ActivityPage, HelperReadFailure>
     /// One conversation's words, from its start or from where the last part ended; nil once they were deleted.
     var words: @MainActor (String, Int?) async -> Result<ActivityText?, HelperReadFailure>
+    var settings: @MainActor @Sendable () async -> Result<SettingsView, HelperReadFailure>
+    var changeSettings: @MainActor @Sendable ([SettingChangeRequest.Change], Bool) async -> String?
     var run: @MainActor ([String]) async -> Helper.CommandResult
     /// System Settings.
     var open: @MainActor (URL) -> Void
@@ -42,6 +45,14 @@ extension OverviewHost {
                 case .failure(.http(404)): return .success(nil)
                 case .failure(let failure): return .failure(failure)
                 }
+            },
+            settings: {
+                guard let status = supervisor.info?.status else { return .failure(.unreachable) }
+                return await status.settings()
+            },
+            changeSettings: { changes, confirmed in
+                guard let status = supervisor.info?.status else { return HelperReadFailure.unreachable.reason }
+                return await status.changeSettings(changes, confirmed: confirmed)
             },
             run: { await Helper.run($0) },
             open: {

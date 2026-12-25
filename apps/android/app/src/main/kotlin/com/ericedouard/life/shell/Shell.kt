@@ -57,12 +57,14 @@ import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
 import com.ericedouard.life.settings.phone.FollowAppearance
 import com.ericedouard.life.settings.SettingsQuestion
+import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.ThreadRoute
 import com.ericedouard.life.toasts.ToastHost
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LifeTheme
 import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.clampedTabFontScale
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,7 +87,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         // A rail stands beside the page and takes none of its height: only a bar makes room.
         val makesRoom = isBar && (WindowInsets.isImeVisible || app.pages.top.page?.hidesTabs == true)
         val isInSetup = app.isInSetup(pairing)
-        val type = if (pairing.life == null || isInSetup || makesRoom) NavigationSuiteType.None else adaptive
+        val type = if (pairing.life == null || isInSetup || app.setup.isShowing || makesRoom) NavigationSuiteType.None else adaptive
         NavigationSuiteScaffold(
             navigationItems = {
                 Tab.entries.forEach { tab ->
@@ -97,7 +99,9 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                         selected = app.pages.selected == tab,
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            app.pages.tap(tab)
+                            if (app.pages.tap(tab) == TabReselectAction.ScrollToLatest) {
+                                app.thread.go(Jump.Target.Bottom)
+                            }
                         },
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                         label = { TabWords { Text(tab.name, maxLines = 1) } },
@@ -130,7 +134,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
 @Composable
 private fun TabWords(content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f)), content)
+    CompositionLocalProvider(LocalDensity provides Density(density.density, clampedTabFontScale(density.fontScale)), content)
 }
 
 private val Tab.icon
@@ -212,6 +216,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
     LaunchedEffect(owner, life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             app.thread.isInFront = true
+            app.store.isThreadVisible = app.pages.isThreadInFront && !app.setup.isShowing
             try {
                 launch { came() }
                 // An answer that ended changed its card.
@@ -221,8 +226,12 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                 awaitCancellation()
             } finally {
                 app.thread.isInFront = false
+                app.store.isThreadVisible = false
             }
         }
+    }
+    LaunchedEffect(app.thread.isInFront, app.pages.isThreadInFront, app.setup.isShowing) {
+        app.store.isThreadVisible = app.thread.isInFront && app.pages.isThreadInFront && !app.setup.isShowing
     }
     val network by app.store.network.network.collectAsStateWithLifecycle()
     LaunchedEffect(owner, life, app.pages.isThreadOnTop, network) {

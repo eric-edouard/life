@@ -3,9 +3,21 @@ paths:
   - "apps/server/src/memory/**"
   - "apps/server/src/personal/**"
   - "apps/server/src/records/**"
-  - "apps/server/src/host/**"
   - "apps/server/src/agent-service-reads/**"
   - "apps/server/src/agent-service/store/store-step*.ts"
+  - "apps/server/src/host/night/**"
+  - "apps/server/src/host/backups/**"
+  - "apps/server/src/host/matters/**"
+  - "apps/server/src/host/search/**"
+  - "apps/server/src/host/acts/asks.ts"
+  - "apps/server/src/host/acts/change-todo-item.ts"
+  - "apps/server/src/host/acts/deletion-door.ts"
+  - "apps/server/src/host/outputs/appointments-calendar.ts"
+  - "apps/server/src/host/watcher/style-refresh.ts"
+  - "apps/server/src/host/watcher/todo-list-read.ts"
+  - "apps/server/src/host/commands/memory-command.ts"
+  - "apps/server/src/host/commands/nightly-command.ts"
+  - "apps/server/src/host/commands/rebuild-derived.ts"
   - "prompts/**"
 ---
 
@@ -25,7 +37,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `closeness.jsonl` | `memory/people/record-closeness.ts:recordCloseness` | always |
 | `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
 | `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
-| `requests-for-owner.jsonl` | `memory/needs-owner/answer-submitted-request.ts:answerSubmittedRequest`, `memory/needs-owner/answer-submitted-request.ts:recordDoneSeen`, `memory/needs-owner/answer-submitted-request.ts:settleOnAnswer`, `memory/needs-owner/answer-submitted-request.ts:settleRunOnAnswer`, `memory/needs-owner/answer-submitted-request.ts:storeReadTimeVoid`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn`, `memory/needs-owner/submit-owner-request.ts:appendWithdrawals`, `memory/needs-owner/submit-owner-request.ts:submitRequestForOwner`, `memory/needs-owner/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/needs-owner/owner-request-revision.ts:askRevision`, `memory/needs-owner/owner-request-revision.ts:stopRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/needs-owner/hand-edit.ts:editDraftByHand` | single synchronous append calls |
+| `requests-for-owner.jsonl` | `memory/needs-owner/answer-submitted-request.ts:answerSubmittedRequest`, `memory/needs-owner/answer-submitted-request.ts:recordDoneSeen`, `memory/needs-owner/answer-submitted-request.ts:settleOnAnswer`, `memory/needs-owner/answer-submitted-request.ts:settleRunOnAnswer`, `memory/needs-owner/answer-submitted-request.ts:storeReadTimeVoid`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:recordPartsDeleted`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswerInTurn`, `memory/needs-owner/submit-owner-request.ts:appendWithdrawals`, `memory/needs-owner/submit-owner-request.ts:submitRequestForOwner`, `memory/needs-owner/submit-owner-request.ts:keepDraft`, `memory/owner-requests/record-delivered.ts:recordDelivered`, `memory/needs-owner/owner-request-revision.ts:askRevision`, `memory/needs-owner/owner-request-revision.ts:stopRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/needs-owner/hand-edit.ts:editDraftByHand` | single synchronous append calls |
 | `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
 | `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
 | `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |

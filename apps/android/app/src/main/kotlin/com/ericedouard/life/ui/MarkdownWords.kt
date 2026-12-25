@@ -19,7 +19,13 @@ import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -44,14 +50,87 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
 import com.ericedouard.life.shell.LinkAction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val LIVE_INTERVAL_NANOS = 33_000_000L
+private const val SETTLED_CACHE_LIMIT = 200
+
+/** Coalesces rapid live-streaming Markdown updates to ~30 fps without starving continuous token streams. */
+private class LiveMarkdownThrottle(private val scope: CoroutineScope) {
+    var throttled by mutableStateOf("")
+        private set
+    private var latest = ""
+    private var lastFlushNanos: Long? = null
+    private var pending: Job? = null
+
+    fun submit(text: String) {
+        latest = text
+        val now = System.nanoTime()
+        val last = lastFlushNanos
+        if (last == null || now - last >= LIVE_INTERVAL_NANOS) {
+            pending?.cancel()
+            pending = null
+            throttled = text
+            lastFlushNanos = now
+        } else if (pending == null) {
+            val remainingMs = ((LIVE_INTERVAL_NANOS - (now - last)) / 1_000_000L).coerceAtLeast(1L)
+            pending = scope.launch {
+                delay(remainingMs)
+                throttled = latest
+                lastFlushNanos = System.nanoTime()
+                pending = null
+            }
+        }
+    }
+
+    fun cancel() {
+        pending?.cancel()
+        pending = null
+        throttled = ""
+        lastFlushNanos = null
+    }
+}
 
 /** Life's Markdown, drawn: an answer with the look he set, anything else (a card's context) in the app's own. Its words can
  * be selected and its links open, except while they still come in (`isLive`): half an address leads elsewhere. */
 @Composable
 fun MarkdownWords(words: String, isAnswer: Boolean = false, isLive: Boolean = false) {
     val look = if (isAnswer) answerLook() else contextLook()
-    val blocks = remember(words) { Markdown.blocks(words) }
-    if (isLive) Blocks(blocks, look, opensLinks = false) else SelectionContainer { Blocks(blocks, look, opensLinks = true) }
+    if (!isLive) {
+        val blocks = remember(words) { Markdown.blocks(words) }
+        SelectionContainer { Blocks(blocks, look, opensLinks = true) }
+        return
+    }
+    LiveMarkdownWords(words, look)
+}
+
+@Composable
+private fun LiveMarkdownWords(words: String, look: WordsLook) {
+    val scope = rememberCoroutineScope()
+    val throttle = remember(scope) { LiveMarkdownThrottle(scope) }
+    val settledCache = remember {
+        object : LinkedHashMap<String, List<MarkdownBlock>>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MarkdownBlock>>?): Boolean =
+                size > SETTLED_CACHE_LIMIT
+        }
+    }
+    LaunchedEffect(words) { throttle.submit(words) }
+    DisposableEffect(throttle) { onDispose { throttle.cancel() } }
+
+    val source = throttle.throttled.ifEmpty { words }
+    val blocks = remember(source) {
+        val (settled, active) = splitStreamingBlocks(source)
+        buildList {
+            for (chunk in settled) {
+                addAll(settledCache.getOrPut(chunk) { Markdown.blocks(chunk) })
+            }
+            if (active.isNotEmpty()) addAll(streamingBlocks(active))
+        }
+    }
+    Blocks(blocks, look, opensLinks = false)
 }
 
 /** A record's words exactly as written, with Copy under them (issue #4654): no Markdown is read in what someone else wrote. Their
@@ -252,6 +331,7 @@ private fun styled(runs: List<Inline>, base: TextStyle, strong: SpanStyle, look:
                 val whole = runs.drop(at).takeWhile { it.link == address && it.goesTo == first.goesTo }
                 fun addLink() {
                     whole.forEach(::add)
+                    if (!opensLinks && address == "https://streaming.invalid") return
                     first.goesTo?.let { withStyle(SpanStyle(color = brand.muted, textDecoration = TextDecoration.None)) { append(" ($it)") } }
                 }
                 if (opensLinks) withLink(LinkAnnotation.Clickable(address, TextLinkStyles(linked)) { open(address) }) { addLink() }

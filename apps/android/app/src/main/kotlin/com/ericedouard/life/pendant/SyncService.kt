@@ -17,6 +17,7 @@ import com.ericedouard.life.connection.ComputerReach
 import com.ericedouard.life.location.LocationRecorder
 import com.ericedouard.life.location.mayLocate
 import com.ericedouard.life.push.tellNews
+import com.ericedouard.life.settings.phone.HeartbeatSchedule
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,6 +65,8 @@ class SyncService : Service() {
                 store.pendant.change { it.copy(syncing = true, queued = store.outbox.count) }
                 launch { keepLink(store) }
                 launch { keepTelling(store) }
+                launch { keepHeartbeat(store) }
+                launch { store.locationSwitch.isEnabled.collect { locator.look() } }
                 launch { locator.run() }
             }
         }
@@ -143,6 +148,7 @@ class SyncService : Service() {
             address, store.pendant, store.outbox, store.pendantAlerts,
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, rest = awake::release, upload = { UploadWorker.start(this, now = it) },
             pressed = { press, isPaused -> pressed(store, press, isPaused) }, phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
+            onLivePage = { page -> store.onLivePendantPage(page) },
         ).serve(limitless, settled)
     }
 
@@ -181,6 +187,20 @@ class SyncService : Service() {
                 awake.release()
             }
             delay(next)
+        }
+    }
+
+    /** Sends capture-health heartbeats every 6 h, on zone change, or on pendant link/storage/write transitions (C155). */
+    private suspend fun keepHeartbeat(store: Store) {
+        scope.launch {
+            store.pendant.status
+                .map { Triple(it.link, it.failure, (it.phoneFree ?: Long.MAX_VALUE) < HeartbeatSchedule.PHONE_LOW_BYTES) }
+                .distinctUntilChanged()
+                .collect { store.maybeSendHeartbeat() }
+        }
+        while (true) {
+            store.maybeSendHeartbeat()
+            delay(HeartbeatSchedule.PERIOD_MILLIS)
         }
     }
 

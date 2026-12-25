@@ -35,6 +35,7 @@ export const MEMORY_FOLDERS = [
 
 /** `memory/`'s root: the entry points that cross every folder. */
 export const MEMORY_ROOT = [
+  "day-records.ts",
   "delete-from-memory.ts",
   "deletion-targets.ts",
   "derived-stores.ts",
@@ -123,8 +124,11 @@ const HOST_OUTSIDE = [
   "wire",
   "push-relay",
 ];
-/** A folder that comes before another one it stays unknown to: the Windows host runs no command of the terminal's. */
-const HOST_KEPT_FROM: Record<string, string[]> = { windows: ["commands"] };
+/** A folder that comes before another one it stays unknown to: neither `http/` nor the Windows host runs `commands/`. */
+const HOST_KEPT_FROM: Record<string, string[]> = {
+  http: ["commands"],
+  windows: ["commands"],
+};
 
 const hostZoneOf = (folder: string) => `host-${folder}`;
 /** Every `host/` folder's zone but `http/`'s, which a layer above names itself. */

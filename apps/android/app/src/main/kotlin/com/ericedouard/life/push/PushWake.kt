@@ -2,6 +2,7 @@ package com.ericedouard.life.push
 
 import com.ericedouard.life.Store
 import com.ericedouard.life.cards.CardNotices
+import com.ericedouard.life.cards.readAppointment
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.thread.readLifeConversation
@@ -69,8 +70,10 @@ class PushWake(
 suspend fun Store.tellNews(api: LifeAPI): Result<ThreadPage> {
     val asked = System.currentTimeMillis()
     return attempt { api.readLifeConversation() }.onSuccess { page ->
+        if (pairing.load()?.pairingId != api.pairingId) return@onSuccess
         attempt { told.notify(api.pairingId, page) }
         attempt { cardsTold.notify(api.pairingId, page) }
+        liveNotifications.syncEntries(api.pairingId, page.entries, asked)
         // What this read did not hold is over. One posted since may be about something newer.
         standIns.take { it.kind.isRead && it.postedAt < asked }
     }
@@ -80,7 +83,9 @@ suspend fun Store.tellNews(api: LifeAPI): Result<ThreadPage> {
 suspend fun Store.tellPushedEntry(api: LifeAPI, push: Push): Boolean {
     val pushId = push.pushId ?: return false
     val page = attempt { api.readLifeConversation(pushId = pushId) }.getOrNull() ?: return false
-    if (page.entries.isEmpty()) return false
+    if (pairing.load()?.pairingId != api.pairingId || page.entries.isEmpty()) return false
+    val matched = page.matchedEntryId?.let { id -> page.entries.firstOrNull { it.id == id } } ?: page.entries.last()
+    liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched, System.currentTimeMillis()))
     return attempt { told.notifyPush(api.pairingId, push.kind.wire, page) }.getOrDefault(false)
 }
 

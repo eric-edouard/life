@@ -229,6 +229,16 @@ private fun Answer(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (live != null) {
             live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
+            live.loadingBlock?.let { kind ->
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 96.dp)
+                        .clip(RoundedCornerShape(Brand.block)).background(Brand.current.tint)
+                        .padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    QuietNote(if (kind == "visual") "Making picture…" else "Loading…")
+                }
+            }
             InlineFaceIDRow(live, app)
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest)
@@ -296,18 +306,18 @@ private fun SettledWords(entry: ThreadEntry, app: App, isNewest: Boolean) {
             if (words.isNotEmpty()) CopyButton(words, "Copy the answer")
             if (entry.entry != null) {
                 IconButton({ app.reply(entry) }) {
-                    Icon(painterResource(R.drawable.ic_reply), contentDescription = "Reply to this answer", tint = Brand.current.muted)
+                    Icon(painterResource(R.drawable.ic_reply), contentDescription = "Reply to this answer", modifier = Modifier.size(18.dp), tint = Brand.current.muted)
                 }
             }
             if (words.isNotEmpty()) {
                 IconButton({ shareAnswerText(context, words) }) {
-                    Icon(painterResource(R.drawable.ic_share), contentDescription = "Share the answer", tint = Brand.current.muted)
+                    Icon(painterResource(R.drawable.ic_share), contentDescription = "Share the answer", modifier = Modifier.size(18.dp), tint = Brand.current.muted)
                 }
             }
             if (entry.entry != null) {
                 Box {
                     IconButton({ isReactOpen = true }) {
-                        Icon(painterResource(R.drawable.ic_react), contentDescription = "React to this answer", tint = Brand.current.muted)
+                        Icon(painterResource(R.drawable.ic_react), contentDescription = "React to this answer", modifier = Modifier.size(18.dp), tint = Brand.current.muted)
                     }
                     DropdownMenu(isReactOpen, { isReactOpen = false }) {
                         Reaction.rating.forEach { reaction ->

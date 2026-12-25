@@ -24,14 +24,17 @@ class PairingModel(
     /** Why there is nothing to pair with, in words. */
     var problem by mutableStateOf<String?>(null)
 
-    /** A link scanned, opened or pasted: offered, else false. */
-    fun offer(link: String): Boolean {
+    /** A link scanned, opened or pasted: offered, else false. On first pairing from the in-app scanner, connects at once (B227). */
+    fun offer(link: String, autoStartIfFirst: Boolean = false): Boolean {
         val parsed = PairLink.parse(link.trim())
         problem = if (parsed == null) "That isn’t a pairing link." else null
         // One that is no link leaves a pairing under way alone; another link takes its place.
         if (parsed == null) return false
         offer?.cancel()
+        val status = store.status.value
+        val isFirst = autoStartIfFirst && !status.isPairedWithLife && status.server == null && status.unread.isEmpty() && !store.isElsewhere(parsed)
         offer = PairOffer(parsed, store.isElsewhere(parsed))
+        if (isFirst) start()
         return true
     }
 

@@ -2,6 +2,7 @@ package com.ericedouard.life.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,9 +39,11 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.shouldStackRow
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -67,25 +71,38 @@ fun PlainRow(
     leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
     val brand = Brand.current
-    // Its words keep the same room above and below, with one line or three, a switch or a button.
-    Row(
-        modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 48.dp).inset,
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-    ) {
-        leading?.invoke()
-        Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
-            BasicText(title, style = body(brand.ink))
-            detail?.let { BasicText(it, style = small(if (isFlagged) brand.flag else brand.muted)) }
+    val stackTrailing = shouldStackRow(LocalDensity.current.fontScale, hasTrailing = trailing != null)
+    val base = modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = MIN_TOUCH_TARGET_DP.dp).inset
+    if (stackTrailing && trailing != null) {
+        Column(base.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                leading?.invoke()
+                Column(Modifier.weight(1f)) {
+                    BasicText(title, style = body(brand.ink))
+                    detail?.let { BasicText(it, style = small(if (isFlagged) brand.flag else brand.muted)) }
+                }
+            }
+            Box(Modifier.align(Alignment.End)) { trailing() }
         }
-        trailing?.invoke()
+    } else {
+        // Its words keep the same room above and below, with one line or three, a switch or a button.
+        Row(base, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            leading?.invoke()
+            Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                BasicText(title, style = body(brand.ink))
+                detail?.let { BasicText(it, style = small(if (isFlagged) brand.flag else brand.muted)) }
+            }
+            trailing?.invoke()
+        }
     }
 }
 
 /** What a row's button does, said with the row's name (`of`) when spoken. */
 @Composable
-fun RowButton(words: String, of: String, act: () -> Unit) = FilledTonalButton(act, contentPadding = PaddingValues(horizontal = 16.dp)) {
-    Text(words, Modifier.semantics { contentDescription = "$words, $of" }, style = small(Color.Unspecified))
-}
+fun RowButton(words: String, of: String, act: () -> Unit) =
+    FilledTonalButton(act, Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+        Text(words, Modifier.semantics { contentDescription = "$words, $of" }, style = small(Color.Unspecified))
+    }
 
 /** A group's name over its rows. */
 @Composable

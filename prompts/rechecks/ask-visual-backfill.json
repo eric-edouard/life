@@ -1,7 +1,7 @@
 {
-  "codeSha256": "462ece095a9f8d78f4217fc37bb0b7f7baa066bc4b95665ec8a4c0512f08f710",
+  "codeSha256": "46a48b7bb5ff60fdbf2452998b1b34183c01d41d8194b697ec58624b88ada164",
   "engine": "openrouter",
-  "file": "ask-visual-backfill.v1.md",
+  "file": "ask-visual-backfill.v2.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
@@ -10,19 +10,40 @@
       "inputSha256": "02a592d2de463f493170c9d49890ba1f86da7f4e443f5547527d7d7731d46b59",
       "outputSha256": "429685ccf363fc22a8293757a99119c2c9329fab6420785e77c3d967238d8319",
       "passed": true,
-      "systemSha256": "968c000a9eb05210eed713843d2661431c028c175965bd1ff661cb4716afeb23"
+      "systemSha256": "023c7444394230dd4663f2aa14ac119736908f493d5a0c064ed4ba1865811037"
     },
     {
       "id": "ask-visual-backfill-quote-diff-visual",
       "inputSha256": "492b073770bfdc66f962f89a5315d7c695d78475fe91b3098350b544fe60ef49",
-      "outputSha256": "8896061b7717b02c838d395578711007ea6204af5450ce2d22855153ad507517",
+      "outputSha256": "05a86d175af3dd001f367a8e8886b60c1110161a05cf425cb5fe4bac52c65ad5",
       "passed": true,
-      "systemSha256": "968c000a9eb05210eed713843d2661431c028c175965bd1ff661cb4716afeb23"
+      "systemSha256": "023c7444394230dd4663f2aa14ac119736908f493d5a0c064ed4ba1865811037"
+    },
+    {
+      "id": "ask-visual-backfill-status-numbers-null",
+      "inputSha256": "b3786cd8c707519fbe52b6ea8c76b4c74b122da58c1551224d84daf3c88479db",
+      "outputSha256": "429685ccf363fc22a8293757a99119c2c9329fab6420785e77c3d967238d8319",
+      "passed": true,
+      "systemSha256": "023c7444394230dd4663f2aa14ac119736908f493d5a0c064ed4ba1865811037"
+    },
+    {
+      "id": "ask-visual-backfill-call-script-null",
+      "inputSha256": "5bc2091bfac5843d77f41d21537445b9a9c73f56fa9269192a2c7af3a5a3b999",
+      "outputSha256": "429685ccf363fc22a8293757a99119c2c9329fab6420785e77c3d967238d8319",
+      "passed": true,
+      "systemSha256": "023c7444394230dd4663f2aa14ac119736908f493d5a0c064ed4ba1865811037"
+    },
+    {
+      "id": "ask-visual-backfill-trip-drawn",
+      "inputSha256": "d4bab8339575b1d4648409b0afaca6d45dfb55b5f8698846ffd1a279d6623fb9",
+      "outputSha256": "0fef8908a2b6fbe2474abd60743071094e33105cbbdafea969435c81f38289e6",
+      "passed": true,
+      "systemSha256": "023c7444394230dd4663f2aa14ac119736908f493d5a0c064ed4ba1865811037"
     }
   ],
   "outputs": "prompts/rechecks/ask-visual-backfill.calls.json",
-  "outputsSha256": "05c87623c32b786ac3d69bc88556170938e098e168d641b43bbd1aa074856138",
-  "promptSha256": "cb277c5c8047e1366cd46040f1a0c63f961946ec6c86621a665a91700c31bf05",
-  "realCalls": 2,
+  "outputsSha256": "0260e7a5d5d53c71dfbfc826e9aecbbf17d4b96644c8909973d384e7b85f747e",
+  "promptSha256": "2590a2f8beda4163fee8b04e92edd68931868dce62cf33d736e64315266f6235",
+  "realCalls": 5,
   "routes": ["openrouter:DeepInfra"]
 }

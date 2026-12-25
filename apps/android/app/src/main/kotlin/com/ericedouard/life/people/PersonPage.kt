@@ -1,5 +1,8 @@
 package com.ericedouard.life.people
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,52 +67,110 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** A person's or an organization's page, `name` known before it is read. When opened from a chat, exposes "Chat settings". */
 data class PersonPage(val ref: String, val name: String? = null, val chatTarget: ChatTarget? = null) : Page {
     @Composable override fun Content(app: App) {
+        // Seed disk cache synchronously before reading `app.people[ref]` so cached opens render crisp on frame 0.
+        remember(ref) { app.people.seedCached(ref) }
         val read = app.people[ref]
+        val shownReach = app.people.reach(ref)
+        val hasReachRow = shownReach.isNotEmpty() || read?.people?.isNotEmpty() == true
         val name = read?.party?.name ?: name
         val chatModel = remember(chatTarget) { chatTarget?.let(app.chats::page) }
         val chat = chatModel?.chat
         var isChatInfoOpen by rememberSaveable { mutableStateOf(false) }
+        var problem by remember(ref) { mutableStateOf<String?>(null) }
+        var attempt by remember(ref) { mutableIntStateOf(0) }
+        val prompt = name?.let { "Ask Life about $it…" } ?: "Ask Life about this person…"
         val portraits = remember(ref) { PortraitOpening() }
         var opensOnText by remember(ref) { mutableStateOf(false) }
+        // Only animate late arrivals when this opening waited cold; cached opens draw crisp on frame 0.
+        var didWaitForLate by remember(ref) { mutableStateOf(read == null && !app.people.hasNoPage(ref)) }
+        var didWaitForReach by remember(ref) { mutableStateOf(read == null && !hasReachRow && !app.people.hasNoPage(ref)) }
         LaunchedEffect(read?.top == null, read != null) {
             if (read != null && read.top == null) opensOnText = true
         }
         LaunchedEffect(read?.portrait, read != null) {
             if (read != null) portraits.take(read.portrait)
         }
-        PageFrame(app, "Profile", field = { AskField(app, AskedFrom(open = ref, title = name?.take(500))) }) { padding ->
+        LaunchedEffect(read == null) {
+            if (read == null && !app.people.hasNoPage(ref)) didWaitForLate = true
+        }
+        LaunchedEffect(read == null, hasReachRow) {
+            if (read == null && !hasReachRow && !app.people.hasNoPage(ref)) didWaitForReach = true
+        }
+        PageFrame(
+            app,
+            "Profile",
+            field = {
+                AskField(
+                    app,
+                    AskedFrom(open = ref, title = name?.take(500)),
+                    prompt = prompt,
+                    isSendBlocked = read == null && problem == null && !app.people.hasNoPage(ref),
+                )
+            },
+        ) { padding ->
             ScrollingColumn(padding) {
-                var problem by remember(ref) { mutableStateOf<String?>(null) }
-                var attempt by remember(ref) { mutableIntStateOf(0) }
                 LaunchedEffect(ref, attempt) {
                     problem = null
-                    problem = app.people.read(ref)
+                    if (app.people[ref] == null && !app.people.hasNoPage(ref)) {
+                        coroutineScope {
+                            launch { app.people.readReach(ref) }
+                            launch { problem = app.people.read(ref) }
+                        }
+                    } else {
+                        problem = app.people.read(ref)
+                    }
                 }
                 if (app.people.hasNoPage(ref)) return@ScrollingColumn Evidence(app, ref)
                 if (name != null) Head(app, read?.party, name)
-                val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
-                if (ref != "person:me" && name != null) {
-                    HiddenInLifeToggleRow(
-                        app = app,
-                        target = HiddenInLifeTarget.Person(ref, name),
-                        isHidden = app.hiddenInLife?.personRefs?.contains(ref) == true,
-                        isEnabled = !isOutOfReach,
-                    )
+                AnimatedVisibility(
+                    visible = hasReachRow,
+                    enter = if (didWaitForReach) fadeIn() else EnterTransition.None,
+                ) {
+                    ReachRow(app, shownReach, read?.people.orEmpty())
                 }
                 problem?.let {
                     QuietNote(it)
                     Pill("Try again", primary = false) { attempt++ }
                 }
-                if (read != null) {
-                    val top = if (opensOnText) null else read.top
-                    val portrait = portraits.showing(read.portrait)
-                    Known(app, read, top, portrait)
-                } else if (problem == null) {
+                if (read == null && problem == null) {
                     QuietNote("Reading…")
+                }
+                AnimatedVisibility(
+                    visible = read != null,
+                    enter = if (didWaitForLate) fadeIn() else EnterTransition.None,
+                ) {
+                    read?.let { loaded ->
+                        val top = if (opensOnText) null else loaded.top
+                        val portrait = portraits.showing(loaded.portrait)
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Known(app, loaded, top, portrait)
+                        }
+                    }
+                }
+                val subjectRef = read?.party?.ref ?: ref
+                val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+                if (subjectRef != "person:me") {
+                    HowLifeHandles(
+                        app = app,
+                        title = "How Life handles this",
+                        own = setOf(subjectRef),
+                        reaching = emptySet(),
+                        scope = subjectRef,
+                    )
+                    if (name != null) {
+                        HiddenInLifeToggleRow(
+                            app = app,
+                            target = HiddenInLifeTarget.Person(subjectRef, name),
+                            isHidden = app.hiddenInLife?.personRefs?.contains(subjectRef) == true,
+                            isEnabled = !isOutOfReach,
+                        )
+                    }
                 }
                 if (chatModel != null && chat != null) {
                     SettingsRow("Chat settings", chat.networks.joinToString(" · ") { NetworkName.of(it) }.ifEmpty { null }) { isChatInfoOpen = true }
@@ -133,12 +194,11 @@ private fun Head(app: App, party: Party?, name: String) {
     }
 }
 
-/** How to reach them, pending cards, where things stand, lately (private days covered), portrait, matters, details, and instructions. */
+/** Pending cards, where things stand, lately (private days covered), portrait, matters, and details. */
 @Composable
 private fun Known(app: App, read: PersonNow, top: PersonNow.Top?, portrait: PersonNow.Portrait?) {
     val brand = Brand.current
     val gone by app.discards.gone.collectAsStateWithLifecycle()
-    ReachRow(app, read)
     read.requestsForOwner.mapNotNull { app.thread.page?.card(it.ref) }.forEach { ask ->
         CardRow(ask, app.store.answers, ask.isDiscarded(gone)) { app.pages.open(CardPage(ask.ref)) }
     }
@@ -160,15 +220,6 @@ private fun Known(app: App, read: PersonNow, top: PersonNow.Top?, portrait: Pers
                 read.details.forEach { BasicText(it.text, style = small(brand.muted)) }
             }
         }
-    }
-    if (read.party.ref != "person:me") {
-        HowLifeHandles(
-            app = app,
-            title = "How Life handles this",
-            own = setOf(read.party.ref),
-            reaching = emptySet(),
-            scope = read.party.ref,
-        )
     }
 }
 

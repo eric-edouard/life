@@ -29,6 +29,14 @@ class ReadCache(private val dir: File, private val isUnread: () -> Boolean = { f
         runCatching { File(dir, kept).deleteRecursively() }
     }
 
+    /** Clears only the current pairing's cached files matching [prefix]. */
+    @Synchronized fun clearPrefix(prefix: String) {
+        val kept = current() ?: return
+        runCatching {
+            File(dir, kept).listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
+        }
+    }
+
     /** Deletes what other pairings left; not paired, everything. A pairing unread is not none: nothing goes. */
     @Synchronized fun dropOthers() {
         val kept = current()

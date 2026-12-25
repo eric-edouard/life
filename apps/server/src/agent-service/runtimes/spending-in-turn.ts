@@ -6,7 +6,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isPricedOn, listUsdOf } from "../../core/prices";
 import { dayNow } from "../../memory/time/zone-store";
-import type { Usage } from "./contract";
+import type { Usage } from "../contracts/contract";
 
 // The spending stop inside a turn (the v4.1 plan, owed before live admission on the embedded T3): as a turn runs, what
 // it has cost so far, at its model's list price, goes to the agent tool server (`POST /spending/<agent>`, the agent

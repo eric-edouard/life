@@ -277,7 +277,7 @@ const pageVersions = new Map([
   ["owner-request-rules", "owner-request-rules.v7"],
   ["owner-request-self-check", "owner-request-self-check.v2"],
   ["event-revision-asked", "event-revision-asked.v3"],
-  ["ask-pages", "ask-pages.v10"],
+  ["ask-pages", "ask-pages.v12"],
   ["ask-access-page", "ask-access-page.v3"],
 ]);
 
@@ -378,6 +378,11 @@ const beforeClarifications = (stage: string, text: string): string => {
         )
         // v9 (PR #4516, 21 Dec 2026): optional Ask.visual generative UI page.
         .replace(/\n## visual\n[\s\S]*$/, "")
+        // v11 (25 Dec 2026): two-mode payment guidance (agent books/pays on approval vs manual owner payment).
+        .replace(
+          /## payment\nTwo modes[\s\S]*?2\. \*\*A payment \{\{owner\}\} must make manually \(a bank transfer, a QR\/PromptPay slip, or an online checkout you cannot complete\):\*\* /,
+          "## payment\nA payment {{owner}} makes (a transfer, a bill paid online): "
+        )
     );
   }
   return text;

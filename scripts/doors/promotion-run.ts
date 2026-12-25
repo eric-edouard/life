@@ -14,6 +14,8 @@ import { evidenceDirOf } from "./promotion-state";
 /** A promotion run's title names its version and size (promotion-version.ts); filtered and scoped runs never match. */
 const PROMOTION_TITLE = /^Promote v\d+\.\d+\.\d+ · \d+ changes?$/u;
 const PROMOTION_GROUPS = ["static", "voice", "application", "apple"] as const;
+const STATIC_JOB_LABEL = "Static checks (Linux)";
+const CANCEL_TIMEOUT_MS = 10_000;
 const WORKFLOW = ".github/workflows/portable.yml";
 const RUNS_PAGE = 5;
 const JOBS_PAGE = 50;
@@ -65,7 +67,10 @@ type RunRecord = z.infer<typeof runSchema>;
 
 /** What reading a run needs: `gh` and the repository it runs in. */
 interface GhReader {
-  gh: (args: string[]) => { code: number; stdout: string; stderr: string };
+  gh: (
+    args: string[],
+    timeoutMs?: number
+  ) => { code: number; stdout: string; stderr: string };
   repository: string;
 }
 
@@ -186,6 +191,21 @@ const createBranchAt = (io: GhReader, branch: string, sha: string): string => {
   return made.code === 0
     ? ""
     : made.stderr.trim() || "could not create the branch";
+};
+
+/** Best-effort cancellation of a still-running doomed run so it stops burning runners. */
+const cancelRun = (io: GhReader, run?: number): void => {
+  if (run !== undefined && run > 0) {
+    io.gh(
+      [
+        "api",
+        "-X",
+        "POST",
+        `repos/${io.repository}/actions/runs/${run}/cancel`,
+      ],
+      CANCEL_TIMEOUT_MS
+    );
+  }
 };
 
 /**
@@ -375,12 +395,14 @@ if (import.meta.main) {
 
 export type { GhReader, JobRecord, RunRecord };
 export {
+  cancelRun,
   failedJobsOf,
   findRun,
   latestRunOf,
   PROMOTION_GROUPS,
   readJobs,
   readRun,
+  STATIC_JOB_LABEL,
   startRunOn,
   verifyRunOf,
   writeRunEvidence,

@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -51,6 +53,7 @@ import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.cards.RequestMediaPagerPage
+import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
@@ -90,10 +93,22 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
     @Composable override fun Content(app: App) {
         val matter = app.matters[id]
         val name = matter?.name ?: name
-        PageFrame(app, "Matter", field = { AskField(app, AskedFrom(open = id, title = name?.take(500)), prompt = "Tell Life about this…", matter = id) }) { padding ->
+        var problem by remember(id) { mutableStateOf<String?>(null) }
+        var attempt by remember(id) { mutableIntStateOf(0) }
+        PageFrame(
+            app,
+            "Matter",
+            field = {
+                AskField(
+                    app,
+                    AskedFrom(open = id, title = name?.take(500)),
+                    prompt = "Tell Life about this…",
+                    matter = id,
+                    isSendBlocked = matter == null && problem == null,
+                )
+            },
+        ) { padding ->
             ScrollingColumn(padding) {
-                var problem by remember(id) { mutableStateOf<String?>(null) }
-                var attempt by remember(id) { mutableIntStateOf(0) }
                 val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
                 // While the answer to his tap is lost, each time Life answers the thread may be the time it can say.
                 val lostSince = if (app.matters.isUnsettled(id)) app.thread.pagesRead else 0
@@ -159,7 +174,11 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     api = app.store::api,
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
+                    onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
                     visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                    draftEdits = app.draftEdits,
+                    onCommitEdit = { app.commitDraftEdit() },
+                    dictationHost = app.dictationHost,
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
@@ -438,6 +457,7 @@ private fun Source(app: App, source: Matter.Source, about: String, onClick: () -
                 .weight(1f)
                 .clip(RoundedCornerShape(Brand.control))
                 .clickable(onClickLabel = "Open the original", role = Role.Button, onClick = onClick)
+                .height(IntrinsicSize.Min)
                 .heightIn(min = 48.dp)
                 .padding(vertical = 4.dp),
             Arrangement.spacedBy(12.dp),
@@ -447,7 +467,8 @@ private fun Source(app: App, source: Matter.Source, about: String, onClick: () -
                 Box(
                     Modifier
                         .width(2.dp)
-                        .height(32.dp)
+                        .fillMaxHeight()
+                        .heightIn(min = 32.dp)
                         .padding(top = 4.dp)
                         .background(brand.muted, CircleShape),
                 )

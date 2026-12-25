@@ -1,0 +1,492 @@
+import { once } from "node:events";
+import { existsSync } from "node:fs";
+import { connect, Socket } from "node:net";
+import type { Duplex } from "node:stream";
+
+import type {
+  Incoming,
+  Endpoint as IrohEndpoint,
+  RecvStream,
+  SendStream,
+  WatchHandle,
+} from "@number0/iroh";
+
+import { isMeasuredCopy } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { SECRETS, secretIn } from "../../core/secret";
+import type { MacLinkAddress } from "./connector-http";
+import { PUBLIC_PORT, WEB_PORT } from "./connector-http";
+import { provePairing } from "./oauth";
+import { isPairedPhone } from "./oauth-store";
+
+// The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone Life
+// paired gets through: its first connection proves the pairing code from the Mac's QR (`life/pair/1`) and binds its
+// endpoint ids, and any other id is closed before a byte reaches the connector's port on loopback. A stream is piped
+// only for an id Life paired, and the port's tokens gate every route as for any other caller: the link carries
+// requests, it grants nothing. iroh is loaded only here, at its start: a missing addon turns the link off, never the
+// server.
+//
+// The web relay (`apps/web-relay`) is let in too, by its pinned id alone and only on its two protocols: `life/web/1`,
+// each stream a visitor's TLS piped unopened to the web address's TLS port, and `life/acme/1`, Let's Encrypt's HTTP-01
+// token answered from memory (`acmeAnswers`). Nothing else of the Mac is reachable from it.
+
+/** The protocol the iPhone app opens its streams with; paired phones only, checked before the first stream. */
+const ALPN = [...Buffer.from("life/1")];
+/** The protocol a phone proves the pairing code on, before it is piped anything: one stream, the proof read whole. */
+export const PAIR_ALPN = [...Buffer.from("life/pair/1")];
+/** The web relay's protocols: a visitor's TLS on its stream, and Let's Encrypt's HTTP-01 challenge. */
+const WEB_ALPN = [...Buffer.from("life/web/1")];
+const ACME_ALPN = [...Buffer.from("life/acme/1")];
+/** The web relay's iroh id (`relay.hostedbyme.app`), the only one let in on its protocols. */
+export const WEB_RELAY_ID =
+  "6394f1cf329c6a087cea52b1307f3e53b71e365950dd81126a03fd5344ff8a69";
+/** Each HTTP-01 token's key authorization while an order waits on it, by token (`host/http/web-address.ts` sets them). */
+export const acmeAnswers = new Map<string, string>();
+/** How large the relay's ACME question may be: the host's line, then the token's. */
+const ACME_BYTES = 512;
+/** How large the proof may be: the code's line, then one endpoint id per process of the phone (64 characters each). */
+const PROOF_BYTES = 512;
+/** How long the Mac keeps a proven connection open for the phone to hang up: past it, the Mac closes it. */
+const PAIR_WAIT_MS = 10_000;
+/** The endpoint id's line in a proof, as iroh writes it: its key's public half, 64 lowercase hex characters. */
+const PHONE_ID = /^[0-9a-f]{64}$/;
+
+/**
+ * The one relay the link keeps its home on (`RelayMode.customFromUrls`), so the pairing link can name it: n0's public
+ * relay in Singapore. Privacy: it carries the link until the two devices reach each other directly, and sees both
+ * devices' IP addresses, their endpoint ids, when and how much is sent; never content, encrypted end to end between the
+ * two keys. Public discovery is off: only a phone given the Mac's id (the pairing QR) finds it. Nothing goes to it
+ * before the first pairing (no key, no endpoint); off with the connector (`connector.off: true` in settings).
+ */
+export const RELAY = "https://aps1-1.relay.n0.iroh.link./";
+
+/** A stream's bytes in one read at most. */
+const CHUNK = 64 * 1024;
+/** How often the server looks for the key the first pairing makes. */
+const KEY_EVERY = 5000;
+
+/** The Mac link's address, the Mac's key made if this is the first pairing. */
+export async function macLinkAddress(): Promise<MacLinkAddress> {
+  const { SecretKey } = await import("@number0/iroh");
+  return {
+    mac: SecretKey.fromBytes(keyBytes()).public().toString(),
+    relay: RELAY,
+  };
+}
+
+const keyBytes = () => [...Buffer.from(secretIn("macLinkKey"), "hex")];
+
+/** Starts the Mac link once the Mac's key exists (the first `pair --link` makes it); it ends with the process. */
+export function startMacLinkOnceKeyed() {
+  const started = () => {
+    if (!existsSync(SECRETS.macLinkKey)) {
+      return false;
+    }
+    startMacLink().catch((e: unknown) =>
+      console.error(
+        `Life: the Mac link is off: ${e instanceof Error ? e.message : String(e)}`
+      )
+    );
+    return true;
+  };
+  if (!started()) {
+    const timer = setInterval(
+      () => started() && clearInterval(timer),
+      KEY_EVERY
+    );
+  }
+}
+
+let bound: Promise<IrohEndpoint> | undefined;
+/** The bound endpoint's relay watch (`bindMacLink`). */
+let relayWatch: WatchHandle | undefined;
+
+/** The Mac link's endpoint, once it is bound (`startMacLinkOnceKeyed`): the web address asks the relay through it. */
+export function macLinkEndpoint(): Promise<IrohEndpoint> {
+  if (!bound) {
+    throw new Error("the Mac link is not started: pair the phone first");
+  }
+  return bound;
+}
+
+async function startMacLink() {
+  // A missing addon turns the link off here, once: only a bound endpoint that later closes is bound again.
+  const iroh = await import("@number0/iroh");
+  await keepMacLinkBound({
+    bind: () => bindMacLink(iroh),
+    carry: carryConnection,
+    onBind: (binding) => {
+      bound = binding;
+    },
+  });
+}
+
+/** The first wait before the Mac link binds again after its endpoint closed; it doubles while binds keep failing. */
+export const REBIND_FIRST_MS = 1000;
+/** The longest wait between two binds. */
+export const REBIND_MAX_MS = 60_000;
+
+/** What `keepMacLinkBound` needs of an endpoint: its next caller, and closing it. */
+export interface AcceptingEndpoint<I> {
+  acceptNext: () => Promise<I | null>;
+  close: () => Promise<void>;
+}
+
+/**
+ * Keeps the Mac link bound for the life of the process. An endpoint that closes (`acceptNext` gives `null`, or throws)
+ * is closed for good, logged (`mac-link.closed`) and bound again with the same key, after a wait that doubles from
+ * `REBIND_FIRST_MS` to `REBIND_MAX_MS` until an endpoint carries a caller, which resets it. Without this, one closed
+ * endpoint left the phone and the web address unreachable until the gateway restarted (#3250).
+ */
+export async function keepMacLinkBound<I, E extends AcceptingEndpoint<I>>({
+  bind,
+  carry,
+  onBind,
+  wait = (ms) => Bun.sleep(ms),
+  isStopped = () => false,
+}: {
+  bind: () => Promise<E>;
+  carry: (incoming: I) => Promise<void>;
+  onBind: (binding: Promise<E>) => void;
+  wait?: (ms: number) => Promise<void>;
+  isStopped?: () => boolean;
+}) {
+  let delay = REBIND_FIRST_MS;
+  while (!isStopped()) {
+    const binding = bind();
+    onBind(binding);
+    let endpoint: E | undefined;
+    try {
+      endpoint = await binding;
+      for (
+        let incoming = await endpoint.acceptNext();
+        incoming !== null;
+        incoming = await endpoint.acceptNext()
+      ) {
+        // Only an endpoint that carried a caller resets the wait: one that dies at once keeps backing off.
+        delay = REBIND_FIRST_MS;
+        carry(incoming).catch(() => {
+          // The phone left mid-handshake or closed its connection: nothing to do.
+        });
+      }
+      log("run.error", {
+        error: "the endpoint closed",
+        errorType: "Closed",
+        step: "mac-link.closed",
+      });
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "mac-link.closed" });
+    }
+    await endpoint
+      ?.close()
+      .catch((error: unknown) =>
+        log("run.error", { ...errorOf(error), step: "mac-link.close" })
+      );
+    await wait(delay);
+    delay = Math.min(delay * 2, REBIND_MAX_MS);
+  }
+}
+
+/** Relay mode for the Mac link: disabled in measured copies so zero UDP/relay traffic leaves the host. */
+export const macLinkRelayModeOf = <T>(
+  relayMode: { customFromUrls: (urls: string[]) => T; disabled: () => T },
+  measured = isMeasuredCopy()
+): T => (measured ? relayMode.disabled() : relayMode.customFromUrls([RELAY]));
+
+async function bindMacLink({
+  Endpoint,
+  presetMinimal,
+  RelayMode,
+}: typeof import("@number0/iroh")) {
+  const builder = Endpoint.builder();
+  presetMinimal(builder);
+  builder.relayMode(macLinkRelayModeOf(RelayMode));
+  builder.secretKey(keyBytes());
+  builder.alpns([ALPN, PAIR_ALPN, WEB_ALPN, ACME_ALPN]);
+  const endpoint = await builder.bind();
+  // Kept: a dropped handle stops the watch. Beside the phone's `maclink.dial_failed`, a burst of these lines says the
+  // Mac's side was cut off. No state is logged: iroh still names the relay while its connection is down (1.2.0).
+  try {
+    relayWatch
+      ?.stop()
+      .catch((error: unknown) =>
+        log("run.error", { ...errorOf(error), step: "mac-link.watch" })
+      );
+    relayWatch = endpoint.watchHomeRelay(() => log("mac-link.relay_changed"));
+  } catch (error) {
+    // The link works without its log.
+    log("run.error", { ...errorOf(error), step: "mac-link.watch" });
+  }
+  return endpoint;
+}
+
+async function carryConnection(incoming: Incoming) {
+  await handleConnection(await (await incoming.accept()).connect());
+}
+
+/**
+ * What the gate needs of a connection, as the binding's `Connection` is typed: enough to test it without iroh.
+ */
+export interface MacLinkConnection {
+  acceptBi: () => Promise<{ recv: RecvStream; send: SendStream }>;
+  alpn: () => number[];
+  close: (errorCode: bigint, reason: number[]) => void;
+  closed: () => Promise<string>;
+  paths?: () => { isIp: boolean; isRelay: boolean; isSelected: boolean }[];
+  remoteId: () => { toString: () => string };
+}
+
+/**
+ * One connection, from its handshake: a proof on `life/pair/1` (`pairConnection`), or a phone Life paired, whose every
+ * stream is piped. Any other endpoint id is closed with application code 401 and nothing is piped. A gate that cannot
+ * read Life's sign-in state closes with code 0 (never 401), throws, and pipes nothing.
+ */
+export async function handleConnection(
+  connection: MacLinkConnection,
+  pipeTo: typeof pipe = pipe
+) {
+  const id = connection.remoteId().toString();
+  const alpn = Buffer.from(connection.alpn());
+  if (
+    alpn.equals(Buffer.from(WEB_ALPN)) ||
+    alpn.equals(Buffer.from(ACME_ALPN))
+  ) {
+    if (id !== WEB_RELAY_ID) {
+      connection.close(401n, [...Buffer.from("not the web relay")]);
+      return;
+    }
+    const isWeb = alpn.equals(Buffer.from(WEB_ALPN));
+    while (true) {
+      const stream = await connection.acceptBi();
+      (isWeb ? pipeTo(stream, WEB_PORT) : answerAcme(stream)).catch(
+        () => undefined
+      );
+    }
+  }
+  if (alpn.equals(Buffer.from(PAIR_ALPN))) {
+    try {
+      await pairConnection(connection, id);
+    } finally {
+      connection.close(0n, []);
+    }
+    return;
+  }
+  let isPaired: boolean;
+  try {
+    isPaired = isPairedPhone(id);
+  } catch (error) {
+    connection.close(0n, []);
+    throw error;
+  }
+  if (!isPaired) {
+    connection.close(401n, [...Buffer.from("not paired")]);
+    return;
+  }
+  // Direct only on one selected path that is plainly an address's: anything else is taken for the relay.
+  const isDirect = () => {
+    const [path, ...others] =
+      connection.paths?.().filter((p) => p.isSelected) ?? [];
+    return others.length === 0 && path?.isIp === true && path.isRelay === false;
+  };
+  while (true) {
+    pipeTo(await connection.acceptBi(), PUBLIC_PORT, undefined, isDirect);
+  }
+}
+
+/**
+ * A phone's code, QR-only proof and endpoint ids, on the one stream it opens: `ok` when it bound the ids it named, `refused`
+ * otherwise. The Mac then waits for the phone to hang up (10 s at most); the caller closes.
+ */
+async function pairConnection(connection: MacLinkConnection, id: string) {
+  const proof = await connection.acceptBi();
+  const lines = Buffer.from(await proof.recv.readToEnd(PROOF_BYTES))
+    .toString("utf8")
+    .trim()
+    .split("\n");
+  const [code, phoneProof, ...siblings] = lines;
+  const proved =
+    !!code &&
+    siblings.every((each) => PHONE_ID.test(each)) &&
+    provePairing(code, [id, ...siblings], undefined, phoneProof);
+  await proof.send.writeAll([...Buffer.from(proved ? "ok" : "refused")]);
+  await proof.send.finish();
+  await waitForPhoneGone(connection);
+}
+
+/** The relay's HTTP-01 question (`host\ntoken`), answered with that token's key authorization, or nothing. */
+export async function answerAcme({
+  recv,
+  send,
+}: {
+  recv: RecvStream;
+  send: SendStream;
+}) {
+  const [, token = ""] = Buffer.from(await recv.readToEnd(ACME_BYTES))
+    .toString("utf8")
+    .split("\n");
+  await send.writeAll([...Buffer.from(acmeAnswers.get(token) ?? "")]);
+  await send.finish();
+}
+
+/** The phone's hang-up, or `PAIR_WAIT_MS`: never waits on it forever. */
+async function waitForPhoneGone(connection: MacLinkConnection) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    connection.closed().catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, PAIR_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
+/**
+ * The loopback sockets carrying a paired phone's streams now, each as the port it left from and the port it reached, in
+ * memory while the socket lives: what tells a request over the Mac link from one through the tunnel. Each says whether
+ * its phone reaches this Mac directly now, or through the relay.
+ */
+const phoneSockets = new Map<string, () => boolean>();
+const phoneSocketOf = (from: number, to: number) => `${from}>${to}`;
+
+/** The live loopback socket of a paired phone's stream that `request` came on, if it did. */
+function phoneSocketUnder(server: unknown, request: Request) {
+  const port = hasPeers(server) ? server.port : undefined;
+  const peer = hasPeers(server) ? server.requestIP(request) : undefined;
+  return port !== undefined && peer?.address === "127.0.0.1"
+    ? phoneSockets.get(phoneSocketOf(peer.port, port))
+    : undefined;
+}
+
+/**
+ * Whether `request`, as `server` took it, came over the Mac link: its peer is a live loopback socket of a paired
+ * phone's stream. False for a tunnel, a local caller, a visitor of the web address and an unknown peer.
+ */
+export const isOverMacLink = (server: unknown, request: Request): boolean =>
+  phoneSocketUnder(server, request) !== undefined;
+
+/**
+ * Asks, at each call, whether the phone that sent `request` over the Mac link reaches this Mac with nothing in between.
+ * A path that can't be read is taken for the relay's.
+ */
+export function directOverMacLink(
+  server: unknown,
+  request: Request
+): () => boolean {
+  const isDirect = phoneSocketUnder(server, request);
+  return () => {
+    try {
+      return isDirect?.() ?? false;
+    } catch {
+      return false;
+    }
+  };
+}
+
+/** Bun's server, as Hono hands it to a route; none on a request no listener took. */
+const hasPeers = (
+  server: unknown
+): server is Pick<Bun.Server<undefined>, "port" | "requestIP"> =>
+  typeof server === "object" && server !== null && "requestIP" in server;
+
+/** The subset of an iroh stream `pipe` uses, so callers and tests need no native binding. */
+export interface PipeStream {
+  recv: Pick<RecvStream, "read" | "stop">;
+  send: Pick<SendStream, "finish" | "reset" | "writeAll">;
+}
+
+/**
+ * One stream piped to `port` on loopback: the peer's bytes in, the port's answer back, each side read only as fast as
+ * the other takes it. The answer's end finishes the stream; a failure on either side resets both, but for a port that
+ * answers and hangs up before it took the whole body (a refused upload): its answer still reaches the phone.
+ */
+export async function pipe(
+  { recv, send }: PipeStream,
+  port = PUBLIC_PORT,
+  connectPort: (target: number) => Duplex = (target: number): Duplex =>
+    connect({ host: "127.0.0.1", port: target }),
+  isDirect: () => boolean = () => false
+) {
+  const socket = connectPort(port);
+  const isWeb = port === WEB_PORT;
+  const phone = { isBodyWhole: false, isLost: false };
+  let isAnswered = false;
+  let carried: string | undefined;
+  try {
+    await once(socket, "connect");
+    // Before a byte is written, so no request is read before its socket is known.
+    if (!isWeb && socket instanceof Socket && socket.localPort !== undefined) {
+      carried = phoneSocketOf(socket.localPort, port);
+      phoneSockets.set(carried, isDirect);
+    }
+    toPort(recv, socket, isWeb)
+      .then((isWhole) => {
+        phone.isBodyWhole = isWhole;
+      })
+      .catch((e: unknown) => {
+        phone.isLost = true;
+        socket.destroy(e instanceof Error ? e : new Error(String(e)));
+      });
+    try {
+      for await (const chunk of socket) {
+        await send.writeAll([...(chunk as Buffer)]).catch((e: unknown) => {
+          phone.isLost = true;
+          throw e;
+        });
+        isAnswered = true;
+      }
+    } catch (error) {
+      // A port that hangs up on an unread body resets the socket, after its answer.
+      if (isWeb || !isAnswered || phone.isBodyWhole || phone.isLost) {
+        throw error;
+      }
+    }
+    if (!(isAnswered || isWeb || phone.isBodyWhole)) {
+      throw new Error("the port hung up without an answer");
+    }
+    await send.finish();
+    // Answered: whatever the peer still sends is not read.
+    await recv.stop(0n).catch(() => undefined);
+  } catch {
+    await Promise.all([
+      send.reset(0n).catch(() => undefined),
+      recv.stop(0n).catch(() => undefined),
+    ]);
+  } finally {
+    if (carried !== undefined) {
+      phoneSockets.delete(carried);
+    }
+    socket.destroy();
+  }
+}
+
+/**
+ * The peer's bytes to the port, each read once the port took the last. Plain HTTP on `PUBLIC_PORT` is never
+ * half-closed after them (Bun's server could take that for a caller gone; it closes after its answer because the phone
+ * asks `Connection: close`). Raw TLS on `WEB_PORT` (`isHalfClosed`) half-closes on EOF so keep-alive sockets tear down
+ * cleanly when the visitor hangs up instead of leaking loopback sockets and relay streams. False when the port stopped
+ * taking them: its answer, if any, is still to be read.
+ */
+async function toPort(
+  recv: PipeStream["recv"],
+  socket: Duplex,
+  isHalfClosed: boolean
+): Promise<boolean> {
+  while (true) {
+    const chunk = await recv.read(CHUNK);
+    if (chunk.length === 0) {
+      if (isHalfClosed) {
+        socket.end();
+      }
+      return true;
+    }
+    const isTaken = await new Promise<boolean>((resolve) =>
+      socket.write(Uint8Array.from(chunk), (e) => {
+        resolve(!e);
+      })
+    );
+    if (!isTaken) {
+      return false;
+    }
+  }
+}

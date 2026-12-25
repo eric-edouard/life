@@ -25,8 +25,8 @@ import {
 } from "../../memory/lookups/find-refs";
 import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
 import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
+import { backfillOpenMatterVisuals } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
-import { backfillOpenMatterVisuals } from "../../memory/matters/matter-visual-backfill";
 import {
   matterBookStampOf,
   readMatterBook,
@@ -37,7 +37,7 @@ import {
   shownClipsOf,
 } from "../../memory/needs-owner/voice-owner-requests";
 import { runMatterArrival } from "../../memory/observer/matter-arrival";
-import { backfillOpenAskVisuals } from "../../memory/owner-requests/ask-visual-backfill";
+import { backfillOpenAskVisuals } from "../../memory/owner-requests/requests-for-owner";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { readPeople } from "../../memory/people/read-people";
 import {

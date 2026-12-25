@@ -1,6 +1,14 @@
 [
   {
     "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "agent-service-store-writes->agent-service-contracts",
+    "path": ".fallowrc.json",
+    "reason": "agent-service/contracts/ replaces the per-file runtime-contract and wake-rule zones; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
     "gate": "whole-reads",
     "issue": 2881,
     "path": "apps/server/src/memory/matters/",

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { RunEnd, Update, Usage } from "../contract";
+import type { RunEnd, Update, Usage } from "../../contracts/contract";
 import type {
   T3ProviderTurn,
   T3Run,

@@ -229,6 +229,16 @@
             .flag { color: var(--flag); }
             .ai { color: var(--ai); }
             .ok { color: var(--ok); }
+            @keyframes lifeStreamIn {
+              from { opacity: 0; transform: translateY(6px); filter: blur(4px); }
+              to { opacity: 1; transform: translateY(0); filter: blur(0); }
+            }
+            .life-stream-in {
+              animation: lifeStreamIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+            @media (prefers-reduced-motion: reduce) {
+              .life-stream-in { animation: none; }
+            }
             """
 
         /// Compiles the fail-closed network-blocking `WKContentRuleList`.
@@ -246,6 +256,128 @@
                     .error("Failed to compile rich-visual content rules: \(String(describing: type(of: error)))")
                 return nil
             }
+        }
+
+        /// Returns true if the HTML fragment contains a `<script` tag (requires a full document load to execute JS).
+        public static func hasScriptTag(_ html: String) -> Bool {
+            html.range(of: "<script", options: .caseInsensitive) != nil
+        }
+
+        /// Sanitizes partial streaming HTML so incomplete trailing tags or `<script>` / unclosed `<style>` blocks
+        /// never flash broken markup while streaming.
+        public static func streamingSafeFragment(_ html: String) -> String {
+            var s = html
+            // Strip complete <script ...>...</script> blocks during streaming (executed only on settled `.ready`).
+            while let open = s.range(of: "<script", options: .caseInsensitive) {
+                guard
+                    let close = s.range(of: "</script>", options: .caseInsensitive, range: open.upperBound..<s.endIndex)
+                else {
+                    s.removeSubrange(open.lowerBound..<s.endIndex)
+                    break
+                }
+                s.removeSubrange(open.lowerBound..<close.upperBound)
+            }
+            // Trim an unclosed trailing <style ... without </style> so partial CSS rules never break layout.
+            if let lastStyleOpen = s.range(of: "<style", options: [.caseInsensitive, .backwards]) {
+                let afterOpen = lastStyleOpen.upperBound..<s.endIndex
+                if s.range(of: "</style>", options: [.caseInsensitive, .backwards], range: afterOpen) == nil {
+                    s.removeSubrange(lastStyleOpen.lowerBound..<s.endIndex)
+                }
+            }
+            // Trim an incomplete trailing `<...` tag that has no closing `>`.
+            if let lastLT = s.lastIndex(of: "<") {
+                let tail = s[lastLT...]
+                if !tail.contains(">") {
+                    s.removeSubrange(lastLT..<s.endIndex)
+                }
+            }
+            return s
+        }
+
+        /// JavaScript executed in `WKContentWorld.defaultClient` to smoothly patch `#life-visual-root` during
+        /// streaming: preserves already-rendered DOM nodes (zero flicker), strips inline `on*` event handlers while
+        /// `!isSettled` so no JS executes before server validation, and applies `.life-stream-in` fade+rise to newly
+        /// added elements.
+        public static func streamingPatchScript(fragment: String, isSettled: Bool = false) -> String {
+            let safe = streamingSafeFragment(fragment)
+            let encoded =
+                (try? JSONSerialization.data(withJSONObject: [safe]))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+            let stripHandlers = isSettled ? "false" : "true"
+            return """
+                (() => {
+                  const root = document.getElementById("life-visual-root");
+                  if (!root) return;
+                  const html = (\(encoded))[0];
+                  const stripHandlers = \(stripHandlers);
+                  const tpl = document.createElement("template");
+                  tpl.innerHTML = html;
+                  if (stripHandlers) {
+                    const scrub = (node) => {
+                      if (node.nodeType === 1) {
+                        for (const attr of Array.from(node.attributes)) {
+                          if (/^on/i.test(attr.name)) node.removeAttribute(attr.name);
+                        }
+                      }
+                      for (const child of Array.from(node.childNodes)) scrub(child);
+                    };
+                    scrub(tpl.content);
+                  }
+                  const patch = (target, source) => {
+                    const next = Array.from(source.childNodes);
+                    while (target.childNodes.length > next.length) {
+                      target.removeChild(target.lastChild);
+                    }
+                    for (let i = 0; i < next.length; i++) {
+                      const src = next[i];
+                      const cur = target.childNodes[i];
+                      if (!cur) {
+                        const clone = src.cloneNode(true);
+                        if (clone.nodeType === 1 && clone.tagName !== "STYLE") {
+                          clone.classList.add("life-stream-in");
+                        }
+                        target.appendChild(clone);
+                      } else if (cur.nodeType === 3 && src.nodeType === 3) {
+                        if (cur.textContent !== src.textContent) cur.textContent = src.textContent;
+                      } else if (cur.nodeType === 1 && src.nodeType === 1 && cur.tagName === src.tagName) {
+                        if (cur.tagName === "STYLE") {
+                          if (cur.textContent !== src.textContent) cur.textContent = src.textContent;
+                        } else if (cur.tagName === "SVG" || cur.namespaceURI === "http://www.w3.org/2000/svg") {
+                          if (cur.outerHTML !== src.outerHTML) {
+                            const clone = src.cloneNode(true);
+                            target.replaceChild(clone, cur);
+                          }
+                        } else {
+                          for (const attr of Array.from(src.attributes)) {
+                            if (attr.name === "class") {
+                              const hadAnim = cur.classList.contains("life-stream-in");
+                              const nextClass = hadAnim ? (attr.value + " life-stream-in").trim() : attr.value;
+                              if (cur.getAttribute("class") !== nextClass) cur.setAttribute("class", nextClass);
+                            } else if (cur.getAttribute(attr.name) !== attr.value) {
+                              cur.setAttribute(attr.name, attr.value);
+                            }
+                          }
+                          patch(cur, src);
+                        }
+                      } else {
+                        const clone = src.cloneNode(true);
+                        if (clone.nodeType === 1 && clone.tagName !== "STYLE") {
+                          clone.classList.add("life-stream-in");
+                        }
+                        target.replaceChild(clone, cur);
+                      }
+                    }
+                  };
+                  patch(root, tpl.content);
+                  const measured = Math.ceil(root.getBoundingClientRect().height);
+                  const overflowX = root.scrollWidth > root.clientWidth + 1;
+                  if (Number.isFinite(measured) && measured > 0) {
+                    try {
+                      window.webkit.messageHandlers.\(heightHandlerName).postMessage({ h: measured, ox: overflowX });
+                    } catch (_) {}
+                  }
+                })();
+                """
         }
 
         /// Wraps a model HTML fragment inside the host brand shell with strict CSP.
