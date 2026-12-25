@@ -115,5 +115,22 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
         value: 15,
       },
     ]);
+
+    // All-or-nothing batch validation: an invalid second plugin change rejects and leaves the first unchanged.
+    await expect(
+      changeSetting(
+        [
+          { key: `plugin.${TEST_PLUGIN_ID}.interval`, value: 45 },
+          { key: `plugin.${TEST_PLUGIN_ID}.interval`, value: "not-a-number" },
+        ],
+        "typed batch",
+        "typed"
+      )
+    ).rejects.toThrow(/expects a number/);
+    const afterBadBatch = await readSettingsView({
+      key: `plugin.${TEST_PLUGIN_ID}.interval`,
+    });
+    expect(afterBadBatch.settings[0]?.value).toBe(15);
+    expect(afterBadBatch.settings[0]?.isChanged).toBe(false);
   });
 });

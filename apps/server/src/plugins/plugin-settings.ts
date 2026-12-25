@@ -193,13 +193,22 @@ export function listPluginSettingRows(
   return rows;
 }
 
-/** Updates one `plugin.<id>.<fieldKey>` setting after verifying the plugin manifest declares it. */
-export function changePluginSetting(
+export interface PreparedPluginSettingChange {
+  commit: () => {
+    after: unknown;
+    before: unknown;
+    default: unknown;
+    label: string;
+  };
+}
+
+/** Validates one `plugin.<id>.<fieldKey>` change without writing to disk. */
+export function preparePluginSettingChange(
   key: string,
   value: unknown,
   pluginsDir?: string,
   dataRoot = defaultDataRoot()
-): { after: unknown; before: unknown; default: unknown; label: string } {
+): PreparedPluginSettingChange {
   const parts = key.split(".");
   if (parts.length !== 3 || parts[0] !== "plugin") {
     throw new Error(`Not done: no setting \`${key}\`.`);
@@ -223,15 +232,28 @@ export function changePluginSetting(
   if (!field) {
     throw new Error(`Not done: no setting \`${key}\`.`);
   }
-  const result = writePluginSetting(
-    plugin.id,
-    plugin.settings,
-    fieldKey,
-    value,
-    dataRoot
-  );
+  if (value !== null && !isValidFieldValue(field, value)) {
+    const expected =
+      field.type === "choice"
+        ? `one of [${(field.choices ?? []).join(", ")}]`
+        : `a ${field.type}`;
+    throw new Error(
+      `Not done: \`plugin.${plugin.id}.${fieldKey}\` expects ${expected}.`
+    );
+  }
+  const pluginId = plugin.id;
+  const pluginSettings = plugin.settings;
+  const label = `${plugin.name ?? pluginId}: ${field.label}`;
   return {
-    ...result,
-    label: `${plugin.name ?? plugin.id}: ${field.label}`,
+    commit: () => ({
+      ...writePluginSetting(
+        pluginId,
+        pluginSettings,
+        fieldKey,
+        value,
+        dataRoot
+      ),
+      label,
+    }),
   };
 }

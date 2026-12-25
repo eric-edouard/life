@@ -112,7 +112,6 @@ const DEFAULT_BACKOFF_BASE_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
 
 class PluginProcess implements SubprocessHandle {
-  private readonly backoffBaseMs: number;
   private backoffUntilMs = 0;
   private readonly cmd: string[];
   private crashCount = 0;
@@ -133,8 +132,7 @@ class PluginProcess implements SubprocessHandle {
     cwd: string,
     env: Record<string, string | undefined>,
     defaultTimeoutMs: number,
-    initParams: unknown,
-    backoffBaseMs = DEFAULT_BACKOFF_BASE_MS
+    initParams: unknown
   ) {
     this.id = id;
     this.cmd = cmd;
@@ -142,7 +140,6 @@ class PluginProcess implements SubprocessHandle {
     this.env = env;
     this.defaultTimeoutMs = defaultTimeoutMs;
     this.initParams = initParams;
-    this.backoffBaseMs = backoffBaseMs;
   }
 
   private recordCrash(): void {
@@ -152,7 +149,7 @@ class PluginProcess implements SubprocessHandle {
     this.crashCount += 1;
     const delay = Math.min(
       MAX_BACKOFF_MS,
-      this.backoffBaseMs * 2 ** (this.crashCount - 1)
+      DEFAULT_BACKOFF_BASE_MS * 2 ** (this.crashCount - 1)
     );
     this.backoffUntilMs = clock().getTime() + delay;
   }

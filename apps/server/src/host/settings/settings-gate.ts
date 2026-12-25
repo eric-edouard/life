@@ -20,7 +20,7 @@ import {
 import { dayNow } from "../../memory/time/zone-store";
 import { sourceByName, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
-import { changePluginSetting } from "../../plugins/plugin-settings";
+import { preparePluginSettingChange } from "../../plugins/plugin-settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import type { AutomationUndo } from "../../wire/settings/automation-level";
@@ -501,10 +501,15 @@ async function changePartsOf(
       `Not done: \`${pluginChanges[0]?.key}\` changes only on typed words or a tap; ask him to type it or change it in Settings.`
     );
   }
+  // Validate every plugin setting up front before any built-in or plugin write commits (all-or-nothing).
+  const preparedPluginChanges = pluginChanges.map((change) => ({
+    change,
+    prepared: preparePluginSettingChange(change.key, change.value),
+  }));
   const applyPluginChanges = (): ChangedSetting[] => {
     const results: ChangedSetting[] = [];
-    for (const change of pluginChanges) {
-      const updated = changePluginSetting(change.key, change.value);
+    for (const { change, prepared } of preparedPluginChanges) {
+      const updated = prepared.commit();
       recordOwnerChange({
         act: "setting",
         allowedBy,

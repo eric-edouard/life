@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { PluginSettingField } from "./contract";
 import { PluginManifest, PluginSettingFieldSchema } from "./contract";
 import {
-  changePluginSetting,
+  preparePluginSettingChange,
   listPluginSettingRows,
   pluginSettingsPath,
   readPluginSettings,
@@ -273,7 +273,12 @@ describe("plugin-settings read/write/reset & row projection", () => {
     ]);
 
     expect(
-      changePluginSetting("plugin.acme.mode", "thorough", pluginsDir, dataRoot)
+      preparePluginSettingChange(
+        "plugin.acme.mode",
+        "thorough",
+        pluginsDir,
+        dataRoot
+      ).commit()
     ).toEqual({
       after: "thorough",
       before: "fast",
@@ -288,7 +293,12 @@ describe("plugin-settings read/write/reset & row projection", () => {
     expect(updated?.isChanged).toBe(true);
 
     expect(() =>
-      changePluginSetting("plugin.acme.missing", "x", pluginsDir, dataRoot)
+      preparePluginSettingChange(
+        "plugin.acme.missing",
+        "x",
+        pluginsDir,
+        dataRoot
+      )
     ).toThrow(/no setting/);
   });
 });
