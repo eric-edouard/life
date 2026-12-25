@@ -29,11 +29,6 @@ struct UnlockDaemonClient: Sendable {
     }
 }
 
-/// Immutable CF `SecRequirement` pinned once at daemon startup so on-disk binary swaps cannot alter it.
-private struct PinnedRequirement: @unchecked Sendable {
-    let value: SecRequirement
-}
-
 /// Root LaunchDaemon (`life-unlock --daemon`, registered via `SMAppService.daemon`) that posts `.cghidEventTap`
 /// reveal/return events past macOS's Lock Screen Secure Event Input. Never receives text or passwords.
 enum UnlockDaemon {
@@ -41,21 +36,24 @@ enum UnlockDaemon {
     private static let deleteKey: CGKeyCode = 0x33
     private static let returnKey: CGKeyCode = 0x24
 
-    private static func copyTrustedPeerRequirement() -> SecRequirement? {
+    private static func copyTrustedPeerRequirement() -> (requirement: SecRequirement, data: Data)? {
         var selfCode: SecCode?
         guard SecCodeCopySelf([], &selfCode) == errSecSuccess, let selfCode else { return nil }
         var staticCode: SecStaticCode?
         guard SecCodeCopyStaticCode(selfCode, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
         var requirement: SecRequirement?
-        guard SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess else { return nil }
-        return requirement
+        guard SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess, let requirement else {
+            return nil
+        }
+        var data: CFData?
+        guard SecRequirementCopyData(requirement, [], &data) == errSecSuccess, let data else { return nil }
+        return (requirement, data as Data)
     }
 
     static func run() -> Never {
         let executablePath = Bundle.main.executablePath ?? CommandLine.arguments.first ?? ""
         let startupIdentity = UnlockDaemonProtocol.BinaryIdentity.capture(atPath: executablePath)
-        guard let requirement = copyTrustedPeerRequirement() else { exit(1) }
-        let pinned = PinnedRequirement(value: requirement)
+        guard let (requirement, requirementData) = copyTrustedPeerRequirement() else { exit(1) }
 
         let dir = UnlockDaemonConstants.socketDirectory
         let path = UnlockDaemonConstants.socketPath
@@ -94,7 +92,7 @@ enum UnlockDaemon {
             guard let startupIdentity else { return }
             let current = UnlockDaemonProtocol.BinaryIdentity.capture(atPath: executablePath)
             let replaced = UnlockDaemonProtocol.isBinaryReplaced(startup: startupIdentity, current: current) {
-                verifyOnDiskCodeSignature(atPath: executablePath, requirement: pinned.value)
+                verifyOnDiskCodeSignature(atPath: executablePath, requirementData: requirementData)
             }
             if replaced {
                 requestLock.lock()
@@ -116,7 +114,7 @@ enum UnlockDaemon {
                     continue
                 }
                 requestLock.withLock {
-                    handleOneConnection(clientFD, requirement: pinned.value)
+                    handleOneConnection(clientFD, requirement: requirement)
                 }
                 // Check for a Sparkle replacement only after finishing and closing the in-flight request.
                 checkRefresh()
@@ -196,7 +194,11 @@ enum UnlockDaemon {
         return peerUID
     }
 
-    private static func verifyOnDiskCodeSignature(atPath path: String, requirement: SecRequirement) -> Bool {
+    private static func verifyOnDiskCodeSignature(atPath path: String, requirementData: Data) -> Bool {
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithData(requirementData as CFData, [], &requirement) == errSecSuccess,
+            let requirement
+        else { return false }
         var staticCode: SecStaticCode?
         let url = URL(fileURLWithPath: path) as CFURL
         guard SecStaticCodeCreateWithPath(url, [], &staticCode) == errSecSuccess,
