@@ -279,7 +279,7 @@ describe("Hey Life verified words: the route", (): void => {
         models: {},
         turns: [
           { end: 1.6, language: "en", scores: null, speaker: "0", start: 0 },
-          { end: 2.9, language: "en", scores: null, speaker: "1", start: 2.0 },
+          { end: 2.9, language: "en", scores: null, speaker: "1", start: 2 },
         ],
         words: [
           spokenWord(0.1, "Hey"),
