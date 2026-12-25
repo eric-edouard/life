@@ -32,6 +32,6 @@ object NotificationsStep : SetupStep {
             BasicText("The table at Café Lumen is free at 19:30 on Friday.", style = small(brand.muted))
         }
         if (!hasPlayServices(LocalContext.current)) BasicText(NO_PLAY_SERVICES, style = small(brand.muted))
-        AskPermission(app, Manifest.permission.POST_NOTIFICATIONS, allow = "Allow notifications", name = "notifications")
+        AskPermission(app.store.refusals, app.setup::refresh, Manifest.permission.POST_NOTIFICATIONS, allow = "Allow notifications", name = "notifications")
     }
 }

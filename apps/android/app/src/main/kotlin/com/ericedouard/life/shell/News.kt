@@ -11,31 +11,31 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ericedouard.life.App
 import com.ericedouard.life.answers.AnswerQueue
 import com.ericedouard.life.thread.ThreadEntry
+import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 
 /** What the app says over any page: Life out of reach and back, and how his ask goes while he looks elsewhere. */
 @Composable
-fun News(app: App) {
-    ConnectionNews(app)
-    AskNews(app)
+fun News(thread: ThreadModel, pages: TabbedPages, toasts: Toasts) {
+    ConnectionNews(thread, toasts)
+    AskNews(thread, pages, toasts)
 }
 
 @Composable
-private fun ConnectionNews(app: App) {
+private fun ConnectionNews(thread: ThreadModel, toasts: Toasts) {
     val context = LocalContext.current
-    val answers = app.thread.answers
-    val since = app.thread.outOfReachSince
-    val isOffline = app.thread.isOffline
+    val answers = thread.answers
+    val since = thread.outOfReachSince
+    val isOffline = thread.isOffline
     val queued by answers.queued.collectAsStateWithLifecycle()
     val caughtUp by answers.caughtUp.collectAsStateWithLifecycle()
     LaunchedEffect(since, isOffline, queued.size, caughtUp) {
         // The hour today, the day before that.
         val words = since?.let { DateUtils.formatDateTime(context, it, if (DateUtils.isToday(it)) DateUtils.FORMAT_SHOW_TIME else WEEKDAY) }
-        app.toasts.tellConnection(words, isOffline, queued.size, caughtUp, isSending = !answers.isOutOfReach.value)
+        toasts.tellConnection(words, isOffline, queued.size, caughtUp, isSending = !answers.isOutOfReach.value)
         // Said, or of an earlier time back.
         if (caughtUp != null) answers.saidCaughtUp()
     }
@@ -77,13 +77,12 @@ private fun counted(count: Int, one: String, many: String) = "$count ${if (count
 private const val WEEKDAY = DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
 
 @Composable
-private fun AskNews(app: App) {
+private fun AskNews(thread: ThreadModel, pages: TabbedPages, toasts: Toasts) {
     val haptics = LocalHapticFeedback.current
-    val thread = app.thread
     fun say(title: String, detail: String? = null, tone: Toast.Tone = Toast.Tone.Quiet) {
-        if (app.pages.isThreadOnTop) return
-        val open = Toast.Action("Open") { app.pages.closeAll(Tab.Life) }
-        app.toasts.post(Toast(title, detail = detail, action = open, tone = tone), ASK)
+        if (pages.isThreadOnTop) return
+        val open = Toast.Action("Open") { pages.closeAll(Tab.Life) }
+        toasts.post(Toast(title, detail = detail, action = open, tone = tone), ASK)
     }
     OnMore(thread.asksHeld) { thread.entries.lastOrNull { it.phase == ThreadEntry.Phase.Waiting }?.let { say(thread.waitsFor(it)) } }
     OnMore(thread.asksTaken) { say("Life is on it") }

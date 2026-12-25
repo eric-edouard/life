@@ -147,5 +147,5 @@ internal fun AssistantAddress(app: App, view: SettingsView) {
     val address = view.connectorAddress ?: return Said("Life has no web address yet, so assistants can’t reach it.")
     Said("Add it as a connector in Claude, ChatGPT or any MCP app, then approve it with a one-use pairing code.")
     PlainRow(address, trailing = { CopyButton(address, "Copy the address") })
-    PairingCodeRows(app)
+    PairingCodeRows(app.store::api)
 }

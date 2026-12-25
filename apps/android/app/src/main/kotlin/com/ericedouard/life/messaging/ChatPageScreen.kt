@@ -501,7 +501,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         )
     }
     forwarding?.let { message ->
-        ForwardSheet(app, message) { forwarding = null }
+        ForwardSheet(app.chats, isOutOfReach = app.thread.outOfReachSince != null, message = message) { forwarding = null }
     }
 }
 

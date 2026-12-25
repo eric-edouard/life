@@ -2,6 +2,7 @@ package com.ericedouard.life.files
 
 import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -33,10 +34,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.files.FileIntake.From
-import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.ui.Brand
 import java.io.File
 import java.io.IOException
@@ -50,7 +49,12 @@ import kotlinx.coroutines.withContext
 /** "+", before the words of the field that speaks to `subject`: the camera, his photos, his files. Android's own pickers
  * show them, so Life asks for no permission and sees only what he picks. */
 @Composable
-fun AttachKey(app: App, subject: String) {
+fun AttachKey(
+    subject: String,
+    canCaptureScreen: Boolean,
+    onAttach: (subject: String, uris: List<Uri>, from: From, copied: () -> Unit) -> Unit,
+    onToast: (String) -> Unit,
+) {
     val context = LocalContext.current
     val window = LocalActivity.current?.window
     val scope = rememberCoroutineScope()
@@ -61,12 +65,12 @@ fun AttachKey(app: App, subject: String) {
     fun shotFile(name: String) = File(context.cacheDir, "camera/$name/Photo.jpg")
     fun uriOf(file: File) = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
-    val photos = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { app.attach(subject, it, From.Photos) }
-    val files = rememberLauncherForActivityResult(OpenMultipleDocuments()) { app.attach(subject, it, From.Files) }
+    val photos = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { onAttach(subject, it, From.Photos) {} }
+    val files = rememberLauncherForActivityResult(OpenMultipleDocuments()) { onAttach(subject, it, From.Files) {} }
     val camera = rememberLauncherForActivityResult(TakePicture()) { isTaken ->
         val file = shotFile(shot ?: return@rememberLauncherForActivityResult)
         shot = null
-        if (isTaken) app.attach(subject, listOf(uriOf(file)), From.Camera) { file.parentFile?.deleteRecursively() }
+        if (isTaken) onAttach(subject, listOf(uriOf(file)), From.Camera) { file.parentFile?.deleteRecursively() }
         else file.parentFile?.deleteRecursively()
     }
     fun open(launch: () -> Unit) {
@@ -74,7 +78,7 @@ fun AttachKey(app: App, subject: String) {
         try {
             launch()
         } catch (_: ActivityNotFoundException) {
-            app.toasts.say("No app on this phone can do that.")
+            onToast("No app on this phone can do that.")
         }
     }
 
@@ -91,13 +95,13 @@ fun AttachKey(app: App, subject: String) {
                 camera.launch(uriOf(file))
             }
             // For whoever builds Life: a developer setting, off by default.
-            if (app.store.settingsModel.view?.setting("phone.composerScreenCapture")?.value?.isOn == true) item(R.drawable.ic_full, "Current screen") {
+            if (canCaptureScreen) item(R.drawable.ic_full, "Current screen") {
                 scope.launch {
                     // The menu closes first: the picture is the screen he was on.
                     delay(400)
                     val file = File(context.cacheDir, "camera/${System.currentTimeMillis()}/Screen.jpg")
-                    if (window != null && drawTo(file, window)) app.attach(subject, listOf(uriOf(file)), From.Camera) { file.parentFile?.deleteRecursively() }
-                    else app.toasts.say("The screen could not be added.")
+                    if (window != null && drawTo(file, window)) onAttach(subject, listOf(uriOf(file)), From.Camera) { file.parentFile?.deleteRecursively() }
+                    else onToast("The screen could not be added.")
                 }
             }
             item(R.drawable.ic_photo, "Photos") { photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }

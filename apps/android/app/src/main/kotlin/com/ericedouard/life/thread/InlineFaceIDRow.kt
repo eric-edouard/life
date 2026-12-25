@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -40,7 +39,11 @@ import kotlinx.coroutines.launch
  * verified shows a calm sage tick and fades out after 0.8s; cancel/error shows "Not confirmed" + "Try again".
  */
 @Composable
-internal fun InlineFaceIDRow(live: LiveAnswer, app: App, modifier: Modifier = Modifier) {
+internal fun InlineFaceIDRow(
+    live: LiveAnswer,
+    confirm: suspend (ref: String, cardVersion: String) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
     val check = live.faceID ?: return
     val brand = Brand.current
     val scope = rememberCoroutineScope()
@@ -52,9 +55,7 @@ internal fun InlineFaceIDRow(live: LiveAnswer, app: App, modifier: Modifier = Mo
         if (live.faceID?.ref != check.ref) return
         if (!check.begin()) return
         val job = scope.launch {
-            runBegunInlineFaceIDCheck(live, check) { ref, version ->
-                app.store.answers.confirmInline(ref, version)
-            }
+            runBegunInlineFaceIDCheck(live, check, confirm)
         }
         job.invokeOnCompletion { cause ->
             if (cause != null) check.ended(isVerified = false)

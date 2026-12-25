@@ -21,7 +21,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
@@ -62,7 +61,8 @@ internal fun createSavedLineRemoval(
 internal fun SavedWordsSheet(
     words: String,
     ref: String?,
-    app: App,
+    api: () -> LifeAPI?,
+    isOutOfReach: Boolean,
     onDismiss: () -> Unit,
 ) {
     val brand = Brand.current
@@ -70,10 +70,10 @@ internal fun SavedWordsSheet(
     var stateTick by remember { mutableIntStateOf(0) }
     var confirmPreview by remember { mutableStateOf<SavedLinePreview?>(null) }
 
-    val originPairingId = remember(ref, words) { app.store.api()?.pairingId }
+    val originPairingId = remember(ref, words) { api()?.pairingId }
     val removal = remember(ref, words, originPairingId) {
         ref?.let { lineRef ->
-            createSavedLineRemoval(app.store::api, originPairingId, lineRef, words)
+            createSavedLineRemoval(api, originPairingId, lineRef, words)
         }
     }
 
@@ -84,7 +84,6 @@ internal fun SavedWordsSheet(
 
     // Touch stateTick so Compose recomposes when the plain Kotlin state machine advances.
     val tick = stateTick
-    val isOutOfReach = app.thread.outOfReachSince != null
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = brand.page) {
         Column(

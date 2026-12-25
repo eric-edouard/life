@@ -13,14 +13,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ericedouard.life.App
+import com.ericedouard.life.Pairing
+import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairLines
+import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.SettingsHeading
+import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset
+import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.ui.Pill
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -29,10 +34,22 @@ import kotlinx.coroutines.launch
 /** One half of the pairing: whether it works, asked as the page opens and on Check now, where it leads, and what waits
  * on this phone for it. */
 @Composable
-fun ConnectionRows(app: App, half: Half) {
-    val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+fun ConnectionRows(
+    half: Half,
+    pairingStore: PairingStore,
+    thread: ThreadModel,
+    network: PhoneNetwork,
+    answers: Answers,
+    settingsModel: SettingsModel,
+    pendantQueued: Long,
+    isPendantSyncing: Boolean,
+    pendantUploadError: String?,
+    onCheckConnection: suspend (Half) -> ConnectionCheck?,
+    onRefreshSettings: () -> Unit,
+) {
+    val pairing by pairingStore.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val checks = remember(pairing.of(half)) { ConnectionChecks { app.checkConnection(half) } }
+    val checks = remember(pairing.of(half)) { ConnectionChecks { onCheckConnection(half) } }
     var isAsked by remember { mutableStateOf(false) }
 
     SettingsHeading(half.title)
@@ -49,7 +66,7 @@ fun ConnectionRows(app: App, half: Half) {
         coroutineScope {
             launch { checks.ask() }
             // What the rest of the app learns meanwhile, the computer gone or back, is asked here again at once.
-            changesOfReach(app.thread, app.store.network.network).collect { launch { checks.ask() } }
+            changesOfReach(thread, network.network).collect { launch { checks.ask() } }
         }
     }
     val found = checks.last
@@ -64,31 +81,30 @@ fun ConnectionRows(app: App, half: Half) {
         if (lines.isNotEmpty()) Box(Modifier.inset) { PairLines(lines) }
     }
     PlainRow("Address", address)
-    remember(address) { app.fingerprint(half) }?.let { PlainRow("Encrypted link", it) }
+    remember(address) { pairingStore.fingerprint(half) }?.let { PlainRow("Encrypted link", it) }
     if (half == Half.Life) {
-        AnswersWaiting(app)
-        RefusedEdits(app)
-    } else RecordingsWaiting(app)
+        AnswersWaiting(answers)
+        RefusedEdits(settingsModel)
+    } else RecordingsWaiting(pendantQueued, isPendantSyncing, pendantUploadError)
     Pill(if (isChecking) "Checking…" else "Check now", primary = found?.reason != null, Modifier.inset.padding(vertical = 4.dp)) {
         isAsked = true
         if (isChecking) return@Pill
         scope.launch {
             checks.ask()
             // Life answers again: the rest of the app needn't wait for its own next read.
-            if (half == Half.Life && checks.last?.found == ConnectionCheck.Found.Works) app.refreshSettings()
+            if (half == Half.Life && checks.last?.found == ConnectionCheck.Found.Works) onRefreshSettings()
         }
     }
 }
 
 @Composable
-private fun AnswersWaiting(app: App) {
-    val queued by app.store.answers.queued.collectAsStateWithLifecycle()
+private fun AnswersWaiting(answers: Answers) {
+    val queued by answers.queued.collectAsStateWithLifecycle()
     if (queued.isNotEmpty()) PlainRow("Your answers to send", "${queued.size}")
 }
 
 @Composable
-private fun RefusedEdits(app: App) {
-    val model = app.store.settingsModel
+private fun RefusedEdits(model: SettingsModel) {
     val view = model.view
     for ((key, why) in model.refusedEdits) {
         val label = view?.setting(key)?.label ?: key
@@ -101,11 +117,10 @@ private fun RefusedEdits(app: App) {
 
 /** What the pendant recorded and his computer doesn't have yet, and why. */
 @Composable
-private fun RecordingsWaiting(app: App) {
-    val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
-    PlainRow("Recordings to upload", waitingWords(pendant.queued, isSyncOn = pendant.syncing))
+private fun RecordingsWaiting(queued: Long, isSyncing: Boolean, uploadError: String?) {
+    PlainRow("Recordings to upload", waitingWords(queued, isSyncOn = isSyncing))
     // It tries again by itself: he sees why they have not gone.
-    pendant.uploadError?.let { PlainRow("Upload failing", it, isFlagged = true) }
+    uploadError?.let { PlainRow("Upload failing", it, isFlagged = true) }
 }
 
 internal fun waitingWords(records: Long, isSyncOn: Boolean) = when {
@@ -115,16 +130,22 @@ internal fun waitingWords(records: Long, isSyncOn: Boolean) = when {
 }
 
 /** Null: no longer paired with that half. */
-suspend fun App.checkConnection(half: Half): ConnectionCheck? = when (half) {
-    Half.Life -> store.api()?.let { ConnectionCheck.ofLife(it, { store.network.isThere }, System::currentTimeMillis) }
-    Half.Voice -> store.pairing.pairing?.let {
-        ConnectionCheck.ofVoice(it, AppMacLink.of(getApplication()).client(it.macLink), { store.network.isThere }, System::currentTimeMillis)
+suspend fun checkConnection(
+    half: Half,
+    api: () -> LifeAPI?,
+    voicePairing: () -> Pairing?,
+    macLink: AppMacLink,
+    isOnline: () -> Boolean,
+): ConnectionCheck? = when (half) {
+    Half.Life -> api()?.let { ConnectionCheck.ofLife(it, isOnline, System::currentTimeMillis) }
+    Half.Voice -> voicePairing()?.let {
+        ConnectionCheck.ofVoice(it, macLink.client(it.macLink), isOnline, System::currentTimeMillis)
     }
 }
 
 /** The start of the computer's key: the same one each time is the same computer. Null without the encrypted link. */
-private fun App.fingerprint(half: Half): String? =
-    (if (half == Half.Life) store.pairing.load()?.endpoint?.macLink else store.pairing.pairing?.macLink)?.mac?.take(8)
+private fun PairingStore.fingerprint(half: Half): String? =
+    (if (half == Half.Life) load()?.endpoint?.macLink else pairing?.macLink)?.mac?.take(8)
 
 @Composable
 private fun ago(at: Long): String {

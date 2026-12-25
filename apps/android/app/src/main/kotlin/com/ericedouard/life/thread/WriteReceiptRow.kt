@@ -30,12 +30,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.settings.OwnWordsPage
-import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.settings.InstructionsModel
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.body
@@ -49,7 +46,12 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun WriteReceiptRow(
     receipt: MemoryReceipt,
-    app: App,
+    instructions: InstructionsModel,
+    api: () -> LifeAPI?,
+    isOutOfReach: Boolean,
+    onToast: (String) -> Unit,
+    onOpenOwnWords: (String) -> Unit,
+    onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (receipt.isEmpty) return
@@ -69,15 +71,15 @@ internal fun WriteReceiptRow(
                 if (openingRef != null) return
                 openingRef = destination.id
                 scope.launch {
-                    val fresh = app.store.instructions.refresh()
+                    val fresh = instructions.refresh()
                     openingRef = null
                     if (fresh == null) {
-                        app.toasts.say(app.store.instructions.problem ?: "Your computer didn’t answer. Try again.")
+                        onToast(instructions.problem ?: "Your computer didn’t answer. Try again.")
                         return@launch
                     }
                     val line = fresh.inForce(destination.id)
-                    if (line != null) app.pages.open(OwnWordsPage(line.id))
-                    else app.openSettings(SettingsOpening(listOf(SettingsPath.History)))
+                    if (line != null) onOpenOwnWords(line.id)
+                    else onOpenHistory()
                 }
             }
             is MemoryReceipt.Destination.SavedWords -> savedSheet = destination.words to destination.ref
@@ -150,7 +152,8 @@ internal fun WriteReceiptRow(
         SavedWordsSheet(
             words = words,
             ref = ref,
-            app = app,
+            api = api,
+            isOutOfReach = isOutOfReach,
             onDismiss = { savedSheet = null },
         )
     }

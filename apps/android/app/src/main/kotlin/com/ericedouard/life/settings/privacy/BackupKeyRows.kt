@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.ericedouard.life.App
 import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.ui.Brand
@@ -40,7 +39,10 @@ import kotlinx.coroutines.launch
  * Asks the device owner first, needs no computer, holds `FLAG_SECURE` while revealed, and hides on background.
  */
 @Composable
-internal fun BackupKeyRows(app: App) {
+internal fun BackupKeyRows(
+    backupKeys: BackupKeys,
+    checkOwner: suspend (String) -> OwnerCheck.Outcome,
+) {
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     val brand = Brand.current
@@ -48,7 +50,7 @@ internal fun BackupKeyRows(app: App) {
     var shown by remember { mutableStateOf<Pair<String, String>?>(null) }
     var refused by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    LaunchedEffect(Unit) { kept = app.store.backupKeys.list() }
+    LaunchedEffect(Unit) { kept = backupKeys.list() }
 
     // Away from the app or under app switcher: hide revealed key immediately.
     LifecycleResumeEffect(Unit) {
@@ -93,12 +95,12 @@ internal fun BackupKeyRows(app: App) {
                     ?: listOfNotNull(backup.place, dateWord).joinToString(", ")
                 SettingsRow("Show backup key", detail, isFlagged = refused?.first == backup.id) {
                     scope.launch {
-                        val check = app.store.ownerPrompt.check("Show your backup key")
+                        val check = checkOwner("Show your backup key")
                         if (check !is OwnerCheck.Outcome.Passed) {
                             refused = backup.id to "Needs your fingerprint, face, or screen lock"
                             return@launch
                         }
-                        val key = app.store.backupKeys.read(backup.id)
+                        val key = backupKeys.read(backup.id)
                         if (key == null) {
                             refused = backup.id to "This phone couldn’t read this key. Try again."
                             return@launch

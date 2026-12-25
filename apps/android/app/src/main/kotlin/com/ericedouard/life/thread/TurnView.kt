@@ -62,6 +62,7 @@ import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.OwnWordsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.ui.Brand
@@ -239,7 +240,7 @@ private fun Answer(
                     QuietNote(if (kind == "visual") "Making picture…" else "Loading…")
                 }
             }
-            InlineFaceIDRow(live, app)
+            InlineFaceIDRow(live, app.store.answers::confirmInline)
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest)
         }
@@ -252,10 +253,28 @@ private fun Answer(
         }
         if (live == null) {
             if (entry.answer.isNullOrBlank()) {
-                entry.memoryReceipt?.takeIf { !it.isEmpty }?.let { WriteReceiptRow(it, app) }
+                entry.memoryReceipt?.takeIf { !it.isEmpty }?.let {
+                    WriteReceiptRow(
+                        receipt = it,
+                        instructions = app.store.instructions,
+                        api = app.store::api,
+                        isOutOfReach = app.thread.outOfReachSince != null,
+                        onToast = app.toasts::say,
+                        onOpenOwnWords = { id -> app.pages.open(OwnWordsPage(id)) },
+                        onOpenHistory = { app.openSettings(SettingsOpening(listOf(SettingsPath.History))) },
+                    )
+                }
             }
             val shownReminders = entry.reminders.ifEmpty { listOfNotNull(entry.reminder) }
-            if (shownReminders.isNotEmpty()) ReminderRows(shownReminders, app, isLatest = isLatest)
+            if (shownReminders.isNotEmpty()) {
+                ReminderRows(
+                    reminders = shownReminders,
+                    exactAlarmsAllowed = app.store.exactAlarmsAllowed,
+                    onAnswer = app.thread::answerReminder,
+                    onAnswered = app.store.told::answered,
+                    isLatest = isLatest,
+                )
+            }
             Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
             HandedRows(entry.handed)
         }
@@ -293,7 +312,15 @@ private fun SettledWords(entry: ThreadEntry, app: App, isNewest: Boolean) {
     var isReactOpen by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         entry.memoryReceipt?.takeIf { !it.isEmpty }?.let { receipt ->
-            WriteReceiptRow(receipt, app)
+            WriteReceiptRow(
+                receipt = receipt,
+                instructions = app.store.instructions,
+                api = app.store::api,
+                isOutOfReach = app.thread.outOfReachSince != null,
+                onToast = app.toasts::say,
+                onOpenOwnWords = { id -> app.pages.open(OwnWordsPage(id)) },
+                onOpenHistory = { app.openSettings(SettingsOpening(listOf(SettingsPath.History))) },
+            )
         }
         AnswerParts(
             app, parts, say = if (isNewest) { said -> app.thread.ask(said, key = AskKey.tapped()) != null } else null,
@@ -383,7 +410,9 @@ private fun Ending(
             BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
             OwnerVoiceConfirmControl(
                 clip = voiceClip,
-                app = app,
+                playback = app.store.playback,
+                currentVoicePairingId = app.store::currentVoicePairingId,
+                ownerVoiceFor = app.store::ownerVoiceFor,
                 voicePairingId = voicePairingId,
                 onConfirmFinished = onVoiceConfirmFinished,
             )

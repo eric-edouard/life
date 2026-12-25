@@ -18,7 +18,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ericedouard.life.App
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.Said
@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 
 /** A one-use code that approves another app (Claude, ChatGPT): asked for by his tap, shown while it lasts. */
 @Composable
-fun PairingCodeRows(app: App) {
+fun PairingCodeRows(api: () -> LifeAPI?) {
     val scope = rememberCoroutineScope()
     var minted by remember { mutableStateOf<MintedPairingCode?>(null) }
     var isMinting by remember { mutableStateOf(false) }
@@ -44,13 +44,13 @@ fun PairingCodeRows(app: App) {
         if (isMinting) "Getting a code…" else if (minted == null) "Get a pairing code" else "Get a new code",
         primary = false, Modifier.inset.padding(vertical = 4.dp),
     ) {
-        val api = app.store.api()
-        if (isMinting || api == null) return@Pill
+        val currentApi = api()
+        if (isMinting || currentApi == null) return@Pill
         isMinting = true
         failure = null
         scope.launch {
             try {
-                minted = api.mintPairingCode()
+                minted = currentApi.mintPairingCode()
             } catch (e: LifeError) {
                 failure = e.reason
                 // The computer may have made a new one: this one may no longer work.

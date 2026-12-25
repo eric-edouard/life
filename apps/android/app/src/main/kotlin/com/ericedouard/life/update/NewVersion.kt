@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
@@ -55,13 +54,10 @@ class LaterVersion(private val installed: String?, private val api: () -> LifeAP
     }
 }
 
-/** Whether the panel below shows: a computer that goes first is updated first (`HostUpdates.Next`). */
-val App.hasNewVersion: Boolean get() = laterVersion.offered != null && hostUpdates.isPhonesTurn
-
 /** A new version of the app, while there is one and the phone is next: what it is, and the file. */
 @Composable
-fun NewVersion(app: App) {
-    val version = app.laterVersion.offered?.takeIf { app.hasNewVersion } ?: return
+fun NewVersion(offered: String?, isPhonesTurn: Boolean) {
+    val version = offered?.takeIf { isPhonesTurn } ?: return
     val open = LocalOpenLink.current
     Panel {
         SectionHeading("Life $version is ready for this phone")

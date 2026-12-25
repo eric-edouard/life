@@ -66,7 +66,7 @@ data object BackupPage : SettingsPlace {
         if (!canFinish || state == ComputerBackup.Broken) {
             view.setting(BACKUP)?.let { SettingLine(app, view, it) } ?: PlainRow("Computer", state.words)
         }
-        BackupKeyRows(app)
+        BackupKeyRows(app.store.backupKeys, app.store.ownerPrompt::check)
         Said("Recordings stay on this phone only until your computer has them.")
     }
 }

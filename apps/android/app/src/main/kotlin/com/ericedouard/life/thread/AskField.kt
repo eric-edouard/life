@@ -47,6 +47,7 @@ import com.ericedouard.life.dictation.DictationStatusBar
 import com.ericedouard.life.dictation.consumeDictationLanded
 import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
+import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
@@ -134,7 +135,12 @@ fun AskField(
             DictationStatusBar(dictation)
             AttachmentTray(app.tray, subject)
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
-                AttachKey(app, subject)
+                AttachKey(
+                    subject = subject,
+                    canCaptureScreen = app.store.settingsModel.view?.setting("phone.composerScreenCapture")?.value?.isOn == true,
+                    onAttach = app::attach,
+                    onToast = app.toasts::say,
+                )
                 Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
                     if (words.isEmpty()) BasicText(shownPrompt, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicTextField(
