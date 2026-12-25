@@ -175,7 +175,7 @@ for (const [stage, fixture] of Object.entries(STAGES)) {
           input: expectedInput,
           llm,
           prompt: prompt.file.replace(MD_END, ""),
-          reads: { memory: 1 } as CallReads,
+          reads: { memory: 1 } as unknown as CallReads,
           run: "replayed-stage",
           ...(fixture.composition ? { system: expectedSystem } : {}),
         });

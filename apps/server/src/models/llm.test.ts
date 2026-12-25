@@ -45,7 +45,7 @@ import { codexTokens } from "./providers/codex/codex-verify";
 import * as catalog from "./providers/openrouter-catalog";
 
 /** What a call here was shown: one of Life's own lines. */
-const ONE_READ = { memory: 1 } as CallReads;
+const ONE_READ = { memory: 1 } as unknown as CallReads;
 /** A failed call's kind, as its log line keeps it. */
 const failureNameOf = (error: unknown): unknown =>
   error instanceof Error ? error.name : error;
@@ -372,7 +372,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         input: {},
         llm: { engine: "allmodels", model: "x/y@refuseless" },
         prompt: "eval-judge.v4",
-        reads: { memory: 0 } as CallReads,
+        reads: { memory: 0 } as unknown as CallReads,
         run: "r",
       })
     ).rejects.toThrow("names what it reads");
