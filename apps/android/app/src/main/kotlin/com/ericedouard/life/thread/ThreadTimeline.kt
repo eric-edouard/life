@@ -20,10 +20,17 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
 
         /** `response` is the exchange its answer is drawn from: null when a later ask shows the answer of both. */
         @Immutable
-        data class Turn(val entry: ThreadEntry, val origin: ThreadEntry?, val response: ThreadEntry?, override val day: LocalDate?) : Line {
+        data class Turn(
+            val entry: ThreadEntry,
+            val origin: ThreadEntry?,
+            val response: ThreadEntry?,
+            override val day: LocalDate?,
+            val isAnsweredAbove: Boolean = false,
+            val isUnderItsQuestions: Boolean = false,
+        ) : Line {
             override val key get() = entry.id
-            /** A late reply, or a notice of Life's own, has no words of his. */
-            val hasQuestion: Boolean get() = origin == null && entry.isAsked
+            /** A late reply, a notice of Life's own, or an answer sitting directly under its question block has no bubble of his. */
+            val hasQuestion: Boolean get() = origin == null && entry.isAsked && !isAnsweredAbove
 
             /** Whether anything of Life's stands under his words. With nothing there, his next words follow them closely. */
             fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || response != null && (
@@ -40,6 +47,26 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
 
     /** The newest turn: his last ask or a reply after it. */
     val latest: String? get() = lines.lastOrNull { it is Line.Turn }?.key
+
+    /** True when `workingId` sits as a contiguous reply turn directly beneath the question turn at `turnAt`. */
+    fun hasReplyDirectlyBelow(turnAt: Int, workingId: String): Boolean {
+        var next = turnAt + 1
+        while (next < lines.size) {
+            val turn = (lines[next] as? Line.Turn)?.takeIf { it.isUnderItsQuestions } ?: break
+            if (turn.response?.id == workingId || turn.entry.id == workingId) return true
+            next += 1
+        }
+        return false
+    }
+
+    /** The question turn directly above `replyAt` when `lines[replyAt]` is one of its contiguous `isUnderItsQuestions` replies. */
+    fun questionTurnAbove(replyAt: Int): Line.Turn? {
+        val current = lines.getOrNull(replyAt) as? Line.Turn ?: return null
+        if (!current.isUnderItsQuestions) return null
+        var prev = replyAt - 1
+        while (prev >= 0 && (lines[prev] as? Line.Turn)?.isUnderItsQuestions == true) prev -= 1
+        return lines.getOrNull(prev) as? Line.Turn
+    }
 
     companion object {
         /** Never a row: his own steps and whether one is done are Life's to bring up, and broken setup is the line above. */
@@ -63,6 +90,16 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
                 turns[previous] = turns[previous].copy(response = null)
                 turns[index] = turn.copy(response = response.copy(handed = response.handed + turn.entry.handed))
                 answers[shared] = index
+            }
+            for (index in 1 until turns.size) {
+                if (turns[index].origin != null || turns[index - 1].origin != null) continue
+                val asked = turns[index].entry.answersQuestionsOf ?: continue
+                val above = turns[index - 1]
+                val isAnsweredAbove = above.entry.entry == asked ||
+                    (above.isAnsweredAbove && above.entry.answersQuestionsOf == asked && above.response?.phase != ThreadEntry.Phase.Answered)
+                val isUnderItsQuestions = above.entry.entry == asked ||
+                    (above.isUnderItsQuestions && above.entry.answersQuestionsOf == asked)
+                turns[index] = turns[index].copy(isAnsweredAbove = isAnsweredAbove, isUnderItsQuestions = isUnderItsQuestions)
             }
             val lines = (turns.map { it.entry.at to it as Line } + cards.filter { it.isRow }.map { (it.at ?: Instant.EPOCH) to Line.Card(it, null) as Line }).sortedBy { it.first }
             var last: LocalDate? = null
