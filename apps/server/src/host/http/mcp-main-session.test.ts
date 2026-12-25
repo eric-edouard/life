@@ -9,6 +9,7 @@ import { askLifeMainSession } from "./tools/agent-tools";
 // streamed line reported, the answer returned, presence (or Stop, or a reaction) as JSON, an agent service gone or silent answering an error.
 
 const asks: unknown[] = [];
+let releaseBrokenStream: (() => void) | undefined;
 const agentService = Bun.serve({
   async fetch(req) {
     if (req.headers.get("authorization") !== `Bearer ${localKey()}`) {
@@ -38,15 +39,21 @@ const agentService = Bun.serve({
     }
     if (ask.words === "broken-stream") {
       let sent = false;
+      const firstLineSeen = new Promise<void>((resolve) => {
+        releaseBrokenStream = resolve;
+      });
       return new Response(
         new ReadableStream({
+          cancel() {
+            releaseBrokenStream?.();
+          },
           async pull(c) {
             if (!sent) {
               sent = true;
               c.enqueue(new TextEncoder().encode('{"kind":"thinking"}\n'));
-              await Bun.sleep(10);
               return;
             }
+            await firstLineSeen;
             c.error(new Error("socket reset"));
           },
         }),
@@ -177,6 +184,7 @@ test("truncated NDJSON, broken stream, and unreadable non-ask JSON return MainSe
     { words: "broken-stream" },
     (l) => {
       brokenReported.push(l);
+      releaseBrokenStream?.();
     },
     url
   );
