@@ -51,6 +51,7 @@ import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.cards.RequestMediaPagerPage
+import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
@@ -171,6 +172,7 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     api = app.store::api,
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
+                    onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
                     visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                     draftEdits = app.draftEdits,
                     onCommitEdit = { app.commitDraftEdit() },

@@ -9,11 +9,10 @@ import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { isOn } from "../../core/outputs";
 import { notDone } from "../../core/refused";
-import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import { isBackupOn, readSettings } from "../../core/settings";
 import { appHere, SOURCES } from "../../memory/units/sources";
-import { PROVIDERS, readEngine } from "../../models/llm";
+import { hasRequiredKeys, PROVIDERS, readEngine } from "../../models/llm";
 import type {
   OverviewAction,
   OverviewControl,
@@ -570,8 +569,8 @@ const MEMORY_AIS = ["openrouter", "claude", "codex"] as const;
 export const readReadyEngines = async (): Promise<Engine[]> => {
   const ready = await Promise.all(
     MEMORY_AIS.map(async (engine) => {
-      if (engine === "openrouter") {
-        return readOpenRouterKey() !== undefined ? [engine] : [];
+      if (PROVIDERS[engine].isPrepaid) {
+        return hasRequiredKeys(engine) ? [engine] : [];
       }
       const met = await PROVIDERS[engine].check?.();
       // A check that couldn’t ask proves nothing: a slow program doesn’t take its AI off the menu.

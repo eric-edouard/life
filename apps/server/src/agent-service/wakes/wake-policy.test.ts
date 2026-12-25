@@ -16,9 +16,13 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
+import {
+  assignmentWakeOf,
+  isHoldingHisWords,
+  nextWakeOf,
+} from "../contracts/wake-rule";
 import { queue } from "../store/agent-service-writes";
 import { ahead, on, seeding, setup } from "../test-support/test-agent-service";
-import { assignmentWakeOf, isHoldingHisWords, nextWakeOf } from "./wake-rule";
 
 // Every event an agent can wake on, and what the wake rules answer for it, read through the rules themselves and never
 // through the table that feeds them (`agent-service-reads/wake-policy.ts`): recorded on the code before that table existed.

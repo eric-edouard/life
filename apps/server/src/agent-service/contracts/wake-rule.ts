@@ -1,3 +1,5 @@
+import type { Database } from "bun:sqlite";
+
 import { z } from "zod";
 
 import type {
@@ -36,7 +38,6 @@ import { MAIN_QUESTION } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
 import type { WaitFilter } from "../../records/registered-agent";
 import { AgentWait, eventFilterOf } from "../../records/registered-agent";
-import type { AgentService } from "../store/agent-service-writes";
 
 // The wake rule (docs: the agent service spec, section 6): when an assignment wakes and why, what holds it, and the wait
 // contract's rules. Its own fallow zone below the turns: it reads the store and the memory, never the agent service above it.
@@ -245,7 +246,7 @@ export const isBeginLate = (t: TurnRow, now: number) =>
  * words never handed to a turn, or handed on since `turn` began, count, so a turn woken by his words may still finish.
  */
 export const isHoldingHisWords = (
-  db: AgentService["db"],
+  db: Database,
   s: AssignmentRow,
   turn?: { started_at: string }
 ) => {
@@ -384,7 +385,7 @@ export function nextWakeOf(
  * An event after an event's turn, or its retry, always waits the gap, whatever its settle (SECURITY.md, "Agents").
  */
 const turnGapOf = (
-  db: AgentService["db"],
+  db: Database,
   s: AssignmentRow,
   last: TurnRow | undefined
 ): number =>
@@ -412,7 +413,7 @@ const wakeRank = (
 
 // An explicit Start is stored as a deadline due at registration. Keep it until a turn begins.
 const deadlineBoundaryOf = (
-  db: AgentService["db"],
+  db: Database,
   s: AssignmentRow,
   activation?: string
 ): string | undefined => {
@@ -439,7 +440,7 @@ const deadlineBoundaryOf = (
  * `steerRunningTurns` reads it for a busy agent's other assignments.
  */
 export function assignmentWakeOf(
-  db: AgentService["db"],
+  db: Database,
   s: AssignmentRow,
   isHeld: IsHeld,
   isDirect: IsDirect

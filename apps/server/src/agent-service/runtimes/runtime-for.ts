@@ -11,9 +11,9 @@ import type { ParkedSession } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { settings } from "../../core/settings";
 import type { PrePromptRefusal } from "../../wire/main-session-wire";
+import type { Runtime } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { switchAgentSession } from "../store/agent-session-writes";
-import type { Runtime } from "./contract";
 
 // Which runtime runs an agent: the one the agent service drives for its T3 instance (`runtimeFor`). An instance it
 // drives no runtime for, or one that can't run, refuses with its reason; nothing runs in its place (no fallback, the

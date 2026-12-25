@@ -1,4 +1,4 @@
-import type { Usage } from "../contract";
+import type { Usage } from "../../contracts/contract";
 import type { T3Client } from "./t3-client";
 import { helperActivityOf } from "./t3-helper-activity";
 import { runFollowerOf } from "./t3-run-events";

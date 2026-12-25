@@ -7,9 +7,9 @@ remembered, shown, and at the very end an agent may act on it. A folder uses onl
 
 | Folder | What it does |
 | --- | --- |
-| `core/` | The toolbox: the clock, files, locks, settings, secrets, which computer it is on. |
+| `core/` | The toolbox: the clock, files, locks, settings, secrets, which computer it is on. [Its parts](core/README.md). |
 | `wire/` | The shapes Life sends to the phone and the agents and never stores, and the settings' list. |
-| `records/` | The shape of every record Life stores. |
+| `records/` | The shape of every record Life stores. [Its parts](records/README.md). |
 | `models/` | Asking an AI model a question. [Its parts](models/README.md). |
 | `voice-server/` | Asking the voice server for what was said, and by whom. [Its parts](voice-server/README.md). |
 | `phone-push/` | Reaching the owner's phone. [Its parts](phone-push/README.md). |

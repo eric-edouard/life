@@ -16,7 +16,7 @@ import type {
 import type { RunningMatter } from "../../memory/needs-owner/matter-list";
 import { mainSkillIndex } from "../../memory/reads/skill-guidance";
 import { localDate } from "../../memory/time/zone-store";
-import type { Run } from "../runtimes/contract";
+import type { Run } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   situationDigestOf,

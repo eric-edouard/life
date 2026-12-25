@@ -1,6 +1,6 @@
 import type { ProviderDiagnostic } from "../../core/developer-reporting";
 import { providerDiagnosticOf } from "../../core/developer-reporting";
-import type { RunEnd } from "./contract";
+import type { RunEnd } from "../contracts/contract";
 
 // Privacy: only the allowlisted provider family and outcome may leave under Share error reports.
 export function runProviderDiagnosticOf(

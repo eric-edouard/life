@@ -256,6 +256,7 @@ test("source internals, runtime details and Swift stores stay behind their publi
     // The helper composes the runtimes; the source registry composes the sources.
     if (
       !file.startsWith(`${ROOT}agent-service/runtimes/`) &&
+      file !== `${ROOT}agent-service/contracts/contract.ts` &&
       file !== `${ROOT}agent-service/agent-service.ts`
     ) {
       for (const name of runtimeNamesOf(nodes)) {

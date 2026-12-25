@@ -17,11 +17,11 @@ import { isPending } from "../../memory/owner-requests/draft-contest";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { register } from "../assignments/assignment-writes";
+import { SessionLive } from "../contracts/contract";
 import {
   submitAgentRequest,
   withdrawOrphanedRequests,
 } from "../owner-requests/owner-request-asks";
-import { SessionLive } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { closeOpenAssignment, queue } from "../store/agent-service-writes";
 import {

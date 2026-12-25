@@ -6,7 +6,7 @@ import { setSettings } from "../../core/settings";
 import type { LatestMessages } from "../../host/matters/running-matters-call";
 import { RunningMatter } from "../../memory/needs-owner/matter-list";
 import { openAssignment, register } from "../assignments/assignment-writes";
-import type { RunEnd } from "../runtimes/contract";
+import type { RunEnd } from "../contracts/contract";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import { advance, flush, setup } from "../test-support/test-agent-service";
 import { askLife } from "./main-session";

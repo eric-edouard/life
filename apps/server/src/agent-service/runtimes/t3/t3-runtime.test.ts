@@ -4,6 +4,8 @@ import { expect, test } from "bun:test";
 import { actTurnsOf } from "../../../agent-service-reads/agent-reads";
 import { SCHEMA } from "../../../agent-service-reads/agent-service-schema";
 import { PREFERENCE_DEFAULTS } from "../../../core/preferences";
+import type { Update } from "../../contracts/contract";
+import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
 import { holdTurnSession } from "../../store/agent-session-writes";
 import {
   expectOneT3Dispatch as expectOneDispatch,
@@ -12,8 +14,6 @@ import {
   t3RuntimeOf,
   t3TestAgent as agent,
 } from "../../test-support/t3-runtime-harness";
-import type { Update } from "../contract";
-import { PrePromptCancelled, SessionLive } from "../contract";
 import type { T3RuntimeDeps } from "./t3-runtime";
 import { REAL_T3_RUNTIME_DEPS } from "./t3-runtime";
 

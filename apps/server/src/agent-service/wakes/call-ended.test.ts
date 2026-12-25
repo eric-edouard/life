@@ -26,6 +26,7 @@ import {
 import { apply, Page } from "../../voice-server/voice-server-feed";
 import { openStore } from "../../voice-server/voice-store";
 import { openAssignment } from "../assignments/assignment-writes";
+import { DEFAULT_SETTLE_MS } from "../contracts/wake-rule";
 import {
   openAgentServiceStore,
   writeWait,
@@ -42,7 +43,6 @@ import {
 } from "../test-support/test-agent-service";
 import { pollCalls, pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { wakeDue } from "./wake-due";
-import { DEFAULT_SETTLE_MS } from "./wake-rule";
 
 // The wait contract's call.ended: a call with an agent's people wakes it once its words are in, by the voice server's signals.
 // Made-up chat, calls and recordings; the watcher's store is a fresh one in a temp folder.

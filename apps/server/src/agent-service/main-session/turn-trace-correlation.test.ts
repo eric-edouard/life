@@ -11,8 +11,8 @@ import {
   verdict as unitVerdict,
   unit as voiceUnit,
 } from "../../test-data/record-fixtures";
+import type { Agent, Runtime } from "../contracts/contract";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
-import type { Agent, Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
