@@ -11,9 +11,8 @@ import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.NextCalendarEvent
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.settings.AgentWork
+import com.ericedouard.life.thread.ThreadPage
+import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.shell.LinkAction
 import java.nio.file.Files
 import java.time.Instant

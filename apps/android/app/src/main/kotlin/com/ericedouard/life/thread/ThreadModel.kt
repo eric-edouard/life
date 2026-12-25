@@ -11,26 +11,9 @@ import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.LifeBlock
-import com.ericedouard.life.connector.AskCode
-import com.ericedouard.life.connector.AskRequest
-import com.ericedouard.life.connector.AskResult
-import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.connector.HistoryCursor
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.MainSessionLine
-import com.ericedouard.life.connector.PhoneChange
-import com.ericedouard.life.connector.PromptSuggestion
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.connector.Reminder
-import com.ericedouard.life.connector.ReminderAnswer
-import com.ericedouard.life.connector.WireEntry
-import com.ericedouard.life.connector.answerReminder
-import com.ericedouard.life.connector.askLife
-import com.ericedouard.life.connector.reactToEntry
-import com.ericedouard.life.connector.parseThread
-import com.ericedouard.life.connector.readLifeConversationText
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import java.time.Instant
 import java.time.ZoneId
@@ -871,13 +854,38 @@ class ThreadModel(
     }
 
     /** His Done or Later on a ring: shown once Life holds it; false when it does not. */
-    suspend fun answerReminder(reminder: Reminder, word: ReminderAnswer.Word): Boolean {
+    suspend fun answerReminder(reminder: Reminder, word: ReminderAnswer.Word): Boolean =
+        answerReminder(ReminderAnswer(word, reminder), reminder)
+
+    suspend fun answerReminder(answer: ReminderAnswer, reminder: Reminder): Boolean {
         val api = current() ?: return false
-        if (!api.answerReminder(ReminderAnswer(word, reminder))) return false
+        if (!api.answerReminder(answer)) return false
         if (!holds(api)) return true
-        val state = if (word == ReminderAnswer.Word.DONE) Reminder.State.DONE else Reminder.State.LATER
-        history = history.copy(entries = history.entries.map {
-            if (it.reminder?.id == reminder.id && it.reminder.ring == reminder.ring) it.copy(reminder = it.reminder.copy(state = state)) else it
+        val state = when (answer.answer) {
+            ReminderAnswer.Word.DONE -> Reminder.State.DONE
+            ReminderAnswer.Word.LATER -> Reminder.State.LATER
+            ReminderAnswer.Word.STOP -> Reminder.State.STOPPED
+            ReminderAnswer.Word.UNDO -> if (reminder.skipped != null) Reminder.State.WAITING else reminder.state
+        }
+        val isUndo = answer.answer == ReminderAnswer.Word.UNDO
+        history = history.copy(entries = history.entries.map { entry ->
+            val updatedRing = if (entry.reminder?.id == reminder.id && entry.reminder.ring == reminder.ring) {
+                entry.reminder.copy(
+                    state = state,
+                    skipped = if (isUndo) null else entry.reminder.skipped,
+                    undo = if (isUndo) null else entry.reminder.undo,
+                )
+            } else entry.reminder
+            val updatedList = entry.reminders.map { row ->
+                if (row.id == reminder.id && row.ring == reminder.ring) {
+                    row.copy(
+                        state = state,
+                        skipped = if (isUndo) null else row.skipped,
+                        undo = if (isUndo) null else row.undo,
+                    )
+                } else row
+            }
+            entry.copy(reminder = updatedRing, reminders = updatedList)
         })
         refresh()
         return true

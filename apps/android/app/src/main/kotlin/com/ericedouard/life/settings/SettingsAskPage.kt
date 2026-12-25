@@ -10,7 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
-import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.thread.AskField

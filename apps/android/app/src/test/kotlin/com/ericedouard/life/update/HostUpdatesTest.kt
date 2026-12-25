@@ -2,18 +2,14 @@ package com.ericedouard.life.update
 
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.connector.FakeLife
-import com.ericedouard.life.connector.HostUpdate
-import com.ericedouard.life.connector.HostUpdate.Action
-import com.ericedouard.life.connector.HostUpdate.Phase
-import com.ericedouard.life.connector.HostUpdateReply
+import com.ericedouard.life.update.HostUpdate.Action
+import com.ericedouard.life.update.HostUpdate.Phase
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.VersionFit
-import com.ericedouard.life.connector.hostUpdate
 import com.ericedouard.life.settings.SettingsFacts
 import com.ericedouard.life.settings.SettingsModel
-import com.ericedouard.life.settings.SettingsReminders
+import com.ericedouard.life.settings.phone.SettingsReminders
 import com.ericedouard.life.settings.homeTitle
 import com.ericedouard.life.settings.readHome
 import com.ericedouard.life.settings.settingsOf

@@ -23,6 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,12 +35,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardWord
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
+import com.ericedouard.life.answers.DraftEdit
+import com.ericedouard.life.answers.DraftEditStore
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.canHandEdit
 import com.ericedouard.life.answers.Naming
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.Party
@@ -101,6 +106,8 @@ fun RequestCard(
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
+    draftEdits: DraftEditStore? = null,
+    onCommitEdit: (() -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -120,8 +127,12 @@ fun RequestCard(
     var ownWords by remember(ask.ref, card?.cardVersion) { mutableStateOf("") }
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var isPickingPerson by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
-    LaunchedEffect(ownWords, isPickingPerson, moreOpen, tappedId) {
-        onLocalActivityChanged?.invoke(ownWords.isNotEmpty() || isPickingPerson || moreOpen || tappedId != null)
+    var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (state is ActionState.Failed) tappedId = null
+    }
+    LaunchedEffect(ownWords, isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks) {
+        onLocalActivityChanged?.invoke(ownWords.isNotEmpty() || isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks)
     }
     val pairingId = api()?.pairingId
     var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
@@ -201,7 +212,63 @@ fun RequestCard(
         card?.plan?.takeIf { it.isNotEmpty() }?.let { PlanSentences(it) }
         card?.takeIf { it.needs.isNotEmpty() }?.let { CardNeedsSection(it, openLink, tell) }
         card?.computerHandoff?.let { handoff -> ComputerHandoffStatusView(handoff, card.desktopSurface) }
-        ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
+        val isSavingEdit = draftEdits?.isSavingEdit(ask.ref, (card ?: ask.asked)?.cardVersion) == true
+        val isEditingDraft = draftEdits?.isEditing(ask.ref) == true
+        val isHoldingSend = isSavingEdit || isEditingDraft
+        ask.draft?.let { draft ->
+            val shownCard = card ?: ask.asked
+            val editableCard = shownCard?.takeIf {
+                draftEdits != null && onCommitEdit != null && ask.isAnswerable && it.canHandEdit && !isOutOfReach && !isSavingEdit
+            }
+            LaunchedEffect(ask.ref, shownCard?.cardVersion, draft.bubbleWords) {
+                draftEdits?.draftShown(ask.ref, draft.bubbleWords, shownCard?.cardVersion)
+            }
+            DisposableEffect(draftEdits, ask.ref) {
+                onDispose {
+                    if (draftEdits?.isEditing(ask.ref) == true) draftEdits.cancel()
+                }
+            }
+            val activeEdit = draftEdits?.activeEdit()?.takeIf { it.ref == ask.ref }
+            val overlayWords = draftEdits?.editedWords(ask.ref, shownCard?.cardVersion)
+            DraftBlock(
+                draft,
+                shownCard,
+                clock,
+                deliveryOf(ask, state, given, unsure),
+                editingBubble = activeEdit?.bubble,
+                editedWords = overlayWords,
+                onTapBubble = if (editableCard == null || draftEdits == null) null else { index ->
+                    if (activeEdit != null) {
+                        draftEdits.selectBubble(index)
+                    } else {
+                        draftEdits.begin(
+                            DraftEdit(
+                                ref = ask.ref,
+                                matter = editableCard.matter?.id,
+                                original = draft.bubbleWords,
+                                cardVersion = editableCard.cardVersion,
+                                bubble = index,
+                            ),
+                        )
+                    }
+                },
+            )
+            if (isSavingEdit) {
+                Line(CardLine("Saving…"))
+            }
+            if (activeEdit != null && onCommitEdit != null) {
+                val submission = draftEdits.captureSubmission()
+                HandEditDraftBar(
+                    edit = activeEdit,
+                    words = draftEdits.activeWords(),
+                    canDone = submission?.isComplete == true,
+                    isOutOfReach = isOutOfReach,
+                    onWordsChange = draftEdits::setWords,
+                    onCancelBubble = draftEdits::undoBubble,
+                    onDone = onCommitEdit,
+                )
+            }
+        }
         val draftGallery = remember(card?.ref, ask.draft?.files) {
             card?.let { c -> ask.draft?.let { d -> RequestMediaGallery.draftPhotos(c.ref, d.files) } }
         }
@@ -241,7 +308,7 @@ fun RequestCard(
             return@Column
         }
         val changing = card.changeUnderWay(state, given)
-        openLine(state, given, card, unsure, clock)?.takeUnless { changing != null && state?.isRunning == true }?.let { Line(it) }
+        openLine(state, given, card, unsure, clock)?.takeUnless { isSavingEdit || (changing != null && state?.isRunning == true) }?.let { Line(it) }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("Check", primary = false, onClick = check)
@@ -277,7 +344,7 @@ fun RequestCard(
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val tap = { option: Option ->
-            if (!card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
+            if (!(isHoldingSend && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
                 tappedId = option.id
                 when {
                     option.takes == Option.Takes.PERSON_OR_NAME -> isPickingPerson = true
@@ -286,6 +353,8 @@ fun RequestCard(
                         val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
                         if (answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) {
                             onSubmitted?.invoke()
+                        } else {
+                            tappedId = null
                         }
                     }
                 }
@@ -301,12 +370,14 @@ fun RequestCard(
                     isPickingPerson = false
                     card.answer(Naming.Person(party.ref))?.let {
                         if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
+                    else tappedId = null
                     }
                 },
                 onCreate = { name ->
                     isPickingPerson = false
                     card.answer(Naming.Name(name))?.let {
                         if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
+                    else tappedId = null
                     }
                 },
                 onBack = {
@@ -319,6 +390,7 @@ fun RequestCard(
         fun label(option: Option): String =
             if (state?.isRunning == true && tappedId == option.id) runningLabel(option.outgoing)
             else card.buttonLabel(option, state, given)
+        fun optionAlpha(option: Option): Float = if (isHoldingSend && option.outgoing) 0.45f else 1f
         signIn?.let { (option, need) ->
             SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null, refresh)
         }
@@ -337,6 +409,7 @@ fun RequestCard(
         if (card.multiSelect) {
             val rows = card.multiSelectRows(isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
             var ticked by remember(ask.ref, card.cardVersion) { mutableStateOf(card.initialTicks(rows)) }
+            LaunchedEffect(ticked) { hasMultiSelectTicks = ticked.isNotEmpty() }
             val plainNos = offered.filter { it.plainNo }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 rows.forEach { option ->
@@ -372,6 +445,7 @@ fun RequestCard(
                 if (doneEnabled) card.answer(ticked)?.let {
                     tappedId = MULTI_SELECT_DONE_ID
                     if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
+                    else tappedId = null
                 }
             }
             if (plainNos.isNotEmpty()) {
@@ -386,7 +460,7 @@ fun RequestCard(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     mainOptions.forEach { option ->
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            OptionButton(label(option), isPrimary = option == recommended, isBusy = state?.isRunning == true && tappedId == option.id, Modifier.fillMaxWidth()) { tap(option) }
+                            OptionButton(label(option), isPrimary = option == recommended, isBusy = state?.isRunning == true && tappedId == option.id, Modifier.fillMaxWidth().alpha(optionAlpha(option))) { tap(option) }
                             card.effect(option, now, clock)?.let { BasicText(it, style = small(brand.muted)) }
                         }
                     }
@@ -394,13 +468,13 @@ fun RequestCard(
             } else {
                 recommended?.let { option ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OptionButton(label(option), isPrimary = true, isBusy = state?.isRunning == true && tappedId == option.id, Modifier.fillMaxWidth()) { tap(option) }
+                        OptionButton(label(option), isPrimary = true, isBusy = state?.isRunning == true && tappedId == option.id, Modifier.fillMaxWidth().alpha(optionAlpha(option))) { tap(option) }
                         card.effect(option, now, clock)?.let { BasicText(it, style = small(brand.muted)) }
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     others.forEach { option ->
-                        OptionWithEffect(card, option, label(option), state?.isRunning == true && tappedId == option.id, now, clock) { tap(option) }
+                        OptionWithEffect(card, option, label(option), state?.isRunning == true && tappedId == option.id, now, clock, Modifier.alpha(optionAlpha(option))) { tap(option) }
                     }
                 }
             }
@@ -474,6 +548,7 @@ fun RequestCard(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 edits.forEach { words ->
                     Pill(words, primary = false) {
+                        if (draftEdits?.isEditing(ask.ref) == true) draftEdits.cancel()
                         answers.answer(AnswerRequest.revising(ask.ref, words, card.cardVersion), card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs)
                     }
                 }
@@ -484,8 +559,9 @@ fun RequestCard(
 
 @Composable
 private fun OptionWithEffect(
-    card: RequestForOwner, option: Option, label: String, isBusy: Boolean, now: Instant, clock: HisClock, onClick: () -> Unit,
-) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    card: RequestForOwner, option: Option, label: String, isBusy: Boolean, now: Instant, clock: HisClock,
+    modifier: Modifier = Modifier, onClick: () -> Unit,
+) = Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
     OptionButton(label, isPrimary = false, isBusy = isBusy, onClick = onClick)
     card.effect(option, now, clock)?.let { BasicText(it, style = small(Brand.current.muted)) }
 }

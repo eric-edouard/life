@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.isRedoing
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.RequestThreadItem
@@ -82,6 +83,7 @@ import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.cards.openPeopleRefs
 import com.ericedouard.life.cards.rowLongPressLaterEffect
 import java.time.Instant
+import java.time.LocalDate
 import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
@@ -90,8 +92,13 @@ import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.settings.AgentWorkPage
+import com.ericedouard.life.settings.AgentWorkPill
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceRecovery
+import com.ericedouard.life.voice.VoicesPage
+import com.ericedouard.life.voice.VoicesRow
+import com.ericedouard.life.voice.openVoiceRefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -133,14 +140,33 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val dismissed = app.dismissedAppearances.takeIf { it.scope == activeDismissalScope }
     val lines = remember(allLines, dismissed, queuedRefs, states) {
         if (dismissed == null || dismissed.entries.isEmpty()) allLines
-        else allLines.filterNot { line ->
-            line is Line.Card &&
-                line.card.ref !in queuedRefs &&
-                states[line.card.ref]?.isRunning != true &&
-                dismissed.isDismissed(line.card)
+        else buildList {
+            var carriedDay: LocalDate? = null
+            for (line in allLines) {
+                val isHidden = line is Line.Card &&
+                    line.card.ref !in queuedRefs &&
+                    states[line.card.ref]?.isRunning != true &&
+                    dismissed.isDismissed(line.card)
+                if (isHidden) {
+                    if (carriedDay == null && line.day != null) carriedDay = line.day
+                    continue
+                }
+                val day = line.day ?: carriedDay
+                if (day != null && line.day == null) {
+                    add(
+                        when (line) {
+                            is Line.Turn -> line.copy(day = day)
+                            is Line.Card -> line.copy(day = day)
+                        },
+                    )
+                } else {
+                    add(line)
+                }
+                carriedDay = null
+            }
         }
     }
-    if (lines.isEmpty()) return NothingYet(app, padding)
+    if (lines.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
     val currentVisibleLines by rememberUpdatedState(lines)
 
     val design = LocalDesign.current
@@ -149,8 +175,10 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     var scroll by rememberSaveable(stateSaver = SCROLL_SAVER) { mutableStateOf(ThreadScrollState()) }
     val gutter = design[DesignBasic.Gutter].dp
     val turnGap = design[DesignBasic.TurnGap].dp
-    val openPeople = openPeopleRefs(lines.mapNotNull { (it as? Line.Card)?.card })
-    val hasPeopleRow = openPeople.size >= 2
+    val threadCards = lines.mapNotNull { (it as? Line.Card)?.card }
+    val openPeople = openPeopleRefs(threadCards)
+    val openVoices = openVoiceRefs(threadCards)
+    val hasPeopleRow = openPeople.size >= 2 || openVoices.isNotEmpty()
     val headerOffset = threadHeaderOffset(hasPeopleRow)
     // Header rows before `lines[0]`: day mark, plus optional `PeopleRow`.
     val last by rememberUpdatedState(threadBottomIndex(lines.size, hasPeopleRow))
@@ -194,7 +222,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         snapshotFlow { model.jump }.filterNotNull().collectLatest { jump ->
             model.went(jump)
             val currentLines = currentVisibleLines
-            val currentHasPeopleRow = openPeopleRefs(currentLines.mapNotNull { (it as? Line.Card)?.card }).size >= 2
+            val currentCards = currentLines.mapNotNull { (it as? Line.Card)?.card }
+            val currentHasPeopleRow = openPeopleRefs(currentCards).size >= 2 || openVoiceRefs(currentCards).isNotEmpty()
             val index = when (val to = jump.target) {
                 Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
                 is Jump.Target.Pin -> {
@@ -256,6 +285,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
+    LaunchedEffect(app.thread.pagesRead) { app.store.agents.refreshWork() }
+    val agentWork = app.store.agents.work
     Box(
         Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
             // A tap beside the rows puts the keyboard away.
@@ -297,8 +328,16 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             item(key = "top") { lines.first().day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) } }
             if (hasPeopleRow) {
                 item(key = "people-walk") {
-                    Box(Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth().padding(bottom = turnGap)) {
-                        PeopleRow(openPeople, openPeople) { refs -> app.pages.open(PeopleWalkPage(refs)) }
+                    Column(
+                        Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth().padding(bottom = turnGap),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (openVoices.isNotEmpty()) {
+                            VoicesRow(openVoices.size) { app.pages.open(VoicesPage()) }
+                        }
+                        if (openPeople.size >= 2) {
+                            PeopleRow(openPeople, openPeople) { refs -> app.pages.open(PeopleWalkPage(refs)) }
+                        }
                     }
                 }
             }
@@ -344,7 +383,11 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                         }
                         is Line.Card -> {
                             val card = line.card
-                            val isBusy = states[card.ref]?.isRunning == true || card.ref in queuedRefs || card.ref in savingRefs
+                            val isBusy = states[card.ref]?.isRunning == true ||
+                                card.ref in queuedRefs ||
+                                card.ref in savingRefs ||
+                                card.card?.wroteSince != null ||
+                                card.card?.isRedoing == true
                             val onDismiss = if (card.isAnswerable && !isBusy) ({ app.dismissFromThread(card) }) else null
                             val planned = volumePlan[card.ref]
                             if (planned != null && planned.header != ThreadRequestVolume.Header.Omitted) {
@@ -405,6 +448,13 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
         AnswerNews(model, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
+        if (agentWork != null && agentWork.running.isNotEmpty()) {
+            AgentWorkPill(
+                agentWork,
+                onOpen = { app.pages.open(AgentWorkPage) },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
+            )
+        }
         ToBottom(list, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp)) { model.go(Jump.Target.Bottom) }
     }
 }

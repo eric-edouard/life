@@ -34,7 +34,7 @@ import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock
-import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.thread.ThreadPage
 
 /** Distinct full-page states for a card opened by ref (A110): never conflate handled, discarded, not found, and out of reach. */
 sealed interface CardLoadPhase {
@@ -117,9 +117,10 @@ fun submitOwnWords(
     return submit(request)
 }
 
-/** Whether a completed answer shows a confirmed tick and auto-returns. Never true for uncertain (`MayHaveGone`) sends. */
+/** Whether a completed answer shows a confirmed tick and auto-returns. Never true for uncertain (`MayHaveGone`) sends or answers that leave the draft open (hand edits, Later, revision). */
 fun shouldAutoReturn(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): Boolean {
     if (state !is ActionState.Succeeded || card == null || given == null) return false
+    if (given.leavesOpen || state.result?.keepsDraftOpen == true) return false
     return state.isConfirmed(card.isSend(given))
 }
 

@@ -4,7 +4,7 @@ import com.ericedouard.life.pendant.BatteryLife.millisLeft
 import com.ericedouard.life.pendant.BatteryLife.pace
 import com.ericedouard.life.pendant.BatteryLife.seeing
 import com.ericedouard.life.pendant.PendantReading.Line
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout

@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.phone.SettingsReminders
 
 class SettingsRemindersTest {
     private val bangkok = ZoneId.of("Asia/Bangkok")

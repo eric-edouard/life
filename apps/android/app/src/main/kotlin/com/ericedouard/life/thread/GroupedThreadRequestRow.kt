@@ -1,7 +1,5 @@
 package com.ericedouard.life.thread
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -14,9 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,9 +30,11 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.cards.CardRowMenu
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardToAnswer
+import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -149,40 +146,15 @@ internal fun GroupedThreadRequestRow(
                     }
                     BasicText(if (isExpanded) "Hide" else "Open", style = small(brand.muted))
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (onDismiss != null) {
-                        DropdownMenuItem(
-                            text = { Text("Hide from thread") },
-                            onClick = {
-                                menuOpen = false
-                                onDismiss()
-                            },
-                        )
-                    }
-                    if (laterEffect != null) {
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text("Later")
-                                    BasicText(laterEffect, style = small(brand.muted))
-                                }
-                            },
-                            onClick = {
-                                menuOpen = false
-                                app.thread.answers.tell(AnswerRequest.later(ask.ref))
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Copy title") },
-                        onClick = {
-                            menuOpen = false
-                            context.getSystemService(ClipboardManager::class.java)
-                                ?.setPrimaryClip(ClipData.newPlainText("Title", title))
-                            app.toasts.say("Copied")
-                        },
-                    )
-                }
+                CardRowMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    title = title,
+                    laterEffect = laterEffect,
+                    onHide = onDismiss,
+                    onLater = if (laterEffect != null) ({ app.thread.answers.tell(AnswerRequest.later(ask.ref)) }) else null,
+                    onCopyTitle = { copyCardTitle(context, it) { app.toasts.say("Copied") } },
+                )
             }
         }
 

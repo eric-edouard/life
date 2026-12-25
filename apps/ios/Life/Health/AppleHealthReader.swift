@@ -12,7 +12,7 @@ final class AppleHealthReader {
         case unavailable
     }
 
-    private static let sleepObserverKey = "apple-health.restoreSleepObserver"
+    private static let sleepWatchKey = "apple-health.restoreSleepObserver"
     private let store = HKHealthStore()
     private var task: Task<Void, Never>?
     @ObservationIgnored private var clientProvider: (() -> ServerClient?)?
@@ -63,7 +63,7 @@ final class AppleHealthReader {
         clientProvider = client
         // Cold background launches must restore the query before launch returns, even when locked.
         // This marker never authorizes a read. The coordinator checks access again before syncing.
-        if UserDefaults.standard.bool(forKey: Self.sleepObserverKey) {
+        if UserDefaults.standard.bool(forKey: Self.sleepWatchKey) {
             installSleepObserverIfNeeded()
         }
         // On a background launch the observer owns the wake until its bounded upload finishes.
@@ -114,7 +114,7 @@ final class AppleHealthReader {
     private func performSleepObservationSetup() async {
         do {
             let asked = try await Self.hasAsked()
-            UserDefaults.standard.set(asked, forKey: Self.sleepObserverKey)
+            UserDefaults.standard.set(asked, forKey: Self.sleepWatchKey)
             guard asked else { return }
         } catch {
             if !Self.isExpectedObserverError(error) {

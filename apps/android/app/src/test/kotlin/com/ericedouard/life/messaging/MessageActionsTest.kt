@@ -6,20 +6,9 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.ChatAnswerEnd
-import com.ericedouard.life.connector.ChatMessage
-import com.ericedouard.life.connector.ChatRow
-import com.ericedouard.life.connector.ChatTakes
-import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.PageChat
-import com.ericedouard.life.connector.ReadReceipt
-import com.ericedouard.life.connector.Receipts
-import com.ericedouard.life.connector.actInChat
-import com.ericedouard.life.connector.readChatPage
-import com.ericedouard.life.connector.readReceipt
-import com.ericedouard.life.connector.toEnd
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
@@ -370,7 +359,7 @@ class MessageActionsTest {
             // ReplyTo preserves draft text and bumps ComposerStore.revision for Compose reactivity.
             val target = ChatTarget(chat = wa.description)
             val pageTarget = target.toPageTarget()!!
-            chats.composers[pageTarget] = ComposerStore.Slot<com.ericedouard.life.connector.ThreadFile>().withText("Keep this")
+            chats.composers[pageTarget] = ComposerStore.Slot<com.ericedouard.life.files.ThreadFile>().withText("Keep this")
             val revBefore = chats.composers.revision
             chats.replyTo(target, message(id = waMsgRef.description))
             assertTrue(chats.composers.revision > revBefore)
@@ -464,7 +453,7 @@ class MessageActionsTest {
         val tgMsgRef = MessageRef("telegram", "telegram:${tg.key}/5")
 
         // Draft began on WhatsApp with WhatsApp's cursor.
-        chats.composers[pageTarget] = ComposerStore.Slot<com.ericedouard.life.connector.ThreadFile>(
+        chats.composers[pageTarget] = ComposerStore.Slot<com.ericedouard.life.files.ThreadFile>(
             bubbles = listOf(ComposerBubble("Keep text")),
             seenUpTo = waMsgRef,
         )

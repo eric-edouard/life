@@ -2,7 +2,6 @@ package com.ericedouard.life.matters
 
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.blocks.LifeBlock
-import com.ericedouard.life.connector.Matter
 import com.ericedouard.life.thread.ThreadEntry
 import java.time.Instant
 

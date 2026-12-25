@@ -5,12 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
-import com.ericedouard.life.connector.HostUpdate
-import com.ericedouard.life.connector.HostUpdate.Action
-import com.ericedouard.life.connector.HostUpdate.Phase
-import com.ericedouard.life.connector.HostUpdateReply
+import com.ericedouard.life.update.HostUpdate.Action
+import com.ericedouard.life.update.HostUpdate.Phase
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.VersionFit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive

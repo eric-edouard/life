@@ -20,7 +20,7 @@ import com.ericedouard.life.answers.isSignIn
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.takesOwnWords
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.parseThread
+import com.ericedouard.life.thread.parseThread
 import java.time.Instant
 import java.time.ZoneId
 import org.junit.Assert.assertEquals

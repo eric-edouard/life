@@ -47,8 +47,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.PersonNow
-import com.ericedouard.life.connector.ThreadFile
+import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.messaging.ChatTile

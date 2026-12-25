@@ -12,13 +12,10 @@ import com.ericedouard.life.answers.OwnerProof
 import com.ericedouard.life.answers.SaysItIsHim
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.voicePairingKey
-import com.ericedouard.life.connector.AskResult
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.MainSessionLine
-import com.ericedouard.life.connector.WireEntry
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceExactCandidates
 import com.ericedouard.life.voice.OwnerVoiceRecovery

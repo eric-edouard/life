@@ -1,7 +1,7 @@
 package com.ericedouard.life.pendant
 
 import com.ericedouard.life.pendant.PendantGlance.Tone
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

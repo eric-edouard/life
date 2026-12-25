@@ -2,7 +2,7 @@ package com.ericedouard.life.pendant
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 
 /** What he is told about his pendant when the app isn't open, in the iPhone's words (`PhoneCopy.IncidentNotification`). An Omi
  * never says it paused or stopped: the last four are the Limitless Pendant's alone. */

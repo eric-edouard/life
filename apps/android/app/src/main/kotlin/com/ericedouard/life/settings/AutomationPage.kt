@@ -26,6 +26,7 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import kotlin.random.Random
+import com.ericedouard.life.settings.privacy.choose
 
 /** What Life may do without asking: the one choice, who does what of three example tasks, then his instructions. */
 @Composable

@@ -10,14 +10,23 @@ public struct MarkdownView: View {
     @Environment(\.draftDestinations) private var draftDestinations
     @State private var renderedRuns: [RenderedRun] = []
     @State private var renderedSource: String?
+    @State private var latestLiveText = ""
+    @State private var throttledLiveText = ""
+    @State private var lastLiveFlush: ContinuousClock.Instant?
+    @State private var pendingLiveFlush: Task<Void, Never>?
     public let text: String
     /// The reading size for this passage, including its lists.
     public var paragraph: TypeStep?
     public var isAnswer = false
+    /// Live-streaming mode: freezes completed blocks in cache and heals/throttles the active tail (~30 fps).
+    public var isLive = false
     /// The words' colour (a UIKit view takes no `foregroundStyle`).
     public var tone: Color = Palette.fg
-    public init(text: String, paragraph: TypeStep? = nil, isAnswer: Bool = false, tone: Color = Palette.fg) {
-        (self.text, self.paragraph, self.isAnswer, self.tone) = (text, paragraph, isAnswer, tone)
+    public init(
+        text: String, paragraph: TypeStep? = nil, isAnswer: Bool = false, isLive: Bool = false,
+        tone: Color = Palette.fg
+    ) {
+        (self.text, self.paragraph, self.isAnswer, self.isLive, self.tone) = (text, paragraph, isAnswer, isLive, tone)
     }
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.designCatalog) private var catalog
@@ -125,49 +134,153 @@ public struct MarkdownView: View {
         }
     }
 
-    private var cachedRuns: [RenderedRun]? {
-        let key = text as NSString
+    private func cachedRuns(for source: String, parseOnMiss: Bool = false) -> (
+        blocks: [ContextBlock], runs: [RenderedRun]
+    )? {
+        let key = source as NSString
         let style = RunStyle(
             catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone,
             draftDestinations: draftDestinations)
-        if let cached = Self.runsCache.object(forKey: key), cached.style == style {
-            return cached.runs
+        let blocks: [ContextBlock]
+        if let cachedBlocks = Self.blockCache.object(forKey: key) {
+            blocks = cachedBlocks.blocks
+        } else if parseOnMiss {
+            blocks = ContextMarkdown.blocks(source)
+            Self.blockCache.setObject(CachedBlocks(blocks), forKey: key)
+        } else {
+            return nil
         }
-        guard let cachedBlocks = Self.blockCache.object(forKey: key) else { return nil }
-        let built = runs(cachedBlocks.blocks)
+        if let cached = Self.runsCache.object(forKey: key), cached.style == style {
+            return (blocks, cached.runs)
+        }
+        let built = runs(blocks)
         Self.runsCache.setObject(CachedRuns(style: style, runs: built), forKey: key)
-        return built
+        return (blocks, built)
+    }
+
+    private var cachedRuns: [RenderedRun]? {
+        cachedRuns(for: text)?.runs
+    }
+
+    /// Coalesces rapid streaming deltas onto a ~30 fps cadence without starving updates during continuous streams.
+    private func scheduleLiveUpdate(_ current: String) {
+        latestLiveText = current
+        let interval = Duration.milliseconds(33)
+        let now = ContinuousClock.now
+        if let last = lastLiveFlush, now - last < interval {
+            guard pendingLiveFlush == nil else { return }
+            let remaining = interval - (now - last)
+            pendingLiveFlush = Task {
+                try? await Task.sleep(for: remaining)
+                guard !Task.isCancelled else { return }
+                throttledLiveText = latestLiveText
+                lastLiveFlush = .now
+                pendingLiveFlush = nil
+            }
+        } else {
+            pendingLiveFlush?.cancel()
+            pendingLiveFlush = nil
+            throttledLiveText = current
+            lastLiveFlush = now
+        }
+    }
+
+    private struct LiveChunk {
+        let id: String
+        let runs: [RenderedRun]
+        let topGap: CGFloat
+    }
+
+    private func liveChunks(for source: String) -> [LiveChunk] {
+        guard !source.isEmpty else { return [] }
+        let (settled, active) = ContextMarkdown.splitStreamingBlocks(source)
+        var chunks: [LiveChunk] = []
+        var previousBlock: ContextBlock?
+
+        for (index, chunk) in settled.enumerated() {
+            guard let resolved = cachedRuns(for: chunk, parseOnMiss: true), !resolved.blocks.isEmpty else { continue }
+            let topGap = previousBlock.map { gapBetween($0, and: resolved.blocks[0]) } ?? 0
+            chunks.append(LiveChunk(id: "settled-\(index)", runs: resolved.runs, topGap: topGap))
+            previousBlock = resolved.blocks.last
+        }
+
+        if !active.isEmpty {
+            let activeBlocks = ContextMarkdown.streamingBlocks(active)
+            if !activeBlocks.isEmpty {
+                let topGap = previousBlock.map { gapBetween($0, and: activeBlocks[0]) } ?? 0
+                chunks.append(LiveChunk(id: "active-tail", runs: runs(activeBlocks), topGap: topGap))
+            }
+        }
+
+        return chunks
+    }
+
+    private func gapBetween(_ previous: ContextBlock, and next: ContextBlock) -> CGFloat {
+        if case .space = previous { return spacing(from: previous, to: next) + Metrics.Spacing.s }
+        return spacing(from: previous, to: next)
+    }
+
+    @ViewBuilder private func runStack(_ items: [RenderedRun]) -> some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { _, run in
+            switch run {
+            case .words(let words, let gap):
+                SelectableText(text: words).padding(.top, gap)
+            case .code(let code, let gap):
+                SelectableText(text: code)
+                    .padding(Metrics.Spacing.m)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
+                    .padding(.top, gap)
+            case .quote(let words, let block, let gap):
+                quoteView(words, block: block).padding(.top, gap)
+            case .alone(let block, let gap): alone(block).padding(.top, gap)
+            }
+        }
     }
 
     public var body: some View {
         // Cache hits resolve synchronously so recycled LazyVStack rows keep their final height on frame 1;
         // cache misses keep the previous visible runs while parsing off the main actor.
         let currentRuns = cachedRuns ?? renderedRuns
+        let showsLiveChunks = isLive || (currentRuns.isEmpty && !throttledLiveText.isEmpty)
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            if currentRuns.isEmpty, !text.isEmpty {
-                // Give LazyVStack real height on frame 1 before off-main markdown parsing finishes.
-                Text(verbatim: text)
-                    .font(bodyStep)
-                    .foregroundStyle(tone)
-                    .lineSpacing(lineSpacing)
-            }
-            ForEach(Array(currentRuns.enumerated()), id: \.offset) { _, run in
-                switch run {
-                case .words(let words, let gap):
-                    SelectableText(text: words).padding(.top, gap)
-                case .code(let code, let gap):
-                    SelectableText(text: code)
-                        .padding(Metrics.Spacing.m)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
-                        .padding(.top, gap)
-                case .quote(let words, let block, let gap):
-                    quoteView(words, block: block).padding(.top, gap)
-                case .alone(let block, let gap): alone(block).padding(.top, gap)
+            if showsLiveChunks {
+                let source = isLive ? (throttledLiveText.isEmpty ? text : throttledLiveText) : throttledLiveText
+                ForEach(liveChunks(for: source), id: \.id) { chunk in
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                        runStack(chunk.runs)
+                    }
+                    .padding(.top, chunk.topGap)
                 }
+            } else {
+                if currentRuns.isEmpty, !text.isEmpty {
+                    // Give LazyVStack real height on frame 1 before off-main markdown parsing finishes.
+                    Text(verbatim: text)
+                        .font(bodyStep)
+                        .foregroundStyle(tone)
+                        .lineSpacing(lineSpacing)
+                }
+                runStack(currentRuns)
             }
         }
-        .task(id: text) {
+        .onChange(of: text, initial: true) { _, current in
+            guard isLive else { return }
+            scheduleLiveUpdate(current)
+        }
+        .onChange(of: isLive) { _, live in
+            if live {
+                scheduleLiveUpdate(text)
+            } else {
+                pendingLiveFlush?.cancel()
+                pendingLiveFlush = nil
+            }
+        }
+        .onDisappear {
+            pendingLiveFlush?.cancel()
+            pendingLiveFlush = nil
+        }
+        .task(id: isLive ? nil : text) {
+            guard !isLive else { return }
             let source = text
             let key = source as NSString
             if renderedSource == source, Self.blockCache.object(forKey: key) != nil { return }
@@ -192,6 +305,7 @@ public struct MarkdownView: View {
             }
             renderedRuns = built
             renderedSource = source
+            throttledLiveText = ""
         }
     }
 

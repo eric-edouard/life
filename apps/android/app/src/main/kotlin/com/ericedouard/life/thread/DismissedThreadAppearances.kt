@@ -7,10 +7,13 @@ import com.ericedouard.life.answers.bankApp
 import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.payCode
 import com.ericedouard.life.cards.RequestMediaGallery
+import com.ericedouard.life.cards.activeVisual
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
@@ -168,7 +171,7 @@ data class DismissedThreadAppearances(
                 feed("opt[$i].showsComputer", if (option.showsComputer) "1" else "0")
             }
 
-            val visual = card.visual?.takeUnless { card.handEditedAt != null || RequestForOwner.Change.EDIT_HAND in card.changed }
+            val visual = card.activeVisual
             if (visual != null) {
                 feed("visual.title", visual.title)
                 feed("visual.fallback", visual.fallback)
@@ -367,7 +370,13 @@ class DismissedAppearancesStore(
         runCatching {
             dir.mkdirs()
             next.writeText(json.encodeToString(state))
-            next.renameTo(file)
+            if (!next.renameTo(file)) {
+                try {
+                    Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: Exception) {
+                    Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            }
         }.onFailure { next.delete() }
     }
 

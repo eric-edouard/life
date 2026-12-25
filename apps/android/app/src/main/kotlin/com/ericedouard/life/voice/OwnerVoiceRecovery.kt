@@ -28,7 +28,7 @@ data class OwnerVoiceTurnKey(val pairing: String, val jobId: String, val turnInd
  * (`OwnerVoiceRecovery.swift`, rows A036 & C68).
  */
 object OwnerVoiceRecovery {
-    const val REFUSAL_MESSAGE = "Voice not recognized. Say “Hey Life” to try again."
+    const val REFUSAL_MESSAGE = "Life didn’t recognize your voice. Say “Hey Life” to try again."
     const val ACTION_LABEL = "That was me"
     const val CONFIRM_PROMPT = "Is this you?"
     const val CONFIRM_BUTTON_LABEL = "Me"

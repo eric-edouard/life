@@ -54,11 +54,8 @@ import com.ericedouard.life.answers.RequestForOwner.DesktopSurface
 import com.ericedouard.life.answers.bankApp
 import com.ericedouard.life.answers.httpsHost
 import com.ericedouard.life.answers.payCode
-import com.ericedouard.life.connector.Appointment
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.readAppointment
-import com.ericedouard.life.connector.setAppointmentKept
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn

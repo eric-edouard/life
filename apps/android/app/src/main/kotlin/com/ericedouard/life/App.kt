@@ -17,6 +17,8 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Discards
+import com.ericedouard.life.answers.DraftEditStore
+import com.ericedouard.life.answers.MatterHoldLease
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isDiscarded
@@ -26,16 +28,17 @@ import com.ericedouard.life.cards.AppointmentPage
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.cardToAnswer
-import com.ericedouard.life.connector.ChatMarksChange
-import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.messaging.ChatMarksChange
+import com.ericedouard.life.messaging.ChatTarget
+import com.ericedouard.life.messaging.changeHiddenInLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.ThreadFile
-import com.ericedouard.life.connector.ThreadPage
-import com.ericedouard.life.connector.changeHiddenInLife
-import com.ericedouard.life.connector.openComputerSetup
-import com.ericedouard.life.connector.readDesignCatalog
-import com.ericedouard.life.connector.readNextCalendarEvent
+import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.home.readNextCalendarEvent
+import com.ericedouard.life.matters.holdMatter
+import com.ericedouard.life.settings.openComputerSetup
+import com.ericedouard.life.settings.readDesignCatalog
+import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
@@ -62,6 +65,8 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.settings.phone.LookChanges
+import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
 import com.ericedouard.life.settings.HiddenInLife
@@ -71,14 +76,12 @@ import com.ericedouard.life.settings.PrivacyPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.shouldPublishHomeGlance
-import com.ericedouard.life.settings.LookChanges
-import com.ericedouard.life.settings.NetworkSignIn
 import com.ericedouard.life.settings.PairPage
-import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPage
-import com.ericedouard.life.settings.SleptComputer
+import com.ericedouard.life.settings.phone.SleptComputer
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.share.Shared
 import com.ericedouard.life.share.canTakeShares
@@ -132,6 +135,21 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Pairing-scoped quiet thread dismissals (`#5489`), holding opaque SHA-256 digests only. */
     var dismissedAppearances by mutableStateOf(DismissedThreadAppearances(scope = currentDismissalScope()))
         private set
+    private var dismissalsRestored = false
+    private var dismissalsDirtyBeforeRestore = false
+    private val matterHoldLease = MatterHoldLease(
+        scope = store.scope,
+        hold = { matter, isHis ->
+            val api = store.api() ?: return@MatterHoldLease false
+            runCatching { api.holdMatter(matter, isHis); true }.getOrDefault(false)
+        },
+        pairing = { store.pairing.load()?.pairingId },
+    )
+    /** Shared hand-edit draft store across cards, matters, and chats (Order T5: A161, A162). */
+    val draftEdits = DraftEditStore(
+        lease = matterHoldLease,
+        pairing = { store.pairing.load()?.pairingId },
+    )
     val hidden: HiddenRevealController = HiddenRevealController(onPurge = ::purgeHiddenCaches)
     private val hiddenPageViews = mutableMapOf<String, String>()
     val hiddenInLife: HiddenInLife? get() = store.settingsModel.view?.hiddenInLife
@@ -143,7 +161,6 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.open(page)
         hiddenPageViews.put(pages.top.id, token)?.let(hidden::endView)
     }
-
     val thread = ThreadModel(
         store::api,
         store.answers,
@@ -166,7 +183,11 @@ class App(application: Application) : AndroidViewModel(application) {
             val pruned = base.prune(page.cards)
             if (pruned != dismissedAppearances) {
                 dismissedAppearances = pruned
-                withContext(Dispatchers.IO) { store.dismissedAppearances.save(pruned) }
+                if (dismissalsRestored) {
+                    withContext(Dispatchers.IO) { store.dismissedAppearances.save(pruned) }
+                } else {
+                    dismissalsDirtyBeforeRestore = true
+                }
             }
         }
         if (shouldPublishHomeGlance(hidden.showsHiddenInLife)) {
@@ -299,6 +320,7 @@ class App(application: Application) : AndroidViewModel(application) {
         fields.keep()
         if (!isLeaving) return
         discards.endAll()
+        draftEdits.onBackground()
         thread.wentToBackground()
         tray.left()
         if (hidden.resetForBackground()) {
@@ -401,6 +423,10 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
         }
+        // Voice-only re-pair or unpair drops cached owner-voice status and candidate clips immediately.
+        viewModelScope.launch {
+            store.voicePairingIdFlow.drop(1).collect { voice.forget() }
+        }
         // His thread was read after Sleep now: the computer may be awake, and its settings say how.
         viewModelScope.launch { snapshotFlow { thread.pagesRead }.collect { if (sleptComputer.isAsleep) store.settingsModel.refresh() } }
         // Said on another phone, or in Settings.
@@ -469,7 +495,14 @@ class App(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.Main) {
                     if (currentDismissalScope() == scope) {
                         val base = if (dismissedAppearances.scope == scope) dismissedAppearances else DismissedThreadAppearances(scope = scope)
-                        dismissedAppearances = base.mergeMatching(savedDismissals)
+                        val merged = base.mergeMatching(savedDismissals)
+                        val shouldSave = dismissalsDirtyBeforeRestore || merged != savedDismissals
+                        dismissedAppearances = merged
+                        dismissalsRestored = true
+                        dismissalsDirtyBeforeRestore = false
+                        if (shouldSave) {
+                            withContext(Dispatchers.IO) { store.dismissedAppearances.save(merged) }
+                        }
                     }
                 }
                 store.clipAudio.clearOthers(store.currentVoicePairingId())
@@ -517,7 +550,10 @@ class App(application: Application) : AndroidViewModel(application) {
         pages.closeAll(kept)
         toasts.clear()
         discards.clear()
+        dismissalsRestored = false
+        dismissalsDirtyBeforeRestore = false
         dismissedAppearances = DismissedThreadAppearances(scope = currentDismissalScope())
+        draftEdits.startOver()
         hidden.resetForBackground()
         hiddenPageViews.clear()
         fields.clear()
@@ -650,8 +686,12 @@ class App(application: Application) : AndroidViewModel(application) {
         cardNow: () -> RequestForOwner? = { thread.page.cardToAnswer(card.ref) },
     ) {
         val about = "discard-${card.ref}"
+        draftEdits.setAside(card.ref)
         val isGone = discards.discard(
-            option, card, DRAWN_DRAFT_FIELDS, cardNow = cardNow, ended = { toasts.withdraw(about) },
+            option, card, DRAWN_DRAFT_FIELDS, cardNow = cardNow, ended = {
+                toasts.withdraw(about)
+                draftEdits.forget(card.ref)
+            },
             refused = { why -> toasts.post(Toast("Draft not discarded", detail = why, tone = Toast.Tone.Problem)) },
             unsure = { why -> toasts.post(Toast("Life may not have discarded it", detail = why, tone = Toast.Tone.Problem)) },
         )
@@ -671,7 +711,11 @@ class App(application: Application) : AndroidViewModel(application) {
         val next = base.dismiss(ask)
         if (next == base) return
         dismissedAppearances = next
-        viewModelScope.launch(Dispatchers.IO) { store.dismissedAppearances.save(next) }
+        if (dismissalsRestored) {
+            viewModelScope.launch(Dispatchers.IO) { store.dismissedAppearances.save(next) }
+        } else {
+            dismissalsDirtyBeforeRestore = true
+        }
         val about = "dismiss-${ask.ref}"
         val undo = Toast.Action("Undo") {
             undoDismissFromThread(ask.ref)
@@ -687,7 +731,33 @@ class App(application: Application) : AndroidViewModel(application) {
         val next = dismissedAppearances.undo(ref)
         if (next == dismissedAppearances) return
         dismissedAppearances = next
-        viewModelScope.launch(Dispatchers.IO) { store.dismissedAppearances.save(next) }
+        if (dismissalsRestored) {
+            viewModelScope.launch(Dispatchers.IO) { store.dismissedAppearances.save(next) }
+        } else {
+            dismissalsDirtyBeforeRestore = true
+        }
+    }
+
+    /** Saves the active hand edit without sending; restores words on refusal and refreshes on success (A161). */
+    fun commitDraftEdit(onSaved: (() -> Unit)? = null) {
+        val submission = draftEdits.commit() ?: return
+        val request = submission.toAnswerRequest() ?: return
+        val capturedPairing = store.pairing.load()?.pairingId
+        viewModelScope.launch {
+            draftEdits.waitForHandBack(submission.edit.matter)
+            val state = store.answers.editDraft(request)
+            if (store.pairing.load()?.pairingId != capturedPairing) return@launch
+            val made = state.result?.editedCard?.cardVersion
+            val succeeded = state is ActionState.Succeeded
+            draftEdits.saveSettled(submission.edit.ref, isTaken = succeeded, madeVersion = made)
+            if (succeeded) {
+                thread.refresh()
+                onSaved?.invoke()
+            } else if (state !is ActionState.Idle) {
+                val why = (state as? ActionState.Failed)?.failure?.reason ?: "Couldn’t save your edit."
+                toasts.post(Toast("Draft not saved", detail = why, tone = Toast.Tone.Problem))
+            }
+        }
     }
 
     /** Toggles temporary "Show hidden for now" inside `Settings > Privacy > Hidden` (#5468). */
@@ -772,7 +842,6 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { people.loadDirectory() }
         viewModelScope.launch { store.agents.refreshWork() }
     }
-
     /** He asks for the thread again: Try again, on a read that failed. */
     fun refresh() {
         viewModelScope.launch { thread.refresh() }
