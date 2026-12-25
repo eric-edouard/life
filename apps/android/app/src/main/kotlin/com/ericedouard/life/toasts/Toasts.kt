@@ -65,6 +65,11 @@ class Toasts {
         stack = stack.dismiss(subject)
     }
 
+    /** Swiping up clears every temporary toast together while leaving standing toasts untouched (`#5384`). */
+    fun dismissAllTransient() {
+        stack = stack.dismissAllTransient()
+    }
+
     /** Another pairing: nothing said of the last one stays, nor what he put away. */
     fun clear() {
         stack = ToastStack()

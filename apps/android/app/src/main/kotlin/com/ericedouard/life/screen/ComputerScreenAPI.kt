@@ -1,5 +1,8 @@
-package com.ericedouard.life.connector
+package com.ericedouard.life.screen
 
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.MCPClient
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okio.BufferedSource

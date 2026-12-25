@@ -51,6 +51,7 @@ import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.cards.RequestMediaPagerPage
+import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
@@ -90,10 +91,22 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
     @Composable override fun Content(app: App) {
         val matter = app.matters[id]
         val name = matter?.name ?: name
-        PageFrame(app, "Matter", field = { AskField(app, AskedFrom(open = id, title = name?.take(500)), prompt = "Tell Life about this…", matter = id) }) { padding ->
+        var problem by remember(id) { mutableStateOf<String?>(null) }
+        var attempt by remember(id) { mutableIntStateOf(0) }
+        PageFrame(
+            app,
+            "Matter",
+            field = {
+                AskField(
+                    app,
+                    AskedFrom(open = id, title = name?.take(500)),
+                    prompt = "Tell Life about this…",
+                    matter = id,
+                    isSendBlocked = matter == null && problem == null,
+                )
+            },
+        ) { padding ->
             ScrollingColumn(padding) {
-                var problem by remember(id) { mutableStateOf<String?>(null) }
-                var attempt by remember(id) { mutableIntStateOf(0) }
                 val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
                 // While the answer to his tap is lost, each time Life answers the thread may be the time it can say.
                 val lostSince = if (app.matters.isUnsettled(id)) app.thread.pagesRead else 0
@@ -159,7 +172,10 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
                     api = app.store::api,
                     onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                     adminRuns = app.store.adminRuns,
+                    onOpenComputerScreen = { app.pages.open(ComputerScreenPage) },
                     visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
+                    draftEdits = app.draftEdits,
+                    onCommitEdit = { app.commitDraftEdit() },
                 )
             } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }

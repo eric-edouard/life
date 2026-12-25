@@ -101,7 +101,6 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
             if (pin != null) {
                 Pill("Show sign-in PIN", primary = true, Modifier.inset.padding(vertical = 4.dp)) { app.openRef(pin) }
             } else if (network.canSignInHere) {
-                if (signsInOnItsSite(source)) Said("$label signs in on its own site, which isn’t on Android yet: you finish on your computer.")
                 Pill(if (network.integration?.hasStopped == true) "Reconnect" else "Connect", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
                     app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(source, label))))
                 }

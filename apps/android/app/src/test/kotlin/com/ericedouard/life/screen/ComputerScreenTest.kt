@@ -1,17 +1,13 @@
 package com.ericedouard.life.screen
 
-import com.ericedouard.life.connector.ComputerScreen
-import com.ericedouard.life.connector.ComputerScreen.Batch
-import com.ericedouard.life.connector.ComputerScreen.Ending
-import com.ericedouard.life.connector.ComputerScreen.Heard
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.connector.readComputerStill
-import com.ericedouard.life.connector.sendComputerScreenInput
-import com.ericedouard.life.connector.viewComputerScreen
+import com.ericedouard.life.screen.ComputerScreen.Batch
+import com.ericedouard.life.screen.ComputerScreen.Ending
+import com.ericedouard.life.screen.ComputerScreen.Heard
 import com.ericedouard.life.settings.SettingNames
 import com.ericedouard.life.shell.ScreenLink
 import kotlinx.coroutines.CompletableDeferred
@@ -20,6 +16,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,16 +81,20 @@ class ComputerScreenTest {
         }.toByteArray()
 
         for (chunkSize in listOf(1, 3, 7, stream.size)) {
-            val buf = Buffer()
+            val chunkedSource = object : Source {
+                private var offset = 0
+                override fun read(sink: Buffer, byteCount: Long): Long {
+                    if (offset >= stream.size) return -1L
+                    val take = minOf(chunkSize.toLong(), byteCount, (stream.size - offset).toLong()).toInt()
+                    sink.write(stream, offset, take)
+                    offset += take
+                    return take.toLong()
+                }
+                override fun timeout(): Timeout = Timeout.NONE
+                override fun close() = Unit
+            }.buffer()
             val heard = mutableListOf<Heard>()
-            // Feed in chunks via Okio Buffer and parse whole buffer once filled.
-            var offset = 0
-            while (offset < stream.size) {
-                val end = minOf(offset + chunkSize, stream.size)
-                buf.write(stream, offset, end - offset)
-                offset = end
-            }
-            ComputerScreen.readFrames(buf) { heard += it }
+            ComputerScreen.readFrames(chunkedSource) { heard += it }
             assertEquals("chunkSize=$chunkSize", 8, heard.size)
             val shown = heard[0] as Heard.Shown
             assertEquals(1920, shown.screen.width)
@@ -384,7 +387,7 @@ class ComputerScreenTest {
 
         // Security invariants in ComputerScreenPage.kt.
         val pageSource = File("src/main/kotlin/com/ericedouard/life/screen/ComputerScreenPage.kt").readText()
-        assertTrue(pageSource.contains("FLAG_SECURE"))
+        assertTrue(pageSource.contains("SecureWindow.hold("))
         assertTrue(pageSource.contains("FLAG_KEEP_SCREEN_ON"))
         assertTrue(pageSource.contains("OutOfRecents()"))
         assertTrue(pageSource.contains("Lifecycle.Event.ON_STOP"))

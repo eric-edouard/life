@@ -185,6 +185,7 @@ class MCPClient(
     /**
      * A streaming or binary answer of Life's over the Mac link alone (`refusal`: shown when not paired by Mac link).
      * Ends when its caller cancels (cancelling the underlying OkHttp call) or after `idleSeconds` of silence.
+     * Retries once after a 401 with a refreshed bearer token before invoking `read`.
      */
     suspend fun <T> watch(
         pairingId: String,
@@ -194,26 +195,48 @@ class MCPClient(
         read: (Response) -> T,
     ): T = withContext(Dispatchers.IO) {
         failingAsLifeError {
-            val (link, request) = plain(pairingId, path, body = null, refusal = refusal)
-            val call = link.newBuilder()
+            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            val url = "${pairing.origin}$path".toHttpUrl()
+            if (pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) {
+                throw LifeError.Failed(refusal, hasGone = false)
+            }
+            val client = http(pairing.macLink).newBuilder()
                 .callTimeout(0, TimeUnit.SECONDS)
                 .readTimeout(idleSeconds, TimeUnit.SECONDS)
                 .build()
-                .newCall(request)
-            coroutineScope {
-                val ending = launch(start = CoroutineStart.UNDISPATCHED) {
+            var bearer = bearer(pairingId, rejected = null)
+            for (attempt in 0..1) {
+                val request = Request.Builder().url(url)
+                    .header("authorization", "Bearer $bearer")
+                    .tag(HeldAnswer::class.java, HeldAnswer)
+                    .build()
+                val call = client.newCall(request)
+                val answer = coroutineScope {
+                    val ending = launch(start = CoroutineStart.UNDISPATCHED) {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            call.cancel()
+                        }
+                    }
                     try {
-                        awaitCancellation()
+                        call.execute().use { response ->
+                            if (response.code == 401) null else Answered(read(response))
+                        }
+                    } catch (e: IOException) {
+                        currentCoroutineContext().ensureActive()
+                        throw LifeError.of(e)
+                    } catch (e: LifeError) {
+                        currentCoroutineContext().ensureActive()
+                        throw e
                     } finally {
-                        call.cancel()
+                        ending.cancel()
                     }
                 }
-                try {
-                    call.execute().use(read)
-                } finally {
-                    ending.cancel()
-                }
+                if (answer != null) return@failingAsLifeError answer.value
+                if (attempt == 0) bearer = bearer(pairingId, rejected = bearer)
             }
+            throw LifeError.NotPaired
         }
     }
 

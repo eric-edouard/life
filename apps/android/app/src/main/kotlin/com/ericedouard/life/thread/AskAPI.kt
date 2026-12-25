@@ -189,6 +189,8 @@ sealed interface MainSessionLine {
     data class Reaction(val emoji: String) : MainSessionLine
     /** An inline biometric confirmation requested mid-answer (`request_owner_face_id`, row A097). */
     data class FaceID(val ref: String, val cardVersion: String) : MainSessionLine
+    /** A block being made while the answer streams (row A044). */
+    data class BlockLoading(val type: String) : MainSessionLine
     /** A block Life checked: the words after it are apart from those before. */
     data object Block : MainSessionLine
 
@@ -211,6 +213,7 @@ sealed interface MainSessionLine {
                     val version = field("cardVersion")?.takeIf { it.isNotEmpty() } ?: return null
                     FaceID(ref, version)
                 }
+                "block_loading" -> field("type")?.takeIf { it.isNotEmpty() }?.let(::BlockLoading)
                 "block" -> Block
                 else -> null
             }

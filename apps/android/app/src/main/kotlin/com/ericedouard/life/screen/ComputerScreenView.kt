@@ -3,11 +3,10 @@ package com.ericedouard.life.screen
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.ericedouard.life.connector.ComputerScreen
-import com.ericedouard.life.connector.ComputerScreen.Batch
-import com.ericedouard.life.connector.ComputerScreen.Ending
-import com.ericedouard.life.connector.ComputerScreen.Heard
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.screen.ComputerScreen.Batch
+import com.ericedouard.life.screen.ComputerScreen.Ending
+import com.ericedouard.life.screen.ComputerScreen.Heard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -168,8 +167,8 @@ class ComputerScreenView(
     }
 
     private fun acknowledgeSoon() {
-        if (ackSoon != null) return
-        ackSoon = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        if (ackSoon?.isActive == true) return
+        ackSoon = scope.launch {
             wait(ACK_EVERY_MILLIS)
             ackSoon = null
             send()
@@ -220,8 +219,8 @@ class ComputerScreenView(
     }
 
     private fun send() {
-        if (sending != null || view == null) return
-        sending = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        if (sending?.isActive == true || view == null) return
+        sending = scope.launch {
             while (true) {
                 val batch = nextBatch() ?: break
                 if (!deliver(batch)) return@launch

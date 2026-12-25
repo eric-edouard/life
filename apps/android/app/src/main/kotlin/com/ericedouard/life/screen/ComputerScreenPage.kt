@@ -10,9 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -53,10 +53,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.ComputerScreen
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.sendComputerScreenInput
-import com.ericedouard.life.connector.viewComputerScreen
 import com.ericedouard.life.settings.OnComputer
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
@@ -64,6 +61,7 @@ import com.ericedouard.life.shell.Page
 import com.ericedouard.life.signin.OutOfRecents
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.SecureWindow
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
@@ -78,6 +76,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * - Never opened from external `ScreenLink` deep links; entered only from Settings > Computer or a card tap (A139).
  */
 data object ComputerScreenPage : Page {
+    override val hidesTabs: Boolean get() = true
+
     @Composable override fun Content(app: App) {
         val activity = LocalActivity.current
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -102,17 +102,16 @@ data object ComputerScreenPage : Page {
         }
         val decoder = remember(view) {
             ScreenDecoder(
-                askWhole = { view.askWhole() },
-                failed = { view.lose("This phone couldn’t decode your computer’s screen.") },
+                askWhole = { scope.launch { view.askWhole() } },
+                failed = { scope.launch { view.lose("This phone couldn’t decode your computer’s screen.") } },
             )
         }
 
         // Security: never allow screenshots/recordings or recent-apps snapshots of the live computer screen.
         OutOfRecents()
         DisposableEffect(activity) {
-            val window = activity?.window
-            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+            val releaseWindow = SecureWindow.hold(activity?.window)
+            onDispose { releaseWindow() }
         }
 
         // B123: keep phone screen awake while live.
@@ -161,14 +160,18 @@ data object ComputerScreenPage : Page {
                 .background(Color.Black),
         ) {
             if (isLive && screen != null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val ratio = if (screen.width > 0 && screen.height > 0) {
                         screen.width.toFloat() / screen.height.toFloat()
                     } else 16f / 10f
+                    val boxRatio = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else ratio
+                    val fitModifier = if (boxRatio > ratio) {
+                        Modifier.size(width = maxHeight * ratio, height = maxHeight)
+                    } else {
+                        Modifier.size(width = maxWidth, height = maxWidth / ratio)
+                    }
                     AndroidView(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(ratio),
+                        modifier = fitModifier,
                         factory = { ctx ->
                             TextureView(ctx).apply {
                                 isOpaque = true
@@ -334,6 +337,15 @@ private fun ComputerScreenNoticeView(
     var isTurningOn by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(phase) {
+        if ((phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Off) ||
+                phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Permission)) &&
+            app.store.settingsModel.view == null
+        ) {
+            app.store.settingsModel.refresh()
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -372,7 +384,8 @@ private fun ComputerScreenNoticeView(
                             failure = null
                             scope.launch {
                                 when (val save = model.sent(setting, JsonPrimitive(true), confirmed = true)) {
-                                    SettingSave.Saved, SettingSave.Passed -> onOpen()
+                                    SettingSave.Saved -> onOpen()
+                                    SettingSave.Passed -> failure = "Open Settings → Computer on your computer to turn it on."
                                     is SettingSave.Refused -> failure = save.why
                                     is SettingSave.Unknown -> failure = save.why
                                 }

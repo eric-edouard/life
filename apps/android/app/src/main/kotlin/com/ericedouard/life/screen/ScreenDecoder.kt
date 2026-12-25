@@ -5,8 +5,7 @@ import android.media.MediaFormat
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
-import com.ericedouard.life.connector.ComputerScreen
-import com.ericedouard.life.connector.ComputerScreen.Heard
+import com.ericedouard.life.screen.ComputerScreen.Heard
 import java.io.IOException
 import java.nio.ByteBuffer
 
@@ -81,22 +80,24 @@ class ScreenDecoder(private val askWhole: () -> Unit, private val failed: () -> 
     /** Consecutive decoder runs that ended without drawing a single picture. */
     private var failures = 0
 
-    /** Returns `false` once when a whole keyframe must be requested; skips deltas until it arrives. */
+    /** Serializes every codec create/configure/start/release call on [handler] so surfaces are never raced. */
     fun draw(heard: Heard): Boolean {
-        when (heard) {
-            is Heard.Shown -> {
-                stop()
-                screen = heard.screen
-                sets = emptyList()
-                order = PictureOrder()
+        handler.post {
+            when (heard) {
+                is Heard.Shown -> {
+                    stopLocked()
+                    screen = heard.screen
+                    sets = emptyList()
+                    order = PictureOrder()
+                }
+                is Heard.Format -> if (run == null || !isSame(heard.sets)) {
+                    stopLocked()
+                    sets = heard.sets
+                    startLocked()
+                }
+                is Heard.Picture -> drawPictureLocked(heard)
+                else -> Unit
             }
-            is Heard.Format -> if (run == null || !isSame(heard.sets)) {
-                stop()
-                sets = heard.sets
-                start()
-            }
-            is Heard.Picture -> return drawPicture(heard)
-            else -> Unit
         }
         return true
     }
@@ -104,50 +105,60 @@ class ScreenDecoder(private val askWhole: () -> Unit, private val failed: () -> 
     private fun isSame(other: List<ByteArray>): Boolean =
         sets.size == other.size && sets.zip(other).all { (a, b) -> a.contentEquals(b) }
 
-    private fun drawPicture(picture: Heard.Picture): Boolean {
+    private fun drawPictureLocked(picture: Heard.Picture) {
         val isBroken = run?.isBroken == true
         if (isBroken) {
             failures = if (run?.hasDrawn == true) 1 else failures + 1
-            stop()
-            if (failures < TRIES) start() else failed()
+            stopLocked()
+            if (failures < TRIES) startLocked() else failed()
         }
-        val active = run ?: return true.also { order.lost() }
-        return when (order.step(picture.isKey, wasFlushed = isBroken)) {
-            PictureOrder.Step.Skip -> true
-            PictureOrder.Step.AskWhole -> false
+        val active = run ?: run {
+            order.lost()
+            return
+        }
+        when (order.step(picture.isKey, wasFlushed = isBroken)) {
+            PictureOrder.Step.Skip -> Unit
+            PictureOrder.Step.AskWhole -> askWhole()
             PictureOrder.Step.Draw -> {
                 val coded = startCoded(picture.data)
                 if (coded == null) order.lost() else active.give(coded, picture.isKey)
-                coded != null
             }
         }
     }
 
-    /** Attaches a new rendering surface and requests a keyframe if the decoder started. */
+    /** Attaches a new rendering surface after releasing any prior codec on the same thread, then asks for a keyframe. */
     fun drawOn(surface: Surface) {
-        stop()
-        this.surface = surface
-        start()
-        if (run == null) return
-        order.lost()
-        askWhole()
+        handler.post {
+            stopLocked()
+            this.surface = surface
+            startLocked()
+            if (run == null) return@post
+            order.lost()
+            askWhole()
+        }
     }
 
-    /** Detaches the surface cleanly; `freed` runs on the decoder thread once the codec has released it. */
+    /** Detaches the surface cleanly; `freed` runs on the decoder thread strictly after `codec.release()`. */
     fun leave(freed: () -> Unit) {
-        surface = null
-        stop()
-        if (!handler.post(freed)) freed()
+        val posted = handler.post {
+            surface = null
+            stopLocked()
+            freed()
+        }
+        if (!posted) freed()
     }
 
-    /** Stops decoding and quits the background thread cleanly. */
+    /** Stops decoding, releases any active codec, and quits the background thread after release completes. */
     fun close() {
-        surface = null
-        stop()
-        thread.quitSafely()
+        val posted = handler.post {
+            surface = null
+            stopLocked()
+            thread.quitSafely()
+        }
+        if (!posted) thread.quitSafely()
     }
 
-    private fun start() {
+    private fun startLocked() {
         val activeSurface = surface ?: return
         val activeScreen = screen ?: return
         if (sets.isEmpty()) return
@@ -163,8 +174,8 @@ class ScreenDecoder(private val askWhole: () -> Unit, private val failed: () -> 
         if (run == null) failed()
     }
 
-    private fun stop() {
-        run?.stop()
+    private fun stopLocked() {
+        run?.stopNow()
         run = null
     }
 
@@ -196,19 +207,15 @@ class ScreenDecoder(private val askWhole: () -> Unit, private val failed: () -> 
         }
 
         fun give(picture: ByteArray, isKey: Boolean) {
-            handler.post {
-                waiting += picture to isKey
-                feed()
-            }
+            waiting += picture to isKey
+            feed()
         }
 
-        fun stop() {
-            handler.post {
-                isOver = true
-                waiting.clear()
-                free.clear()
-                runCatching { codec.release() }
-            }
+        fun stopNow() {
+            isOver = true
+            waiting.clear()
+            free.clear()
+            runCatching { codec.release() }
         }
 
         private fun feed() = working {
