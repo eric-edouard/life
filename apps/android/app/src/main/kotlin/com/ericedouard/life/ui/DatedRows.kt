@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -131,7 +132,8 @@ fun RowWords(
  * - When `hasDayColumn` is false (no row in the list has a day), reserves no empty left column.
  * - When `hasDayColumn` is true, reserves the exact width of "00" so every section's words share one left edge, gap 16 dp.
  * - At large font scale, puts the day above the words.
- * - When `spokenDescription` is provided, merges semantics so TalkBack reads the day with the words.
+ * - When `spokenDescription` is provided, merges semantics so TalkBack reads the day with the words. The numeral alone is
+ *   never read: the words beside it say the day.
  */
 @Composable
 fun DatedRow(
@@ -150,7 +152,7 @@ fun DatedRow(
     }
     if (isLargeText) {
         Column(semanticsModifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (day != null) DayNumeral(day, emphasized = emphasizedDay)
+            if (day != null) DayNumeral(day, emphasized = emphasizedDay, modifier = Modifier.clearAndSetSemantics {})
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 Box(Modifier.weight(1f)) { content() }
                 trailing?.invoke()
@@ -161,7 +163,7 @@ fun DatedRow(
             if (hasDayColumn) {
                 Box(Modifier.padding(top = 1.dp), contentAlignment = Alignment.TopStart) {
                     if (day != null) {
-                        DayNumeral(day, emphasized = emphasizedDay)
+                        DayNumeral(day, emphasized = emphasizedDay, modifier = Modifier.clearAndSetSemantics {})
                     } else {
                         BasicText("00", Modifier.alpha(0f), style = dayNumberStyle(Brand.current.muted))
                     }

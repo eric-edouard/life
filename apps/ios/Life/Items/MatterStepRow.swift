@@ -39,7 +39,7 @@ struct MatterStepRow: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text(step.text)
                     .font(showsDay ? .body15 : .rowTitle)
-                    .foregroundStyle(isDone ? Palette.muted : Palette.fg)
+                    .foregroundStyle(Palette.fg)
                     .fixedSize(horizontal: false, vertical: true)
                 if let quoteLine {
                     Text("“\(quoteLine)”")

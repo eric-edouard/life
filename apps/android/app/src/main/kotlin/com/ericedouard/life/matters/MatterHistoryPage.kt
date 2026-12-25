@@ -46,7 +46,6 @@ import com.ericedouard.life.ui.DatedRow
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
-import com.ericedouard.life.ui.RowDay
 import com.ericedouard.life.ui.RowWords
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.headline
@@ -92,10 +91,16 @@ internal fun MatterHistoryContent(
     }
     val hasDays = history.any { it.day != null }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        history.forEachIndexed { index, entry ->
-            val previousDate = history.getOrNull(index - 1)?.date
-            val shownDay = if (entry.date != null && entry.date == previousDate) null else entry.day
-            HistoryRow(entry, shownDay, hasDays, waitsFor, playback, recordingPlay, pairingId, onOpenRef, evidence)
+        // Each day once, with what happened on it close together: a quote sits under the step it proves.
+        val days = history.fold(emptyList<List<MatterHistoryEntry>>()) { days, entry ->
+            if (days.isNotEmpty() && days.last().last().date == entry.date) days.dropLast(1) + listOf(days.last() + entry) else days + listOf(listOf(entry))
+        }
+        for (sameDay in days) {
+            DatedRow(day = sameDay.first().day, hasDayColumn = hasDays) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (entry in sameDay) HistoryRow(entry, waitsFor, playback, recordingPlay, pairingId, onOpenRef, evidence)
+                }
+            }
         }
     }
 }
@@ -103,8 +108,6 @@ internal fun MatterHistoryContent(
 @Composable
 private fun HistoryRow(
     entry: MatterHistoryEntry,
-    shownDay: RowDay?,
-    hasDays: Boolean,
     waitsFor: (ThreadEntry) -> String,
     playback: PlaybackStore,
     recordingPlay: RecordingPlayCoordinator,
@@ -119,8 +122,8 @@ private fun HistoryRow(
             val closed = entry.closed
             val title = "${if (closed.ending == "dropped") "Dropped" else "Done"}${if (closed.proof == "owner") " on your word" else ""}"
             DatedRow(
-                day = shownDay,
-                hasDayColumn = hasDays,
+                day = null,
+                hasDayColumn = false,
                 spokenDescription = listOfNotNull(entry.day?.spoken, title).joinToString(". "),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -135,13 +138,13 @@ private fun HistoryRow(
         }
         is MatterHistoryEntry.WatchEntry -> {
             val spoken = listOfNotNull(entry.day?.spoken, entry.watch.expects, entry.detail).joinToString(". ")
-            DatedRow(day = shownDay, hasDayColumn = hasDays, spokenDescription = spoken) {
+            DatedRow(day = null, hasDayColumn = false, spokenDescription = spoken) {
                 RowWords(entry.watch.expects, entry.detail)
             }
         }
         is MatterHistoryEntry.WorkerEntry -> {
             val spoken = listOfNotNull(entry.name, entry.stands).joinToString(". ")
-            DatedRow(day = shownDay, hasDayColumn = hasDays, spokenDescription = spoken) {
+            DatedRow(day = null, hasDayColumn = false, spokenDescription = spoken) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RowWords(entry.name, entry.stands)
                     entry.link?.let { link ->
@@ -153,13 +156,13 @@ private fun HistoryRow(
         is MatterHistoryEntry.AskEntry -> {
             val standing = entry.entry.standing(waitsFor)
             val spoken = listOfNotNull(entry.day?.spoken, entry.title, standing).joinToString(". ")
-            DatedRow(day = shownDay, hasDayColumn = hasDays, spokenDescription = spoken) {
+            DatedRow(day = null, hasDayColumn = false, spokenDescription = spoken) {
                 RowWords(entry.title, standing)
             }
         }
         is MatterHistoryEntry.ToldEntry -> {
             val spoken = listOfNotNull(entry.day?.spoken, entry.told.words, entry.detail.ifBlank { null }).joinToString(". ")
-            DatedRow(day = shownDay, hasDayColumn = hasDays, spokenDescription = spoken) {
+            DatedRow(day = null, hasDayColumn = false, spokenDescription = spoken) {
                 RowWords(entry.told.words, entry.detail)
             }
         }
@@ -169,8 +172,8 @@ private fun HistoryRow(
             val sub = listOfNotNull(step.said?.let { "“$it”" }, step.detail).joinToString("\n").ifEmpty { null }
             val spoken = listOfNotNull(entry.day?.spoken, if (isDone) "Done" else null, step.text, step.said, step.detail).joinToString(". ")
             DatedRow(
-                day = shownDay,
-                hasDayColumn = hasDays,
+                day = null,
+                hasDayColumn = false,
                 spokenDescription = spoken,
                 modifier = if (isDone) Modifier.semantics { stateDescription = "Done" } else Modifier,
             ) {
@@ -179,7 +182,7 @@ private fun HistoryRow(
         }
         is MatterHistoryEntry.SourceEntry -> {
             val spoken = listOfNotNull(entry.day?.spoken, entry.source.quote, entry.about).joinToString(". ")
-            DatedRow(day = shownDay, hasDayColumn = hasDays, spokenDescription = spoken) {
+            DatedRow(day = null, hasDayColumn = false, spokenDescription = spoken) {
                 HistorySource(entry.source, entry.about, playback, recordingPlay, pairingId) { onOpenRef(entry.source.ref) }
             }
         }

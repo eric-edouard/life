@@ -30,16 +30,18 @@ struct MatterHistoryView: View {
                             .font(.body15)
                             .foregroundStyle(Palette.muted)
                     } else {
-                        let shownDays = Self.visibleDays(for: entries)
-                        let hasAnyDay = shownDays.contains { $0 != nil }
-                        LabelledRows(count: entries.count, hasLabels: hasAnyDay, alignment: .topLeading) { n in
-                            if let day = shownDays[n] {
+                        let days = Self.days(of: entries)
+                        let hasAnyDay = days.contains { $0.day != nil }
+                        LabelledRows(count: days.count, hasLabels: hasAnyDay, alignment: .topLeading) { n in
+                            if let day = days[n].day {
                                 DayNumeral(day: day)
                             } else {
                                 Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                             }
                         } words: { n in
-                            entryView(entries[n], matter: matter)
+                            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                                ForEach(days[n].entries) { entryView($0, matter: matter) }
+                            }
                         }
                     }
                 }
@@ -113,14 +115,14 @@ struct MatterHistoryView: View {
         return list.sorted { $0.sortAt > $1.sortAt }
     }
 
-    /// Suppresses consecutive duplicate day numerals in the left column while keeping every row's day for VoiceOver.
-    private static func visibleDays(for entries: [Entry]) -> [PersonNow.Top.Day?] {
-        var previous: PersonNow.Top.Day?
-        return entries.map { entry in
-            guard let day = entry.day else { return nil }
-            if day == previous { return nil }
-            previous = day
-            return day
+    /// Each day once, with what happened on it close together: a quote sits under the step it proves. Every entry still says its day to VoiceOver.
+    private static func days(of entries: [Entry]) -> [(day: PersonNow.Top.Day?, entries: [Entry])] {
+        entries.reduce(into: []) { days, entry in
+            if let last = days.indices.last, days[last].day == entry.day {
+                days[last].entries.append(entry)
+            } else {
+                days.append((entry.day, [entry]))
+            }
         }
     }
 
