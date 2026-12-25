@@ -5,6 +5,7 @@
 
 import {
   appendFileSync,
+  type Dirent,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -339,7 +340,7 @@ export async function checkInteractiveBusy(
   statusCmd = process.env.LIFE_NIGHTLY_STATUS_CMD
 ): Promise<string | null> {
   if (existsSync(toolsStateDir)) {
-    let entries: ReturnType<typeof readdirSync> = [];
+    let entries: Dirent[] = [];
     try {
       entries = readdirSync(toolsStateDir, { withFileTypes: true });
     } catch {
