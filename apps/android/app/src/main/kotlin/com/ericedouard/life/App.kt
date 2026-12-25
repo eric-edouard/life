@@ -1096,7 +1096,9 @@ class App(application: Application) : AndroidViewModel(application) {
                     // Any app may send a link: only one stamped by this app, as its notifications are, opens his computer's screen.
                     if (action.client != null) openRef(action.ref) else pages.open(pageOf(action.ref))
                 }
-            is LinkAction.Screen -> open(action.screen)
+            is LinkAction.Screen ->
+                if (action.isForAnotherPairing(endpoint)) toasts.say("That link is from another pairing.")
+                else open(action.screen)
             LinkAction.Pair, LinkAction.Ignore -> {}
         }
     }

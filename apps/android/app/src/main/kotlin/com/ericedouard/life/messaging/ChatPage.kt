@@ -36,6 +36,7 @@ import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** A chat, or a person's chats as one, at the newest or `around` a message. `name`: its row's, shown until it is read. */
 data class ChatPage(val target: ChatTarget, val name: String?, val around: String? = null) : Page {
@@ -145,7 +146,10 @@ data class DraftLandingPage(val ref: String, val name: String? = null) : Page {
             val end = landing.end ?: return@LaunchedEffect
             if (app.pages.top.page != this@DraftLandingPage) return@LaunchedEffect
             when (end) {
-                is NotifiedDraft.Chat -> app.pages.replace(ChatPage(ChatTarget(chat = end.ref), name = end.name))
+                is NotifiedDraft.Chat -> {
+                    app.pages.back()
+                    app.pages.replace(ChatPage(ChatTarget(chat = end.ref), name = end.name))
+                }
                 NotifiedDraft.Card -> app.pages.replace(CardPage(ref))
             }
         }
@@ -163,7 +167,12 @@ data class DraftLandingPage(val ref: String, val name: String? = null) : Page {
                 when (val current = state) {
                     is DraftLanding.State.OutOfReach -> {
                         QuietNote(current.why)
-                        Pill("Try again", primary = false) { landing.noteReach() }
+                        Pill("Try again", primary = false) {
+                            scope.launch {
+                                app.thread.refresh()
+                                landing.noteReach()
+                            }
+                        }
                     }
                     else -> if (showSpinner) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), Alignment.Center) {
