@@ -165,8 +165,8 @@ class MessagingDriftAM9bTest {
         // New cardVersion is not suppressed by the old version's Stop.
         assertTrue(sends.draftActivity(wroteSince.copy(cardVersion = "v2")).isRedrafting)
 
-        // fallbackSentChange marks redrafting when revision is active.
-        assertTrue(sends.draftActivity(base, fallbackSentChange = "Make it shorter").isRedrafting)
+        // fallbackSentChange marks redrafting when revision is active on an unstopped draft.
+        assertTrue(sends.draftActivity(base.copy(cardVersion = "v2"), fallbackSentChange = "Make it shorter").isRedrafting)
 
         // NOT_CHANGED revision is not busy; REDOING is redrafting.
         val notChanged = base.copy(

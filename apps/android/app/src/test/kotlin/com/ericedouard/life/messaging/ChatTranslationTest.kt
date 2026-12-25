@@ -307,7 +307,7 @@ class ChatTranslationTest {
             consumeTray = { trayConsumed++; trayIds = emptyList() },
         )
         assertNotNull(sent)
-        assertEquals(listOf(file), sent?.draft?.files)
+        assertEquals(listOf(OwnerComposedMessage.File(file.id, file.name, file.type)), sent?.draft?.files)
         assertEquals(1, trayConsumed)
         assertTrue(trayIds.isEmpty())
         assertTrue(store[target].isEmpty)
