@@ -22,6 +22,7 @@ import {
   readPeerExchanges,
   recordPairedPeer,
 } from "../host/connector/peer-store";
+import type { Caller } from "../host/connector/tool-call";
 import { requestSubmissionProblemsOf } from "../memory/owner-requests/owner-request-problems";
 import { Ask } from "../memory/owner-requests/request-submission";
 import { openAssignment } from "./assignments/assignment-writes";
@@ -198,13 +199,13 @@ describe("peer-inbox & peer-tools", () => {
       if (!peerAgentRow) {
         return;
       }
-      const peerCall = {
+      const peerCall: Caller = {
         agent: peerAgentRow.id,
         can: agentToolCapabilitiesOf(peerAgentRow),
-        isPhone: false,
-        reader: "agent" as const,
+        isHisPhone: false,
+        reader: "agent",
         report: () => undefined,
-        server: { name: "agent_service" },
+        server: { mode: "registered-agent-tools" },
       };
       const peerCaller = agentToolCallerOf(
         svc,
