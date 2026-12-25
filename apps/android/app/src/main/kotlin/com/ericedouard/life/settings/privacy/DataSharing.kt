@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -42,12 +44,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.App
+import com.ericedouard.life.R
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.serialization.json.JsonElement
 import com.ericedouard.life.settings.AiPage
+import com.ericedouard.life.settings.IntegrationAppearance
+import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.settings.phone.ComputerState
 import com.ericedouard.life.settings.phone.LaptopPicture
 import com.ericedouard.life.settings.PlainRow
@@ -123,7 +128,7 @@ internal fun DataSharing(app: App, view: SettingsView) {
 @Composable
 private fun Inflow(sources: List<DataSource>, open: () -> Unit) {
     val columns = mapColumns(sources.size)
-    val colors = sources.map { if (it.isOn) colorOf(Product.of(it.id)) else Brand.current.muted }
+    val colors = sources.map { if (it.isOn) colorOf(Product.of(it.id), it.appearance) else Brand.current.muted }
     val names = sources.filter { it.isOn }.map { if (it.isHidden) "${it.name} (hidden)" else it.name }
     Column(
         Modifier.fillMaxWidth().clickable(onClick = open)
@@ -150,7 +155,11 @@ private fun Inflow(sources: List<DataSource>, open: () -> Unit) {
             Row(Modifier.fillMaxWidth()) {
                 for (column in columns.indices) {
                     Box(Modifier.weight(1f), Alignment.Center) {
-                        row.getOrNull(column)?.let { Disc(sources[it].name, colors[it], ICON, isFaint = !sources[it].isOn || sources[it].isHidden) }
+                        row.getOrNull(column)?.let {
+                            val source = sources[it]
+                            val symbol = if (Product.of(source.id) == null) source.appearance?.symbol else null
+                            Disc(source.name, colors[it], ICON, isFaint = !source.isOn || source.isHidden, symbol = symbol)
+                        }
                     }
                 }
             }
@@ -218,22 +227,34 @@ private fun DrawScope.flow(from: Offset, to: Offset, color: Color, width: Dp) {
     drawPath(line, color, style = Stroke(width.toPx(), cap = StrokeCap.Butt))
 }
 
-/** Its first letter, in its product's colour. The name beside it, or the map's, says it. */
+/** Its first letter (or a mapped plugin symbol), in its product's colour. The name beside it, or the map's, says it. */
 @Composable
-private fun Disc(name: String, color: Color, size: Dp, isFaint: Boolean = false) {
+private fun Disc(name: String, color: Color, size: Dp, isFaint: Boolean = false, symbol: String? = null) {
     // Filled with the page first: the line that ends here doesn't show through.
+    val tint = if (isFaint) color.copy(alpha = 0.6f) else color
+    val iconRes = pluginSymbolDrawable(symbol)
     Box(Modifier.size(size).background(Brand.current.page, CircleShape).background(color.copy(alpha = if (isFaint) 0.08f else 0.18f), CircleShape), Alignment.Center) {
-        val letter = with(LocalDensity.current) { (size * 0.45f).toPx().toSp() }
-        BasicText(
-            name.take(1).uppercase(), Modifier.clearAndSetSemantics {},
-            style = heading(if (isFaint) color.copy(alpha = 0.6f) else color).copy(fontSize = letter, lineHeight = 1.sp * letter.value * 1.2f),
-        )
+        if (iconRes != null) {
+            Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(size * 0.55f), tint = tint)
+        } else {
+            val letter = with(LocalDensity.current) { (size * 0.45f).toPx().toSp() }
+            BasicText(
+                name.take(1).uppercase(), Modifier.clearAndSetSemantics {},
+                style = heading(tint).copy(fontSize = letter, lineHeight = 1.sp * letter.value * 1.2f),
+            )
+        }
     }
 }
 
 @Composable
-private fun colorOf(product: Product?): Color =
-    (if (isSystemInDarkTheme()) product?.dark else product?.light)?.let(::Color) ?: Brand.current.ink
+private fun colorOf(product: Product?, appearance: IntegrationAppearance? = null): Color {
+    val isDark = isSystemInDarkTheme()
+    if (product != null) {
+        return (if (isDark) product.dark else product.light)?.let(::Color) ?: Brand.current.ink
+    }
+    val accent = appearance?.accent ?: return Brand.current.ink
+    return accent.resolveArgb(isDark)?.let(::Color) ?: Brand.current.muted
+}
 
 /** What one company receives now, and what it never does. Every line is SECURITY.md's, "What leaves the Mac". */
 data class SharedWithPage(val id: String) : SettingsPlace {

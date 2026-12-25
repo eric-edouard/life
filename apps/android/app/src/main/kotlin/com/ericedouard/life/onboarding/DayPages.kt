@@ -2,7 +2,9 @@ package com.ericedouard.life.onboarding
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,6 +55,7 @@ import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.changeSetting
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.settings.with
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -477,7 +481,43 @@ private fun ChatAppTile(integration: Integration, modifier: Modifier, onClick: (
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        integration.network?.let { NetworkMark(it, Modifier.size(44.dp)) }
+        val accent = integration.appearance?.accent
+        val fallbackAccent = accent?.resolveArgb(isSystemInDarkTheme())?.let(::Color)
+        integration.network?.let { network ->
+            NetworkMark(
+                network,
+                Modifier.size(44.dp),
+                fallback = if (accent != null) {
+                    {
+                        val badgeColor = fallbackAccent ?: brand.muted
+                        val iconRes = pluginSymbolDrawable(integration.appearance?.symbol)
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(badgeColor.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (iconRes != null) {
+                                Icon(
+                                    painterResource(iconRes),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = badgeColor,
+                                )
+                            } else {
+                                BasicText(
+                                    integration.name.take(1).uppercase(),
+                                    style = heading(badgeColor),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
         BasicText(integration.name, style = small(brand.ink).copy(textAlign = TextAlign.Center))
         statusWord?.let {
             BasicText(it, style = small(if (isIn) brand.ok else brand.muted).copy(textAlign = TextAlign.Center))

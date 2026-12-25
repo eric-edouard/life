@@ -449,11 +449,14 @@ internal fun ChatFace(
 
 /** A network's own mark, from the one set every app of Life draws (`assets/marks/networks`). */
 @Composable
-fun NetworkMark(network: String, modifier: Modifier) {
+fun NetworkMark(network: String, modifier: Modifier, fallback: (@Composable () -> Unit)? = null) {
     val context = LocalContext.current
     val mark = remember(network) { networkMark(context, network) }
-    if (mark == null) Icon(painterResource(R.drawable.ic_chat), contentDescription = null, modifier, tint = Brand.current.muted)
-    else Image(mark, contentDescription = null, modifier)
+    when {
+        mark != null -> Image(mark, contentDescription = null, modifier)
+        fallback != null -> fallback()
+        else -> Icon(painterResource(R.drawable.ic_chat), contentDescription = null, modifier, tint = Brand.current.muted)
+    }
 }
 
 private val networkMarks = ConcurrentHashMap<String, ImageBitmap>()

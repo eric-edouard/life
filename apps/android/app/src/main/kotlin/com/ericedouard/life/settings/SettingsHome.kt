@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
+import com.ericedouard.life.R
 import com.ericedouard.life.settings.privacy.DataRecipient
 import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.agents.AgentWork
@@ -29,6 +29,20 @@ import com.ericedouard.life.settings.agents.RegisteredAgents
     sealed interface Accent {
         data class Solid(val hex: String) : Accent
         data class Pair(val light: String, val dark: String) : Accent
+
+        /** Resolves a 6-digit hex accent (`#RRGGBB` or `RRGGBB`) to an opaque ARGB color, or null if invalid. */
+        fun resolveArgb(isDark: Boolean): Long? = when (this) {
+            is Solid -> parseHexArgb(hex)
+            is Pair -> {
+                val lightArgb = parseHexArgb(light)
+                val darkArgb = parseHexArgb(dark)
+                if (lightArgb != null && darkArgb != null) {
+                    if (isDark) darkArgb else lightArgb
+                } else {
+                    null
+                }
+            }
+        }
     }
 
     object AccentSerializer : KSerializer<Accent> {
@@ -40,8 +54,8 @@ import com.ericedouard.life.settings.agents.RegisteredAgents
                 return Accent.Solid(element.content)
             }
             if (element is JsonObject) {
-                val light = (element["light"] as? JsonPrimitive)?.contentOrNull
-                val dark = (element["dark"] as? JsonPrimitive)?.contentOrNull
+                val light = (element["light"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val dark = (element["dark"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                 if (light != null && dark != null) {
                     return Accent.Pair(light = light, dark = dark)
                 }
@@ -61,6 +75,39 @@ import com.ericedouard.life.settings.agents.RegisteredAgents
             json.encodeJsonElement(element)
         }
     }
+}
+
+/** Parses a 6-digit hex RGB string (with or without leading `#`) into an opaque `0xFFRRGGBB` ARGB color, or null. */
+internal fun parseHexArgb(raw: String): Long? {
+    val digits = raw.trim().removePrefix("#")
+    if (digits.length != 6) return null
+    for (ch in digits) {
+        val isHex = ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
+        if (!isHex) return null
+    }
+    return 0xFF000000L or digits.toLong(16)
+}
+
+/** Maps a server-sent plugin `symbol` name to a bundled Android vector drawable, or null when unmapped. */
+fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
+    "doc", "doc.text", "doc.plaintext", "note.text", "folder" -> R.drawable.ic_doc
+    "mail", "envelope", "envelope.fill" -> R.drawable.ic_mail
+    "chat", "bubble", "bubble.left", "message" -> R.drawable.ic_chat
+    "phone" -> R.drawable.ic_phone
+    "person" -> R.drawable.ic_person
+    "clock" -> R.drawable.ic_clock
+    "wave", "waveform" -> R.drawable.ic_wave
+    "camera" -> R.drawable.ic_camera
+    "lock" -> R.drawable.ic_lock
+    "pencil" -> R.drawable.ic_pencil
+    "photo" -> R.drawable.ic_photo
+    "mic" -> R.drawable.ic_mic
+    "computer", "mac", "macbook", "desktopcomputer" -> R.drawable.ic_computer
+    "settings", "gear", "gearshape" -> R.drawable.ic_settings
+    "search", "magnifyingglass" -> R.drawable.ic_search
+    "archive", "archivebox" -> R.drawable.ic_archive
+    "sparkles" -> R.drawable.ic_sparkle
+    else -> null
 }
 
 /** Something he connects to Life (`read_integrations`), as far as Settings reads it. */
