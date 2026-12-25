@@ -372,7 +372,6 @@ const stepContext = {
   aiPicks,
   FAR,
   hasEnabledSources,
-  hasPairedPendantIn,
   integrationWithId,
   LANGS,
   phoneOriginProblem,
