@@ -75,6 +75,7 @@ import {
 import { when } from "../../memory/time/zone-time";
 import type { MatterNow } from "../../records/matter-event";
 import { activeWaitsOfMatter } from "../../records/matter-event";
+import { readNamingQueue } from "../../voice-server/voice-server-speakers";
 import { BLOCKS } from "../../wire/answer-blocks";
 import { ownerMomentNow } from "../owner-requests/owner-state";
 import { isGoneOf } from "./life-thread";
@@ -86,7 +87,7 @@ import { isGoneOf } from "./life-thread";
 // may choose one thing to tell him now ("tell now"), which the agent service's tick delivers
 // (`agent-service/main-session/tell-now.ts`).
 
-export const FIRST_MESSAGE_PROMPT = "life-first-message.v4";
+export const FIRST_MESSAGE_PROMPT = "life-first-message.v5";
 
 /** The most records one message may name (the owner, 22 Dec 2026: "the one to three things that matter now"). */
 const MOST_REFS = 3;
@@ -402,7 +403,30 @@ export async function readFirstMessageRecords(people: People, now: Date) {
       via: o.source.channel,
     }));
   const waitingForAnswer = cards.map(cardOf);
-  const all = [...matters, ...waitingForAnswer, ...owed, ...noted];
+  const waitingVoices = (
+    await readNamingQueue(undefined, 500).catch(() => [])
+  ).filter((item) => item.kind !== "several");
+  const voicesToName =
+    waitingVoices.length > 0
+      ? {
+          conversations: waitingVoices.reduce(
+            (sum, item) => sum + item.conversations,
+            0
+          ),
+          count: waitingVoices.length,
+          ref: "voices" as const,
+          todayCount: waitingVoices.filter((item) =>
+            item.clips.some((c) => c.at && localDate(c.at) === today)
+          ).length,
+        }
+      : undefined;
+  const all = [
+    ...matters,
+    ...waitingForAnswer,
+    ...owed,
+    ...noted,
+    ...(voicesToName ? [voicesToName] : []),
+  ];
   const things = new Map<string, Thing>([
     ...matters.map(
       (m) =>
@@ -439,6 +463,14 @@ export async function readFirstMessageRecords(people: People, now: Date) {
     ...noted.map(
       (o) => [o.ref, thingOf(undefined, o.text, subjectOf(o.ref))] as const
     ),
+    ...(voicesToName
+      ? [
+          [
+            voicesToName.ref,
+            thingOf(undefined, [voicesToName.count, voicesToName.todayCount]),
+          ] as const,
+        ]
+      : []),
   ]);
   return {
     matters,
@@ -458,6 +490,7 @@ export async function readFirstMessageRecords(people: People, now: Date) {
     shown: new Map(
       all.map((r) => [r.ref, digest("sha256", JSON.stringify(r), 16)])
     ),
+    voicesToName,
     waitingForAnswer,
   };
 }
@@ -587,9 +620,11 @@ export function firstMessageOf(
   shown: ReadonlyMap<string, string>
 ) {
   const { message, question, tell, until } = Reply.parse(reply);
-  const told = tell
+  const rawTold = tell
     ? { ...tell, refs: refsOfMessage(tell.message, shown) }
     : null;
+  // Never interrupt with `tell` for voices alone: voices belong in `message` only.
+  const told = rawTold?.refs.every((r) => r === "voices") ? null : rawTold;
   const refs = message === null ? [] : refsOfMessage(message, shown);
   if (message === null || refs.some((r) => told?.refs.includes(r) === true)) {
     return { message: null, refs: {}, tell: told, until };
@@ -647,6 +682,7 @@ async function readFirstMessageInput(
     situation: readOwnerSituationNow().text,
     today: dayNow(now),
     told: thread?.told ?? [],
+    ...(records.voicesToName ? { voicesToName: records.voicesToName } : {}),
     waitingForAnswer: records.waitingForAnswer,
   };
   return {

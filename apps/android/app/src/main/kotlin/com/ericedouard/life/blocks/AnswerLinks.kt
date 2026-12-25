@@ -28,6 +28,9 @@ import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.voice.VoicesPage
+import com.ericedouard.life.voice.VoicesRow
+import com.ericedouard.life.voice.openVoiceRefs
 
 /** The ref of a link to a record, which has no page of its own but Life's words for it; null for any other link. */
 internal fun recordOf(link: String): String? {
@@ -97,13 +100,21 @@ fun SealedVisualBlock(app: App, visual: LifeBlock.Visual) = WithInPlaceLinks(app
 internal fun ItemsBlock(app: App, refs: List<String>) {
     val page = app.thread.page
     val gone by app.discards.gone.collectAsStateWithLifecycle()
-    val listed = refs.distinct().filter { page?.card(it) != null || Matters.hasPage(it) }
+    val queued by app.store.answers.queued.collectAsStateWithLifecycle()
+    val voiceCount = openVoiceRefs(page?.cards.orEmpty(), queued.mapTo(mutableSetOf()) { it.request.ref }).size
+    val listed = refs.distinct().filter {
+        (it == "voices" && voiceCount > 0) || page?.card(it) != null || Matters.hasPage(it)
+    }
     LaunchedEffect(listed, page) {
-        for (ref in listed) if (page?.card(ref) == null && app.matters[ref] == null) app.matters.read(ref)
+        for (ref in listed) if (ref != "voices" && page?.card(ref) == null && app.matters[ref] == null) app.matters.read(ref)
     }
     if (listed.isEmpty()) return QuietNote("What Life lists here isn’t on this phone.")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (ref in listed) {
+            if (ref == "voices") {
+                VoicesRow(voiceCount) { app.pages.open(VoicesPage()) }
+                continue
+            }
             // An ending check goes by its matter's ref: held, it is the card.
             val card = page?.card(ref)
             if (card != null) CardRow(card, app.store.answers, card.isDiscarded(gone)) { app.pages.open(CardPage(ref)) }
