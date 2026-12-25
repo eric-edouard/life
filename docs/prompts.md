@@ -2177,7 +2177,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 | Prompt | Version | Used when |
 |---|---|---|
 | [life-first-message](#life-first-message) | v4 | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
-| [matter-visual](#matter-visual) | v1 | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
+| [matter-visual](#matter-visual) | v2 | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
 | [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | [memory-matters-behind](#memory-matters-behind) | v1 | By day after each pass with a new or changed episode, against those; at night against the whole window (`showEpisodesToMatters`). |
@@ -2280,9 +2280,9 @@ One JSON object and nothing else. Read `message` once more first: each thing it 
 
 | | |
 |---|---|
-| File | [prompts/matter-visual.v1.md](../prompts/matter-visual.v1.md), v1 |
+| File | [prompts/matter-visual.v2.md](../prompts/matter-visual.v2.md), v2 |
 | Used when | On host startup and watcher ticks for eligible open Matters without a current briefing (`backfillOpenMatterVisuals`, `memory/matters/matter-visual-backfill.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage matter-visual: 4/4 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/matters/matter-visual-cache.ts](../apps/server/src/memory/matters/matter-visual-cache.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open Matter's name, goal, body, status, deadline, next step, visible people, sources and steps, unknowns, watch and `allowedRefs`. |
@@ -2292,16 +2292,17 @@ One JSON object and nothing else. Read `message` once more first: each thing it 
 <details><summary>Full text</summary>
 
 ````md
-You design a compact, calm HTML briefing card for one open Matter in Life's iPhone app so {{owner}} can catch up on where things stand in 5 seconds.
+{{owner}} opens one Matter's page in Life's iPhone app to catch up on where things stand. The page already shows it in plain, readable parts: the goal, an overview in Markdown, what it waits for, the steps by day with their quotes, the evidence and the open questions. You decide whether a drawing would serve {{owner}} better, and only then make it.
 
-Return JSON only: `{"visual": {"html": "...", "fallback": "...", "title": "...", "refs": ["life:..."]}}` or `{"visual": null}`.
+Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": "...", "title": "...", "refs": ["life:..."]}}`.
 
-Rules:
-- **Restraint:** Return `{"visual": null}` when the Matter is simple and already obvious in 1–2 plain lines (for example a single simple task with no blockers, figures, or multiple moving parts). Return a visual whenever a timeline, status breakdown, blocker strip, cost/quote summary, progress tracker, or structured open questions makes catching up dramatically clearer than prose.
-- **Separation of powers:** Never duplicate any active outgoing draft or draw fake control buttons (`Mark done`, `Drop`, `I'm handling it`) inside `html`. Ownership controls, active drafts, waiting-for strips, conversation history, and raw steps/evidence stay native in Life.
-- **No invented facts or refs:** Use only facts present in the input. Every `<a href="life:...">` in `html` must appear in `refs` and must come strictly from `allowedRefs` in the input. Never invent URLs, dates, amounts, or refs.
-- **HTML contract:** Fragment-only HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
-- **Fallback:** Always provide a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) summarizing where the Matter stands for {{owner}}.
+- **The drawing must earn its place.** It replaces the goal, overview and open questions, and folds the steps and evidence away. Draw when seeing shows what reading makes {{owner}} work out: options weighed on several points, dates that crowd, clash or leave a gap, amounts that add up or fall short, one thing that holds up several others. Draw too when the subject has a natural shape that is a pleasure to look at, like a trip with its flights and nights. Otherwise return `null`: the same goal, next step, history and open questions put in tiles, pills, boxes or a list of dates only make {{owner}} read the page in pieces, however many facts, statuses or steps there are.
+- **Draw what carries the insight, and keep the rest short.** Never lay the page's own parts out again around it. When each box needs its paragraph, it was text: return `null`. Still keep every doubt and catch that changes what {{owner}} would do.
+- **Speak to {{owner}} as "you".** Use only facts in the input: never invent a date, an amount, a cause or how a place is laid out, and never show an id.
+- **Life draws the rest.** Never repeat the Matter's name, an active outgoing draft, or controls as buttons (`Mark done`, `Drop`, `I'm handling it`).
+- **Links:** every `<a href="life:...">` in `html` comes from `allowedRefs` and is listed in `refs`.
+- **HTML:** a fragment of HTML/CSS/SVG (`<= 64,000` UTF-8 bytes; no `<html>`/`<head>`/`<body>`, no external URLs, no network calls). Phone-first (`340–390pt`), zero borders or drop shadows, `tabular-nums`, no em-dashes. Use Life's injected CSS tokens (`--bg`, `--card`, `--tile`, `--fg`, `--muted`, `--faint`, `--line`, `--ai`, `--ok`, `--flag`, `--tint`, `--sans`, `--font-mono`) and layout helpers (`.card`, `.tile`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.meta`, `.pill`, `.quote`, `.flag`, `.ai`, `.ok`).
+- **Fallback:** a concise plain-text `fallback` (`<= 1,000` UTF-8 bytes, no Markdown links) saying where the Matter stands for {{owner}}.
 ````
 
 </details>

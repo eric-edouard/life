@@ -29,7 +29,7 @@ import type { MatterView } from "./matters";
 // cut, hidden source, or state change.
 
 export const MATTER_VISUALS_DIR = join(VISUALS_STATE_DIR, "matters");
-export const MATTER_VISUAL_PROMPT = "matter-visual.v1";
+export const MATTER_VISUAL_PROMPT = "matter-visual.v2";
 
 export type MatterVisualView = Pick<
   MatterView,
