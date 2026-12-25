@@ -38,6 +38,7 @@ import {
   waitingOnOf,
   waitsOf,
 } from "../owner-requests/draft-contest";
+import { effectiveAskAgainAtOf, laterOf } from "../owner-requests/later-time";
 import { FACE_ID_INLINE } from "../owner-requests/owner-request-delivery";
 import {
   RecentOwnerMailWarning,
@@ -635,6 +636,23 @@ async function submitRequestForOwner(
       ...(merged ? [merged.held.id] : []),
       ...(replacing ?? []).map((x) => x.id),
     ]);
+    const deadlineIso = new Date(ask.deadline).toISOString();
+    const askAgainAt = ask.options.some(
+      (o) => o.id === "later" || o.icon === "later"
+    )
+      ? effectiveAskAgainAtOf(
+          laterOf(
+            {
+              deadline: deadlineIso,
+              ...(draft ? { draft } : {}),
+              matter: matter ? { id: matter.id } : null,
+            },
+            now
+          ),
+          deadlineIso,
+          now
+        )
+      : null;
     const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) =>
       appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
         // In the same append as its card.
@@ -655,10 +673,11 @@ async function submitRequestForOwner(
           ...(typed ? { origin: "typed" as const } : {}),
           ...(seenUpTo ? { seenUpTo } : {}),
           ...(effectiveSince ? { since: effectiveSince } : {}),
+          ...(askAgainAt === null ? {} : { askAgainAt }),
           asker,
           at,
           // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
-          deadline: new Date(ask.deadline).toISOString(),
+          deadline: deadlineIso,
           id,
           kind: "asked",
           schemaVersion: OWNER_REQUESTS_VERSION,

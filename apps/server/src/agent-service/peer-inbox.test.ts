@@ -23,8 +23,11 @@ import {
   recordPairedPeer,
 } from "../host/connector/peer-store";
 import type { Caller } from "../host/connector/tool-call";
+import { submitOwnerRequest } from "../memory/needs-owner/submit-owner-request";
+import { effectiveAskAgainAtOf } from "../memory/owner-requests/later-time";
 import { requestSubmissionProblemsOf } from "../memory/owner-requests/owner-request-problems";
 import { Ask } from "../memory/owner-requests/request-submission";
+import { readSubmittedRequestsByIds } from "../memory/owner-requests/submitted-requests";
 import { openAssignment } from "./assignments/assignment-writes";
 import { drainPeerInbox } from "./peer-inbox";
 import { agentToolCallerOf } from "./registered-agent-tools/agent-tool-caller";
@@ -341,13 +344,23 @@ describe("peer-inbox & peer-tools", () => {
         .get("peer_direct:pex_leo_1");
       expect(directEntry?.answer).toContain("Answered Leo's Life directly.");
       expect(directEntry?.answer).toContain("Free after 7pm!");
-      // Pick 6c (`acts: A`): approval card carries Send answer, Don't share, and Later.
+      // Pick 6c (`acts: A`): approval card carries Send answer, Don't share, and Later,
+      // and real submitOwnerRequest persists a valid askAgainAt so iOS and Android show the Later button.
       const cardOptions = submittedCards[0]?.card.options;
       expect(
         Array.isArray(cardOptions)
           ? cardOptions.map((o: { id: string }) => o.id)
           : []
       ).toEqual(["send", "decline", "later"]);
+      const realSubmitted = await submitOwnerRequest(
+        "agent_service",
+        Ask.parse(submittedCards[0]?.card)
+      );
+      const storedCard = readSubmittedRequestsByIds([realSubmitted.id])[0];
+      expect(storedCard?.askAgainAt).toBeDefined();
+      expect(
+        effectiveAskAgainAtOf(storedCard?.askAgainAt, storedCard?.deadline)
+      ).not.toBeNull();
 
       await expect(
         replyTool.run(
