@@ -1,9 +1,9 @@
 {
-  "codeSha256": "a7a5caba0a84d4204a6723a9b2b3f30187a67414cb74ab7b6119ab0e0ecb624b",
-  "engine": "claude",
+  "codeSha256": "c91b8d34d6685e0eab40fc23619b2c5ba47b57819e4024bf8023ba1f029dd9de",
+  "engine": "openrouter",
   "file": "ask-admin-page.v1.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "ask-admin-page-never-runs-or-asks-password",
@@ -21,7 +21,8 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-admin-page.calls.json",
-  "outputsSha256": "76e7305888d35726073f7b0afec2d8b829858b6f9cadfd9402e3ad6a6c758eb5",
+  "outputsSha256": "fb88c9a9c15101828cb77d7d8775795f9a707dd6013e2be8dc2ffc13bcbade49",
   "promptSha256": "fb8c74145f5d58dedf7e94d91c30daa50790427d24a6f3caf81a61a170575b8a",
-  "realCalls": 2
+  "realCalls": 2,
+  "routes": ["openrouter:DeepInfra"]
 }
