@@ -90,6 +90,8 @@ enum OutsideThread {
     case chatInfo(ChatPageTarget)
     /// An edited message's versions, oldest first: a small sheet from its "Edited" (`MessageVersionsSheet`).
     case messageVersions(MessageRef)
+    /// A plugin annotation's detail sheet, opened by tapping an inline annotation pill (`PluginAnnotationSheet`).
+    case pluginAnnotation(PluginAnnotation)
     /// Forward…: his chats, then the picked one's preview and Send, a sheet over a chat page (`ForwardSheet`).
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
@@ -158,7 +160,7 @@ extension OutsideThread: TabbedPage {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet, .search,
-            .voiceNamePicker, .chatPage, .matterHistory:
+            .voiceNamePicker, .chatPage, .matterHistory, .pluginAnnotation:
             false
         default: true
         }
@@ -641,6 +643,8 @@ private struct ModalLevel: ViewModifier {
             ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
+        case .pluginAnnotation(let annotation):
+            PluginAnnotationSheet(annotation: annotation).fittedSheet()
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .voiceNamePicker(let presentation):
@@ -650,6 +654,37 @@ private struct ModalLevel: ViewModifier {
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }
+    }
+}
+
+/// The detail sheet for a plugin annotation tapped on a message.
+private struct PluginAnnotationSheet: View {
+    let annotation: PluginAnnotation
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Caps("Plugin")
+                    Text(annotation.pluginId).font(.meta).foregroundStyle(Palette.muted)
+                }
+                if let detail = annotation.detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.body15)
+                        .foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.vertical, Metrics.Spacing.m)
+        }
+        .navigationTitle(annotation.label)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { CloseItem { dismiss() } }
+        .sheetStack()
     }
 }
 

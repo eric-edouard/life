@@ -247,6 +247,15 @@ data class ChatPageDraft(
 /** The network a `chat:` ref names. */
 fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore("|")
 
+/** A quiet, read-only annotation attached to an entity by an owner-installed plugin. */
+@Serializable data class PluginAnnotation(
+    val pluginId: String,
+    val label: String,
+    val tone: String = "neutral",
+    val symbol: String? = null,
+    val detail: String? = null,
+)
+
 /** `chat`: its own chat, one of the person's on a merged page. `sender` null: his own. */
 @Serializable data class ChatMessage(
     val id: String, val chat: String, val at: WireInstant, val fromMe: Boolean = false, val sender: Sender? = null, val kind: String = "text",
@@ -261,6 +270,8 @@ fun sourceOf(chat: String): String = chat.removePrefix("chat:").substringBefore(
     val sentByCard: String? = null,
     /** Message translation produced on the owner's computer (`ChatMessage.Translation`). */
     val translation: Translation? = null,
+    /** Quiet annotations attached to this message by enabled plugins. */
+    val annotations: List<PluginAnnotation> = emptyList(),
 ) {
     val writer: String get() = if (fromMe) "me" else sender?.ref ?: sender?.name.orEmpty()
 
