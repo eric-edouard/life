@@ -118,7 +118,7 @@ $tray = [System.Diagnostics.Process]::Start($psi)
 $clicks = $tray.StandardOutput.ReadToEndAsync()
 try {
   WaitFor 'the tray to start' 30 { (TrayStates) -contains 'started' } | Out-Null
-  $menuLine = '{"broken":false,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"broken","failure":{"canRetry":true,"id":"nightly"},"text":"Example failure"},{"dot":"broken","opensLife":true,"text":"Example broken source"},{"dot":"ok","text":"Example source"}]}'
+  $menuLine = '{"broken":false,"showExportRecordings":true,"diagnostics":{"events":[{"at":"2026-01-01T00:00:00.000Z","operation":"minute","outcome":"failed","step":"supervisor"}],"summary":{"platform":"windows","schemaVersion":1}},"rows":[{"dot":"broken","failure":{"canRetry":true,"id":"nightly"},"text":"Example failure"},{"dot":"broken","opensLife":true,"text":"Example broken source"},{"dot":"ok","text":"Example source"}]}'
   function SendMenu { $tray.StandardInput.WriteLine($menuLine); $tray.StandardInput.Flush() }
   SendMenu
   WaitFor 'menu in tray.log' 10 { (TrayStates) -contains 'menu' } | Out-Null
