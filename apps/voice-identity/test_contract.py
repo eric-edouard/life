@@ -649,11 +649,17 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertEqual(post(b"boom"), 500)
         self.assertEqual(app.interactive_active, 0)
 
-        # CallerGone closes cleanly without 500 and releases interactive_active.
-        try:
-            post(b"gone")
-        except Exception:
-            pass
+        # CallerGone closes cleanly (RemoteDisconnected, never HTTP 500) and releases interactive_active.
+        import http.client
+
+        with self.assertRaises(http.client.RemoteDisconnected):
+            req = urllib.request.Request(
+                url,
+                data=b"gone",
+                headers={"X-Identity-Secret": "test-secret", "X-Priority": "interactive"},
+                method="POST",
+            )
+            urllib.request.urlopen(req, timeout=2)
         self.assertEqual(app.interactive_active, 0)
 
         # When models is None, interactive /transcribe returns 503 and leaves interactive_active at 0.
@@ -707,11 +713,11 @@ class DictatePriorityAndSlicing(unittest.TestCase):
             self.assertEqual(seen[0], (False, 1))
             self.assertEqual(app.interactive_active, 0)
 
-            # CallerGone releases interactive_active cleanly without returning 500.
-            try:
+            # CallerGone closes cleanly (RemoteDisconnected, never HTTP 500) and releases interactive_active.
+            import http.client
+
+            with self.assertRaises(http.client.RemoteDisconnected):
                 urllib.request.urlopen(req, timeout=2)
-            except Exception:
-                pass
             self.assertEqual(app.interactive_active, 0)
 
     def test_owner_setup_bypasses_the_backlog_and_never_waits_on_its_own_gate(self):

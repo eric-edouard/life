@@ -362,7 +362,7 @@ test("upgrading ultra to a new pinned revision ignores old weights for progress,
 
 test("PARAKEET_FOLDERS stays in sync with apps/voice-identity/app.py PARAKEET_ONNX pins", () => {
   const appPy = readFileSync(
-    join(import.meta.dir, "../../../../../voice-identity/app.py"),
+    join(import.meta.dir, "../../../../voice-identity/app.py"),
     "utf8"
   );
   for (const [choice, folder] of Object.entries(PARAKEET_FOLDERS)) {

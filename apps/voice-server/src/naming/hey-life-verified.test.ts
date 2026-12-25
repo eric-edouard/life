@@ -1348,14 +1348,17 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
       );
       expect(speech.languages).toEqual([false, true]);
 
-      // Aborting while /embed-ranges is in flight cancels the check cleanly.
+      // Aborting while /embed-ranges is in flight cancels the check cleanly instead of waiting.
       setSwitches(at.db, { transcriber: "local" });
       const abort = new AbortController();
-      speech.meanwhile = async () => {
-        if (speech.ranges.length > 0) {
-          abort.abort();
-          await Bun.sleep(50);
-        }
+      const rangesBefore = speech.ranges.length;
+      let releaseEmbed = () => {};
+      const holdEmbed = new Promise<void>((resolve) => {
+        releaseEmbed = resolve;
+      });
+      speech.meanwhileEmbed = () => {
+        abort.abort();
+        return holdEmbed;
       };
       const aborted = await hearVerifiedHeyLife(
         at,
@@ -1364,7 +1367,12 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
         abort.signal,
         () => voices("him and clara")
       );
-      expect("text" in aborted).toBe(false);
+      releaseEmbed();
+      expect(speech.ranges.length).toBe(rangesBefore + 1);
+      expect(aborted).toMatchObject({ error: "identity_unavailable" });
+      expect("message" in aborted ? aborted.message : "").toContain(
+        "AbortError"
+      );
     } finally {
       await speech.server.stop(true);
     }
