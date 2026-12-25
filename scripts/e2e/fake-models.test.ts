@@ -367,4 +367,43 @@ describe("fakeModels", () => {
       await models.server.stop(true);
     }
   });
+
+  it("matches prompt-keyed cassettes when called directly through askOnce", async () => {
+    const { askOnce } = await import("@life/server/src/models/llm");
+    const { readsOf } = await import("@life/server/src/memory/runs/run");
+    const models = fakeModels(0, 0, [], {
+      cassettes: {
+        "answer-first.v3": '{"answer":"from cassette"}',
+      },
+      strict: true,
+    });
+    const prevNow = process.env.LIFE_NOW;
+    const prevMock = process.env.LIFE_LLM_MOCK_URL;
+    try {
+      process.env.LIFE_NOW = "2026-12-25T12:00:00Z";
+      process.env.LIFE_LLM_MOCK_URL = models.url;
+      const reply = await askOnce({
+        ephemeral: true,
+        input: "What did we agree?",
+        llm: { engine: "openrouter", model: "test/model" },
+        prompt: "answer-first.v3",
+        reads: readsOf([{ source: "memory", unit: "test" }]),
+        run: "fake-models-test",
+        system: "Return JSON.",
+      });
+      expect(reply).toEqual({ answer: "from cassette" });
+    } finally {
+      if (prevNow === undefined) {
+        delete process.env.LIFE_NOW;
+      } else {
+        process.env.LIFE_NOW = prevNow;
+      }
+      if (prevMock === undefined) {
+        delete process.env.LIFE_LLM_MOCK_URL;
+      } else {
+        process.env.LIFE_LLM_MOCK_URL = prevMock;
+      }
+      await models.server.stop(true);
+    }
+  });
 });

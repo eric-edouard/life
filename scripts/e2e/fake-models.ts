@@ -143,6 +143,7 @@ function parseCassetteRequest(
 ): CassetteRequest {
   const parsed = parseJsonObject(body);
   const metadata = JsonObjectSchema.safeParse(parsed.metadata).data ?? {};
+  const meta = JsonObjectSchema.safeParse(parsed.meta).data ?? {};
   const model = nonEmptyString(parsed.model) ?? "m";
   const scenarioTag =
     nonEmptyString(req.headers.get("x-life-scenario")) ??
@@ -154,7 +155,8 @@ function parseCassetteRequest(
     nonEmptyString(req.headers.get("x-life-prompt")) ??
     nonEmptyString(req.headers.get("x-prompt-name")) ??
     nonEmptyString(parsed.promptName) ??
-    nonEmptyString(metadata.promptName);
+    nonEmptyString(metadata.promptName) ??
+    nonEmptyString(meta.prompt);
 
   const systemParts: string[] = [];
   const inputParts: string[] = [];

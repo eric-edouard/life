@@ -10,15 +10,16 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, extname, join, relative, resolve } from "node:path";
 
 import { git } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { readsOf } from "@life/server/src/memory/runs/run";
-import { askOnce, llmFor } from "@life/server/src/models/llm";
+import { llmFor } from "@life/server/src/models/llm";
+import { runVoiceModelCall } from "@life/server/src/models/voice-model-call";
 import { AreasFile } from "@life/server/src/records/areas";
 import type { Chat } from "@life/server/src/records/chats";
 import { ChatsFile } from "@life/server/src/records/chats";
@@ -512,16 +513,41 @@ function copyFilteredTree(
   return copied;
 }
 
+const FTS5_SHADOW_SUFFIXES = [
+  "_data",
+  "_idx",
+  "_docsize",
+  "_config",
+  "_content",
+] as const;
+
 function rewriteSqliteDatabase(path: string, table: ReplacementTable): boolean {
   const db = new Database(path);
   let modified = false;
   try {
     const tables = db
-      .query<{ name: string }, []>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+      .query<{ name: string; sql: string | null }, []>(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
       )
       .all();
-    for (const { name } of tables) {
+    const ftsTables = new Set<string>();
+    const ftsShadowTables = new Set<string>();
+    for (const { name, sql } of tables) {
+      if (sql !== null && /\bUSING\s+fts5\b/iu.test(sql)) {
+        ftsTables.add(name);
+        for (const suffix of FTS5_SHADOW_SUFFIXES) {
+          ftsShadowTables.add(`${name}${suffix}`);
+        }
+      }
+    }
+    for (const { name, sql } of tables) {
+      if (
+        ftsTables.has(name) ||
+        ftsShadowTables.has(name) ||
+        (sql !== null && /\bWITHOUT\s+ROWID\b/iu.test(sql))
+      ) {
+        continue;
+      }
       const quotedTable = `"${name.replaceAll('"', '""')}"`;
       const columns = db
         .query<{ name: string }, []>(`PRAGMA table_info(${quotedTable})`)
@@ -566,6 +592,10 @@ function rewriteSqliteDatabase(path: string, table: ReplacementTable): boolean {
         }
       }
     }
+    for (const fts of ftsTables) {
+      const quoted = `"${fts.replaceAll('"', '""')}"`;
+      db.run(`INSERT INTO ${quoted}(${quoted}) VALUES('rebuild')`);
+    }
   } finally {
     db.close();
   }
@@ -594,19 +624,48 @@ function formatFindingsWithoutSecrets(findings: ScanFinding[]): string {
 
 function createHeliumScrubber(): ScrubTextHook {
   const llm = llmFor("fast");
-  const run = `anonymize-${Date.now()}`;
+  const engine =
+    llm.engine === "claude" || llm.engine === "codex"
+      ? llm.engine
+      : "openrouter";
   return async (text, { file }) => {
-    const raw = await askOnce({
-      dir: tmpdir(),
-      ephemeral: true,
-      input: { file, text },
-      llm,
-      prompt: "anonymize-helium",
-      reads: readsOf([{ source: "memory", unit: file }]),
-      run,
+    // Runs tool-free via runVoiceModelCall (ZDR enforced on OpenRouter) so --helium works on the owner's Mac
+    // without tripping askOnce's eval-only inline-system guard.
+    const out = await runVoiceModelCall({
+      engine,
+      maxTokens: 4096,
+      model: llm.model,
+      prompt: JSON.stringify({ file, text }),
+      schema: {
+        additionalProperties: false,
+        properties: { text: { type: "string" } },
+        required: ["text"],
+        type: "object",
+      },
       system: HELIUM_SCRUB_PROMPT,
+      timeoutMs: 60_000,
     });
-    return HeliumReply.parse(raw).text;
+    if ("reason" in out) {
+      throw new Error(`helium scrub unavailable: ${out.reason}`);
+    }
+    if (out.status !== 0) {
+      throw new Error(
+        `helium scrub failed (exit ${out.status}): ${out.stderr.slice(0, 200)}`
+      );
+    }
+    const rawText =
+      out.final ??
+      (() => {
+        const parsed: unknown = JSON.parse(out.stdout);
+        const envelope = z
+          .object({
+            result: z.string().optional(),
+            text: z.string().optional(),
+          })
+          .parse(parsed);
+        return envelope.text ?? envelope.result ?? out.stdout;
+      })();
+    return HeliumReply.parse(JSON.parse(rawText)).text;
   };
 }
 
@@ -621,8 +680,20 @@ export async function anonymizeDataset(
   const sourceDir = resolve(options.sourceDir);
   const outDir = resolve(options.outDir);
 
-  // 1. Hard safety gate: never write inside a git repository that has a remote.
+  // 1. Hard safety gates: never write inside a git repo with a remote or overwrite a non-empty directory.
   assertNotInsideRepoWithRemote(outDir);
+  if (existsSync(outDir)) {
+    if (!statSync(outDir).isDirectory()) {
+      throw new Error(
+        `refusing to overwrite non-directory output path: ${outDir}`
+      );
+    }
+    if (readdirSync(outDir).length > 0) {
+      throw new Error(
+        `refusing to write into non-empty output directory: ${outDir}`
+      );
+    }
+  }
 
   const sourceTruthDir = join(sourceDir, "truth");
   if (!existsSync(sourceTruthDir)) {

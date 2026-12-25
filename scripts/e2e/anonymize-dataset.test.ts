@@ -333,4 +333,75 @@ describe("anonymize-dataset", () => {
       expect(existsSync(outDir)).toBe(false);
     });
   });
+
+  it("handles SQLite FTS5 virtual tables and WITHOUT ROWID tables without crashing", async () => {
+    using src = testWorkspace();
+    seedSourceFixture(src.path);
+
+    const ftsDbPath = join(src.path, "memory", "search-fts.sqlite");
+    const ftsDb = new Database(ftsDbPath);
+    try {
+      ftsDb.run(
+        "CREATE TABLE docs (id INTEGER PRIMARY KEY, body TEXT); CREATE VIRTUAL TABLE docs_fts USING fts5(body, content='docs', content_rowid='id'); CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;"
+      );
+      ftsDb.run(
+        "INSERT INTO docs (id, body) VALUES (1, 'Met Niko Halvorsen at Nordwind Labs')"
+      );
+      ftsDb.run("INSERT INTO docs_fts(docs_fts) VALUES('rebuild')");
+      ftsDb.run("INSERT INTO kv (k, v) VALUES ('tag', 'keep')");
+    } finally {
+      ftsDb.close();
+    }
+
+    await withScratchDir("life-anon-fts-", async (outParent) => {
+      const outDir = join(outParent, "fts-copy");
+      await anonymizeDataset({
+        days: 3,
+        home: "/Users/madeupuser",
+        now: "2026-12-25",
+        outDir,
+        sourceDir: src.path,
+      });
+
+      const outDb = new Database(join(outDir, "memory", "search-fts.sqlite"), {
+        readonly: true,
+      });
+      try {
+        const rows = outDb
+          .query<{ body: string }, []>("SELECT body FROM docs_fts")
+          .all();
+        expect(rows.length).toBe(1);
+        expect(rows[0]?.body).not.toContain("Niko Halvorsen");
+        expect(rows[0]?.body).toContain("Owner Bramwell");
+      } finally {
+        outDb.close();
+      }
+    });
+  });
+
+  it("refuses an existing non-empty output directory without deleting pre-existing files", async () => {
+    using src = testWorkspace();
+    seedSourceFixture(src.path);
+
+    await withScratchDir("life-anon-nonempty-", async (outDir) => {
+      const existingFile = join(outDir, "keep.txt");
+      writeFileSync(existingFile, "important");
+
+      let caught: Error | undefined;
+      try {
+        await anonymizeDataset({
+          days: 3,
+          home: "/Users/madeupuser",
+          now: "2026-12-25",
+          outDir,
+          sourceDir: src.path,
+        });
+      } catch (error) {
+        caught = error instanceof Error ? error : new Error(String(error));
+      }
+
+      expect(caught?.message).toContain("non-empty output directory");
+      expect(readFileSync(existingFile, "utf8")).toBe("important");
+    });
+  });
 });

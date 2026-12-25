@@ -398,6 +398,7 @@ async function askMockPhoto(
     {
       messages: [{ content: prompt, role: "user" }],
       meta: { imageBytes: image.byteLength, imagesCount: 1, prompt },
+      metadata: { promptName: prompt },
       model: "local-photo",
     },
     AbortSignal.timeout(5 * MIN)
@@ -444,6 +445,7 @@ async function askMockLlm(
           },
         ],
         meta: { imagesCount: images.length, prompt },
+        metadata: { promptName: prompt },
         model: llm.model,
       },
       signal
