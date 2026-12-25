@@ -110,7 +110,7 @@ struct ThreadDraftRequestBody: View {
                             .fixedSize(horizontal: !allowWrap, vertical: allowWrap)
                     }
                     HStack(spacing: Metrics.Spacing.xs) {
-                        Text("\(info.channelName) · \(PhoneCopy.viewRequest)")
+                        Text(hidesTitle ? PhoneCopy.viewRequest : "\(info.channelName) · \(PhoneCopy.viewRequest)")
                             .font(.line)
                             .foregroundStyle(Palette.muted)
                             .accessibleLineLimit(1)
