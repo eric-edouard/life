@@ -278,7 +278,8 @@ struct ComputerStepView: View {
     /// It is back within a week of its last fix.
     var didNotHold = false
     let onDone: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.dayPresence) private var presence
     @State private var last: ComputerStepStage?
@@ -290,7 +291,8 @@ struct ComputerStepView: View {
 
     var body: some View {
         let now = ComputerStepStage(
-            id, view: settings.value, isRepair: isRepair, didNotHold: didNotHold, isOutOfReach: life.isOutOfReach)
+            id, view: settings.value, isRepair: isRepair, didNotHold: didNotHold,
+            isOutOfReach: reachability.isOutOfReach)
         // Its page of the phone's setup is leaving: it goes as it was.
         let stage = presence.isShown ? now : last ?? now
         // While its sheet is up the page stays, whatever a read says of the step.
@@ -326,7 +328,7 @@ struct ComputerStepView: View {
     private func follow() async {
         for look in 0..<336 {
             do { try await Task.sleep(for: .seconds(look < 120 ? 3 : 15)) } catch { return }
-            _ = await life.rereadSettings()
+            _ = await settingsActions.rereadSettings()
         }
     }
 
@@ -335,8 +337,8 @@ struct ComputerStepView: View {
         (isOpening, failure) = (true, nil)
         Task {
             // Back on the network since: only a read says so.
-            if life.isOutOfReach { _ = await life.rereadSettings() }
-            failure = await life.openMacSetupStep(id)
+            if reachability.isOutOfReach { _ = await settingsActions.rereadSettings() }
+            failure = await settingsActions.openMacSetupStep(id)
             isOpening = false
         }
     }

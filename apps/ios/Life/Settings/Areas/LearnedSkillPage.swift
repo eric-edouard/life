@@ -10,7 +10,8 @@ internal struct LearnedSkillPage: View {
 
     internal let id: String
 
-    @Environment(LifeStore.self) private var life: LifeStore
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<InstructionsView>.self) private var instructions: ReadStore<InstructionsView>
     @State private var draft: String = ""
     @State private var editing: Skill?
@@ -39,13 +40,13 @@ internal struct LearnedSkillPage: View {
                 ReadWait(state: instructions[""])
             }
         }
-        .task { await life.refreshInstructions() }
+        .task { await settingsActions.refreshInstructions() }
     }
 
     @ViewBuilder
     private func content(_ skill: Skill) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if life.isOutOfReach {
+            if reachability.isOutOfReach {
                 SettingsNoteLine(text: "Last known, from before the connection was lost.")
             }
             if let base = editing {
@@ -75,7 +76,7 @@ internal struct LearnedSkillPage: View {
         Button("Save changes") { change(base, .edited, text: words) }
             .buttonStyle(.pill(.filled, isBusy: busy))
             .disabled(
-                life.isOutOfReach || busy || words.isEmpty || words == base.text
+                reachability.isOutOfReach || busy || words.isEmpty || words == base.text
                     || words.utf16.count > Self.maxSkillTextLength
             )
         Button("Cancel") {
@@ -104,7 +105,7 @@ internal struct LearnedSkillPage: View {
 
     @ViewBuilder
     private func actions(_ skill: Skill) -> some View {
-        let isMutationDisabled: Bool = life.isOutOfReach || busy
+        let isMutationDisabled: Bool = reachability.isOutOfReach || busy
         switch skill.status {
         case .active, .disabled:
             SettingsSwitchLine(
@@ -152,7 +153,7 @@ internal struct LearnedSkillPage: View {
         failure = nil
         Task {
             defer { busy = false }
-            failure = await life.applyOwnerInstruction(request)
+            failure = await settingsActions.applyOwnerInstruction(request)
             guard failure == nil else { return }
             editing = nil
             undo = nil

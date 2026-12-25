@@ -7,7 +7,8 @@ import SwiftUI
 /// Who Life names in his recordings: one choice over a few lines that show it, and each of its three switches.
 struct SpeakerNamesSheet: View {
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(ReadStore<SettingsView>.self) private var settings
     /// What he picked and Life hasn't kept yet.
@@ -31,7 +32,7 @@ struct SpeakerNamesSheet: View {
                     choices: SpeakerNames.allCases.filter { $0 != .custom || now == .custom }.map { ($0, $0.words) },
                     selection: shown
                 ) { choose($0, over: held) }
-                .disabled(life.isOutOfReach || now == nil || pending != nil)
+                .disabled(reachability.isOutOfReach || now == nil || pending != nil)
                 if now == nil, settings.value != nil {
                     Text("Unknown").font(.line).foregroundStyle(Palette.muted)
                 }
@@ -82,7 +83,8 @@ struct SpeakerNamesSheet: View {
             (pending, failure) = (names, nil)
             Task {
                 for change in changes {
-                    let save = await life.changeSetting(change.setting, to: change.value, confirmed: confirmed)
+                    let save = await settingsActions.changeSetting(
+                        change.setting, to: change.value, confirmed: confirmed)
                     if let why = save.refusal {
                         failure = why
                         break

@@ -18,7 +18,8 @@ struct LiveSettingRow: View {
     let setting: Setting
     var look = SettingRow.Look.full
     var open: () -> Void = {}
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
     @State private var pending: SettingValue?
@@ -32,7 +33,7 @@ struct LiveSettingRow: View {
                 setting: setting, value: pending ?? setting.value, failure: failure, look: look, change: change,
                 showInfo: { door?.open(.settingInfo($0), zoom: .system) }, open: open
             )
-            .disabled(life.isOutOfReach)
+            .disabled(reachability.isOutOfReach)
             if let missingStep {
                 SettingsFailure(text: "Setup not finished. Until then it does nothing.")
                 ComputerStepButton(
@@ -58,7 +59,7 @@ struct LiveSettingRow: View {
             picks += 1
             let mine = picks
             Task {
-                let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                let save = await settingsActions.changeSetting(setting, to: value, confirmed: confirmed)
                 // A newer pick is on its way: this one's end says nothing about it.
                 guard mine == picks else { return }
                 (pending, failure) = (nil, save.refusal)

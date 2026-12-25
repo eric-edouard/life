@@ -68,7 +68,8 @@ struct ComputerSleep: Equatable {
 }
 
 struct ComputerSleepPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var pending: ComputerSleep.Choice?
@@ -88,7 +89,7 @@ struct ComputerSleepPage: View {
                         ComputerStepButton(
                             step: FinishStep.neverSleep.rawValue, title: "Finish setup", isWaiting: sleep.isWaiting)
                     }
-                    .disabled(life.isOutOfReach)
+                    .disabled(reachability.isOutOfReach)
                     ComputerSleepPicture(sleep: sleep, pending: pending)
                 }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -106,7 +107,7 @@ struct ComputerSleepPage: View {
                 }
             }
         }
-        .task { await life.refreshSettings() }
+        .task { await settingsActions.refreshSettings() }
     }
 
     /// Sets the two switches his choice stands for, asking first when Never goes off. One choice at a time: the next
@@ -120,14 +121,17 @@ struct ComputerSleepPage: View {
             (pending, failure) = (choice, nil)
             Task {
                 if never.value.isOn != isNever {
-                    failure = await life.changeSetting(never, to: .bool(isNever), confirmed: confirmed).refusal
+                    failure = await settingsActions.changeSetting(never, to: .bool(isNever), confirmed: confirmed)
+                        .refusal
                 }
                 // Read again: the first write's read may have changed it.
                 if failure == nil, !isNever, let keep = settings.value?.setting("agentService.keepAwake"),
                     keep.value.isOn != (choice == .whenIdle)
                 {
-                    failure = await life.changeSetting(keep, to: .bool(choice == .whenIdle), confirmed: false)
-                        .refusal
+                    failure = await settingsActions.changeSetting(
+                        keep, to: .bool(choice == .whenIdle), confirmed: false
+                    )
+                    .refusal
                 }
                 pending = nil
             }

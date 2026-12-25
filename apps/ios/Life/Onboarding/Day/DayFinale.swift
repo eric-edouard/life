@@ -13,7 +13,7 @@ struct DayFinale: View {
     let finish: () -> Void
     /// Without the computer's answer, setup only steps aside: it is back at the next launch.
     let finishLater: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -68,7 +68,7 @@ struct DayFinale: View {
         .motion(Motion.onboardingStep, value: page)
         .onAppear { if let first = pages.first, !pages.contains(page) { page = first } }
         .task(id: presence.isShown) { if presence.isShown { await play() } }
-        .task { await life.refreshSettings() }
+        .task { await settingsActions.refreshSettings() }
     }
 
     /// Every line has its room from the start, so nothing jumps once the day has played.
@@ -99,7 +99,7 @@ struct DayFinale: View {
                 .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             QuietChip(title: isReporting ? "Turn off" : "Turn on") {
                 isReportingOn = !isReporting
-                Task { if await life.setReporting(!isReporting) != nil { isReportingOn = nil } }
+                Task { if await settingsActions.setReporting(!isReporting) != nil { isReportingOn = nil } }
             }
         }
     }

@@ -6,7 +6,7 @@ import SwiftUI
 
 /// AI usage's named place: his accounts, what takes over, how hard each thinks and what each may see, as pictures.
 struct AIMorePage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(ReadStore<InstructionsView>.self) private var instructions
 
@@ -22,7 +22,7 @@ struct AIMorePage: View {
                 ChangedByYouRow(area: .aiUsage)
             }
         }
-        .task { if instructions.value == nil { await life.refreshInstructions() } }
+        .task { if instructions.value == nil { await settingsActions.refreshInstructions() } }
     }
 }
 

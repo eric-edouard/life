@@ -10,7 +10,7 @@ struct SettingsScreen: View {
     var initial: SettingsPlace?
     var isPushed = false
     @Environment(\.dismiss) private var dismiss
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     /// Where it opened has been taken: once, after the first read on a cold cache (#2827).
@@ -37,7 +37,7 @@ struct SettingsScreen: View {
             .presentationBackground(Palette.sheet)
             .onAppear { openInitial() }
             .task {
-                await life.refreshSettings()
+                await settingsActions.refreshSettings()
                 openInitial()
             }
         }

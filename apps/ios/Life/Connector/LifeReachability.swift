@@ -22,7 +22,7 @@ internal final class LifeReachability {
     @ObservationIgnored private var connection = LifeConnection()
     private var lost: MCPError?
     private let path: NetworkPath
-    private let now: @Sendable () -> Date
+    internal let now: @Sendable () -> Date
     private let generation: PairingGeneration
 
     internal init(

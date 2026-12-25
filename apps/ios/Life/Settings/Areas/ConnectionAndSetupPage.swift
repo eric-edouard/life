@@ -7,7 +7,7 @@ import SwiftUI
 
 /// Computer's named place: its settings and pages under its picture.
 struct ConnectionAndSetupPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var settingsActions
 
     var body: some View {
         NamedPlacePage(area: .computer) {
@@ -16,8 +16,8 @@ struct ConnectionAndSetupPage: View {
             ConnectionAndSetupRows()
         }
         .task {
-            async let settings: Void = life.refreshSettings()
-            async let instructions: Void = life.refreshInstructions()
+            async let settings: Void = settingsActions.refreshSettings()
+            async let instructions: Void = settingsActions.refreshInstructions()
             _ = await (settings, instructions)
         }
     }

@@ -1,0 +1,76 @@
+import Foundation
+import LifeReadState
+import LifeWire
+import Observation
+
+/// Settings, instruction, and profile writes exposed to views without observing `LifeStore`.
+/// Owned by `LifeStore` and injected beside it (`View.stores(in:)`), so settings screens and rows
+/// never take the whole store just to refresh or save a setting, instruction, or profile entry.
+@MainActor @Observable
+internal final class LifeSettingsActions {
+    @ObservationIgnored private weak var life: LifeStore?
+
+    internal init(life: LifeStore) {
+        self.life = life
+    }
+
+    deinit {}
+
+    internal func refreshSettings() async {
+        await life?.refreshSettings()
+    }
+
+    internal func rereadSettings() async -> Bool {
+        await life?.rereadSettings() ?? false
+    }
+
+    internal func changeSetting(
+        _ setting: Setting, to value: SettingValue, confirmed: Bool, under: String? = nil
+    ) async -> SettingSave {
+        await life?.changeSetting(setting, to: value, confirmed: confirmed, under: under)
+            ?? .refused(SettingSaves.unread)
+    }
+
+    internal func changeSetting(
+        _ setting: Setting, confirmed: Bool, by change: (SettingValue) -> SettingValue
+    ) async -> SettingSave {
+        await life?.changeSetting(setting, confirmed: confirmed, by: change)
+            ?? .refused(SettingSaves.unread)
+    }
+
+    internal func changeSettings(_ changes: [SettingChangeRequest.Change], under key: String) async -> SettingSave {
+        await life?.changeSettings(changes, under: key) ?? .refused(SettingSaves.unread)
+    }
+
+    internal func openMacSetupStep(_ step: String) async -> String? {
+        await life?.openMacSetupStep(step)
+    }
+
+    internal func changeDirectoryEntry(_ change: DirectoryEntryChange) async -> String? {
+        await life?.changeDirectoryEntry(change)
+    }
+
+    internal func refreshInstructions() async {
+        await life?.refreshInstructions()
+    }
+
+    internal func rereadInstructions() async -> Bool {
+        await life?.rereadInstructions() ?? false
+    }
+
+    internal func applyOwnerInstruction(_ request: InstructionRequest) async -> String? {
+        await life?.applyOwnerInstruction(request)
+    }
+
+    internal func deleteInstruction(_ id: String, said: String) async -> String? {
+        await life?.deleteInstruction(id, said: said)
+    }
+
+    internal func turnOnScreenOnPhone() async -> String? {
+        await life?.turnOnScreenOnPhone()
+    }
+
+    internal func setReporting(_ isOn: Bool) async -> String? {
+        await life?.setReporting(isOn)
+    }
+}

@@ -4,7 +4,8 @@ import LifeUI
 import SwiftUI
 
 struct InstructionsHistoryPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
@@ -26,9 +27,9 @@ struct InstructionsHistoryPage: View {
                     if line.said != line.text {
                         SaidMessage(text: line.said, line: PhoneCopy.youSaid)
                     }
-                    if let request = line.restoration(at: life.now()) {
+                    if let request = line.restoration(at: reachability.now()) {
                         QuietChip("Restore") { confirm(request) }
-                            .disabled(life.isOutOfReach || isSaving)
+                            .disabled(reachability.isOutOfReach || isSaving)
                     }
                 }
             }
@@ -51,7 +52,7 @@ struct InstructionsHistoryPage: View {
                 ) {
                     isSaving = true
                     Task {
-                        failure = await life.applyOwnerInstruction(request)
+                        failure = await settingsActions.applyOwnerInstruction(request)
                         isSaving = false
                     }
                 }), zoom: .system)

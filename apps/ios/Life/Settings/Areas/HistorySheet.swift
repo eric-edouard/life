@@ -36,7 +36,8 @@ struct HistorySheet: View {
 /// The bar he drags, the ranges one tap away, any date, and the default. Nothing changes before he says yes.
 struct HistoryPicker: View {
     let setting: Setting
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// Under his finger: gone with the touch, however it ends.
     @GestureState private var dragged: Int?
@@ -50,7 +51,7 @@ struct HistoryPicker: View {
     private var day: Date? { HistoryReach.day(stored: setting.value.text) }
 
     var body: some View {
-        let months = dragged ?? asked ?? day.map { HistoryReach.months(since: $0, now: life.now()) }
+        let months = dragged ?? asked ?? day.map { HistoryReach.months(since: $0, now: reachability.now()) }
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if setting.isUnavailable {
                 Text("Unknown").font(.settingsFigure).foregroundStyle(Palette.fg).frame(maxWidth: .infinity)
@@ -78,9 +79,9 @@ struct HistoryPicker: View {
             }
             SettingsFailure(text: failure)
         }
-        .disabled(life.isOutOfReach || isSaving)
-        .onAppear { date = day ?? life.now() }
-        .onChange(of: setting.value) { date = day ?? life.now() }
+        .disabled(reachability.isOutOfReach || isSaving)
+        .onAppear { date = day ?? reachability.now() }
+        .onChange(of: setting.value) { date = day ?? reachability.now() }
     }
 
     private func bar(_ months: Int?) -> some View {
@@ -130,10 +131,10 @@ struct HistoryPicker: View {
 
     private var anyDate: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            DatePicker("Any date", selection: $date, in: ...life.now(), displayedComponents: .date)
+            DatePicker("Any date", selection: $date, in: ...reachability.now(), displayedComponents: .date)
                 .font(.rowTitle).foregroundStyle(Palette.fg).tint(Palette.fg)
                 .frame(minHeight: Metrics.tapTarget)
-            if !Calendar.current.isDate(date, inSameDayAs: day ?? life.now()) {
+            if !Calendar.current.isDate(date, inSameDayAs: day ?? reachability.now()) {
                 Button("Read from this date") { ask(date) }.buttonStyle(.pill(.quiet))
             }
         }
@@ -141,7 +142,7 @@ struct HistoryPicker: View {
 
     // MARK: Writing
 
-    private func ask(_ months: Int) { ask(HistoryReach.day(monthsBack: months, from: life.now())) }
+    private func ask(_ months: Int) { ask(HistoryReach.day(monthsBack: months, from: reachability.now())) }
 
     private func ask(_ from: Date) {
         let shown = from.formatted(date: .long, time: .omitted)
@@ -175,7 +176,7 @@ struct HistoryPicker: View {
                 .init(title: title, message: message, action: action, cancelled: back) {
                     (isSaving, failure) = (true, nil)
                     Task {
-                        failure = await life.changeSetting(setting, to: value, confirmed: true).refusal
+                        failure = await settingsActions.changeSetting(setting, to: value, confirmed: true).refusal
                         isSaving = false
                         asked = nil
                     }

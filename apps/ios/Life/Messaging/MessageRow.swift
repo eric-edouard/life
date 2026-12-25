@@ -44,7 +44,7 @@ struct MessageRow: View {
     var isNewest = false
     /// Just jumped to via a reply quote or search hit: highlight clipped strictly to the bubble's shape.
     internal var isHighlighted: Bool = false
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
     @Environment(Toasts.self) private var toasts
     @Environment(MessagingStore.self) private var messaging
     @Environment(ComposerStore<AskAttachment>.self) private var composers
@@ -88,7 +88,7 @@ struct MessageRow: View {
     private var hasLinkCard: Bool { message.link?.url.flatMap(URL.init(string:)) != nil }
     /// "Today 21:04", and on his how far it went.
     private var when: String {
-        let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
+        let day = chatDayOf(message.at, now: reachability.now(), calendar: .autoupdatingCurrent)
         let sent = "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))"
         guard let delivery = page.delivery(of: message), delivery != .sent else { return sent }
         return MessageCaption.status(delivery).map { "\(sent) · \($0)" } ?? sent
@@ -437,8 +437,10 @@ struct MessageRow: View {
     /// reach, every act that asks Life is off; the message's network not `ok` too, every act that goes to the chat (D18).
     private var focused: FocusedMessage {
         let photos = message.files.filter { $0.kind == .photo && $0.present }.map(\.token)
-        let isOff = life.isOutOfReach
-        var acts = message.acts(takes: chat.takes(in: message.chat), isTranslated: isTranslated, now: life.now()).map {
+        let isOff = reachability.isOutOfReach
+        var acts = message.acts(
+            takes: chat.takes(in: message.chat), isTranslated: isTranslated, now: reachability.now()
+        ).map {
             entry($0, isOff: !canAct)
         }
         if messaging.isUnpairedToSend {

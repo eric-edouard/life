@@ -6,7 +6,8 @@ import SwiftUI
 
 /// Where Life puts his to-dos: two tiles (Reminders and Google Tasks), one tap to switch, truthful status underneath.
 struct TodoListPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(HostUpdates.self) private var hostUpdates: HostUpdates?
     @Environment(OutsideThreadDoor.self) private var door
@@ -46,7 +47,7 @@ struct TodoListPage: View {
                             subtitle: currentBackend == "reminders"
                                 ? "Used now" : isWindows ? "Not on Windows" : "On your computer",
                             isSelected: currentBackend == "reminders",
-                            isDisabled: isWindows || isSaving || life.isOutOfReach
+                            isDisabled: isWindows || isSaving || reachability.isOutOfReach
                         ) {
                             RemindersMark()
                         } action: {
@@ -58,7 +59,7 @@ struct TodoListPage: View {
                             subtitle: currentBackend == "google"
                                 ? (currentGoogleAccount ?? "Used now") : "Pick an account",
                             isSelected: currentBackend == "google",
-                            isDisabled: isSaving || life.isOutOfReach
+                            isDisabled: isSaving || reachability.isOutOfReach
                         ) {
                             ProductMark(product: .google, name: "Google Tasks", size: Metrics.Settings.placeMark)
                         } action: {
@@ -83,7 +84,7 @@ struct TodoListPage: View {
                 ReadWait(state: settings[""])
             }
         }
-        .task { await life.refreshSettings() }
+        .task { await settingsActions.refreshSettings() }
     }
 
     private func choiceTile<Mark: View>(
@@ -179,7 +180,7 @@ struct TodoListPage: View {
         Optional(door).change(setting, to: value) { confirmed in
             (isSaving, failure) = (true, nil)
             Task {
-                let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                let save = await settingsActions.changeSetting(setting, to: value, confirmed: confirmed)
                 (isSaving, failure) = (false, save.refusal)
                 if save == .saved { done() }
             }

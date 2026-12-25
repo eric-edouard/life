@@ -8,14 +8,15 @@ import SwiftUI
 
 /// The pendant's named place: how Life knows voices and words, its light, its alerts, and what stands in for it.
 struct PendantMorePage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(SyncStore.self) private var sync
 
     var body: some View {
         // What his computer said before says nothing while it can't be reached.
-        PendantMoreContent(knowsVoice: life.isOutOfReach ? nil : sync.voiceChecks.hasProfile)
-            .task(id: life.isOutOfReach) {
-                async let settings: Void = life.refreshSettings()
+        PendantMoreContent(knowsVoice: reachability.isOutOfReach ? nil : sync.voiceChecks.hasProfile)
+            .task(id: reachability.isOutOfReach) {
+                async let settings: Void = settingsActions.refreshSettings()
                 async let voice = sync.readVoice()
                 _ = await (settings, voice)
             }

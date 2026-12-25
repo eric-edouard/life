@@ -34,7 +34,8 @@ struct LiveSettingEditor: View {
     let setting: Setting
     @Binding var text: String
     @Binding var day: Date
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
     @State private var added = ""
@@ -56,7 +57,7 @@ struct LiveSettingEditor: View {
             }
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }
-        .disabled(life.isOutOfReach || setting.isUnavailable)
+        .disabled(reachability.isOutOfReach || setting.isUnavailable)
         .onAppear { draft = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value }
         .onChange(of: setting.value) {
             draft = setting.value == .null ? setting.editor?.emptyValue ?? .null : setting.value
@@ -141,7 +142,7 @@ struct LiveSettingEditor: View {
     private func change(_ value: SettingValue) {
         door.change(setting, to: value) { confirmed in
             failure = nil
-            Task { failure = await life.changeSetting(setting, to: value, confirmed: confirmed).refusal }
+            Task { failure = await settingsActions.changeSetting(setting, to: value, confirmed: confirmed).refusal }
         }
     }
 
@@ -150,7 +151,7 @@ struct LiveSettingEditor: View {
         door.change(setting, to: change(setting.value)) { confirmed in
             failure = nil
             Task {
-                let save = await life.changeSetting(setting, confirmed: confirmed, by: change)
+                let save = await settingsActions.changeSetting(setting, confirmed: confirmed, by: change)
                 failure = save.refusal
                 if save == .saved { kept() }
             }

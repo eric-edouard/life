@@ -16,7 +16,7 @@ struct PairPendant: View {
     var canSkip = false
     let done: () -> Void
     @Environment(CaptureStore.self) private var capture
-    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(LifeSettingsActions.self) private var settingsActions: LifeSettingsActions?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var startedAt: Date?
     @State private var hasGivenUp = false
@@ -67,7 +67,7 @@ struct PairPendant: View {
         }
         .haptic(.success, trigger: stage.state == .paired) { _, isPaired in isPaired }
         .task(id: hasStarted) { if hasStarted { await start() } }
-        .task(id: stage.state == .paired) { if stage.state == .paired { await life?.refreshSettings() } }
+        .task(id: stage.state == .paired) { if stage.state == .paired { await settingsActions?.refreshSettings() } }
         .onDisappear {
             capture.leavePairing()
             hasStarted = false

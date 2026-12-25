@@ -9,7 +9,8 @@ import SwiftUI
 /// out, and a field for the next.
 struct CustomWordsSheet: View {
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var added = ""
@@ -50,7 +51,7 @@ struct CustomWordsSheet: View {
     }
 
     @ViewBuilder private func editor(_ setting: Setting, words: [SettingValue]) -> some View {
-        let isOff = life.isOutOfReach || isSaving
+        let isOff = reachability.isOutOfReach || isSaving
         if !words.isEmpty {
             FlowLayout(spacing: Metrics.Spacing.s) {
                 ForEach(words, id: \.self) { word in
@@ -73,7 +74,7 @@ struct CustomWordsSheet: View {
                 Text("Default: None").font(.line).foregroundStyle(Palette.muted)
                 GlassKey(title: "Use default", isDisabled: isOff) {
                     Optional(door).change(setting, to: .null) { confirmed in
-                        save { await life.changeSetting(setting, to: .null, confirmed: confirmed) }
+                        save { await settingsActions.changeSetting(setting, to: .null, confirmed: confirmed) }
                     }
                 }
             }
@@ -84,7 +85,7 @@ struct CustomWordsSheet: View {
 
     private func add(to setting: Setting) {
         let word = typed
-        guard !word.isEmpty, !isSaving, !life.isOutOfReach else { return }
+        guard !word.isEmpty, !isSaving, !reachability.isOutOfReach else { return }
         // The word stays in the field until Life keeps it, so a refused save loses nothing.
         edit(setting, kept: { if typed == word { added = "" } }) { $0.with(.string(word), isIn: true) }
     }
@@ -95,7 +96,7 @@ struct CustomWordsSheet: View {
         by change: @escaping (SettingValue) -> SettingValue
     ) {
         Optional(door).change(setting, to: change(setting.value)) { confirmed in
-            save(kept: kept) { await life.changeSetting(setting, confirmed: confirmed, by: change) }
+            save(kept: kept) { await settingsActions.changeSetting(setting, confirmed: confirmed, by: change) }
         }
     }
 

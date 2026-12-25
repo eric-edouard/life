@@ -27,7 +27,8 @@ struct ChangedByYouPage: View {
     static let title = "Changed by you"
 
     let area: SettingsArea
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     /// Life's reason under each setting it refused, by key.
@@ -54,7 +55,7 @@ struct ChangedByYouPage: View {
                         came: setting.words(setting.default) ?? setting.unsetWords,
                         failure: failures[setting.key]
                     ) { putBack(setting) }
-                    .disabled(life.isOutOfReach)
+                    .disabled(reachability.isOutOfReach)
                 }
             } else {
                 ReadWait(state: settings[""])
@@ -66,7 +67,8 @@ struct ChangedByYouPage: View {
         Optional(door).change(setting, to: .null) { confirmed in
             failures[setting.key] = nil
             Task {
-                failures[setting.key] = await life.changeSetting(setting, to: .null, confirmed: confirmed).refusal
+                failures[setting.key] = await settingsActions.changeSetting(setting, to: .null, confirmed: confirmed)
+                    .refusal
             }
         }
     }

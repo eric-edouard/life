@@ -49,7 +49,8 @@ enum ComputerBackup: Hashable, CaseIterable {
 /// Backup: whether copies are made, the computer's switch, and this phone's own.
 struct BackupSheet: View {
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door
@@ -82,7 +83,7 @@ struct BackupSheet: View {
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
-        .task { await life.refreshSettings() }
+        .task { await settingsActions.refreshSettings() }
     }
 
     /// The computer's own copy: its switch, or the step that finishes it there.
@@ -92,7 +93,7 @@ struct BackupSheet: View {
             SettingsFactRow(title: "Computer", detail: state.words, isFlagged: state.needsHim)
             Button(state == .broken ? "Fix backup" : "Set up backup") { finishing = (true, true) }
                 .buttonStyle(.pill(.filled))
-                .disabled(life.isOutOfReach)
+                .disabled(reachability.isOutOfReach)
                 .accessibilityIdentifier(AID.macStep(FinishStep.backup.rawValue))
             // Broken and on: he can still turn it off.
             if state == .broken, let setting = settings.value?.setting("backup") {
