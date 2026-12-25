@@ -245,7 +245,7 @@ class Store(private val context: Context) {
     /** Reactive identity of the **voice server** pairing (distinct from Life's connector pairing). */
     val voicePairingIdFlow: StateFlow<String?> = _voicePairingId.asStateFlow()
 
-    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
+    val pairing: PairingStore = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
         syncVoicePairingId()
         scope.launch(Dispatchers.IO) { clipAudioOrNull?.clearOthers(currentVoicePairingId()) }
         UploadWorker.start(context, now = true, hasPaired = true)
@@ -314,7 +314,7 @@ class Store(private val context: Context) {
 
     private val heyLifeAskTransport by lazy { HeyLifeAskTransport(scope, ::api) }
 
-    private val liveAudio = HeyLifeAudioController(
+    private val liveAudio: HeyLifeAudioController = HeyLifeAudioController(
         context = context,
         scope = scope,
         voicePairing = { pairing.pairing },
@@ -541,7 +541,7 @@ class Store(private val context: Context) {
         clearHeyLife()
     }
 
-    internal fun clearHeyLife() = liveAudio.clearHeyLife()
+    internal fun clearHeyLife(): Unit = liveAudio.clearHeyLife()
 
     private fun syncHeyLifeSettings(view: com.ericedouard.life.settings.SettingsView) {
         val enabled = (view.setting(SettingsMap.HEY_LIFE)?.let(settingsModel::shown) as? JsonPrimitive)?.booleanOrNull == true
@@ -550,7 +550,7 @@ class Store(private val context: Context) {
         liveAudio.syncSettings(enabled, threshold, HeyLifeCheckMode.of(checkRaw))
     }
 
-    internal fun clearWakeDetector() = liveAudio.clearWakeDetector()
+    internal fun clearWakeDetector(): Unit = liveAudio.clearWakeDetector()
 
     /** Mac link ID of the currently paired computer; null when unpaired or paired without a Mac link. */
     fun pairedMacLink(): String? = pairing.load()?.endpoint?.macLink?.mac
