@@ -60,10 +60,7 @@ export const networkReachesOf = (
   new Map(
     sources
       .filter((d) => d.messaging !== undefined && appHere(d))
-      .map((d) => [
-        d.name as string,
-        networkReachOf(integrationFactsOf(d, reads)),
-      ])
+      .map((d) => [d.name, networkReachOf(integrationFactsOf(d, reads))])
   );
 
 interface Row {

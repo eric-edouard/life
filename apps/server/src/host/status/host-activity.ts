@@ -201,7 +201,7 @@ export async function readItemsIn(ranges: ReturnType<typeof dayRanges>) {
         events.map((e) => ({
           at: e.at,
           of: e.chat,
-          source: s.name as string,
+          source: s.name,
           until: e.until,
         }))
       )

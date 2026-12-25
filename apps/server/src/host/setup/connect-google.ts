@@ -77,7 +77,8 @@ export async function prepareGoogleSignIn(
   const call = <T>(args: string[]) =>
     gogJson<T>("auth", undefined, args, o.run, MIN);
   // The keyring's password is made once and read later as `gogCall` finds it: a second one would lose the tokens.
-  if (!gogKeyringPassword()) {
+  const keyringPassword = gogKeyringPassword();
+  if (keyringPassword === undefined || keyringPassword === "") {
     writeSecret("gogKeyring", randomBytes(32).toString("base64url"));
   }
   // Life's OAuth client, in gog's own bucket: a client he stored himself under that name stays.
@@ -136,7 +137,7 @@ export async function applyGoogleConnectDefaults(address: string) {
   const cur = settings();
   const google = SOURCES.find((s) => s.googleAccount)?.name;
   const sources =
-    !google || cur.sources.includes(google)
+    google === undefined || google === "" || cur.sources.includes(google)
       ? undefined
       : [...cur.sources, google];
   const appointmentsCalendar = cur.appointmentsCalendar

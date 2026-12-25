@@ -110,7 +110,7 @@ export const ARCHIVE_FAILING_AFTER = HOUR;
 
 /** The stores failing now (an incident open for `ARCHIVE_FAILING_AFTER`), by store, from the last 7 days of derived/log. */
 export async function archiveFailing(now = clock().getTime()) {
-  const kept = new Set(keptStores().map((s) => s.name as string));
+  const kept = new Set(keptStores().map((s) => s.name));
   // A store he turned off since has no incident: it is no longer copied, so nothing would ever close it.
   return [...openIncidents(await recentEvents(ARCHIVE_LOOKBACK))].filter(
     ([name, e]) =>

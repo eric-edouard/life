@@ -113,7 +113,9 @@ const typingSource = () =>
 
 export const account = () => {
   const { token } = readOwnerAccount();
-  return token ? { homeserver: HOMESERVER_URL, token } : undefined;
+  return token !== undefined && token !== ""
+    ? { homeserver: HOMESERVER_URL, token }
+    : undefined;
 };
 
 /** The messaging sources he turned on. */
@@ -279,7 +281,7 @@ export function chatOfRoom(
 ): { chat: string; source: IndexedSource } | undefined {
   for (const s of sources) {
     const chat = s.messaging.chatOfRoom?.(room);
-    if (chat) {
+    if (chat !== undefined && chat !== "") {
       return { chat, source: s };
     }
   }
@@ -289,8 +291,14 @@ export function chatOfRoom(
 
 /** A chat's read points as `chat.changed` carries them: message refs, as `read_messaging_chat_page` gives them. */
 const readThroughFactOf = (source: string, t: ReadThrough | undefined) => ({
-  delivered: t?.delivered ? messageRefOf(source, t.delivered) : null,
-  theirs: t?.theirs ? messageRefOf(source, t.theirs) : null,
+  delivered:
+    t?.delivered !== undefined && t.delivered !== null && t.delivered !== ""
+      ? messageRefOf(source, t.delivered)
+      : null,
+  theirs:
+    t?.theirs !== undefined && t.theirs !== null && t.theirs !== ""
+      ? messageRefOf(source, t.theirs)
+      : null,
 });
 
 /** One event of a claimed room as a fact: who types (never him), or on a receipt or a send status its read points now; none for another. */
@@ -367,7 +375,7 @@ function writeTypingRows(
 ): void {
   const until = new Date(deps.now() + TYPING_MS).toISOString();
   for (const { chat, typing } of facts) {
-    if (typing?.length) {
+    if (typing !== undefined && typing.length > 0) {
       db.query("insert or replace into typing values (?, ?, ?)").run(
         chat,
         JSON.stringify(typing),
@@ -381,9 +389,10 @@ function writeTypingRows(
 
 /** Direct typing is read only for the chats his phone has open; another source's comes from `/sync`. */
 const TYPING_SOURCE_NAME = typingSource()?.name;
-const IMESSAGE_CHAT = TYPING_SOURCE_NAME
-  ? chatRefOf(TYPING_SOURCE_NAME, "")
-  : "";
+const IMESSAGE_CHAT =
+  TYPING_SOURCE_NAME !== undefined && TYPING_SOURCE_NAME !== ""
+    ? chatRefOf(TYPING_SOURCE_NAME, "")
+    : "";
 
 /**
  * One read of iMessage typing (§4.7 step 6): each iMessage chat whose `watch` lease is live read once
@@ -396,7 +405,7 @@ export async function imessageTypingPass(
   deps: Pick<ChatSyncDeps, "imessageTyping" | "leases" | "now" | "stamp">,
   last: Map<string, boolean>
 ): Promise<void> {
-  if (!TYPING_SOURCE_NAME) {
+  if (TYPING_SOURCE_NAME === undefined || TYPING_SOURCE_NAME === "") {
     return;
   }
   const now = deps.now();
@@ -496,7 +505,7 @@ export function joinInvitedPortals(
   const invited = new Set(deps.invited());
   pruneTriedInvites(tried, invited);
   const portals = [...invited].filter(
-    (r) => !tried.has(r) && chatOfRoom(sources, r)
+    (r) => !tried.has(r) && chatOfRoom(sources, r) !== undefined
   );
   for (const room of portals) {
     tried.add(room);
@@ -518,9 +527,10 @@ export function changedPass(
   const moved: string[] = [];
   for (const s of sources) {
     const stored = cursorOf(db, s.name);
-    const { chats, to } = stored
-      ? drainChanged(s.messaging, JSON.parse(stored))
-      : { chats: new Set<string>(), to: s.messaging.end() };
+    const { chats, to } =
+      stored !== undefined && stored !== ""
+        ? drainChanged(s.messaging, JSON.parse(stored))
+        : { chats: new Set<string>(), to: s.messaging.end() };
     const facts = [...chats].map((chat) => {
       const [newest] = s.messaging.page(chat, {}, 1);
       return {
@@ -719,7 +729,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
         return;
       }
       const result = await indexJob.run();
-      if (result?.ok && !result.value.isDone) {
+      if (result?.ok === true && !result.value.isDone) {
         setTimeout(slice, 0);
         return;
       }
@@ -755,7 +765,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   (async (): Promise<void> => {
     while (!isStopped) {
       const result = await syncJob.run();
-      if (!(isStopped || (result?.ok && result.value))) {
+      if (!(isStopped || (result?.ok === true && result.value))) {
         await Bun.sleep(SYNC_RETRY_MS);
       }
     }
