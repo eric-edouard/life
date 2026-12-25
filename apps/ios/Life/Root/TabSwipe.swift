@@ -101,10 +101,11 @@ struct TabSwipe: UIGestureRecognizerRepresentable {
         }
 
         /// A page's scroll waits for this swipe to fail, so a sideways one never also scrolls.
+        /// Never delay `UITextView` (composer) pan or text-selection handle gestures.
         func gestureRecognizer(
             _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
         ) -> Bool {
-            other is UIPanGestureRecognizer && other.view is UIScrollView
+            other is UIPanGestureRecognizer && other.view is UIScrollView && !(other.view is UITextView)
         }
     }
 
@@ -170,9 +171,10 @@ extension AppTab {
 }
 
 extension UIView {
-    /// Whether a sideways swipe on it is its own: what still scrolls that way, a row held open, or words being selected.
+    /// Whether a sideways swipe on it is its own: what still scrolls that way, a row held open, an editable composer,
+    /// or words being selected.
     fileprivate func takesSwipe(_ speed: CGFloat) -> Bool {
-        if let words = self as? UITextView, words.selectedRange.length > 0 { return true }
+        if let words = self as? UITextView, words.isEditable || words.selectedRange.length > 0 { return true }
         if let list = self as? UICollectionView,
             list.visibleCells.contains(where: { $0.configurationState.isSwiped })
         {

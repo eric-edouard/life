@@ -26,6 +26,7 @@ import UIKit
 
     /// He is at `top` now, in the content's own space.
     func reads(at top: CGFloat) {
+        guard abs(top - self.top) >= 1 || held == nil else { return }
         self.top = top
         var bestID: UUID?
         var bestMinY = CGFloat.greatestFiniteMagnitude
