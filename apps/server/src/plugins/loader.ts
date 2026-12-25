@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { z } from "zod";
@@ -40,11 +40,15 @@ import {
   parsePluginToolAnswer,
 } from "./contract";
 import {
+  clearPluginSubmitCardRateLimits,
+  registerPluginActionLookup,
+} from "./host-rpc";
+import {
   clearPluginActionProposals,
   setPluginActionExecutor,
 } from "./plugin-actions";
 import { createSubprocessPlugin } from "./plugin-process";
-import { readPluginSettings } from "./plugin-settings";
+import { readPluginAllowedChats, readPluginSettings } from "./plugin-settings";
 import { readPluginState } from "./plugin-state";
 
 export interface RegisteredPluginTool {
@@ -66,6 +70,7 @@ export interface RegisteredPluginAction {
 }
 
 interface RegisteredPluginEventListener {
+  dataRoot?: string;
   events: ReadonlySet<PluginDomainEventType>;
   onEvent: (event: PluginDomainEvent) => Promise<void>;
   pluginId: PluginId;
@@ -113,14 +118,37 @@ export async function executeRegisteredPluginAction(
 }
 
 setPluginActionExecutor(executeRegisteredPluginAction);
+registerPluginActionLookup((pluginId, actionName) =>
+  [...pluginActions.values()].some(
+    (entry) =>
+      entry.pluginId === pluginId &&
+      (entry.actionName === actionName || entry.name === actionName)
+  )
+);
 
 /** Fans out a domain event in parallel to subscribed loaded plugins; isolates failures and never throws. */
 export async function notifyPluginEvent(
-  event: PluginDomainEvent
+  event: PluginDomainEvent,
+  opts?: { dataRoot?: string }
 ): Promise<void> {
-  const targets = [...pluginEventListeners.values()].filter((listener) =>
-    listener.events.has(event.type)
-  );
+  const targets = [...pluginEventListeners.values()].filter((listener) => {
+    if (!listener.events.has(event.type)) {
+      return false;
+    }
+    if (event.type === "message.received") {
+      const allowed = readPluginAllowedChats(
+        listener.pluginId,
+        opts?.dataRoot ?? listener.dataRoot
+      );
+      if (allowed !== null) {
+        const chat = event.meta?.chat;
+        if (typeof chat !== "string" || !allowed.includes(chat)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  });
   if (targets.length === 0) {
     return;
   }
@@ -153,6 +181,7 @@ export function closePlugins(): void {
   pluginActions.clear();
   pluginEventListeners.clear();
   clearPluginActionProposals();
+  clearPluginSubmitCardRateLimits();
 }
 
 interface PluginLoadResult {
@@ -483,7 +512,8 @@ function registerLoadedPlugin(
   plugin: LifePlugin,
   preparedTools: readonly RegisteredPluginTool[],
   preparedActions: readonly RegisteredPluginAction[],
-  handle: { close: () => void } | undefined
+  handle: { close: () => void } | undefined,
+  dataRoot: string
 ): void {
   if (plugin.payments !== undefined) {
     registerPaymentsBackend(plugin.id, plugin.payments);
@@ -503,6 +533,7 @@ function registerLoadedPlugin(
     manifest.events.length > 0
   ) {
     pluginEventListeners.set(plugin.id, {
+      dataRoot,
       events: new Set(manifest.events),
       onEvent: plugin.onEvent,
       pluginId: plugin.id,
@@ -574,7 +605,8 @@ async function loadOnePlugin(dir: string, dirName: string): Promise<string> {
       plugin,
       preparedTools,
       preparedActions,
-      handle
+      handle,
+      dirname(dataDir)
     );
     return plugin.id;
   } catch (error) {

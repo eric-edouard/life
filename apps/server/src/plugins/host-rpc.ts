@@ -1,8 +1,12 @@
+import { z } from "zod";
+
+import { clock, MIN } from "../core/clock";
 import type { PluginId } from "../core/plugin-id";
 import { isObject } from "../core/settings-schema";
 import { EntityRefSchema } from "../wire/plugin-annotation";
 import type {
   PluginCapability,
+  PluginCardSubmitter,
   PluginHostReader,
   PluginPermissions,
 } from "./contract";
@@ -12,8 +16,35 @@ import {
   PluginAnnotationInputSchema,
   setPluginAnnotation,
 } from "./plugin-annotations";
+import { readPluginAllowedChats } from "./plugin-settings";
 
 const MAX_HOST_MEMORY_READ_BYTES = 64 * 1024;
+const MAX_SUBMIT_CARD_PAYLOAD_BYTES = 16_384;
+const SUBMIT_CARD_WINDOW_MS = 10 * MIN;
+const SUBMIT_CARD_MAX_PER_WINDOW = 5;
+
+const SubmitCardParamsSchema = z
+  .object({
+    action: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+    approveLabel: z.string().trim().min(1).max(40).optional(),
+    body: z.string().trim().min(1).max(1200).optional(),
+    dismissLabel: z.string().trim().min(1).max(40).optional(),
+    params: z
+      .record(z.string(), z.unknown())
+      .refine((payload) => {
+        try {
+          return (
+            Buffer.byteLength(JSON.stringify(payload), "utf8") <=
+            MAX_SUBMIT_CARD_PAYLOAD_BYTES
+          );
+        } catch {
+          return false;
+        }
+      }, `action params must not exceed ${MAX_SUBMIT_CARD_PAYLOAD_BYTES} bytes`)
+      .optional(),
+    title: z.string().trim().min(1).max(80),
+  })
+  .strict();
 
 export class PluginHostRpcError extends Error {
   readonly code: number;
@@ -25,7 +56,12 @@ export class PluginHostRpcError extends Error {
   }
 }
 
+type PluginActionLookup = (pluginId: PluginId, actionName: string) => boolean;
+
 let hostReader: PluginHostReader | null = null;
+let cardSubmitter: PluginCardSubmitter | null = null;
+let actionLookup: PluginActionLookup | null = null;
+const submitCardTimestamps = new Map<string, number[]>();
 
 /** Registers or clears the host's read-only memory reader for plugin `host.memoryRead` RPC calls. */
 export function registerPluginHostReader(
@@ -34,9 +70,33 @@ export function registerPluginHostReader(
   hostReader = reader;
 }
 
+/** Registers or clears the host's proactive card submitter for plugin `host.submitCard` RPC calls. */
+export function registerPluginCardSubmitter(
+  submitter: PluginCardSubmitter | null
+): void {
+  cardSubmitter = submitter;
+  if (submitter === null) {
+    submitCardTimestamps.clear();
+  }
+}
+
+/** Registers the loader's declared-action lookup without creating a module cycle. */
+export function registerPluginActionLookup(
+  lookup: PluginActionLookup | null
+): void {
+  actionLookup = lookup;
+}
+
+/** Clears per-plugin `host.submitCard` rate-limit buckets (called on plugin shutdown / test cleanup). */
+export function clearPluginSubmitCardRateLimits(): void {
+  submitCardTimestamps.clear();
+}
+
 async function handleMemoryRead(
+  pluginId: PluginId,
   permissions: PluginPermissions | undefined,
-  params: unknown
+  params: unknown,
+  dataRoot?: string
 ): Promise<unknown> {
   if (!isObject(params)) {
     throw new PluginHostRpcError(
@@ -64,10 +124,41 @@ async function handleMemoryRead(
       "permission denied: memoryRead scope not declared"
     );
   }
+  const allowedChats = readPluginAllowedChats(pluginId, dataRoot);
+  if (scopeResult.data === "chat") {
+    const chat = typeof query.chat === "string" ? query.chat.trim() : "";
+    if (chat.length === 0) {
+      throw new PluginHostRpcError(
+        -32_602,
+        "invalid params: chat scope requires non-empty query.chat"
+      );
+    }
+    if (allowedChats !== null && !allowedChats.includes(chat)) {
+      throw new PluginHostRpcError(
+        -32_003,
+        "permission denied: chat not in allowedChats"
+      );
+    }
+  } else if (
+    scopeResult.data === "messages" &&
+    typeof query.chat === "string" &&
+    query.chat.trim().length > 0 &&
+    allowedChats !== null &&
+    !allowedChats.includes(query.chat.trim())
+  ) {
+    throw new PluginHostRpcError(
+      -32_003,
+      "permission denied: chat not in allowedChats"
+    );
+  }
   if (hostReader === null) {
     throw new PluginHostRpcError(-32_002, "host reader unavailable");
   }
-  const result = (await hostReader.read(scopeResult.data, query)) ?? null;
+  const result =
+    (await hostReader.read(scopeResult.data, query, {
+      allowedChats,
+      pluginId,
+    })) ?? null;
   const serialized = JSON.stringify(result);
   if (Buffer.byteLength(serialized, "utf8") > MAX_HOST_MEMORY_READ_BYTES) {
     throw new PluginHostRpcError(
@@ -76,6 +167,63 @@ async function handleMemoryRead(
     );
   }
   return result;
+}
+
+async function handleSubmitCard(
+  pluginId: PluginId,
+  capabilities: readonly PluginCapability[] | undefined,
+  params: unknown
+): Promise<unknown> {
+  if (capabilities?.includes("actions") !== true) {
+    throw new PluginHostRpcError(
+      -32_003,
+      "permission denied: actions capability not declared"
+    );
+  }
+  const parsed = SubmitCardParamsSchema.safeParse(params);
+  if (!parsed.success) {
+    throw new PluginHostRpcError(
+      -32_602,
+      `invalid params: ${parsed.error.issues[0]?.message ?? "invalid submitCard request"}`
+    );
+  }
+  if (actionLookup?.(pluginId, parsed.data.action) !== true) {
+    throw new PluginHostRpcError(
+      -32_602,
+      `unknown plugin action "${parsed.data.action}"`
+    );
+  }
+  if (cardSubmitter === null) {
+    throw new PluginHostRpcError(-32_002, "host card submitter unavailable");
+  }
+  const nowMs = clock().getTime();
+  const cutoff = nowMs - SUBMIT_CARD_WINDOW_MS;
+  const recent = (submitCardTimestamps.get(pluginId) ?? []).filter(
+    (ts) => ts > cutoff
+  );
+  if (recent.length >= SUBMIT_CARD_MAX_PER_WINDOW) {
+    submitCardTimestamps.set(pluginId, recent);
+    throw new PluginHostRpcError(
+      -32_004,
+      "rate limit exceeded: at most 5 cards per 10 minutes"
+    );
+  }
+  recent.push(nowMs);
+  submitCardTimestamps.set(pluginId, recent);
+  const submitted = await cardSubmitter.submit({
+    action: parsed.data.action,
+    ...(parsed.data.approveLabel !== undefined
+      ? { approveLabel: parsed.data.approveLabel }
+      : {}),
+    ...(parsed.data.body !== undefined ? { body: parsed.data.body } : {}),
+    ...(parsed.data.dismissLabel !== undefined
+      ? { dismissLabel: parsed.data.dismissLabel }
+      : {}),
+    params: parsed.data.params ?? {},
+    pluginId,
+    title: parsed.data.title,
+  });
+  return { id: submitted.id, ok: true };
 }
 
 function assertAnnotationsCapability(
@@ -171,7 +319,10 @@ export async function dispatchPluginHostCall(
   dataRoot?: string
 ): Promise<unknown> {
   if (method === "host.memoryRead") {
-    return await handleMemoryRead(permissions, params);
+    return await handleMemoryRead(pluginId, permissions, params, dataRoot);
+  }
+  if (method === "host.submitCard") {
+    return await handleSubmitCard(pluginId, capabilities, params);
   }
   if (method === "host.setAnnotation") {
     return handleSetAnnotation(pluginId, capabilities, params, dataRoot);

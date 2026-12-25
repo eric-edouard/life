@@ -35,6 +35,7 @@ import {
   parsePluginToolAnswer,
 } from "./contract";
 import { dispatchPluginHostCall, PluginHostRpcError } from "./host-rpc";
+import { readPluginSecrets } from "./plugin-secrets";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -94,16 +95,26 @@ function buildPluginEnv(
   manifest: PluginManifest,
   dataDir: string
 ): Record<string, string | undefined> {
+  const declaredSecrets = manifest.permissions?.secrets ?? [];
   const overrides: Record<string, string> = {
     LIFE_PLUGIN_ID: manifest.id,
     ...(manifest.permissions?.dataDir === false
       ? {}
       : { LIFE_PLUGIN_DATA_DIR: dataDir }),
   };
-  return allowlistEnv(
-    [...MODEL_ENV, ...(manifest.permissions?.secrets ?? [])],
-    overrides
-  );
+  if (declaredSecrets.length > 0) {
+    const storedSecrets = readPluginSecrets(manifest.id);
+    for (const key of declaredSecrets) {
+      if (
+        process.env[key] === undefined &&
+        Object.hasOwn(storedSecrets, key) &&
+        storedSecrets[key] !== undefined
+      ) {
+        overrides[key] = storedSecrets[key];
+      }
+    }
+  }
+  return allowlistEnv([...MODEL_ENV, ...declaredSecrets], overrides);
 }
 
 function formatRpcError(error: unknown): string {

@@ -50,6 +50,7 @@ import {
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
+import { notifyPluginEvent } from "../../plugins/loader";
 import { settlePluginAction } from "../../plugins/plugin-actions";
 import { settlePluginApproval } from "../../plugins/plugin-state";
 import {
@@ -620,6 +621,18 @@ async function answer(
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
     settlePluginApprovalSafe(ref, asRead.options);
     await settlePluginActionSafe(ref, asRead.options, via);
+    void notifyPluginEvent({
+      at: at(),
+      entityId: ref,
+      meta: {
+        option: asRead.options[0] ?? "",
+        via,
+      },
+      summary: check.title,
+      type: "exchange.settled",
+    }).catch((error: unknown) =>
+      log("run.error", { ...errorOf(error), step: "plugins.exchange-settled" })
+    );
     if (
       known !== undefined &&
       doneSeenByOf(known) === "access" &&

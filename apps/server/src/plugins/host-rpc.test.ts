@@ -11,13 +11,23 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { registerPluginHostReader } from "./host-rpc";
+import {
+  clearPluginSubmitCardRateLimits,
+  dispatchPluginHostCall,
+  registerPluginCardSubmitter,
+  registerPluginHostReader,
+} from "./host-rpc";
 import {
   closePlugins,
   loadPlugins,
   notifyPluginEvent,
   registeredPluginTools,
 } from "./loader";
+import {
+  registerPendingPluginAction,
+  settlePluginAction,
+} from "./plugin-actions";
+import { pluginSettingsPath } from "./plugin-settings";
 
 const createdDirs: string[] = [];
 
@@ -43,6 +53,9 @@ function writeSubprocessPlugin(
 afterEach(() => {
   closePlugins();
   registerPluginHostReader(null);
+  registerPluginCardSubmitter(null);
+  clearPluginSubmitCardRateLimits();
+  delete process.env.LIFE_REPLAY_CLOCK;
   for (const dir of createdDirs.splice(0)) {
     rmSync(dir, { force: true, recursive: true });
   }
@@ -441,5 +454,312 @@ process.stdin.on("data", (chunk) => {
     });
     const afterClose = readFileSync(outGood, "utf8").trim().split("\n");
     expect(afterClose).toHaveLength(3);
+  });
+
+  test("enforces allowedChats on host.memoryRead (messages/chat) and message.received events", async () => {
+    const root = makeTempDir();
+    const dataRoot = makeTempDir("life-plugin-data-");
+    const outFile = join(root, "events.jsonl");
+
+    const settingsPath = pluginSettingsPath("chat-scoped", dataRoot);
+    mkdirSync(join(dataRoot, "chat-scoped"), { recursive: true });
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        _chats: "chat:whatsapp:allowed-1, chat:whatsapp:allowed-2",
+      })
+    );
+
+    const seenCtx: unknown[] = [];
+    registerPluginHostReader({
+      read: (_scope, query, ctx) => {
+        seenCtx.push({ ctx, query });
+        return Promise.resolve({ ok: true });
+      },
+    });
+
+    // Allowed chat succeeds and passes allowedChats in ctx.
+    const okRes = await dispatchPluginHostCall(
+      "chat-scoped",
+      { memoryRead: ["chat", "messages"] },
+      "host.memoryRead",
+      { query: { chat: "chat:whatsapp:allowed-1" }, scope: "chat" },
+      undefined,
+      dataRoot
+    );
+    expect(okRes).toEqual({ ok: true });
+    expect(seenCtx[0]).toEqual({
+      ctx: {
+        allowedChats: ["chat:whatsapp:allowed-1", "chat:whatsapp:allowed-2"],
+        pluginId: "chat-scoped",
+      },
+      query: { chat: "chat:whatsapp:allowed-1" },
+    });
+
+    // Disallowed chat is rejected with -32003.
+    await expect(
+      dispatchPluginHostCall(
+        "chat-scoped",
+        { memoryRead: ["chat", "messages"] },
+        "host.memoryRead",
+        { query: { chat: "chat:whatsapp:blocked-9" }, scope: "chat" },
+        undefined,
+        dataRoot
+      )
+    ).rejects.toThrow("allowedChats");
+
+    // message.received filtering via allowedChats.
+    writeSubprocessPlugin(
+      root,
+      "chat-scoped",
+      {
+        capabilities: ["events"],
+        command: ["bun", "server.mjs"],
+        events: ["message.received", "exchange.settled"],
+        id: "chat-scoped",
+        name: "Chat Scoped",
+      },
+      `
+import { appendFileSync } from "node:fs";
+const decoder = new TextDecoder();
+let buf = "";
+function write(msg) { process.stdout.write(JSON.stringify(msg) + "\\n"); }
+process.stdin.on("data", (chunk) => {
+  buf += decoder.decode(chunk, { stream: true });
+  let nl;
+  while ((nl = buf.indexOf("\\n")) !== -1) {
+    const line = buf.slice(0, nl).trim();
+    buf = buf.slice(nl + 1);
+    if (!line) continue;
+    const req = JSON.parse(line);
+    if (req.method === "initialize") {
+      write({ id: req.id, jsonrpc: "2.0", result: { id: req.params.id, name: "Chat Scoped" } });
+    } else if (req.method === "events.notify") {
+      appendFileSync(${JSON.stringify(outFile)}, JSON.stringify(req.params) + "\\n");
+      write({ id: req.id, jsonrpc: "2.0", result: { ok: true } });
+    }
+  }
+});
+`
+    );
+
+    await loadPlugins(root);
+    await notifyPluginEvent(
+      {
+        at: "2026-12-26T10:00:00Z",
+        entityId: "msg:whatsapp:blocked",
+        meta: { chat: "chat:whatsapp:blocked-9", source: "whatsapp" },
+        type: "message.received",
+      },
+      { dataRoot }
+    );
+    await notifyPluginEvent(
+      {
+        at: "2026-12-26T10:01:00Z",
+        entityId: "msg:whatsapp:allowed",
+        meta: { chat: "chat:whatsapp:allowed-2", source: "whatsapp" },
+        type: "message.received",
+      },
+      { dataRoot }
+    );
+    await notifyPluginEvent(
+      {
+        at: "2026-12-26T10:02:00Z",
+        entityId: "dec_abc",
+        meta: { option: "allow", via: "connector" },
+        type: "exchange.settled",
+      },
+      { dataRoot }
+    );
+
+    const delivered: unknown[] = readFileSync(outFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((l): unknown => JSON.parse(l));
+    expect(delivered).toMatchObject([
+      { entityId: "msg:whatsapp:allowed", type: "message.received" },
+      { entityId: "dec_abc", type: "exchange.settled" },
+    ]);
+  });
+
+  test("host.submitCard validates capability, schema, action, rate-limit, and settles strictly-once via registerPendingPluginAction", async () => {
+    const root = makeTempDir();
+    const pendingDir = makeTempDir("life-pending-actions-");
+    const executedPayloads: unknown[] = [];
+
+    const CARD_PLUGIN_SERVER = `
+const decoder = new TextDecoder();
+let buf = "";
+const pendingHost = new Map();
+function write(msg) { process.stdout.write(JSON.stringify(msg) + "\\n"); }
+function callHost(id, method, params) {
+  return new Promise((resolve) => {
+    pendingHost.set(id, resolve);
+    write({ id, jsonrpc: "2.0", method, params });
+  });
+}
+async function handle(req) {
+  if (req.method === "initialize") {
+    write({
+      id: req.id,
+      jsonrpc: "2.0",
+      result: {
+        actions: [{ description: "Approve item", name: "approve_item" }],
+        id: req.params.id,
+        name: "Card Plugin",
+        tools: [{ description: "Triggers host.submitCard", input: { mode: { type: "string" } }, name: "trigger" }],
+      },
+    });
+    return;
+  }
+  if (req.method === "tools.call") {
+    const mode = req.params.args.mode;
+    const params =
+      mode === "extra-chat"
+        ? { action: "approve_item", chat: "chat:whatsapp:spoof", title: "Spoof" }
+        : mode === "unknown-action"
+          ? { action: "nope_action", title: "Unknown" }
+          : { action: "approve_item", body: "Needs owner tap", params: { itemId: 42 }, title: "Approve item 42" };
+    const res = await callHost("sc-" + mode + "-" + Math.random(), "host.submitCard", params);
+    write({ id: req.id, jsonrpc: "2.0", result: res });
+    return;
+  }
+  if (req.method === "actions.execute") {
+    write({ id: req.id, jsonrpc: "2.0", result: { executed: req.params.payload } });
+    return;
+  }
+}
+process.stdin.on("data", (chunk) => {
+  buf += decoder.decode(chunk, { stream: true });
+  let nl;
+  while ((nl = buf.indexOf("\\n")) !== -1) {
+    const line = buf.slice(0, nl).trim();
+    buf = buf.slice(nl + 1);
+    if (!line) continue;
+    const msg = JSON.parse(line);
+    if (msg.method) {
+      void handle(msg);
+    } else if (pendingHost.has(msg.id)) {
+      const r = pendingHost.get(msg.id);
+      pendingHost.delete(msg.id);
+      r(msg);
+    }
+  }
+});
+`;
+
+    writeSubprocessPlugin(
+      root,
+      "card-plugin",
+      {
+        capabilities: ["actions", "tools"],
+        command: ["bun", "server.mjs"],
+        id: "card-plugin",
+        name: "Card Plugin",
+      },
+      CARD_PLUGIN_SERVER
+    );
+
+    const loaded = await loadPlugins(root);
+    expect(loaded.loaded).toEqual(["card-plugin"]);
+
+    let cardSeq = 0;
+    const now0 = Date.parse("2026-12-26T12:00:00.000Z");
+    const clockFile = join(root, "clock.txt");
+    const setFakeNow = (ms: number) => {
+      writeFileSync(clockFile, new Date(ms).toISOString());
+    };
+    process.env.LIFE_REPLAY_CLOCK = clockFile;
+    let currentMs = now0;
+    setFakeNow(currentMs);
+
+    registerPluginCardSubmitter({
+      submit: (card) => {
+        cardSeq += 1;
+        const id = `dec_plugin_${cardSeq}`;
+        registerPendingPluginAction(
+          id,
+          {
+            actionName: card.action,
+            payload: card.params,
+            pluginId: card.pluginId,
+            requestedAt: new Date(currentMs).toISOString(),
+          },
+          pendingDir
+        );
+        return Promise.resolve({ id });
+      },
+    });
+
+    // Without actions capability -> permission denied.
+    await expect(
+      dispatchPluginHostCall(
+        "card-plugin",
+        undefined,
+        "host.submitCard",
+        { action: "approve_item", title: "No cap" },
+        ["tools"]
+      )
+    ).rejects.toThrow("actions capability not declared");
+
+    const trigger = registeredPluginTools().find(
+      (t) => t.name === "card_plugin_trigger"
+    );
+    expect(trigger).toBeDefined();
+
+    // Extra `chat` field is rejected by strict schema.
+    const spoofRes = z
+      .object({ error: z.object({ code: z.number(), message: z.string() }) })
+      .parse(await trigger?.run({ mode: "extra-chat" }));
+    expect(spoofRes.error.code).toBe(-32_602);
+
+    // Unknown action is rejected without touching subprocess actions.propose.
+    const unknownRes = z
+      .object({ error: z.object({ code: z.number(), message: z.string() }) })
+      .parse(await trigger?.run({ mode: "unknown-action" }));
+    expect(unknownRes.error.code).toBe(-32_602);
+    expect(unknownRes.error.message).toContain("unknown plugin action");
+
+    // 5 cards succeed within 10 minutes; 6th is rate-limited.
+    for (let i = 1; i <= 5; i += 1) {
+      const ok = z
+        .object({ result: z.object({ id: z.string(), ok: z.literal(true) }) })
+        .parse(await trigger?.run({ mode: `ok-${i}` }));
+      expect(ok.result.id).toBe(`dec_plugin_${i}`);
+    }
+    const sixth = z
+      .object({ error: z.object({ code: z.number(), message: z.string() }) })
+      .parse(await trigger?.run({ mode: "ok-6" }));
+    expect(sixth.error.code).toBe(-32_004);
+    expect(sixth.error.message).toContain("rate limit exceeded");
+
+    // Advancing clock past 10 minutes allows submitting again.
+    currentMs = now0 + 10 * 60 * 1000 + 1;
+    setFakeNow(currentMs);
+    const seventh = z
+      .object({ result: z.object({ id: z.string(), ok: z.literal(true) }) })
+      .parse(await trigger?.run({ mode: "ok-7" }));
+    expect(seventh.result.id).toBe("dec_plugin_6");
+
+    // Tap Allow on phone settles strictly once and executes the plugin action.
+    const settled = await settlePluginAction(
+      "dec_plugin_1",
+      ["allow"],
+      pendingDir
+    );
+    expect(settled).toEqual({
+      actionName: "approve_item",
+      executed: true,
+      pluginId: "card-plugin",
+      result: { executed: { itemId: 42 } },
+    });
+    // Second tap is a no-op (strictly once).
+    const repeat = await settlePluginAction(
+      "dec_plugin_1",
+      ["allow"],
+      pendingDir
+    );
+    expect(repeat).toBeNull();
+    expect(executedPayloads).toEqual([]);
   });
 });

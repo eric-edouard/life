@@ -6,6 +6,11 @@ import { OWNER_ASKER } from "../../core/life-names";
 import { PluginId } from "../../core/plugin-id";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { PluginManifest } from "../../plugins/contract";
+import {
+  listPluginSecretNames,
+  setPluginSecret,
+  unsetPluginSecret,
+} from "../../plugins/plugin-secrets";
 import type { InstalledPluginInfo } from "../../plugins/plugin-state";
 import {
   installPluginFromDir,
@@ -142,7 +147,7 @@ function printPluginList(): number {
   return 0;
 }
 
-/** Builds `bun life plugin` (`list|status|install|enable|disable|remove`). Zero options on `plugin` itself. */
+/** Builds `bun life plugin` (`list|status|install|enable|disable|remove|secret`). Zero options on `plugin` and `secret`. */
 export function buildPluginCommand(slot: ExitSlot): Command {
   const cmd = new Command("plugin");
   addSub(cmd, "list", slot, printPluginList);
@@ -226,5 +231,58 @@ export function buildPluginCommand(slot: ExitSlot): Command {
       }),
     { options: ["--purge-data"] }
   );
+  const secretCmd = new Command("secret");
+  addSub(
+    secretCmd,
+    "set <id> <key> [value]",
+    slot,
+    (
+      id: string,
+      key: string,
+      value: string | undefined,
+      opts: { stdin?: boolean }
+    ) =>
+      refusingCommand(async () => {
+        let secretValue = value;
+        if (opts.stdin === true) {
+          secretValue = (await new Response(Bun.stdin.stream()).text()).replace(
+            /\r?\n$/,
+            ""
+          );
+        }
+        if (secretValue === undefined) {
+          throw new Error("provide a secret value or pass --stdin");
+        }
+        setPluginSecret(id, key, secretValue);
+        writeLine(`set ${key} for ${id}`);
+        return 0;
+      }),
+    { options: ["--stdin"] }
+  );
+  addSub(secretCmd, "unset <id> <key>", slot, (id: string, key: string) =>
+    refusingCommand(() => {
+      const removed = unsetPluginSecret(id, key);
+      writeLine(
+        removed
+          ? `unset ${key} for ${id}`
+          : `secret ${key} was not set for ${id}`
+      );
+      return 0;
+    })
+  );
+  addSub(secretCmd, "list <id>", slot, (id: string) =>
+    refusingCommand(() => {
+      const names = listPluginSecretNames(id);
+      if (names.length === 0) {
+        writeLine(`No secrets set for ${id}.`);
+      } else {
+        for (const name of names) {
+          writeLine(name);
+        }
+      }
+      return 0;
+    })
+  );
+  cmd.addCommand(secretCmd);
   return cmd;
 }
