@@ -1,4 +1,4 @@
-# The matter page: one level above a request [READY]
+# The matter page: one level above a request [IMPLEMENTING]
 
 Created: 2026-12-25
 Updated: 2026-12-25
@@ -120,8 +120,20 @@ requests, and is told what the page already shows. No count, length class, type 
 
 ## Build
 
-One generated text per matter, `matterNow`, beside `personNow`: `{ headline, parts: [{ title, text, date }], visual }`.
-Kept in the rebuildable visuals folder (category B: never exported, no migration, no stored matter touched).
+One generated text per matter, `matterNow`, beside `personNow`, written with the drawing in one call. Kept in the
+rebuildable visuals folder (category B: never exported, no migration, no stored matter touched).
+
+**The wire, `read_matter` on his reads.** Everything else there stays as it is.
+
+```ts
+matterNow?: {
+  headline?: string; // absent once the open requests changed: show the matter's name in its place
+  parts: { title: string; text: string; date: string | null }[]; // date: "2026-12-30"; most pressing first
+}; // absent: no text yet, a deletion, or closed
+visual?: VisualBody; // as today; absent whenever the headline is
+```
+
+Drawing with made-up matters: [the matter page](../docs/design/2026-12-25-matter-page-levels/index.html).
 
 **Server**
 
@@ -187,7 +199,7 @@ pieces. Read by one person, not scored. What it taught:
 ## Milestones
 
 - [x] Independent plan review, findings folded in · P01
-- [ ] His yes on the look and the new prompt · P02
+- [x] His yes on the look and the new prompt (25 Dec) · P02
 - [ ] Server: `matterNow`, prompt measured, old drawing pass deleted · P03
 - [ ] iPhone and Android pages, request row, History · P04
 - [ ] Reviewed on real screens, landed, seen live on his phone · P05
