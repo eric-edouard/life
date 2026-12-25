@@ -102,7 +102,7 @@ fun DayNumeral(day: RowDay, emphasized: Boolean = false, modifier: Modifier = Mo
     } else {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Box(contentAlignment = Alignment.CenterStart) {
-                BasicText("00", Modifier.alpha(0f), style = numberStyle)
+                BasicText("00", Modifier.alpha(0f).clearAndSetSemantics {}, style = numberStyle)
                 BasicText(day.number, style = numberStyle)
             }
             if (!day.month.isNullOrBlank()) BasicText(day.month, style = monthStyle)
@@ -165,7 +165,7 @@ fun DatedRow(
                     if (day != null) {
                         DayNumeral(day, emphasized = emphasizedDay, modifier = Modifier.clearAndSetSemantics {})
                     } else {
-                        BasicText("00", Modifier.alpha(0f), style = dayNumberStyle(Brand.current.muted))
+                        BasicText("00", Modifier.alpha(0f).clearAndSetSemantics {}, style = dayNumberStyle(Brand.current.muted))
                     }
                 }
             }
