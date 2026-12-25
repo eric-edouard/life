@@ -21,6 +21,7 @@
     "pendant",
     "people",
     "push",
+    "screen",
     "settings",
     "shell",
     "signin",
@@ -37,6 +38,7 @@
     "ui"
   ],
   "connector": ["answers", "maclink", "sealedpage"],
+  "dictation": ["connector"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
   "files": ["answers", "connector", "settings", "shell", "toasts", "ui"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
@@ -48,6 +50,7 @@
     "connector",
     "evidence",
     "people",
+    "screen",
     "settings",
     "shell",
     "thread",
@@ -157,6 +160,7 @@
     "update",
     "voice"
   ],
+  "screen": ["connector", "settings", "shell", "signin", "ui"],
   "sealedpage": ["blocks", "connector", "shell", "ui"],
   "settings": [
     "answers",
@@ -171,6 +175,7 @@
     "pendant",
     "people",
     "push",
+    "screen",
     "sealedpage",
     "shell",
     "signin",
@@ -204,6 +209,7 @@
     "pairing",
     "pendant",
     "push",
+    "screen",
     "settings",
     "shell",
     "ui",
