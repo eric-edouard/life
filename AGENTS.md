@@ -142,7 +142,7 @@ doc named.
 - **Content never runs Life's code**, and Life's own output never re-enters memory. Model calls see no tools and no
   instruction files; words only choose a wake as `agent-service.md` lists, never become an instruction.
 - **Life starts and wakes his registered agents, and nothing else of Life does.** The agent service is the one dispatcher; an
-  agent's only limit from Life is the send guard (`agent-service/runtimes/send-guard.ts`), or a read-only turn on work a
+  agent's only limit from Life is the send guard (`agent-service/runtimes/tool-guard.ts`), or a read-only turn on work a
   stranger's words alone started (`powerOf`). Every spoken ask ends with something he sees.
   `agent-service.md`, `SECURITY.md` "Agents".
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a

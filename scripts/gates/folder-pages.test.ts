@@ -385,3 +385,78 @@ test("a page that lost a folder, made one up, or put one after what imports it i
     })
   ).toEqual(["not the order of scripts/gen/folder-order.ts"]);
 });
+
+const RULE_FILES = [
+  "AGENTS.md",
+  ...REPO_FILES.filter((path) => /^\.claude\/rules\/[^/]+\.md$/u.test(path)),
+];
+const REPO_PREFIX = /^(?:apps|scripts|packages|docs|\.claude)\//u;
+const INLINE_CODE = /`(?<raw>[^`\n]+)`/gu;
+
+/** Strip fenced code blocks so example snippets never trigger path checks. */
+const withoutFences = (text: string): string => {
+  const out: string[] = [];
+  let inFence = false;
+  for (const line of text.split("\n")) {
+    if (/^\s*```/u.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (!inFence) {
+      out.push(line);
+    }
+  }
+  return out.join("\n");
+};
+
+/** Backticked repo paths or `.ts`/`.swift` code files in a rule doc that don't exist in the repo. */
+const deadRulePathsOf = (text: string): string[] => {
+  const dead: string[] = [];
+  for (const { groups } of withoutFences(text).matchAll(INLINE_CODE)) {
+    const raw = groups?.raw?.trim() ?? "";
+    if (raw === "" || /[*<>{}\s]/u.test(raw)) {
+      continue;
+    }
+    if (REPO_PREFIX.test(raw)) {
+      const clean = raw.split("#")[0]?.replace(/:[\d-]+$/u, "") ?? "";
+      if (clean !== "" && !existsSync(clean)) {
+        dead.push(raw);
+      }
+      continue;
+    }
+    if (
+      /^[\w./+-]+\.(?:ts|swift)$/u.test(raw) &&
+      !REPO_FILES.some((path) => `/${path}`.endsWith(`/${raw}`))
+    ) {
+      dead.push(raw);
+    }
+  }
+  return dead;
+};
+
+test("AGENTS.md and .claude/rules/*.md point only at repo paths that exist", () => {
+  const dead = RULE_FILES.flatMap((file) =>
+    deadRulePathsOf(readFileSync(file, "utf8")).map(
+      (path) => `${file}: ${path}`
+    )
+  );
+  expect(dead).toEqual([]);
+});
+
+test("stale repo or code paths in rule docs are refused while globs, placeholders and fences pass", () => {
+  expect(
+    deadRulePathsOf(
+      [
+        "See `apps/server/src/gone.ts`, `docs/missing.md#sec`, and `host/http/oauth.ts`.",
+        "Ignore `apps/server/**`, `docs/<name>.md`, `packages/{a,b}`, and `apps/server/src/core/clock.ts`.",
+        "```ts",
+        "`apps/server/src/example-only.ts` `host/http/fake.ts`",
+        "```",
+      ].join("\n")
+    )
+  ).toEqual([
+    "apps/server/src/gone.ts",
+    "docs/missing.md#sec",
+    "host/http/oauth.ts",
+  ]);
+});
