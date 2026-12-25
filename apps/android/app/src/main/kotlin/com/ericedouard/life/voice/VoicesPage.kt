@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,8 +31,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +44,6 @@ import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.Naming
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.namingOption
 import com.ericedouard.life.answers.suggestedParty
@@ -111,10 +107,11 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             namedVoices.syncPairing(activePairingId)
         }
 
-        val voiceAsks = page?.cards.orEmpty().filter { it.isAnswerable && it.card?.group == RequestForOwnerGroup.VOICE }
-        val openRefs = voiceAsks.map { it.ref }
         val queuedRefs = queued.mapTo(mutableSetOf()) { it.request.ref }
         val isQueued: (String) -> Boolean = { it in queuedRefs }
+        val openRefs = openVoiceRefs(page?.cards.orEmpty(), queuedRefs)
+        val openSet = openRefs.toSet()
+        val voiceAsks = page?.cards.orEmpty().filter { it.ref in openSet }
 
         var chosen by remember(initialRef) {
             mutableStateOf<VoicesShowing?>(initialRef?.let(VoicesShowing::One))
@@ -144,7 +141,6 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             VoicesShowing.List -> "Voices"
         }
 
-        val scope = rememberCoroutineScope()
         val clock = hisClock()
         val now = Instant.now()
         var clipOffset by remember(currentCard?.ref) { mutableIntStateOf(0) }
@@ -155,6 +151,7 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             card: RequestForOwner,
             request: AnswerRequest?,
             who: String?,
+            toastTitle: String?,
             optionId: String?,
         ) {
             if (request == null) return
@@ -162,24 +159,33 @@ data class VoicesPage(val initialRef: String? = null) : Page {
             val previousShowing = showing
             tappedId = optionId
             val job = answers.answer(request, card, drawn = emptySet()) ?: return
-            scope.launch {
+            app.store.scope.launch {
                 job.join()
                 if (app.store.api()?.pairingId != expectedConnectorPairing) return@launch
                 val action = answers.states.value[card.ref]
                 val wasConfirmed = action?.isConfirmed(isSend = false) == true
                 val wasQueued = answers.queued.value.any { it.request.ref == card.ref }
                 if (!wasConfirmed && !wasQueued) return@launch
-                val label = who?.takeIf { it.isNotBlank() } ?: "Named"
-                namedVoices.record(card, label, expectedConnectorPairing)
+                val recordedWho = who?.takeIf { it.isNotBlank() } ?: "Named"
+                val shownToast = toastTitle?.takeIf { it.isNotBlank() } ?: recordedWho
+                namedVoices.record(card, recordedWho, expectedConnectorPairing)
                 if (wasConfirmed) {
                     app.toasts.post(
                         Toast(
-                            title = label,
+                            title = shownToast,
                             tone = Toast.Tone.Done,
                             action = Toast.Action("Undo") {
-                                answers.tell(AnswerRequest.undoing(card.ref))
-                                namedVoices.forget(card.ref)
-                                chosen = restoreVoiceAfterUndo(previousShowing, card.ref)
+                                if (app.store.api()?.pairingId != expectedConnectorPairing) return@Action
+                                val undoJob = answers.tell(AnswerRequest.undoing(card.ref)) ?: return@Action
+                                app.store.scope.launch {
+                                    undoJob.join()
+                                    if (app.store.api()?.pairingId != expectedConnectorPairing) return@launch
+                                    if (answers.states.value[card.ref] is ActionState.Succeeded) {
+                                        namedVoices.forget(card.ref)
+                                        tappedId = null
+                                        chosen = restoreVoiceAfterUndo(previousShowing, card.ref)
+                                    }
+                                }
                             },
                         ),
                         about = VOICE_TOAST_SUBJECT,
@@ -191,8 +197,10 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                             title = "Saved to send later",
                             tone = Toast.Tone.Quiet,
                             action = Toast.Action("Undo") {
+                                if (app.store.api()?.pairingId != expectedConnectorPairing) return@Action
                                 answers.cancelQueued(card.ref)
                                 namedVoices.forget(card.ref)
+                                tappedId = null
                                 chosen = restoreVoiceAfterUndo(previousShowing, card.ref)
                             },
                         ),
@@ -233,7 +241,8 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                     val action = states[currentCard.ref] ?: ActionState.Idle
                     val isQueuedHere = isQueued(currentCard.ref)
                     val isRunning = action.isRunning || currentCard.ref in savingRefs
-                    val isAnswered = tappedId != null && action.isConfirmed(isSend = false)
+                    val isAnswered = tappedId != null && action.isConfirmed(isSend = false) &&
+                        answers.answerGiven(currentCard.ref)?.isUndo != true
                     val peopleDirectory = app.people.directory.orEmpty()
 
                     VoiceDetailContent(
@@ -271,17 +280,17 @@ data class VoicesPage(val initialRef: String? = null) : Page {
                                     currentCard.voiceDisplayLabel(option, isPrimary = false)
                                 }
                                 val toastWho = currentCard.voiceToastTitle(option.id) ?: who
-                                submitAnswer(currentCard, currentCard.answer(option), toastWho, option.id)
+                                submitAnswer(currentCard, currentCard.answer(option), who, toastWho, option.id)
                             }
                         },
                         onPickPerson = { party ->
                             isPickingPerson = false
                             val who = if (party.isOwner) "You" else party.name
-                            submitAnswer(currentCard, currentCard.answer(Naming.Person(party.ref)), who, currentCard.namingOption?.id)
+                            submitAnswer(currentCard, currentCard.answer(Naming.Person(party.ref)), who, who, currentCard.namingOption?.id)
                         },
                         onCreatePerson = { name ->
                             isPickingPerson = false
-                            submitAnswer(currentCard, currentCard.answer(Naming.Name(name)), name, currentCard.namingOption?.id)
+                            submitAnswer(currentCard, currentCard.answer(Naming.Name(name)), name, name, currentCard.namingOption?.id)
                         },
                     )
                 }
@@ -456,7 +465,7 @@ private fun VoicesListContent(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Face(entry.who, isOrganization = false, url = null, size = 44.dp)
+                        Face(entry.who, isOrganization = false, picture = null, size = 44.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             BasicText(entry.who, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
                             if (sub.isNotEmpty()) BasicText(sub, style = small(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)

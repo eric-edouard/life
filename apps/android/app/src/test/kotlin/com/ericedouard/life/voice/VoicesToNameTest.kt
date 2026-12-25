@@ -92,7 +92,26 @@ class VoicesToNameTest {
         )
         val closedVoice = RequestThreadItem("v2", state = RequestThreadItem.State.SETTLED, isOpen = false, card = voiceCard("v2"))
         assertEquals(listOf("v1"), openVoiceRefs(listOf(voice, person, closedVoice)))
+        assertEquals(emptyList<String>(), openVoiceRefs(listOf(voice, person, closedVoice), queuedRefs = setOf("v1")))
         assertEquals(listOf("p1"), openPeopleRefs(listOf(voice, person, closedVoice)))
+    }
+
+    @Test fun queuedVoiceStaysInspectableInOneModeAndLeavesActiveWalk() {
+        val v1 = RequestThreadItem("v1", state = RequestThreadItem.State.NEEDS_YOU, isOpen = true, card = voiceCard("v1"))
+        val v2 = RequestThreadItem("v2", state = RequestThreadItem.State.NEEDS_YOU, isOpen = true, card = voiceCard("v2"))
+        val queuedRefs = setOf("v1")
+        val openRefs = openVoiceRefs(listOf(v1, v2), queuedRefs)
+        assertEquals(listOf("v2"), openRefs)
+
+        // Single voice opened directly remains inspectable while queued so the user can Cancel.
+        assertEquals(
+            VoicesShowing.One("v1"),
+            reconcileVoicesShowing(VoicesShowing.One("v1"), openRefs = openRefs, isQueued = { it in queuedRefs }),
+        )
+        // Walk advances past the queued voice to the next waiting voice.
+        val walk = CardWalk.of(listOf("v1", "v2")) { true }!!
+        val next = reconcileVoicesShowing(VoicesShowing.Walk(walk), openRefs = openRefs, isQueued = { it in queuedRefs }) as VoicesShowing.Walk
+        assertEquals("v2", next.walk.ref)
     }
 
     // --- 2. Walk navigation, arrivals joining the end, Skip, and Undo restore ---
@@ -165,10 +184,6 @@ class VoicesToNameTest {
         assertEquals("Names Birch in 3 conversations", card.voiceReachLine)
         assertEquals("“TV or video” removes this speech from your conversations", card.voiceMediaNote)
         assertNotNull(card.voiceGuessedOption)
-
-        // Sure voice name attributed by Life carries explicit Life marker (#5284).
-        assertEquals("Birch (Life)", sureVoiceLabel("Birch", isNamedByLife = true))
-        assertEquals("Birch", sureVoiceLabel("Birch", isNamedByLife = false))
     }
 
     @Test fun unguessedVoiceNeverFillsPrimaryOrLeaksStaleReason() {

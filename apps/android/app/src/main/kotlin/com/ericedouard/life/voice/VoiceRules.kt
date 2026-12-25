@@ -79,9 +79,9 @@ class NamedVoices {
     }
 }
 
-/** Open voice-naming cards eligible for `VoicesRow` and `VoicesPage` (row A147). */
-fun openVoiceRefs(cards: List<RequestThreadItem>): List<String> =
-    cards.filter { it.isAnswerable && it.card?.group == RequestForOwnerGroup.VOICE }.map { it.ref }
+/** Open voice-naming cards eligible for `VoicesRow` and `VoicesPage` (row A147), excluding offline-queued refs. */
+fun openVoiceRefs(cards: List<RequestThreadItem>, queuedRefs: Set<String> = emptySet()): List<String> =
+    cards.filter { it.isAnswerable && it.card?.group == RequestForOwnerGroup.VOICE && it.ref !in queuedRefs }.map { it.ref }
 
 /** Index of the latest clip on a voice card by `at` instant (`0` when empty). */
 val RequestForOwner.latestVoiceClipIndex: Int
@@ -164,10 +164,6 @@ val RequestForOwner.isVoiceListRowGuess: Boolean
     get() = suggestedParty != null ||
         voiceGuessedOption?.id == VoiceOptionID.MEDIA ||
         voiceGuessedOption?.id == VoiceOptionID.STRANGER
-
-/** Marks a sure voice name attributed by Life rather than confirmed by the owner (`#5284`). */
-fun sureVoiceLabel(name: String, isNamedByLife: Boolean): String =
-    if (isNamedByLife) "$name (Life)" else name
 
 /** Human time phrase for a voice clip ("today at 16:24" or "Wed at 16:24") in the clip's own time zone. */
 fun voiceHeardWhen(clip: Clip, clock: HisClock, now: Instant): String? {
