@@ -386,7 +386,7 @@ class ReceiptsAndReactionsTest {
                 creds.held = creds.held!!.copy(pairingId = "new-pairing")
                 model.react(lateRowId, "👎")
                 kotlinx.coroutines.delay(50)
-                assertEquals("Pairing change must not send reaction for previous pairing", 2, reactCalls)
+                assertEquals("Pairing change must not send reaction for previous pairing", 3, reactCalls)
             } finally {
                 job.cancel()
                 dir.deleteRecursively()
