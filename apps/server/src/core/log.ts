@@ -48,6 +48,7 @@ export type LogKind =
   | "agent-service.intention"
   | "agent-service.move"
   | "agent-service.net"
+  | "agent-service.project-git-init"
   | "agent-service.queued"
   | "agent-service.reminder"
   | "agent-service.tell_now"
