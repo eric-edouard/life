@@ -102,3 +102,14 @@ test("a heap is trimmed from 100 MB, and only once it holds twice what the last 
   expect(isTrimDue(570, 560)).toBe(false);
   expect(isTrimDue(1120, 560)).toBe(true);
 });
+
+test("bloated RSS triggers a trim even after incremental GC dropped heapUsed, without looping on native RSS", () => {
+  // Incremental GC dropped heap to 217 MB, but OS RSS stayed pinned at 1958 MB (above 2*217 and leftRss+100).
+  expect(isTrimDue(217, 217, 1958, 300)).toBe(true);
+  // Small process stays quiet.
+  expect(isTrimDue(40, 40, 150, 0)).toBe(false);
+  // Native/SQLite RSS that survived the last trim does not re-trigger until it grows another 100 MB.
+  expect(isTrimDue(60, 60, 500, 500)).toBe(false);
+  expect(isTrimDue(60, 60, 599, 500)).toBe(false);
+  expect(isTrimDue(60, 60, 600, 500)).toBe(true);
+});

@@ -197,6 +197,7 @@ export function log(kind: LogKind, fields: Record<string, unknown> = {}) {
 }
 
 const HEAP_STEP_MB = 100;
+const RSS_FLOOR_MB = 200;
 /** The mark after a heap reading, and whether it moved `HEAP_STEP_MB` or more from the last one, up or down. */
 export const heapMarkOf = (markMb: number, nowMb: number) =>
   Math.abs(nowMb - markMb) >= HEAP_STEP_MB
@@ -206,9 +207,20 @@ export const heapMarkOf = (markMb: number, nowMb: number) =>
 const MB = 1024 * 1024;
 const TRIM_EVERY_TICKS = 60;
 
-/** Whether a heap is worth a trim: 100 MB or more, and at least twice what the last trim left, so live data is never collected over and over. */
-export const isTrimDue = (heapMb: number, leftByLastTrimMb: number) =>
-  heapMb >= Math.max(HEAP_STEP_MB, 2 * leftByLastTrimMb);
+/**
+ * Whether a process is worth a trim: either its JS heap reached `HEAP_STEP_MB` and at least twice what the last trim
+ * left alive, or its RSS grew at least `HEAP_STEP_MB` past what the last trim left while holding at least twice the
+ * live JS heap (so incremental GC that left OS pages pinned still triggers a reclaim, without looping on native RSS).
+ */
+export const isTrimDue = (
+  heapMb: number,
+  leftByLastTrimMb: number,
+  rssMb = 0,
+  leftRssByLastTrimMb = 0
+) =>
+  heapMb >= Math.max(HEAP_STEP_MB, 2 * leftByLastTrimMb) ||
+  rssMb >=
+    Math.max(RSS_FLOOR_MB, 2 * heapMb, leftRssByLastTrimMb + HEAP_STEP_MB);
 
 const NOT_A_NAME = /[^a-z0-9-]/g;
 /**
@@ -234,9 +246,9 @@ function writeHeapSnapshotFile(command: string | undefined) {
 /**
  * Tends this process's JavaScript heap, read each second. One `perf.heap` line each time it has moved 100 MB from its
  * last mark: the lines logged around a rise name the step that grew it, and a fall shows what a collection left alive
- * (numbers and the command's name only). Each minute a heap worth it (`isTrimDue`) is trimmed: `Bun.shrink` collects
- * and hands the freed pages back to the system, pausing this process for about 0.1 s per 500 MB still alive. A busy
- * process otherwise keeps a whole-history pass's garbage for many minutes.
+ * (numbers and the command's name only). Each minute a heap or bloated RSS worth it (`isTrimDue`) is trimmed:
+ * `Bun.gc(true)` collects and `Bun.shrink()` hands the freed pages back to the system (`Bun.shrink()` alone leaves
+ * incremental-GC pages pinned in RSS). A busy process otherwise keeps a whole-history pass's garbage for many minutes.
  */
 export function tendHeap(command: string | undefined) {
   if (TEST) {
@@ -248,21 +260,28 @@ export function tendHeap(command: string | undefined) {
   let mark = 0;
   let ticks = 0;
   let left = 0;
+  let leftRss = 0;
   let hasJustTrimmed = false;
   setInterval(() => {
     const { heapUsed, rss } = process.memoryUsage();
     const heapMb = Math.round(heapUsed / MB);
+    const rssMb = Math.round(rss / MB);
     // A lower reading proves less is alive: a trim that landed mid-pass must not raise the bar for good.
     left = hasJustTrimmed ? heapMb : Math.min(left, heapMb);
+    leftRss = hasJustTrimmed ? rssMb : Math.min(leftRss, rssMb);
     hasJustTrimmed = false;
     const [next, hasMoved] = heapMarkOf(mark, heapMb);
     mark = next;
     if (hasMoved) {
-      log("perf.heap", { command, heapMb, rssMb: Math.round(rss / MB) });
+      log("perf.heap", { command, heapMb, rssMb });
     }
     ticks += 1;
-    if (ticks % TRIM_EVERY_TICKS === 0 && isTrimDue(heapMb, left)) {
+    if (
+      ticks % TRIM_EVERY_TICKS === 0 &&
+      isTrimDue(heapMb, left, rssMb, leftRss)
+    ) {
       hasJustTrimmed = true;
+      Bun.gc(true);
       Bun.shrink();
     }
   }, SECOND).unref();
