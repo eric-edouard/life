@@ -15,7 +15,7 @@ import { OWNER_WRITES, UNDER_AGENT_ENV } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
 import { integrity, loadTruth } from "../memory/identity/read-truth";
 import { dayRange } from "../memory/time/zone-store";
-import { loadPlugins } from "../plugins/loader";
+import { closePlugins, loadPlugins } from "../plugins/loader";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
 import type { SettingChange } from "../wire/settings/setting-definitions";
@@ -682,9 +682,11 @@ export async function main(
   const crashed = async (e: unknown): Promise<never> => {
     if (e instanceof OwnerWriteRefusedError) {
       console.error(e.message);
+      closePlugins();
       process.exit(2);
     }
     if (e instanceof CommanderError) {
+      closePlugins();
       process.exit(e.exitCode === 0 ? 0 : 2);
     }
     console.error(e);
@@ -694,6 +696,7 @@ export async function main(
       step: "crash",
     });
     await drainReporting();
+    closePlugins();
     process.exit(1);
   };
   process.on("uncaughtException", crashed).on("unhandledRejection", crashed);
@@ -703,6 +706,7 @@ export async function main(
     prepareVoiceSecrets();
     const code = await runCli(userArgs, extra);
     await drainReporting();
+    closePlugins();
     process.exit(code);
   } catch (error) {
     await crashed(error);

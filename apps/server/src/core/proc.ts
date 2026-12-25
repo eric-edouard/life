@@ -18,6 +18,22 @@ export function killTree(pid: number) {
   });
 }
 
+/** Terminates a live child process cleanly across platforms (`killTree` on Windows, `proc.kill()` on POSIX). */
+export function killProcess(proc: {
+  exitCode: number | null;
+  kill: () => void;
+  pid: number;
+}): void {
+  if (proc.exitCode !== null) {
+    return;
+  }
+  if (WINDOWS) {
+    killTree(proc.pid);
+  } else {
+    proc.kill();
+  }
+}
+
 /**
  * Runs `cmd` to its end: its exit code, output, the signal that killed it (SIGTERM after `timeout` ms), if any, and
  * whether that was the timeout rather than a kill from outside.
